@@ -1,126 +1,321 @@
-# Kala UI Core Architecture and Invariants
+# Kala UI Architecture
 
-`kala-ui` is a pure-Java, cross-platform UI framework targeting **Java 25** as its primary desktop baseline while scaling across native executables (`native-image`), mobile (Android), WebAssembly (WasmGC), headless testing, and remote rendering.
-
-This document defines the **normative system overview, scope boundaries, acyclic compile-time dependency graph, concurrency and state invariants, failure boundaries, reproducible performance budgets, and P0 verification prototypes**. Detailed subsystem contracts—each paired with explicit failure counterexamples and acceptance criteria—reside in five companion specifications:
-
-- **[Identity, State, and Reactivity (`identity-and-state.md`)](./identity-and-state.md)** — Five orthogonal identities, keyed state retention, `EffectScope` lifecycles, verifiable `Signal` semantics, explicit `Environment` snapshots, and two-phase style target/transition resolution.
-- **[Layout, Geometry, and Multi-Part Controls (`layout-and-parts.md`)](./layout-and-parts.md)** — Single-pass fast paths with bounded intrinsic queries, orthogonal writing-mode constraint transposition, budgeted in-layout virtualization, 64-bit scroll anchors, shared-edge pixel snapping, and sub-part control extensibility.
-- **[Commit Protocol, Causality, and Rendering (`commit-and-rendering.md`)](./commit-and-rendering.md)** — Decoupled logical commits vs. surface presentation, versioned backpressure and snapshot recovery, co-versioned hit-test causality, conservative damage tracking, and color/HDR/display-medium management.
-- **[Typography, Layout Results, and Atomic Editing (`text-and-editing.md`)](./text-and-editing.md)** — Read-only paragraph `TextLayoutResult` contracts, versioned atomic IME/programmatic editing, exact platform offset units, and normative Unicode/OpenType rules (`UAX #9`, `UAX #14`, `UAX #29`, `UAX #50`, `fsType`).
-- **[Platform SPIs, Portability, and Security (`platform-and-portability.md`)](./platform-and-portability.md)** — Minimal `PlatformBackend` vs. optional capabilities, runtime portability abstractions, Linux FFM `libwayland-client`/`libxcb` WSI alignment, FFM upcall exception/re-entrancy barriers, and per-caller semantic authorization.
-- **[Subsystem Blueprints and Native Platform Matrix (`subsystems-and-platform-matrix.md`)](./subsystems-and-platform-matrix.md)** — Per-platform native system API mapping (Win32, macOS 26+ Liquid Glass, Wayland/XCB/D-Bus, Android, WasmGC) and implementation notes for merged titlebars, animations, effects, E-Ink/foldables, DCEVM DevTools, and game/viewport hosting.
+`kala-ui` is a pure-Java, cross-platform, high-performance, low-footprint UI framework built on **Java 25**.
 
 ---
 
-## 1. Core Goals and Three-Ring Scope Discipline
+## 1. Goals and Scope Boundaries
 
-### 1.1 Foundational Commitments
-1. **Zero `java.desktop` Dependency**: No module depends on AWT, Swing, Java2D, or `javax.imageio`.
-2. **Zero Bundled Native Libraries**: Distributions never ship or extract custom `.dll`, `.so`, or `.dylib` binaries. Pure Java implements media parsing, text shaping, layout, state, and CPU software rasterization; desktop backends invoke OS-provided system libraries via FFM (`java.lang.foreign`).
-3. **Build-Once Retained Tree with Fine-Grained Reactivity**: Components mount once per key binding; mutations propagate through fine-grained push-pull `Signal`s into an isolated retained scene without custom compiler plugins or runtime reflection.
-4. **First-Class Semantics, Headless Testing, and Remote Capability**: Rendering, hit-testing, accessibility, deterministic testing, and remote streaming derive from versioned commits over a shared architectural seam.
+### 1.1 Core Goals
+1. **Pure Java & Zero Bundled Native Libraries**
+   - Font parsing, text shaping and layout, image codecs, 2D software rasterization, layout calculation, and reactive state management are written entirely in pure Java.
+   - Distributions never bundle or extract custom `.dll`, `.so`, or `.dylib` files. Desktop backends invoke OS-provided system libraries directly through the Java 25 FFM API (`java.lang.foreign`).
+2. **Zero `java.desktop` Dependency**
+   - Core modules depend strictly on `java.base`—never on AWT, Swing, Java2D, or `javax.imageio`.
+3. **Broad Cross-Platform Reach**
+   - Targets **Windows, Linux, macOS, BSD, Android, and WebAssembly (WasmGC)**, as well as **headless testing** and **remote rendering**.
+4. **First-Class GraalVM `native-image` Support**
+   - Uses zero runtime reflection and zero dynamic bytecode generation, enabling fast-starting standalone native binaries with precomputed lookup tables in the read-only image heap.
+5. **High Performance & Low Resource Footprint**
+   - Combines data-oriented storage, sparse widget properties, on-demand scheduling (zero periodic wakeups when idle), conservative dirty-region tracking, a low-memory **pure-Java CPU tile rasterizer**, and a **lightweight GPU instanced renderer**.
+6. **Native Remote Rendering (Remote UI)**
+   - Decouples application logic from presentation over a versioned scene and input protocol, allowing an application running on Machine A to render interactively on Machine B (a thin native viewer or browser Wasm client).
 
-### 1.2 Three-Ring Scope Boundaries and Explicit Non-Goals
-- **Ring 1 — Core UI Engine**: Layout geometry (including foldable display segments), display media adaptation (`STANDARD`, `E_PAPER`, `PROJECTION_HIGH_AMBIENT`, WCG/HDR), focus and multi-modal input routing (pointer, stylus/eraser, phased trackpad, rotary, multi-axis controllers, haptics/rumble), text layout/editing/IME, and unified semantics.
-- **Ring 2 — Optional Companion Modules & Sparse Host Capabilities**: Capabilities coupled to scene commits or native window handles without burdening headless or minimal builds—including build-time i18n (`kala-ui-i18n`), paginated vector PDF printing (`kala-ui-print`), headless deterministic test drivers (`kala-ui-test`), JBR DCEVM hot-reload and diagnostic overlays (`kala-ui-devtools`), sandboxed OS file/URI portals, window-parented biometric/WebAuthn prompts, autofill, system notifications, deep-link `Command` routing, and minimal alert beeps.
-- **Ring 3 — Explicit Non-Goals (Out of Scope)**:
-  1. *Hardware I/O, sensors, & media capture/audio engines*: Cameras, capture cards, microphones, PCM audio mixing, MIDI sequencers, GPS, barometers, NFC/serial/scanner hardware, and GPIO live in independent libraries, feeding `kala-ui` via `Signal`s or imported `ExternalSurfacePrimitive` frames.
-  2. *OS-restricted out-of-process widget archives*: Surfaces prohibiting custom rendering pipelines (Apple WidgetKit / Dynamic Island Live Activities requiring serialized SwiftUI archives; Android `AppWidgets` requiring `RemoteViews` XML) integrate solely through deep-link commands and notifications.
-
----
-
-## 2. Canonical Litmus Scenario (The Five-Identity Stress Test)
-
-Every subsystem contract must hold simultaneously under the following end-to-end scenario:
-
-> A user is composing Chinese text via an uncommitted IME preedit inside **Row A** of a variable-height virtualized table. A background sort moves Row A off-screen, and the table recycles Row A's physical widget instance to display **Row B**. Concurrently, (1) a late IME commit from Row A's composition, (2) an asynchronous image decode started for Row A, and (3) a screen-reader action targeting Row A arrive—while the user drags the window onto a second monitor with a different DPI scale as the previous frame is still rendering on the GPU.
-
-A single `nodeId` or focus pointer cannot resolve this safely. The architecture maintains **five independent, monotonically versioned identities** (specified in [`identity-and-state.md`](./identity-and-state.md)):
-1. **Business Key** — Identifies the domain record (`Row A` vs. `Row B`).
-2. **Persistent State Owner** — Owns state surviving recycling, tab tear-off, or view remounting.
-3. **Mount Identity & Generation** — Uniquely identifies one lifetime binding of a widget instance to a key; recycling increments the generation and invalidates prior `EffectScope` callbacks.
-4. **Document & Edit Revision** — Versions text content, selection, and active composition state for atomic accept/reject/deduplication.
-5. **Logical Commit Version & Surface Generation** — Orders consistent layout/scene/hit-test/semantic snapshots independently of swapchain or GPU device recreation.
+### 1.2 Scope Discipline and Explicit Non-Goals
+To keep the framework lean rather than bloating into a monolithic OS layer, capabilities follow a three-ring boundary:
+- **Core Engine**: Layout geometry (including foldable hinges), display media adaptation (SDR, wide-gamut/HDR, E-Ink, projectors), multi-modal input (mouse, touch, pen/eraser, trackpad, rotary, multi-axis controllers, haptics/rumble), rich text/IME, and unified semantics.
+- **Optional Modules & Host Capabilities**: Features loaded only when needed—compile-time localization (`kala-ui-i18n`), paginated vector PDF printing (`kala-ui-print`), headless semantic testing (`kala-ui-test`), JBR DCEVM hot reload & inspector overlays (`kala-ui-devtools`), sandboxed OS file portals, biometric/WebAuthn prompts, autofill, notifications, and deep-link commands.
+- **Explicit Non-Goals (Out of Scope)**:
+  1. *Hardware I/O, sensors, & media capture/audio engines*: Cameras, capture cards, microphones, PCM audio mixing, MIDI, GPS, barometers, NFC/serial/scanner hardware, and GPIO belong in separate libraries (such as `kala-audio` or `kala-device`), feeding `kala-ui` via `Signal`s or imported `ExternalSurfacePrimitive` frames.
+  2. *OS-restricted out-of-process widget archives*: Surfaces where host OSes forbid custom rendering pipelines (Apple WidgetKit / Dynamic Island Live Activities requiring serialized SwiftUI archives; Android `AppWidgets` requiring `RemoteViews` XML) integrate only via deep-link commands and system notifications.
 
 ---
 
-## 3. Acyclic Compile-Time Dependency Graph
+## 2. Design Philosophy
 
-Conceptual layering must never introduce cyclic dependencies between core widgets and platform implementations. In the graph below, `A -> B` means `A` depends on `B` at compile time, and bracketed names (`[...]`) denote implementation-free contract packages/modules:
+Tailored to standard Java 25 (modern GC and JIT/AOT, no custom `javac` compiler plugin), `kala-ui` combines ideas from modern declarative toolkits and proven desktop frameworks while avoiding their respective pitfalls:
+
+| Layer | Architectural Approach | Pitfalls Avoided |
+| :--- | :--- | :--- |
+| **Components & Reactivity** | **Build-once retained widget tree** + **push-pull primitive `Signal`s** (SolidJS fine-grained subscriptions + JavaFX lazy invalidation) + **flat chained styling** (GPUI / CPUI style) | No custom compiler plugin (Compose); no nested generic wrapper heap bloat (SwiftUI on JVM); no immediate-mode per-frame UI re-execution GC churn |
+| **Controls & Desktop UX** | **Thin base class + sparse property slots** (WPF `DependencyProperty` spirit) + **lookless controls with sub-part IDs** (`Control` / `Behavior` / `Skin`) + **zero-cloning tunneling/bubbling events** | No heavyweight god-class (`javafx.scene.Node`); no eager `Property` wrappers on static fields; no runtime string CSS selector matching |
+| **Layout & Concurrency** | **Single-pass fast-path layout** (with bounded intrinsic queries) + **shared-edge pixel snapping** + **UI tree / Scene tree isolation** with decoupled logical commits and presentation | No unbounded multi-pass $O(2^N)$ layout blowups; no synchronous readback from UI logic into the render thread or remote viewer |
+| **Dual Renderers** | **CPU path** (CPUI / Slint spirit: zero GPU driver memory tax, tile-based dirty-rect rasterization); **GPU path** (GPUI spirit: SDF uber-shader + dynamic glyph/image atlases) | Avoids pure-CPU limits on heavy high-refresh effects while avoiding ~30–100 MB GPU context overhead on small utilities and headless hosts |
+
+---
+
+## 3. Module Topology and Portability
+
+### 3.1 Layered Architecture
+`kala-ui-scene` acts as the clean seam separating upper-level state, widgets, layout, and media parsing from lower-level rasterization, GPU drivers, windowing shells, and network transport:
 
 ```text
-media                      -> base
-scene                      -> base
-[host-contracts]           -> base
-[surface-contracts]        -> base
-[resource-contracts]       -> base
-[session-contracts]        -> base
-
-core                       -> base, media, scene, [host-contracts]
-widgets                    -> core
-
-render-cpu                 -> scene, [resource-contracts], [surface-contracts]
-render-gpu                 -> scene, [resource-contracts], [surface-contracts]
-print                      -> scene, media, [resource-contracts]
-remote-codec               -> scene, [resource-contracts], [session-contracts]
-
-platform-*                 -> [host-contracts], [surface-contracts]
-i18n                       -> base
-test                       -> core, render-cpu
-devtools                   -> core, scene
-
-app-assembly / viewer      -> widgets (or remote-codec), platform-*, render-*
+┌─────────────────────────────────────────────────────────────────────────┐
+│  Widgets, Theme, & Optional Extensions (widgets / i18n / print / test)  │
+│  Lookless controls, virtualized lists/trees, rich text, themes,         │
+│  build-time i18n, vector PDF print, headless tests, DCEVM DevTools      │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Core UI Engine (kala-ui-core)                                          │
+│  Thin Widget base & sparse storage, constraint layout, event routing,   │
+│  FocusScope navigation, animations, versioned commit scheduler          │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Pure Java Media Stack (kala-ui-media)                                  │
+│  Zero-copy OpenType/TrueType parsing, text shaping & TextLayoutResult,  │
+│  PNG / JPEG / WebP / GIF / QOI / SVG / ICC & CICP color codecs          │
+├═══════════════════[ Versioned Scene & Input Seam ]══════════════════════┤
+│  Retained Scene & Protocol (kala-ui-scene)                              │
+│  Structured UI primitives, co-versioned Hit-Test Tree, damage tracking  │
+├───────────────────────────────────┬─────────────────────────────────────┤
+│  CPU Tile Rasterizer              │  GPU Batch Renderer                 │
+│  (kala-ui-render-cpu)             │  (kala-ui-render-gpu)               │
+│  Pure-Java L1-tile 2D rasterizer  │  SDF uber-shader + texture atlases  │
+├───────────────────────────────────┴─────────────────────────────────────┤
+│  Platform Backends (kala-ui-platform-*)                                 │
+│  win32 | macos | wayland | x11 | android | wasm | remote-host / viewer  │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Foundation & Runtime Adapters (kala-ui-base & small host/surface SPIs) │
+│  Geometry & color types, unboxed Signals, buffer pools, portable SPIs   │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Key Structural Rules
-- **Thin Viewers & Print Consumers**: Renderers and remote viewers depend only on `scene` and `[resource-contracts]` (fonts, images, vector paths)—never pulling in `widgets` or application logic.
-- **Portable Core Boundary**: `base`, `media`, `scene`, `core`, `widgets`, and `render-cpu` depend only on portable `java.base` subsets behind tiny runtime adapter interfaces (see [`platform-and-portability.md`](./platform-and-portability.md)). Desktop-only JDK APIs (`java.lang.foreign`, `MemorySegment` `mmap`, `ScopedValue`, virtual threads, optional Vector SIMD) live strictly in desktop platform or runtime provider modules.
+### 3.2 Acyclic Compile-Time Dependencies
+To prevent circular dependencies between `core` and `platform-*`—and to let thin remote viewers and renderers run without pulling in `widgets`—host, surface, resource, and session interfaces live in lightweight implementation-free contract packages:
+
+```text
+media, scene, [host / surface / resource / session contracts]  ──►  base
+core          ──►  base, media, scene, [host-contracts]
+widgets       ──►  core
+render-*      ──►  scene, [resource-contracts], [surface-contracts]
+print         ──►  scene, media, [resource-contracts]
+remote-codec  ──►  scene, [resource-contracts], [session-contracts]
+platform-*    ──►  [host-contracts], [surface-contracts]
+test          ──►  core, render-cpu
+devtools      ──►  core, scene
+```
+
+### 3.3 Target Portability and Runtime Adapters
+Bytecode level, standard-library availability, threading, event-loop ownership, and native ABI vary independently across targets. Core modules (`base`, `media`, `scene`, `core`, `widgets`, `render-cpu`) rely only on portable `java.base` APIs and access JDK 25 desktop enhancements through tiny runtime adapters:
+- **`ContextSlot<T>`**: Uses `ScopedValue` on Java 25 JVMs; falls back to explicit call-stack slots on Android ART and TeaVM WasmGC.
+- **`AsyncWorkExecutor`**: Uses virtual threads on Java 25 JVMs, worker pools on Android, and cooperative tasks / Web Workers on Wasm.
+- **`ByteSlice`**: Uses `MemorySegment` / `FileChannel.map` (`mmap`) on desktop JVMs and read-only `ByteBuffer` wrappers on Android/Wasm.
+- **`SimdRasterKernel`**: Discovered via runtime capability probing rather than Multi-Release JAR version directories alone, ensuring scalar code loads cleanly on JDK 25 even when `--add-modules jdk.incubator.vector` is absent.
+
+| Target Environment | JDK / Runtime Baseline | Uses FFM | Support Tier |
+| :--- | :--- | :---: | :--- |
+| **Linux (`x64`, `AArch64`), Windows (`x64`), macOS (`AArch64`)** | Java 25 JVM & **GraalVM 25 `native-image`** | **Yes** | **Tier 1** (JVM & AOT FFM officially supported) |
+| **Windows (`ARM64`), macOS (`x64`), FreeBSD / OpenBSD / NetBSD** | Java 25 JVM (AOT as toolchain matures) | **Yes** | **Tier 2** (JVM primary, AOT experimental) |
+| **Android (`platform-android`)** | Android SDK / ART (D8/R8) | No | **Tier 1** (Portable core + Android View/Surface) |
+| **Browser WasmGC (`platform-wasm`)** | GraalVM WebImage (`svm-wasm`) / TeaVM WasmGC | No | **Tier 1** (Portable core + JS Canvas/WebGPU) |
+| **Remote Host & Thin Viewer (`platform-remote`)** | Any target above (headless host or UI viewer) | Optional | **Tier 1** |
 
 ---
 
-## 4. Runtime Ownership, Concurrency, and Failure Invariants
+## 4. Execution Model: Logical Commits vs. Surface Presentation
 
-1. **Single Serial Writer per UI Runtime**
-   - Each UI runtime instance designates one serial writer context governing input dispatch, timers, UI tasks, reactive batches, layout, and logical commits.
-   - Multiple desktop windows may share one event loop; multi-tenant remote sessions run isolated runtime writers; `EmbeddedPlatformHost` delegates tick driving to the host engine.
-2. **Decoupling Logical Commits from Display Refresh (`VSync`)**
-   - Logical state convergence, command execution, IME reconciliation, and semantic queries **must not block on display VSync**. Hidden windows, tray-resident apps, and `5 FPS`-throttled remote sessions execute logical commits immediately while skipping or coalescing surface presentation.
-3. **Immutable / Leased Reader Snapshots**
-   - Asynchronous render threads, print exporters, and network encoders observe only **complete logical commits**; shared primitive arrays and off-heap slices remain immutable under reader leases until the last consumer releases them.
-4. **Input Causality Against Presented Visuals**
-   - Pointer and touch events resolve against the **versioned Hit-Test Tree corresponding to the presented commit** observed by the user (accounting for bounded client-side predicted scroll), never blindly projecting stale coordinates onto newly mutated layouts.
-5. **Native Callback & Re-Entrancy Isolation**
-   - Every FFM `upcallStub` wraps an outer `Throwable` barrier returning platform error codes so uncaught Java exceptions never terminate the JVM.
-   - Synchronous OS re-entrancy (e.g., Win32 OLE drag loops, TSF document locks, synchronous A11y queries) reads the latest committed snapshot and queues mutations rather than re-entering an in-progress layout pass.
+### 4.1 Why Logical Commits Are Decoupled from `VSync`
+Each UI runtime has a **single serial writer** processing input events, timers, reactive batches, and layout. Crucially, **logical commits do not wait for display `VSync`**:
+- Hidden windows, system-tray apps, and remote sessions throttled to `5 FPS` still process commands, IME edits, window-close vetoes, and semantic queries immediately, skipping or coalescing pixel presentation.
+- Automated tests and AI agents await **a specific action's resulting `commitVersion`** (with explicit timeouts and blocker diagnostics) rather than "zero active animations," so an infinite loading spinner never hangs `await`.
+
+```text
+[ 1. Event & Signal Batch (Serial UI Writer) ]
+  Input / Timer / Async Task ──► Mutates Signals
+    └──► Marks fine-grained dirty domains (STRUCTURE | MEASURE | PLACE | PAINT | HIT_TEST | SEMANTICS).
+         When no signals are dirty and no animations/tickers run: zero periodic framework wakeups.
+
+[ 2. Logical Commit (commitVersion = N) ]
+  a. Tick & Transitions ──► Steps active FrameTickers, Timelines, and Springs
+  b. Pull & Style       ──► Evaluates dirty computed signals; resolves style Target & Presented values
+  c. Layout & Snap      ──► Runs constraint layout along dirty boundaries; snaps shared pixel edges
+  d. Atomic Publish     ──► Emits a consistent (Scene, Hit-Test Snapshot, optional Semantics) commit
+
+[ 3. Asynchronous Surface Presentation (Render Thread / Remote Viewer) ]
+  ├──► Local CPU Thread:  Applies deltas, computes conservative Dirty Rects, rasterizes intersecting tiles
+  ├──► Local GPU Thread:  Applies deltas, updates instance buffers & atlases, submits batched draw calls
+  └──► Remote Channel:    Streams versioned deltas & asset chunks; viewer composites & presents locally
+```
+
+### 4.2 Frame Pacing (`PresentMode`)
+Windows configure wakeup triggers, FPS caps, swapchain preferences, and in-flight frame depth (`1` or `2` to avoid triple-buffering lag):
+- **`ON_DEMAND_VSYNC` *(default)***: Dormant when idle; aligns to monitor VSync (`60Hz–240Hz` VRR) when active.
+- **`CAPPED(maxFps)`**: Coalesces presentation to an explicit ceiling (e.g., `30 FPS` battery-saver utilities, `5–10 FPS` E-Ink, or low-bandwidth remote sessions).
+- **`CONTINUOUS_VSYNC`**: Wakes every refresh for active `FrameTicker` game/video views using a bounded fixed-timestep accumulator.
+- **`UNCAPPED`**: Requests immediate presentation where supported (falling back to `FIFO` where required by Vulkan/OS) for latency testing and `kala-ui-devtools` benchmarks.
+
+### 4.3 Backpressure, Coalescing, and Input Causality
+- **Versioned Delta Recovery**: Every delta declares `(viewGeneration, baseVersion -> targetVersion)`. If a slow GPU or remote viewer falls behind (e.g., parked at `v9` while `v10` creates a node and `v11` recolors it), it either applies deltas in sequence before drawing once, receives a **coalesced delta `(v9 -> v11)`**, or falls back to a **full snapshot** when its memory budget fills. Non-droppable events (IME acks, announcements, resource releases) travel on reliable ordered records.
+- **Co-Versioned Hit-Testing**: Pure drawing primitives lack disabled states, modal blocking, and part IDs. Each layout commit publishes a lightweight **Hit-Test Snapshot**, and pointer events carry `(viewGeneration, presentedCommitVersion, predictedScrollEpoch)`. If a target retired or shifted between what the user saw and the host's latest commit (e.g., during predicted scroll or a FLIP swap), the host cancels or resynchronizes rather than landing a stale click on the wrong item.
 
 ---
 
-## 5. Reproducible Performance Budgets (Replacing Absolute Claims)
+## 5. Component Model, Reactivity, and Styling (`kala-ui-core`)
 
-Engineering targets are defined as falsifiable budgets measured under pinned hardware, OS, font set, resolution, DPI scale, dataset size, and warm/cold state:
+### 5.1 Build-Once Components, Five Identities, and `EffectScope`
+Component `build()` methods execute **once upon mount** rather than re-running every frame. Static properties store unboxed primitives directly; reactive bindings attach only where explicitly bound.
 
-| Metric | Measurement Definition & Target Baseline |
-| :--- | :--- |
-| **Idle Quiescence** | **Zero periodic framework wakeups and zero scene/present submissions** when a window has no dirty signals, active animations, or `FrameTicker`s (excluding external OS/JVM background threads). |
-| **Steady-State Frame Allocations** | **0 heap bytes allocated per frame** on the render path and bounded/zero allocations on steady-state scroll/pointer routing after warmup, verified via thread allocation counters in `kala-ui-devtools` and JMH/JFR suites. |
-| **Memory Accounting** | Reported explicitly across **Java heap**, **off-heap mapped assets**, **atlas caches**, **in-flight commit queues**, and **swapchain surfaces** (noting that a single `3840 × 2160` 4-byte surface consumes `~31.6 MiB`, or `~94.9 MiB` triple-buffered, independent of the CPU rasterizer's `16 KiB` L1 working tile). |
-| **Latency & Frame Percentiles** | Track cold-start time-to-interactive, `p50`/`p95`/`p99` commit and raster durations, local immediate feedback latency vs. remote host-ack reconciliation latency, and DCEVM subtree remount latency. |
+```java
+public final class CounterCard extends Component {
+    // Keyed component state survives DCEVM build() remounts and cross-window tab migration
+    private final IntSignal count = state("count", () -> Signal.ofInt(0));
+
+    @Override
+    protected Widget build(BuildContext cx) {
+        return Column.create()
+            .style(s -> s.paddingInline(16).paddingBlock(12).gap(12).rounded(8).bg(Theme.SURFACE))
+            .children(
+                Text.bind(() -> "Clicked: " + count.get() + " times")
+                    .style(s -> s.fontSize(15).weight(FontWeight.BOLD)),
+                Row.create()
+                    .style(s -> s.gap(8))
+                    .children(
+                        Button.of("Increment").onClick(e -> count.inc()),
+                        Show.when(() -> count.get() >= 10, () -> Badge.of("Hot"))
+                    )
+            );
+    }
+}
+```
+
+- **Dynamic Structural Containers**: `Show.when(...)`, `Switch.of(...)`, `VirtualList.of(...)`, **`KeyedEach.of(...)`** (reconciling non-virtualized forms/lists by business key without losing focus or input), and **`MovableContent`** (reparenting live tabs across windows while preserving state).
+- **Five Orthogonal Identities** (preventing cross-talk when virtualized cells recycle during async loads and active IME input):
+  1. **Business Key** — Identifies the domain item across sorting and filtering.
+  2. **Persistent State Owner** — Scopes state surviving unmount, tab tear-off, or compatible hot reload.
+  3. **Mount Identity & Generation** — Increments whenever a pooled widget rebinds to a new key; every async callback, timer, and pointer capture checks `(mountId, mountGeneration)`.
+  4. **Document & Edit Revision** — Versions text, selection, and composition state atomically.
+  5. **Commit Version & Surface Generation** — Versions logical scene snapshots independently of swapchain recreation.
+- **`EffectScope` Lifecycle**: Covers subscriptions created in `build()` *and* timers, animations, captures, and async tasks spawned in event handlers (`cx.scope()`). Rolls back cleanly if `build()` throws, resolves active edits before cell pooling, and prevents listener leaks.
+
+### 5.2 Glitch-Free Signals and Retained `Environment`
+- **Verifiable Signal Rules**: Conditional reads (`flag.get() ? a.get() : b.get()`) dynamically unsubscribe unused branches on each evaluation. Reads within a batch see prior writes immediately; derived signals pull lazily in topological order so diamond graphs never observe mixed old/new states; cycles throw a clear diagnostic. Framework async APIs (`CompletableFuture` dialogs, clipboard, portals) marshal completions onto the UI writer and check `mountGeneration`.
+- **Node-Retained `Environment` Snapshots**: Because Java 25 `ScopedValue` bindings exit when the synchronous call returns, mounted nodes retain an immutable reference to their inherited `Environment` (`Theme`, `Locale`, `WritingMode`, `A11yPreferences`) for deferred closures. Detached popups inherit logical theme/locale from their owner widget while reading `renderScale` and `hdrHeadroom` from their host surface.
+
+### 5.3 Thin Base Class and Two-Phase Styling
+- **Sparse Properties**: `Widget` holds only tree links, layout bounds, state bitmasks, and an optional sparse extension array—paying zero per-instance fields for unused transforms, shadows, drag handlers, or custom `StyleKey<T>` properties.
+- **Two-Phase Target vs. Presented Style Resolution**:
+  1. **Target Value**: Resolved first in priority order: `Inherited/Theme Default < Style Variant < Combined Pseudo-States (DISABLED, PRESSED, HOVERED, FOCUSED, FOCUS_VISIBLE) < Inline Binding / Override < Forced-Colors Policy`.
+  2. **Presented Value**: If a `.transition(...)` applies, an `AnimationController` smoothly interpolates from the current **Presented Value** toward the new **Target Value** (so dynamic inline bindings trigger transitions rather than shadowing them, reversing smoothly on mid-flight interruption).
 
 ---
 
-## 6. Roadmap: Four P0 Verification Prototypes and Three-Tier Testing
+## 6. Layout, International Writing Modes, and Lookless Controls
 
-Before freezing public APIs, internal bit-packing layouts, or wire encodings, four minimal prototypes must pass end-to-end verification:
+### 6.1 Single-Pass Fast Path with Bounded Queries
+Containers default to single-pass `BoxConstraints(minInline, maxInline, minBlock, maxBlock)` measurement. Auto-sized Grid tracks, wrapped aspect-ratio items, and orthogonal subtrees may run bounded, side-effect-free `IntrinsicQuery` measurements cached by `(queryKind, constraints, contentRevision, fontRevision, envVersion)`, publishing **one final immutable geometry** per commit.
 
-| Order | Minimal Prototype | Mandatory Acceptance Criteria |
-| :---: | :--- | :--- |
-| **1** | **Headless Runtime + `TextInput` + Multi-Thumb `RangeSlider` + Variable-Height `VirtualList`** | Conditional `Signal` branch switching unsubscribes stale sources; diamond graphs exhibit zero intermediate glitches; repeated mount/unmount returns listener count to baseline. Sorting, cell recycling, hot remounting, and late async callbacks never mutate the wrong item. Both slider thumbs focus, overlap-disambiguate, and expose distinct semantics using only public extension contracts. |
-| **2** | **Single Desktop Window with Live IME, Screen Reader, & Anchored Popups** | Pressing `Enter` to pick an IME candidate never submits the enclosing form; composition undo reverts one committed phrase. Mixed LTR/RTL Bidi, ligatures, multi-codepoint emoji, and vertical Traditional Mongolian carets round-trip accurately through `hitTest`. Adjacent boxes at `125%` scale show zero 1px seams; cross-monitor DPI dragging keeps popups and IME candidate windows aligned; screen readers locate and realize off-screen virtual row `#50,000`. |
-| **3** | **In-Process Slow-Consumer & Disconnect/Reconnect Simulator** | Injects artificial consumer stalls, skipped draws, delta coalescing, asset eviction, and surface destruction/recreation. After catch-up, consumer state matches a fresh full snapshot identically with bounded queue memory. Clicks after predicted scroll never hit newly shifted targets; action completion predicates resolve deterministically even while an infinite spinner animation runs. |
-| **4** | **Early Multi-Target Bring-Up *(parallel with #1)*** | Validates FFM `libwayland-client` keymap-fd + Vulkan WSI presentation on Linux, FFM upcall exception barriers, and post-close resource reclamation. Compiles and runs window creation, input, partial redraw, and teardown across Desktop JVM, GraalVM `native-image`, Android toolchain, and chosen WasmGC toolchain, recording the verified portability matrix. |
+### 6.2 Orthogonal Writing Modes (`RTL` and Vertical Traditional Mongolian)
+`Locale`, inline `TextDirection` (`LTR` / `RTL`), and container `WritingMode` are decoupled—so a vertical document pane never forces surrounding toolbars, charts, or video controls to rotate:
+- `HORIZONTAL_TB` + `LTR` (Latin, modern CJK, Cyrillic: inline `Left → Right`, block `Top → Bottom`)
+- `HORIZONTAL_TB` + `RTL` (Arabic, Hebrew, Persian: inline `Right → Left`, block `Top → Bottom`)
+- **`VERTICAL_LR` + `LTR`** (**Traditional Mongolian, Manchu, Sibe**: inline `Top → Bottom`, **block `Left → Right`**)
+- `VERTICAL_RL` + `LTR` (Traditional vertical CJK: inline `Top → Bottom`, block `Right → Left`)
 
-### Three Complementary Automated Test Tiers
-1. **Semantic Intent Tier (`kala-ui-test`)**: Drives controls via `Role`, `name`, `testTag`, and `SemanticAction`s over virtual time.
-2. **Synthetic Device & Deterministic Pixel Tier**: Injects raw pointer/touch/key/IME sequences under controlled virtual clocks (governing task queues, asset completion order, animation sampling, and simulated network RTT); compares incremental CPU dirty-tile output pixel-for-pixel against full-frame CPU reference renders, and validates GPU/typography outputs within explicit geometric and perceptual tolerances.
-3. **Live Native Platform Tier**: Exercises real OS window managers, Wayland/X11 protocols, native IME engines (Chinese/Japanese/Mongolian), and OS assistive bridges.
+At orthogonal boundaries (e.g., a horizontal `300 × 80 dp` parent hosting a `VERTICAL_LR` child), constraints transpose automatically (`maxInline = 80, maxBlock = 300`). Horizontal modes align to the **`Alphabetic` baseline**; vertical modes switch to the **`Central` baseline** (matching OpenType `BASE`/`vhea` and the Mongolian *Nirugu* spine).
+
+### 6.3 Shared-Edge Pixel Snapping and 64-Bit Virtualization
+- **Shared-Edge Snapping**: Rounding child widths independently causes 1px seams (`2 * round(10 * 1.25) = 26 px != round(20 * 1.25) = 25 px`). Layout snaps **shared ancestor edges** (`[0, 13, 25]` -> widths `13 px` and `12 px`), models `1 physical px` hairlines distinctly from `1 dp`, and freezes **2D affine transforms (`2×3`)** as the cross-platform baseline.
+- **Budgeted Virtualization & 64-Bit Scroll Anchors**: `VirtualList`, `VirtualTree`, and `VirtualTable` (2D row/column virtualization) realize variable-size items within a bounded per-commit layout budget. Because `float32` loses 1px precision at large offsets (`Math.ulp(20_000_000f) == 2.0f`), scroll state anchors on **`ScrollAnchor(businessKey, double intraItemOffsetDp)`** with `double` cumulative estimates, converting only viewport-local offsets to `float`.
+
+### 6.4 Lookless Controls and Sub-Part Identity (`PartId`)
+Controls separate headless state machines (`Behavior` / `SelectionModel`) from replaceable visual `Skin`s. `Skin`s may mount child widgets or emit `Scene` primitives directly while registering **typed `PartId`s** (e.g., `LOWER_THUMB` and `UPPER_THUMB` on a **Multi-Thumb Range Slider**)—giving each sub-part independent focus, touch slop, pseudo-states, and WAI-ARIA semantics. Controls support both controlled and uncontrolled values without validation writeback loops.
+
+---
+
+## 7. Typography, Rich Text Editing, IME, and Data Transfer
+
+### 7.1 Zero-Copy Fonts, `TextLayoutResult`, and Script Standards
+- **Zero-Copy Fonts & Unicode Tries**: Font tables parse over read-only `ByteSlice` views (`mmap` on desktop). Precompiled bit-packed tries for **UAX #9 (Bidi)**, **UAX #14 (Line Breaking)**, **UAX #29 (Graphemes)**, and **UAX #50 (Vertical Orientation)** reside in the read-only `native-image` heap.
+- **Shared `TextLayoutResult`**: Because `ffi` ligatures, multi-codepoint emoji, and Bidi split carets cannot be reconstructed from `glyphId[]` alone, paragraph shaping produces an immutable, versioned **`TextLayoutResult`** (clusters, caret stops, baselines, inline embeds, visual run order) driving rendering, `hitTest`, selection boxes, IME anchors, and screen-reader bounds. Paragraphs resolve UAX #9 levels, shape with font fallback, break lines (re-shaping split ligatures/joins at line edges), and reorder visually per line.
+- **Exact Script & OpenType Rules**:
+  - **UAX #50 Vertical Orientation**: Both `Tu` and `Tr` (e.g., `U+30FC` `ー`) check the font's `GSUB` `vert` alternate **first**, falling back to upright (`0°`) or engine `90°` CW rotation only when absent. Engine-rotated runs never enable `vrt2`, preventing double `180°` rotation.
+  - **Hebrew vs. Cursive Scripts**: Hebrew uses UAX #9 Bidi + `GPOS` (`mark`/`mkmk`) positioning without Arabic cursive joining. Arabic and **Traditional Mongolian (`U+1800..U+18AF`)** use dedicated cursive joining state machines—supporting `FVS1`–`FVS4` (`U+180B..180D, 180F`), **Unicode 16+ `MVS` (`U+180E`)** separated case suffixes, and legacy `NNBSP` (`U+202F`) compatibility.
+  - **DPI-Adaptive Rasterization**: Low-DPI screens (`< 1.5x`) apply vertical auto-hinting; HiDPI screens (`>= 2.0x`) use unhinted `1/4`-pixel subpixel positioning.
+
+### 7.2 Rich Text, Atomic IME Sessions, Autofill, and Clipboard / DnD
+- **Piece Table / Rope Editor**: Multi-line and rich-text editors use an immutable-snapshot Piece Table / Rope (propagating cross-chunk UAX #29 state such as Regional Indicator flag pairs), supporting background virtual-thread syntax highlighting, **inline atomic widget/image embeds**, paragraph virtualization, and **IME-isolated Undo/Redo** (recording finalized `CommitText` rather than intermediate `Preedit` steps).
+- **Versioned Atomic `TextInputSession`**:
+  - Edit transactions carry `(sessionId, baseEditRevision, opSequence, replaceRange, preeditClauses, newSelection)` to atomically apply, deduplicate retries, or reject/resync stale edits across rapid focus changes and remote links.
+  - While composition is active (`hasPreedit`), `Enter`/`Space`/`Escape` control candidate selection without submitting enclosing forms. Multi-clause preedits report exact **target-clause bounds** (shifting underlines to column edges in `VERTICAL_LR` Mongolian / `VERTICAL_RL` CJK).
+  - **Exact Platform Offset Units**: Translated explicitly per API—**IBus** `SurroundingText` uses Unicode codepoints, **Wayland `text-input-v3`** uses UTF-8 bytes, **Android `InputConnection`** provides both UTF-16 and codepoint methods, and **Windows `TSF` / macOS `NSTextInputClient` / Wasm `EditContext`** use UTF-16 code units.
+- **Autofill, Passkeys, & Delayed `DataTransfer`**:
+  - `AutofillRole` (`USERNAME`, `CURRENT_PASSWORD`, `ONE_TIME_CODE`) bridges Android `AutofillManager`, Wasm `autocomplete` + WebAuthn, macOS `AuthenticationServices` + Keychain, Win32 FFM `WebAuthn.dll` + Vault, and Linux D-Bus `org.freedesktop.secrets`, while `PASSWORD` mode suspends IME personalization hints.
+  - Clipboard and Drag-and-Drop share a multi-MIME **`DataTransfer`** (`text/plain`, sanitized `text/html`, `text/uri-list`, `image/png`, intra-process Java objects) backed by immutable copy-time snapshots, lazy `DataProvider` promises, async `CompletableFuture` reads, Linux/BSD middle-click **`PRIMARY` selection**, custom translucent drag previews, edge auto-scroll, `500 ms` spring-loaded targets, and chunked remote file drops.
+
+---
+
+## 8. Scene Graph, Animations, Dual Renderers, Materials, and HDR
+
+### 8.1 Scene Primitives and Conservative Damage Tracking
+- **Scene Nodes**: `TransformNode`, `ClipNode`, `LayerNode` (true offscreen group opacity, blend modes, Dual-Kawase GPU / O(1) 3-pass CPU box blur, and backdrop blur), and `ScrollNode`, paired with leaf primitives:
+  - `BoxPrimitive` (gradients, borders/hairlines, and **zero-FBO analytical SDF + Gaussian `erf` inner/outer shadows**)
+  - `GlyphRunPrimitive` (2D `(dx, dy)` glyph offsets + `0°`/`90°` `GlyphOrientation` batching without extra `TransformNode`s)
+  - `ImagePrimitive` & `PathPrimitive` (with optional RTL `autoMirror`)
+  - `SpriteBatchPrimitive` (single-node flat array batching for tens of thousands of 2D sprites or chart points)
+  - `ExternalSurfacePrimitive` (fence-synchronized zero-copy hardware textures: Win32 `DXGI HANDLE`, macOS `IOSurfaceRef`, Linux/BSD `DMA-BUF` fd, Android `HardwareBuffer`, Wasm `GPUTexture`)
+- **Conservative Damage**: Dirty regions union `oldBounds ∪ newBounds` plus stroke/shadow outsets, propagate upward across intersecting backdrop-blur kernels, and track **per-backbuffer swapchain history** (falling back to full redraw if buffer age is invalidated). Custom 2D `Canvas` drawing records into serializable primitives rather than opaque lambdas.
+
+### 8.2 JavaFX-Grade Controllable Animations
+Pairs 1-line `.transition(Spring.SNAPPY)` styling with explicit, unboxed **`AnimationController`**, **`Timeline` (`KeyFrame`s + cue callbacks)**, **`Tween`**, **velocity-preserving interruptible `SpringAnimation`**, **`Sequence` / `Parallel` / `Stagger`**, and single-layout **FLIP** transitions—supporting `play()`, `pause()`, `seek(fraction)` gesture scrubbing, `setRate(-1f)` reverse playback, automatic `EffectScope` disposal, and compositor promotion for visual-only tracks.
+
+### 8.3 Dual Renderers, Color / HDR, Native Materials, and E-Ink
+- **CPU (`render-cpu`) & GPU (`render-gpu`)**: `render-cpu` bins dirty rects into `32×32` L1-cache linear-light tiles with dithered writeback (eliminating GPU driver memory overhead on lightweight tools and serving as universal fallback, including automatic fallback on GPU device loss). `render-gpu` batches SDF primitives, masks, offscreen layers, and paged Glyph/Image Atlases shared across compatible windows on the same `Device`.
+- **Type-Safe Color & HDR Surfaces**:
+  - Public `Color` APIs preserve type-safe channels and `ColorSpace` descriptors (`sRGB`, `Display P3`, `Rec.2020`, `Extended Linear sRGB / scRGB`, `Rec.2100 PQ` / `HLG`, perceptual **`OKLab` / `OKLCH`**, plus pure-Java CICP, ICC v2/v4, and **ISO 21496-1 HDR Gain Maps**), keeping 64-bit `float16` packing purely internal.
+  - Because `RGB10A2` provides only 2-bit (4-level) alpha, it is used strictly for **opaque** wide-gamut surfaces; translucent windows and OS backdrop windows use `RGBA8` or `RGBA16_FLOAT`. HDR promotion uses hysteresis timers (preventing per-frame swapchain recreation), anchors linear `1.0` to the OS SDR reference white level (`~203 nits`), and applies live perceptual tone mapping across monitors.
+- **Native OS Backdrops & In-Window Optical Glass**:
+  - Behind-window backdrops bind **macOS 26+ `NSGlassEffectView` / `NSGlassEffectContainerView` (Liquid Glass)** (falling back to `NSVisualEffectView` Vibrancy), **Windows 11 DWM `Mica` / `Mica Alt` / `Acrylic`**, and **Wayland `ext-background-effect-v1`**; in-window floating bars can also use `render-gpu`'s cross-platform optical refraction glass shader.
+- **E-Ink & Projectors (`DisplayMedium`)**: `E_PAPER` disables animations/blinking/subpixel AA, switches `ScrollNode` to **page-stepped scrolling**, applies monochrome solid-border themes with optional **Atkinson dithering**, and emits fast-ink (`A2`/`DU`) vs. full (`GC16`) waveform hints. `PROJECTION_HIGH_AMBIENT` boosts dark contrast, thickens thin font weights, and applies `overscan` insets.
+
+---
+
+## 9. Multi-Modal Input, Windowing, and Native Shell Integration
+
+### 9.1 Unified Multi-Modal Input
+- **Pointers, Stylus Erasers, & Trackpads**: Unifies `MOUSE`, `TOUCH`, `PEN` (**`StylusTool.TIP` vs. `ERASER`**, barrel buttons, twist, proximity hover, and overridable pen-priority palm rejection), 6DoF spatial rays, and privacy-preserving transient gaze-pinch into `PointerEvent` with coalesced historical samples and zero sticky `:hover` on touch. Separates `stopPropagation()` from `preventDefault()` over a borrow-only `RoutedEventContext` cursor (`event.snapshot()` for async retention). Multi-touch Gesture Arena dispatches **`PointerCancel`** on scroll takeover; trackpads separate **`DIRECT`** contact from **`MOMENTUM`** inertia; small controls support `44×44 dp` touch hit-test slop bounded by clips/modals; games/3D views get **`PointerLock` raw mouse deltas** and layout-independent **`PhysicalKey` scancodes**.
+- **Rotary & Multi-Axis Controllers**: `RotaryEvent` handles dials and digital crowns; generalized `ControllerDevice` streams cover gamepads, 5-way switches, TV remotes, steering wheels, flight sticks, and **6DoF 3D SpaceMice**, driving both `FocusScope` 2D navigation and multi-channel **dual-motor + trigger rumble**.
+
+### 9.2 Linux/BSD FFM Client Decision and Native Callback Safety
+- **Why Linux/BSD Uses FFM `libwayland-client` & `libxcb`**: Wayland delivers `SCM_RIGHTS` file descriptors mid-stream (required immediately for `wl_keyboard.keymap` and clipboard pipes, which `java.nio.channels.SocketChannel` cannot read), and Vulkan WSI (`vkCreateWaylandSurfaceKHR` / `vkCreateXcbSurfaceKHR`) requires real C `wl_display*` / `xcb_connection_t*` pointers. Default desktop backends therefore bind **host-provided `libwayland-client.so` and `libxcb.so` via FFM** alongside XML-generated Java bindings—preserving zero bundled native libraries while supporting full Vulkan WSI (scoping pure-socket `recvmsg` wire clients as an optional `wl_shm` CPU path).
+- **FFM Upcall & Re-Entrancy Safety**: Every FFM `upcallStub` wraps an outer `Throwable` catch barrier (preventing uncaught exceptions from terminating the JVM) and drains in-flight OS callbacks/ref-counts before closing its `Arena`. Synchronous OS re-entrancy (Win32 `DoDragDrop`, TSF Document Locks, AppKit main-thread calls) reads immutable committed snapshots and queues writes without re-entering active layout passes. Built-in GraalVM `Feature` hooks register FFM descriptors automatically at build time.
+
+### 9.3 Desktop Windowing, Merged Titlebars, Safe Geometry, and System Menus
+- **Anchor-Relative Surfaces & Multi-Window**: Popups position via parent-relative anchor rects and flip rules rather than global `(screenX, screenY)` coordinates (matching Wayland `xdg_positioner` and optional OpenXR / WebXR spatial 2D panels). Windows share GPU atlases and `mmap` fonts, use `CompletableFuture` non-blocking modality (never silently turning non-modal windows into blocking modals on single-surface hosts), and support intra-process tab tear-off.
+- **Merged Custom Titlebars (`TitlebarMode.MERGED`)**: Headers consume `WindowInsets.captionControls` and mark `DRAG_AREA` / `MAXIMIZE_BUTTON` roles—preserving Win11 `WS_OVERLAPPEDWINDOW` rounded shadows and returning **`HTMAXBUTTON` on `WM_NCHITTEST` to trigger native Win11 Snap Layouts**, centering real macOS Traffic Lights via `NSWindowStyleMaskFullSizeContentView`, and delegating Wayland `xdg_toplevel.move` / `show_window_menu` and X11 `_NET_WM_MOVERESIZE`.
+- **`ViewportSafeGeometry`, Foldables, & Multi-Monitor HiDPI**: Exposes `safePadding`, exact `cutoutRects` (usable flanking space), `waterfallInsets`, `screenCornerRadii`, `systemGestureExclusionRects`, and foldable `DisplaySegments` (`hingeBounds`, `HALF_OPENED` postures). Supports true fractional HiDPI (Wayland `wp-fractional-scale-v1`, Win32 `PER_MONITOR_AWARE_V2` suggested rects without cross-screen ping-pong) and hot-unplug off-screen window recovery.
+- **Taskbar, Modern Tray, Global Menus, & Portals**: Bridges taskbar progress/badges/attention (`ITaskbarList3`, `NSDockTile`, D-Bus `LauncherEntry`, Wayland `xdg-activation-v1`), modern trays (`Shell_NotifyIconW`, `NSStatusItem`, D-Bus `StatusNotifierItem`), **macOS global `NSMenu`** (per-window switching, windowless Dock residency, semantic `MenuRole`s `ABOUT`/`SETTINGS`/`SERVICES`/`HELP_SEARCH`, single-fire `performKeyEquivalent:` arbitration), contextual `Command` projections (`NSTouchBar`, `MPRIS2`, `RadialController`, `Ctrl+K` palette), and zero-permission **OS Portals** (D-Bus `XDG Desktop Portal`, `IFileDialog`, `NSOpenPanel`, Android SAF).
+
+---
+
+## 10. Unified Semantics, I18n, Print, Remote UI, DevTools, and Games
+
+### 10.1 Unified Semantics: Accessibility, `kala-ui-test`, and AI Agents
+Screen readers, headless UI tests, command palettes, and AI agents share one lazily activated duplex **Semantic & Action Bus (`SemanticTreePatch` + `SemanticActionRequest` + `CommandRegistry`)**:
+- **Zero Cost When Unsubscribed & Cold-Start Ready**: Allocates zero tree structures until a consumer attaches; exposes a lightweight activation landmark on Web `<canvas>` and stable synchronous-snapshot roots on native bridges (**Win32 UIA FFM COM VTables**, **macOS `NSAccessibility`**, **Linux/BSD pure-Java D-Bus `AT-SPI2`**, **Android `AccessibilityNodeProvider`**, **Wasm ARIA Overlay**), including `IVirtualizedItemProvider`-style keyed lookup to realize off-screen virtual row `#50,000` and full **Braille** compatibility.
+- **Coordinate-Free Deterministic Testing (`kala-ui-test`)**: Mounts views on `HeadlessTestPlatform` without OS windows, GPUs, or screen readers—locating controls by `Role` + `name` or locale-invariant `testTag`, invoking `SemanticAction`s directly, stepping virtual clocks (`advanceTime`) with zero `Thread.sleep`, and running pixel-exact `render-cpu` golden snapshot checks.
+- **Per-Caller Security & Opt-In AI Agent / MCP Control**: Differentiates permissions across local AT, tests, read-only viewers, remote controllers, deep links, and opt-in AI/MCP agents—discovering unopened menu `Command`s with typed schemas, re-verifying target `mountGeneration` and modal blocking at execution time, redacting `PASSWORD`/`@Sensitive` data across semantics/logs/streams, and measuring WCAG contrast against actual composited colors.
+
+### 10.2 Localization (`kala-ui-i18n`) and Vector Printing (`kala-ui-print`)
+- **Localization**: Session/subtree `Signal<Locale>` triggers in-place hot-switching, derives default `WritingMode`, maps OpenType `locl` tags, and reorders CJK/regional font fallback chains; presentation-only `FSI..PDI` Bidi isolates keep raw copy/search strings clean. Optional `kala-ui-i18n` compiles **ICU MessageFormat 2.0 / Fluent** bundles at build time into strongly-typed Java accessors and pruned plural rules (avoiding `ResourceBundle` reflection and ~15–20 MB `native-image` CLDR bloat).
+- **Vector Printing**: `kala-ui-print` re-layouts paginatable content (printing all 10,000 rows of a table rather than only visible rows) through a pure-Java **`PdfSceneBackend`**—honoring OpenType **`OS/2.fsType`** embedding licenses and submitting vector PDFs to OS print dialogs and pure-Java HTTP/IPP CUPS spools.
+
+### 10.3 Remote UI, JBR DCEVM DevTools, and Game Hosting
+- **Remote UI (`platform-remote`)**: Uses a portable versioned wire protocol (never leaking pointers or enum ordinals) supporting both **shared-screen mirroring** and **independent multi-tenant sessions** (distinct viewport widths/locales), streaming content-hashed assets (PNG/WebP/QOI and `fsType`-cleared glyph data), bounded client-side predicted scroll, and `0 ms` local IME candidate popups.
+- **Hot Reload & Inspector (`kala-ui-devtools`)**: Optional `0-byte`-in-production module intercepting **JBR DCEVM** (`-XX:+AllowEnhancedClassRedefinition`) class and lambda redefinitions to reset `EffectScope`s and remount live `Component`s in place while preserving compatible state, focus, and scroll offsets (plus NIO asset/i18n hot reload). Includes a reflection-free `F12` overlay (box/baseline/touch-slop picker, dirty-tile flashing, commit/allocation HUD, style-precedence & signal provenance inspector, and one-click `RTL` / `VERTICAL_LR` Mongolian / `0.1x` slow-mo / RTT simulator).
+- **Game & 3D Viewport Hosting**: Supports FXGL-class 2D/hybrid engines upward (`SpriteBatchPrimitive`, zero-copy `ExternalSurfacePrimitive`, `FrameTicker`, `PointerLock`, `PhysicalKey`, `ControllerDevice` rumble) and embeds inward into external LWJGL/`vulkan4j` games via **`EmbeddedPlatformHost`**.
+
+---
+
+## 11. Performance Budgets and Verification Roadmap
+
+### 11.1 Reproducible Engineering Budgets
+All performance claims are verified as concrete budgets under pinned hardware, resolution, scale, font set, and warm/cold profiles:
+- **Idle Quiescence**: Zero periodic framework wakeups and zero scene/present submissions when no signals are dirty and no animations/tickers run.
+- **Steady-State Allocations**: Zero heap bytes allocated per frame in the raster/GPU render loop and zero event-cloning allocations along steady-state pointer/scroll paths after warmup.
+- **Explicit Memory Accounting**: Tracked separately across Java heap, `mmap` font slices, bounded atlases/queues, and swapchain surfaces (e.g., accounting explicitly for `~31.6 MiB` per `3840×2160` 4-byte surface alongside the CPU rasterizer's `16 KiB` L1 working tile).
+
+### 11.2 Four P0 Verification Prototypes (Pre-Freeze Gate)
+Before freezing public APIs, internal bit-packing layouts, or remote wire schemas, four minimal prototypes validate the core contracts across three automated test tiers (semantic intent, synthetic device + pixel-exact CPU reference diffing, and live native OS testing):
+
+1. **Headless Core & State Torture Prototype** (`TextInput` + Multi-Thumb `RangeSlider` + Variable-Height `VirtualList`): Proves branch unsubscription, glitch-free diamond signals, zero listener leaks across mount/recycle cycles, race-free late callbacks under sorting/recycling, and two-thumb `PartId` focus/semantics using only public SPIs.
+2. **Live Desktop Window Prototype** (Native IME + Screen Reader + Anchored Popups): Proves `Enter` candidate selection never submits forms, mixed Bidi/ligature/emoji/`VERTICAL_LR` Mongolian caret `hitTest` round-trips, `125%` shared-edge snapping has zero 1px seams, cross-monitor DPI dragging keeps popups/IME aligned, and screen readers realize off-screen virtual row `#50,000`.
+3. **Slow-Consumer & Reconnect Simulator**: Proves delta coalescing and full-snapshot fallback converge identically with bounded memory under `500 ms` stalls, predicted-scroll clicks never hit shifted items, and action awaits resolve while an infinite spinner runs.
+4. **Multi-Target Portability Bring-Up *(parallel with #1)***: Proves FFM `libwayland-client` keymap-fd + Vulkan WSI presentation on Linux, FFM upcall exception barriers, post-close resource reclamation, and minimal window/input/redraw bring-up across Desktop JVM, `native-image`, Android, and WasmGC.
