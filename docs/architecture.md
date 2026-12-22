@@ -7,9 +7,9 @@
 ## 1. Goals and Scope Boundaries
 
 ### 1.1 Core Goals
-1. **Pure Java & Zero Bundled Native Libraries**
-   - Font parsing, text shaping and layout, image codecs, 2D software rasterization, layout calculation, and reactive state management are written entirely in pure Java.
-   - Distributions never bundle or extract custom `.dll`, `.so`, or `.dylib` files. Desktop backends invoke OS-provided system libraries directly through the Java 25 FFM API (`java.lang.foreign`).
+1. **Pure Java, Zero Bundled Native Libraries, & Pluggable Backends**
+   - Font parsing, text shaping and layout, image codecs, 2D vector/UI rasterization, layout calculation, and reactive state management are written entirely in pure Java.
+   - Official distributions never bundle or extract custom `.dll`, `.so`, or `.dylib` files: default desktop backends invoke host OS libraries via the Java 25 FFM API (`java.lang.foreign`). Crucially, **FFM is never hardcoded into core or SPI contracts**, allowing any windowing or GPU backend to be replaced independently (e.g., Android SDK, Wasm JS/WebGPU, pure UNIX sockets, embedded `DRM/KMS`, static-linked iOS `@CFunction`/JNI, `SDL3`/`LWJGL`, or `JavaFX`/`Swing` migration bridges).
 2. **Zero `java.desktop` Dependency**
    - Core modules depend strictly on `java.base`—never on AWT, Swing, Java2D, or `javax.imageio`.
 3. **Broad Cross-Platform Reach**
@@ -66,26 +66,29 @@ Tailored to standard Java 25 (modern GC and JIT/AOT, no custom `javac` compiler 
 │  Retained Scene & Protocol (kala-ui-scene)                              │
 │  Structured UI primitives, co-versioned Hit-Test Tree, damage tracking  │
 ├───────────────────────────────────┬─────────────────────────────────────┤
-│  CPU Tile Rasterizer              │  GPU Batch Renderer                 │
-│  (kala-ui-render-cpu)             │  (kala-ui-render-gpu)               │
-│  Pure-Java L1-tile 2D rasterizer  │  SDF uber-shader + texture atlases  │
+│  CPU Tile Rasterizer              │  GPU Batch & Strip Engine           │
+│  (kala-ui-render-cpu)             │  (kala-ui-render-gpu + GpuHal SPI)  │
+│  Pure-Java L1-tile 2D rasterizer  │  Pure-Java batcher -> pluggable HAL │
 ├───────────────────────────────────┴─────────────────────────────────────┤
-│  Platform Backends (kala-ui-platform-*)                                 │
-│  win32 | macos | wayland | x11 | android | wasm | remote-host / viewer  │
+│  Pluggable Platform & GPU Driver Backends (PlatformHost × GpuHal SPIs)  │
+│  Default FFM (win32|macos|wayland|x11; vk|d3d11|mtl) | android | wasm   │
+│  Optional: pure-socket | drm-kms | ios-cfunc/jni | sdl3/lwjgl | fx/swing│
 ├─────────────────────────────────────────────────────────────────────────┤
-│  Foundation & Runtime Adapters (kala-ui-base & small host/surface SPIs) │
+│  Foundation & FFM-Free Contracts (kala-ui-base & host/surface/hal SPIs) │
 │  Geometry & color types, unboxed Signals, buffer pools, portable SPIs   │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 3.2 Acyclic Compile-Time Dependencies
-To prevent circular dependencies between `core` and `platform-*`—and to let thin remote viewers and renderers run without pulling in `widgets`—host, surface, resource, and session interfaces live in lightweight implementation-free contract packages:
+### 3.2 Acyclic Dependencies and FFM-Free Pluggable Backend Seams
+To prevent circular dependencies—and to keep `core`, `render-gpu`, and thin remote viewers completely independent of how a target talks to native code—all host, surface, GPU HAL, resource, and session interfaces live in lightweight, **100% FFM-free** contract packages:
 
 ```text
-media, scene, [host / surface / resource / session contracts]  ──►  base
+media, scene, [host / surface / gpu-hal / resource / session contracts]  ──►  base
 core          ──►  base, media, scene, [host-contracts]
 widgets       ──►  core
-render-*      ──►  scene, [resource-contracts], [surface-contracts]
+render-cpu    ──►  scene, [resource-contracts], [surface-contracts]
+render-gpu    ──►  scene, [resource-contracts], [surface-contracts], [gpu-hal-contracts]
+gpu-*         ──►  [gpu-hal-contracts], [surface-contracts]
 print         ──►  scene, media, [resource-contracts]
 remote-codec  ──►  scene, [resource-contracts], [session-contracts]
 platform-*    ──►  [host-contracts], [surface-contracts]
@@ -95,6 +98,9 @@ webview       ──►  core, [surface-contracts]
 tui           ──►  core, widgets
 ```
 
+- **Zero `java.lang.foreign` Leakage**: `base`, `media`, `scene`, `core`, `widgets`, `render-cpu`, `render-gpu` (batching, Vello Sparse Strips, LRU atlases, `PictureCache`), and all `[*-contracts]` never import `MemorySegment`, `Arena`, or `Linker`. Low-level interop escape hatches (native window handles, external GPU devices) use type-safe **opaque capability queries (`queryCapability(Class<C>)` carrying primitive `long` handles or platform tokens)**.
+- **Orthogonal `PlatformHost` × `GpuHal` Pluggability**: Windowing/OS integration (`PlatformHost`), GPU driver submission (`GpuHal`), and optional providers (`WebViewProvider`, `SystemFontProvider`) swap independently at **coarse frame/batch boundaries** (incurring zero per-widget or per-pixel virtual-call overhead). Explicit builder wiring (`KalaApp.builder().platform(...).gpuHal(...)`) enables full GraalVM `native-image` dead-code elimination of unused backends, falling back to `ServiceLoader` discovery when omitted.
+
 ### 3.3 Target Portability and Runtime Adapters
 Bytecode level, standard-library availability, threading, event-loop ownership, and native ABI vary independently across targets. Core modules (`base`, `media`, `scene`, `core`, `widgets`, `render-cpu`) rely only on portable `java.base` APIs and access JDK 25 desktop enhancements through tiny runtime adapters:
 - **`ContextSlot<T>`**: Uses `ScopedValue` on Java 25 JVMs; falls back to explicit call-stack slots on Android ART and TeaVM WasmGC.
@@ -102,13 +108,14 @@ Bytecode level, standard-library availability, threading, event-loop ownership, 
 - **`ByteSlice`**: Uses `MemorySegment` / `FileChannel.map` (`mmap`) on desktop JVMs and read-only `ByteBuffer` wrappers on Android/Wasm.
 - **`SimdRasterKernel`**: Discovered via runtime capability probing rather than Multi-Release JAR version directories alone, ensuring scalar code loads cleanly on JDK 25 even when `--add-modules jdk.incubator.vector` is absent.
 
-| Target Environment | JDK / Runtime Baseline | Uses FFM | Support Tier |
-| :--- | :--- | :---: | :--- |
-| **Linux (`x64`, `AArch64`), Windows (`x64`), macOS (`AArch64`)** | Java 25 JVM & **GraalVM 25 `native-image`** | **Yes** | **Tier 1** (JVM & AOT FFM officially supported) |
-| **Windows (`ARM64`), macOS (`x64`), FreeBSD / OpenBSD / NetBSD** | Java 25 JVM (AOT as toolchain matures) | **Yes** | **Tier 2** (JVM primary, AOT experimental) |
-| **Android (`platform-android`)** | Android SDK / ART (D8/R8) | No | **Tier 1** (Portable core + Android View/Surface) |
-| **Browser WasmGC (`platform-wasm`)** | GraalVM WebImage (`svm-wasm`) / TeaVM WasmGC | No | **Tier 1** (Portable core + JS Canvas/WebGPU) |
-| **Remote Host & Thin Viewer (`platform-remote`)** | Any target above (headless host or UI viewer) | Optional | **Tier 1** |
+| Target Environment | JDK / Runtime Baseline | Default Backend Mechanism | Support Tier |
+| :--- | :--- | :--- | :--- |
+| **Linux (`x64`, `AArch64`), Windows (`x64`), macOS (`AArch64`)** | Java 25 JVM & **GraalVM 25 `native-image`** | Java 25 FFM *(replaceable via SPI)* | **Tier 1** (JVM & AOT officially supported) |
+| **Windows (`ARM64`), macOS (`x64`), FreeBSD / OpenBSD / NetBSD** | Java 25 JVM (AOT as toolchain matures) | Java 25 FFM or Pure-Socket / JNI SPI | **Tier 2** (JVM primary, AOT experimental) |
+| **Android (`platform-android`)** | Android SDK / ART (D8/R8) | Android SDK / `GLES3` / Vulkan | **Tier 1** (Portable core + Android View/Surface) |
+| **Browser WasmGC (`platform-wasm`)** | GraalVM WebImage (`svm-wasm`) / TeaVM WasmGC | JS / DOM / WebGPU / WebGL2 | **Tier 1** (Portable core + JS Canvas/WebGPU) |
+| **Remote Host & Thin Viewer (`platform-remote`)** | Any target above (headless host or UI viewer) | Pure-Java Wire Protocol | **Tier 1** |
+| **Alternative & Bridge Hosts *(SPI Extensions)*** | JVM / AOT / Mobile / Embedded | `JavaFX`/`Swing` bridges, `SDL3`/`LWJGL`, Linux `DRM/KMS`, iOS `@CFunction`/static JNI | **Extensible SPI** (Zero core changes required) |
 
 ---
 
@@ -290,7 +297,7 @@ Rather than forcing every UI box through vector path winding (too slow) or relyi
 ```
 
 - **Conservative Damage, `PictureCache` Layers, & Scale-Adaptive Plots**: Dirty regions union `oldBounds ∪ newBounds` plus stroke/shadow outsets, propagate upward across intersecting backdrop-blur kernels, and track **per-backbuffer swapchain history** (falling back to full redraw if buffer age is unknown). Offscreen `LayerNode`s allocate tight visible-intersection textures rather than full-window FBOs, while explicit **`PictureCache` raster/tile layers** keep stationary backdrops (NLE multi-track audio peak/RMS waveforms, filmstrips, dense node graphs) cached while `120Hz` playheads or dragged wires composite above them at near-zero cost. Uniform time-series polylines take a direct ring-buffer strip fast-path, and continuous 2D canvas zooming adapts curve-flattening tolerance dynamically before snapping to crisp vector/glyph re-rasterization on settle.
-- **Zero-Copy GPU Compute Interop, Video Planes (`NV12` / `P010`), & Compositor Underlays**: Pro DCC/NLE apps can **inject an existing GPU `Device` / `Queue` into `render-gpu`** (or inspect underlying `VkDevice` / `MTLDevice` / `ID3D11Device` handles and device UUIDs) for same-device zero-copy compute rendering, or synchronize across APIs purely on the GPU via OS shared handles and timeline semaphores (DXGI NT Handle + Fence, `IOSurface` + `MTLSharedEvent`, `DMA-BUF` + Timeline Semaphore) without stalling the CPU. `ExternalSurface` supports both in-scene GPU sampling—including direct planar **`NV12` (8-bit) and `P010` (10-bit HDR) YUV** import with CICP matrix (`BT.601`/`BT.709`/`BT.2020`) and limited/full range conversion—and **OS Hardware Compositor Underlays / Subsurfaces** (punching a transparent UI overlay above DirectComposition, `CAMetalLayer` / `AVSampleBufferDisplayLayer`, Wayland `zwp_linux_dmabuf_v1`, or Android `SurfaceView` planes so UI GPU load drops to `0%` once playback controls fade out).
+- **Zero-Copy GPU Compute Interop, Video Planes (`NV12` / `P010`), & Compositor Underlays**: Pro DCC/NLE apps can **inject an existing GPU `Device` / `Queue` into `GpuHal`** (or query underlying `VkDevice` / `MTLDevice` / `ID3D11Device` opaque capability descriptors and device UUIDs via `queryCapability(...)`) for same-device zero-copy compute rendering, or synchronize across APIs purely on the GPU via OS shared handles and timeline semaphores (DXGI NT Handle + Fence, `IOSurface` + `MTLSharedEvent`, `DMA-BUF` + Timeline Semaphore) without stalling the CPU. `ExternalSurface` supports both in-scene GPU sampling—including direct planar **`NV12` (8-bit) and `P010` (10-bit HDR) YUV** import with CICP matrix (`BT.601`/`BT.709`/`BT.2020`) and limited/full range conversion—and **OS Hardware Compositor Underlays / Subsurfaces** (punching a transparent UI overlay above DirectComposition, `CAMetalLayer` / `AVSampleBufferDisplayLayer`, Wayland `zwp_linux_dmabuf_v1`, or Android `SurfaceView` planes so UI GPU load drops to `0%` once playback controls fade out).
 
 ### 8.3 JavaFX-Grade Controllable Animations
 Pairs 1-line `.transition(Spring.SNAPPY)` styling with explicit, unboxed **`AnimationController`**, **`Timeline` (`KeyFrame`s + cue callbacks)**, **`Tween`**, **velocity-preserving interruptible `SpringAnimation`**, **`Sequence` / `Parallel` / `Stagger`**, and single-layout **FLIP** transitions—supporting `play()`, `pause()`, `seek(fraction)` gesture scrubbing, `setRate(-1f)` reverse playback, automatic `EffectScope` disposal, and compositor promotion for visual-only tracks.
@@ -315,15 +322,15 @@ Pairs 1-line `.transition(Spring.SNAPPY)` styling with explicit, unboxed **`Anim
 - **Pointers, Stylus Erasers, & Trackpads**: Unifies `MOUSE`, `TOUCH`, `PEN` (**`StylusTool.TIP` vs. `ERASER`**, barrel buttons, twist, proximity hover, and overridable pen-priority palm rejection), 6DoF spatial rays, and privacy-preserving transient gaze-pinch into `PointerEvent` with coalesced historical samples and zero sticky `:hover` on touch. Separates `stopPropagation()` from `preventDefault()` over a borrow-only `RoutedEventContext` cursor (`event.snapshot()` for async retention). Multi-touch Gesture Arena dispatches **`PointerCancel`** on scroll takeover; trackpads separate **`DIRECT`** contact from **`MOMENTUM`** inertia; small controls support `44×44 dp` touch hit-test slop bounded by clips/modals; games/3D views get **`PointerLock` raw mouse deltas** and layout-independent **`PhysicalKey` scancodes**.
 - **Rotary, Multi-Axis Controllers, & Chorded Keymaps**: `RotaryEvent` handles dials and digital crowns; generalized `ControllerDevice` streams cover gamepads, 5-way switches, TV remotes, steering wheels, flight sticks, and **6DoF 3D SpaceMice**, driving both `FocusScope` 2D navigation and multi-channel **dual-motor + trigger rumble**. Keyboard routing supports **multi-stroke key chords** (e.g., `Ctrl+K, Ctrl+C`), modal key states, and declarative focus/context `when` predicates arbitrated cleanly after active IME preedit.
 
-### 9.2 Linux/BSD FFM Client Decision and Native Callback Safety
-- **Why Linux/BSD Uses FFM `libwayland-client` & `libxcb`**: Wayland delivers `SCM_RIGHTS` file descriptors mid-stream (required immediately for `wl_keyboard.keymap` and clipboard pipes, which `java.nio.channels.SocketChannel` cannot read), and Vulkan WSI (`vkCreateWaylandSurfaceKHR` / `vkCreateXcbSurfaceKHR`) requires real C `wl_display*` / `xcb_connection_t*` pointers. Default desktop backends therefore bind **host-provided `libwayland-client.so` and `libxcb.so` via FFM** alongside XML-generated Java bindings—preserving zero bundled native libraries while supporting full Vulkan WSI (scoping pure-socket `recvmsg` wire clients as an optional `wl_shm` CPU path).
-- **FFM Upcall & Re-Entrancy Safety**: Every FFM `upcallStub` wraps an outer `Throwable` catch barrier (preventing uncaught exceptions from terminating the JVM) and drains in-flight OS callbacks/ref-counts before closing its `Arena`. Synchronous OS re-entrancy (Win32 `DoDragDrop`, TSF Document Locks, AppKit main-thread calls) reads immutable committed snapshots and queues writes without re-entering active layout passes. Built-in GraalVM `Feature` hooks register FFM descriptors automatically at build time.
+### 9.2 Default Desktop FFM Backends and Native Callback Safety
+- **Why the Default Linux/BSD Backend Uses FFM `libwayland-client` & `libxcb`**: Wayland delivers `SCM_RIGHTS` file descriptors mid-stream (required immediately for `wl_keyboard.keymap` and clipboard pipes, which `java.nio.channels.SocketChannel` cannot read), and Vulkan WSI (`vkCreateWaylandSurfaceKHR` / `vkCreateXcbSurfaceKHR`) requires real C `wl_display*` / `xcb_connection_t*` pointers. Official zero-bundle desktop modules therefore bind **host-provided `libwayland-client.so` and `libxcb.so` via FFM** alongside XML-generated Java bindings—while allowing pure-socket X11/Wayland `wl_shm`, embedded `DRM/KMS`, or `SDL3`/JNI `PlatformHost` implementations to replace them cleanly via SPI.
+- **Native Upcall & Re-Entrancy Safety (FFM / `@CEntryPoint` / JNI)**: Every native-to-Java callback boundary (FFM `upcallStub`, GraalVM `@CEntryPoint`, or JNI upcall) wraps an outer `Throwable` catch barrier (preventing uncaught exceptions from terminating the process) and drains in-flight OS callbacks/ref-counts before releasing native resources or closing FFM `Arena`s. Synchronous OS re-entrancy (Win32 `DoDragDrop`, TSF Document Locks, AppKit main-thread calls) reads immutable committed snapshots and queues writes without re-entering active layout passes. Built-in GraalVM `Feature` hooks register FFM/AOT descriptors automatically for active backend modules at build time.
 
 ### 9.3 Desktop Windowing, Merged Titlebars, Safe Geometry, and System Menus
 - **Anchor-Relative Surfaces, Window Levels, & Media Wake Locks**: Popups position via parent-relative anchor rects and flip rules rather than global `(screenX, screenY)` coordinates (matching Wayland `xdg_positioner` and optional OpenXR / WebXR spatial 2D panels). Windows share GPU atlases and `mmap` fonts, support `Always-on-Top` / Picture-in-Picture utility levels, **Screen Wake Lock / Idle Sleep Inhibition** and **cursor auto-hide** for media players, use `CompletableFuture` non-blocking modality (never silently turning non-modal windows into blocking modals on single-surface hosts), and support intra-process tab tear-off.
 - **Merged Custom Titlebars (`TitlebarMode.MERGED`)**: Headers consume `WindowInsets.captionControls` and mark `DRAG_AREA` / `MAXIMIZE_BUTTON` roles—preserving Win11 `WS_OVERLAPPEDWINDOW` rounded shadows and returning **`HTMAXBUTTON` on `WM_NCHITTEST` to trigger native Win11 Snap Layouts**, centering real macOS Traffic Lights via `NSWindowStyleMaskFullSizeContentView`, and delegating Wayland `xdg_toplevel.move` / `show_window_menu` and X11 `_NET_WM_MOVERESIZE`.
 - **`ViewportSafeGeometry`, Foldables, & Multi-Monitor HiDPI**: Exposes `safePadding`, exact `cutoutRects` (usable flanking space), `waterfallInsets`, `screenCornerRadii`, `systemGestureExclusionRects`, and foldable `DisplaySegments` (`hingeBounds`, `HALF_OPENED` postures). Supports true fractional HiDPI (Wayland `wp-fractional-scale-v1`, Win32 `PER_MONITOR_AWARE_V2` suggested rects without cross-screen ping-pong) and hot-unplug off-screen window recovery.
-- **Taskbar, Modern Tray, Global Menus, Portals, & Native Handles**: Bridges taskbar progress/badges/attention (`ITaskbarList3`, `NSDockTile`, D-Bus `LauncherEntry`, Wayland `xdg-activation-v1`), modern trays (`Shell_NotifyIconW`, `NSStatusItem`, D-Bus `StatusNotifierItem`), **macOS global `NSMenu`** (per-window switching, windowless Dock residency, semantic `MenuRole`s `ABOUT`/`SETTINGS`/`SERVICES`/`HELP_SEARCH`, single-fire `performKeyEquivalent:` arbitration), contextual `Command` projections (`NSTouchBar`, `MPRIS2`, `RadialController`, `Ctrl+K` palette), and zero-permission **OS Portals** (D-Bus `XDG Desktop Portal` for Files, `GlobalShortcuts`, and `ScreenCast`; `IFileDialog`; `NSOpenPanel`; Android SAF). Desktop backends also expose a **read-only Native Window Handle escape hatch** (`HWND`, `NSWindow*`, Wayland/X11 handles) so specialized apps like file managers can invoke host OS shell extensions (`IShellItemImageFactory`, `IContextMenu`, QuickLook) via FFM without polluting portable core APIs.
+- **Taskbar, Modern Tray, Global Menus, Portals, & Opaque Native Capabilities**: Bridges taskbar progress/badges/attention (`ITaskbarList3`, `NSDockTile`, D-Bus `LauncherEntry`, Wayland `xdg-activation-v1`), modern trays (`Shell_NotifyIconW`, `NSStatusItem`, D-Bus `StatusNotifierItem`), **macOS global `NSMenu`** (per-window switching, windowless Dock residency, semantic `MenuRole`s `ABOUT`/`SETTINGS`/`SERVICES`/`HELP_SEARCH`, single-fire `performKeyEquivalent:` arbitration), contextual `Command` projections (`NSTouchBar`, `MPRIS2`, `RadialController`, `Ctrl+K` palette), and zero-permission **OS Portals** (D-Bus `XDG Desktop Portal` for Files, `GlobalShortcuts`, and `ScreenCast`; `IFileDialog`; `NSOpenPanel`; Android SAF). Desktop surfaces also expose an FFM-free **read-only Native Handle capability query** (`surface.queryCapability(...)` returning primitive `long` `HWND` / `NSWindow*` / Wayland / X11 descriptors) so specialized apps like file managers can invoke host OS shell extensions (`IShellItemImageFactory`, `IContextMenu`, QuickLook) without coupling portable core APIs to FFM.
 
 ### 9.4 Hybrid Composition (`NativeViewHost`) and Embedded Browser (`kala-ui-webview`)
 - **`NativeViewHost` & Airspace-Free Hybrid Composition**: Because OS views such as `WKWebView`, native maps, PDFKit, and Web `<iframe>` do not expose high-rate off-screen texture exports, `surface-contracts` provides a general **`NativeViewHost`** slot:
