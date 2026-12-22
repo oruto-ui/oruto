@@ -1,6 +1,6 @@
-# Kala UI Architecture
+# Oruto Architecture
 
-`kala-ui` is a pure-Java, cross-platform, high-performance, low-footprint UI framework built on **Java 25**.
+**Oruto** (`cloud.oruto`, https://oruto.cloud) is a pure-Java, cross-platform, high-performance, low-footprint UI framework built on **Java 25**.
 
 ---
 
@@ -24,16 +24,16 @@
 ### 1.2 Scope Discipline and Explicit Non-Goals
 To keep the framework lean rather than bloating into a monolithic OS layer, capabilities follow a three-ring boundary:
 - **Core Engine**: Layout geometry (including foldable hinges), display media adaptation (SDR, wide-gamut/HDR, E-Ink, projectors), multi-modal input (mouse, touch, pen/eraser, trackpad, rotary, multi-axis controllers, haptics/rumble), rich text/IME, and unified semantics.
-- **Optional Modules & Host Capabilities**: Features loaded only when needed—compile-time localization (`kala-ui-i18n`), paginated vector PDF printing (`kala-ui-print`), zero-bundle system browser embedding (`kala-ui-webview`), headless semantic testing (`kala-ui-test`), JBR DCEVM hot reload & inspector overlays (`kala-ui-devtools`), optional terminal character-grid UI (`kala-ui-tui`), sandboxed OS file portals, biometric/WebAuthn prompts, autofill, notifications, and deep-link commands.
+- **Optional Modules & Host Capabilities**: Features loaded only when needed—compile-time localization (`oruto-i18n`), paginated vector PDF printing (`oruto-print`), zero-bundle system browser embedding (`oruto-webview`), headless semantic testing (`oruto-test`), JBR DCEVM hot reload & inspector overlays (`oruto-devtools`), optional terminal character-grid UI (`oruto-tui`), sandboxed OS file portals, biometric/WebAuthn prompts, autofill, notifications, and deep-link commands.
 - **Explicit Non-Goals (Out of Scope)**:
-  1. *Hardware I/O, sensors, real-time DSP, & media decode/plugin engines*: Cameras, capture cards, microphones, low-latency audio DSP/plugins (ASIO/CoreAudio, VST3/CLAP), video codecs/OpenFX plugins, MIDI, GPS, barometers, NFC/serial/scanner hardware, and GPIO belong in separate FFM/off-heap libraries (such as `kala-audio` or `kala-device`), feeding `kala-ui` via lock-free ring buffers, `Signal`s, or zero-copy `ExternalSurface` frames.
+  1. *Hardware I/O, sensors, real-time DSP, & media decode/plugin engines*: Cameras, capture cards, microphones, low-latency audio DSP/plugins (ASIO/CoreAudio, VST3/CLAP), video codecs/OpenFX plugins, MIDI, GPS, barometers, NFC/serial/scanner hardware, and GPIO belong in separate FFM/off-heap libraries (such as `kala-audio` or `kala-device`), feeding Oruto via lock-free ring buffers, `Signal`s, or zero-copy `ExternalSurface` frames.
   2. *OS-restricted out-of-process widget archives*: Surfaces where host OSes forbid custom rendering pipelines (Apple WidgetKit / Dynamic Island Live Activities requiring serialized SwiftUI archives; Android `AppWidgets` requiring `RemoteViews` XML) integrate only via deep-link commands and system notifications.
 
 ---
 
 ## 2. Design Philosophy
 
-Tailored to standard Java 25 (modern GC and JIT/AOT, no custom `javac` compiler plugin), `kala-ui` combines ideas from modern declarative toolkits and proven desktop frameworks while avoiding their respective pitfalls:
+Tailored to standard Java 25 (modern GC and JIT/AOT, no custom `javac` compiler plugin), Oruto combines ideas from modern declarative toolkits and proven desktop frameworks while avoiding their respective pitfalls:
 
 | Layer | Architectural Approach | Pitfalls Avoided |
 | :--- | :--- | :--- |
@@ -47,7 +47,7 @@ Tailored to standard Java 25 (modern GC and JIT/AOT, no custom `javac` compiler 
 ## 3. Module Topology and Portability
 
 ### 3.1 Layered Architecture
-`kala-ui-scene` acts as the clean seam separating upper-level state, widgets, layout, and media parsing from lower-level rasterization, GPU drivers, windowing shells, and network transport:
+`oruto-scene` acts as the clean seam separating upper-level state, widgets, layout, and media parsing from lower-level rasterization, GPU drivers, windowing shells, and network transport:
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -55,27 +55,27 @@ Tailored to standard Java 25 (modern GC and JIT/AOT, no custom `javac` compiler 
 │  Lookless controls, virtualized lists/trees, rich text, themes,         │
 │  build-time i18n, vector PDF print, headless tests, DCEVM DevTools      │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  Core UI Engine (kala-ui-core)                                          │
+│  Core UI Engine (oruto-core)                                            │
 │  Thin Widget base & sparse storage, constraint layout, event routing,   │
 │  FocusScope navigation, animations, versioned commit scheduler          │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  Pure Java Media Stack (kala-ui-media)                                  │
+│  Pure Java Media Stack (oruto-media)                                    │
 │  Zero-copy OpenType/TrueType parsing, text shaping & TextLayoutResult,  │
 │  pluggable ImageCodec SPI (minimal built-in PNG/QOI + external e.g.     │
 │  jwebp), optional color / SVG / HDR extensions                          │
 ├═══════════════════[ Versioned Scene & Input Seam ]══════════════════════┤
-│  Retained Scene & DisplayLists (kala-ui-scene)                          │
+│  Retained Scene & DisplayLists (oruto-scene)                            │
 │  Spatial layers/clips/transforms, resource refs, DisplayList fragments  │
 ├───────────────────────────────────┬─────────────────────────────────────┤
 │  CPU Tile Rasterizer              │  GPU Batch & Strip Engine           │
-│  (kala-ui-render-cpu)             │  (kala-ui-render-gpu + GpuHal SPI)  │
+│  (oruto-render-cpu)               │  (oruto-render-gpu + GpuHal SPI)    │
 │  Pure-Java L1-tile 2D rasterizer  │  Pure-Java batcher -> pluggable HAL │
 ├───────────────────────────────────┴─────────────────────────────────────┤
 │  Pluggable Platform & GPU Driver Backends (PlatformHost × GpuHal SPIs)  │
 │  Default FFM (win32|macos|wayland|x11; vk|d3d11|mtl) | android | wasm   │
 │  Optional: pure-socket | drm-kms | ios-cfunc/jni | sdl3/lwjgl | fx/swing│
 ├─────────────────────────────────────────────────────────────────────────┤
-│  Foundation & FFM-Free Contracts (kala-ui-base & host/surface/hal SPIs) │
+│  Foundation & FFM-Free Contracts (oruto-base & host/surface/hal SPIs)   │
 │  Geometry & color types, unboxed Signals, buffer pools, portable SPIs   │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -100,13 +100,13 @@ webview       ──►  core, [surface-contracts]
 tui           ──►  core, widgets
 ```
 
-- **Closed Typography & Pagination Seams**: `scene` and `render-*` consume only positioned **`GlyphRun`s + `FontResourceId`s** (resolving glyph outlines/rasters via `[resource-contracts]`)—never depending on `TextLayoutResult` or rich-text editing models, which `core` (or `media`'s headless `TextPainter`) lowers into `GlyphRun`s. Likewise, `kala-ui-print` stays 100% widget-free: upper layers (`core` / `widgets`) implement a `PageableDocument` source that lays out non-virtualized page slices (all 10,000 rows of a table) and streams **per-page `Scene`s** into `PdfSceneBackend`.
+- **Closed Typography & Pagination Seams**: `scene` and `render-*` consume only positioned **`GlyphRun`s + `FontResourceId`s** (resolving glyph outlines/rasters via `[resource-contracts]`)—never depending on `TextLayoutResult` or rich-text editing models, which `core` (or `media`'s headless `TextPainter`) lowers into `GlyphRun`s. Likewise, `oruto-print` stays 100% widget-free: upper layers (`core` / `widgets`) implement a `PageableDocument` source that lays out non-virtualized page slices (all 10,000 rows of a table) and streams **per-page `Scene`s** into `PdfSceneBackend`.
 
 - **Zero `java.lang.foreign` Leakage & Minimal `P0` SPIs**: `base`, `media`, `scene`, `core`, `widgets`, `render-cpu`, `render-gpu` (batching, Vello Sparse Strips, LRU atlases, `PictureCache`), and all `[*-contracts]` never import `MemorySegment`, `Arena`, or `Linker`. Low-level interop escape hatches (native window handles, external GPU devices) and all `P2`/`P3` domain extensions (HDR bypass, hardware video underlays, `Spout2`/`Syphon` export, E-Ink waveform hints, external-caret IME positioning) live behind type-safe **opaque capability queries (`queryCapability(Class<C>)`)** so `P0` core contracts stay lean and never bloat prematurely.
-- **Orthogonal `PlatformHost` × `GpuHal` Pluggability**: Windowing/OS integration (`PlatformHost`), GPU driver submission (`GpuHal`), and optional providers (`ImageDecoder`, `WebViewProvider`, `SystemFontProvider`) swap independently at **coarse frame/batch boundaries** (incurring zero per-widget or per-pixel virtual-call overhead). Explicit builder wiring (`KalaApp.builder().platform(...).gpuHal(...)`) enables full GraalVM `native-image` dead-code elimination of unused backends, falling back to `ServiceLoader` discovery when omitted.
+- **Orthogonal `PlatformHost` × `GpuHal` Pluggability**: Windowing/OS integration (`PlatformHost`), GPU driver submission (`GpuHal`), and optional providers (`ImageDecoder`, `WebViewProvider`, `SystemFontProvider`) swap independently at **coarse frame/batch boundaries** (incurring zero per-widget or per-pixel virtual-call overhead). Explicit builder wiring (`OrutoApp.builder().platform(...).gpuHal(...)`) enables full GraalVM `native-image` dead-code elimination of unused backends, falling back to `ServiceLoader` discovery when omitted.
 
 ### 3.3 Target Portability and Runtime Adapters
-`kala-ui` prioritizes **Java 25 JVM** as its unambiguous primary baseline. Core modules (`base`, `media`, `scene`, `core`, `widgets`, `render-cpu`) compile directly against **Java 25** (`java.base`)—using `ScopedValue`, Virtual Threads, `Float.float16ToFloat`, and modern language features natively without downgrading bytecode or maintaining Multi-Release JAR splits for legacy Android ART or WasmGC toolchains. Only a minimal set of runtime seams stays swappable for non-JVM or constrained hosts:
+Oruto prioritizes **Java 25 JVM** as its unambiguous primary baseline. Core modules (`base`, `media`, `scene`, `core`, `widgets`, `render-cpu`) compile directly against **Java 25** (`java.base`)—using `ScopedValue`, Virtual Threads, `Float.float16ToFloat`, and modern language features natively without downgrading bytecode or maintaining Multi-Release JAR splits for legacy Android ART or WasmGC toolchains. Only a minimal set of runtime seams stays swappable for non-JVM or constrained hosts:
 - **`ByteSlice`**: Backed by `MemorySegment` / `FileChannel.map` (`mmap`) on desktop JVMs via a tiny FFM-free abstraction, while also accepting heap `byte[]` / `ByteBuffer` slices for in-memory, remote, or Tier-3 targets.
 - **`AsyncWorkExecutor`**: Defaults to Java 25 virtual threads on JVM, swappable for bounded worker pools or cooperative task queues on constrained runtimes.
 - **`SimdRasterKernel`**: Discovered via runtime capability probing so scalar code loads cleanly on JDK 25 even when `--add-modules jdk.incubator.vector` is absent, with separate benchmarking across C2 JIT and `native-image`.
@@ -126,7 +126,7 @@ tui           ──►  core, widgets
 ## 4. Execution Model: Thread Topology, Logical Commits, and Presentation
 
 ### 4.1 Thread Topology & Decoupling Logical Commits from `VSync`
-- **Merged Platform & UI Writer Thread + Optional Render Thread**: Aligning with the modern industry convergence (GPUI, Compose, JavaFX, and Flutter 3.29–3.35+ after merging its Platform and UI threads), `kala-ui` runs the **single serial UI writer directly on the OS Platform Main Thread** (macOS AppKit thread 0, Win32 `HWND` message-pump thread, Wayland/X11 event-loop thread). This eliminates cross-thread channel serialization and deadlocks for synchronous OS contracts (IME `TSF`/`NSTextInputClient`, accessibility queries, `WM_NCHITTEST`, and frame-synced `NativeViewHost` positioning).
+- **Merged Platform & UI Writer Thread + Optional Render Thread**: Aligning with the modern industry convergence (GPUI, Compose, JavaFX, and Flutter 3.29–3.35+ after merging its Platform and UI threads), Oruto runs the **single serial UI writer directly on the OS Platform Main Thread** (macOS AppKit thread 0, Win32 `HWND` message-pump thread, Wayland/X11 event-loop thread). This eliminates cross-thread channel serialization and deadlocks for synchronous OS contracts (IME `TSF`/`NSTextInputClient`, accessibility queries, `WM_NCHITTEST`, and frame-synced `NativeViewHost` positioning).
   - **Render / Presentation Isolation**: Once a commit publishes an immutable `Retained Scene` snapshot, rasterization and GPU submission/swapchain `Present` may run on an **optional dedicated Render Thread** so GPU driver stalls or `Present` waits never block UI input or logical commits—while single-threaded hosts and `HeadlessTestPlatform` execute presentation inline on the same thread with zero synchronization overhead.
   - **Off-Thread Work & Modal OS Loops**: Heavy I/O, image decoding, syntax highlighting, and application logic run on `AsyncWorkExecutor` (Java 25 virtual threads / worker pools) and marshal state updates back to the UI writer. During Win32 modal resize/move loops (`WM_ENTERSIZEMOVE`), `WM_SIZE` / `WM_TIMER` callbacks continue driving live commits and redraws smoothly.
 - **Logical Commits Never Wait for `VSync`**:
@@ -159,7 +159,7 @@ Windows configure wakeup triggers, FPS caps, swapchain preferences, and in-fligh
 - **`ON_DEMAND_VSYNC` *(default)***: Dormant when idle; aligns to monitor VSync (`60Hz–240Hz` VRR) when active.
 - **`CAPPED(maxFps)`**: Coalesces presentation to an explicit ceiling (e.g., `30 FPS` battery-saver utilities, `5–10 FPS` E-Ink, or low-bandwidth remote sessions).
 - **`CONTINUOUS_VSYNC`**: Wakes every refresh for active `FrameTicker` game/video views using a bounded fixed-timestep accumulator.
-- **`UNCAPPED`**: Requests immediate presentation where supported (falling back to `FIFO` where required by Vulkan/OS) for latency testing and `kala-ui-devtools` benchmarks.
+- **`UNCAPPED`**: Requests immediate presentation where supported (falling back to `FIFO` where required by Vulkan/OS) for latency testing and `oruto-devtools` benchmarks.
 - **Hardware Presentation Timing Feedback**: Surfaces report OS presentation telemetry (`DXGI_FRAME_STATISTICS`, `MTLDrawable.addPresentedHandler`, Vulkan Display Timing / `VK_KHR_present_wait`, Wayland `wp-presentation-time` providing `actualPresentNanos`, `refreshIntervalNanos`, and `droppedFrameCount`) so NLEs, DAWs, and media players can lock `23.976` / `59.94 fps` video cadence to an external audio master clock.
 - **Occlusion Gating & Zero-VRAM Deep Hibernation (`OCCLUDED → HIBERNATED`)**:
   - **`OCCLUDED` / Minimized**: Detected via macOS `NSWindow.occlusionState`, Win32 minimized / DWM cloaked / DXGI occlusion, and Wayland suspended frame callbacks—automatically pausing visual-only `FrameTicker`s (such as 120Hz music-player spectrum visualizers or fluid backdrops) for `0%` background UI CPU/GPU load.
@@ -171,7 +171,7 @@ Windows configure wakeup triggers, FPS caps, swapchain preferences, and in-fligh
 
 ---
 
-## 5. Component Model, Reactivity, and Styling (`kala-ui-core`)
+## 5. Component Model, Reactivity, and Styling (`oruto-core`)
 
 ### 5.1 Build-Once Components, Five Identities, and `EffectScope`
 Component `build()` methods execute **once upon mount** rather than re-running every frame. Static properties store unboxed primitives directly; reactive bindings attach only where explicitly bound.
@@ -232,7 +232,7 @@ KeyedEach.of(users, User::id, (user, index) ->
 
 ### 6.1 Linear-Time Layout Guarantees, Bounded Queries, and Relayout Boundaries
 To prevent nested multi-pass containers from degrading into $O(2^d)$ exponential measurement blowups even when individual queries are cached, layout enforces hard **$O(N)$ complexity invariants**:
-- **Single-Measure Default & Non-Recursive `IntrinsicQuery` Budget**: Standard containers measure each visible child **at most once** per commit. Auto-sized Grid tracks, wrapped items, and orthogonal subtrees may request side-effect-free `IntrinsicQuery` probes cached by `(queryKind, constraints, contentRevision, fontRevision, envVersion)`, subject to **(a) a strict per-node distinct-evaluation cap per commit (`<= 2`: 1 intrinsic probe + 1 final layout)**, **(b) zero nested multi-constraint cross-axis trial layouts inside an active `IntrinsicQuery`** (descendants aggregate intrinsic sizes bottom-up in one pass), and **(c) a deterministic step-count subtree budget** (falling back deterministically to single-pass extrinsic/flex sizing with a `kala-ui-devtools` warning if exhausted). Custom `CustomLayout` implementations obey the same contract and publish **one final immutable geometry** per commit.
+- **Single-Measure Default & Non-Recursive `IntrinsicQuery` Budget**: Standard containers measure each visible child **at most once** per commit. Auto-sized Grid tracks, wrapped items, and orthogonal subtrees may request side-effect-free `IntrinsicQuery` probes cached by `(queryKind, constraints, contentRevision, fontRevision, envVersion)`, subject to **(a) a strict per-node distinct-evaluation cap per commit (`<= 2`: 1 intrinsic probe + 1 final layout)**, **(b) zero nested multi-constraint cross-axis trial layouts inside an active `IntrinsicQuery`** (descendants aggregate intrinsic sizes bottom-up in one pass), and **(c) a deterministic step-count subtree budget** (falling back deterministically to single-pass extrinsic/flex sizing with a `oruto-devtools` warning if exhausted). Custom `CustomLayout` implementations obey the same contract and publish **one final immutable geometry** per commit.
 - **Exact `RelayoutBoundary` & `RepaintBoundary` Conditions**: Tight box constraints (`min == max`) alone do **not** suffice to halt layout invalidation—for example, changing the font of a fixed-size text box leaves its width and height unchanged while shifting its **baseline**, requiring a baseline-aligned parent `Row` to re-place siblings. A node qualifies automatically as a **`RelayoutBoundary`** **only when every geometry output consumed by its parent is invariant** (tight constraints or scroll-viewport clipping, **and** `!parentUsesBaseline` or fixed/suppressed baseline export, with ancestor `IntrinsicQuery` caches invalidated along their own dependency channel). Visual-only `.repaintBoundary()` nodes isolate `PAINT` invalidation without overriding layout geometry invariants.
 
 ### 6.2 Orthogonal Writing Modes (`RTL` and Vertical Traditional Mongolian)
@@ -256,8 +256,8 @@ Controls separate headless state machines (`Behavior` / `SelectionModel`) from r
 ## 7. Typography, Rich Text Editing, IME, and Data Transfer
 
 ### 7.1 Zero-Copy Fonts, `TextLayoutResult`, Pluggable Image Codecs, and Script Standards
-- **Zero-Copy Fonts, Staged Format Coverage, & Unicode Tries**: Font tables parse over read-only `ByteSlice` views (`mmap` on desktop). Precompiled bit-packed tries for **UAX #9 (Bidi)**, **UAX #14 (Line Breaking)**, **UAX #29 (Graphemes)**, and **UAX #50 (Vertical Orientation)** reside in static lookup tables (and the read-only `native-image` heap when AOT-compiled). Format support is staged explicitly so `kala-ui-media` never blocks early milestones: **TrueType (`glyf`) + core OpenType `GSUB`/`GPOS`** in `P0`, **OpenType `CFF`/`CFF2` cubic outlines & Color Fonts (`COLRv0`/`COLRv1`, `CBDT`/`CBLC`, `sbix`) for native color emoji** in `P1`, and **Variable Fonts (`fvar`/`gvar`/`HVAR`)** in `P2`.
-- **Pluggable Image Codec SPI (`ImageDecoder` / `ImageCodecRegistry`)**: Rather than embedding every heavy format inside `kala-ui-media`, image decoding is exposed as a clean, pure-Java SPI supporting magic-byte probing, header-only metadata queries (`ImageHeader`: dimensions, alpha, CICP/ICC tags), target-size sub-sampling hints (`DecodeOptions`), cooperative cancellation, and animated frame streams. The core media module ships only minimal, zero-dependency built-in codecs (**`PNG`**, **`QOI`**, and optional baseline **`JPEG`**), while heavier or specialized formats—such as **`WebP` provided externally via `jwebp`**, `GIF`, `SVG`, or full `ICC v4` / `HDR Gain Map` pipelines—plug in as optional modules via explicit registration or `ServiceLoader`.
+- **Zero-Copy Fonts, Staged Format Coverage, & Unicode Tries**: Font tables parse over read-only `ByteSlice` views (`mmap` on desktop). Precompiled bit-packed tries for **UAX #9 (Bidi)**, **UAX #14 (Line Breaking)**, **UAX #29 (Graphemes)**, and **UAX #50 (Vertical Orientation)** reside in static lookup tables (and the read-only `native-image` heap when AOT-compiled). Format support is staged explicitly so `oruto-media` never blocks early milestones: **TrueType (`glyf`) + core OpenType `GSUB`/`GPOS`** in `P0`, **OpenType `CFF`/`CFF2` cubic outlines & Color Fonts (`COLRv0`/`COLRv1`, `CBDT`/`CBLC`, `sbix`) for native color emoji** in `P1`, and **Variable Fonts (`fvar`/`gvar`/`HVAR`)** in `P2`.
+- **Pluggable Image Codec SPI (`ImageDecoder` / `ImageCodecRegistry`)**: Rather than embedding every heavy format inside `oruto-media`, image decoding is exposed as a clean, pure-Java SPI supporting magic-byte probing, header-only metadata queries (`ImageHeader`: dimensions, alpha, CICP/ICC tags), target-size sub-sampling hints (`DecodeOptions`), cooperative cancellation, and animated frame streams. The core media module ships only minimal, zero-dependency built-in codecs (**`PNG`**, **`QOI`**, and optional baseline **`JPEG`**), while heavier or specialized formats—such as **`WebP` provided externally via `jwebp`**, `GIF`, `SVG`, or full `ICC v4` / `HDR Gain Map` pipelines—plug in as optional modules via explicit registration or `ServiceLoader`.
 - **Shared `TextLayoutResult` & Code/Long-Line Fast Paths**: Because `ffi` ligatures, multi-codepoint emoji, and Bidi split carets cannot be reconstructed from `glyphId[]` alone, paragraph shaping produces an immutable, versioned **`TextLayoutResult`** (clusters, caret stops, baselines, inline embeds, visual run order) driving rendering, `hitTest`, selection boxes, IME anchors, and screen-reader bounds. Paragraphs resolve UAX #9 levels, shape with font fallback (including OpenType `tnum` tabular figures for jitter-free live metrics), break lines (re-shaping split ligatures/joins at line edges), and reorder visually per line. Pure-ASCII monospace runs take a direct **monospace grid fast-path** (falling back seamlessly on lines with ligatures, CJK, or Bidi), while pathological multi-megabyte single lines (e.g., minified JSON/JS) use **bounded horizontal chunking** so layout never stalls.
 - **Exact Script & OpenType Rules**:
   - **UAX #50 Vertical Orientation**: Both `Tu` and `Tr` (e.g., `U+30FC` `ー`) check the font's `GSUB` `vert` alternate **first**, falling back to upright (`0°`) or engine `90°` CW rotation only when absent. Engine-rotated runs never enable `vrt2`, preventing double `180°` rotation.
@@ -284,13 +284,13 @@ Controls separate headless state machines (`Behavior` / `SelectionModel`) from r
 The lower graphics stack (`base` geometry/brushes + `media` + `scene` + `render-cpu` / `render-gpu` / `print`) is **completely decoupled from `Widget` and windowing concepts** (usable headlessly to replace `Graphics2D` / `BufferedImage`), and cleanly separates leaf drawing commands, retained spatial composition, and network encoding:
 
 ```text
-Widget Tree (kala-ui-core: Layout, Hit-Test Snapshot, Focus, Semantics)
+Widget Tree (oruto-core: Layout, Hit-Test Snapshot, Focus, Semantics)
     │
     ▼
-Retained Scene (kala-ui-scene: Transform / Clip / Layer / PictureCache / Scroll, Resource Refs)
+Retained Scene (oruto-scene: Transform / Clip / Layer / PictureCache / Scroll, Resource Refs)
     └──► DisplayList Fragments (Immutable, O(1)-reusable leaf 2D command tapes)
               ├──► CPU Renderer / GPU Renderer / PDF Backend (Zero-serialization in-memory access)
-              └──► Remote Encoder (kala-ui-remote-codec: Wire serialization, capability & asset sync)
+              └──► Remote Encoder (oruto-remote-codec: Wire serialization, capability & asset sync)
 ```
 
 - **Geometry, Brushes, & Stateless `Canvas` (`kurbo` / `peniko` style)**: Immutable geometry (`Rect`, `RoundedRect`, `Circle`, `Affine`, Bézier `Path`), a pure-Java **Analytical Stroke Expander** (`LineCap`, `LineJoin`, `Dash`, variable-width pen strokes—identical across CPU, GPU, and PDF), and lexical `withClip` / `withTransform` / `withLayer` scopes recording into primitive-array `DisplayList` tapes (`int[] commands`, `float[] coords`).
@@ -309,7 +309,7 @@ DisplayList card = DisplayList.record(canvas -> {
 ```
 
 ### 8.2 Two-Track Graphics Pipeline (GPUI + Vello Sparse Strips + Slang)
-Rather than forcing every UI box through vector path winding (too slow) or relying on full GPU compute shaders / desktop `4x MSAA` framebuffers (high VRAM and hardware lock-in), `kala-ui` combines three proven ideas:
+Rather than forcing every UI box through vector path winding (too slow) or relying on full GPU compute shaders / desktop `4x MSAA` framebuffers (high VRAM and hardware lock-in), Oruto combines three proven ideas:
 
 ```text
                       [ Flat DisplayList / Scene Primitives ]
@@ -374,32 +374,32 @@ Pairs 1-line `.transition(Spring.SNAPPY)` styling with explicit, unboxed **`Anim
 - **`ViewportSafeGeometry`, Foldables, & Multi-Monitor HiDPI**: Exposes `safePadding`, exact `cutoutRects` (usable flanking space), `waterfallInsets`, `screenCornerRadii`, `systemGestureExclusionRects`, and foldable `DisplaySegments` (`hingeBounds`, `HALF_OPENED` postures). Supports true fractional HiDPI (Wayland `wp-fractional-scale-v1`, Win32 `PER_MONITOR_AWARE_V2` suggested rects without cross-screen ping-pong) and hot-unplug off-screen window recovery.
 - **Taskbar, Modern Tray, Media Sessions, Global Menus, & Portals**: Bridges taskbar progress/badges/attention (`ITaskbarList3`, `NSDockTile`, D-Bus `LauncherEntry`, Wayland `xdg-activation-v1`), modern trays (`Shell_NotifyIconW`, variable-width dynamic-canvas macOS `NSStatusItem` for inline menu-bar lyrics/meters, D-Bus `StatusNotifierItem`), cross-platform **`MediaSessionHost`** (Windows **`SystemMediaTransportControls` / SMTC**, macOS **`MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`**, Linux/BSD **`MPRIS2`**, Android `MediaSession`, Wasm `navigator.mediaSession`), **macOS global `NSMenu`** (per-window switching, windowless Dock residency, semantic `MenuRole`s `ABOUT`/`SETTINGS`/`SERVICES`/`HELP_SEARCH`, single-fire `performKeyEquivalent:` arbitration), contextual `Command` projections (`NSTouchBar`, `RadialController`, `Ctrl+K` palette), and zero-permission **OS Portals** (D-Bus `XDG Desktop Portal` for Files, `GlobalShortcuts`, and `ScreenCast`; `IFileDialog`; `NSOpenPanel`; Android SAF). Desktop surfaces also expose an FFM-free **read-only Native Handle capability query** (`surface.queryCapability(...)` returning primitive `long` `HWND` / `NSWindow*` / Wayland / X11 descriptors) so specialized apps like file managers can invoke host OS shell extensions (`IShellItemImageFactory`, `IContextMenu`, QuickLook) without coupling portable core APIs to FFM.
 
-### 9.4 Hybrid Composition (`NativeViewHost`) and Embedded Browser (`kala-ui-webview`)
+### 9.4 Hybrid Composition (`NativeViewHost`) and Embedded Browser (`oruto-webview`)
 - **`NativeViewHost` & Airspace-Free Hybrid Composition**: Because OS views such as `WKWebView`, native maps, PDFKit, and Web `<iframe>` do not expose high-rate off-screen texture exports, `surface-contracts` provides a general **`NativeViewHost`** slot:
-  - **Compositor Layering**: Prefers OS compositor visual trees—sandwiching **DirectComposition** (`ICoreWebView2CompositionController`) on Windows, **`NSView` / `CALayer`** on macOS, **Android Hybrid Composition**, and Z-indexed DOM **`<canvas>` + `<iframe>`** on Wasm between `kala-ui`'s background and overlay layers; when falling back to windowed child `HWND` / X11 / Wayland subsurfaces, overlapping menus, tooltips, and dialogs automatically promote to native `PopupSurface`s so child views never punch through UI popups.
+  - **Compositor Layering**: Prefers OS compositor visual trees—sandwiching **DirectComposition** (`ICoreWebView2CompositionController`) on Windows, **`NSView` / `CALayer`** on macOS, **Android Hybrid Composition**, and Z-indexed DOM **`<canvas>` + `<iframe>`** on Wasm between Oruto's background and overlay layers; when falling back to windowed child `HWND` / X11 / Wayland subsurfaces, overlapping menus, tooltips, and dialogs automatically promote to native `PopupSurface`s so child views never punch through UI popups.
   - **Frame-Synced Geometry, Shortcuts, & A11y**: Presentation commits push device-pixel axis-aligned bounds, rectangular clips, and DPI scale synchronously (eliminating split-pane resize lag). Clicking the child view hands off OS focus and native IME while preempting app-global shortcuts (`Ctrl+K`, `Ctrl+Tab`, `F12`) via native accelerator hooks (`AcceleratorKeyPressed`, `performKeyEquivalent:`), and grafts the child view's native accessibility root beneath `NativeViewHost`'s semantic node.
-- **Zero-Bundle System WebView (`kala-ui-webview`) & OSR Bridge**:
+- **Zero-Bundle System WebView (`oruto-webview`) & OSR Bridge**:
   - Optional pure-Java module binding pre-installed OS engines with **zero bundled Chromium binaries**: Windows **Edge WebView2** (FFM COM locating the system-installed `EmbeddedBrowserWebView.dll` runtime directly), macOS **`WKWebView`** (`WebKit.framework` Objective-C FFM), Linux/BSD **`WebKitGTK 6.0`** (`libwebkitgtk-6.0.so` FFM), Android **`android.webkit.WebView`**, and WasmGC **`<iframe>`**—while keeping `ExternalSurface` OSR available for apps that explicitly embed CEF or require arbitrary 2D/3D shader transforms.
-  - **In-Memory URI Schemes, JS RPC, & Remote Proxy**: Intercepts custom schemes (`kalaui://...` via `WKURLSchemeHandler`, WebView2 `WebResourceRequested`, `webkit_web_context_register_uri_scheme`, `WebViewAssetLoader`) to serve JAR / `native-image` assets without opening `localhost` TCP ports; exposes reflection-free `evaluateJs` / `postMessage` channels; mounts the WebView / `<iframe>` locally on `platform-remote` viewers while bridging RPC back to the host (and degrades cleanly to `OSC 8` clickable links in `kala-ui-tui`).
+  - **In-Memory URI Schemes, JS RPC, & Remote Proxy**: Intercepts custom schemes (`oruto://...` via `WKURLSchemeHandler`, WebView2 `WebResourceRequested`, `webkit_web_context_register_uri_scheme`, `WebViewAssetLoader`) to serve JAR / `native-image` assets without opening `localhost` TCP ports; exposes reflection-free `evaluateJs` / `postMessage` channels; mounts the WebView / `<iframe>` locally on `platform-remote` viewers while bridging RPC back to the host (and degrades cleanly to `OSC 8` clickable links in `oruto-tui`).
 
 ---
 
 ## 10. Unified Semantics, I18n, Print, Remote UI, DevTools, and Games
 
-### 10.1 Unified Semantics: Accessibility, `kala-ui-test`, and AI Agents
+### 10.1 Unified Semantics: Accessibility, `oruto-test`, and AI Agents
 Screen readers, headless UI tests, command palettes, and AI agents share one lazily activated duplex **Semantic & Action Bus (`SemanticTreePatch` + `SemanticActionRequest` + `CommandRegistry`)**:
 - **Zero Cost When Unsubscribed & Cold-Start Ready**: Allocates zero tree structures until a consumer attaches; exposes a lightweight activation landmark on Web `<canvas>` and stable synchronous-snapshot roots on native bridges (**Win32 UIA FFM COM VTables**, **macOS `NSAccessibility`**, **Linux/BSD pure-Java D-Bus `AT-SPI2`**, **Android `AccessibilityNodeProvider`**, **Wasm ARIA Overlay**), including `IVirtualizedItemProvider`-style keyed lookup to realize off-screen virtual row `#50,000` and full **Braille** compatibility.
-- **Coordinate-Free Deterministic Testing (`kala-ui-test`)**: Mounts views on `HeadlessTestPlatform` without OS windows, GPUs, or screen readers—locating controls by `Role` + `name` or locale-invariant `testTag`, invoking `SemanticAction`s directly, stepping virtual clocks (`advanceTime`) with zero `Thread.sleep`, and running pixel-exact `render-cpu` golden snapshot checks.
+- **Coordinate-Free Deterministic Testing (`oruto-test`)**: Mounts views on `HeadlessTestPlatform` without OS windows, GPUs, or screen readers—locating controls by `Role` + `name` or locale-invariant `testTag`, invoking `SemanticAction`s directly, stepping virtual clocks (`advanceTime`) with zero `Thread.sleep`, and running pixel-exact `render-cpu` golden snapshot checks.
 - **Per-Caller Security & Opt-In AI Agent / MCP Control**: Differentiates permissions across local AT, tests, read-only viewers, remote controllers, deep links, and opt-in AI/MCP agents—discovering unopened menu `Command`s with typed schemas, re-verifying target `mountGeneration` and modal blocking at execution time, redacting `PASSWORD`/`@Sensitive` data across semantics/logs/streams, and measuring WCAG contrast against actual composited colors.
 
-### 10.2 Localization (`kala-ui-i18n`) and Vector Printing (`kala-ui-print`)
-- **Localization**: Session/subtree `Signal<Locale>` triggers in-place hot-switching, derives default `WritingMode`, maps OpenType `locl` tags, and reorders CJK/regional font fallback chains; presentation-only `FSI..PDI` Bidi isolates keep raw copy/search strings clean. Optional `kala-ui-i18n` compiles **ICU MessageFormat 2.0 / Fluent** bundles at build time into strongly-typed Java accessors and pruned plural rules (avoiding `ResourceBundle` reflection and ~15–20 MB `native-image` CLDR bloat).
-- **Vector Printing**: Upper layers (`core` / `widgets`) expose `PageableDocument` sources that lay out non-virtualized paginated slices (streaming all 10,000 rows of a table with repeating headers rather than only visible viewport rows) as per-page `Scene`s into `kala-ui-print`'s widget-free **`PdfSceneBackend`**—honoring OpenType **`OS/2.fsType`** embedding licenses and submitting vector PDFs to OS print dialogs and pure-Java HTTP/IPP CUPS spools.
+### 10.2 Localization (`oruto-i18n`) and Vector Printing (`oruto-print`)
+- **Localization**: Session/subtree `Signal<Locale>` triggers in-place hot-switching, derives default `WritingMode`, maps OpenType `locl` tags, and reorders CJK/regional font fallback chains; presentation-only `FSI..PDI` Bidi isolates keep raw copy/search strings clean. Optional `oruto-i18n` compiles **ICU MessageFormat 2.0 / Fluent** bundles at build time into strongly-typed Java accessors and pruned plural rules (avoiding `ResourceBundle` reflection and ~15–20 MB `native-image` CLDR bloat).
+- **Vector Printing**: Upper layers (`core` / `widgets`) expose `PageableDocument` sources that lay out non-virtualized paginated slices (streaming all 10,000 rows of a table with repeating headers rather than only visible viewport rows) as per-page `Scene`s into `oruto-print`'s widget-free **`PdfSceneBackend`**—honoring OpenType **`OS/2.fsType`** embedding licenses and submitting vector PDFs to OS print dialogs and pure-Java HTTP/IPP CUPS spools.
 
-### 10.3 Remote UI, Terminal UI (`kala-ui-tui`), DevTools, and Game Hosting
+### 10.3 Remote UI, Terminal UI (`oruto-tui`), DevTools, and Game Hosting
 - **Remote UI (`platform-remote`)**: Uses a portable versioned wire protocol (never leaking pointers or enum ordinals) supporting both **shared-screen mirroring** and **independent multi-tenant sessions** (distinct viewport widths/locales), streaming content-hashed assets (PNG/WebP/QOI and `fsType`-cleared glyph data—routing live high-bitrate video/audio over dedicated encoded media side-channels rather than UI asset chunks), bounded client-side predicted scroll, and `0 ms` local IME candidate popups.
-- **Terminal UI (`kala-ui-tui`, optional P3 extension)**: Rather than quantizing pixel `Scene` coordinates onto a character grid, `kala-ui-tui` reuses `core` signals, Flexbox/Grid layout, `FocusScope`, `CommandRegistry`, `kala-ui-i18n`, unified semantics (`kala-ui-test` / AI agents), and Lookless `Behavior`s—swapping in integer-cell **`TerminalSkins`**, pure-Java **UAX #11 + UAX #29** monospace cell-width measurement, and a double-buffered **ANSI/VT Cell-Diff Renderer** (24-bit TrueColor with 256/16-color fallback, SGR mouse, `OSC 52` SSH clipboard, Kitty keyboard protocol, and optional Kitty/Sixel inline bitmaps) backed by minimal POSIX `termios`/`ioctl` and Win32 Console VT FFM calls with zero `ncurses` libraries. Pixel-only features (arbitrary rotations, optical blurs, `VERTICAL_LR` cursive Mongolian) remain explicitly scoped to GUI surfaces.
-- **Hot Reload & Inspector (`kala-ui-devtools`)**: Optional `0-byte`-in-production module intercepting **JBR DCEVM** (`-XX:+AllowEnhancedClassRedefinition`) class and lambda redefinitions to reset `EffectScope`s and remount live `Component`s in place while preserving compatible state, focus, and scroll offsets (plus NIO asset/i18n hot reload). Includes a reflection-free `F12` overlay (box/baseline/touch-slop picker, dirty-tile flashing, commit/allocation HUD, style-precedence & signal provenance inspector, and one-click `RTL` / `VERTICAL_LR` Mongolian / `0.1x` slow-mo / RTT simulator).
+- **Terminal UI (`oruto-tui`, optional P3 extension)**: Rather than quantizing pixel `Scene` coordinates onto a character grid, `oruto-tui` reuses `core` signals, Flexbox/Grid layout, `FocusScope`, `CommandRegistry`, `oruto-i18n`, unified semantics (`oruto-test` / AI agents), and Lookless `Behavior`s—swapping in integer-cell **`TerminalSkins`**, pure-Java **UAX #11 + UAX #29** monospace cell-width measurement, and a double-buffered **ANSI/VT Cell-Diff Renderer** (24-bit TrueColor with 256/16-color fallback, SGR mouse, `OSC 52` SSH clipboard, Kitty keyboard protocol, and optional Kitty/Sixel inline bitmaps) backed by minimal POSIX `termios`/`ioctl` and Win32 Console VT FFM calls with zero `ncurses` libraries. Pixel-only features (arbitrary rotations, optical blurs, `VERTICAL_LR` cursive Mongolian) remain explicitly scoped to GUI surfaces.
+- **Hot Reload & Inspector (`oruto-devtools`)**: Optional `0-byte`-in-production module intercepting **JBR DCEVM** (`-XX:+AllowEnhancedClassRedefinition`) class and lambda redefinitions to reset `EffectScope`s and remount live `Component`s in place while preserving compatible state, focus, and scroll offsets (plus NIO asset/i18n hot reload). Includes a reflection-free `F12` overlay (box/baseline/touch-slop picker, dirty-tile flashing, commit/allocation HUD, style-precedence & signal provenance inspector, and one-click `RTL` / `VERTICAL_LR` Mongolian / `0.1x` slow-mo / RTT simulator).
 - **Game & 3D Viewport Hosting**: Supports FXGL-class 2D/hybrid engines upward (`SpriteBatchPrimitive`, zero-copy `ExternalSurfacePrimitive`, `FrameTicker`, `PointerLock`, `PhysicalKey`, `ControllerDevice` rumble) and embeds inward into external LWJGL/`vulkan4j` games via **`EmbeddedPlatformHost`**.
 
 ---
@@ -411,10 +411,10 @@ While architectural seams accommodate specialized domains from day one so core c
 
 | Priority | Scope of Full Feature Delivery |
 | :--- | :--- |
-| **`P0` — Architecture Foundation** | Signals, build-once component lifecycle & dynamic props, merged-thread phase-guarded commits, layout & exact `RelayoutBoundary`, events, `Retained Scene` & `DisplayList`, TrueType `glyf` & `TextLayoutResult` contract, `ImageCodecRegistry` SPI (+ minimal PNG/QOI), focus, unified semantics, lean `P0` SPIs (`queryCapability` isolation), `render-cpu` SDF + Sparse Strips rasterizer, and `kala-ui-test` headless harness |
+| **`P0` — Architecture Foundation** | Signals, build-once component lifecycle & dynamic props, merged-thread phase-guarded commits, layout & exact `RelayoutBoundary`, events, `Retained Scene` & `DisplayList`, TrueType `glyf` & `TextLayoutResult` contract, `ImageCodecRegistry` SPI (+ minimal PNG/QOI), focus, unified semantics, lean `P0` SPIs (`queryCapability` isolation), `render-cpu` SDF + Sparse Strips rasterizer, and `oruto-test` headless harness |
 | **`P1` — Usable Desktop Framework (Tier 1 JVM)** | Windows / Linux / macOS Java 25 JVM backends (including occlusion gating & click-through overlays), native IME sessions, native accessibility bridges, OpenType `CFF` + Color Fonts (emoji), stem-darkened & procedural-terminal typography, core lookless controls, virtualized lists/tables/trees, **Slang offline shader pipeline + `render-gpu` + `GpuHal` (`vk`/`d3d11`/`mtl`)**, and multi-monitor fractional HiDPI |
-| **`P2` — Extended Capabilities & Tier-2 AOT** | Full **GraalVM `native-image` (Tier 2)** polish & BSD/ARM64 desktop support, zero-VRAM `HIBERNATED` background trim, `TriangleMeshPrimitive` & mask layers, Variable Fonts (`fvar`/`gvar`) & complex script deepening, external image codec ecosystem (e.g., `jwebp` for WebP, SVG, ICC), cross-platform `MediaSessionHost`, Remote UI (`platform-remote`), vector PDF printing (`kala-ui-print`), DCEVM DevTools (`kala-ui-devtools`), and system WebView (`kala-ui-webview`) |
-| **`P3` — Specialized, Pro, & Tier-3+ Targets** | Mobile / Android (`platform-android` via embedded HotSpot or ART, including non-`Activity` `ViewGroup`/`InputMethodService` hosting), Browser WasmGC (`platform-wasm`), `NEVER_ACTIVATE` / external-caret / Wayland `input-method-v2` IME host overlays, HDR & `EXACT_BYPASS` reference color, hardware video underlays (`NV12`/`P010`), external GPU compute interop & `SharedRenderTarget` export (`Spout2`/`Syphon`), `CustomShaderEffect`, Terminal UI (`kala-ui-tui`), game/3D engine integration, E-Paper / Projection media, and spatial XR panels |
+| **`P2` — Extended Capabilities & Tier-2 AOT** | Full **GraalVM `native-image` (Tier 2)** polish & BSD/ARM64 desktop support, zero-VRAM `HIBERNATED` background trim, `TriangleMeshPrimitive` & mask layers, Variable Fonts (`fvar`/`gvar`) & complex script deepening, external image codec ecosystem (e.g., `jwebp` for WebP, SVG, ICC), cross-platform `MediaSessionHost`, Remote UI (`platform-remote`), vector PDF printing (`oruto-print`), DCEVM DevTools (`oruto-devtools`), and system WebView (`oruto-webview`) |
+| **`P3` — Specialized, Pro, & Tier-3+ Targets** | Mobile / Android (`platform-android` via embedded HotSpot or ART, including non-`Activity` `ViewGroup`/`InputMethodService` hosting), Browser WasmGC (`platform-wasm`), `NEVER_ACTIVATE` / external-caret / Wayland `input-method-v2` IME host overlays, HDR & `EXACT_BYPASS` reference color, hardware video underlays (`NV12`/`P010`), external GPU compute interop & `SharedRenderTarget` export (`Spout2`/`Syphon`), `CustomShaderEffect`, Terminal UI (`oruto-tui`), game/3D engine integration, E-Paper / Projection media, and spatial XR panels |
 
 *Early Architecture Guardrail*: Even though Remote UI and full `native-image` packaging complete in **`P2`**, minimal feasibility checks run during **`P0`** (see Prototypes #3 and #4 below) to guarantee `P0` core modules remain 100% FFM-free, reflection-free, and delta-streamable—without letting Tier-3 ART or WasmGC constraints slow down `P0`–`P1` delivery.
 

@@ -1,1 +1,1 @@
-rootProject.name = "kala-ui"
+rootProject.name = "oruto"
