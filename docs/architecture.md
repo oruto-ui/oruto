@@ -54,9 +54,9 @@ Tailored to standard Java 25 runtime characteristics (modern GC and JIT/AOT, no 
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Widgets, Theme, & Optional Extensions (widgets / i18n / print / dev)   │
+│  Widgets, Theme, & Extensions (widgets / i18n / print / test / dev)     │
 │  Lookless standard controls, anchor-virtualized lists/trees, rich text, │
-│  typed themes, A11y, build-time i18n, vector PDF print, DCEVM & overlay │
+│  typed themes, unified semantics, i18n, PDF print, headless test, DCEVM │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Core UI Engine (kala-ui-core)                                          │
 │  Thin Widget base & sparse storage, single-pass constraint layout,      │
@@ -94,6 +94,7 @@ Tailored to standard Java 25 runtime characteristics (modern GC and JIT/AOT, no 
 | `kala-ui-core` / `widgets` | `java.base` only | No | All targets (including headless remote hosts) |
 | `kala-ui-i18n` *(optional)* | `java.base` only (+ Gradle build-time codegen) | No | All targets (pruned per-app locale tables) |
 | `kala-ui-print` *(optional)* | `java.base` only (pure-Java vector PDF + IPP/OS print) | No | Desktop, Android, Wasm, & headless hosts |
+| `kala-ui-test` *(optional, test)* | `java.base` only (headless semantic driver & virtual clock) | No | Headless JUnit CI (JVM / `native-image` / Wasm) |
 | `kala-ui-devtools` *(optional, dev)* | `java.base` (optional `java.instrument` / `java.management` on JVM) | No | Dev JVM (JBR DCEVM), debug `native-image`, & Remote UI |
 | `kala-ui-render-cpu` | `java.base` (optional MR-JAR `jdk.incubator.vector`) | No | Universal fallback & low-footprint primary renderer |
 | `kala-ui-render-gpu` | `java.base` | No (backend injected by platform module) | Hardware-accelerated targets |
@@ -131,9 +132,9 @@ Each window dynamically selects among four **`PresentMode`** frame-pacing strate
                              effective styles for dirty nodes via value precedence rules
   3. Measure & Layout    ──► Runs single-pass constraint layout along dirty relayout boundaries,
                              computing baseline offsets and physical pixel rounding (snapToPixel)
-  4. Scene & A11y Sync   ──► Emits a compact batch of incremental changes (ScenePatch, plus
-                             A11yTreePatch lazily when assistive tech is active) and hands them
-                             off downstream; the UI thread is immediately free for next input
+  4. Scene & Semantics  ──► Emits a compact batch of incremental changes (ScenePatch, plus
+                             SemanticTreePatch lazily whenever any semantic consumer—A11y, test
+                             harness, or automation/AI agent—is attached); UI thread is then free
 
 [ Asynchronous Presentation Phase (Render Thread / Remote Client) ]
   ScenePatch Handoff
@@ -400,7 +401,7 @@ To deliver first-tier desktop polish without bundled native helpers, `kala-ui` m
    - **Window-bound Biometrics, Notifications, Intents, & System Beep**: Sparse SPIs bridge window-parented OS biometric verification (Windows Hello, macOS Touch ID, Android `BiometricPrompt`, WebAuthn), actionable native notifications (Win32 Toast, macOS `UNUserNotificationCenter`, Linux D-Bus `org.freedesktop.Notifications`, Android/Web), external App Intent / URL-scheme deep-link routing into `Command`s, and minimal `SystemSound.beep()` alert cues.
    - **Vector PDF Printing (`kala-ui-print`)**: Serializes paginated `kala-ui-scene` trees (preserving crisp vector paths, tables, and subsetted `RTL` / `VERTICAL_LR` Mongolian glyphs) through a pure-Java **`PdfSceneBackend`** into vector PDF streams handed directly to OS print dialogs and **pure-Java HTTP/IPP CUPS** print spools on Linux/BSD.
 
-### 5.12 Text Input Sessions, IME, and Password Manager / Passkey Autofill
+### 5.12 Text Input, Rich Text Editing, Data Transfer (Clipboard / DnD), and Autofill
 
 Decoupled from raw physical `KeyEvent`s, text input operates through a stateful, duplex **`TextInputSession`** protocol between editable controls and `PlatformBackend`:
 
@@ -419,27 +420,46 @@ Decoupled from raw physical `KeyEvent`s, text input operates through a stateful,
    - **Remote UI (`platform-remote` — `0ms` Local Candidate Popups)**: The viewer runs its local OS/browser IME with `0ms` candidate-window latency anchored to predicted caret bounds, streaming `sessionId`-sequenced multi-clause `Preedit` and `CommitText` frames reconciled smoothly as the host updates line-wrapped `CaretBounds`.
 
 3. **System Password Managers, Autofill, & Passkeys (`AutofillRole` & `AutofillFormContext`)**
-   - Sparse form annotations (`USERNAME`, `EMAIL`, `CURRENT_PASSWORD`, `NEW_PASSWORD`, `ONE_TIME_CODE`, `CREDIT_CARD`) group editable fields into `AutofillFormContext`s with zero-bundled-library native bridges: Android **`AutofillManager`** (`onProvideAutofillVirtualStructure` anchoring password-manager popups directly to virtual widget bounds), Wasm `autocomplete` + **Credential Management / WebAuthn**, macOS **`AuthenticationServices.framework`** (Passkeys & autofill) + Keychain, Windows FFM **`WebAuthn.dll` (Windows Hello Passkeys)** + Credential Vault, and Linux/BSD pure-Java D-Bus **`org.freedesktop.secrets` (Secret Service API)** across GNOME Keyring, KDE Wallet, and KeePassXC—enforcing strict masked-field redaction across logs, A11y, and encrypted Remote UI inputs.
+   - Sparse form annotations (`USERNAME`, `EMAIL`, `CURRENT_PASSWORD`, `NEW_PASSWORD`, `ONE_TIME_CODE`, `CREDIT_CARD`) group editable fields into `AutofillFormContext`s with zero-bundled-library native bridges: Android **`AutofillManager`** (`onProvideAutofillVirtualStructure` anchoring password-manager popups directly to virtual widget bounds), Wasm `autocomplete` + **Credential Management / WebAuthn**, macOS **`AuthenticationServices.framework`** (Passkeys & autofill) + Keychain, Windows FFM **`WebAuthn.dll` (Windows Hello Passkeys)** + Credential Vault, and Linux/BSD pure-Java D-Bus **`org.freedesktop.secrets` (Secret Service API)** across GNOME Keyring, KDE Wallet, and KeePassXC—enforcing strict masked-field redaction across logs, semantics, and encrypted Remote UI inputs.
 
-### 5.13 Cross-Platform Accessibility Architecture (A11y)
+4. **Rich Text Document Model, Inline Widget Embeds, & IME-Aware Undo/Redo**
+   - **Piece Table / B-Tree Rope backing**: Multi-line rich-text and code editors build on an immutable-snapshot **Piece Table / Rope** indexed by lines, UTF-8/UTF-16 offsets, and UAX #29 grapheme clusters—delivering $O(\log N)$ mid-document edits, zero-copy snapshots for background virtual-thread syntax highlighting/spellcheck, and paragraph-level layout virtualization.
+   - **Attributed spans & inline atomic widget embeds**: Supports arbitrary styled ranges (typography, `64-bit` colors, wavy diagnostic underlines, links) plus **inline atomic embeds** (emoji stickers, `@mention` tag chips, or arbitrary compact `Widget`s treated as `(inlineSize, blockSize, baselineOffset)` inline boxes across LTR, RTL Bidi, and `VERTICAL_LR` Mongolian flows).
+   - **IME-aware transactional Undo/Redo**: Coalesces rapid typing into atomic undo transactions while strictly isolating intermediate IME `Preedit` mutations so only finalized `CommitText` edits enter the undo history.
 
-Inspired by AccessKit's incremental semantic model while strictly upholding `kala-ui`'s **zero bundled native libraries**, **zero idle overhead**, and **remote-ready** constraints, accessibility operates as a lazily activated duplex pipeline:
+5. **Multi-MIME Lazy Clipboard, Linux `PRIMARY` Selection, & Rich Drag-and-Drop**
+   - **Shared multi-MIME `DataTransfer` with promise rendering**: Clipboard and drag-and-drop share a unified `DataTransfer` model supporting `text/plain`, sanitized `text/html` span round-tripping, `text/uri-list`, `image/png`, and zero-serialization intra-process Java object references. Writers register lazy `DataProvider` promises invoked only when a target actually pastes (Win32 `WM_RENDERFORMAT` / OLE `IDataObject`, macOS `NSPasteboardItemDataProvider`, Wayland `wl_data_source` pipe fd, X11 `SelectionRequest`), while reads return non-blocking `CompletableFuture`s (matching Wasm `navigator.clipboard` permissions and on-demand Remote UI pulls).
+   - **Unix dual-selection semantics**: Natively supports both explicit `CLIPBOARD` (`Ctrl+C/V`) and Linux/BSD **`PRIMARY` selection** (select-to-copy, middle-click-to-paste via pure-Java Wayland `wp-primary-selection-v1` and X11 `PRIMARY`).
+   - **Productivity Drag-and-Drop**: Supports custom translucent `kala-ui-scene` drag-preview surfaces (Wayland `start_drag` icon surface / Win32 / macOS drag images), distance-accelerated `ScrollNode` edge auto-scrolling, `500 ms` spring-loaded folder/tab auto-expansion, live modifier-driven `COPY / MOVE / LINK` insertion indicators, and flow-controlled chunked file-drop streaming in Remote UI.
 
-1. **Lazy Activation & Sparse Semantics (Zero Cost When Inactive)**
-   - **Built-in semantics via Lookless Controls**: Standard widget `Behavior` state machines natively expose `A11yRole`, state flags (checked, expanded, selected, disabled, busy), numeric ranges, and supported actions with zero boilerplate; custom overrides (`accessibleName`, `accessibleDescription`, `liveRegion`, relationship edges) live in sparse capability slots.
-   - **On-demand materialization**: While no assistive technology (AT) is attached, `kala-ui` allocates and diffs **zero** accessibility tree structures. Upon receiving the first OS or remote AT query, the engine materializes an initial semantic snapshot and thereafter emits incremental **`A11yTreePatch`** batches (plus `POLITE` / `ASSERTIVE` live announcements) during step 4 of each `Pulse`.
-   - **Virtualization-preserving traversal**: Virtualized containers (`VirtualList`, `VirtualTree`, `VirtualTable`) annotate visible item nodes with `posInSet` and `setSize` metadata and handle semantic scroll actions (`SCROLL_FORWARD`, `SCROLL_BACKWARD`, `SCROLL_INTO_VIEW`) to page items on demand without de-virtualizing large datasets.
-   - **Bidirectional, vertical, & Braille assistive compatibility**: Semantic text nodes expose logical reading order, cursor/selection ranges, and exact character/grapheme physical bounding boxes (`Character Extents`) from `kala-ui-media`—ensuring screen-reader highlight cursors track accurately across RTL Bidi runs and `VERTICAL_LR` Traditional Mongolian columns while enabling **refreshable Braille displays and Braille keyboards** natively through the OS AT bridges (`UIA ITextProvider`, `NSAccessibility`, `AT-SPI2` `BrlTTY`, Android `BrailleIme`) without custom USB drivers.
+### 5.13 Unified Semantics, Accessibility (A11y), Deterministic Testing, and AI Agent Control
 
-2. **Zero-Bundled-Library Native Bridges Across All Targets**
-   - **Windows (`platform-win32` — UI Automation via FFM COM VTables)**: Constructs globally shared, static COM VTable `MemorySegment`s (`IRawElementProviderSimple`, `Fragment`, `FragmentRoot`, and control patterns such as `IInvokeProvider`, `IValueProvider`, `ITextProvider`) backed by build-time registered FFM `Linker.upcallStub`s. Each exposed node requires only a tiny off-heap header `(vtablePtr, refCount, windowId, nodeId)` returned via system `UIAutomationCore.dll` (`UiaReturnRawElementProvider`) upon `WM_GETOBJECT`—requiring zero C++ glue.
-   - **macOS (`platform-macos` — `NSAccessibility` via Objective-C Runtime FFM)**: Registers a lightweight Objective-C proxy class at startup (`objc_allocateClassPair` / `class_addMethod`) holding an integer `nodeId`, answering VoiceOver selectors via static FFM upcalls and posting state changes through `NSAccessibilityPostNotification`.
-   - **Linux & BSD (`platform-wayland` / `platform-x11` — Pure-Java D-Bus `AT-SPI2` Client)**: Speaks the D-Bus binary wire protocol directly over `UnixDomainSocketAddress` using build-time stubs generated from official AT-SPI2 introspection XML (`Accessible`, `Component`, `Action`, `Text`, `Value`), supporting Orca and AT tools across Wayland, X11, Linux, and BSD without `libatk` or `libdbus`.
-   - **Android (`platform-android` — `AccessibilityNodeProvider`)**: Maps integer `nodeId`s 1:1 to Android `virtualViewId`s in a pure-Java `AccessibilityNodeProvider` for native TalkBack and Switch Access integration.
-   - **WebAssembly (`platform-wasm` — Lazy ARIA Semantic DOM Overlay)**: Lazily mounts a transparent, positioned HTML / Shadow DOM overlay over `<canvas>` carrying `role` and `aria-*` attributes with exact physical bounding boxes, enabling both desktop screen readers and mobile browser touch-to-explore.
-   - **Remote UI (`platform-remote` — Network-Transparent A11y)**: When a remote viewer detects an active local screen reader, it sends an `EnableA11y` control frame to the host, receives streamed `A11yTreePatch` deltas, exposes them through the viewer's native OS bridge above, and forwards `A11yActionRequest`s (`CLICK`, `FOCUS`, `SET_VALUE`, `SET_TEXT_SELECTION`, `SCROLL_INTO_VIEW`) back to the host.
+OS screen readers, headless UI tests, command palettes, remote automation scripts, and AI agents all ask the exact same three questions: *"What semantic elements exist, what are their current states, and what actions can I invoke?"* Rather than building separate ad-hoc mechanisms, `kala-ui` unifies them onto a single **lazily activated duplex Semantic & Action Bus (`SemanticTreePatch` + `SemanticActionRequest` + `CommandRegistry`)**:
 
-3. **Visual, Motion, and Cognitive Accessibility Signals**
+1. **Lazy Activation & Multi-Consumer Semantic Graph (Zero Cost When Unsubscribed)**
+   - **Built-in semantics via Lookless Controls**: Standard widget `Behavior` state machines natively expose `Role` (`BUTTON`, `TEXT_BOX`, `TAB`, `COMBO_BOX`, `TREE_ITEM`, etc.), state flags (enabled, focused, checked, expanded, selected, busy), values/ranges, and executable **`SemanticAction`s** (`CLICK`, `FOCUS`, `SET_TEXT`, `SET_SELECTION`, `EXPAND`/`COLLAPSE`, `SCROLL_INTO_VIEW`) with zero boilerplate; custom overrides (`accessibleName`, locale-invariant **`semanticId` / `testTag`**, `liveRegion`, relationship edges) live in sparse capability slots.
+   - **On-demand subscription**: While zero semantic consumers are attached, `kala-ui` allocates and diffs **zero** semantic tree structures. Attaching *any* consumer (an OS screen reader, `kala-ui-test`, a remote automation client, or an AI agent endpoint) materializes an initial snapshot and emits incremental **`SemanticTreePatch`** batches during step 4 of each `Pulse`.
+   - **Virtualization-preserving & writing-mode-accurate**: Virtualized containers annotate visible items with `(posInSet, setSize)` and honor `SCROLL_INTO_VIEW` paging without de-virtualizing datasets; semantic text nodes expose logical reading order alongside exact character/grapheme physical `Character Extents` across RTL Bidi and `VERTICAL_LR` Traditional Mongolian columns (enabling native OS **refreshable Braille displays and Braille keyboards** via `UIA ITextProvider`, `NSAccessibility`, `AT-SPI2` `BrlTTY`, and Android `BrailleIme`).
+
+2. **Coordinate-Free Deterministic UI Testing (`kala-ui-test`, No Screen Reader Required)**
+   - Mounts components inside a pure-Java **`HeadlessTestPlatform`** (requiring zero OS windows, zero GPUs, and zero active OS screen readers) to run millisecond-speed deterministic JUnit suites:
+     - **Role, name, & `testTag` locators**: Queries elements semantically (`byRole(Role.BUTTON, "Launch")` or locale-invariant `byTestTag("launch-btn")`) and dispatches `SemanticAction`s directly—never relying on brittle `(x, y)` pixel coordinates.
+     - **Deterministic virtual clock**: Advances `Pulse` ticks, spring/timeline animations, and timers explicitly (`advanceTime(Duration.ofMillis(300))`) with **zero `Thread.sleep` flakiness**, while optionally invoking pure-Java **`kala-ui-render-cpu`** for pixel-exact golden snapshot regression tests in headless CI containers.
+
+3. **Command Discovery, Scripted Remote Control, & Opt-In AI Agent / MCP Endpoint**
+   - **Unified action & command discovery**: Combines the live semantic widget tree with the active **`CommandRegistry`** catalog—allowing `Ctrl+K` command palettes, scripts, and AI agents to discover and invoke even commands nested inside unopened submenus along with their typed parameter schemas.
+   - **Structured AI Agent control (zero screenshot pixel-guessing)**: When explicitly enabled via an opt-in local socket / MCP adapter or in-process SDK, AI agents inspect compact semantic snapshots and execute atomic `SemanticAction` / `ExecuteCommand` requests synchronized to `Pulse` idle convergence—cutting token overhead and eliminating DPI/scroll misalignment.
+   - **Security & privacy gate**: External automation endpoints are disabled by default; when authorized, **`TextInputPurpose.PASSWORD`** values remain strictly redacted and high-privilege commands support confirmation hooks.
+
+4. **Zero-Bundled-Library Native OS Assistive Bridges**
+   - **Windows (`platform-win32` — UI Automation via FFM COM VTables)**: Shared static COM VTable `MemorySegment`s (`IRawElementProviderSimple`, `Fragment`, `FragmentRoot`, `IInvokeProvider`, `IValueProvider`, `ITextProvider`) backed by build-time registered FFM `Linker.upcallStub`s and tiny off-heap node headers `(vtablePtr, refCount, windowId, nodeId)` via `UIAutomationCore.dll` (`WM_GETOBJECT`).
+   - **macOS (`platform-macos` — `NSAccessibility` via Objective-C Runtime FFM)**: Lightweight Objective-C proxy class (`objc_allocateClassPair` / `class_addMethod`) holding `nodeId`, answering VoiceOver selectors via static FFM upcalls and posting `NSAccessibilityPostNotification` events.
+   - **Linux & BSD (`platform-wayland` / `platform-x11` — Pure-Java D-Bus `AT-SPI2` Client)**: Pure-Java D-Bus wire protocol over `UnixDomainSocketAddress` generated from official AT-SPI2 introspection XML (`Accessible`, `Component`, `Action`, `Text`, `Value`) without `libatk` or `libdbus`.
+   - **Android (`platform-android` — `AccessibilityNodeProvider`)**: Maps integer `nodeId`s 1:1 to Android `virtualViewId`s for TalkBack and Switch Access.
+   - **WebAssembly (`platform-wasm` — Lazy ARIA Semantic DOM Overlay)**: Lazily mounts a transparent positioned HTML / Shadow DOM overlay over `<canvas>` for desktop screen readers and mobile touch-to-explore.
+   - **Remote UI (`platform-remote` — Network-Transparent Semantics)**: Streams `SemanticTreePatch` deltas and routes `SemanticActionRequest`s over the wire for both remote viewer OS screen readers and headless remote automation controllers.
+
+5. **Visual, Motion, and Cognitive Accessibility Signals**
    - `PlatformBackend` continuously syncs OS-level accessibility preferences into global reactive signals:
      - **`prefersReducedMotion`**: Automatically degrades spring/translation animations in the `Pulse` engine to instant transitions or subtle cross-fades.
      - **`highContrast` / `forcedColors`**: Switches `Theme` tokens to WCAG AAA high-contrast palettes with explicit solid borders and zero reliance on translucent shadows.
@@ -463,16 +483,16 @@ Localization splits strictly into a **zero-bloat reactive core contract** (built
 
 ### 5.15 Remote Rendering Architecture (`kala-ui-platform-remote`)
 
-Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`) seam, any `kala-ui` application—including multi-window workflows multiplexed by `windowId`—can run remotely without modifying widget or application code:
+Built directly on the unidirectional `ScenePatch` (and optional `SemanticTreePatch`) seam, any `kala-ui` application—including multi-window workflows multiplexed by `windowId`—can run remotely without modifying widget or application code:
 
-1. **Session Negotiation**: The viewer connects to the host over TCP, Unix Domain Socket, WebSocket, or QUIC, advertising viewport dimensions, `renderScale`, preferred user `Locale`s, accessibility preferences, color capabilities, and cached asset digests.
+1. **Session Negotiation**: The viewer connects to the host over TCP, Unix Domain Socket, WebSocket, or QUIC, advertising viewport dimensions, `renderScale`, preferred user `Locale`s, accessibility/automation capabilities, color profiles, and cached asset digests.
 2. **Incremental Asset Streaming**:
    - Images are deduplicated by content hash (PNG/WebP for static assets; pure-Java QOI for low-latency dynamic bitmap updates).
    - Typography streams on-demand glyph outlines/atlas tiles or dynamically subsetted font chunks rather than multi-megabyte raw font files.
-3. **Incremental Scene & A11y Patching**: Each `Pulse` transmits only added/removed node IDs and mutated property deltas using compact variable-length binary encoding.
+3. **Incremental Scene & Semantic Patching**: Each `Pulse` transmits only added/removed node IDs and mutated property deltas using compact variable-length binary encoding.
 4. **Latency Hiding**:
    - **Client-side predicted compositing & touch physics**: `ScrollNode` translations (including **1:1 touch direct manipulation and ballistic fling momentum** on mobile/tablet viewers), cursor shape changes, and local hover/focus highlights apply immediately on the client compositor and reconcile smoothly with authoritative host frames.
-   - **Cooperative remote IME & A11y**: The client performs native OS/browser IME composition locally (streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag) and bridges local screen readers via `A11yTreePatch` / `A11yActionRequest`.
+   - **Cooperative remote IME & semantics**: The client performs native OS/browser IME composition locally (streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag) and bridges local screen readers or remote automation controllers via `SemanticTreePatch` / `SemanticActionRequest`.
 
 ### 5.16 Hot Reload (JBR DCEVM) and Lightweight Built-in DevTools (`kala-ui-devtools`)
 
