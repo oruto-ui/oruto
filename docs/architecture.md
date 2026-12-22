@@ -209,8 +209,9 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
 
 ### 5.5 Data-Oriented Memory Model and Java 25 Optimizations (`kala-ui-base`)
 
-1. **Primitive Bit-Packing**
-   - 2D single-precision pairs (`Point`, `Size`, `Vec2`, `Constraints`) pack into a single `long`, and colors (sRGB / OKLab) pack into an `int` or `long`, avoiding heap boxing across method calls and array storage while aligning cleanly with future Project Valhalla value classes.
+1. **Primitive Bit-Packing (`64-bit` Wide-Gamut & HDR `Color`)**
+   - 2D single-precision pairs (`Point`, `Size`, `Vec2`, `Constraints`) pack into a single `long`, avoiding heap boxing across method calls and array storage while aligning cleanly with future Project Valhalla value classes.
+   - `Color` packs into a single unboxed **`64-bit long`**: **`3 × 16-bit IEEE 754 binary16` (`float16`) channels** (accelerated via `Float.floatToFloat16` / `float16ToFloat` hardware instructions) + **`12-bit` normalized alpha (`0..4095`)** + **`4-bit ColorSpaceTag`** (`16` built-in color spaces), losslessly representing negative out-of-gamut primaries, unbounded `> 1.0` HDR luminance, and perceptual spaces (`OKLab` / `OKLCH`) with zero heap allocation (alongside instant conversion from `32-bit` `0xAARRGGBB` sRGB constants).
 2. **Flat Array Storage (Data-Oriented Layout)**
    - Dense numeric attributes for scene nodes, layout boxes, and shaped glyph runs live in contiguous primitive arrays (`float[]`, `int[]`, `long[]`) indexed by integer handles, maximizing CPU cache locality and minimizing GC reference graph traversal.
 3. **Unboxed Primitive Signals**
@@ -235,15 +236,16 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
   2. **Cursive Joining, Bidi, & Advanced OpenType tier**: Full `GSUB` / `GPOS` (`ccmp`, `isol`, `init`, `medi`, `fina`, `rlig`, `calt`, `vert`, `vrt2`, `curs`, `mark`, `mkmk`), **first-class cursive joining state machines for both RTL scripts (Arabic / Hebrew) and vertical Traditional Mongolian (`U+1800..U+18AF`)**—explicitly handling Free Variation Selectors (`FVS1`–`FVS4`, `U+180B..U+180F`), Mongolian Vowel Separator (`MVS`, `U+180E`), and Narrow No-Break Space (`NNBSP`, `U+202F`) case-suffix joining—plus `fvar`/`gvar` variable fonts and color emoji (`COLR` v0/v1, `CBDT`/`sbix`).
   3. **Extended complex script tier**: Remaining Universal Shaping Engine (USE) cluster state machines for Indic and Southeast Asian scripts.
 
-#### Image & Vector Codecs
+#### Image, Vector, & Color Profile Codecs
 - Streaming, low-memory pure-Java decoders for **PNG, JPEG, WebP, and GIF**, plus a lightweight **SVG** path/icon parser.
 - Built-in ~200-line pure-Java **QOI (Quite OK Image)** lossless codec for ultra-fast local icon caching and low-CPU bitmap tile streaming in remote UI sessions.
+- **Pure-Java color management & HDR gain maps**: Native parsing of **CICP (Coding-Independent Code Points)** tags, a lightweight pure-Java **ICC v2/v4** profile transformer (matrix/TRC curves and 3D CLUTs, completely avoiding `java.desktop`'s native `liblcms2`), and **ISO 21496-1 / Ultra HDR Gain Map** decoding for adaptive SDR/HDR photography.
 
 ### 5.7 Dual Rendering Backends (`kala-ui-render-*`)
 
 1. **`kala-ui-render-cpu` (Pure-Java Tile-Based Software Rasterizer)**
    - Subdivides the target framebuffer into fixed L1-cache-friendly tiles (e.g., `32×32` pixels).
-   - Bins scene primitives only for tiles intersecting the current frame's Dirty Rects, executing fast-path primitive fills, analytical anti-aliasing, and premultiplied alpha blending entirely in cache before flushing to the window surface buffer.
+   - Bins scene primitives only for tiles intersecting the current frame's Dirty Rects, executing fast-path primitive fills, analytical anti-aliasing, and linear-light premultiplied alpha blending inside a reusable `16 KB` (`32×32` `float4`) L1 working buffer (with ordered/blue-noise dithering on writeback to eliminate 8-bit/10-bit banding).
    - Provides a portable `java.base` scalar baseline across all platforms (including Android and Wasm) alongside an optional Multi-Release JAR SIMD fast path powered by the Vector API on desktop JVMs and `native-image`.
    - **Strategic role**: Eliminates tens of megabytes of GPU driver context memory for lightweight desktop utilities, headless servers, BSD targets, and rapid bring-up on new platforms.
 
@@ -251,7 +253,30 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
    - **Narrow 2D GPU abstraction**: Abstracts only five UI-specific concepts (`Device`, `SwapChainSurface`, `Buffer`, `TextureAtlas`, `UiPipeline`), keeping each platform's native graphics glue concise and maintainable.
    - Combines an SDF uber-shader with paged **Glyph Atlases** and **Image Cache Atlases** to pack rounded boxes, borders, analytical shadows, text runs, and images into unified instance buffers rendered in a handful of draw calls per frame.
 
-### 5.8 Cross-Platform Windowing and OS Integration (`kala-ui-platform-*`)
+### 5.8 Color Management, Wide Gamut, and HDR Pipeline
+
+To deliver accurate wide-gamut color and HDR without imposing double/quadruple framebuffer memory taxes on standard SDR utility windows, `kala-ui` uses an end-to-end color-managed pipeline with adaptive surface promotion:
+
+1. **First-Class Color Spaces & Perceptual Interpolation**
+   - Supports standard & wide-gamut SDR (`sRGB`, `Linear sRGB`, `Display P3`, `Linear Display P3`, `Adobe RGB`, `Rec.709`, `Rec.2020`), HDR spaces (`Extended Linear sRGB / scRGB`, `Extended Linear P3`, `Rec.2100 PQ` ST.2084, `Rec.2100 HLG`), and perceptual **`OKLab` / `OKLCH`**.
+   - Gradients, color transitions, and dynamic `Theme` palette derivation default to **`OKLab` / `OKLCH`** with perceptual gamut mapping—preventing muddy midpoints in gradients and deriving consistent WCAG contrast ratios automatically.
+
+2. **Adaptive Three-Tier Surface Negotiation (Zero Memory Tax on SDR)**
+   - **Tier 0 — Standard SDR (`RGBA8` / `BGRA8`, `4 bytes/pixel`)**: Active on standard sRGB monitors when the scene contains no wide-gamut or HDR nodes, minimizing RAM/VRAM footprint.
+   - **Tier 1 — Wide-Gamut Band-Free SDR (`RGB10A2_UNORM` Display P3, `4 bytes/pixel`)**: Active on wide-gamut displays (modern Macs, P3 Windows laptops, Android OLEDs) without HDR headroom content, delivering full P3 saturation and 10-bit band-free dark gradients at the same `4 bytes/pixel` cost.
+   - **Tier 2 — Mixed SDR + HDR Compositing (`RGBA16_FLOAT` Extended Linear / `RGB10A2` PQ)**: Promoted on demand only when the scene mounts HDR content (`hasHdrContent` flag) on an HDR-capable monitor (`hdrHeadroom > 1.0`).
+     - **Relative linear SDR white anchoring**: Linear value `1.0` anchors strictly to the OS **SDR reference white level** (`sdrWhiteNits`, e.g., ~203 nits or the user's OS SDR brightness slider). Standard UI controls remain comfortable within `[0.0, 1.0]` while HDR images, gain maps, video frames, and specular accents illuminate `[1.0, hdrHeadroom]`.
+     - **Live cross-monitor tone mapping**: Dragging a window between an HDR primary display and an SDR secondary display dynamically updates `hdrHeadroom`, applying smooth perceptual tone mapping and `OKLab` gamut compression without clipping highlights.
+
+3. **Zero-Bundled-Library Native Color & HDR Integration**
+   - **Windows (`platform-win32`)**: Queries monitor primaries, peak luminance, and OS SDR white level via FFM (`IDXGIOutput6::GetDesc1`, `DisplayConfigGetDeviceInfo`); promotes swapchains via `IDXGISwapChain4::SetColorSpace1` (`R16G16B16A16_FLOAT` scRGB or `RGB10A2` `G2084_P2020` PQ).
+   - **macOS (`platform-macos`)**: Observes `NSScreen.colorSpace` and live `maximumExtendedDynamicRangeColorComponentValue` (EDR headroom) via Objective-C FFM; configures `CAMetalLayer` with `MTLPixelFormatRGBA16Float`, `ExtendedLinearDisplayP3`, and `wantsExtendedDynamicRangeContent = YES`.
+   - **Linux & BSD (`platform-wayland` / `platform-x11`)**: Includes official Wayland **`color-management-v1.xml`** (`wp_color_manager_v1` / `wp_image_description_v1`) in the build-time pure-Java wire protocol generator (paired with Vulkan `VK_EXT_swapchain_colorspace` / `VK_EXT_hdr_metadata`), and reads X11 `_ICC_PROFILE` atoms with Depth 30 (`10-bit`) visuals.
+   - **Android (`platform-android`)**: Queries `Display.isWideColorGamut()`, `getHdrCapabilities()`, and live `Display.getHdrSdrRatio()`, toggling `Window.setColorMode` (`WIDE_COLOR_GAMUT` / `HDR`) over `FP16` / `P3` / `BT2020_PQ` surfaces.
+   - **WebAssembly (`platform-wasm`)**: Probes `(color-gamut: p3)` and `(dynamic-range: high)` media queries and configures WebGPU canvases with `colorSpace: 'display-p3'`, `format: 'rgba16float'`, and `toneMapping: { mode: 'extended' }`.
+   - **Remote UI (`platform-remote`)**: Viewers report per-monitor `(gamut, sdrWhiteNits, hdrHeadroom)` to the host; `ScenePatch` preserves `64-bit Color` tags and CICP/ICC/GainMap image assets so final gamut conversion and HDR tone mapping execute natively on the viewer's display.
+
+### 5.9 Cross-Platform Windowing and OS Integration (`kala-ui-platform-*`)
 
 Every platform backend implements the unified `PlatformBackend` SPI (window lifecycle, per-monitor physical DPI scaling, VSync pulse scheduling, pointer/keyboard/touch gestures, **IME composition preedit and candidate window positioning**, clipboard/drag-and-drop, and OS dark/light theme & accent color observation):
 
@@ -269,7 +294,7 @@ Every platform backend implements the unified `PlatformBackend` SPI (window life
   - Targets **WasmGC** via **GraalVM WebImage (`native-image --tool:svm-wasm`)** and **TeaVM WasmGC**.
   - Bridges browser `<canvas>` (WebGPU / WebGL2 / Canvas2D), `requestAnimationFrame`, Pointer/Keyboard Events, and hidden-`<textarea>` browser IME & clipboard integration through a minimal JS interop layer.
 
-### 5.9 Cross-Platform Accessibility Architecture (A11y)
+### 5.10 Cross-Platform Accessibility Architecture (A11y)
 
 Inspired by AccessKit's incremental semantic model while strictly upholding `kala-ui`'s **zero bundled native libraries**, **zero idle overhead**, and **remote-ready** constraints, accessibility operates as a lazily activated duplex pipeline:
 
@@ -295,7 +320,7 @@ Inspired by AccessKit's incremental semantic model while strictly upholding `kal
      - **`textScaleFactor`**: Scales typography independently of physical monitor DPI `renderScale`, reflowing logical layouts cleanly without clipping.
    - **`:focus-visible` modality**: Distinguishes pointer focus from keyboard/switch navigation so high-contrast dual-ring focus indicators always appear during keyboard traversal.
 
-### 5.10 Remote Rendering Architecture (`kala-ui-platform-remote`)
+### 5.11 Remote Rendering Architecture (`kala-ui-platform-remote`)
 
 Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`) seam, any `kala-ui` application can run remotely without modifying widget or application code:
 
@@ -308,7 +333,7 @@ Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`)
    - **Client-side predicted compositing**: `ScrollNode` translations, cursor shape changes, and local hover/focus highlights apply immediately on the client compositor and reconcile smoothly with authoritative host frames.
    - **Cooperative remote IME & A11y**: The client performs native OS/browser IME composition locally (streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag) and bridges local screen readers via `A11yTreePatch` / `A11yActionRequest`.
 
-### 5.11 GraalVM `native-image` Constraints
+### 5.12 GraalVM `native-image` Constraints
 
 - **Zero Reflection**: `Class.forName`, `Method.invoke`, and dynamic proxies are prohibited across core, media, and widget modules.
 - **Constant FFM MethodHandles**: All FFM downcall `MethodHandle`s must be stored in `static final` fields so GraalVM AOT and HotSpot C2 inline them into direct native call instructions.
