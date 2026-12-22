@@ -108,7 +108,8 @@ To achieve **zero idle CPU usage**, **lock-free concurrency between UI and rende
          VSync Pulse wakeup. When no dirty nodes or active animations exist: 0 FPS / 0% CPU.
 
 [ Pulse Batch Phase (UI Thread) ]
-  1. Animation Tick      ──► Advances active transition and spring clocks
+  1. Tick & Animation    ──► Fires active continuous FrameTickers (frameNanos, deltaSeconds) if any,
+                             and advances active transition and spring clocks
   2. Style & Signal Pull ──► Lazily evaluates invalidated computed signals and resolves
                              effective styles for dirty nodes via value precedence rules
   3. Measure & Layout    ──► Runs single-pass constraint layout along dirty relayout boundaries,
@@ -189,6 +190,7 @@ public Widget counterCard() {
   - Unifies mouse, multi-touch, stylus, 6DoF spatial raycast pointers, and **privacy-preserving transient gaze-pinch pointers** (visionOS / Android XR / WebXR `transient-pointer` sequences that begin directly on pinch without exposing pre-pinch eye-gaze coordinates) into a single `PointerEvent` model carrying `pointerId`, `PointerKind`, pressure, tilt, and **coalesced high-rate historical samples** (essential for smooth 120Hz+ fling velocity fitting).
   - **Deep stylus & tail-eraser semantics**: `PointerKind.PEN` distinguishes tool subtypes (**`StylusTool.TIP` vs. `StylusTool.ERASER`** and barrel buttons), barrel twist (`barrelRotation`), tangential pressure, and **in-range proximity hover** (`inRange = true, pressure = 0` for brush/eraser cursor previews).
   - **Zero sticky `:hover` & pen-priority palm rejection**: `TOUCH` and transient gaze-pinch pointers never leave residual `:hover` pseudo-states active after lift/cancel (while compositor-driven gaze highlights leverage exported interactive/A11y bounds); when a `PEN` enters proximity, the Gesture Arena automatically dispatches **`PointerCancel`** to unlocked palm-contact `TOUCH` sequences.
+  - **`PointerLock` (raw mouse deltas) & `PhysicalKey` scancodes**: Supports cursor locking with unaccelerated high-rate `(rawDeltaX, rawDeltaY)` motion (Win32 `WM_INPUT` `RAWMOUSE`, pure-Java Wayland `relative-pointer-v1` + `pointer-constraints-v1`, X11 `XI_RawMotion`, macOS `CGAssociateMouseAndMouseCursorPosition`, Android `requestPointerCapture`, Wasm `requestPointerLock`) for 3D camera controls and infinite-drag value scrubbers, paired with layout-independent **`PhysicalKey` scancodes** (`KEY_W/A/S/D` unaffected by AZERTY or active IME layouts) alongside `LogicalKey` symbols.
 - **Zero-Allocation Routing, Gesture Arena, & Phased Trackpad Gestures**:
   - Supports full three-phase desktop routing: **`Filter / Capturing` (root → target, for parent gesture interception and global shortcuts) → `Target` → `Handler / Bubbling` (target → root)**, with `consume()` halting further propagation at any stage.
   - **Competitive gesture disambiguation**: Integrates multi-touch gesture recognizers (`Tap`, `LongPress`, `Pan`, `Pinch`, `Rotate`, `Ballistic Fling`) with pointer capture, emitting **`PointerCancel`** to provisionally pressed child targets whenever an ancestor `ScrollNode` or pan/pinch recognizer claims the gesture past touch slop.
@@ -221,6 +223,8 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
   - `BoxPrimitive`: Rectangles and rounded rectangles with built-in solid/linear/radial gradient fills, inner/outer borders, and analytical Gaussian box-shadow parameters
   - `GlyphRunPrimitive`: Font asset ID, point size / variation coordinates, shaped `glyphId[]` stream with **2D `(dx, dy)` glyph offsets** (supporting `GPOS` cursive attachment and mark positioning), **per-run `GlyphOrientation` (`UPRIGHT_0`, `ROTATED_CW_90`, `ROTATED_CCW_90`)** so 90°-rotated vertical runs (such as OpenType Traditional Mongolian or embedded Latin) batch directly in CPU caches and GPU Glyph Atlases without extra `TransformNode`s, plus fill color and text decorations
   - `ImagePrimitive`: Image asset ID, source crop rect, destination rect, sampling filter mode, and directional `autoMirror` flag for RTL iconography
+  - `SpriteBatchPrimitive`: Single-node array-backed 2D sprite/tilemap batch referencing contiguous primitive arrays (atlas ID, source rects, 2D transforms/positions, and `64-bit` WCG/HDR tints)—enabling tens of thousands of sprites or scatter-plot points in one GPU instanced draw call or SIMD CPU blit path
+  - `ExternalSurfacePrimitive`: Zero-copy imported hardware surface/texture slot (Windows DXGI Shared `HANDLE`, macOS `IOSurfaceRef`, Linux/BSD `DMA-BUF` fd, Android `HardwareBuffer` / `SurfaceTexture`, Wasm WebGPU `GPUTexture` / `GPUExternalTexture`, with tiled bitmap/stream fallback for CPU and remote modes) for embedding external 3D renderers and hardware-decoded video under standard `ClipNode` masks and translucent UI overlays
   - `PathPrimitive`: Arbitrary Bézier vector paths (fill, stroke, and optional RTL directional mirroring) for icons, charts, and custom 2D canvas drawing
 
 ### 5.5 Data-Oriented Memory Model and Java 25 Optimizations (`kala-ui-base`)
@@ -406,7 +410,17 @@ Packaged as an optional development module (`0 bytes` in production distribution
      - **Style precedence & signal provenance inspector**: Shows per-widget sparse slot memory footprint, the winning/overridden layers of the style value-precedence stack, and causal upstream `Signal` invalidation traces (*"Why did this update?"*).
      - **One-click live environment simulator**: Hot-toggles `RTL` mirroring, `VERTICAL_LR` Traditional Mongolian vertical layout, `200%` `textScaleFactor`, `highContrast`, `prefersReducedMotion`, SDR/HDR headroom clamping, and simulated remote network latency / `ScenePatch` `KB/s` bandwidth telemetry without altering host OS settings.
 
-### 5.15 GraalVM `native-image` Constraints
+### 5.15 Game Engine, 3D Viewport, and In-Game Overlay Foundations
+
+Without adding a single byte of memory overhead or idle CPU cost to standard desktop applications, five zero-cost extension hooks allow `kala-ui` to serve both **as a foundation for 2D/hybrid game engines (FXGL-class) and DCC/level editors**, and **in reverse as an embeddable in-game UI overlay library (NoesisGUI / RmlUi-class)**:
+
+1. **High-Throughput 2D Worlds (`SpriteBatchPrimitive`)**: 2D game engines and particle/tilemap systems update flat ECS arrays and submit them through a single `SpriteBatchPrimitive` node—bypassing per-entity widget overhead while leveraging `kala-ui`'s HDR bloom headroom, atlas management, and SIMD/GPU batching.
+2. **Zero-Copy 3D & Video Viewports (`ExternalSurfacePrimitive`)**: External 3D engines (`vulkan4j`, LWJGL, native renderers) and hardware video decoders share GPU textures directly via OS handles (DXGI Shared Handle, `IOSurface`, `DMA-BUF`, `HardwareBuffer`, WebGPU `GPUTexture`) with zero `glReadPixels` CPU round-trips, composited seamlessly beneath `kala-ui` rounded clips and backdrop-blurred HUD controls.
+3. **Reverse Hosting (`EmbeddedPlatformHost` SPI)**: Because `kala-ui-core` and `kala-ui-scene` are decoupled from OS window creation, an external full-screen 3D game engine can host `kala-ui` via `EmbeddedPlatformHost`—feeding input events and frame ticks while `kala-ui` renders complex HUDs, virtualized inventories, international typography (`RTL` / `VERTICAL_LR` Mongolian), full native IME composition, and screen-reader accessibility directly into the game's framebuffer.
+4. **On-Demand Continuous Game Loop (`FrameTicker`)**: Active game views register a `FrameTicker(frameNanos, deltaSeconds)` to drive VSync / high-refresh VRR (`120Hz–240Hz+`) fixed-timestep loops; pausing or unmounting the view immediately restores the `0 FPS / 0% CPU` idle desktop mode.
+5. **Game-Grade Input Pipeline**: Combines `PointerLock` raw mouse deltas, layout-independent `PhysicalKey` scancodes, multi-touch gesture arenas, and zero-bundled-library raw `GamepadState` + `HapticFeedback` rumble out of the box.
+
+### 5.16 GraalVM `native-image` Constraints
 
 - **Zero Reflection**: `Class.forName`, `Method.invoke`, and dynamic proxies are prohibited across core, media, and widget modules.
 - **Constant FFM MethodHandles**: All FFM downcall `MethodHandle`s must be stored in `static final` fields so GraalVM AOT and HotSpot C2 inline them into direct native call instructions.
@@ -416,11 +430,9 @@ Packaged as an optional development module (`0 bytes` in production distribution
 
 ## 6. Open Engineering Topics for Next Iteration
 
-With layering, the reactive component model, international writing modes, `Pulse` dual-tree scheduling, dual rendering backends, and cross-platform accessibility established, three detailed engineering topics remain to finalize before module scaffolding:
+With layering, the reactive component model, international writing modes, `Pulse` dual-tree scheduling, dual rendering backends, color/HDR management, multi-modal input/IME/accessibility, DevTools hot reload, and game/viewport extensibility established, two engineering topics remain to finalize before module scaffolding:
 
 1. **Multi-Target Toolchains & Bytecode Compatibility**:
    - Desktop JVMs, `native-image`, and GraalVM WebImage directly consume Java 25 bytecode. For Android (ART D8/R8) and TeaVM (WasmGC), decide whether FFM-free core modules undergo build-time bytecode desugaring/downgrading or adhere to a shared Java language subset.
 2. **Remote Typography Transport Granularity**:
    - Decide whether to default to streaming individual glyph outlines/raster tiles on demand (zero startup wait, protects raw host font files) or dynamically generating OpenType font subsets (allowing browser clients to leverage native text rasterization), or negotiating per client capability during handshake.
-3. **Custom Low-Level Rendering Escape Hatches**:
-   - Beyond the retained `2D Canvas` API (emitting `Scene` primitives), define whether advanced components can import external GPU texture handles or custom shader passes (e.g., video playback frames or embedded 3D viewports).
