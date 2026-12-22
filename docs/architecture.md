@@ -24,7 +24,7 @@
 ### 1.2 Scope Discipline and Explicit Non-Goals
 To keep the framework lean rather than bloating into a monolithic OS layer, capabilities follow a three-ring boundary:
 - **Core Engine**: Layout geometry (including foldable hinges), display media adaptation (SDR, wide-gamut/HDR, E-Ink, projectors), multi-modal input (mouse, touch, pen/eraser, trackpad, rotary, multi-axis controllers, haptics/rumble), rich text/IME, and unified semantics.
-- **Optional Modules & Host Capabilities**: Features loaded only when needed—compile-time localization (`kala-ui-i18n`), paginated vector PDF printing (`kala-ui-print`), headless semantic testing (`kala-ui-test`), JBR DCEVM hot reload & inspector overlays (`kala-ui-devtools`), sandboxed OS file portals, biometric/WebAuthn prompts, autofill, notifications, and deep-link commands.
+- **Optional Modules & Host Capabilities**: Features loaded only when needed—compile-time localization (`kala-ui-i18n`), paginated vector PDF printing (`kala-ui-print`), headless semantic testing (`kala-ui-test`), JBR DCEVM hot reload & inspector overlays (`kala-ui-devtools`), optional terminal character-grid UI (`kala-ui-tui`), sandboxed OS file portals, biometric/WebAuthn prompts, autofill, notifications, and deep-link commands.
 - **Explicit Non-Goals (Out of Scope)**:
   1. *Hardware I/O, sensors, & media capture/audio engines*: Cameras, capture cards, microphones, PCM audio mixing, MIDI, GPS, barometers, NFC/serial/scanner hardware, and GPIO belong in separate libraries (such as `kala-audio` or `kala-device`), feeding `kala-ui` via `Signal`s or imported `ExternalSurfacePrimitive` frames.
   2. *OS-restricted out-of-process widget archives*: Surfaces where host OSes forbid custom rendering pipelines (Apple WidgetKit / Dynamic Island Live Activities requiring serialized SwiftUI archives; Android `AppWidgets` requiring `RemoteViews` XML) integrate only via deep-link commands and system notifications.
@@ -91,6 +91,7 @@ remote-codec  ──►  scene, [resource-contracts], [session-contracts]
 platform-*    ──►  [host-contracts], [surface-contracts]
 test          ──►  core, render-cpu
 devtools      ──►  core, scene
+tui           ──►  core, widgets
 ```
 
 ### 3.3 Target Portability and Runtime Adapters
@@ -297,8 +298,9 @@ Screen readers, headless UI tests, command palettes, and AI agents share one laz
 - **Localization**: Session/subtree `Signal<Locale>` triggers in-place hot-switching, derives default `WritingMode`, maps OpenType `locl` tags, and reorders CJK/regional font fallback chains; presentation-only `FSI..PDI` Bidi isolates keep raw copy/search strings clean. Optional `kala-ui-i18n` compiles **ICU MessageFormat 2.0 / Fluent** bundles at build time into strongly-typed Java accessors and pruned plural rules (avoiding `ResourceBundle` reflection and ~15–20 MB `native-image` CLDR bloat).
 - **Vector Printing**: `kala-ui-print` re-layouts paginatable content (printing all 10,000 rows of a table rather than only visible rows) through a pure-Java **`PdfSceneBackend`**—honoring OpenType **`OS/2.fsType`** embedding licenses and submitting vector PDFs to OS print dialogs and pure-Java HTTP/IPP CUPS spools.
 
-### 10.3 Remote UI, JBR DCEVM DevTools, and Game Hosting
+### 10.3 Remote UI, Terminal UI (`kala-ui-tui`), DevTools, and Game Hosting
 - **Remote UI (`platform-remote`)**: Uses a portable versioned wire protocol (never leaking pointers or enum ordinals) supporting both **shared-screen mirroring** and **independent multi-tenant sessions** (distinct viewport widths/locales), streaming content-hashed assets (PNG/WebP/QOI and `fsType`-cleared glyph data), bounded client-side predicted scroll, and `0 ms` local IME candidate popups.
+- **Terminal UI (`kala-ui-tui`, optional P2 extension)**: Rather than quantizing pixel `Scene` coordinates onto a character grid, `kala-ui-tui` reuses `core` signals, Flexbox/Grid layout, `FocusScope`, `CommandRegistry`, `kala-ui-i18n`, unified semantics (`kala-ui-test` / AI agents), and Lookless `Behavior`s—swapping in integer-cell **`TerminalSkins`**, pure-Java **UAX #11 + UAX #29** monospace cell-width measurement, and a double-buffered **ANSI/VT Cell-Diff Renderer** (24-bit TrueColor with 256/16-color fallback, SGR mouse, `OSC 52` SSH clipboard, Kitty keyboard protocol, and optional Kitty/Sixel inline bitmaps) backed by minimal POSIX `termios`/`ioctl` and Win32 Console VT FFM calls with zero `ncurses` libraries. Pixel-only features (arbitrary rotations, optical blurs, `VERTICAL_LR` cursive Mongolian) remain explicitly scoped to GUI surfaces.
 - **Hot Reload & Inspector (`kala-ui-devtools`)**: Optional `0-byte`-in-production module intercepting **JBR DCEVM** (`-XX:+AllowEnhancedClassRedefinition`) class and lambda redefinitions to reset `EffectScope`s and remount live `Component`s in place while preserving compatible state, focus, and scroll offsets (plus NIO asset/i18n hot reload). Includes a reflection-free `F12` overlay (box/baseline/touch-slop picker, dirty-tile flashing, commit/allocation HUD, style-precedence & signal provenance inspector, and one-click `RTL` / `VERTICAL_LR` Mongolian / `0.1x` slow-mo / RTT simulator).
 - **Game & 3D Viewport Hosting**: Supports FXGL-class 2D/hybrid engines upward (`SpriteBatchPrimitive`, zero-copy `ExternalSurfacePrimitive`, `FrameTicker`, `PointerLock`, `PhysicalKey`, `ControllerDevice` rumble) and embeds inward into external LWJGL/`vulkan4j` games via **`EmbeddedPlatformHost`**.
 
