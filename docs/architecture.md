@@ -40,7 +40,7 @@ Tailored to standard Java 25 (modern GC and JIT/AOT, no custom `javac` compiler 
 | **Components & Reactivity** | **Build-once retained widget tree** + **push-pull primitive `Signal`s** (SolidJS fine-grained subscriptions + JavaFX lazy invalidation) + **flat chained styling** (GPUI / CPUI style) | No custom compiler plugin (Compose); no nested generic wrapper heap bloat (SwiftUI on JVM); no immediate-mode per-frame UI re-execution GC churn |
 | **Controls & Desktop UX** | **Thin base class + sparse property slots** (WPF `DependencyProperty` spirit) + **lookless controls with sub-part IDs** (`Control` / `Behavior` / `Skin`) + **zero-cloning tunneling/bubbling events** | No heavyweight god-class (`javafx.scene.Node`); no eager `Property` wrappers on static fields; no runtime string CSS selector matching |
 | **Layout & Concurrency** | **Single-pass fast-path layout** (with bounded intrinsic queries) + **shared-edge pixel snapping** + **UI tree / Scene tree isolation** with decoupled logical commits and presentation | No unbounded multi-pass $O(2^N)$ layout blowups; no synchronous readback from UI logic into the render thread or remote viewer |
-| **Dual Renderers** | **CPU path** (CPUI / Slint spirit: zero GPU driver memory tax, tile-based dirty-rect rasterization); **GPU path** (GPUI spirit: SDF uber-shader + dynamic glyph/image atlases) | Avoids pure-CPU limits on heavy high-refresh effects while avoiding ~30–100 MB GPU context overhead on small utilities and headless hosts |
+| **2D Graphics & Renderers** | **Standalone-capable 2D stack** (`kurbo`/`peniko` geometry & brushes + stateless `DisplayList` tape) -> **GPUI SDF fast-path** (95% UI primitives) + **Vello Sparse Strips** (`vello_cpu` / `vello_hybrid` shared analytical vector AA) + **Impeller offline precompiled shaders** | Avoids `Graphics2D` mutable-state leaks; avoids Classic Vello heavy GPU-compute lock-in & VRAM bloat; avoids Impeller desktop `4x MSAA` VRAM tax and runtime shader compilation jank (`shaderc`/`dxc`) |
 
 ---
 
@@ -243,22 +243,54 @@ Controls separate headless state machines (`Behavior` / `SelectionModel`) from r
 
 ---
 
-## 8. Scene Graph, Animations, Dual Renderers, Materials, and HDR
+## 8. 2D Graphics Engine, Scene Graph, Animations, and Color / HDR
 
-### 8.1 Scene Primitives and Conservative Damage Tracking
-- **Scene Nodes**: `TransformNode`, `ClipNode`, `LayerNode` (true offscreen group opacity, blend modes, Dual-Kawase GPU / O(1) 3-pass CPU box blur, and backdrop blur), and `ScrollNode`, paired with leaf primitives:
-  - `BoxPrimitive` (gradients, borders/hairlines, and **zero-FBO analytical SDF + Gaussian `erf` inner/outer shadows**)
-  - `GlyphRunPrimitive` (2D `(dx, dy)` glyph offsets + `0°`/`90°` `GlyphOrientation` batching without extra `TransformNode`s)
-  - `ImagePrimitive` & `PathPrimitive` (with optional RTL `autoMirror`)
-  - `SpriteBatchPrimitive` (single-node flat array batching for tens of thousands of 2D sprites or chart points)
-  - `ExternalSurfacePrimitive` (fence-synchronized zero-copy hardware textures: Win32 `DXGI HANDLE`, macOS `IOSurfaceRef`, Linux/BSD `DMA-BUF` fd, Android `HardwareBuffer`, Wasm `GPUTexture`)
-- **Conservative Damage**: Dirty regions union `oldBounds ∪ newBounds` plus stroke/shadow outsets, propagate upward across intersecting backdrop-blur kernels, and track **per-backbuffer swapchain history** (falling back to full redraw if buffer age is invalidated). Custom 2D `Canvas` drawing records into serializable primitives rather than opaque lambdas.
+### 8.1 Standalone 2D Graphics Stack and `DisplayList` Tape
+The lower graphics stack (`base` geometry/brushes + `media` + `scene` + `render-cpu` / `render-gpu` / `print`) is **completely decoupled from `Widget` and windowing concepts**, allowing headless Java servers, CLI tools, and `native-image` microservices to render typography, SVG icons, charts, and PDFs without `java.awt.Graphics2D` or `BufferedImage`:
+- **Geometry & Brush Model (`kurbo` / `peniko` style)**: Immutable geometry (`Rect`, `RoundedRect`, `Circle`, `Affine`, Bézier `Path`), a pure-Java **Analytical Stroke Expander** (`LineCap`, `LineJoin`, `Dash`, variable-width pen strokes—guaranteeing identical stroke outlines across CPU, GPU, and PDF), and explicit `Brush` (`Solid`, `Gradient`, `ImageBrush`) + `BlendMode` descriptors.
+- **Stateless Scoped `Canvas` & Flat `DisplayList` Tape**: Replaces `Graphics2D`'s error-prone global mutable state (`setColor`/`setStroke`) with explicit parameters, lexical `withClip` / `withTransform` / `withLayer` scopes, and linear primitive-array command tapes (`int[] commands`, `float[] coords`). Unchanged UI widgets reuse their recorded `DisplayList` fragments in `O(1)` across commits.
 
-### 8.2 JavaFX-Grade Controllable Animations
+```java
+DisplayList card = DisplayList.record(canvas -> {
+    RoundedRect box = RoundedRect.of(0, 0, 240, 120, 12);
+    canvas.drawShadow(box, Shadow.outer(0, 6, 16, Color.srgb(0, 0, 0, 0.18f)));
+    canvas.fillRoundedRect(box, Gradient.linearOklab(0, 0, 240, 120, c1, c2));
+    canvas.withClip(box, c -> {
+        c.strokePath(wavePath, Stroke.width(2f).capRound(), Brush.solid(Color.WHITE));
+        c.drawText(titleLayout, 16, 20, Brush.solid(Color.WHITE));
+    });
+});
+```
+
+### 8.2 Two-Track Graphics Pipeline (GPUI + Vello Sparse Strips + Impeller)
+Rather than forcing every UI box through vector path winding (too slow) or relying on full GPU compute shaders / desktop `4x MSAA` framebuffers (high VRAM and hardware lock-in), `kala-ui` combines three proven ideas:
+
+```text
+                      [ Flat DisplayList / Scene Primitives ]
+                                         │
+            ┌────────────────────────────┴────────────────────────────┐
+            ▼ (~95% Structured UI Elements)                           ▼ (~5% Arbitrary Vector Paths)
+  [ Analytical UI Fast-Path (GPUI style) ]                 [ Shared Sparse Strips (Vello style) ]
+  BoxPrimitive (RRect + borders + analytical erf shadow),  Pure-Java stroke expansion & flattening ->
+  GlyphRun (2D offsets + 0°/90° orientation),              4×4 micro-tile binning into compact Sparse
+  Image, SpriteBatch, fence-synced ExternalSurface         Strips with 256-level analytical area AA
+            │                                                         │
+            ├─────────────────────┐             ┌─────────────────────┘
+            ▼                     ▼             ▼
+   [ render-cpu (vello_cpu) ]     [ render-gpu (vello_hybrid + Impeller shaders) ]
+   • 32×32 L1-cache linear tiles  • ~6 build-time offline precompiled shaders (DXBC/SPIR-V/MSL/ESSL/WGSL):
+   • Front-to-back opaque culling   zero runtime shader-compile jank & zero bundled shaderc/dxc libraries
+   • Scalar baseline + Vector API • 1x framebuffer (zero 4x MSAA ~100 MiB 4K VRAM tax) on standard
+                                    Vertex/Fragment pipelines (D3D11, Metal, Vulkan, GLES3, WebGL2/WebGPU)
+```
+
+- **Conservative Damage & Tight-Bounds Layers**: Dirty regions union `oldBounds ∪ newBounds` plus stroke/shadow outsets, propagate upward across intersecting backdrop-blur kernels, and track **per-backbuffer swapchain history** (falling back to full redraw if buffer age is unknown). Offscreen `LayerNode`s (true isolated group opacity and blurs) allocate tight visible-intersection textures rather than full-window FBOs.
+
+### 8.3 JavaFX-Grade Controllable Animations
 Pairs 1-line `.transition(Spring.SNAPPY)` styling with explicit, unboxed **`AnimationController`**, **`Timeline` (`KeyFrame`s + cue callbacks)**, **`Tween`**, **velocity-preserving interruptible `SpringAnimation`**, **`Sequence` / `Parallel` / `Stagger`**, and single-layout **FLIP** transitions—supporting `play()`, `pause()`, `seek(fraction)` gesture scrubbing, `setRate(-1f)` reverse playback, automatic `EffectScope` disposal, and compositor promotion for visual-only tracks.
 
-### 8.3 Dual Renderers, Color / HDR, Native Materials, and E-Ink
-- **CPU (`render-cpu`) & GPU (`render-gpu`)**: `render-cpu` bins dirty rects into `32×32` L1-cache linear-light tiles with dithered writeback (eliminating GPU driver memory overhead on lightweight tools and serving as universal fallback, including automatic fallback on GPU device loss). `render-gpu` batches SDF primitives, masks, offscreen layers, and paged Glyph/Image Atlases shared across compatible windows on the same `Device`.
+### 8.4 Color / HDR, Native Materials, and Display Media
+- **CPU Fallback & GPU Atlas Sharing**: `render-cpu` serves both as the ultra-low-footprint primary renderer for lightweight utilities/servers and as an automatic fallback upon GPU device loss; `render-gpu` shares paged Glyph, Image, and cached Path-Mask Atlases across compatible windows on the same `Device`.
 - **Type-Safe Color & HDR Surfaces**:
   - Public `Color` APIs preserve type-safe channels and `ColorSpace` descriptors (`sRGB`, `Display P3`, `Rec.2020`, `Extended Linear sRGB / scRGB`, `Rec.2100 PQ` / `HLG`, perceptual **`OKLab` / `OKLCH`**, plus pure-Java CICP, ICC v2/v4, and **ISO 21496-1 HDR Gain Maps**), keeping 64-bit `float16` packing purely internal.
   - Because `RGB10A2` provides only 2-bit (4-level) alpha, it is used strictly for **opaque** wide-gamut surfaces; translucent windows and OS backdrop windows use `RGBA8` or `RGBA16_FLOAT`. HDR promotion uses hysteresis timers (preventing per-frame swapchain recreation), anchors linear `1.0` to the OS SDR reference white level (`~203 nits`), and applies live perceptual tone mapping across monitors.
