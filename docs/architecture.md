@@ -44,9 +44,9 @@ Tailored to standard Java 25 runtime characteristics (modern GC and JIT/AOT, no 
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Widgets, Theme, & Optional I18n (kala-ui-widgets / kala-ui-i18n)       │
+│  Widgets, Theme, I18n, & DevTools (widgets / i18n / devtools)           │
 │  Lookless standard controls, anchor-virtualized lists/trees, rich text, │
-│  strongly-typed themes, accessibility semantics, build-time i18n        │
+│  strongly-typed themes, accessibility, build-time i18n, DCEVM & overlay │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Core UI Engine (kala-ui-core)                                          │
 │  Thin Widget base & sparse storage, single-pass constraint layout,      │
@@ -83,6 +83,7 @@ Tailored to standard Java 25 runtime characteristics (modern GC and JIT/AOT, no 
 | `kala-ui-scene` | `java.base` only | No | All targets |
 | `kala-ui-core` / `widgets` | `java.base` only | No | All targets (including headless remote hosts) |
 | `kala-ui-i18n` *(optional)* | `java.base` only (+ Gradle build-time codegen) | No | All targets (pruned per-app locale tables) |
+| `kala-ui-devtools` *(optional, dev)* | `java.base` (optional `java.instrument` / `java.management` on JVM) | No | Dev JVM (JBR DCEVM), debug `native-image`, & Remote UI |
 | `kala-ui-render-cpu` | `java.base` (optional MR-JAR `jdk.incubator.vector`) | No | Universal fallback & low-footprint primary renderer |
 | `kala-ui-render-gpu` | `java.base` | No (backend injected by platform module) | Hardware-accelerated targets |
 | `kala-ui-platform-win32` | `java.base` (`java.lang.foreign`) | **Yes** | Windows (x64 / ARM64) |
@@ -132,8 +133,9 @@ To achieve **zero idle CPU usage**, **lock-free concurrency between UI and rende
 
 ### 5.1 Component Model, Sparse Properties, and Typed Styling (`kala-ui-core`)
 
-#### 1. Build-Once Retained Tree & On-Demand Reactive Bindings
+#### 1. Build-Once Retained Tree, `Component` Mount Boundaries, & `EffectScope`
 - Component builder methods and chained DSLs **execute once upon mount** rather than re-evaluating on every frame or state change.
+- **`Component` boundaries & `EffectScope` lifecycle**: Composite views encapsulate reactive state (`Signal` fields or state slots) on a lightweight `Component` mount boundary whose `build()` method constructs its child subtree within a disposable **`EffectScope`**. Every `Signal` subscription and event listener registered during `build()` attaches to that `EffectScope`—guaranteeing zero listener leaks on dynamic unmount and enabling sub-millisecond state-preserving subtree remounting during **JBR DCEVM Hot Reload**.
 - **Zero wrapper overhead for static properties**: The ~95% of properties that never change dynamically (fixed padding, corner radius, font size) are stored directly as unboxed primitives. Point-to-point subscription edges are allocated only when a property is explicitly bound to a `Signal` or computed supplier (with dependencies automatically tracked on initial evaluation via Java 25 `ScopedValue`).
 - Dynamic structural control flow is expressed through explicit reactive containers (`Show.when(...)`, `Switch.of(...)`, `VirtualList.of(...)`) that mount and unmount localized subtrees.
 
@@ -386,7 +388,25 @@ Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`)
    - **Client-side predicted compositing & touch physics**: `ScrollNode` translations (including **1:1 touch direct manipulation and ballistic fling momentum** on mobile/tablet viewers), cursor shape changes, and local hover/focus highlights apply immediately on the client compositor and reconcile smoothly with authoritative host frames.
    - **Cooperative remote IME & A11y**: The client performs native OS/browser IME composition locally (streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag) and bridges local screen readers via `A11yTreePatch` / `A11yActionRequest`.
 
-### 5.14 GraalVM `native-image` Constraints
+### 5.14 Hot Reload (JBR DCEVM) and Lightweight Built-in DevTools (`kala-ui-devtools`)
+
+Packaged as an optional development module (`0 bytes` in production distributions when omitted, and strictly reflection-free so the UI overlay also runs inside debug `native-image` and remote sessions), `kala-ui-devtools` provides instant hot reload and low-overhead diagnostics:
+
+1. **State-Preserving Strong Hot Reload on JetBrains Runtime (JBR DCEVM)**
+   - **First-class JBR DCEVM integration**: Engineered specifically around JetBrains Runtime's `-XX:+AllowEnhancedClassRedefinition` (supporting arbitrary additions/removals of methods, synthetic `lambda$build$N` closures, fields, and inner classes) as well as `HotswapAgent` and IDE JDWP HotSwap.
+   - **Targeted redefinition interception**: A minimal `java.lang.instrument.ClassFileTransformer` intercepts `classBeingRedefined != null` and traces synthetic lambda or anonymous-class updates back to their enclosing `Component`, `Skin`, or `Theme` classes.
+   - **Sub-millisecond in-place remounting**: Because live `Component` instances survive DCEVM redefinition on the heap with their `Signal` field values intact, the runtime calls `effectScope.dispose()` to detach stale lambda subscriptions, re-invokes the updated `this.build()`, reconciles focus, text selection, and `ScrollNode` / `VirtualList` scroll offsets by logical path/ID, and schedules a targeted `Pulse`—updating both local windows and attached Remote UI viewers in `< 1 ms` without losing application state.
+   - **Live asset & i18n reload**: A pure-Java NIO `WatchService` monitors icons (PNG/SVG), fonts, shaders, and `kala-ui-i18n` files, invalidating asset caches and streaming incremental `ScenePatch` updates immediately on file save.
+
+2. **Lightweight Built-in Diagnostic Overlay & Inspector**
+   - Rendered directly via `kala-ui-scene` primitives and toggled via hotkey (e.g., `F12`) with zero external tool dependencies:
+     - **Layout, writing-mode, & pixel-grid overlay**: Element picker displaying content/padding/gap boxes, logical `inline × block` vs. physical snapped pixel dimensions, `Alphabetic` and `Central` (Mongolian *Nirugu*) baselines, expanded `44×44 dp` touch hit-test slop, `FocusScope` 2D navigation arrows, and `A11yRole` badges.
+     - **Dirty-rect & CPU tile paint flashing**: Flashes per-frame Dirty Rects and active `32×32` software rasterizer tiles to immediately expose rogue background signal mutations that violate the `0 FPS` idle guarantee.
+     - **`Pulse` phase profiler & zero-allocation sentinel HUD**: Compact frame-timing bar splitting `Signal/Style Pull`, `Layout`, `Scene Sync`, and `Raster/GPU Submit` durations, plus thread allocation-byte monitoring on JVM dev runs that flags unexpected per-frame heap allocations during steady-state scrolling or animation.
+     - **Style precedence & signal provenance inspector**: Shows per-widget sparse slot memory footprint, the winning/overridden layers of the style value-precedence stack, and causal upstream `Signal` invalidation traces (*"Why did this update?"*).
+     - **One-click live environment simulator**: Hot-toggles `RTL` mirroring, `VERTICAL_LR` Traditional Mongolian vertical layout, `200%` `textScaleFactor`, `highContrast`, `prefersReducedMotion`, SDR/HDR headroom clamping, and simulated remote network latency / `ScenePatch` `KB/s` bandwidth telemetry without altering host OS settings.
+
+### 5.15 GraalVM `native-image` Constraints
 
 - **Zero Reflection**: `Class.forName`, `Method.invoke`, and dynamic proxies are prohibited across core, media, and widget modules.
 - **Constant FFM MethodHandles**: All FFM downcall `MethodHandle`s must be stored in `static final` fields so GraalVM AOT and HotSpot C2 inline them into direct native call instructions.
