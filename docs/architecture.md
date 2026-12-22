@@ -83,7 +83,8 @@ Tailored to standard Java 25 (modern GC and JIT/AOT, no custom `javac` compiler 
 To prevent circular dependencies—and to keep `core`, `render-gpu`, and thin remote viewers completely independent of how a target talks to native code—all host, surface, GPU HAL, resource, and session interfaces live in lightweight, **100% FFM-free** contract packages:
 
 ```text
-media, scene, [host / surface / gpu-hal / resource / session contracts]  ──►  base
+[host / surface / gpu-hal / resource / session contracts]  ──►  base
+media, scene  ──►  base, [resource-contracts]
 core          ──►  base, media, scene, [host-contracts]
 widgets       ──►  core
 render-cpu    ──►  scene, [resource-contracts], [surface-contracts]
@@ -97,6 +98,8 @@ devtools      ──►  core, scene
 webview       ──►  core, [surface-contracts]
 tui           ──►  core, widgets
 ```
+
+- **Closed Typography & Pagination Seams**: `scene` and `render-*` consume only positioned **`GlyphRun`s + `FontResourceId`s** (resolving glyph outlines/rasters via `[resource-contracts]`)—never depending on `TextLayoutResult` or rich-text editing models, which `core` (or `media`'s headless `TextPainter`) lowers into `GlyphRun`s. Likewise, `kala-ui-print` stays 100% widget-free: upper layers (`core` / `widgets`) implement a `PageableDocument` source that lays out non-virtualized page slices (all 10,000 rows of a table) and streams **per-page `Scene`s** into `PdfSceneBackend`.
 
 - **Zero `java.lang.foreign` Leakage**: `base`, `media`, `scene`, `core`, `widgets`, `render-cpu`, `render-gpu` (batching, Vello Sparse Strips, LRU atlases, `PictureCache`), and all `[*-contracts]` never import `MemorySegment`, `Arena`, or `Linker`. Low-level interop escape hatches (native window handles, external GPU devices) use type-safe **opaque capability queries (`queryCapability(Class<C>)` carrying primitive `long` handles or platform tokens)**.
 - **Orthogonal `PlatformHost` × `GpuHal` Pluggability**: Windowing/OS integration (`PlatformHost`), GPU driver submission (`GpuHal`), and optional providers (`WebViewProvider`, `SystemFontProvider`) swap independently at **coarse frame/batch boundaries** (incurring zero per-widget or per-pixel virtual-call overhead). Explicit builder wiring (`KalaApp.builder().platform(...).gpuHal(...)`) enables full GraalVM `native-image` dead-code elimination of unused backends, falling back to `ServiceLoader` discovery when omitted.
@@ -127,34 +130,25 @@ Each UI runtime has a **single serial writer** processing input events, timers, 
 - Automated tests and AI agents await **a specific action's resulting `commitVersion`** (with explicit timeouts and blocker diagnostics) rather than "zero active animations," so an infinite loading spinner never hangs `await`.
 
 ```text
-[ 1. Event & Signal Batch (Serial UI Writer) ]
-  Input / Timer / Async Task ──► Mutates Signals
-    └──► Marks fine-grained dirty domains (STRUCTURE | MEASURE | PLACE | PAINT | HIT_TEST | SEMANTICS).
-         When no signals are dirty and no animations/tickers run: zero periodic framework wakeups.
-
-[ 2. Logical Commit (commitVersion = N) ]
-  a. Tick & Transitions ──► Steps active FrameTickers, Timelines, and Springs
-  b. Pull & Style       ──► Evaluates dirty computed signals; resolves style Target & Presented values
-  c. Layout & Snap      ──► Runs constraint layout along dirty boundaries; snaps shared pixel edges
-  d. Atomic Publish     ──► Emits a consistent (Scene, Hit-Test Snapshot, optional Semantics) commit
-
-[ 3. Asynchronous Surface Presentation (Render Thread / Remote Viewer) ]
-  ├──► Local CPU / GPU / PDF: Directly consumes immutable in-memory Scene & DisplayLists (zero wire encoding)
-  └──► Remote Encoder:        Serializes versioned deltas & asset chunks; viewer composites locally
+Event / Async Batch ──► Reactive Propagation ──► Structural Reconciliation ──► Style Resolution
+                                                                                      │
+Post-Commit Effects ◄── Atomic Publish ◄── Scene / Hit-Test / Semantics ◄── Layout ◄──┘
 ```
 
-- **Strict Commit-Phase Invariants & Failure Recovery**: Single-writer execution prevents thread races, while explicit phase guards prevent single-threaded re-entrancy corruption (such as mutating a `Signal` mid-layout and invalidating already-measured siblings):
+- **Strict Commit-Phase Invariants, Convergence, & Full Runtime Recovery**: Single-writer execution prevents thread races, while explicit phase guards prevent single-threaded re-entrancy corruption:
 
-| Phase | Mutate Reactive State | Mutate Widget Tree | Notes |
+| Phase | Mutate Reactive State | Mutate Widget Tree | Rules & Convergence Guarantees |
 | :--- | :---: | :---: | :--- |
-| **Event / Async Batch** | Allowed | Allowed / Queued | Normal state & structural mutation window |
-| **Computed Evaluation** | **Forbidden** | **Forbidden** | Pure pull evaluation; cycles throw diagnostics |
-| **Style Resolution** | **Forbidden** | **Forbidden** | Resolves Target & Presented values without side effects |
-| **Layout** | **Forbidden** | **Scoped Virtualization Only** | Virtual containers may mount/recycle slots strictly inside their own viewport subtree—never invalidating ancestors or measured siblings |
-| **Scene Encoding** | **Forbidden** | **Forbidden** | Pure projection into `Retained Scene` & `DisplayList`s |
-| **After Commit** | Next Batch | Next Batch | Bounded cascade limit catches infinite post-commit loops |
+| **1. Event / Async Batch** | Allowed | Queued / Dirty Flag | Mutates `Signal`s; marks dirty domains (`0` wakeups when clean & idle) |
+| **2. Reactive Propagation** | **Forbidden** | **Forbidden** | Steps active tickers/springs; pulls dirty `Computed`s in topological order |
+| **3. Structural Reconciliation** | **Local Init Only** | **Allowed (Top-Down)** | Reconciles `Show`, `Switch`, `KeyedEach`, `MovableContent`; `build(cx)` may allocate local state/subscriptions, **never mutating existing signals** (ensuring single-pass top-down convergence) |
+| **4. Style Resolution** | **Forbidden** | **Forbidden** | Resolves Target & Presented style values without side effects |
+| **5. Layout & Pixel Snap** | **Forbidden** | **Scoped Virtualization Only** | Realizes/recycles virtual slots strictly inside the active viewport subtree—never invalidating ancestors or already-measured siblings |
+| **6. Scene / Hit-Test / Semantics** | **Forbidden** | **Forbidden** | Projects geometry & `DisplayList` refs into `Retained Scene` snapshots |
+| **7. Atomic Publish** | **Forbidden** | **Forbidden** | Publishes `(commitVersion, Scene, Hit-Test Snapshot, optional Semantics)` |
+| **8. Post-Commit Effects** | Next Batch | Next Batch | Runs `afterCommit` hooks with a bounded cascade cap to catch infinite loops |
 
-  If a callback throws during any commit phase, `finally` guards reset the active phase, discard uncommitted staging deltas (preserving the last valid committed `Scene` on screen), and isolate faulty subtrees via `ErrorBoundary` fallbacks without wedging the UI writer.
+  **Transactional Mount & `ErrorBoundary` Recovery**: New mounts stage `EffectScope`s tentatively—if `build(cx)` throws, partial subscriptions dispose immediately without attaching broken nodes. If a mounted subtree throws during phases `2–6`, the nearest `ErrorBoundary` unmounts that subtree (disposing its `EffectScope`, releasing pointer capture, and **restoring `FocusScope` to the nearest surviving focusable ancestor**), substitutes an inert fallback widget within a single bounded recovery step, and **preserves pending dirty flags on unrelated healthy subtrees** (retaining the last valid committed snapshot if root fallback fails).
 
 ### 4.2 Frame Pacing, Presentation Timing, Occlusion, and Deep Hibernation
 Windows configure wakeup triggers, FPS caps, swapchain preferences, and in-flight frame depth (`1` or `2` to avoid triple-buffering lag):
@@ -169,7 +163,7 @@ Windows configure wakeup triggers, FPS caps, swapchain preferences, and in-fligh
 
 ### 4.3 Backpressure, Coalescing, and Input Causality
 - **Versioned Delta Recovery**: Every delta declares `(viewGeneration, baseVersion -> targetVersion)`. If a slow GPU or remote viewer falls behind (e.g., parked at `v9` while `v10` creates a node and `v11` recolors it), it either applies deltas in sequence before drawing once, receives a **coalesced delta `(v9 -> v11)`**, or falls back to a **full snapshot** when its memory budget fills. Non-droppable events (IME acks, announcements, resource releases) travel on reliable ordered records.
-- **Co-Versioned Hit-Testing**: Pure drawing primitives lack disabled states, modal blocking, and part IDs. Each layout commit publishes a lightweight **Hit-Test Snapshot**, and pointer events carry `(viewGeneration, presentedCommitVersion, predictedScrollEpoch)`. If a target retired or shifted between what the user saw and the host's latest commit (e.g., during predicted scroll or a FLIP swap), the host cancels or resynchronizes rather than landing a stale click on the wrong item.
+- **Co-Versioned Hit-Testing & Animation Consistency**: Pure drawing primitives lack disabled states, modal blocking, and part IDs. Each layout commit publishes a lightweight **Hit-Test Snapshot**, and pointer events carry `(viewGeneration, presentedCommitVersion, predictedScrollEpoch)`. To prevent mid-flight geometry drift under a single `commitVersion`, autonomous compositor-thread animations in **`P0`–`P1`** are restricted to **hit-test-invariant properties** (`opacity`, color, shader uniforms, or non-interactive `HitTestPolicy.PASSTHROUGH` effects); interactive geometric animations step through logical commits (until `P2+` adds `(presentedFrameId, sampledTransformSnapshot)` hit inversion). If a target retired or shifted between presentation and dispatch, the host cancels or resynchronizes rather than landing a stale click on the wrong item.
 
 ---
 
@@ -232,8 +226,9 @@ KeyedEach.of(users, User::id, (user, index) ->
 
 ## 6. Layout, International Writing Modes, and Lookless Controls
 
-### 6.1 Single-Pass Fast Path, Bounded Queries, and Relayout Boundaries
-Containers default to single-pass `BoxConstraints(minInline, maxInline, minBlock, maxBlock)` measurement. Auto-sized Grid tracks, wrapped aspect-ratio items, and orthogonal subtrees may run bounded, side-effect-free `IntrinsicQuery` measurements cached by `(queryKind, constraints, contentRevision, fontRevision, envVersion)`, publishing **one final immutable geometry** per commit.
+### 6.1 Linear-Time Layout Guarantees, Bounded Queries, and Relayout Boundaries
+To prevent nested multi-pass containers from degrading into $O(2^d)$ exponential measurement blowups even when individual queries are cached, layout enforces hard **$O(N)$ complexity invariants**:
+- **Single-Measure Default & Non-Recursive `IntrinsicQuery` Budget**: Standard containers measure each visible child **at most once** per commit. Auto-sized Grid tracks, wrapped items, and orthogonal subtrees may request side-effect-free `IntrinsicQuery` probes cached by `(queryKind, constraints, contentRevision, fontRevision, envVersion)`, subject to **(a) a strict per-node distinct-evaluation cap per commit (`<= 2`: 1 intrinsic probe + 1 final layout)**, **(b) zero nested multi-constraint cross-axis trial layouts inside an active `IntrinsicQuery`** (descendants aggregate intrinsic sizes bottom-up in one pass), and **(c) a deterministic step-count subtree budget** (falling back deterministically to single-pass extrinsic/flex sizing with a `kala-ui-devtools` warning if exhausted). Custom `CustomLayout` implementations obey the same contract and publish **one final immutable geometry** per commit.
 - **Exact `RelayoutBoundary` & `RepaintBoundary` Conditions**: Tight box constraints (`min == max`) alone do **not** suffice to halt layout invalidation—for example, changing the font of a fixed-size text box leaves its width and height unchanged while shifting its **baseline**, requiring a baseline-aligned parent `Row` to re-place siblings. A node qualifies automatically as a **`RelayoutBoundary`** **only when every geometry output consumed by its parent is invariant** (tight constraints or scroll-viewport clipping, **and** `!parentUsesBaseline` or fixed/suppressed baseline export, with ancestor `IntrinsicQuery` caches invalidated along their own dependency channel). Visual-only `.repaintBoundary()` nodes isolate `PAINT` invalidation without overriding layout geometry invariants.
 
 ### 6.2 Orthogonal Writing Modes (`RTL` and Vertical Traditional Mongolian)
@@ -294,7 +289,7 @@ Retained Scene (kala-ui-scene: Transform / Clip / Layer / PictureCache / Scroll,
 ```
 
 - **Geometry, Brushes, & Stateless `Canvas` (`kurbo` / `peniko` style)**: Immutable geometry (`Rect`, `RoundedRect`, `Circle`, `Affine`, Bézier `Path`), a pure-Java **Analytical Stroke Expander** (`LineCap`, `LineJoin`, `Dash`, variable-width pen strokes—identical across CPU, GPU, and PDF), and lexical `withClip` / `withTransform` / `withLayer` scopes recording into primitive-array `DisplayList` tapes (`int[] commands`, `float[] coords`).
-- **Four-Stage Resource Lifecycle (`APPLIED → SUBMITTED → PRESENTED → RECLAIMABLE`)**: Logical scene removal (`commitVersion = v11` dropping a texture or atlas page used in `v10`) **never** destroys native/GPU memory immediately. Resources advance through `APPLIED` (staged by renderer), `SUBMITTED` (command buffer in flight on GPU queue), `PRESENTED` (active scanout / underlay lease), and **`RECLAIMABLE`** (GPU Fence / Timeline Semaphore signaled and all consumer leases released), satisfying strict Vulkan/Metal/D3D destruction rules.
+- **Decoupled Frame Execution vs. Multi-Hold Resource Liveness (`OWNED` / `BORROWED`)**: Because staged frames can be coalesced without ever presenting, textures can be shared across multiple windows/sessions, GPU devices can be lost, and external GPU devices can be injected, **frame states** (`APPLIED → SUPERSEDED` | `SUBMITTED(deviceGen, queueFence) → PRESENTED` | `ABORTED`) are tracked separately from **resource reclamation**. A resource becomes **`RECLAIMABLE`** only when **(1) logical scene & cache pin-counts reach `0`**, **(2) all consumer leases across local window queues, active scanout/underlays, and connected `Remote Encoder` sessions reach `0`** (via advance, coalescing skip, or disconnect revocation), and **(3) every `(deviceGeneration, queue)` that recorded the resource has either signaled `completedFence >= lastUsedFence` or invalidated `deviceGeneration` upon device loss / `HIBERNATED` teardown**. Framework-**`OWNED`** resources then free their allocation, while **`BORROWED`** resources (injected devices / `ExternalSurface` frames) signal their release callback / `releaseSemaphore` without destroying foreign handles.
 
 ```java
 DisplayList card = DisplayList.record(canvas -> {
@@ -303,7 +298,7 @@ DisplayList card = DisplayList.record(canvas -> {
     canvas.fillRoundedRect(box, Gradient.linearOklab(0, 0, 240, 120, c1, c2));
     canvas.withClip(box, c -> {
         c.strokePath(wavePath, Stroke.width(2f).capRound(), Brush.solid(Color.WHITE));
-        c.drawText(titleLayout, 16, 20, Brush.solid(Color.WHITE));
+        TextPainter.draw(c, titleLayout, 16, 20, Brush.solid(Color.WHITE)); // lowers to c.drawGlyphRun(...)
     });
 });
 ```
@@ -334,7 +329,7 @@ Rather than forcing every UI box through vector path winding (too slow) or relyi
 - **Zero-Copy GPU Interop, Shared Texture Export (`Spout2` / `Syphon`), & Video Underlays**: Pro DCC/NLE apps can **inject an existing GPU `Device` / `Queue` into `GpuHal`** (or query underlying `VkDevice` / `MTLDevice` / `ID3D11Device` opaque capability descriptors and device UUIDs via `queryCapability(...)`) for same-device zero-copy compute rendering, or synchronize across APIs purely on the GPU via OS shared handles and timeline semaphores (DXGI NT Handle + Fence, `IOSurface` + `MTLSharedEvent`, `DMA-BUF` + Timeline Semaphore) without stalling the CPU. `ExternalSurface` imports planar **`NV12` (8-bit) / `P010` (10-bit HDR) YUV** (with CICP matrix & range conversion) or punches **OS Hardware Compositor Underlays / Subsurfaces** (DirectComposition, `CAMetalLayer` / `AVSampleBufferDisplayLayer`, Wayland `zwp_linux_dmabuf_v1`, Android `SurfaceView`—dropping UI GPU load to `0%` when OSD controls fade). Conversely, offscreen **`SharedRenderTarget` export** renders clean premultiplied-alpha scenes into shared DXGI NT Handles (**Spout2**), macOS `IOSurface` (**Syphon**), or `DMA-BUF` streams for zero-copy OBS capture even when UI chrome is hidden or minimized.
 
 ### 8.3 JavaFX-Grade Controllable Animations
-Pairs 1-line `.transition(Spring.SNAPPY)` styling with explicit, unboxed **`AnimationController`**, **`Timeline` (`KeyFrame`s + cue callbacks)**, **`Tween`**, **velocity-preserving interruptible `SpringAnimation`**, **`Sequence` / `Parallel` / `Stagger`**, and single-layout **FLIP** transitions—supporting `play()`, `pause()`, `seek(fraction)` gesture scrubbing, `setRate(-1f)` reverse playback, automatic `EffectScope` disposal, and compositor promotion for visual-only tracks.
+Pairs 1-line `.transition(Spring.SNAPPY)` styling with explicit, unboxed **`AnimationController`**, **`Timeline` (`KeyFrame`s + cue callbacks)**, **`Tween`**, **velocity-preserving interruptible `SpringAnimation`**, **`Sequence` / `Parallel` / `Stagger`**, and single-layout **FLIP** transitions—supporting `play()`, `pause()`, `seek(fraction)` gesture scrubbing, `setRate(-1f)` reverse playback, automatic `EffectScope` disposal, and compositor promotion strictly for hit-test-invariant tracks (`opacity`, color, shader uniforms) in `P0`–`P1`.
 
 ### 8.4 Color / HDR, Native Materials, and Display Media
 - **CPU Fallback, Cancellable Image Pipeline, & LRU Atlas Sharing**:
@@ -389,7 +384,7 @@ Screen readers, headless UI tests, command palettes, and AI agents share one laz
 
 ### 10.2 Localization (`kala-ui-i18n`) and Vector Printing (`kala-ui-print`)
 - **Localization**: Session/subtree `Signal<Locale>` triggers in-place hot-switching, derives default `WritingMode`, maps OpenType `locl` tags, and reorders CJK/regional font fallback chains; presentation-only `FSI..PDI` Bidi isolates keep raw copy/search strings clean. Optional `kala-ui-i18n` compiles **ICU MessageFormat 2.0 / Fluent** bundles at build time into strongly-typed Java accessors and pruned plural rules (avoiding `ResourceBundle` reflection and ~15–20 MB `native-image` CLDR bloat).
-- **Vector Printing**: `kala-ui-print` re-layouts paginatable content (printing all 10,000 rows of a table rather than only visible rows) through a pure-Java **`PdfSceneBackend`**—honoring OpenType **`OS/2.fsType`** embedding licenses and submitting vector PDFs to OS print dialogs and pure-Java HTTP/IPP CUPS spools.
+- **Vector Printing**: Upper layers (`core` / `widgets`) expose `PageableDocument` sources that lay out non-virtualized paginated slices (streaming all 10,000 rows of a table with repeating headers rather than only visible viewport rows) as per-page `Scene`s into `kala-ui-print`'s widget-free **`PdfSceneBackend`**—honoring OpenType **`OS/2.fsType`** embedding licenses and submitting vector PDFs to OS print dialogs and pure-Java HTTP/IPP CUPS spools.
 
 ### 10.3 Remote UI, Terminal UI (`kala-ui-tui`), DevTools, and Game Hosting
 - **Remote UI (`platform-remote`)**: Uses a portable versioned wire protocol (never leaking pointers or enum ordinals) supporting both **shared-screen mirroring** and **independent multi-tenant sessions** (distinct viewport widths/locales), streaming content-hashed assets (PNG/WebP/QOI and `fsType`-cleared glyph data—routing live high-bitrate video/audio over dedicated encoded media side-channels rather than UI asset chunks), bounded client-side predicted scroll, and `0 ms` local IME candidate popups.
@@ -424,5 +419,5 @@ Before freezing public APIs, internal bit-packing layouts, or wire schemas, four
 
 1. **Headless Core & State Torture Prototype** (`TextInput` + Multi-Thumb `RangeSlider` + `KeyedEach` / Variable-Height `VirtualList`): Proves branch unsubscription, glitch-free diamond signals, same-key reactive item updates, intra-mount `LatestTaskSlot` async supersession, phase-violation & baseline-`RelayoutBoundary` invariants, zero listener leaks across recycle cycles, and two-thumb `PartId` focus/semantics using only public SPIs.
 2. **Live Desktop Window Prototype** (Native IME + Screen Reader + Anchored Popups): Proves `Enter` candidate selection never submits forms, mixed Bidi/ligature/emoji/`VERTICAL_LR` Mongolian caret `hitTest` round-trips, `125%` shared-edge snapping has zero 1px seams, cross-monitor DPI dragging keeps popups/IME aligned, and screen readers realize off-screen virtual row `#50,000`.
-3. **Slow-Consumer & Reconnect Simulator**: Proves delta coalescing and full-snapshot fallback converge identically with bounded memory under `500 ms` stalls, predicted-scroll clicks never hit shifted items, `APPLIED → RECLAIMABLE` resource retirement holds leases safely across stalls, and action awaits resolve while an infinite spinner runs.
+3. **Slow-Consumer, Device-Loss, & Reconnect Simulator**: Proves delta coalescing and full-snapshot fallback converge identically with bounded memory under `500 ms` stalls, predicted-scroll clicks never hit shifted items, multi-hold resource liveness (`OWNED` vs. `BORROWED`, coalesced skips, disconnect lease revocation, and `deviceGeneration` loss recovery) never leaks or double-frees, and action awaits resolve while an infinite spinner runs.
 4. **Multi-Target Portability Smoke Bring-Up *(parallel with #1)***: Proves FFM-free SPI compilation across Desktop JVM, `native-image`, Android, and WasmGC, plus FFM `libwayland-client` keymap-fd + Vulkan WSI presentation, native callback exception barriers, and Fence-gated post-close resource reclamation.
