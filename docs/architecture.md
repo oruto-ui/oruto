@@ -44,9 +44,9 @@ Tailored to standard Java 25 runtime characteristics (modern GC and JIT/AOT, no 
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Widgets & Theme Layer (kala-ui-widgets)                                │
+│  Widgets, Theme, & Optional I18n (kala-ui-widgets / kala-ui-i18n)       │
 │  Lookless standard controls, anchor-virtualized lists/trees, rich text, │
-│  strongly-typed themes, accessibility semantics                         │
+│  strongly-typed themes, accessibility semantics, build-time i18n        │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Core UI Engine (kala-ui-core)                                          │
 │  Thin Widget base & sparse storage, single-pass constraint layout,      │
@@ -82,6 +82,7 @@ Tailored to standard Java 25 runtime characteristics (modern GC and JIT/AOT, no 
 | `kala-ui-media` | `java.base` only | No (optional `MemorySegment` views) | All targets |
 | `kala-ui-scene` | `java.base` only | No | All targets |
 | `kala-ui-core` / `widgets` | `java.base` only | No | All targets (including headless remote hosts) |
+| `kala-ui-i18n` *(optional)* | `java.base` only (+ Gradle build-time codegen) | No | All targets (pruned per-app locale tables) |
 | `kala-ui-render-cpu` | `java.base` (optional MR-JAR `jdk.incubator.vector`) | No | Universal fallback & low-footprint primary renderer |
 | `kala-ui-render-gpu` | `java.base` | No (backend injected by platform module) | Hardware-accelerated targets |
 | `kala-ui-platform-win32` | `java.base` (`java.lang.foreign`) | **Yes** | Windows (x64 / ARM64) |
@@ -180,11 +181,18 @@ public Widget counterCard() {
 - **Anchor-Based Variable-Size Virtualization**:
   - `VirtualList`, `VirtualTree`, and `VirtualTable` virtualize along the active **logical block axis** (scrolling vertically in `HORIZONTAL_TB`, left-to-right in `VERTICAL_LR` Mongolian, and right-to-left in `VERTICAL_RL` CJK). They natively support cell pooling/recycling, pixel-smooth scrolling, and **variable-extent items** across hundreds of thousands of entries while maintaining a stable **viewport anchor** during dynamic mutations or resizes.
 
-### 5.3 Zero-Allocation Event Routing, Focus Scopes, and Lookless Controls
+### 5.3 Unified Multi-Modal Input, Gesture Arena, Focus Scopes, and Lookless Controls
 
-- **Zero-Allocation Tunneling & Bubbling Event Routing**:
+- **Unified Multi-Pointer Model (`MOUSE` | `TOUCH` | `PEN`) & Zero Sticky Hover**:
+  - Unifies mouse, multi-touch, and stylus input into a single `PointerEvent` model carrying `pointerId`, `PointerKind`, pressure/tilt, and **coalesced high-rate historical samples** (essential for smooth 120Hz+ fling velocity fitting).
+  - Enforces **zero sticky `:hover`**: `TOUCH` pointers never leave residual `:hover` pseudo-states active after lift or cancellation.
+- **Zero-Allocation Routing, Gesture Arena, & `PointerCancel`**:
   - Supports full three-phase desktop routing: **`Filter / Capturing` (root → target, for parent gesture interception and global shortcuts) → `Target` → `Handler / Bubbling` (target → root)**, with `consume()` halting further propagation at any stage.
-  - **Zero event cloning**: Instead of allocating and cloning a new `Event` instance at every tree hop, routing reuses a frame-scoped cursor (`RoutedEventContext`) that transforms local coordinates on the fly along the hit-test path, achieving **zero heap allocations** during steady-state pointer motion and scrolling.
+  - **Competitive gesture disambiguation**: Integrates multi-touch gesture recognizers (`Tap`, `LongPress`, `Pan`, `Pinch`, `Ballistic Fling`) with pointer capture. When a parent `ScrollNode` or pan/pinch recognizer claims an active touch sequence once movement exceeds touch slop, the router automatically dispatches **`PointerCancel`** to provisionally pressed child targets—preventing accidental button activations during list scrolling.
+  - **Zero event cloning**: Routing reuses a frame-scoped cursor (`RoutedEventContext`) that transforms local coordinates on the fly along the hit-test path, achieving **zero heap allocations** during steady-state pointer/touch motion and scrolling.
+- **Touch Hit-Test Slop & Modality-Adaptive UX**:
+  - **Visual vs. touch hit bounds**: Small desktop targets (compact icon buttons, thin splitters) can declare minimum touch hit sizes (e.g., `44×44 dp`); hit-testing automatically expands virtual bounds with nearest-center disambiguation when `PointerKind == TOUCH` without bloating desktop visual chrome, while exposing reactive `fine` / `coarse` pointer capability signals.
+  - **Touch text selection**: Under touch interaction, editable text automatically presents draggable **selection handles** (oriented accurately for LTR, RTL, and `VERTICAL_LR` Traditional Mongolian) alongside a near-field floating action toolbar.
 - **Focus Management, `FocusScope`, & Writing-Mode-Aware Navigation**:
   - Supports `Tab` / `Shift+Tab` traversal rings, 2D directional spatial navigation, mnemonics, and nested `FocusScope`s (saving and restoring prior focus automatically across modal dialogs and docking panes).
   - **Adaptive caret, arrow keys, & scroll wheel**: Text editing and widget navigation adapt automatically to `WritingMode` and Bidi runs—supporting Bidi caret affinity/split carets at LTR/RTL boundaries, rendering **horizontal carets** in vertical text (`VERTICAL_LR` / `VERTICAL_RL`) with accurate physical IME candidate anchoring, mapping physical arrow keys to visual directions (e.g., in `VERTICAL_LR` Mongolian, `Down`/`Up` move along the vertical line while `Right`/`Left` move to the next/previous column), and remapping vertical mouse-wheel deltas to block-axis horizontal scrolling in vertical scroll containers.
@@ -278,21 +286,21 @@ To deliver accurate wide-gamut color and HDR without imposing double/quadruple f
 
 ### 5.9 Cross-Platform Windowing and OS Integration (`kala-ui-platform-*`)
 
-Every platform backend implements the unified `PlatformBackend` SPI (window lifecycle, per-monitor physical DPI scaling, VSync pulse scheduling, pointer/keyboard/touch gestures, **IME composition preedit and candidate window positioning**, clipboard/drag-and-drop, and OS dark/light theme & accent color observation):
+Every platform backend implements the unified `PlatformBackend` SPI (window lifecycle, per-monitor physical DPI scaling, VSync pulse scheduling, native multi-touch/stylus/pointer streams, **reactive `WindowInsets` (`safeArea` cutouts + dynamic on-screen virtual keyboard `imeInsets` with automatic focused-widget `ScrollIntoView`)**, **IME composition preedit and candidate window positioning**, clipboard/drag-and-drop, and OS dark/light theme & accent color observation):
 
 - **Windows (`platform-win32`)**
-  - Direct FFM bindings to system `user32.dll`, `kernel32.dll`, `gdi32.dll`, `dwmapi.dll`, `shcore.dll`, and `imm32.dll`.
+  - Direct FFM bindings to system `user32.dll`, `kernel32.dll`, `gdi32.dll`, `dwmapi.dll`, `shcore.dll`, and `imm32.dll`, driving unified mouse, multi-touch, precision touchpad, and pen input natively via the modern **`WM_POINTER*`** message family (never falling back to synthesized mouse clicks).
   - CPU path presents zero-copy pixel buffers via `CreateDIBSection` / `SetDIBitsToDevice`; GPU path binds system-provided `d3d11.dll` + `dxgi.dll` (or `vulkan-1.dll`) via FFM.
 - **macOS (`platform-macos`)**
-  - FFM bindings to `libobjc.A.dylib` (`objc_getClass`, `sel_registerName`, `objc_msgSend`), `CoreFoundation`, and `CoreGraphics` to drive `NSApplication`, `NSWindow`, and `NSView` (implementing `NSTextInputClient` for IME); GPU path targets `Metal.framework` and `CAMetalLayer`.
+  - FFM bindings to `libobjc.A.dylib` (`objc_getClass`, `sel_registerName`, `objc_msgSend`), `CoreFoundation`, and `CoreGraphics` to drive `NSApplication`, `NSWindow`, and `NSView` (handling trackpad momentum/magnification gestures, tablet events, and `NSTextInputClient` for IME); GPU path targets `Metal.framework` and `CAMetalLayer`.
 - **Linux & BSD (`platform-wayland` / `platform-x11`)**
-  - **Pure-Java wire protocol clients**: Uses `java.nio.channels.SocketChannel` with native `UnixDomainSocketAddress` support, paired with build-time code generators reading official Wayland XML (`wayland.xml`, `xdg-shell.xml`, `text-input-unstable-v3.xml`) and XCB XML (`xproto.xml`, `shm.xml`, `xinput.xml`) specifications to generate **100% pure-Java Wayland and X11 protocol clients**.
+  - **Pure-Java wire protocol clients**: Uses `java.nio.channels.SocketChannel` with native `UnixDomainSocketAddress` support, paired with build-time code generators reading official Wayland XML (`wayland.xml`, `xdg-shell.xml`, `text-input-unstable-v3.xml`, `tablet-v2.xml`, `pointer-gestures-unstable-v1.xml`, including `wl_touch`) and XCB XML (`xproto.xml`, `shm.xml`, `xinput.xml` with **`XInput2` `XI_TouchBegin/Update/End`**) specifications to generate **100% pure-Java Wayland and X11 protocol clients**.
   - Requires only minimal POSIX `libc` FFM calls (`memfd_create` / `shm_open`, `mmap`, and `sendmsg` with `SCM_RIGHTS` for shared-memory file descriptor passing), supporting Linux, FreeBSD, OpenBSD, and NetBSD without requiring `libwayland-client.so` or `libX11.so` on the host; GPU path binds `libvulkan.so.1` via FFM.
 - **Android (`platform-android`)**
-  - Pure-Java integration with Android `Activity` / `View` / `SurfaceView`, `Choreographer` frame callbacks, `MotionEvent`, and `InputConnection` IME APIs; renders via CPU `Bitmap`/`Surface` blits or `GLES30` / Vulkan.
+  - Pure-Java integration with Android `Activity` / `View` / `SurfaceView`, `Choreographer` frame callbacks, `WindowInsetsAnimation` (smooth virtual keyboard avoidance), multi-pointer `MotionEvent` (with historical sample extraction), and `InputConnection` IME APIs; renders via CPU `Bitmap`/`Surface` blits or `GLES30` / Vulkan.
 - **WebAssembly (`platform-wasm`)**
   - Targets **WasmGC** via **GraalVM WebImage (`native-image --tool:svm-wasm`)** and **TeaVM WasmGC**.
-  - Bridges browser `<canvas>` (WebGPU / WebGL2 / Canvas2D), `requestAnimationFrame`, Pointer/Keyboard Events, and hidden-`<textarea>` browser IME & clipboard integration through a minimal JS interop layer.
+  - Bridges browser `<canvas>` (WebGPU / WebGL2 / Canvas2D with `touch-action: none` to prevent browser scroll/zoom hijacking), `requestAnimationFrame`, W3C `PointerEvent` / Keyboard Events, `visualViewport` virtual-keyboard insets, and hidden-`<textarea>` browser IME & clipboard integration through a minimal JS interop layer.
 
 ### 5.10 Cross-Platform Accessibility Architecture (A11y)
 
@@ -320,20 +328,34 @@ Inspired by AccessKit's incremental semantic model while strictly upholding `kal
      - **`textScaleFactor`**: Scales typography independently of physical monitor DPI `renderScale`, reflowing logical layouts cleanly without clipping.
    - **`:focus-visible` modality**: Distinguishes pointer focus from keyboard/switch navigation so high-contrast dual-ring focus indicators always appear during keyboard traversal.
 
-### 5.11 Remote Rendering Architecture (`kala-ui-platform-remote`)
+### 5.11 Localization and Internationalization Architecture (`kala-ui-core` & `kala-ui-i18n`)
+
+Localization splits strictly into a **zero-bloat reactive core contract** (built into `core` and `media`) and an **optional build-time compiled formatting module** (`kala-ui-i18n`):
+
+1. **Core Reactive `Locale` & Typography Coupling (`kala-ui-core` & `kala-ui-media`)**
+   - **Scoped reactive `Signal<Locale>` (no global `Locale.getDefault()` reliance)**: Each session or window owns an independent `Signal<Locale>` overridable per subtree via `ScopedValue`. Mutating the locale triggers **live in-place language hot-switching** on the next `Pulse` without restarting the app, destroying widget state, or polluting concurrent sessions on multi-tenant remote hosts.
+   - **Automatic `WritingMode`, OpenType `locl`, & Font Fallback adaptation**: Unless explicitly overridden, `Locale` changes automatically derive default `WritingMode` and `TextDirection` (e.g., `ar`/`he`/`fa` → `HORIZONTAL_TB + RTL`; `mn-Mong` → `VERTICAL_LR + LTR`), map BCP 47 tags to **OpenType `GSUB` `locl` (Localized Forms)** language system tags, reorder system **Font Fallback chains** (preventing CJK Han-unification "ransom-note" glyph mismatches across `zh-Hans`, `zh-Hant-TW/HK`, `ja-JP`, and `ko-KR`, as well as Cyrillic/Turkic/Arabic regional forms), and apply locale-specific line-breaking tailoring (e.g., Japanese Kinsoku).
+   - **Automatic Bidi interpolation isolation**: Dynamic message interpolation wraps arguments in Unicode bidirectional isolate controls (**`U+2068 FSI` ... `U+2069 PDI`**) by default so mixed LTR/RTL values (such as Latin filenames inside Arabic sentences) never corrupt surrounding punctuation or word order.
+   - **Reflection-free `MessageSource` SPI**: Built-in control chrome (context menus, dialogs, pickers) and default accessibility role/action descriptions resolve through a minimal functional SPI.
+
+2. **Optional Build-Time Compiled `kala-ui-i18n` Module**
+   - **Zero `ResourceBundle` reflection & zero CLDR binary bloat**: Avoids legacy `java.util.ResourceBundle` lookup overhead and avoids bundling full JDK CLDR data (`-H:+IncludeAllLocales`, which adds ~15–20 MB to `native-image` binaries and bloats Wasm bundles).
+   - **Compile-time strongly-typed messages & pruned plural rules**: Modeled on **ICU MessageFormat 2.0 (MF2) / Project Fluent** (natively supporting multi-way plural categories in Slavic/Arabic languages and grammatical variants). A Gradle build-time compiler validates resource files, generates **strongly-typed Java accessors** (catching missing keys or mismatched parameters at compile time), packs compact binary string tables, and emits pure-Java CLDR plural rules **pruned strictly to the application's enabled locales**—while providing a reflection-free streaming loader for external community language packs.
+
+### 5.12 Remote Rendering Architecture (`kala-ui-platform-remote`)
 
 Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`) seam, any `kala-ui` application can run remotely without modifying widget or application code:
 
-1. **Session Negotiation**: The viewer connects to the host over TCP, Unix Domain Socket, WebSocket, or QUIC, advertising viewport dimensions, `renderScale`, accessibility preferences, color capabilities, and cached asset digests.
+1. **Session Negotiation**: The viewer connects to the host over TCP, Unix Domain Socket, WebSocket, or QUIC, advertising viewport dimensions, `renderScale`, preferred user `Locale`s, accessibility preferences, color capabilities, and cached asset digests.
 2. **Incremental Asset Streaming**:
    - Images are deduplicated by content hash (PNG/WebP for static assets; pure-Java QOI for low-latency dynamic bitmap updates).
    - Typography streams on-demand glyph outlines/atlas tiles or dynamically subsetted font chunks rather than multi-megabyte raw font files.
 3. **Incremental Scene & A11y Patching**: Each `Pulse` transmits only added/removed node IDs and mutated property deltas using compact variable-length binary encoding.
 4. **Latency Hiding**:
-   - **Client-side predicted compositing**: `ScrollNode` translations, cursor shape changes, and local hover/focus highlights apply immediately on the client compositor and reconcile smoothly with authoritative host frames.
+   - **Client-side predicted compositing & touch physics**: `ScrollNode` translations (including **1:1 touch direct manipulation and ballistic fling momentum** on mobile/tablet viewers), cursor shape changes, and local hover/focus highlights apply immediately on the client compositor and reconcile smoothly with authoritative host frames.
    - **Cooperative remote IME & A11y**: The client performs native OS/browser IME composition locally (streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag) and bridges local screen readers via `A11yTreePatch` / `A11yActionRequest`.
 
-### 5.12 GraalVM `native-image` Constraints
+### 5.13 GraalVM `native-image` Constraints
 
 - **Zero Reflection**: `Class.forName`, `Method.invoke`, and dynamic proxies are prohibited across core, media, and widget modules.
 - **Constant FFM MethodHandles**: All FFM downcall `MethodHandle`s must be stored in `static final` fields so GraalVM AOT and HotSpot C2 inline them into direct native call instructions.
