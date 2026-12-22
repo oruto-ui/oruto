@@ -107,9 +107,15 @@ Tailored to standard Java 25 runtime characteristics (modern GC and JIT/AOT, no 
 
 ---
 
-## 4. Pulse Lifecycle, Dual-Tree Isolation, and Unidirectional Pipeline
+## 4. Pulse Lifecycle, Frame Pacing (`PresentMode`), and Unidirectional Pipeline
 
-To achieve **zero idle CPU usage**, **lock-free concurrency between UI and rendering**, and **non-blocking remote streaming**, the upper **UI Widget Tree (running on the UI thread)** is strictly isolated from the lower **Retained Scene Tree (running on a dedicated render thread or remote client)** and synchronized unidirectionally on VSync-driven **`Pulse`s**:
+To achieve **zero idle CPU usage**, **lock-free concurrency between UI and rendering**, and **non-blocking remote streaming**, the upper **UI Widget Tree (running on the UI thread)** is strictly isolated from the lower **Retained Scene Tree (running on a dedicated render thread or remote client)** and synchronized unidirectionally on **`Pulse`s**.
+
+Each window dynamically selects among four **`PresentMode`** frame-pacing strategies:
+- **`ON_DEMAND_VSYNC` *(default)***: `0 FPS / 0% CPU` when idle; aligns strictly to per-monitor hardware VSync (including `120Hz` ProMotion and `240Hz` VRR) whenever dirty nodes or animations are active.
+- **`CAPPED(maxFps)`**: Coalesces pulses to an explicit ceiling (e.g., `30/60 FPS` battery-saver utilities, `5–10 FPS` E-Ink panels, or bandwidth-throttled Remote UI sessions).
+- **`CONTINUOUS_VSYNC`**: Wakes every display refresh for active `FrameTicker` game/video views while bounding swapchain queue depth (`MaxFrameLatency = 1`) to eliminate triple-buffering input lag.
+- **`UNCAPPED`**: Bypasses vertical blanking waits (Vulkan `IMMEDIATE`/`MAILBOX`, DXGI `ALLOW_TEARING`, Metal `displaySyncEnabled = NO`, direct CPU blits) for ultra-low-latency workloads and `kala-ui-devtools` throughput benchmarking.
 
 ```text
 [ Inter-Pulse Phase (UI Thread) ]
@@ -239,7 +245,26 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
   - `ExternalSurfacePrimitive`: Zero-copy imported hardware surface/texture slot (Windows DXGI Shared `HANDLE`, macOS `IOSurfaceRef`, Linux/BSD `DMA-BUF` fd, Android `HardwareBuffer` / `SurfaceTexture`, Wasm WebGPU `GPUTexture` / `GPUExternalTexture`, with tiled bitmap/stream fallback for CPU and remote modes) for embedding external 3D renderers and hardware-decoded video under standard `ClipNode` masks and translucent UI overlays
   - `PathPrimitive`: Arbitrary Bézier vector paths (fill, stroke, and optional RTL directional mirroring) for icons, charts, and custom 2D canvas drawing
 
-### 5.5 Data-Oriented Memory Model and Java 25 Optimizations (`kala-ui-base`)
+### 5.5 Animation Engine, Transforms, Visual Effects, and Native Materials
+
+1. **JavaFX-Grade Controllable Animations with Compositor Promotion**
+   - **Implicit ergonomics + full explicit control**: Pairs 1-line style transitions (`.transition(Spring.SNAPPY)`) with explicit, scrubbable **`AnimationController`**, **`Timeline` (`KeyFrame`s + cue-point callbacks)**, **`Tween`**, **velocity-preserving interruptible `SpringAnimation`**, and **`Sequence` / `Parallel` / `Stagger`** combinators—supporting `play()`, `pause()`, `resume()`, `stop()`, **`seek(duration / fraction)`** (interactive gesture scrubbing), **`setRate(float)`** (reverse playback & time dilation), `cycleCount`, `autoReverse`, and **FLIP (`First-Last-Invert-Play`)** single-layout shared-element/list-reorder transitions.
+   - **Unboxed & leak-proof**: Primitive-specialized tracks (`FloatSignal`, `IntSignal`, `OKLab` `Color64`) allocate zero boxed `Double`s; controllers bind automatically to their owning `Component`'s **`EffectScope`** so unmounted infinite animations never leak.
+   - **Automatic compositor & remote promotion**: Animations targeting pure scene properties (`TransformNode`, `LayerNode` opacity, `BoxPrimitive` colors/shadows) promote automatically to the render thread and Remote UI viewer as compact declarative descriptors interpolated locally at `120Hz–240Hz` with zero per-frame network traffic, while `pause()` / `seek()` / `setRate()` synchronize instantly via tiny control patches.
+
+2. **Logical UI Zoom vs. Visual Matrix Transforms**
+   - **UI Layout Zoom** adjusts effective logical scale, reflowing layout and re-rasterizing vector glyphs at exact target pixel sizes with zero blur.
+   - **Visual `TransformNode` matrices** (`2×3` affine + optional `3×3` 2.5D perspective homography) apply inverse-matrix coordinate mapping inside `RoutedEventContext` so hit-testing, touch slop, A11y bounds, and IME anchors remain exact on rotated/scaled subtrees, while **effective raster scale propagation** dynamically sharpens vector glyphs and SVG paths once a zoomed canvas settles.
+
+3. **Analytical Shadows, Dual-Kawase Blurs, & Filter Effects**
+   - **Zero-FBO analytical box shadows**: `BoxPrimitive` inner and outer shadows evaluate closed-form **rounded-rect SDF + Gaussian `erf` approximations** inline within a single GPU uber-shader pass or 1D `erf` LUT CPU edge-tile pass—requiring **zero offscreen render targets**.
+   - **Layer & backdrop blurs**: `LayerNode` executes **Dual-Kawase downsampled pyramid blurs** (+ blue-noise dithering) on GPU and downsampled **O(1) 3-pass separable box blurs** on CPU, alongside color matrices, separable blend modes, and single-pass gradient alpha fade masks (degrading cleanly under `prefersReducedTransparency` or `E_PAPER`).
+
+4. **Native OS Backdrop Materials (Liquid Glass, Mica, Wayland Blur) & In-Window Optical Glass**
+   - **Behind-window OS compositor materials (`WindowBackdrop`)**: Exposes premultiplied transparent root regions to host compositors—mounting **macOS 26+ `NSGlassEffectView` & `NSGlassEffectContainerView` (Liquid Glass** with live optical refraction, physical rim highlights, native `cornerRadius`, and `tintColor`, falling back automatically to `NSVisualEffectView` Vibrancy on earlier macOS), **Windows 11 DWM `DWMWA_SYSTEMBACKDROP_TYPE` (`Mica`, `Mica Alt`, `Acrylic`)**, and **pure-Java Wayland `ext-background-effect-v1.xml`**.
+   - **In-window cross-platform optical glass (`SurfaceMaterial`)**: `kala-ui-render-gpu` includes an in-app optical glass shader (downsampled backdrop blur + SDF normal refraction + Fresnel specular rim) so floating toolbars and cards achieve consistent glass/acrylic depth across Windows, Linux, Android, and Wasm.
+
+### 5.6 Data-Oriented Memory Model and Java 25 Optimizations (`kala-ui-base`)
 
 1. **Primitive Bit-Packing (`64-bit` Wide-Gamut & HDR `Color`)**
    - 2D single-precision pairs (`Point`, `Size`, `Vec2`, `Constraints`) pack into a single `long`, avoiding heap boxing across method calls and array storage while aligning cleanly with future Project Valhalla value classes.
@@ -253,7 +278,7 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
    - Recommends **Compact Object Headers (`-XX:+UseCompactObjectHeaders`, JEP 519)** on HotSpot JVM deployments to shrink object heap footprint directly.
    - Reuses frame-scoped arenas and primitive buffer pools throughout layout and rasterization to maintain **zero steady-state per-frame heap allocations**.
 
-### 5.6 Pure Java Media and Typography Stack (`kala-ui-media`)
+### 5.7 Pure Java Media and Typography Stack (`kala-ui-media`)
 
 #### Font & Text Engine
 - **Zero-copy font table views**: Parsers operate over read-only byte slice abstractions. On desktop platforms, `FileChannel.map` (`MemorySegment` / `MappedByteBuffer`) memory-maps system `.ttf`, `.otf`, and `.ttc` files on demand without loading entire multi-megabyte CJK fonts into the Java heap.
@@ -267,13 +292,14 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
   1. **Foundation tier**: `cmap` character mapping, `hmtx`/`vmtx`/`VORG` horizontal & vertical metrics, `kern` kerning, `glyf` (TrueType) and `CFF`/`CFF2` (OpenType) outline extraction, and pure-Java analytical anti-aliased glyph rasterization (covering Latin scripts, symbols, and horizontal/vertical CJK typography).
   2. **Cursive Joining, Bidi, & Advanced OpenType tier**: Full `GSUB` / `GPOS` (`ccmp`, `isol`, `init`, `medi`, `fina`, `rlig`, `calt`, `vert`, `vrt2`, `curs`, `mark`, `mkmk`), **first-class cursive joining state machines for both RTL scripts (Arabic / Hebrew) and vertical Traditional Mongolian (`U+1800..U+18AF`)**—explicitly handling Free Variation Selectors (`FVS1`–`FVS4`, `U+180B..U+180F`), Mongolian Vowel Separator (`MVS`, `U+180E`), and Narrow No-Break Space (`NNBSP`, `U+202F`) case-suffix joining—plus `fvar`/`gvar` variable fonts and color emoji (`COLR` v0/v1, `CBDT`/`sbix`).
   3. **Extended complex script tier**: Remaining Universal Shaping Engine (USE) cluster state machines for Indic and Southeast Asian scripts.
+- **DPI-Adaptive Hinting & Subpixel Positioning**: Enables vertical grid auto-hinting on low-DPI screens (`renderScale < 1.5`) to keep thin strokes crisp, transitioning automatically to unhinted `1/4`-pixel phase **subpixel positioning** on HiDPI (`renderScale >= 2.0` Retina/4K) for print-grade typographic smoothness.
 
 #### Image, Vector, & Color Profile Codecs
 - Streaming, low-memory pure-Java decoders for **PNG, JPEG, WebP, and GIF**, plus a lightweight **SVG** path/icon parser.
 - Built-in ~200-line pure-Java **QOI (Quite OK Image)** lossless codec for ultra-fast local icon caching and low-CPU bitmap tile streaming in remote UI sessions.
 - **Pure-Java color management & HDR gain maps**: Native parsing of **CICP (Coding-Independent Code Points)** tags, a lightweight pure-Java **ICC v2/v4** profile transformer (matrix/TRC curves and 3D CLUTs, completely avoiding `java.desktop`'s native `liblcms2`), and **ISO 21496-1 / Ultra HDR Gain Map** decoding for adaptive SDR/HDR photography.
 
-### 5.7 Dual Rendering Backends (`kala-ui-render-*`)
+### 5.8 Dual Rendering Backends (`kala-ui-render-*`)
 
 1. **`kala-ui-render-cpu` (Pure-Java Tile-Based Software Rasterizer)**
    - Subdivides the target framebuffer into fixed L1-cache-friendly tiles (e.g., `32×32` pixels).
@@ -285,7 +311,7 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
    - **Narrow 2D GPU abstraction**: Abstracts only five UI-specific concepts (`Device`, `SwapChainSurface`, `Buffer`, `TextureAtlas`, `UiPipeline`), keeping each platform's native graphics glue concise and maintainable.
    - Combines an SDF uber-shader with paged **Glyph Atlases** and **Image Cache Atlases** to pack rounded boxes, borders, analytical shadows, text runs, and images into unified instance buffers rendered in a handful of draw calls per frame.
 
-### 5.8 Color Management, HDR, and Display Media Adaptation (E-Ink & Projectors)
+### 5.9 Color Management, HDR, and Display Media Adaptation (E-Ink & Projectors)
 
 To deliver accurate wide-gamut color, HDR, and specialized display ergonomics without imposing framebuffer memory taxes on standard SDR utility windows, `kala-ui` pairs an end-to-end color-managed pipeline with adaptive surface and medium profiles:
 
@@ -312,9 +338,15 @@ To deliver accurate wide-gamut color, HDR, and specialized display ergonomics wi
    - **`E_PAPER` (E-Ink / Bistable Monochrome & Grayscale Displays)**: Automatically disables transition animations, blinking carets, and smooth pixel scrolling in favor of **ghost-free page-stepped scrolling**; disables RGB subpixel AA, backdrop blurs, and translucent shadows; switches to crisp solid-border monochrome themes with optional 1-bit/4-bit **Atkinson dithering** in `kala-ui-render-cpu`; and emits partial fast-ink (`A2`/`DU` for low-latency pen/typing) vs. full ghost-clearing (`GC16`) refresh waveform hints.
    - **`PROJECTION_HIGH_AMBIENT` (Projectors & Sunlight-Readable Panels)**: Lifts dark-tone contrast separation, promotes minimum font stroke weights to prevent washed-out thin glyphs at distance, and honors `WindowInsets.overscan` safe margins.
 
-### 5.9 Cross-Platform Windowing and OS Integration (`kala-ui-platform-*`)
+### 5.10 Cross-Platform Windowing, Safe Geometry, Multi-Monitor HiDPI, and OS Integration (`kala-ui-platform-*`)
 
-Every platform backend implements the unified `PlatformBackend` SPI (window lifecycle, per-monitor physical DPI scaling, VSync pulse scheduling, native multi-touch/stylus/trackpad/rotary/controller streams, `HapticFeedback` & multi-channel rumble, contextual `Command` surface projections, **reactive `WindowInsets` (`safeArea` cutouts, `overscan`, + dynamic on-screen virtual keyboard `imeInsets` with automatic focused-widget `ScrollIntoView`)**, **foldable `DisplaySegments` & `FoldPosture` (`hingeBounds`, occlusion, and `FLAT` vs. `HALF_OPENED` tabletop/book postures via Android `WindowInfoTracker` & Web `Viewport Segments` so `SplitView`s and popups never straddle physical creases)**, **IME composition preedit and candidate window positioning**, clipboard/drag-and-drop, and OS dark/light theme & accent color observation).
+Every platform backend implements the unified `PlatformBackend` SPI (window lifecycle, heterogeneous multi-monitor & fractional HiDPI management, `PresentMode` pulse scheduling, native multi-touch/stylus/trackpad/rotary/controller streams, `HapticFeedback` & multi-channel rumble, contextual `Command` surface projections, **structured `ViewportSafeGeometry`**, **foldable `DisplaySegments` & `FoldPosture` (`hingeBounds`, occlusion, and `FLAT` vs. `HALF_OPENED` tabletop/book postures via Android `WindowInfoTracker` & Web `Viewport Segments` so `SplitView`s and popups never straddle physical creases)**, **IME & Autofill/Passkey integration**, clipboard/drag-and-drop, and OS dark/light theme & accent color observation).
+
+- **Fine-Grained `ViewportSafeGeometry` (Cutouts, Waterfall Edges, & Rounded Corners)**:
+  - Goes beyond coarse 4-edge rectangles by exposing `safePadding` (guaranteed unobstructed inner box), **`cutoutRects`** (exact camera punch-hole / notch / Dynamic Island rectangles so custom headers and game HUDs can utilize screen space flanking cutouts), **`waterfallInsets`** (curved waterfall display edges where backgrounds bleed full-width while interactive controls inset onto flat glass), **`screenCornerRadii`** (physical corner radii for concentric bottom bars), and **`systemGestureInsets` with automatic `systemGestureExclusionRects` writeback** (preventing edge sliders/drawers from accidentally triggering OS back-swipe exits).
+- **Heterogeneous Multi-Monitor Management & True Fractional HiDPI**:
+  - **Strict `dp` vs. physical `px` separation**: Never resorts to blurry 2x-render-then-downsample hacks on `125%` / `150%` displays; framebuffers allocate at exact physical pixel dimensions with `snapToPixel(coord, renderScale)`, backed on Wayland by pure-Java **`wp-fractional-scale-v1.xml` + `wp-viewporter.xml`**.
+  - **Seamless cross-monitor dragging & hot-plug recovery**: Adopts `PER_MONITOR_AWARE_V2` suggested rects on Windows `WM_DPICHANGED` (eliminating cross-border resize ping-pong), observes macOS `DidChangeBackingProperties` and Wayland `wl_surface.enter/leave(wl_output)` to switch `renderScale`, VSync rate, and `hdrHeadroom` seamlessly, and **auto-recovers off-screen windows** onto the primary `workArea` whenever external monitors disconnect.
 
 To remain strictly a fast, low-footprint **2D UI engine** while preserving zero-cost compatibility with strict windowing protocols (Wayland) and spatial panel environments (VR/MR), all surfaces uphold three core contracts:
 1. **No global screen-coordinate assumptions (Anchor-Relative Sub-Surfaces)**: Popups, menus, tooltips, and child dialogs position declaratively via **parent-relative anchor rectangles, placement/flip rules, and optional logical elevation** rather than global `(screenX, screenY)` pixel coordinates—natively matching both Wayland `xdg_positioner` and spatial depth-offset layers.
@@ -337,7 +369,7 @@ To remain strictly a fast, low-footprint **2D UI engine** while preserving zero-
 - **Spatial / XR 2D Panels *(optional future backend: OpenXR / Android XR / WebXR Layers)***
   - Without introducing 3D layout overhead into `kala-ui-core`, the three surface contracts above allow rendering windows and anchor-relative popups directly into high-clarity compositor layers (**OpenXR `XrCompositionLayerQuad` / `Cylinder`** via FFM `openxr_loader`, **Android XR**, or **WebXR Layers**), including acting as a multi-window **Remote Spatial Viewer** for desktop workloads.
 
-### 5.10 Multi-Window Lifecycle, Merged Titlebars, Taskbar/Tray, and System Menus
+### 5.11 Multi-Window Lifecycle, Merged Titlebars, Taskbar/Tray, and System Menus
 
 To deliver first-tier desktop polish without bundled native helpers, `kala-ui` models window chrome, multi-window coordination, shell integration, and global menu bars declaratively:
 
@@ -368,7 +400,7 @@ To deliver first-tier desktop polish without bundled native helpers, `kala-ui` m
    - **Window-bound Biometrics, Notifications, Intents, & System Beep**: Sparse SPIs bridge window-parented OS biometric verification (Windows Hello, macOS Touch ID, Android `BiometricPrompt`, WebAuthn), actionable native notifications (Win32 Toast, macOS `UNUserNotificationCenter`, Linux D-Bus `org.freedesktop.Notifications`, Android/Web), external App Intent / URL-scheme deep-link routing into `Command`s, and minimal `SystemSound.beep()` alert cues.
    - **Vector PDF Printing (`kala-ui-print`)**: Serializes paginated `kala-ui-scene` trees (preserving crisp vector paths, tables, and subsetted `RTL` / `VERTICAL_LR` Mongolian glyphs) through a pure-Java **`PdfSceneBackend`** into vector PDF streams handed directly to OS print dialogs and **pure-Java HTTP/IPP CUPS** print spools on Linux/BSD.
 
-### 5.11 Text Input Sessions and Cross-Platform IME Architecture
+### 5.12 Text Input Sessions, IME, and Password Manager / Passkey Autofill
 
 Decoupled from raw physical `KeyEvent`s, text input operates through a stateful, duplex **`TextInputSession`** protocol between editable controls and `PlatformBackend`:
 
@@ -386,7 +418,10 @@ Decoupled from raw physical `KeyEvent`s, text input operates through a stateful,
    - **WebAssembly (`platform-wasm` — `EditContext` + Caret-Positioned `<textarea>`)**: Uses the modern canvas-native **W3C `EditContext` API** on supporting engines and falls back cleanly to a zero-chrome transparent `<textarea>` dynamically anchored at the physical caret rectangle `(x, y, lineHeight)` so desktop candidate popups never jump off-screen and mobile virtual keyboards work natively.
    - **Remote UI (`platform-remote` — `0ms` Local Candidate Popups)**: The viewer runs its local OS/browser IME with `0ms` candidate-window latency anchored to predicted caret bounds, streaming `sessionId`-sequenced multi-clause `Preedit` and `CommitText` frames reconciled smoothly as the host updates line-wrapped `CaretBounds`.
 
-### 5.12 Cross-Platform Accessibility Architecture (A11y)
+3. **System Password Managers, Autofill, & Passkeys (`AutofillRole` & `AutofillFormContext`)**
+   - Sparse form annotations (`USERNAME`, `EMAIL`, `CURRENT_PASSWORD`, `NEW_PASSWORD`, `ONE_TIME_CODE`, `CREDIT_CARD`) group editable fields into `AutofillFormContext`s with zero-bundled-library native bridges: Android **`AutofillManager`** (`onProvideAutofillVirtualStructure` anchoring password-manager popups directly to virtual widget bounds), Wasm `autocomplete` + **Credential Management / WebAuthn**, macOS **`AuthenticationServices.framework`** (Passkeys & autofill) + Keychain, Windows FFM **`WebAuthn.dll` (Windows Hello Passkeys)** + Credential Vault, and Linux/BSD pure-Java D-Bus **`org.freedesktop.secrets` (Secret Service API)** across GNOME Keyring, KDE Wallet, and KeePassXC—enforcing strict masked-field redaction across logs, A11y, and encrypted Remote UI inputs.
+
+### 5.13 Cross-Platform Accessibility Architecture (A11y)
 
 Inspired by AccessKit's incremental semantic model while strictly upholding `kala-ui`'s **zero bundled native libraries**, **zero idle overhead**, and **remote-ready** constraints, accessibility operates as a lazily activated duplex pipeline:
 
@@ -412,7 +447,7 @@ Inspired by AccessKit's incremental semantic model while strictly upholding `kal
      - **`textScaleFactor`**: Scales typography independently of physical monitor DPI `renderScale`, reflowing logical layouts cleanly without clipping.
    - **`:focus-visible` modality**: Distinguishes pointer focus from keyboard/switch navigation so high-contrast dual-ring focus indicators always appear during keyboard traversal.
 
-### 5.13 Localization and Internationalization Architecture (`kala-ui-core` & `kala-ui-i18n`)
+### 5.14 Localization and Internationalization Architecture (`kala-ui-core` & `kala-ui-i18n`)
 
 Localization splits strictly into a **zero-bloat reactive core contract** (built into `core` and `media`) and an **optional build-time compiled formatting module** (`kala-ui-i18n`):
 
@@ -426,7 +461,7 @@ Localization splits strictly into a **zero-bloat reactive core contract** (built
    - **Zero `ResourceBundle` reflection & zero CLDR binary bloat**: Avoids legacy `java.util.ResourceBundle` lookup overhead and avoids bundling full JDK CLDR data (`-H:+IncludeAllLocales`, which adds ~15–20 MB to `native-image` binaries and bloats Wasm bundles).
    - **Compile-time strongly-typed messages & pruned plural rules**: Modeled on **ICU MessageFormat 2.0 (MF2) / Project Fluent** (natively supporting multi-way plural categories in Slavic/Arabic languages and grammatical variants). A Gradle build-time compiler validates resource files, generates **strongly-typed Java accessors** (catching missing keys or mismatched parameters at compile time), packs compact binary string tables, and emits pure-Java CLDR plural rules **pruned strictly to the application's enabled locales**—while providing a reflection-free streaming loader for external community language packs.
 
-### 5.14 Remote Rendering Architecture (`kala-ui-platform-remote`)
+### 5.15 Remote Rendering Architecture (`kala-ui-platform-remote`)
 
 Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`) seam, any `kala-ui` application—including multi-window workflows multiplexed by `windowId`—can run remotely without modifying widget or application code:
 
@@ -439,7 +474,7 @@ Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`)
    - **Client-side predicted compositing & touch physics**: `ScrollNode` translations (including **1:1 touch direct manipulation and ballistic fling momentum** on mobile/tablet viewers), cursor shape changes, and local hover/focus highlights apply immediately on the client compositor and reconcile smoothly with authoritative host frames.
    - **Cooperative remote IME & A11y**: The client performs native OS/browser IME composition locally (streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag) and bridges local screen readers via `A11yTreePatch` / `A11yActionRequest`.
 
-### 5.15 Hot Reload (JBR DCEVM) and Lightweight Built-in DevTools (`kala-ui-devtools`)
+### 5.16 Hot Reload (JBR DCEVM) and Lightweight Built-in DevTools (`kala-ui-devtools`)
 
 Packaged as an optional development module (`0 bytes` in production distributions when omitted, and strictly reflection-free so the UI overlay also runs inside debug `native-image` and remote sessions), `kala-ui-devtools` provides instant hot reload and low-overhead diagnostics:
 
@@ -455,9 +490,9 @@ Packaged as an optional development module (`0 bytes` in production distribution
      - **Dirty-rect & CPU tile paint flashing**: Flashes per-frame Dirty Rects and active `32×32` software rasterizer tiles to immediately expose rogue background signal mutations that violate the `0 FPS` idle guarantee.
      - **`Pulse` phase profiler & zero-allocation sentinel HUD**: Compact frame-timing bar splitting `Signal/Style Pull`, `Layout`, `Scene Sync`, and `Raster/GPU Submit` durations, plus thread allocation-byte monitoring on JVM dev runs that flags unexpected per-frame heap allocations during steady-state scrolling or animation.
      - **Style precedence & signal provenance inspector**: Shows per-widget sparse slot memory footprint, the winning/overridden layers of the style value-precedence stack, and causal upstream `Signal` invalidation traces (*"Why did this update?"*).
-     - **One-click live environment simulator**: Hot-toggles `RTL` mirroring, `VERTICAL_LR` Traditional Mongolian vertical layout, `200%` `textScaleFactor`, `highContrast`, `prefersReducedMotion`, SDR/HDR headroom clamping, and simulated remote network latency / `ScenePatch` `KB/s` bandwidth telemetry without altering host OS settings.
+     - **One-click live environment simulator**: Hot-toggles `RTL` mirroring, `VERTICAL_LR` Traditional Mongolian vertical layout, `200%` `textScaleFactor`, `highContrast`, `prefersReducedMotion`, global **`0.1x` slow-motion animation time dilation**, `PresentMode.UNCAPPED` benchmarking, SDR/HDR headroom clamping, and simulated remote network latency / `ScenePatch` `KB/s` bandwidth telemetry without altering host OS settings.
 
-### 5.16 Game Engine, 3D Viewport, and In-Game Overlay Foundations
+### 5.17 Game Engine, 3D Viewport, and In-Game Overlay Foundations
 
 Without adding a single byte of memory overhead or idle CPU cost to standard desktop applications, five zero-cost extension hooks allow `kala-ui` to serve both **as a foundation for 2D/hybrid game engines (FXGL-class) and DCC/level editors**, and **in reverse as an embeddable in-game UI overlay library (NoesisGUI / RmlUi-class)**:
 
@@ -467,7 +502,7 @@ Without adding a single byte of memory overhead or idle CPU cost to standard des
 4. **On-Demand Continuous Game Loop (`FrameTicker`)**: Active game views register a `FrameTicker(frameNanos, deltaSeconds)` to drive VSync / high-refresh VRR (`120Hz–240Hz+`) fixed-timestep loops; pausing or unmounting the view immediately restores the `0 FPS / 0% CPU` idle desktop mode.
 5. **Game-Grade Input Pipeline**: Combines `PointerLock` raw mouse deltas, layout-independent `PhysicalKey` scancodes, multi-touch gesture arenas, and zero-bundled-library raw `GamepadState` + `HapticFeedback` rumble out of the box.
 
-### 5.17 GraalVM `native-image` Constraints
+### 5.18 GraalVM `native-image` Constraints
 
 - **Zero Reflection**: `Class.forName`, `Method.invoke`, and dynamic proxies are prohibited across core, media, and widget modules.
 - **Constant FFM MethodHandles**: All FFM downcall `MethodHandle`s must be stored in `static final` fields so GraalVM AOT and HotSpot C2 inline them into direct native call instructions.
