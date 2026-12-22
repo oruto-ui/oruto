@@ -23,6 +23,16 @@
 6. **First-Class Remote Rendering (Remote UI)**
    - Decouples application logic from presentation through an incrementally serializable **Retained Scene Protocol**, natively supporting scenarios where Machine A runs application logic while Machine B (a thin native viewer or browser Wasm client) renders and handles interaction at low latency.
 
+### Scope Boundaries and Explicit Non-Goals (Three-Ring Discipline)
+
+To stay lean and maintainable rather than bloating into a monolithic OS abstraction layer, features are partitioned into three concentric rings:
+
+- **Ring 1 — Core UI Engine**: Mechanisms that directly shape layout geometry (including foldable hinge segments), rendering and display media (`E_PAPER`, `PROJECTION`, wide-gamut/HDR), focus traversal, unified pointer/rotary/multi-axis controller input, haptics/rumble, text/IME, and accessibility (including native OS Braille bridge compatibility).
+- **Ring 2 — Optional Companion Modules & Sparse `PlatformCapability` SPIs**: Capabilities tied to `kala-ui-scene` or native window handles without adding weight to `kala-ui-core`—including **`kala-ui-print`** (pure-Java vector PDF `Scene` output + native/IPP printing), **`kala-ui-i18n`**, **`kala-ui-devtools`**, sandboxed **OS File/URI Portals**, window-parented **Biometric authentication prompts**, **OS Notifications**, **App Intent / Deep-Link `Command` routing**, and a minimal `SystemSound.beep()` alert hook.
+- **Ring 3 — Explicit Non-Goals (Out of Scope)**:
+  1. *Hardware I/O, environmental sensors, & media capture/audio engines*: Cameras/IR/capture cards, microphones, low-latency PCM audio mixing, MIDI sequencers, GPS, barometers, proximity/ambient sensors, NFC/serial/magstripe readers, document scanners, and embedded GPIO/I2C belong in independent libraries (e.g., `kala-audio`, `kala-device`) that feed `kala-ui` via reactive `Signal`s or zero-copy `ExternalSurfacePrimitive` frames.
+  2. *OS-restricted out-of-process widget archives*: Surfaces where host OSes prohibit third-party rendering loops (Apple WidgetKit / Dynamic Island Live Activities requiring serialized SwiftUI archives; Android `AppWidgets` requiring `RemoteViews` XML) are outside `kala-ui`'s renderer scope and integrate solely via deep-link `Command`s and notifications.
+
 ---
 
 ## 2. Design Philosophy (Layered Synthesis Model)
@@ -44,9 +54,9 @@ Tailored to standard Java 25 runtime characteristics (modern GC and JIT/AOT, no 
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Widgets, Theme, I18n, & DevTools (widgets / i18n / devtools)           │
+│  Widgets, Theme, & Optional Extensions (widgets / i18n / print / dev)   │
 │  Lookless standard controls, anchor-virtualized lists/trees, rich text, │
-│  strongly-typed themes, accessibility, build-time i18n, DCEVM & overlay │
+│  typed themes, A11y, build-time i18n, vector PDF print, DCEVM & overlay │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Core UI Engine (kala-ui-core)                                          │
 │  Thin Widget base & sparse storage, single-pass constraint layout,      │
@@ -83,6 +93,7 @@ Tailored to standard Java 25 runtime characteristics (modern GC and JIT/AOT, no 
 | `kala-ui-scene` | `java.base` only | No | All targets |
 | `kala-ui-core` / `widgets` | `java.base` only | No | All targets (including headless remote hosts) |
 | `kala-ui-i18n` *(optional)* | `java.base` only (+ Gradle build-time codegen) | No | All targets (pruned per-app locale tables) |
+| `kala-ui-print` *(optional)* | `java.base` only (pure-Java vector PDF + IPP/OS print) | No | Desktop, Android, Wasm, & headless hosts |
 | `kala-ui-devtools` *(optional, dev)* | `java.base` (optional `java.instrument` / `java.management` on JVM) | No | Dev JVM (JBR DCEVM), debug `native-image`, & Remote UI |
 | `kala-ui-render-cpu` | `java.base` (optional MR-JAR `jdk.incubator.vector`) | No | Universal fallback & low-footprint primary renderer |
 | `kala-ui-render-gpu` | `java.base` | No (backend injected by platform module) | Hardware-accelerated targets |
@@ -199,9 +210,10 @@ public Widget counterCard() {
 - **Touch Hit-Test Slop & Modality-Adaptive UX**:
   - **Visual vs. touch hit bounds**: Small desktop targets (compact icon buttons, thin splitters) can declare minimum touch hit sizes (e.g., `44×44 dp`); hit-testing automatically expands virtual bounds with nearest-center disambiguation when `PointerKind == TOUCH` without bloating desktop visual chrome, while exposing reactive `fine` / `coarse` pointer capability signals.
   - **Touch text selection**: Under touch interaction, editable text automatically presents draggable **selection handles** (oriented accurately for LTR, RTL, and `VERTICAL_LR` Traditional Mongolian) alongside a near-field floating action toolbar.
-- **Focus Management, Gamepads / TV Remotes, & Writing-Mode-Aware Navigation**:
+- **Focus Management, Multi-Axis Controllers, Rotary Input, & Writing-Mode-Aware Navigation**:
   - Supports `Tab` / `Shift+Tab` traversal rings, 2D directional spatial navigation, mnemonics, and nested `FocusScope`s (saving and restoring prior focus automatically across modal dialogs and docking panes).
-  - **Gamepads & TV/media remotes (handhelds & 10-foot UI)**: Dual-tier controller support—(1) **Semantic UI navigation** maps D-Pads, left-stick deadzone/auto-repeat, confirm/back buttons, shoulder tab-switching, media keys, and right-stick smooth scrolling directly into `FocusScope` 2D spatial traversal and `UiAction`s (activating `:focus-visible`, auto-centering scroll-into-view, and optional `HapticFeedback` pulses); (2) **On-demand raw `GamepadState`** (zero polling overhead when no controller is connected) exposes analog sticks, triggers, and rumble to custom views and streams transparently from remote viewers.
+  - **Rotary encoders & smart crowns (`RotaryEvent`)**: Models 1D continuous angular deltas with physical detent flags for embedded rotary dials, smartwatch digital crowns, and secondary scroll wheels.
+  - **Multi-axis controllers, remotes, & haptics/rumble**: Generalizes controller input across gamepads, 5-way industrial switches, TV/media remotes, steering wheels, flight sticks, analog triggers, **6DoF 3D SpaceMice**, and XR controllers—(1) **Semantic UI navigation** maps D-Pads/switches, stick deadzones with auto-repeat, confirm/back/squeeze gestures, shoulder tab-switching, media keys, and right-stick scrolling into `FocusScope` 2D traversal and `UiAction`s; (2) **On-demand raw `ControllerDevice` streams** (`deviceType`, `float[] axes`, `long buttons`, optional 6DoF pose; zero polling when disconnected) pair with **semantic `HapticCue`s** and **multi-channel `ControllerRumble`** (low/high-frequency dual motors + left/right **Trigger Rumble** via Win32 `GameInput`/`XInput`, Linux pure-Java `evdev` `FF_RUMBLE`, macOS `CoreHaptics`/`GCDeviceHaptics`, Android `VibratorManager`, and Wasm `vibrationActuator`).
   - **Adaptive caret, arrow keys, & scroll wheel**: Text editing and widget navigation adapt automatically to `WritingMode` and Bidi runs—supporting Bidi caret affinity/split carets at LTR/RTL boundaries, rendering **horizontal carets** in vertical text (`VERTICAL_LR` / `VERTICAL_RL`) with accurate physical IME candidate anchoring, mapping physical arrow keys / D-Pads to visual directions (e.g., in `VERTICAL_LR` Mongolian, `Down`/`Up` move along the vertical line while `Right`/`Left` move to the next/previous column), and remapping vertical mouse-wheel deltas to block-axis horizontal scrolling in vertical scroll containers.
 - **Declarative Contextual `Command`s & Auxiliary Hardware Surfaces (Menu Bar, Touch Bar, Media, & Dials)**:
   - Rather than coupling `Widget` to vendor-specific hardware fields, windows and `FocusScope`s declare sparse, reactive **`Command` / `CommandGroup`** descriptors (ID, localized title, icon, shortcut, enabled/value `Signal`s).
@@ -273,9 +285,9 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
    - **Narrow 2D GPU abstraction**: Abstracts only five UI-specific concepts (`Device`, `SwapChainSurface`, `Buffer`, `TextureAtlas`, `UiPipeline`), keeping each platform's native graphics glue concise and maintainable.
    - Combines an SDF uber-shader with paged **Glyph Atlases** and **Image Cache Atlases** to pack rounded boxes, borders, analytical shadows, text runs, and images into unified instance buffers rendered in a handful of draw calls per frame.
 
-### 5.8 Color Management, Wide Gamut, and HDR Pipeline
+### 5.8 Color Management, HDR, and Display Media Adaptation (E-Ink & Projectors)
 
-To deliver accurate wide-gamut color and HDR without imposing double/quadruple framebuffer memory taxes on standard SDR utility windows, `kala-ui` uses an end-to-end color-managed pipeline with adaptive surface promotion:
+To deliver accurate wide-gamut color, HDR, and specialized display ergonomics without imposing framebuffer memory taxes on standard SDR utility windows, `kala-ui` pairs an end-to-end color-managed pipeline with adaptive surface and medium profiles:
 
 1. **First-Class Color Spaces & Perceptual Interpolation**
    - Supports standard & wide-gamut SDR (`sRGB`, `Linear sRGB`, `Display P3`, `Linear Display P3`, `Adobe RGB`, `Rec.709`, `Rec.2020`), HDR spaces (`Extended Linear sRGB / scRGB`, `Extended Linear P3`, `Rec.2100 PQ` ST.2084, `Rec.2100 HLG`), and perceptual **`OKLab` / `OKLCH`**.
@@ -294,11 +306,15 @@ To deliver accurate wide-gamut color and HDR without imposing double/quadruple f
    - **Linux & BSD (`platform-wayland` / `platform-x11`)**: Includes official Wayland **`color-management-v1.xml`** (`wp_color_manager_v1` / `wp_image_description_v1`) in the build-time pure-Java wire protocol generator (paired with Vulkan `VK_EXT_swapchain_colorspace` / `VK_EXT_hdr_metadata`), and reads X11 `_ICC_PROFILE` atoms with Depth 30 (`10-bit`) visuals.
    - **Android (`platform-android`)**: Queries `Display.isWideColorGamut()`, `getHdrCapabilities()`, and live `Display.getHdrSdrRatio()`, toggling `Window.setColorMode` (`WIDE_COLOR_GAMUT` / `HDR`) over `FP16` / `P3` / `BT2020_PQ` surfaces.
    - **WebAssembly (`platform-wasm`)**: Probes `(color-gamut: p3)` and `(dynamic-range: high)` media queries and configures WebGPU canvases with `colorSpace: 'display-p3'`, `format: 'rgba16float'`, and `toneMapping: { mode: 'extended' }`.
-   - **Remote UI (`platform-remote`)**: Viewers report per-monitor `(gamut, sdrWhiteNits, hdrHeadroom)` to the host; `ScenePatch` preserves `64-bit Color` tags and CICP/ICC/GainMap image assets so final gamut conversion and HDR tone mapping execute natively on the viewer's display.
+   - **Remote UI (`platform-remote`)**: Viewers report per-monitor `(gamut, sdrWhiteNits, hdrHeadroom, displayMedium)` to the host; `ScenePatch` preserves `64-bit Color` tags and CICP/ICC/GainMap image assets so final gamut conversion and HDR tone mapping execute natively on the viewer's display.
+
+4. **Specialized Display Media Adaptation (`DisplayMedium`: E-Ink & Projectors)**
+   - **`E_PAPER` (E-Ink / Bistable Monochrome & Grayscale Displays)**: Automatically disables transition animations, blinking carets, and smooth pixel scrolling in favor of **ghost-free page-stepped scrolling**; disables RGB subpixel AA, backdrop blurs, and translucent shadows; switches to crisp solid-border monochrome themes with optional 1-bit/4-bit **Atkinson dithering** in `kala-ui-render-cpu`; and emits partial fast-ink (`A2`/`DU` for low-latency pen/typing) vs. full ghost-clearing (`GC16`) refresh waveform hints.
+   - **`PROJECTION_HIGH_AMBIENT` (Projectors & Sunlight-Readable Panels)**: Lifts dark-tone contrast separation, promotes minimum font stroke weights to prevent washed-out thin glyphs at distance, and honors `WindowInsets.overscan` safe margins.
 
 ### 5.9 Cross-Platform Windowing and OS Integration (`kala-ui-platform-*`)
 
-Every platform backend implements the unified `PlatformBackend` SPI (window lifecycle, per-monitor physical DPI scaling, VSync pulse scheduling, native multi-touch/stylus/trackpad/gamepad streams, optional `HapticFeedback` & contextual `Command` surface projections, **reactive `WindowInsets` (`safeArea` cutouts + dynamic on-screen virtual keyboard `imeInsets` with automatic focused-widget `ScrollIntoView`)**, **IME composition preedit and candidate window positioning**, clipboard/drag-and-drop, and OS dark/light theme & accent color observation).
+Every platform backend implements the unified `PlatformBackend` SPI (window lifecycle, per-monitor physical DPI scaling, VSync pulse scheduling, native multi-touch/stylus/trackpad/rotary/controller streams, `HapticFeedback` & multi-channel rumble, contextual `Command` surface projections, **reactive `WindowInsets` (`safeArea` cutouts, `overscan`, + dynamic on-screen virtual keyboard `imeInsets` with automatic focused-widget `ScrollIntoView`)**, **foldable `DisplaySegments` & `FoldPosture` (`hingeBounds`, occlusion, and `FLAT` vs. `HALF_OPENED` tabletop/book postures via Android `WindowInfoTracker` & Web `Viewport Segments` so `SplitView`s and popups never straddle physical creases)**, **IME composition preedit and candidate window positioning**, clipboard/drag-and-drop, and OS dark/light theme & accent color observation).
 
 To remain strictly a fast, low-footprint **2D UI engine** while preserving zero-cost compatibility with strict windowing protocols (Wayland) and spatial panel environments (VR/MR), all surfaces uphold three core contracts:
 1. **No global screen-coordinate assumptions (Anchor-Relative Sub-Surfaces)**: Popups, menus, tooltips, and child dialogs position declaratively via **parent-relative anchor rectangles, placement/flip rules, and optional logical elevation** rather than global `(screenX, screenY)` pixel coordinates—natively matching both Wayland `xdg_positioner` and spatial depth-offset layers.
@@ -347,6 +363,11 @@ To deliver first-tier desktop polish without bundled native helpers, `kala-ui` m
    - **Standard semantic `MenuRole` routing**: Commands tagged with `ABOUT`, `SETTINGS` (`Cmd+,`), `SERVICES`, `HIDE`, `QUIT`, `WINDOW_LIST`, or `HELP_SEARCH` automatically populate macOS's native **Application, Services, Window, and searchable Help** menus while mapping idiomatically to in-window menus on Windows and Linux.
    - **Single-fire accelerator arbitration**: Coordinates `performKeyEquivalent:` with `FocusScope` shortcut dispatch so `Cmd+Key` bindings never double-fire across native menu items and widget key listeners.
 
+5. **Sandboxed Portals, Permissions, Biometrics, Notifications, & Vector Printing (`kala-ui-print`)**
+   - **Portal-first sandboxing & `PermissionCapability`**: File/directory pickers and external URI launches prioritize zero-permission OS security portals (Linux/BSD pure-Java D-Bus **`org.freedesktop.portal.Desktop` XDG Portals**, Win32 `IFileDialog`, macOS `NSOpenPanel`, Android SAF, Web File System Access API), complemented by non-blocking `requestPermission(Window, Permission)` for gated capabilities (notifications, clipboard read).
+   - **Window-bound Biometrics, Notifications, Intents, & System Beep**: Sparse SPIs bridge window-parented OS biometric verification (Windows Hello, macOS Touch ID, Android `BiometricPrompt`, WebAuthn), actionable native notifications (Win32 Toast, macOS `UNUserNotificationCenter`, Linux D-Bus `org.freedesktop.Notifications`, Android/Web), external App Intent / URL-scheme deep-link routing into `Command`s, and minimal `SystemSound.beep()` alert cues.
+   - **Vector PDF Printing (`kala-ui-print`)**: Serializes paginated `kala-ui-scene` trees (preserving crisp vector paths, tables, and subsetted `RTL` / `VERTICAL_LR` Mongolian glyphs) through a pure-Java **`PdfSceneBackend`** into vector PDF streams handed directly to OS print dialogs and **pure-Java HTTP/IPP CUPS** print spools on Linux/BSD.
+
 ### 5.11 Text Input Sessions and Cross-Platform IME Architecture
 
 Decoupled from raw physical `KeyEvent`s, text input operates through a stateful, duplex **`TextInputSession`** protocol between editable controls and `PlatformBackend`:
@@ -373,7 +394,7 @@ Inspired by AccessKit's incremental semantic model while strictly upholding `kal
    - **Built-in semantics via Lookless Controls**: Standard widget `Behavior` state machines natively expose `A11yRole`, state flags (checked, expanded, selected, disabled, busy), numeric ranges, and supported actions with zero boilerplate; custom overrides (`accessibleName`, `accessibleDescription`, `liveRegion`, relationship edges) live in sparse capability slots.
    - **On-demand materialization**: While no assistive technology (AT) is attached, `kala-ui` allocates and diffs **zero** accessibility tree structures. Upon receiving the first OS or remote AT query, the engine materializes an initial semantic snapshot and thereafter emits incremental **`A11yTreePatch`** batches (plus `POLITE` / `ASSERTIVE` live announcements) during step 4 of each `Pulse`.
    - **Virtualization-preserving traversal**: Virtualized containers (`VirtualList`, `VirtualTree`, `VirtualTable`) annotate visible item nodes with `posInSet` and `setSize` metadata and handle semantic scroll actions (`SCROLL_FORWARD`, `SCROLL_BACKWARD`, `SCROLL_INTO_VIEW`) to page items on demand without de-virtualizing large datasets.
-   - **Bidirectional & vertical typography alignment**: Semantic text nodes expose logical reading order alongside exact character/grapheme physical bounding boxes (`Character Extents`) from `kala-ui-media`, ensuring screen-reader highlight cursors track accurately across RTL Bidi runs and `VERTICAL_LR` Traditional Mongolian columns.
+   - **Bidirectional, vertical, & Braille assistive compatibility**: Semantic text nodes expose logical reading order, cursor/selection ranges, and exact character/grapheme physical bounding boxes (`Character Extents`) from `kala-ui-media`—ensuring screen-reader highlight cursors track accurately across RTL Bidi runs and `VERTICAL_LR` Traditional Mongolian columns while enabling **refreshable Braille displays and Braille keyboards** natively through the OS AT bridges (`UIA ITextProvider`, `NSAccessibility`, `AT-SPI2` `BrlTTY`, Android `BrailleIme`) without custom USB drivers.
 
 2. **Zero-Bundled-Library Native Bridges Across All Targets**
    - **Windows (`platform-win32` — UI Automation via FFM COM VTables)**: Constructs globally shared, static COM VTable `MemorySegment`s (`IRawElementProviderSimple`, `Fragment`, `FragmentRoot`, and control patterns such as `IInvokeProvider`, `IValueProvider`, `ITextProvider`) backed by build-time registered FFM `Linker.upcallStub`s. Each exposed node requires only a tiny off-heap header `(vtablePtr, refCount, windowId, nodeId)` returned via system `UIAutomationCore.dll` (`UiaReturnRawElementProvider`) upon `WM_GETOBJECT`—requiring zero C++ glue.
