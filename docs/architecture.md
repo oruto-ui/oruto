@@ -300,22 +300,40 @@ To remain strictly a fast, low-footprint **2D UI engine** while preserving zero-
 3. **Compositor-direct 2D swapchains**: Surfaces submit directly to OS/XR 2D composition layers rather than resampled 3D meshes, keeping typography razor-sharp.
 
 - **Windows (`platform-win32`)**
-  - Direct FFM bindings to system `user32.dll`, `kernel32.dll`, `gdi32.dll`, `dwmapi.dll`, `shcore.dll`, and `imm32.dll`, driving unified mouse, multi-touch, precision touchpad, and pen/eraser input (`GetPointerPenInfoHistory` `PEN_FLAG_ERASER` / `INVERTED` / `BARREL`) natively via **`WM_POINTER*`**; binds `xinput1_4.dll` / `GameInput.dll` via FFM for controllers and projects commands onto taskbar thumb-buttons / `RadialController` / `SMTC`.
+  - Direct FFM bindings to system `user32.dll`, `kernel32.dll`, `gdi32.dll`, `dwmapi.dll`, `shcore.dll`, `msctf.dll` (**modern `TSF` via static FFM COM VTables**), and `imm32.dll`, driving unified mouse, multi-touch, precision touchpad, and pen/eraser input (`GetPointerPenInfoHistory` `PEN_FLAG_ERASER` / `INVERTED` / `BARREL`) natively via **`WM_POINTER*`**; binds `xinput1_4.dll` / `GameInput.dll` via FFM for controllers and projects commands onto taskbar thumb-buttons / `RadialController` / `SMTC`.
   - CPU path presents zero-copy pixel buffers via `CreateDIBSection` / `SetDIBitsToDevice`; GPU path binds system-provided `d3d11.dll` + `dxgi.dll` (or `vulkan-1.dll`) via FFM.
 - **macOS (`platform-macos`)**
-  - FFM bindings to `libobjc.A.dylib` (`objc_getClass`, `sel_registerName`, `objc_msgSend`), `CoreFoundation`, and `CoreGraphics` to drive `NSApplication`, `NSWindow`, and `NSView` (handling phased trackpad `NSEvent` scrolling/magnification, `NSHapticFeedbackManager`, `NSPointingDeviceTypePen`/`Eraser`, `GameController.framework`, global `NSMenu`, runtime-detected **`NSTouchBar`** for Touch Bar Macs & iPad Sidecar, and `NSTextInputClient` for IME); GPU path targets `Metal.framework` and `CAMetalLayer`.
+  - FFM bindings to `libobjc.A.dylib` (`objc_getClass`, `sel_registerName`, `objc_msgSend`), `CoreFoundation`, and `CoreGraphics` to drive `NSApplication`, `NSWindow`, and `NSView` (handling phased trackpad `NSEvent` scrolling/magnification, `NSHapticFeedbackManager`, `NSPointingDeviceTypePen`/`Eraser`, `GameController.framework`, global `NSMenu`, runtime-detected **`NSTouchBar`** for Touch Bar Macs & iPad Sidecar, and full `NSTextInputClient` IME); GPU path targets `Metal.framework` and `CAMetalLayer`.
 - **Linux & BSD (`platform-wayland` / `platform-x11`)**
   - **Pure-Java wire protocol clients**: Uses `java.nio.channels.SocketChannel` with native `UnixDomainSocketAddress` support, paired with build-time code generators reading official Wayland XML (`wayland.xml`, `xdg-shell.xml`, `text-input-unstable-v3.xml`, `tablet-v2.xml` with `zwp_tablet_tool_v2` pen/eraser/proximity, `pointer-gestures-unstable-v1.xml`, `wl_touch`, and `wl_pointer` `axis_source`) and XCB XML (`xproto.xml`, `shm.xml`, `xinput.xml` with **`XInput2`** multi-touch & tablet valuators) specifications to generate **100% pure-Java Wayland and X11 protocol clients**.
-  - Reads gamepads and rumble directly via pure-Java NIO over `/dev/input/event*` (`evdev`) and exports global menus & `MPRIS2` media controls over pure-Java D-Bus. Requires only minimal POSIX `libc` FFM calls (`memfd_create` / `shm_open`, `mmap`, and `sendmsg` `SCM_RIGHTS`), supporting Linux, FreeBSD, OpenBSD, and NetBSD without `libwayland-client.so` or `libX11.so`; GPU path binds `libvulkan.so.1` via FFM.
+  - Connects directly to **`Fcitx5` and `IBus` over pure-Java D-Bus** for reliable X11/Wayland IME, reads gamepads and rumble via pure-Java NIO over `/dev/input/event*` (`evdev`), and exports global menus & `MPRIS2` media controls over D-Bus. Requires only minimal POSIX `libc` FFM calls (`memfd_create` / `shm_open`, `mmap`, and `sendmsg` `SCM_RIGHTS`), supporting Linux, FreeBSD, OpenBSD, and NetBSD without `libwayland-client.so` or `libX11.so`; GPU path binds `libvulkan.so.1` via FFM.
 - **Android (`platform-android`)**
-  - Pure-Java integration with Android `Activity` / `View` / `SurfaceView`, `Choreographer` frame callbacks, `WindowInsetsAnimation` (smooth virtual keyboard avoidance), multi-pointer `MotionEvent` (historical samples & `TOOL_TYPE_STYLUS` / `TOOL_TYPE_ERASER`), `InputDevice` (`SOURCE_GAMEPAD` / `SOURCE_DPAD` for handhelds & Android TV remotes), `HapticFeedbackConstants`, and `InputConnection` IME APIs; renders via CPU `Bitmap`/`Surface` blits or `GLES30` / Vulkan.
+  - Pure-Java integration with Android `Activity` / `View` / `SurfaceView`, `Choreographer` frame callbacks, `WindowInsetsAnimation` (smooth virtual keyboard avoidance), multi-pointer `MotionEvent` (historical samples & `TOOL_TYPE_STYLUS` / `TOOL_TYPE_ERASER`), `InputDevice` (`SOURCE_GAMEPAD` / `SOURCE_DPAD` for handhelds & Android TV remotes), `HapticFeedbackConstants`, and `InputConnection` + `CursorAnchorInfo` IME APIs; renders via CPU `Bitmap`/`Surface` blits or `GLES30` / Vulkan.
 - **WebAssembly (`platform-wasm`)**
   - Targets **WasmGC** via **GraalVM WebImage (`native-image --tool:svm-wasm`)** and **TeaVM WasmGC**.
-  - Bridges browser `<canvas>` (WebGPU / WebGL2 / Canvas2D with `touch-action: none` to prevent browser scroll/zoom hijacking), `requestAnimationFrame`, W3C `PointerEvent` (`button == 5` stylus eraser, `twist`) / Keyboard Events, W3C `Gamepad API`, `navigator.mediaSession`, `visualViewport` virtual-keyboard insets, and hidden-`<textarea>` browser IME & clipboard integration through a minimal JS interop layer.
+  - Bridges browser `<canvas>` (WebGPU / WebGL2 / Canvas2D with `touch-action: none` to prevent browser scroll/zoom hijacking), `requestAnimationFrame`, W3C `PointerEvent` (`button == 5` stylus eraser, `twist`) / Keyboard Events, W3C `Gamepad API`, `navigator.mediaSession`, `visualViewport` virtual-keyboard insets, and **W3C `EditContext` API (with caret-positioned transparent `<textarea>` fallback)** for browser IME & clipboard integration.
 - **Spatial / XR 2D Panels *(optional future backend: OpenXR / Android XR / WebXR Layers)***
   - Without introducing 3D layout overhead into `kala-ui-core`, the three surface contracts above allow rendering windows and anchor-relative popups directly into high-clarity compositor layers (**OpenXR `XrCompositionLayerQuad` / `Cylinder`** via FFM `openxr_loader`, **Android XR**, or **WebXR Layers**), including acting as a multi-window **Remote Spatial Viewer** for desktop workloads.
 
-### 5.10 Cross-Platform Accessibility Architecture (A11y)
+### 5.10 Text Input Sessions and Cross-Platform IME Architecture
+
+Decoupled from raw physical `KeyEvent`s, text input operates through a stateful, duplex **`TextInputSession`** protocol between editable controls and `PlatformBackend`:
+
+1. **Core `TextInputSession` Guarantees (`kala-ui-core`)**
+   - **Monotonic `sessionId` isolation (race-free focus transitions)**: Focusing an editable widget opens a session with a monotonically increasing `sessionId`. Blurring atomically executes the control's commit/discard policy and resets the platform context; any late asynchronous `Preedit` or `CommitText` events carrying a stale `sessionId` (during rapid focus clicks or high-RTT remote sessions) are safely isolated and never leak into newly focused fields.
+   - **Multi-clause styled `Preedit` & writing-mode-aware anchoring**: Composition strings carry segmented **clauses** (distinguishing unconverted thin underlines from the active **target converted clause** highlight and intra-preedit caret offset for Japanese and full-sentence Pinyin IMEs). Controls report exact physical **target-clause bounding boxes**, automatically shifting preedit underlines to column edges and guiding candidate popups beside/below vertical lines in `VERTICAL_LR` Traditional Mongolian and `VERTICAL_RL` CJK.
+   - **`SurroundingText`, reconversion, & encoding boundary safety**: Supports context-sensitive IME prediction, **reconversion** of already-committed selections, and `deleteSurroundingText` mutations—centrally translating between **UTF-8 byte offsets** (Wayland / D-Bus), **UTF-16 code units** (Windows / macOS / Android / Wasm), and **UAX #29 grapheme clusters** so surrogate pairs, emoji, and Mongolian variation selectors are never split mid-codepoint.
+   - **`TextInputPurpose` & secure `PASSWORD` isolation**: Declares input semantics (`DEFAULT`, `PASSWORD`, `NUMBER`, `DECIMAL`, `EMAIL`, `URL`, `SEARCH`) and `ImeAction`s; `PASSWORD` mode strictly instructs the OS to suspend IME dictionary learning and cloud prediction.
+
+2. **Zero-Bundled-Library Native IME Bridges**
+   - **Windows (`platform-win32` — Modern `TSF` + `imm32` Fallback)**: Implements **`ITextStoreACP2` (Text Services Framework)** using the same zero-C++ static FFM COM VTable pattern as UIA (with `imm32.dll` fallback for legacy third-party IMEs)—unlocking automatic touch-keyboard invocation on Windows tablets, `Win + .` emoji/clipboard history context, `Win + H` voice dictation, and selection reconversion.
+   - **macOS (`platform-macos` — `NSTextInputClient`)**: Bridges `setMarkedText:selectedRange:replacementRange:`, `insertText:`, `attributedSubstringForProposedRange:`, and `firstRectForCharacterRange:` (returning Cocoa-flipped target-clause bounds) alongside dead-key accent composition.
+   - **Linux & BSD (`platform-wayland` / `platform-x11` — Wayland `text-input-v3` + Pure-Java D-Bus `Fcitx5` / `IBus`)**: Combines generated pure-Java Wayland `zwp_text_input_v3` with direct **pure-Java D-Bus `Fcitx5` (`org.fcitx.Fcitx.InputContext1`) and `IBus` clients** (plus pure-Java Compose Key dead-key tables)—eliminating legacy X11 XIM thread hangs and `(0, 0)` candidate-window misplacement across X11 and lightweight Wayland compositors.
+   - **Android (`platform-android` — `InputConnection` + `CursorAnchorInfo`)**: Synchronizes `setComposingText`, `commitText`, `deleteSurroundingTextInCodePoints`, and live character-bound matrices via `updateCursorAnchorInfo`.
+   - **WebAssembly (`platform-wasm` — `EditContext` + Caret-Positioned `<textarea>`)**: Uses the modern canvas-native **W3C `EditContext` API** on supporting engines and falls back cleanly to a zero-chrome transparent `<textarea>` dynamically anchored at the physical caret rectangle `(x, y, lineHeight)` so desktop candidate popups never jump off-screen and mobile virtual keyboards work natively.
+   - **Remote UI (`platform-remote` — `0ms` Local Candidate Popups)**: The viewer runs its local OS/browser IME with `0ms` candidate-window latency anchored to predicted caret bounds, streaming `sessionId`-sequenced multi-clause `Preedit` and `CommitText` frames reconciled smoothly as the host updates line-wrapped `CaretBounds`.
+
+### 5.11 Cross-Platform Accessibility Architecture (A11y)
 
 Inspired by AccessKit's incremental semantic model while strictly upholding `kala-ui`'s **zero bundled native libraries**, **zero idle overhead**, and **remote-ready** constraints, accessibility operates as a lazily activated duplex pipeline:
 
@@ -341,7 +359,7 @@ Inspired by AccessKit's incremental semantic model while strictly upholding `kal
      - **`textScaleFactor`**: Scales typography independently of physical monitor DPI `renderScale`, reflowing logical layouts cleanly without clipping.
    - **`:focus-visible` modality**: Distinguishes pointer focus from keyboard/switch navigation so high-contrast dual-ring focus indicators always appear during keyboard traversal.
 
-### 5.11 Localization and Internationalization Architecture (`kala-ui-core` & `kala-ui-i18n`)
+### 5.12 Localization and Internationalization Architecture (`kala-ui-core` & `kala-ui-i18n`)
 
 Localization splits strictly into a **zero-bloat reactive core contract** (built into `core` and `media`) and an **optional build-time compiled formatting module** (`kala-ui-i18n`):
 
@@ -355,7 +373,7 @@ Localization splits strictly into a **zero-bloat reactive core contract** (built
    - **Zero `ResourceBundle` reflection & zero CLDR binary bloat**: Avoids legacy `java.util.ResourceBundle` lookup overhead and avoids bundling full JDK CLDR data (`-H:+IncludeAllLocales`, which adds ~15–20 MB to `native-image` binaries and bloats Wasm bundles).
    - **Compile-time strongly-typed messages & pruned plural rules**: Modeled on **ICU MessageFormat 2.0 (MF2) / Project Fluent** (natively supporting multi-way plural categories in Slavic/Arabic languages and grammatical variants). A Gradle build-time compiler validates resource files, generates **strongly-typed Java accessors** (catching missing keys or mismatched parameters at compile time), packs compact binary string tables, and emits pure-Java CLDR plural rules **pruned strictly to the application's enabled locales**—while providing a reflection-free streaming loader for external community language packs.
 
-### 5.12 Remote Rendering Architecture (`kala-ui-platform-remote`)
+### 5.13 Remote Rendering Architecture (`kala-ui-platform-remote`)
 
 Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`) seam, any `kala-ui` application can run remotely without modifying widget or application code:
 
@@ -368,11 +386,11 @@ Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`)
    - **Client-side predicted compositing & touch physics**: `ScrollNode` translations (including **1:1 touch direct manipulation and ballistic fling momentum** on mobile/tablet viewers), cursor shape changes, and local hover/focus highlights apply immediately on the client compositor and reconcile smoothly with authoritative host frames.
    - **Cooperative remote IME & A11y**: The client performs native OS/browser IME composition locally (streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag) and bridges local screen readers via `A11yTreePatch` / `A11yActionRequest`.
 
-### 5.13 GraalVM `native-image` Constraints
+### 5.14 GraalVM `native-image` Constraints
 
 - **Zero Reflection**: `Class.forName`, `Method.invoke`, and dynamic proxies are prohibited across core, media, and widget modules.
 - **Constant FFM MethodHandles**: All FFM downcall `MethodHandle`s must be stored in `static final` fields so GraalVM AOT and HotSpot C2 inline them into direct native call instructions.
-- **Zero-Config Automatic Registration**: Desktop FFM backend modules ship built-in `org.graalvm.nativeimage.hosted.Feature` implementations that register all required downcall and upcall `FunctionDescriptor`s (including window callbacks and static accessibility VTable/selector upcalls) at build time via `RuntimeForeignAccess`.
+- **Zero-Config Automatic Registration**: Desktop FFM backend modules ship built-in `org.graalvm.nativeimage.hosted.Feature` implementations that register all required downcall and upcall `FunctionDescriptor`s (including window callbacks and static COM VTable / ObjC selector upcalls for `TSF` IME and accessibility) at build time via `RuntimeForeignAccess`.
 
 ---
 
