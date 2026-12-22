@@ -1,0 +1,290 @@
+# Kala UI Architecture
+
+`kala-ui` is a pure-Java, cross-platform, high-performance, low-footprint UI framework built on **Java 25**.
+
+---
+
+## 1. Goals and Core Constraints
+
+1. **Pure Java Implementation & Zero Bundled Native Libraries**
+   - Font parsing, text shaping and layout, image codecs, 2D software rasterization, layout calculation, and reactive state management are implemented entirely in pure Java.
+   - Distributions never bundle or extract custom `.dll`, `.so`, or `.dylib` binaries. Desktop backends invoke OS-provided system libraries directly through the Java 25 `java.lang.foreign` (FFM) API or speak native wire protocols over sockets (e.g., Wayland and X11).
+2. **Zero `java.desktop` Dependency**
+   - Core modules depend strictly on `java.base`—never on AWT, Swing, Java2D, or `javax.imageio`—eliminating legacy desktop baggage and platform constraints.
+3. **Broad Cross-Platform Reach**
+   - A unified architecture targets **Windows, Linux, macOS, BSD (FreeBSD / OpenBSD / NetBSD), Android, WebAssembly (WasmGC)**, as well as **headless and remote rendering** environments.
+4. **First-Class GraalVM `native-image` Support**
+   - Strictly zero runtime reflection and zero dynamic bytecode generation dependencies across the stack.
+   - Supports build-time precomputation of immutable lookup tables and centralized FFM signature registration, compiling down to fast-starting, low-footprint standalone native executables.
+5. **High Performance & Low Resource Footprint**
+   - Uses data-oriented memory layouts, sparse property storage, and primitive bit-packing to eliminate small-object allocation storms.
+   - Uses `Pulse`-driven on-demand scheduling (0 FPS and 0% CPU when idle) paired with fine-grained damage tracking (dirty regions).
+   - Provides both an **ultra-low-memory pure-Java CPU software rasterizer** and a **high-throughput lightweight GPU batching pipeline**.
+6. **First-Class Remote Rendering (Remote UI)**
+   - Decouples application logic from presentation through an incrementally serializable **Retained Scene Protocol**, natively supporting scenarios where Machine A runs application logic while Machine B (a thin native viewer or browser Wasm client) renders and handles interaction at low latency.
+
+---
+
+## 2. Design Philosophy (Layered Synthesis Model)
+
+Tailored to standard Java 25 runtime characteristics (modern GC and JIT/AOT, no custom `javac` compiler plugin requirement, strict control over object headers and heap footprint), `kala-ui` synthesizes proven ideas from both modern declarative toolkits and battle-tested desktop frameworks while avoiding their respective pitfalls:
+
+| Layer | Architectural Synthesis | Anti-Patterns Avoided |
+| :--- | :--- | :--- |
+| **Component & Reactivity** | **Build-once retained widget tree** + **push-pull primitive-specialized `Signal`s** (combining SolidJS fine-grained subscriptions with JavaFX lazy invalidation) + **flat chained styling** (GPUI / CPUI style) | Avoids Compose's reliance on a custom compiler plugin; avoids SwiftUI's nested generic wrapper heap bloat on the JVM; avoids immediate-mode per-frame UI re-execution GC churn and full-tree diffing |
+| **Controls & Desktop Engineering** | **Ultra-thin base class + sparse property storage & value precedence stack** (inspired by WPF `DependencyProperty`) + **lightweight lookless controls** (`Control` / `Behavior` / primitive-emitting `Skin`) + **zero-allocation tunneling/bubbling event routing** | Avoids heavyweight god-classes (e.g., `javafx.scene.Node`), eager `Property` wrapper proliferation, runtime string-based CSS selector engines, and per-hop event object cloning |
+| **Layout & Dual-Tree Concurrency** | **Single-pass constraint layout** (Compose style) + **physical pixel grid rounding (`snapToPixel`)** + **UI tree / Scene tree isolation with `Pulse` synchronization** (JavaFX Quantum / WinUI Visual Layer model) | Avoids multi-pass $O(2^N)$ layout blowups; forbids synchronous readback from the application layer into the rendering or remote layer |
+| **Dual Rendering Backends** | **CPU path inspired by CPUI / Slint** (zero GPU driver context overhead, 0-redraw idle state, tile-based partial dirty-rect rasterization); **GPU path inspired by GPUI** (minimal SDF uber-shader + atlas instanced batching) | Avoids pure-CPU bottlenecks on heavy high-refresh animations while avoiding pure-GPU driver memory overhead (~30–100 MB) on lightweight tools and headless hosts |
+
+---
+
+## 3. Module Topology and Layering
+
+`kala-ui-scene` (the retained scene graph and wire protocol layer) acts as the architectural seam decoupling upper-level state, widgets, layout, and media parsing from lower-level rasterization, GPU drivers, windowing shells, and network transport:
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│  Widgets & Theme Layer (kala-ui-widgets)                                │
+│  Lookless standard controls, anchor-virtualized lists/trees, rich text, │
+│  strongly-typed themes, accessibility semantics                         │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Core UI Engine (kala-ui-core)                                          │
+│  Thin Widget base & sparse storage, single-pass constraint layout,      │
+│  zero-alloc event routing, FocusScope navigation, Pulse scheduler       │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Pure Java Media Stack (kala-ui-media)                                  │
+│  Zero-copy OpenType/TrueType parsing, text shaping & paragraph layout,  │
+│  PNG / JPEG / WebP / GIF / QOI / SVG codecs                             │
+├═════════════════════[ Scene Protocol Seam / In-Process or Network ]═════┤
+│  Retained Scene & Protocol (kala-ui-scene)                              │
+│  Structured UI primitive scene tree, dirty-region damage tracking,      │
+│  compact binary ScenePatch serialization                                │
+├───────────────────────────────────┬─────────────────────────────────────┤
+│  CPU Rasterizer                   │  GPU Batch Renderer                 │
+│  (kala-ui-render-cpu)             │  (kala-ui-render-gpu)               │
+│  Tile-based pure-Java 2D software │  SDF uber-shader primitive batching │
+│  rasterizer                       │  & dynamic glyph/image atlases      │
+├───────────────────────────────────┴─────────────────────────────────────┤
+│  Platform Backends (kala-ui-platform-*)                                 │
+│  win32 | macos | wayland | x11 | android | wasm | remote-host / client  │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Foundation & Primitives (kala-ui-base)                                 │
+│  Bit-packed geometry primitives, color spaces, compact collections &    │
+│  buffer pools, unboxed Signals, event-loop abstractions                 │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+### Module Dependency and Target Environment Matrix
+
+| Module | Permitted JDK Modules | Uses FFM | Target Environments |
+| :--- | :--- | :---: | :--- |
+| `kala-ui-base` | `java.base` only | No | All targets (JVM / `native-image` / Android / Wasm) |
+| `kala-ui-media` | `java.base` only | No (optional `MemorySegment` views) | All targets |
+| `kala-ui-scene` | `java.base` only | No | All targets |
+| `kala-ui-core` / `widgets` | `java.base` only | No | All targets (including headless remote hosts) |
+| `kala-ui-render-cpu` | `java.base` (optional MR-JAR `jdk.incubator.vector`) | No | Universal fallback & low-footprint primary renderer |
+| `kala-ui-render-gpu` | `java.base` | No (backend injected by platform module) | Hardware-accelerated targets |
+| `kala-ui-platform-win32` | `java.base` (`java.lang.foreign`) | **Yes** | Windows (x64 / ARM64) |
+| `kala-ui-platform-macos` | `java.base` (`java.lang.foreign`) | **Yes** | macOS (ARM64 / x64) |
+| `kala-ui-platform-wayland` | `java.base` (`UnixDomainSocketAddress` + minimal POSIX FFM) | **Minimal** | Linux / FreeBSD / OpenBSD / NetBSD |
+| `kala-ui-platform-x11` | `java.base` (Sockets + optional POSIX SHM FFM) | **Optional** | Linux / BSD / Unix |
+| `kala-ui-platform-android` | `java.base` + Android SDK Stubs | No | Android |
+| `kala-ui-platform-wasm` | `java.base` + Wasm JS Interop API | No | Browser WasmGC (GraalVM WebImage / TeaVM) |
+| `kala-ui-platform-remote` | `java.base` (optional `java.net.http` / NIO) | No | Remote hosts and thin viewers |
+
+---
+
+## 4. Pulse Lifecycle, Dual-Tree Isolation, and Unidirectional Pipeline
+
+To achieve **zero idle CPU usage**, **lock-free concurrency between UI and rendering**, and **non-blocking remote streaming**, the upper **UI Widget Tree (running on the UI thread)** is strictly isolated from the lower **Retained Scene Tree (running on a dedicated render thread or remote client)** and synchronized unidirectionally on VSync-driven **`Pulse`s**:
+
+```text
+[ Inter-Pulse Phase (UI Thread) ]
+  Input Event / Timer / Async Task ──► Mutates Signal
+    └──► Push Phase (Lazy Invalidation): propagates lightweight dirty bitmasks downstream
+         (coalescing repeated mutations with zero eager recomputation) and requests the next
+         VSync Pulse wakeup. When no dirty nodes or active animations exist: 0 FPS / 0% CPU.
+
+[ Pulse Batch Phase (UI Thread) ]
+  1. Animation Tick      ──► Advances active transition and spring clocks
+  2. Style & Signal Pull ──► Lazily evaluates invalidated computed signals and resolves
+                             effective styles for dirty nodes via value precedence rules
+  3. Measure & Layout    ──► Runs single-pass constraint layout along dirty relayout boundaries,
+                             computing baseline offsets and physical pixel rounding (snapToPixel)
+  4. Scene Sync          ──► Emits a compact batch of incremental changes (ScenePatch) and hands
+                             it off downstream; the UI thread is immediately free for next input
+
+[ Asynchronous Presentation Phase (Render Thread / Remote Client) ]
+  ScenePatch Handoff
+    ├──► Local CPU Render Thread: applies ScenePatch, computes minimal Dirty Rects, rasterizes
+    │                             only intersecting screen tiles, and blits shared memory
+    ├──► Local GPU Render Thread: applies ScenePatch, updates instance buffers and texture/glyph
+    │                             atlases, and submits batched draw calls
+    └──► Remote Network Channel:  encodes the exact same ScenePatch and incremental asset chunks
+                                  into binary frames streamed asynchronously to the remote viewer
+```
+
+---
+
+## 5. Key Subsystem Designs
+
+### 5.1 Component Model, Sparse Properties, and Typed Styling (`kala-ui-core`)
+
+#### 1. Build-Once Retained Tree & On-Demand Reactive Bindings
+- Component builder methods and chained DSLs **execute once upon mount** rather than re-evaluating on every frame or state change.
+- **Zero wrapper overhead for static properties**: The ~95% of properties that never change dynamically (fixed padding, corner radius, font size) are stored directly as unboxed primitives. Point-to-point subscription edges are allocated only when a property is explicitly bound to a `Signal` or computed supplier (with dependencies automatically tracked on initial evaluation via Java 25 `ScopedValue`).
+- Dynamic structural control flow is expressed through explicit reactive containers (`Show.when(...)`, `Switch.of(...)`, `VirtualList.of(...)`) that mount and unmount localized subtrees.
+
+```java
+public Widget counterCard() {
+    IntSignal count = Signal.ofInt(0);
+
+    return Column.create()
+        .style(s -> s.padding(16).gap(12).rounded(8).bg(Theme.SURFACE))
+        .children(
+            Text.bind(() -> "Clicked: " + count.get() + " times")
+                .style(s -> s.fontSize(15).weight(FontWeight.BOLD)),
+            Row.create()
+                .style(s -> s.gap(8))
+                .children(
+                    Button.of("Increment").onClick(e -> count.inc()),
+                    Show.when(() -> count.get() >= 10, () -> Badge.of("Hot"))
+                )
+        );
+}
+```
+
+#### 2. Ultra-Thin Base Class & Sparse Property Storage
+- **No god-class base node**: The base `Widget` class holds only tree topology references, layout bounds, compact state bitmasks (dirty flags and pseudo-states), and an optional reference to a sparse extension array.
+- **Zero per-instance cost for defaults**: Low-frequency attributes and capabilities (2D affine transforms, drop shadows, drag-and-drop handlers, context menus, accessibility overrides, attached layout properties) consume zero fields on default instances and are allocated on demand in a compact `bitmask + popcount`-indexed sparse array.
+
+#### 3. Strongly-Typed Styling & Value Precedence Stack
+- **No runtime string CSS selector engine**: Styles are configured via flat, strongly-typed builders (e.g., `.padding(16).gap(8).hover(s -> s.bg(...))`). Theme tokens (`Theme`, base typography scale, text direction) propagate cleanly via `ScopedValue` and sparse tree inheritance.
+- **Deterministic value precedence**: Competing style sources resolve in strict priority order: `Theme Default < Style Variant < Pseudo-State (Disabled > Pressed > Hover > Focused) < Active Animation < Inline Binding/Override`, ensuring clean rollback when pseudo-states deactivate or animations finish.
+
+### 5.2 Layout Engine, Pixel Snapping, and Virtualization (`kala-ui-core` & `kala-ui-widgets`)
+
+- **Single-Pass Constraint Layout**:
+  - Parents pass `BoxConstraints(minWidth, maxWidth, minHeight, maxHeight)` downward; children measure once and return their resolved size plus **first/last text baseline offsets (`Baseline Offset`)**, powering built-in Flexbox and Grid layouts.
+  - For rare intrinsic sizing queries, per-frame cached `IntrinsicSize` hooks prevent exponential multi-pass measurement traps.
+- **Physical Pixel Grid Alignment (`snapToPixel` / Layout Rounding)**:
+  - On fractional HiDPI displays (e.g., `125%`, `150%`, `175%`), layout coordinates and sizes round to physical pixel boundaries by default (`round(coord * scale) / scale`), keeping 1px borders, dividers, and glyph baselines crisp.
+- **Anchor-Based Variable-Height Virtualization**:
+  - `VirtualList`, `VirtualTree`, and `VirtualTable` natively support cell pooling/recycling, pixel-smooth scrolling, and **variable-height items** across hundreds of thousands of rows, maintaining a stable **viewport anchor** during dynamic insertions, deletions, or window resizes.
+
+### 5.3 Zero-Allocation Event Routing, Focus Scopes, and Lookless Controls
+
+- **Zero-Allocation Tunneling & Bubbling Event Routing**:
+  - Supports full three-phase desktop routing: **`Filter / Capturing` (root → target, for parent gesture interception and global shortcuts) → `Target` → `Handler / Bubbling` (target → root)**, with `consume()` halting further propagation at any stage.
+  - **Zero event cloning**: Instead of allocating and cloning a new `Event` instance at every tree hop, routing reuses a frame-scoped cursor (`RoutedEventContext`) that transforms local coordinates on the fly along the hit-test path, achieving **zero heap allocations** during steady-state pointer motion and scrolling.
+- **Focus Management & `FocusScope`**:
+  - Supports `Tab` / `Shift+Tab` traversal rings, 2D directional spatial navigation, mnemonics, and nested `FocusScope`s (saving and restoring prior focus automatically across modal dialogs and docking panes).
+- **Lightweight Lookless Controls**:
+  - Separates **headless interaction state machines** (`Behavior` / `Controller` / `SelectionModel`, managing keyboard navigation, focus, and accessibility roles) from replaceable visual **`Skin`s**.
+  - Unlike traditional toolkits where skins inflate deep wrapper-widget subtrees, `kala-ui` allows lightweight `Skin`s to **emit `kala-ui-scene` primitives directly**, combining full customizability with minimal node count.
+
+### 5.4 Retained Scene Graph and First-Class UI Primitives (`kala-ui-scene`)
+
+Because ~98% of UI rendering consists of structured primitives rather than arbitrary vector meshes, `kala-ui-scene` models high-frequency UI elements directly as first-class scene nodes:
+
+- **Container & Effect Nodes**:
+  - `TransformNode`: 2D affine transforms (translation, scaling, rotation)
+  - `ClipNode`: Axis-aligned rectangle clips, rounded-rect clips, or vector path masks
+  - `LayerNode`: Group opacity, blend modes, and backdrop blur filters
+  - `ScrollNode`: Declarative scroll viewport and offset (enabling compositor-thread and remote client-side predicted scrolling)
+- **Leaf Drawing Primitives**:
+  - `BoxPrimitive`: Rectangles and rounded rectangles with built-in solid/linear/radial gradient fills, inner/outer borders, and analytical Gaussian box-shadow parameters
+  - `GlyphRunPrimitive`: Font asset ID, point size / variation coordinates, shaped `glyphId[]` stream with compact glyph offsets, fill color, and text decorations
+  - `ImagePrimitive`: Image asset ID, source crop rect, destination rect, and sampling filter mode
+  - `PathPrimitive`: Arbitrary Bézier vector paths (fill and stroke) for icons, charts, and custom 2D canvas drawing
+
+### 5.5 Data-Oriented Memory Model and Java 25 Optimizations (`kala-ui-base`)
+
+1. **Primitive Bit-Packing**
+   - 2D single-precision pairs (`Point`, `Size`, `Vec2`, `Constraints`) pack into a single `long`, and colors (sRGB / OKLab) pack into an `int` or `long`, avoiding heap boxing across method calls and array storage while aligning cleanly with future Project Valhalla value classes.
+2. **Flat Array Storage (Data-Oriented Layout)**
+   - Dense numeric attributes for scene nodes, layout boxes, and shaped glyph runs live in contiguous primitive arrays (`float[]`, `int[]`, `long[]`) indexed by integer handles, maximizing CPU cache locality and minimizing GC reference graph traversal.
+3. **Unboxed Primitive Signals**
+   - `IntSignal`, `LongSignal`, `FloatSignal`, `DoubleSignal`, `BooleanSignal`, alongside generic `Signal<T>`, eliminate boxing overhead during animations and interactive dragging.
+4. **Leveraging Java 25 Runtime Features**
+   - Uses **`ScopedValue` (JEP 506)** to propagate pulse contexts, theme scopes, and reactive dependency trackers without `ThreadLocal` overhead.
+   - Recommends **Compact Object Headers (`-XX:+UseCompactObjectHeaders`, JEP 519)** on HotSpot JVM deployments to shrink object heap footprint directly.
+   - Reuses frame-scoped arenas and primitive buffer pools throughout layout and rasterization to maintain **zero steady-state per-frame heap allocations**.
+
+### 5.6 Pure Java Media and Typography Stack (`kala-ui-media`)
+
+#### Font & Text Engine
+- **Zero-copy font table views**: Parsers operate over read-only byte slice abstractions. On desktop platforms, `FileChannel.map` (`MemorySegment` / `MappedByteBuffer`) memory-maps system `.ttf`, `.otf`, and `.ttc` files on demand without loading entire multi-megabyte CJK fonts into the Java heap.
+- **Build-time precompiled Unicode tables**: Bidirectional text (UAX #9), line breaking (UAX #14), and grapheme cluster segmentation (UAX #29) compile into compact multi-level bit-packed tries that reside directly in the read-only image heap under `native-image`.
+- **Phased Text Shaping Pipeline**:
+  1. **Foundation tier**: `cmap` character mapping, `hmtx`/`vmtx` metrics, `kern` kerning, `glyf` (TrueType) and `CFF`/`CFF2` (OpenType) outline extraction, and pure-Java analytical anti-aliased glyph rasterization (covering Latin scripts, symbols, and full CJK typography).
+  2. **Advanced OpenType tier**: `GSUB` / `GPOS` ligatures and positioning, `fvar`/`gvar` variable font interpolation, and color emoji fonts (`COLR` v0/v1 layered vectors and `CBDT`/`sbix` bitmaps).
+  3. **Complex script tier**: Full Universal Shaping Engine (USE) state machines for Arabic, Indic, and Southeast Asian scripts.
+
+#### Image & Vector Codecs
+- Streaming, low-memory pure-Java decoders for **PNG, JPEG, WebP, and GIF**, plus a lightweight **SVG** path/icon parser.
+- Built-in ~200-line pure-Java **QOI (Quite OK Image)** lossless codec for ultra-fast local icon caching and low-CPU bitmap tile streaming in remote UI sessions.
+
+### 5.7 Dual Rendering Backends (`kala-ui-render-*`)
+
+1. **`kala-ui-render-cpu` (Pure-Java Tile-Based Software Rasterizer)**
+   - Subdivides the target framebuffer into fixed L1-cache-friendly tiles (e.g., `32×32` pixels).
+   - Bins scene primitives only for tiles intersecting the current frame's Dirty Rects, executing fast-path primitive fills, analytical anti-aliasing, and premultiplied alpha blending entirely in cache before flushing to the window surface buffer.
+   - Provides a portable `java.base` scalar baseline across all platforms (including Android and Wasm) alongside an optional Multi-Release JAR SIMD fast path powered by the Vector API on desktop JVMs and `native-image`.
+   - **Strategic role**: Eliminates tens of megabytes of GPU driver context memory for lightweight desktop utilities, headless servers, BSD targets, and rapid bring-up on new platforms.
+
+2. **`kala-ui-render-gpu` (Lightweight UI-Dedicated Hardware Pipeline)**
+   - **Narrow 2D GPU abstraction**: Abstracts only five UI-specific concepts (`Device`, `SwapChainSurface`, `Buffer`, `TextureAtlas`, `UiPipeline`), keeping each platform's native graphics glue concise and maintainable.
+   - Combines an SDF uber-shader with paged **Glyph Atlases** and **Image Cache Atlases** to pack rounded boxes, borders, analytical shadows, text runs, and images into unified instance buffers rendered in a handful of draw calls per frame.
+
+### 5.8 Cross-Platform Windowing and OS Integration (`kala-ui-platform-*`)
+
+Every platform backend implements the unified `PlatformBackend` SPI (window lifecycle, per-monitor physical DPI scaling, VSync pulse scheduling, pointer/keyboard/touch gestures, **IME composition preedit and candidate window positioning**, clipboard/drag-and-drop, and OS dark/light theme & accent color observation):
+
+- **Windows (`platform-win32`)**
+  - Direct FFM bindings to system `user32.dll`, `kernel32.dll`, `gdi32.dll`, `dwmapi.dll`, `shcore.dll`, and `imm32.dll`.
+  - CPU path presents zero-copy pixel buffers via `CreateDIBSection` / `SetDIBitsToDevice`; GPU path binds system-provided `d3d11.dll` + `dxgi.dll` (or `vulkan-1.dll`) via FFM.
+- **macOS (`platform-macos`)**
+  - FFM bindings to `libobjc.A.dylib` (`objc_getClass`, `sel_registerName`, `objc_msgSend`), `CoreFoundation`, and `CoreGraphics` to drive `NSApplication`, `NSWindow`, and `NSView` (implementing `NSTextInputClient` for IME); GPU path targets `Metal.framework` and `CAMetalLayer`.
+- **Linux & BSD (`platform-wayland` / `platform-x11`)**
+  - **Pure-Java wire protocol clients**: Uses `java.nio.channels.SocketChannel` with native `UnixDomainSocketAddress` support, paired with build-time code generators reading official Wayland XML (`wayland.xml`, `xdg-shell.xml`, `text-input-unstable-v3.xml`) and XCB XML (`xproto.xml`, `shm.xml`, `xinput.xml`) specifications to generate **100% pure-Java Wayland and X11 protocol clients**.
+  - Requires only minimal POSIX `libc` FFM calls (`memfd_create` / `shm_open`, `mmap`, and `sendmsg` with `SCM_RIGHTS` for shared-memory file descriptor passing), supporting Linux, FreeBSD, OpenBSD, and NetBSD without requiring `libwayland-client.so` or `libX11.so` on the host; GPU path binds `libvulkan.so.1` via FFM.
+- **Android (`platform-android`)**
+  - Pure-Java integration with Android `Activity` / `View` / `SurfaceView`, `Choreographer` frame callbacks, `MotionEvent`, and `InputConnection` IME APIs; renders via CPU `Bitmap`/`Surface` blits or `GLES30` / Vulkan.
+- **WebAssembly (`platform-wasm`)**
+  - Targets **WasmGC** via **GraalVM WebImage (`native-image --tool:svm-wasm`)** and **TeaVM WasmGC**.
+  - Bridges browser `<canvas>` (WebGPU / WebGL2 / Canvas2D), `requestAnimationFrame`, Pointer/Keyboard Events, and hidden-`<textarea>` browser IME & clipboard integration through a minimal JS interop layer.
+
+### 5.9 Remote Rendering Architecture (`kala-ui-platform-remote`)
+
+Built directly on the unidirectional `ScenePatch` seam, any `kala-ui` application can run remotely without modifying widget or application code:
+
+1. **Session Negotiation**: The viewer connects to the host over TCP, Unix Domain Socket, WebSocket, or QUIC, advertising viewport dimensions, `renderScale`, color capabilities, and cached asset digests.
+2. **Incremental Asset Streaming**:
+   - Images are deduplicated by content hash (PNG/WebP for static assets; pure-Java QOI for low-latency dynamic bitmap updates).
+   - Typography streams on-demand glyph outlines/atlas tiles or dynamically subsetted font chunks rather than multi-megabyte raw font files.
+3. **Incremental Scene Patching**: Each `Pulse` transmits only added/removed node IDs and mutated property deltas using compact variable-length binary encoding.
+4. **Latency Hiding**:
+   - **Client-side predicted compositing**: `ScrollNode` translations, cursor shape changes, and local hover/focus highlights apply immediately on the client compositor and reconcile smoothly with authoritative host frames.
+   - **Cooperative remote IME**: The client performs native OS/browser IME composition locally, streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag.
+
+### 5.10 GraalVM `native-image` Constraints
+
+- **Zero Reflection**: `Class.forName`, `Method.invoke`, and dynamic proxies are prohibited across core, media, and widget modules.
+- **Constant FFM MethodHandles**: All FFM downcall `MethodHandle`s must be stored in `static final` fields so GraalVM AOT and HotSpot C2 inline them into direct native call instructions.
+- **Zero-Config Automatic Registration**: Desktop FFM backend modules ship built-in `org.graalvm.nativeimage.hosted.Feature` implementations that register all required downcall and upcall `FunctionDescriptor`s at build time via `RuntimeForeignAccess`.
+
+---
+
+## 6. Open Engineering Topics for Next Iteration
+
+With layering, the reactive component model, `Pulse` dual-tree scheduling, and dual rendering backends established, four detailed engineering topics remain to finalize before module scaffolding:
+
+1. **Multi-Target Toolchains & Bytecode Compatibility**:
+   - Desktop JVMs, `native-image`, and GraalVM WebImage directly consume Java 25 bytecode. For Android (ART D8/R8) and TeaVM (WasmGC), decide whether FFM-free core modules undergo build-time bytecode desugaring/downgrading or adhere to a shared Java language subset.
+2. **Remote Typography Transport Granularity**:
+   - Decide whether to default to streaming individual glyph outlines/raster tiles on demand (zero startup wait, protects raw host font files) or dynamically generating OpenType font subsets (allowing browser clients to leverage native text rasterization), or negotiating per client capability during handshake.
+3. **Cross-Platform Accessibility (A11y) Bridge**:
+   - Design incremental `AccessibilityTreePatch` synchronization from sparse widget semantics to native platform APIs (Windows UI Automation, macOS `NSAccessibility`, Linux AT-SPI2 over DBus, Android `AccessibilityNodeProvider`, and Web ARIA Shadow DOM).
+4. **Custom Low-Level Rendering Escape Hatches**:
+   - Beyond the retained `2D Canvas` API (emitting `Scene` primitives), define whether advanced components can import external GPU texture handles or custom shader passes (e.g., video playback frames or embedded 3D viewports).
