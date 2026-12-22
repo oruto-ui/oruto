@@ -111,8 +111,9 @@ To achieve **zero idle CPU usage**, **lock-free concurrency between UI and rende
                              effective styles for dirty nodes via value precedence rules
   3. Measure & Layout    ──► Runs single-pass constraint layout along dirty relayout boundaries,
                              computing baseline offsets and physical pixel rounding (snapToPixel)
-  4. Scene Sync          ──► Emits a compact batch of incremental changes (ScenePatch) and hands
-                             it off downstream; the UI thread is immediately free for next input
+  4. Scene & A11y Sync   ──► Emits a compact batch of incremental changes (ScenePatch, plus
+                             A11yTreePatch lazily when assistive tech is active) and hands them
+                             off downstream; the UI thread is immediately free for next input
 
 [ Asynchronous Presentation Phase (Render Thread / Remote Client) ]
   ScenePatch Handoff
@@ -268,36 +269,60 @@ Every platform backend implements the unified `PlatformBackend` SPI (window life
   - Targets **WasmGC** via **GraalVM WebImage (`native-image --tool:svm-wasm`)** and **TeaVM WasmGC**.
   - Bridges browser `<canvas>` (WebGPU / WebGL2 / Canvas2D), `requestAnimationFrame`, Pointer/Keyboard Events, and hidden-`<textarea>` browser IME & clipboard integration through a minimal JS interop layer.
 
-### 5.9 Remote Rendering Architecture (`kala-ui-platform-remote`)
+### 5.9 Cross-Platform Accessibility Architecture (A11y)
 
-Built directly on the unidirectional `ScenePatch` seam, any `kala-ui` application can run remotely without modifying widget or application code:
+Inspired by AccessKit's incremental semantic model while strictly upholding `kala-ui`'s **zero bundled native libraries**, **zero idle overhead**, and **remote-ready** constraints, accessibility operates as a lazily activated duplex pipeline:
 
-1. **Session Negotiation**: The viewer connects to the host over TCP, Unix Domain Socket, WebSocket, or QUIC, advertising viewport dimensions, `renderScale`, color capabilities, and cached asset digests.
+1. **Lazy Activation & Sparse Semantics (Zero Cost When Inactive)**
+   - **Built-in semantics via Lookless Controls**: Standard widget `Behavior` state machines natively expose `A11yRole`, state flags (checked, expanded, selected, disabled, busy), numeric ranges, and supported actions with zero boilerplate; custom overrides (`accessibleName`, `accessibleDescription`, `liveRegion`, relationship edges) live in sparse capability slots.
+   - **On-demand materialization**: While no assistive technology (AT) is attached, `kala-ui` allocates and diffs **zero** accessibility tree structures. Upon receiving the first OS or remote AT query, the engine materializes an initial semantic snapshot and thereafter emits incremental **`A11yTreePatch`** batches (plus `POLITE` / `ASSERTIVE` live announcements) during step 4 of each `Pulse`.
+   - **Virtualization-preserving traversal**: Virtualized containers (`VirtualList`, `VirtualTree`, `VirtualTable`) annotate visible item nodes with `posInSet` and `setSize` metadata and handle semantic scroll actions (`SCROLL_FORWARD`, `SCROLL_BACKWARD`, `SCROLL_INTO_VIEW`) to page items on demand without de-virtualizing large datasets.
+   - **Bidirectional & vertical typography alignment**: Semantic text nodes expose logical reading order alongside exact character/grapheme physical bounding boxes (`Character Extents`) from `kala-ui-media`, ensuring screen-reader highlight cursors track accurately across RTL Bidi runs and `VERTICAL_LR` Traditional Mongolian columns.
+
+2. **Zero-Bundled-Library Native Bridges Across All Targets**
+   - **Windows (`platform-win32` — UI Automation via FFM COM VTables)**: Constructs globally shared, static COM VTable `MemorySegment`s (`IRawElementProviderSimple`, `Fragment`, `FragmentRoot`, and control patterns such as `IInvokeProvider`, `IValueProvider`, `ITextProvider`) backed by build-time registered FFM `Linker.upcallStub`s. Each exposed node requires only a tiny off-heap header `(vtablePtr, refCount, windowId, nodeId)` returned via system `UIAutomationCore.dll` (`UiaReturnRawElementProvider`) upon `WM_GETOBJECT`—requiring zero C++ glue.
+   - **macOS (`platform-macos` — `NSAccessibility` via Objective-C Runtime FFM)**: Registers a lightweight Objective-C proxy class at startup (`objc_allocateClassPair` / `class_addMethod`) holding an integer `nodeId`, answering VoiceOver selectors via static FFM upcalls and posting state changes through `NSAccessibilityPostNotification`.
+   - **Linux & BSD (`platform-wayland` / `platform-x11` — Pure-Java D-Bus `AT-SPI2` Client)**: Speaks the D-Bus binary wire protocol directly over `UnixDomainSocketAddress` using build-time stubs generated from official AT-SPI2 introspection XML (`Accessible`, `Component`, `Action`, `Text`, `Value`), supporting Orca and AT tools across Wayland, X11, Linux, and BSD without `libatk` or `libdbus`.
+   - **Android (`platform-android` — `AccessibilityNodeProvider`)**: Maps integer `nodeId`s 1:1 to Android `virtualViewId`s in a pure-Java `AccessibilityNodeProvider` for native TalkBack and Switch Access integration.
+   - **WebAssembly (`platform-wasm` — Lazy ARIA Semantic DOM Overlay)**: Lazily mounts a transparent, positioned HTML / Shadow DOM overlay over `<canvas>` carrying `role` and `aria-*` attributes with exact physical bounding boxes, enabling both desktop screen readers and mobile browser touch-to-explore.
+   - **Remote UI (`platform-remote` — Network-Transparent A11y)**: When a remote viewer detects an active local screen reader, it sends an `EnableA11y` control frame to the host, receives streamed `A11yTreePatch` deltas, exposes them through the viewer's native OS bridge above, and forwards `A11yActionRequest`s (`CLICK`, `FOCUS`, `SET_VALUE`, `SET_TEXT_SELECTION`, `SCROLL_INTO_VIEW`) back to the host.
+
+3. **Visual, Motion, and Cognitive Accessibility Signals**
+   - `PlatformBackend` continuously syncs OS-level accessibility preferences into global reactive signals:
+     - **`prefersReducedMotion`**: Automatically degrades spring/translation animations in the `Pulse` engine to instant transitions or subtle cross-fades.
+     - **`highContrast` / `forcedColors`**: Switches `Theme` tokens to WCAG AAA high-contrast palettes with explicit solid borders and zero reliance on translucent shadows.
+     - **`prefersReducedTransparency`**: Disables `LayerNode` backdrop blurs in favor of opaque surfaces (also saving memory and fill-rate).
+     - **`textScaleFactor`**: Scales typography independently of physical monitor DPI `renderScale`, reflowing logical layouts cleanly without clipping.
+   - **`:focus-visible` modality**: Distinguishes pointer focus from keyboard/switch navigation so high-contrast dual-ring focus indicators always appear during keyboard traversal.
+
+### 5.10 Remote Rendering Architecture (`kala-ui-platform-remote`)
+
+Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`) seam, any `kala-ui` application can run remotely without modifying widget or application code:
+
+1. **Session Negotiation**: The viewer connects to the host over TCP, Unix Domain Socket, WebSocket, or QUIC, advertising viewport dimensions, `renderScale`, accessibility preferences, color capabilities, and cached asset digests.
 2. **Incremental Asset Streaming**:
    - Images are deduplicated by content hash (PNG/WebP for static assets; pure-Java QOI for low-latency dynamic bitmap updates).
    - Typography streams on-demand glyph outlines/atlas tiles or dynamically subsetted font chunks rather than multi-megabyte raw font files.
-3. **Incremental Scene Patching**: Each `Pulse` transmits only added/removed node IDs and mutated property deltas using compact variable-length binary encoding.
+3. **Incremental Scene & A11y Patching**: Each `Pulse` transmits only added/removed node IDs and mutated property deltas using compact variable-length binary encoding.
 4. **Latency Hiding**:
    - **Client-side predicted compositing**: `ScrollNode` translations, cursor shape changes, and local hover/focus highlights apply immediately on the client compositor and reconcile smoothly with authoritative host frames.
-   - **Cooperative remote IME**: The client performs native OS/browser IME composition locally, streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag.
+   - **Cooperative remote IME & A11y**: The client performs native OS/browser IME composition locally (streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag) and bridges local screen readers via `A11yTreePatch` / `A11yActionRequest`.
 
-### 5.10 GraalVM `native-image` Constraints
+### 5.11 GraalVM `native-image` Constraints
 
 - **Zero Reflection**: `Class.forName`, `Method.invoke`, and dynamic proxies are prohibited across core, media, and widget modules.
 - **Constant FFM MethodHandles**: All FFM downcall `MethodHandle`s must be stored in `static final` fields so GraalVM AOT and HotSpot C2 inline them into direct native call instructions.
-- **Zero-Config Automatic Registration**: Desktop FFM backend modules ship built-in `org.graalvm.nativeimage.hosted.Feature` implementations that register all required downcall and upcall `FunctionDescriptor`s at build time via `RuntimeForeignAccess`.
+- **Zero-Config Automatic Registration**: Desktop FFM backend modules ship built-in `org.graalvm.nativeimage.hosted.Feature` implementations that register all required downcall and upcall `FunctionDescriptor`s (including window callbacks and static accessibility VTable/selector upcalls) at build time via `RuntimeForeignAccess`.
 
 ---
 
 ## 6. Open Engineering Topics for Next Iteration
 
-With layering, the reactive component model, `Pulse` dual-tree scheduling, and dual rendering backends established, four detailed engineering topics remain to finalize before module scaffolding:
+With layering, the reactive component model, international writing modes, `Pulse` dual-tree scheduling, dual rendering backends, and cross-platform accessibility established, three detailed engineering topics remain to finalize before module scaffolding:
 
 1. **Multi-Target Toolchains & Bytecode Compatibility**:
    - Desktop JVMs, `native-image`, and GraalVM WebImage directly consume Java 25 bytecode. For Android (ART D8/R8) and TeaVM (WasmGC), decide whether FFM-free core modules undergo build-time bytecode desugaring/downgrading or adhere to a shared Java language subset.
 2. **Remote Typography Transport Granularity**:
    - Decide whether to default to streaming individual glyph outlines/raster tiles on demand (zero startup wait, protects raw host font files) or dynamically generating OpenType font subsets (allowing browser clients to leverage native text rasterization), or negotiating per client capability during handshake.
-3. **Cross-Platform Accessibility (A11y) Bridge**:
-   - Design incremental `AccessibilityTreePatch` synchronization from sparse widget semantics to native platform APIs (Windows UI Automation, macOS `NSAccessibility`, Linux AT-SPI2 over DBus, Android `AccessibilityNodeProvider`, and Web ARIA Shadow DOM).
-4. **Custom Low-Level Rendering Escape Hatches**:
+3. **Custom Low-Level Rendering Escape Hatches**:
    - Beyond the retained `2D Canvas` API (emitting `Scene` primitives), define whether advanced components can import external GPU texture handles or custom shader passes (e.g., video playback frames or embedded 3D viewports).
