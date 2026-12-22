@@ -159,26 +159,34 @@ public Widget counterCard() {
 - **Zero per-instance cost for defaults**: Low-frequency attributes and capabilities (2D affine transforms, drop shadows, drag-and-drop handlers, context menus, accessibility overrides, attached layout properties) consume zero fields on default instances and are allocated on demand in a compact `bitmask + popcount`-indexed sparse array.
 
 #### 3. Strongly-Typed Styling & Value Precedence Stack
-- **No runtime string CSS selector engine**: Styles are configured via flat, strongly-typed builders (e.g., `.padding(16).gap(8).hover(s -> s.bg(...))`). Theme tokens (`Theme`, base typography scale, text direction) propagate cleanly via `ScopedValue` and sparse tree inheritance.
+- **No runtime string CSS selector engine**: Styles are configured via flat, strongly-typed builders using flow-relative logical properties by default (e.g., `.paddingInline(16).paddingBlock(12).gap(8).hover(s -> s.bg(...))`, while retaining explicit physical `top/right/bottom/left` overrides). Theme tokens (`Theme`, base typography scale, `WritingMode`, and `TextDirection`) propagate cleanly via `ScopedValue` and sparse tree inheritance.
 - **Deterministic value precedence**: Competing style sources resolve in strict priority order: `Theme Default < Style Variant < Pseudo-State (Disabled > Pressed > Hover > Focused) < Active Animation < Inline Binding/Override`, ensuring clean rollback when pseudo-states deactivate or animations finish.
 
-### 5.2 Layout Engine, Pixel Snapping, and Virtualization (`kala-ui-core` & `kala-ui-widgets`)
+### 5.2 Layout Engine, Writing Modes, Pixel Snapping, and Virtualization (`kala-ui-core` & `kala-ui-widgets`)
 
-- **Single-Pass Constraint Layout**:
-  - Parents pass `BoxConstraints(minWidth, maxWidth, minHeight, maxHeight)` downward; children measure once and return their resolved size plus **first/last text baseline offsets (`Baseline Offset`)**, powering built-in Flexbox and Grid layouts.
+- **Orthogonal Writing Modes & Flow-Relative Logical Layout**:
+  - Layout decouples logical text/UI flow from physical screen axes via two orthogonal dimensions: **`WritingMode`** and inline **`TextDirection`**:
+    - `HORIZONTAL_TB` + `LTR` (Latin, modern CJK, Cyrillic: inline `Left → Right`, block `Top → Bottom`)
+    - `HORIZONTAL_TB` + `RTL` (Arabic, Hebrew, Persian: inline `Right → Left`, block `Top → Bottom`)
+    - **`VERTICAL_LR` + `LTR`** (**Traditional Mongolian, Manchu, Sibe**: inline `Top → Bottom`, **block `Left → Right`**)
+    - `VERTICAL_RL` + `LTR` (Traditional vertical CJK: inline `Top → Bottom`, block `Right → Left`)
+  - Constraints (`BoxConstraints(minInline, maxInline, minBlock, maxBlock)`), Flexbox, Grid, and standard widget interiors compute entirely in **flow-relative coordinates** (`inlineSize` / `blockSize`, `inlineStart` / `inlineEnd`, `blockStart` / `blockEnd`) and map once to physical `(x, y, width, height)` at layout commit time. As a result, entire widget hierarchies (buttons, menus, tabs, inputs, lists) automatically mirror for RTL or transpose vertically for Traditional Mongolian without separate widget implementations.
+- **Single-Pass Constraint Layout & Dual-Mode Baselines**:
+  - Parents pass logical `BoxConstraints` downward; children measure once and return their resolved logical size plus **mode-appropriate baseline offsets**—using the **`Alphabetic` baseline** in horizontal modes and switching automatically to the **`Central` baseline** (aligned to OpenType `BASE` / `vhea` metrics and the Traditional Mongolian *Nirugu* spine) in vertical modes.
   - For rare intrinsic sizing queries, per-frame cached `IntrinsicSize` hooks prevent exponential multi-pass measurement traps.
 - **Physical Pixel Grid Alignment (`snapToPixel` / Layout Rounding)**:
-  - On fractional HiDPI displays (e.g., `125%`, `150%`, `175%`), layout coordinates and sizes round to physical pixel boundaries by default (`round(coord * scale) / scale`), keeping 1px borders, dividers, and glyph baselines crisp.
-- **Anchor-Based Variable-Height Virtualization**:
-  - `VirtualList`, `VirtualTree`, and `VirtualTable` natively support cell pooling/recycling, pixel-smooth scrolling, and **variable-height items** across hundreds of thousands of rows, maintaining a stable **viewport anchor** during dynamic insertions, deletions, or window resizes.
+  - On fractional HiDPI displays (e.g., `125%`, `150%`, `175%`), resolved physical coordinates and sizes round to physical pixel boundaries by default (`round(coord * scale) / scale`), keeping 1px borders, dividers, and glyph baselines crisp.
+- **Anchor-Based Variable-Size Virtualization**:
+  - `VirtualList`, `VirtualTree`, and `VirtualTable` virtualize along the active **logical block axis** (scrolling vertically in `HORIZONTAL_TB`, left-to-right in `VERTICAL_LR` Mongolian, and right-to-left in `VERTICAL_RL` CJK). They natively support cell pooling/recycling, pixel-smooth scrolling, and **variable-extent items** across hundreds of thousands of entries while maintaining a stable **viewport anchor** during dynamic mutations or resizes.
 
 ### 5.3 Zero-Allocation Event Routing, Focus Scopes, and Lookless Controls
 
 - **Zero-Allocation Tunneling & Bubbling Event Routing**:
   - Supports full three-phase desktop routing: **`Filter / Capturing` (root → target, for parent gesture interception and global shortcuts) → `Target` → `Handler / Bubbling` (target → root)**, with `consume()` halting further propagation at any stage.
   - **Zero event cloning**: Instead of allocating and cloning a new `Event` instance at every tree hop, routing reuses a frame-scoped cursor (`RoutedEventContext`) that transforms local coordinates on the fly along the hit-test path, achieving **zero heap allocations** during steady-state pointer motion and scrolling.
-- **Focus Management & `FocusScope`**:
+- **Focus Management, `FocusScope`, & Writing-Mode-Aware Navigation**:
   - Supports `Tab` / `Shift+Tab` traversal rings, 2D directional spatial navigation, mnemonics, and nested `FocusScope`s (saving and restoring prior focus automatically across modal dialogs and docking panes).
+  - **Adaptive caret, arrow keys, & scroll wheel**: Text editing and widget navigation adapt automatically to `WritingMode` and Bidi runs—supporting Bidi caret affinity/split carets at LTR/RTL boundaries, rendering **horizontal carets** in vertical text (`VERTICAL_LR` / `VERTICAL_RL`) with accurate physical IME candidate anchoring, mapping physical arrow keys to visual directions (e.g., in `VERTICAL_LR` Mongolian, `Down`/`Up` move along the vertical line while `Right`/`Left` move to the next/previous column), and remapping vertical mouse-wheel deltas to block-axis horizontal scrolling in vertical scroll containers.
 - **Lightweight Lookless Controls**:
   - Separates **headless interaction state machines** (`Behavior` / `Controller` / `SelectionModel`, managing keyboard navigation, focus, and accessibility roles) from replaceable visual **`Skin`s**.
   - Unlike traditional toolkits where skins inflate deep wrapper-widget subtrees, `kala-ui` allows lightweight `Skin`s to **emit `kala-ui-scene` primitives directly**, combining full customizability with minimal node count.
@@ -191,12 +199,12 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
   - `TransformNode`: 2D affine transforms (translation, scaling, rotation)
   - `ClipNode`: Axis-aligned rectangle clips, rounded-rect clips, or vector path masks
   - `LayerNode`: Group opacity, blend modes, and backdrop blur filters
-  - `ScrollNode`: Declarative scroll viewport and offset (enabling compositor-thread and remote client-side predicted scrolling)
+  - `ScrollNode`: Declarative scroll viewport and 2D offset (enabling compositor-thread and remote client-side predicted scrolling along either vertical or horizontal block axes)
 - **Leaf Drawing Primitives**:
   - `BoxPrimitive`: Rectangles and rounded rectangles with built-in solid/linear/radial gradient fills, inner/outer borders, and analytical Gaussian box-shadow parameters
-  - `GlyphRunPrimitive`: Font asset ID, point size / variation coordinates, shaped `glyphId[]` stream with compact glyph offsets, fill color, and text decorations
-  - `ImagePrimitive`: Image asset ID, source crop rect, destination rect, and sampling filter mode
-  - `PathPrimitive`: Arbitrary Bézier vector paths (fill and stroke) for icons, charts, and custom 2D canvas drawing
+  - `GlyphRunPrimitive`: Font asset ID, point size / variation coordinates, shaped `glyphId[]` stream with **2D `(dx, dy)` glyph offsets** (supporting `GPOS` cursive attachment and mark positioning), **per-run `GlyphOrientation` (`UPRIGHT_0`, `ROTATED_CW_90`, `ROTATED_CCW_90`)** so 90°-rotated vertical runs (such as OpenType Traditional Mongolian or embedded Latin) batch directly in CPU caches and GPU Glyph Atlases without extra `TransformNode`s, plus fill color and text decorations
+  - `ImagePrimitive`: Image asset ID, source crop rect, destination rect, sampling filter mode, and directional `autoMirror` flag for RTL iconography
+  - `PathPrimitive`: Arbitrary Bézier vector paths (fill, stroke, and optional RTL directional mirroring) for icons, charts, and custom 2D canvas drawing
 
 ### 5.5 Data-Oriented Memory Model and Java 25 Optimizations (`kala-ui-base`)
 
@@ -215,11 +223,16 @@ Because ~98% of UI rendering consists of structured primitives rather than arbit
 
 #### Font & Text Engine
 - **Zero-copy font table views**: Parsers operate over read-only byte slice abstractions. On desktop platforms, `FileChannel.map` (`MemorySegment` / `MappedByteBuffer`) memory-maps system `.ttf`, `.otf`, and `.ttc` files on demand without loading entire multi-megabyte CJK fonts into the Java heap.
-- **Build-time precompiled Unicode tables**: Bidirectional text (UAX #9), line breaking (UAX #14), and grapheme cluster segmentation (UAX #29) compile into compact multi-level bit-packed tries that reside directly in the read-only image heap under `native-image`.
+- **Build-time precompiled Unicode tables**: Bidirectional text (**UAX #9**), line breaking (**UAX #14**), grapheme cluster segmentation (**UAX #29**), and vertical text orientation (**UAX #50**) compile into compact multi-level bit-packed tries that reside directly in the read-only image heap under `native-image`.
+- **Bidirectional & Vertical Run Segmentation (UAX #9 + UAX #50)**:
+  - Before OpenType shaping, paragraphs resolve logical-to-visual Bidi levels along the inline axis (**UAX #9**, naturally supporting mixed LTR/RTL runs in both horizontal and vertical lines).
+  - In vertical writing modes (`VERTICAL_LR` and `VERTICAL_RL`), runs further segment by **UAX #50 `Vertical_Orientation` (`vo`)**:
+    - **Upright runs (`U` / `Tu`)**: CJK ideographs and fullwidth punctuation remain upright (`0°`), applying `GSUB` `vert`/`vrt2` substitutions and `vmtx`/`VORG`/`vhea` vertical metrics.
+    - **Rotated runs (`R` / `Tr`)**: **Traditional Mongolian** (whose standard OpenType font outlines are designed horizontally), embedded Latin, and embedded Arabic runs shape along their horizontal baseline first and rotate `90°` clockwise (`ROTATED_CW_90`) into the vertical inline flow.
 - **Phased Text Shaping Pipeline**:
-  1. **Foundation tier**: `cmap` character mapping, `hmtx`/`vmtx` metrics, `kern` kerning, `glyf` (TrueType) and `CFF`/`CFF2` (OpenType) outline extraction, and pure-Java analytical anti-aliased glyph rasterization (covering Latin scripts, symbols, and full CJK typography).
-  2. **Advanced OpenType tier**: `GSUB` / `GPOS` ligatures and positioning, `fvar`/`gvar` variable font interpolation, and color emoji fonts (`COLR` v0/v1 layered vectors and `CBDT`/`sbix` bitmaps).
-  3. **Complex script tier**: Full Universal Shaping Engine (USE) state machines for Arabic, Indic, and Southeast Asian scripts.
+  1. **Foundation tier**: `cmap` character mapping, `hmtx`/`vmtx`/`VORG` horizontal & vertical metrics, `kern` kerning, `glyf` (TrueType) and `CFF`/`CFF2` (OpenType) outline extraction, and pure-Java analytical anti-aliased glyph rasterization (covering Latin scripts, symbols, and horizontal/vertical CJK typography).
+  2. **Cursive Joining, Bidi, & Advanced OpenType tier**: Full `GSUB` / `GPOS` (`ccmp`, `isol`, `init`, `medi`, `fina`, `rlig`, `calt`, `vert`, `vrt2`, `curs`, `mark`, `mkmk`), **first-class cursive joining state machines for both RTL scripts (Arabic / Hebrew) and vertical Traditional Mongolian (`U+1800..U+18AF`)**—explicitly handling Free Variation Selectors (`FVS1`–`FVS4`, `U+180B..U+180F`), Mongolian Vowel Separator (`MVS`, `U+180E`), and Narrow No-Break Space (`NNBSP`, `U+202F`) case-suffix joining—plus `fvar`/`gvar` variable fonts and color emoji (`COLR` v0/v1, `CBDT`/`sbix`).
+  3. **Extended complex script tier**: Remaining Universal Shaping Engine (USE) cluster state machines for Indic and Southeast Asian scripts.
 
 #### Image & Vector Codecs
 - Streaming, low-memory pure-Java decoders for **PNG, JPEG, WebP, and GIF**, plus a lightweight **SVG** path/icon parser.
