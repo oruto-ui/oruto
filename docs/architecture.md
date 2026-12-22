@@ -321,7 +321,33 @@ To remain strictly a fast, low-footprint **2D UI engine** while preserving zero-
 - **Spatial / XR 2D Panels *(optional future backend: OpenXR / Android XR / WebXR Layers)***
   - Without introducing 3D layout overhead into `kala-ui-core`, the three surface contracts above allow rendering windows and anchor-relative popups directly into high-clarity compositor layers (**OpenXR `XrCompositionLayerQuad` / `Cylinder`** via FFM `openxr_loader`, **Android XR**, or **WebXR Layers**), including acting as a multi-window **Remote Spatial Viewer** for desktop workloads.
 
-### 5.10 Text Input Sessions and Cross-Platform IME Architecture
+### 5.10 Multi-Window Lifecycle, Merged Titlebars, Taskbar/Tray, and System Menus
+
+To deliver first-tier desktop polish without bundled native helpers, `kala-ui` models window chrome, multi-window coordination, shell integration, and global menu bars declaratively:
+
+1. **Merged Custom Titlebars & Native Window Chrome Fusion (`TitlebarMode.MERGED`)**
+   - Avoids naive undecorated popup hacks (`WS_POPUP` + manual Java coordinate dragging) that break OS window shadows, minimize animations, cross-DPI dragging, and window-manager tiling.
+   - Widgets in custom headers declare `WindowChromeRole` hit regions (`DRAG_AREA`, `MINIMIZE_BUTTON`, `MAXIMIZE_BUTTON`, `CLOSE_BUTTON`) and consume reactive **`WindowInsets.captionControls`** safe insets:
+     - **Windows 10/11**: Retains `WS_OVERLAPPEDWINDOW | WS_THICKFRAME` (preserving rounded corners, DWM shadows/animations, and optional **Mica / Acrylic** backdrop materials), strips the default title bar via `DwmExtendFrameIntoClientArea` + `WM_NCCALCSIZE`, and answers **`WM_NCHITTEST`** from cached hit regions—returning `HTCAPTION` over drag zones and **`HTMAXBUTTON`** over the maximize button so **Windows 11 Snap Layouts flyouts** trigger natively on custom-drawn titlebars.
+     - **macOS**: Uses `NSWindowStyleMaskFullSizeContentView` with a transparent titlebar while **retaining real native Traffic Light buttons** (vertically centered inside custom header heights and exposed via `WindowInsets.captionControls`, preserving hover grouping, green-button screen-tiling menus, and `NSVisualEffectView` vibrancy) and delegating drags via `NSWindow performWindowDragWithEvent:`.
+     - **Linux & BSD**: Negotiates Wayland CSD/SSD via `xdg-decoration-unstable-v1.xml`, delegates move/resize/window menu directly to the compositor (`xdg_toplevel.move`, `resize`, and **`show_window_menu`** on right-click while honoring desktop caption-button order), and sends X11 **`_NET_WM_MOVERESIZE`** client messages for native WM edge snapping.
+
+2. **Multi-Window Architecture, Non-Blocking Modality, & Cross-Window Drag-and-Drop**
+   - **Zero-duplication shared resources**: All windows in a process share a single GPU `Device`, shared Glyph and Image Cache Atlases, and `mmap` font tables while maintaining independent per-window `renderScale`, `hdrHeadroom`, and on-demand `Pulse` dirty states.
+   - **Non-blocking asynchronous modality**: Prohibits re-entrant nested event loops (`showAndWait()`), expressing `WINDOW_MODAL` (macOS native Sheets / Wayland `xdg_toplevel.set_parent` & `xdg-dialog-v1`) and `APPLICATION_MODAL` workflows via `CompletableFuture<R>` and reactive state—remaining 100% compatible with single-threaded Wasm runtimes.
+   - **Cross-window DnD & adaptive multi-surface projection**: Supports zero-serialization intra-process drag-and-drop (enabling browser/IDE-style **tab tear-off into new windows and re-docking**) alongside native OS inter-process DnD (Win32 OLE, macOS `NSDraggingInfo`, Wayland `wl_data_device`, X11 `XDND`, Web DnD). Secondary windows multiplex via `windowId` over Remote UI sessions and automatically project as **in-surface modal overlays** on single-surface hosts (Android phones and single-canvas Wasm).
+
+3. **Taskbar, Dock, and Modern System Tray Integration**
+   - **Progress, badges, & user attention**: Windows FFM `ITaskbarList3` (normal/paused/error progress bars & overlay badges) and `FlashWindowEx`; macOS `NSDockTile` progress/badges and `NSApp requestUserAttention:`; Linux/BSD pure-Java D-Bus **`com.canonical.Unity.LauncherEntry`** (progress & unread counts across KDE/GNOME) plus Wayland **`xdg-activation-v1.xml`** / X11 `_NET_WM_STATE_DEMANDS_ATTENTION`; Web `navigator.setAppBadge()`.
+   - **App grouping & Jump Lists**: Explicit `appId` binding (Win32 `SetCurrentProcessExplicitAppUserModelID`, Wayland `set_app_id`, X11 `WM_CLASS`) and projection of declarative `CommandGroup`s onto Windows Jump Lists and macOS Dock context menus.
+   - **System Tray / Status Notifier**: Win32 FFM `Shell_NotifyIconW` (anchoring custom `kala-ui` popups), macOS `NSStatusItem` (dark/light adaptive template icons & popovers), and Linux/BSD pure-Java D-Bus **`org.kde.StatusNotifierItem` + `dbusmenu`** (replacing legacy X11-only XEmbed trays).
+
+4. **macOS System Menu Bar (`NSMenu`) & Semantic `MenuRole`s**
+   - **Per-window menu switching & windowless Dock residency**: Dynamically updates the global `NSMenu` hierarchy as window focus changes and supports macOS's stay-alive-after-last-window-closed lifecycle (keeping the Dock icon and global menu active for `Cmd+N` / Preferences).
+   - **Standard semantic `MenuRole` routing**: Commands tagged with `ABOUT`, `SETTINGS` (`Cmd+,`), `SERVICES`, `HIDE`, `QUIT`, `WINDOW_LIST`, or `HELP_SEARCH` automatically populate macOS's native **Application, Services, Window, and searchable Help** menus while mapping idiomatically to in-window menus on Windows and Linux.
+   - **Single-fire accelerator arbitration**: Coordinates `performKeyEquivalent:` with `FocusScope` shortcut dispatch so `Cmd+Key` bindings never double-fire across native menu items and widget key listeners.
+
+### 5.11 Text Input Sessions and Cross-Platform IME Architecture
 
 Decoupled from raw physical `KeyEvent`s, text input operates through a stateful, duplex **`TextInputSession`** protocol between editable controls and `PlatformBackend`:
 
@@ -339,7 +365,7 @@ Decoupled from raw physical `KeyEvent`s, text input operates through a stateful,
    - **WebAssembly (`platform-wasm` — `EditContext` + Caret-Positioned `<textarea>`)**: Uses the modern canvas-native **W3C `EditContext` API** on supporting engines and falls back cleanly to a zero-chrome transparent `<textarea>` dynamically anchored at the physical caret rectangle `(x, y, lineHeight)` so desktop candidate popups never jump off-screen and mobile virtual keyboards work natively.
    - **Remote UI (`platform-remote` — `0ms` Local Candidate Popups)**: The viewer runs its local OS/browser IME with `0ms` candidate-window latency anchored to predicted caret bounds, streaming `sessionId`-sequenced multi-clause `Preedit` and `CommitText` frames reconciled smoothly as the host updates line-wrapped `CaretBounds`.
 
-### 5.11 Cross-Platform Accessibility Architecture (A11y)
+### 5.12 Cross-Platform Accessibility Architecture (A11y)
 
 Inspired by AccessKit's incremental semantic model while strictly upholding `kala-ui`'s **zero bundled native libraries**, **zero idle overhead**, and **remote-ready** constraints, accessibility operates as a lazily activated duplex pipeline:
 
@@ -365,7 +391,7 @@ Inspired by AccessKit's incremental semantic model while strictly upholding `kal
      - **`textScaleFactor`**: Scales typography independently of physical monitor DPI `renderScale`, reflowing logical layouts cleanly without clipping.
    - **`:focus-visible` modality**: Distinguishes pointer focus from keyboard/switch navigation so high-contrast dual-ring focus indicators always appear during keyboard traversal.
 
-### 5.12 Localization and Internationalization Architecture (`kala-ui-core` & `kala-ui-i18n`)
+### 5.13 Localization and Internationalization Architecture (`kala-ui-core` & `kala-ui-i18n`)
 
 Localization splits strictly into a **zero-bloat reactive core contract** (built into `core` and `media`) and an **optional build-time compiled formatting module** (`kala-ui-i18n`):
 
@@ -379,9 +405,9 @@ Localization splits strictly into a **zero-bloat reactive core contract** (built
    - **Zero `ResourceBundle` reflection & zero CLDR binary bloat**: Avoids legacy `java.util.ResourceBundle` lookup overhead and avoids bundling full JDK CLDR data (`-H:+IncludeAllLocales`, which adds ~15–20 MB to `native-image` binaries and bloats Wasm bundles).
    - **Compile-time strongly-typed messages & pruned plural rules**: Modeled on **ICU MessageFormat 2.0 (MF2) / Project Fluent** (natively supporting multi-way plural categories in Slavic/Arabic languages and grammatical variants). A Gradle build-time compiler validates resource files, generates **strongly-typed Java accessors** (catching missing keys or mismatched parameters at compile time), packs compact binary string tables, and emits pure-Java CLDR plural rules **pruned strictly to the application's enabled locales**—while providing a reflection-free streaming loader for external community language packs.
 
-### 5.13 Remote Rendering Architecture (`kala-ui-platform-remote`)
+### 5.14 Remote Rendering Architecture (`kala-ui-platform-remote`)
 
-Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`) seam, any `kala-ui` application can run remotely without modifying widget or application code:
+Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`) seam, any `kala-ui` application—including multi-window workflows multiplexed by `windowId`—can run remotely without modifying widget or application code:
 
 1. **Session Negotiation**: The viewer connects to the host over TCP, Unix Domain Socket, WebSocket, or QUIC, advertising viewport dimensions, `renderScale`, preferred user `Locale`s, accessibility preferences, color capabilities, and cached asset digests.
 2. **Incremental Asset Streaming**:
@@ -392,7 +418,7 @@ Built directly on the unidirectional `ScenePatch` (and optional `A11yTreePatch`)
    - **Client-side predicted compositing & touch physics**: `ScrollNode` translations (including **1:1 touch direct manipulation and ballistic fling momentum** on mobile/tablet viewers), cursor shape changes, and local hover/focus highlights apply immediately on the client compositor and reconcile smoothly with authoritative host frames.
    - **Cooperative remote IME & A11y**: The client performs native OS/browser IME composition locally (streaming `Preedit` text and caret bounds so candidate popups anchor with zero network lag) and bridges local screen readers via `A11yTreePatch` / `A11yActionRequest`.
 
-### 5.14 Hot Reload (JBR DCEVM) and Lightweight Built-in DevTools (`kala-ui-devtools`)
+### 5.15 Hot Reload (JBR DCEVM) and Lightweight Built-in DevTools (`kala-ui-devtools`)
 
 Packaged as an optional development module (`0 bytes` in production distributions when omitted, and strictly reflection-free so the UI overlay also runs inside debug `native-image` and remote sessions), `kala-ui-devtools` provides instant hot reload and low-overhead diagnostics:
 
@@ -410,7 +436,7 @@ Packaged as an optional development module (`0 bytes` in production distribution
      - **Style precedence & signal provenance inspector**: Shows per-widget sparse slot memory footprint, the winning/overridden layers of the style value-precedence stack, and causal upstream `Signal` invalidation traces (*"Why did this update?"*).
      - **One-click live environment simulator**: Hot-toggles `RTL` mirroring, `VERTICAL_LR` Traditional Mongolian vertical layout, `200%` `textScaleFactor`, `highContrast`, `prefersReducedMotion`, SDR/HDR headroom clamping, and simulated remote network latency / `ScenePatch` `KB/s` bandwidth telemetry without altering host OS settings.
 
-### 5.15 Game Engine, 3D Viewport, and In-Game Overlay Foundations
+### 5.16 Game Engine, 3D Viewport, and In-Game Overlay Foundations
 
 Without adding a single byte of memory overhead or idle CPU cost to standard desktop applications, five zero-cost extension hooks allow `kala-ui` to serve both **as a foundation for 2D/hybrid game engines (FXGL-class) and DCC/level editors**, and **in reverse as an embeddable in-game UI overlay library (NoesisGUI / RmlUi-class)**:
 
@@ -420,7 +446,7 @@ Without adding a single byte of memory overhead or idle CPU cost to standard des
 4. **On-Demand Continuous Game Loop (`FrameTicker`)**: Active game views register a `FrameTicker(frameNanos, deltaSeconds)` to drive VSync / high-refresh VRR (`120Hz–240Hz+`) fixed-timestep loops; pausing or unmounting the view immediately restores the `0 FPS / 0% CPU` idle desktop mode.
 5. **Game-Grade Input Pipeline**: Combines `PointerLock` raw mouse deltas, layout-independent `PhysicalKey` scancodes, multi-touch gesture arenas, and zero-bundled-library raw `GamepadState` + `HapticFeedback` rumble out of the box.
 
-### 5.16 GraalVM `native-image` Constraints
+### 5.17 GraalVM `native-image` Constraints
 
 - **Zero Reflection**: `Class.forName`, `Method.invoke`, and dynamic proxies are prohibited across core, media, and widget modules.
 - **Constant FFM MethodHandles**: All FFM downcall `MethodHandle`s must be stored in `static final` fields so GraalVM AOT and HotSpot C2 inline them into direct native call instructions.
