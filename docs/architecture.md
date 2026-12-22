@@ -183,10 +183,10 @@ public Widget counterCard() {
 
 ### 5.3 Unified Multi-Modal Input, Gesture Arena, Focus Scopes, and Contextual Commands
 
-- **Unified Multi-Pointer Model (`MOUSE` | `TOUCH` | `PEN`), Erasers, & Zero Sticky Hover**:
-  - Unifies mouse, multi-touch, and stylus input into a single `PointerEvent` model carrying `pointerId`, `PointerKind`, pressure, tilt, and **coalesced high-rate historical samples** (essential for smooth 120Hz+ fling velocity fitting).
+- **Unified Multi-Pointer Model (`MOUSE` | `TOUCH` | `PEN` | Spatial), Erasers, & Zero Sticky Hover**:
+  - Unifies mouse, multi-touch, stylus, 6DoF spatial raycast pointers, and **privacy-preserving transient gaze-pinch pointers** (visionOS / Android XR / WebXR `transient-pointer` sequences that begin directly on pinch without exposing pre-pinch eye-gaze coordinates) into a single `PointerEvent` model carrying `pointerId`, `PointerKind`, pressure, tilt, and **coalesced high-rate historical samples** (essential for smooth 120Hz+ fling velocity fitting).
   - **Deep stylus & tail-eraser semantics**: `PointerKind.PEN` distinguishes tool subtypes (**`StylusTool.TIP` vs. `StylusTool.ERASER`** and barrel buttons), barrel twist (`barrelRotation`), tangential pressure, and **in-range proximity hover** (`inRange = true, pressure = 0` for brush/eraser cursor previews).
-  - **Zero sticky `:hover` & pen-priority palm rejection**: `TOUCH` pointers never leave residual `:hover` pseudo-states active after lift/cancel; when a `PEN` enters proximity, the Gesture Arena automatically dispatches **`PointerCancel`** to unlocked palm-contact `TOUCH` sequences.
+  - **Zero sticky `:hover` & pen-priority palm rejection**: `TOUCH` and transient gaze-pinch pointers never leave residual `:hover` pseudo-states active after lift/cancel (while compositor-driven gaze highlights leverage exported interactive/A11y bounds); when a `PEN` enters proximity, the Gesture Arena automatically dispatches **`PointerCancel`** to unlocked palm-contact `TOUCH` sequences.
 - **Zero-Allocation Routing, Gesture Arena, & Phased Trackpad Gestures**:
   - Supports full three-phase desktop routing: **`Filter / Capturing` (root → target, for parent gesture interception and global shortcuts) → `Target` → `Handler / Bubbling` (target → root)**, with `consume()` halting further propagation at any stage.
   - **Competitive gesture disambiguation**: Integrates multi-touch gesture recognizers (`Tap`, `LongPress`, `Pan`, `Pinch`, `Rotate`, `Ballistic Fling`) with pointer capture, emitting **`PointerCancel`** to provisionally pressed child targets whenever an ancestor `ScrollNode` or pan/pinch recognizer claims the gesture past touch slop.
@@ -292,7 +292,12 @@ To deliver accurate wide-gamut color and HDR without imposing double/quadruple f
 
 ### 5.9 Cross-Platform Windowing and OS Integration (`kala-ui-platform-*`)
 
-Every platform backend implements the unified `PlatformBackend` SPI (window lifecycle, per-monitor physical DPI scaling, VSync pulse scheduling, native multi-touch/stylus/trackpad/gamepad streams, optional `HapticFeedback` & contextual `Command` surface projections, **reactive `WindowInsets` (`safeArea` cutouts + dynamic on-screen virtual keyboard `imeInsets` with automatic focused-widget `ScrollIntoView`)**, **IME composition preedit and candidate window positioning**, clipboard/drag-and-drop, and OS dark/light theme & accent color observation):
+Every platform backend implements the unified `PlatformBackend` SPI (window lifecycle, per-monitor physical DPI scaling, VSync pulse scheduling, native multi-touch/stylus/trackpad/gamepad streams, optional `HapticFeedback` & contextual `Command` surface projections, **reactive `WindowInsets` (`safeArea` cutouts + dynamic on-screen virtual keyboard `imeInsets` with automatic focused-widget `ScrollIntoView`)**, **IME composition preedit and candidate window positioning**, clipboard/drag-and-drop, and OS dark/light theme & accent color observation).
+
+To remain strictly a fast, low-footprint **2D UI engine** while preserving zero-cost compatibility with strict windowing protocols (Wayland) and spatial panel environments (VR/MR), all surfaces uphold three core contracts:
+1. **No global screen-coordinate assumptions (Anchor-Relative Sub-Surfaces)**: Popups, menus, tooltips, and child dialogs position declaratively via **parent-relative anchor rectangles, placement/flip rules, and optional logical elevation** rather than global `(screenX, screenY)` pixel coordinates—natively matching both Wayland `xdg_positioner` and spatial depth-offset layers.
+2. **Premultiplied-alpha surfaces & dynamic `renderScale`**: Root surfaces support transparent/rounded compositor backgrounds and live `renderScale` updates (accommodating both cross-monitor DPI changes and viewing-distance PPD changes in spatial headsets).
+3. **Compositor-direct 2D swapchains**: Surfaces submit directly to OS/XR 2D composition layers rather than resampled 3D meshes, keeping typography razor-sharp.
 
 - **Windows (`platform-win32`)**
   - Direct FFM bindings to system `user32.dll`, `kernel32.dll`, `gdi32.dll`, `dwmapi.dll`, `shcore.dll`, and `imm32.dll`, driving unified mouse, multi-touch, precision touchpad, and pen/eraser input (`GetPointerPenInfoHistory` `PEN_FLAG_ERASER` / `INVERTED` / `BARREL`) natively via **`WM_POINTER*`**; binds `xinput1_4.dll` / `GameInput.dll` via FFM for controllers and projects commands onto taskbar thumb-buttons / `RadialController` / `SMTC`.
@@ -307,6 +312,8 @@ Every platform backend implements the unified `PlatformBackend` SPI (window life
 - **WebAssembly (`platform-wasm`)**
   - Targets **WasmGC** via **GraalVM WebImage (`native-image --tool:svm-wasm`)** and **TeaVM WasmGC**.
   - Bridges browser `<canvas>` (WebGPU / WebGL2 / Canvas2D with `touch-action: none` to prevent browser scroll/zoom hijacking), `requestAnimationFrame`, W3C `PointerEvent` (`button == 5` stylus eraser, `twist`) / Keyboard Events, W3C `Gamepad API`, `navigator.mediaSession`, `visualViewport` virtual-keyboard insets, and hidden-`<textarea>` browser IME & clipboard integration through a minimal JS interop layer.
+- **Spatial / XR 2D Panels *(optional future backend: OpenXR / Android XR / WebXR Layers)***
+  - Without introducing 3D layout overhead into `kala-ui-core`, the three surface contracts above allow rendering windows and anchor-relative popups directly into high-clarity compositor layers (**OpenXR `XrCompositionLayerQuad` / `Cylinder`** via FFM `openxr_loader`, **Android XR**, or **WebXR Layers**), including acting as a multi-window **Remote Spatial Viewer** for desktop workloads.
 
 ### 5.10 Cross-Platform Accessibility Architecture (A11y)
 
