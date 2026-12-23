@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -72,6 +73,23 @@ public final class InputDispatcher {
     private boolean delivered;
     /// Reused across idle-to-event transitions.
     private final Runnable process = this::processPending;
+
+    /// Optional interceptor preceding focus resolution.
+    private @Nullable Predicate<KeyEvent> keyFilter;
+    /// Optional interceptor for validated, uncaptured pointer input.
+    private @Nullable Predicate<PointerEvent> pointerFilter;
+
+    /// Sets a pre-routing shortcut filter. Returning true consumes the event even without focus.
+    public void setKeyFilter(@Nullable Predicate<KeyEvent> filter) {
+        runtime.checkThread();
+        keyFilter = filter;
+    }
+
+    /// Sets a pre-routing pointer filter. Returning true consumes the event before dispatch.
+    public void setPointerFilter(@Nullable Predicate<PointerEvent> filter) {
+        runtime.checkThread();
+        pointerFilter = filter;
+    }
 
     /// Uses the supplied UI writer's focus and hit snapshots.
     public InputDispatcher(UiRuntime runtime) {
@@ -249,6 +267,7 @@ public final class InputDispatcher {
             return false;
         }
         if (active == null && !presented(event, frame, index)) return false;
+        if (active == null && pointerFilter != null && pointerFilter.test(event)) return true;
         if (active == null && event.action() == PointerAction.DOWN) {
             @Nullable Widget target = index < 0 ? null : frame.entries().get(index).widget();
             for (var overlay : frame.overlays()) {
@@ -352,6 +371,7 @@ public final class InputDispatcher {
 
     /// Composition commands belong exclusively to the active IME target.
     private boolean keyEvent(KeyEvent event) {
+        if (keyFilter != null && keyFilter.test(event)) return true;
         int key = event.physicalKey().ordinal();
         if (composingKeys[key]) {
             if (event.action() != KeyAction.REPEAT) composingKeys[key] = false;

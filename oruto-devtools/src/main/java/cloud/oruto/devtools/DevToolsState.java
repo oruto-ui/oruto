@@ -1,0 +1,39 @@
+package cloud.oruto.devtools;
+
+import cloud.oruto.base.reactive.*;
+import cloud.oruto.core.MountId;
+import org.jetbrains.annotations.*;
+
+/// Reactive workspace preferences. Selection never owns a widget.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class DevToolsState {
+    /// Drawer visibility.
+    final Signal<Boolean> open = Signal.of(false);
+    /// Active page.
+    final Signal<Integer> tab = Signal.of(0);
+    /// Selection identity.
+    final Signal<@Nullable MountId> selected = Signal.of(null);
+    /// Pointer inspection.
+    final Signal<Boolean> picker = Signal.of(false);
+    /// Damage visualization.
+    final Signal<Boolean> flash = Signal.of(false);
+    /// Statistics pill.
+    final Signal<Boolean> hud = Signal.of(false);
+
+    /// Owned by a session.
+    DevToolsState() {}
+
+    /// Drawer visibility.
+    public ReadableSignal<Boolean> open() { return open; }
+    /// Active page.
+    public ReadableSignal<Integer> activeTab() { return tab; }
+    /// Selected generation.
+    public ReadableSignal<@Nullable MountId> selection() { return selected; }
+    /// Pointer inspection.
+    public ReadableSignal<Boolean> pickerActive() { return picker; }
+    /// Damage visualization.
+    public ReadableSignal<Boolean> dirtyFlashEnabled() { return flash; }
+    /// Statistics pill.
+    public ReadableSignal<Boolean> hudVisible() { return hud; }
+}

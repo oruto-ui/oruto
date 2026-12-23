@@ -5,10 +5,12 @@ import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.style.StyleSheet.Layer;
 import cloud.oruto.core.style.StyleSheet.Rule;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Per-mount cascade and presentation cache. Bindings are evaluated only during resolution.
 @SuppressWarnings("exports")
@@ -195,6 +197,30 @@ public final class StyleResolver implements AutoCloseable {
             }
         }
         return mask;
+    }
+
+    /// Snapshots cached samples without evaluating bindings or advancing transitions.
+    public @Unmodifiable List<StyleInspection> inspect() {
+        var entries = new LinkedHashMap<StyleKey<?>, StyleInspection>();
+        for (var slot : slots.values()) {
+            @Nullable var winner = slot.winner;
+            var origin = winner == null ? StyleOrigin.DEFAULT :
+                    slot.priority < 0 ? StyleOrigin.CONTROL_DEFAULT : StyleOrigin.APPLICATION;
+            entries.put(slot.key, new StyleInspection(slot.key, origin, winner != null && winner.dynamic(),
+                    slot.track.active(), slot.track.target, slot.track.presented));
+        }
+        for (@Nullable var ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
+            for (var slot : ancestor.slots.values()) {
+                @Nullable var winner = slot.winner;
+                if (!slot.key.inherited() || winner == null && !slot.track.active()) continue;
+                @Nullable var local = entries.get(slot.key);
+                if (local != null && local.origin() != StyleOrigin.DEFAULT) continue;
+                entries.put(slot.key, new StyleInspection(slot.key, StyleOrigin.INHERITED,
+                        winner != null && winner.dynamic(), slot.track.active() || local != null && local.animating(),
+                        target(slot.key), presented(slot.key)));
+            }
+        }
+        return List.copyOf(entries.values());
     }
 
     /// Returns whether this mount needs another presentation sample.

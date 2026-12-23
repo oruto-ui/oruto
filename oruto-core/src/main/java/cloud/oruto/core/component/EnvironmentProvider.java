@@ -9,12 +9,20 @@ import org.jetbrains.annotations.NotNullByDefault;
 @NotNullByDefault
 public final class EnvironmentProvider extends ContainerWidget {
     /// Explicit bindings layered on the inherited snapshot.
-    private final Environment overrides;
+    private Environment overrides;
 
     /// Creates a provider containing the supplied children.
     public EnvironmentProvider(Environment overrides, Widget... children) {
         this.overrides = Objects.requireNonNull(overrides);
         children(children);
+    }
+
+    /// Replaces descendant bindings while preserving live mounts, focus and local state.
+    public void setOverrides(Environment overrides) {
+        checkMutation();
+        if (this.overrides == overrides) return;
+        this.overrides = Objects.requireNonNull(overrides);
+        if (isMounted()) host().refreshEnvironment(this);
     }
 
     /// Retains the inherited context for unspecified keys.

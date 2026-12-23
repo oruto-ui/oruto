@@ -1,0 +1,321 @@
+package cloud.oruto.devtools.ui;
+
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.component.ContainerWidget;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.input.*;
+import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.LayoutContext;
+import cloud.oruto.core.layout.LayoutMetrics;
+import cloud.oruto.core.scene.OverlayPainter;
+import cloud.oruto.core.style.PseudoState;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.core.widgets.Column;
+import cloud.oruto.core.widgets.FlexItem;
+import cloud.oruto.core.widgets.Row;
+import cloud.oruto.core.widgets.ScrollView;
+import cloud.oruto.devtools.DevToolsSession;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.scene.Canvas;
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.TextLayoutResult;
+import cloud.oruto.text.WritingMode;
+import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.theme.ControlSize;
+import cloud.oruto.widgets.theme.ControlStyle;
+import cloud.oruto.widgets.theme.ControlVariant;
+import cloud.oruto.widgets.theme.Theme;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+import static cloud.oruto.core.style.StyleKey.*;
+
+/// A docked inspector. Live rows are projected at paint time without scheduling another frame.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class DevToolsDrawer extends ContainerWidget {
+    /// Session shared by controls and diagnostics.
+    private final DevToolsSession session;
+    /// Index of the currently mounted page.
+    private int page = -1;
+
+    /// Creates the panel in its own environment, independent of app simulation.
+    public DevToolsDrawer(DevToolsSession session) {
+        this.session = session;
+        hitTestPolicy(HitTestPolicy.OPAQUE);
+        style(s -> s.bind(BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surface())));
+        refresh();
+    }
+
+    /// Replaces controls only on a tab transition, preserving hover, focus and scroll between frames.
+    public void refresh() {
+        if (page == session.activeTab()) return;
+        page = session.activeTab();
+        var toolbar = row(button("Pick", () -> session.setPickerActive(!session.isPickerActive())),
+                button("Flash", () -> session.setDirtyFlashEnabled(!session.isDirtyFlashEnabled())),
+                button("HUD", () -> session.setHudVisible(!session.isHudVisible())),
+                button("Reload", session::triggerHotRemount), button("Close", () -> session.setOpen(false)));
+        var tabs = row(tab(0, "Tree"), tab(1, "Styles"), tab(2, "Signals"), tab(3, "Simulate"));
+        if (page == 3) children(toolbar, tabs, simulators());
+        else if (page == 2) children(toolbar, tabs, row(button("Clear", () -> {
+            session.telemetry().clear();
+            markDirty(DirtyDomain.PAINT);
+        })), new Rows(page));
+        else children(toolbar, tabs, new Rows(page));
+    }
+
+    /// Compact command with an accessible label.
+    private static ActionButton button(String label, Runnable action) {
+        return ActionButton.of(label, action).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
+    }
+
+    /// Distinguishes the active page from navigation commands.
+    private ActionButton tab(int index, String label) {
+        var button = button(label, () -> {
+            session.setActiveTab(index);
+            refresh();
+        });
+        if (index == page) button.variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
+        return button;
+    }
+
+    /// Distributes actions across a single row.
+    private static Widget row(Widget... items) {
+        for (var item : items) FlexItem.grow(1).applyTo(item);
+        return Row.create().gap(2).children(items);
+    }
+
+    /// Overrides both axes as one preset.
+    private void axes(TextDirection direction, WritingMode mode) {
+        session.setTextDirectionOverride(direction);
+        session.setWritingModeOverride(mode);
+    }
+
+    /// Scrollable commands for small windows.
+    private Widget simulators() {
+        var list = Column.create().gap(8).children(
+                row(button("LTR", () -> axes(TextDirection.LTR, WritingMode.HORIZONTAL_TB)),
+                        button("RTL", () -> axes(TextDirection.RTL, WritingMode.HORIZONTAL_TB)),
+                        button("Vertical LR", () -> axes(TextDirection.LTR, WritingMode.VERTICAL_LR))),
+                row(button("High contrast", () -> session.setHighContrastOverride(
+                                !session.appRoot().environment().get(Environment.HIGH_CONTRAST))),
+                        button("Reduced motion", () -> session.setReducedMotionOverride(
+                                !session.appRoot().environment().get(Environment.REDUCED_MOTION)))),
+                row(button("Time 1x", () -> session.setTimeScale(1)),
+                        button("Time 0.25x", () -> session.setTimeScale(.25f)),
+                        button("Time 0.1x", () -> session.setTimeScale(.1f))),
+                row(button("Delay 0 ms", () -> session.setSimulatedDelayMillis(0)),
+                        button("50 ms", () -> session.setSimulatedDelayMillis(50)),
+                        button("150 ms", () -> session.setSimulatedDelayMillis(150))),
+                row(button("Restore defaults", () -> {
+                    session.setTextDirectionOverride(null);
+                    session.setWritingModeOverride(null);
+                    session.setReducedMotionOverride(null);
+                    session.setHighContrastOverride(null);
+                    session.setTimeScale(1);
+                    session.setSimulatedDelayMillis(0);
+                })),
+                row(button("Hibernate / Resume", session::hibernateAndResume),
+                        button("Hot remount", session::triggerHotRemount)),
+                new Rows(3).fixedSize(336, 100));
+        list.fixedSize(336, 340).hitTestPolicy(HitTestPolicy.OPAQUE);
+        var scroll = ScrollView.of(list);
+        scroll.hitTestPolicy(HitTestPolicy.OPAQUE);
+        scroll.onPointer(EventPhase.CAPTURING, route -> {
+            if (route.event().action() == PointerAction.SCROLL && scroll.layoutGeometry() != null) {
+                var extent = scroll.layoutGeometry().metrics();
+                scroll.scrollTo(Math.clamp(scroll.scrollX() + route.event().scrollDeltaX(), 0, Math.max(0, 336 - extent.width())),
+                        Math.clamp(scroll.scrollY() + route.event().scrollDeltaY(), 0, Math.max(0, 340 - extent.height())));
+                route.preventDefault();
+            }
+        });
+        return scroll;
+    }
+
+    /// Keeps the toolbar in view while the page scrolls.
+    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+        float width = limits.maxWidth(), height = limits.maxHeight();
+        float y = 8;
+        for (var item : children()) {
+            boolean last = item == children().getLast();
+            float h = Math.max(0, height - y - 8);
+            cx.layout(item, BoxConstraints.tightFor(Math.max(0, width - 16), last ? h : Math.min(32, h)), false);
+            cx.place(item, 8, y);
+            y += 38;
+        }
+        return LayoutMetrics.of(width, height);
+    }
+
+    /// Built-in style tokens have identity semantics.
+    private static final @Unmodifiable Map<StyleKey<?>, String> NAMES = Map.ofEntries(
+            Map.entry(BACKGROUND, "Background"), Map.entry(FOREGROUND, "Foreground"), Map.entry(CURSOR, "Cursor"),
+            Map.entry(OPACITY, "Opacity"), Map.entry(CORNER_RADII, "Corners"), Map.entry(BORDER_WIDTH, "Border width"),
+            Map.entry(BORDER_COLOR, "Border color"), Map.entry(SHADOW, "Shadow"), Map.entry(PADDING_INLINE, "Inline padding"),
+            Map.entry(PADDING_BLOCK, "Block padding"), Map.entry(GAP, "Gap"), Map.entry(FONT_SIZE, "Font size"));
+
+    /// A single diagnostic line. Row descriptions never retain application instances between frames.
+    @NotNullByDefault
+    private record Line(String text, @Nullable Widget target, int indent, boolean accent) {}
+
+    /// Scrollable projection that shapes only the visible rows.
+    @NotNullByDefault
+    private final class Rows extends Widget implements OverlayPainter {
+        /// Row pitch in logical units.
+        private static final int PITCH = 21;
+        /// Fixed for this page's lifetime.
+        private final int tab;
+        /// Scroll offsets.
+        private float x, y;
+        /// Content extent at last paint.
+        private float width, height;
+        /// Shaped rows are reused when a neighboring animation invalidates the scene.
+        private final LinkedHashMap<String, TextLayoutResult> layouts = new LinkedHashMap<>(64, .75f, true);
+        /// Font environment for cached rows.
+        private @Nullable Environment fonts;
+
+        /// Handles selection without mounting an interactive control for each node.
+        Rows(int tab) {
+            this.tab = tab;
+            hitTestPolicy(HitTestPolicy.OPAQUE);
+            onPointer(EventPhase.AT_TARGET, route -> {
+                var e = route.event();
+                var box = Objects.requireNonNull(layoutGeometry()).snappedLogicalBounds();
+                if (e.action() == PointerAction.SCROLL) {
+                    boolean horizontal = (e.modifiersMask() & KeyEvent.SHIFT) != 0 && e.scrollDeltaX() == 0;
+                    x = Math.clamp(x + (horizontal ? e.scrollDeltaY() : e.scrollDeltaX()), 0, Math.max(0, width - box.width()));
+                    if (!horizontal) y = Math.clamp(y + e.scrollDeltaY(), 0, Math.max(0, height - box.height()));
+                    markDirty(DirtyDomain.PAINT);
+                    route.preventDefault();
+                } else if (e.action() == PointerAction.DOWN && tab == 0) {
+                    int index = (int) ((e.y() - box.y() + y) / PITCH);
+                    var rows = project();
+                    if (index >= 0 && index < rows.size()) {
+                        @Nullable Widget target = rows.get(index).target();
+                        if (target != null) session.select(target);
+                    }
+                }
+            });
+        }
+
+        /// Retains scroll position across application commits.
+        @Override public void paintOverlay(Canvas canvas, Rect area) {
+            var rows = project();
+            var palette = Theme.from(environment()).palette();
+            var env = environment();
+            if (fonts != env) {
+                layouts.clear();
+                fonts = env;
+            }
+            height = rows.size() * PITCH;
+            y = Math.min(y, Math.max(0, height - area.height()));
+            int first = (int) (y / PITCH);
+            for (int i = first; i < rows.size() && i * PITCH - y < area.height(); i++) {
+                var line = rows.get(i);
+                float top = i * PITCH - y;
+                if (line.accent()) canvas.fillRect(new Rect(0, top, area.width(), PITCH), Brush.solid(palette.surfaceSubtle()));
+                @Nullable var layout = layouts.computeIfAbsent(line.text(), label -> DevToolsOverlayPainter.shape(env, label));
+                if (layouts.size() > 128) layouts.pollFirstEntry();
+                if (layout == null) continue;
+                width = Math.max(width, layout.extent().width() + 12 + line.indent());
+                canvas.drawGlyphRuns(layout.glyphRuns(), line.indent() + 6 - x, top + 3,
+                        Brush.solid(line.accent() ? palette.accent() : palette.textPrimary()));
+            }
+            if (height > area.height() && area.width() > 3) {
+                float fraction = area.height() / height;
+                canvas.fillRect(new Rect(area.width() - 3, y * fraction, 3, area.height() * fraction),
+                        Brush.solid(palette.borderStrong()));
+            }
+        }
+
+        /// Selects a diagnostic representation without mutating the inspected tree.
+        private ArrayList<Line> project() {
+            var rows = new ArrayList<Line>();
+            @Nullable var selected = session.selected();
+            if (tab == 2) {
+                history(rows);
+            } else if (tab == 3) {
+                var env = session.appRoot().environment();
+                rows.add(title("Picker " + session.isPickerActive() + "   Flash " + session.isDirtyFlashEnabled()
+                        + "   HUD " + session.isHudVisible()));
+                rows.add(title("Reloads " + session.reload().reloadCount() + "    " + env.get(Environment.TEXT_DIRECTION)
+                        + "    " + env.get(Environment.WRITING_MODE)));
+                rows.add(line("Contrast " + env.get(Environment.HIGH_CONTRAST) + "    Reduced motion " + env.get(Environment.REDUCED_MOTION)));
+            } else {
+                if (selected != null) {
+                    rows.add(title(selected.getClass().getSimpleName() + "#" + selected.nodeId()
+                            + (selected.semanticRole() == null ? "" : "   " + selected.semanticRole())));
+                    if (tab == 0) {
+                        rows.add(line(String.valueOf(selected.mountId())));
+                        @Nullable var limits = selected.lastLayoutConstraints();
+                        if (limits != null) rows.add(line("Width " + limits.minWidth() + ".." + limits.maxWidth()
+                                + "    Height " + limits.minHeight() + ".." + limits.maxHeight()));
+                        @Nullable var geometry = selected.layoutGeometry();
+                        if (geometry != null) {
+                            var bounds = geometry.snappedLogicalBounds();
+                            rows.add(line("Origin " + bounds.x() + ", " + bounds.y() + "    Size " + bounds.width() + " x " + bounds.height()));
+                            rows.add(line("Relayout " + geometry.relayoutBoundary() + "    Repaint " + selected.isRepaintBoundary()));
+                            rows.add(line("Baselines " + geometry.metrics().alphabeticBaseline() + " / " + geometry.metrics().centralBaseline()));
+                        }
+                    } else styles(rows, selected);
+                } else rows.add(title("Pick an element or select a tree row"));
+                if (tab == 0) tree(rows, session.appRoot(), 0, selected);
+            }
+            return rows;
+        }
+
+        /// Preorder traversal excludes the inspector's sibling branch.
+        private void tree(ArrayList<Line> rows, Widget w, int depth, @Nullable Widget selected) {
+            String label = w.getClass().getSimpleName() + "#" + w.nodeId()
+                    + (w.testTag() == null ? "" : " [" + w.testTag() + "]")
+                    + (w.semanticRole() == null ? "" : " " + w.semanticRole())
+                    + (w.isRepaintBoundary() ? " [Repaint]" : "");
+            rows.add(new Line(label, w, depth * 10, selected == w));
+            for (var child : w.children()) tree(rows, child, depth + 1, selected);
+        }
+
+        /// Winning cascade and animated presentation for each resolved token.
+        private void styles(ArrayList<Line> rows, Widget target) {
+            StringBuilder flags = new StringBuilder("State");
+            for (var state : PseudoState.values()) if ((target.pseudoStateMask() & state.mask()) != 0) flags.append(' ').append(state);
+            rows.add(line(flags.toString()));
+            for (var entry : target.inspectStyles()) {
+                rows.add(title(NAMES.getOrDefault(entry.key(), entry.key().toString()) + "   " + entry.origin()
+                        + (entry.dynamic() ? "   dynamic" : "") + (entry.animating() ? "   animating" : "")));
+                rows.add(line("Target   " + entry.targetValue()));
+                rows.add(line("Shown    " + entry.presentedValue()));
+            }
+        }
+
+        /// Interleaves bounded telemetry snapshots in newest-first order.
+        private void history(ArrayList<Line> rows) {
+            var writes = session.telemetry().signals();
+            var frames = session.telemetry().frames();
+            rows.add(title("Commit / present (us)    Damage    Tiles"));
+            for (int i = 0; i < Math.max(writes.size(), frames.size()); i++) {
+                if (i < frames.size()) {
+                    var f = frames.get(i);
+                    rows.add(line(String.format(Locale.ROOT, "#%d  0x%x   %d / %d   %.1f%%   %d", f.version(),
+                            f.dirtyMask(), f.commitMicros(), f.presentMicros(), f.damageRatio() * 100, f.tiles())));
+                }
+                if (i < writes.size()) {
+                    var w = writes.get(i);
+                    rows.add(title("Signal#" + w.sourceId() + (w.label() == null ? "" : " [" + w.label() + "]")
+                            + " r" + w.revision() + " -> " + w.affectedObservers() + " observers"));
+                }
+            }
+        }
+
+        /// Plain diagnostic entry.
+        private static Line line(String text) { return new Line(text, null, 0, false); }
+
+        /// Highlighted diagnostic entry.
+        private static Line title(String text) { return new Line(text, null, 0, true); }
+    }
+}

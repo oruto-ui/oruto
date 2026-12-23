@@ -20,6 +20,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.LongUnaryOperator;
+import java.util.function.ObjLongConsumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static cloud.oruto.core.CommitPhase.*;
@@ -28,6 +30,23 @@ import static cloud.oruto.core.CommitPhase.*;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class UiRuntime extends WidgetHost implements AutoCloseable {
+    /// Receives successful publications and their execution time in nanoseconds.
+    private @Nullable ObjLongConsumer<CommitSnapshot> commitListener;
+    /// Optional timestamp mapping applied once per logical frame.
+    private @Nullable LongUnaryOperator frameClock;
+
+    /// Observes each publication after its post-commit effects, including cascaded commits.
+    public void setCommitListener(@Nullable ObjLongConsumer<CommitSnapshot> listener) {
+        checkExternalMutation();
+        commitListener = listener;
+    }
+
+    /// Maps host timestamps to animation time. The mapping must preserve monotonicity.
+    public void setFrameClock(@Nullable LongUnaryOperator clock) {
+        checkExternalMutation();
+        frameClock = clock;
+    }
+
     /// Bounds post-commit feedback without limiting independent events.
     private static final int MAX_CASCADE = 32;
     /// A registration is removed when its scope closes.
@@ -356,9 +375,11 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     public @Nullable CommitSnapshot commitFrame(long frameTimeNanos) {
         requireIdle();
         if (!hasPendingWork()) return null;
-        frameTime = frameTimeNanos;
+        frameTime = frameClock == null ? frameTimeNanos : frameClock.applyAsLong(frameTimeNanos);
         try {
             for (int cascade = 0; cascade < MAX_CASCADE; cascade++) {
+                @Nullable var listener = commitListener;
+                long started = listener == null ? 0 : System.nanoTime();
                 int retained = after.size();
                 try {
                     publish();
@@ -382,6 +403,9 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                     throw ex;
                 }
                 postCommit();
+                if (listener != null && listener == commitListener) {
+                    listener.accept(Objects.requireNonNull(snapshot), System.nanoTime() - started);
+                }
                 if (after.isEmpty()) return snapshot;
             }
             after.clear();
@@ -391,11 +415,18 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         }
     }
 
+    /// Whether shutdown has begun. Safe for writer-thread cleanup after mount disposal.
+    public boolean isClosed() {
+        return closed;
+    }
+
     /// Retires every mount, dropping outstanding host callbacks.
     @Override
     public void close() {
         if (closed) return;
         requireIdle();
+        input.setPointerFilter(null);
+        input.setKeyFilter(null);
         closed = true;
         phase = STRUCTURAL_RECONCILIATION;
         try {
@@ -405,6 +436,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             previousHits = hits = null;
             scene = null;
             after.clear();
+            commitListener = null;
+            frameClock = null;
             hooks.clear();
             tickers.clear();
             phase = IDLE;

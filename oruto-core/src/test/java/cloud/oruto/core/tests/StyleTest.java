@@ -15,6 +15,7 @@ import cloud.oruto.core.style.PseudoState;
 import cloud.oruto.core.style.SpringTransition;
 import cloud.oruto.core.style.StyleBuilder;
 import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.core.style.StyleOrigin;
 import cloud.oruto.core.style.StyleResolver;
 import cloud.oruto.core.style.StyleSheet;
 import cloud.oruto.core.style.TweenTransition;
@@ -27,6 +28,29 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Reactive cascade and motion at deterministic frame times.
 @NotNullByDefault
 final class StyleTest {
+    /// Inspection distinguishes inherited bindings from control defaults and dormant rules.
+    @Test
+    void inspection() {
+        var value = Signal.ofFloat(12f);
+        try (var scope = new EffectScope();
+             var parent = new StyleResolver(new StyleBuilder().bind(StyleKey.FONT_SIZE, value::get).build(), scope, () -> {});
+             var child = new StyleResolver(new StyleBuilder().opacity(0.5f).build(), scope, () -> {},
+                     new StyleBuilder().gap(3f).build())) {
+            var env = Environment.empty();
+            parent.resolve(env, 0, 0, null);
+            child.resolve(env, 0, 0, parent);
+            var samples = child.inspect();
+            assertThrows(UnsupportedOperationException.class, samples::clear);
+            var font = samples.stream().filter(e -> e.key() == StyleKey.FONT_SIZE).findFirst().orElseThrow();
+            assertEquals(StyleOrigin.INHERITED, font.origin());
+            assertTrue(font.dynamic());
+            assertEquals(12f, font.presentedValue());
+            assertTrue(samples.stream().anyMatch(e -> e.key() == StyleKey.GAP && e.origin() == StyleOrigin.CONTROL_DEFAULT));
+            assertTrue(samples.stream().anyMatch(e -> e.key() == StyleKey.OPACITY && e.origin() == StyleOrigin.APPLICATION));
+            assertTrue(samples.stream().anyMatch(e -> e.key() == StyleKey.FOREGROUND && e.origin() == StyleOrigin.DEFAULT));
+        }
+    }
+
     /// Priority is independent of declaration order and losing bindings are dormant.
     @Test
     void cascade() {
@@ -124,6 +148,11 @@ final class StyleTest {
             runtime.commitFrame(10_000_000L);
             assertEquals(1f, widget.target(StyleKey.OPACITY));
             assertEquals(0f, widget.presented(StyleKey.OPACITY));
+            var sample = widget.inspectStyles().getFirst();
+            assertTrue(sample.animating());
+            assertTrue(sample.dynamic());
+            assertEquals(1f, sample.targetValue());
+            assertEquals(0f, sample.presentedValue());
             assertTrue(runtime.hasPendingWork());
             runtime.commitFrame(60_000_000L);
             assertEquals(0.5f, widget.presented(StyleKey.OPACITY), 0.0001f);

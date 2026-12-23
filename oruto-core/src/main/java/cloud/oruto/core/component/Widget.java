@@ -30,6 +30,7 @@ import cloud.oruto.core.layout.LayoutMetrics;
 import cloud.oruto.core.layout.LayoutParticipant;
 import cloud.oruto.core.style.PseudoState;
 import cloud.oruto.core.style.StyleBuilder;
+import cloud.oruto.core.style.StyleInspection;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.style.StyleResolver;
 import cloud.oruto.core.style.StyleSheet;
@@ -580,6 +581,22 @@ public abstract class Widget implements LayoutParticipant {
     /// Whether scene projection can cache this subtree.
     public final boolean isRepaintBoundary() {
         return Boolean.TRUE.equals(property(REPAINT));
+    }
+
+    /// Most recent parent constraints, or null before layout and after unmount.
+    public final @Nullable BoxConstraints lastLayoutConstraints() {
+        return isMounted() ? runtime().layoutEngine().lastConstraints(this) : null;
+    }
+
+    /// Whether scene projection can cache this subtree.
+    public final boolean hasRepaintBoundary() {
+        return isRepaintBoundary();
+    }
+
+    /// Inspects cached styles without evaluating bindings or creating a resolver.
+    public final @Unmodifiable List<StyleInspection> inspectStyles() {
+        @Nullable var style = property(RESOLVER);
+        return style == null ? List.of() : style.inspect();
     }
 
     /// Geometry of the active binding, or null before layout.

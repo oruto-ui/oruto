@@ -19,6 +19,45 @@ public final class ReactiveContext {
     private final ArrayDeque<Effect> pending = new ArrayDeque<>();
     /// Innermost mutation policy.
     private @Nullable Guard guard;
+    /// Diagnostics for this writer, absent in ordinary operation.
+    private @Nullable Registration observer;
+
+    /// Observes source changes on the current writer until the registration closes.
+    /// The most recently installed live observer receives publications.
+    public static AutoCloseable installObserver(ReactiveObserver observer) {
+        var context = current();
+        return context.observer = context.new Registration(Objects.requireNonNull(observer));
+    }
+
+    /// Allows independent windows to release diagnostics in any order.
+    @NotNullByDefault
+    private final class Registration implements AutoCloseable {
+        /// Publication callback.
+        final ReactiveObserver callback;
+        /// Next live registration.
+        private @Nullable Registration previous = observer;
+
+        /// Saves the preceding observer.
+        Registration(ReactiveObserver callback) {
+            this.callback = callback;
+        }
+
+        /// Removes this registration on its owning writer.
+        @Override public void close() {
+            checkThread();
+            if (observer == this) observer = previous;
+            else {
+                for (@Nullable Registration r = observer; r != null; r = r.previous) {
+                    if (r.previous == this) {
+                        r.previous = previous;
+                        break;
+                    }
+                }
+            }
+            previous = null;
+        }
+    }
+
     /// Current read collector.
     @Nullable Computation tracker;
     /// Birth order for guard-relative local state.
@@ -90,8 +129,24 @@ public final class ReactiveContext {
     void publish(Node source) {
         revision++;
         invalidate(source, Computation.DIRTY);
+        if (observer != null) {
+            int affected = dirty.size();
+            propagate();
+            try {
+                observer.callback.onSignalPublished(source.birth, source instanceof Signal<?> s ? s.debugLabel() : null,
+                        source.version, affected);
+            } finally {
+                flush();
+            }
+        } else {
+            propagate();
+            flush();
+        }
+    }
+
+    /// Completes transitive invalidation before any observer can pull the graph.
+    private void propagate() {
         while (!dirty.isEmpty()) invalidate(dirty.removeFirst(), Computation.MAYBE_DIRTY);
-        flush();
     }
 
     /// Only the first dirty path through a node needs to visit its descendants.

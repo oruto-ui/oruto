@@ -22,6 +22,8 @@ public final class XdgKeymap {
         if (code >= 16 && code <= 25) return "QWERTYUIOP".charAt(code - 16);
         if (code >= 30 && code <= 38) return "ASDFGHJKL".charAt(code - 30);
         if (code >= 44 && code <= 50) return "ZXCVBNM".charAt(code - 44);
+        if (code >= 59 && code <= 68) return code + 53;
+        if (code == 87 || code == 88) return code + 35;
         return switch (code) {
             case 1 -> 27;
             case 14 -> 8;
@@ -51,6 +53,7 @@ public final class XdgKeymap {
     public static int keysym(int sym) {
         if (sym >= 'a' && sym <= 'z') return sym - 32;
         if (sym >= 'A' && sym <= 'Z' || sym >= '0' && sym <= '9') return sym;
+        if (sym >= 0xffbe && sym <= 0xffc9) return 112 + sym - 0xffbe;
         return switch (sym) {
             case 0xff08 -> 8;
             case 0xff09, 0xfe20 -> 9;

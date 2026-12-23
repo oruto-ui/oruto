@@ -9,7 +9,7 @@ abstract class Node {
     /// Affine writer graph.
     final ReactiveContext context = ReactiveContext.current();
     /// Creation order relative to nested guards.
-    private final long birth = ++context.sequence;
+    final long birth = ++context.sequence;
     /// Changes only when the published value changes.
     long version;
     /// Intrusive subscriber list, absent when no live observer needs this value.

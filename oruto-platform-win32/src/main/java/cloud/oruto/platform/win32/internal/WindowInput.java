@@ -31,11 +31,18 @@ final class WindowInput {
     /// Returns whether a message was consumed.
     boolean dispatch(int message, long wParam, long lParam, SurfaceEventListener listener) {
         switch (message) {
-            case 0x0100, 0x0101 -> {
-                var action = message == 0x0101 ? HostKeyAction.UP
+            case 0x0100, 0x0101, 0x0104, 0x0105 -> {
+                // Alt combinations arrive as system keys. Reserve OS shortcuts such as Alt+F4.
+                int mask = modifiers();
+                if (message >= 0x0104 && (mask != 5 || wParam < 'A' || wParam > 'Z')) return false;
+                var action = (message & 1) != 0 ? HostKeyAction.UP
                         : (lParam & 0x40000000L) != 0 ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
                 listener.onKeyEvent(new HostKeyEvent(action, (int) wParam, (int) (lParam >>> 16) & 0x1ff,
-                        null, modifiers(), System.nanoTime()));
+                        null, mask, System.nanoTime()));
+            }
+            case 0x0106 -> {
+                // TranslateMessage also posts WM_SYSCHAR for handled Alt+Shift letters.
+                return modifiers() == 5 && wParam >= 'A' && wParam <= 'Z';
             }
             case 0x0102 -> character((char) wParam, (int) (lParam >>> 16) & 0x1ff, listener);
             case 0x0200, 0x0201, 0x0202, 0x0204, 0x0205, 0x020A -> mouse(message, wParam, lParam, listener);

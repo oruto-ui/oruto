@@ -92,6 +92,23 @@ public final class StyleKey<T> {
         return interpolator;
     }
 
+    /// Stable names for built-in properties in diagnostics.
+    @Override public String toString() {
+        if (this == BACKGROUND) return "BACKGROUND";
+        if (this == CURSOR) return "CURSOR";
+        if (this == FOREGROUND) return "FOREGROUND";
+        if (this == OPACITY) return "OPACITY";
+        if (this == CORNER_RADII) return "CORNER_RADII";
+        if (this == BORDER_WIDTH) return "BORDER_WIDTH";
+        if (this == BORDER_COLOR) return "BORDER_COLOR";
+        if (this == SHADOW) return "SHADOW";
+        if (this == PADDING_INLINE) return "PADDING_INLINE";
+        if (this == PADDING_BLOCK) return "PADDING_BLOCK";
+        if (this == GAP) return "GAP";
+        if (this == FONT_SIZE) return "FONT_SIZE";
+        return super.toString();
+    }
+
     /// Whether descendants inherit this property by default.
     public boolean inherited() {
         return inherited;

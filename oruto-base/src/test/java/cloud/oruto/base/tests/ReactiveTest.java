@@ -14,6 +14,29 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Black-box writer, subscription, disposal and async supersession checks.
 @NotNullByDefault
 class ReactiveTest {
+    /// Publication diagnostics are writer-scoped and never alter dependency tracking.
+    @Test
+    @SuppressWarnings("try")
+    void scopedPublications() throws Exception {
+        var signal = Signal.of("a", "title");
+        var log = new ArrayList<String>();
+        try (var scope = new EffectScope();
+             var outer = ReactiveContext.installObserver((id, label, revision, count) -> {
+                 assertTrue(id > 0);
+                 log.add(label + "/" + revision + "/" + count);
+             })) {
+            scope.effect(signal::get);
+            signal.set("a");
+            signal.set("b");
+            try (var inner = ReactiveContext.installObserver((id, label, revision, count) -> log.add("inner"))) {
+                signal.set("c");
+            }
+            signal.set("d");
+        }
+        signal.set("e");
+        assertEquals(List.of("title/1/1", "inner", "title/3/1"), log);
+    }
+
     /// Each distinct source value publishes once, including signed zero but excluding repeated NaN.
     @Test
     void primitivesAndReferences() {

@@ -398,7 +398,9 @@ function keyboard(e) {
     }
     const down = e.type === "keydown";
     const printable = [...e.key].length === 1 && (!e.ctrlKey && !e.metaKey || e.getModifierState("AltGraph"));
-    const code = /^Key[A-Z]$/.test(e.code) ? e.code.charCodeAt(3) : e.keyCode;
+    // Browser F12 remains available. Alt+Shift+D provides the in-app shortcut.
+    const code = /^F([1-9]|1[0-2])$/.test(e.code) ? 111 + Number(e.code.slice(1))
+        : /^Key[A-Z]$/.test(e.code) ? e.code.charCodeAt(3) : e.keyCode;
     if (e.key === "Dead" || e.key === "Process") return;
     if (e.key !== "F5" && e.key !== "F12") e.preventDefault();
     send("key", {action: down ? (e.repeat ? "REPEAT" : "DOWN") : "UP",

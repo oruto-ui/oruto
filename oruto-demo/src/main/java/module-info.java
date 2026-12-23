@@ -3,6 +3,7 @@ module cloud.oruto.demo {
     requires static org.jetbrains.annotations;
     requires java.net.http;
     requires cloud.oruto.core;
+    requires cloud.oruto.devtools;
     requires cloud.oruto.widgets;
     requires cloud.oruto.render.cpu;
     requires cloud.oruto.render.gpu;

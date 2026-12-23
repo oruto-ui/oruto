@@ -54,6 +54,29 @@ class Win32HostLifecycleTest {
         }
     }
 
+    /// Real HWND dispatch retains every function key without producing text.
+    @Test
+    void functionRow() {
+        try (var host = new Win32PlatformHost()) {
+            var window = host.createWindow(new WindowDescriptor("Keyboard", new Size(120, 60), false, false));
+            long hwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
+            var events = new ArrayList<HostKeyEvent>();
+            window.setEventListener(new SurfaceEventListener() {
+                /// Record both transitions.
+                @Override public void onKeyEvent(HostKeyEvent event) { events.add(event); }
+            });
+            for (int code = 112; code <= 123; code++) {
+                host.sendMessage(hwnd, 0x0100, code, 1);
+                host.sendMessage(hwnd, 0x0101, code, 0xc0000001L);
+            }
+            assertEquals(24, events.size());
+            for (int i = 0; i < events.size(); i++) {
+                assertEquals(112 + i / 2, events.get(i).virtualKeyCode());
+                assertNull(events.get(i).text());
+            }
+        }
+    }
+
     /// An animation must yield to input even when the next frame was already posted.
     @Test
     void animatedWindowYieldsToInputAndExit() {

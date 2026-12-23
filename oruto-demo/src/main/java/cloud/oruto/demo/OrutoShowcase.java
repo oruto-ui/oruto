@@ -15,6 +15,7 @@ import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.host.PopupSession;
 import cloud.oruto.core.host.RenderThreadingMode;
 import cloud.oruto.core.host.WindowHostSession;
+import cloud.oruto.core.input.KeyEvent;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Alignment;
 import cloud.oruto.core.widgets.Box;
@@ -25,6 +26,7 @@ import cloud.oruto.core.widgets.MainAxisAlignment;
 import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.Stack;
 import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.devtools.DevToolsSession;
 import cloud.oruto.image.AlphaMode;
 import cloud.oruto.image.EncodeOptions;
 import cloud.oruto.image.ImageCodecRegistry;
@@ -44,6 +46,8 @@ import cloud.oruto.spi.surface.SurfaceLifecycleState;
 import cloud.oruto.spi.host.ColorScheme;
 import cloud.oruto.spi.host.SystemAppearance;
 import cloud.oruto.spi.surface.HibernationCapability;
+import cloud.oruto.spi.surface.HostKeyAction;
+import cloud.oruto.spi.surface.HostKeyEvent;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.NativeHandleCapability;
@@ -65,6 +69,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.IntStream;
@@ -90,9 +95,9 @@ final class OrutoShowcase {
     /// Manual selection overrides the system palette until Follow OS is selected again.
     private boolean followSystem = true;
     /// Editable caption shared by the card and text field.
-    private final Signal<String> title = Signal.of("Night train  \u591c\u8f66  \uD83D\uDE03");
+    private final Signal<String> title = Signal.of("Night train  \u591c\u8f66  \uD83D\uDE03", "clip.title");
     /// Selected interval in the one-minute preview.
-    private final Signal<RangeSlider.Range> range = Signal.of(INITIAL);
+    private final Signal<RangeSlider.Range> range = Signal.of(INITIAL, "clip.range");
     /// The single owned popup, replaced on subsequent requests.
     private @Nullable PopupSession popup;
 
@@ -106,7 +111,8 @@ final class OrutoShowcase {
             "# Night train\n\n00:12   Fade in the platform ambience.\n00:45   End on the last bell.\n");
 
     /// Owns one showcase window, presenter and font lifetime.
-    static void show(PlatformHost host, @Nullable Path preview, String backend, String webMode, boolean smoke) throws IOException {
+    static void show(PlatformHost host, @Nullable Path preview, String backend, String webMode,
+                     boolean smoke, boolean devtools) throws IOException {
         var tracker = new ResourceLifecycleTracker();
         var fonts = new DemoFonts(tracker);
         var env = Environment.empty().with(TextWidget.FONTS, fonts.chain());
@@ -122,9 +128,16 @@ final class OrutoShowcase {
         @Nullable var remote = accelerate ? window.queryCapability(RemoteGpuCapability.class) : null;
         var presenter = new DemoPresenter(window, resources, hal, remote);
         var mode = browser ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
-        try (var session = new WindowHostSession(host, window, new UiRuntime(), presenter,
-                tracker, mode); presenter;
-             var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
+        var runtime = new UiRuntime();
+        var app = new OrutoShowcase();
+        var owner = new AtomicReference<@Nullable WindowHostSession>();
+        var jobs = Executors.newVirtualThreadPerTaskExecutor();
+        @Nullable var tools = devtools || (!smoke && preview == null)
+                ? DevToolsSession.attach(runtime, presenter,
+                        () -> app.view(host, Objects.requireNonNull(owner.get()), window, jobs)) : null;
+        try (var session = new WindowHostSession(host, window, runtime,
+                tools == null ? presenter : tools.presenter(), tracker, mode); presenter; jobs; tools) {
+            owner.set(session);
             if (browser) System.out.println("Browser renderer: Raster PNG" +
                     (remote == null ? "" : " (awaiting WebGPU negotiation)"));
             if (remote != null) {
@@ -137,12 +150,39 @@ final class OrutoShowcase {
             }
             session.setCloseHandler(host.eventLoop()::requestExit);
             session.setBackgroundColor(Color.argb8(0xffedf2fa));
-            var app = new OrutoShowcase();
-            session.mount(app.view(host, session, window, jobs), env.with(Theme.KEY, Theme.dynamic(app.theme))
-                    .with(Environment.HIGH_CONTRAST, false));
+            var root = tools == null ? app.view(host, session, window, jobs) : tools.rootWidget();
+            if (tools != null) {
+                tools.setHibernateAction(() -> host.eventLoop().post(() -> {
+                    @Nullable var lifecycle = window.queryCapability(HibernationCapability.class);
+                    if (lifecycle != null && root.isMounted()) {
+                        lifecycle.hibernate();
+                        lifecycle.resume();
+                    }
+                }));
+                tools.setOpen(devtools);
+            }
+            session.mount(root, env.with(Theme.KEY, Theme.dynamic(app.theme)).with(Environment.HIGH_CONTRAST, false));
+            if (tools != null) {
+                var registry = tools.reload().registry();
+                registry.register(root.mountScope(), "title", app.title::peek, app.title::set);
+                registry.register(root.mountScope(), "range", app.range::peek, app.range::set);
+            }
             if (smoke) {
                 if (browser) WebDemoProbe.awaitPresentation(session);
                 long first = session.presentedCommitVersion();
+                if (tools != null) {
+                    if (!tools.isOpen()) throw new IllegalStateException("Inspector did not open");
+                    session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 123, 0, null, 0, host.nanoTime()));
+                    session.commit();
+                    if (tools.isOpen()) throw new IllegalStateException("F12 did not close inspector");
+                    session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'D', 0, null,
+                            KeyEvent.ALT | KeyEvent.SHIFT, host.nanoTime()));
+                    session.commit();
+                    if (!tools.isOpen()) throw new IllegalStateException("Alt+Shift+D did not open inspector");
+                    tools.triggerHotRemount();
+                    session.commit();
+                    if (tools.reload().reloadCount() != 1) throw new IllegalStateException("Remount failed");
+                }
                 session.runtime().runEventBatch(() -> app.theme.set(Themes.dark().withDensity(Density.COMPACT)));
                 session.commit();
                 for (int tab : List.of(1, 2, 0)) {
@@ -227,7 +267,12 @@ final class OrutoShowcase {
         session.setAppearanceListener(this::applySystemTheme);
         var files = new NoteFiles(host, window, session, notes, page, jobs);
         session.setDropHandler(files::drop);
-        var appearance = ComboBox.of(List.of("Follow OS", "Light", "Dark", "High contrast"), "Follow OS")
+        String choiceLabel = followSystem ? "Follow OS" : switch (theme.peek().appearance()) {
+            case LIGHT -> "Light";
+            case DARK -> "Dark";
+            case HIGH_CONTRAST -> "High contrast";
+        };
+        var appearance = ComboBox.of(List.of("Follow OS", "Light", "Dark", "High contrast"), choiceLabel)
                 .onChange(choice -> {
                     followSystem = choice.equals("Follow OS");
                     if (followSystem) applySystemTheme(session.systemAppearance());
@@ -241,7 +286,7 @@ final class OrutoShowcase {
             case COMPACT -> "Compact";
             case COMFORTABLE -> "Comfortable";
             case TOUCH -> "Touch";
-        }, Density.COMFORTABLE).onChange(d -> theme.set(theme.peek().withDensity(d)));
+        }, theme.peek().density()).onChange(d -> theme.set(theme.peek().withDensity(d)));
         var switches = Row.create().gap(12).children(appearance, density);
         @Nullable var capability = window.queryCapability(TitlebarCapability.class);
         Widget caption = capability == null
@@ -272,6 +317,7 @@ final class OrutoShowcase {
                     .controlStyle(ControlStyle.QUIET);
             var input = TextInput.controlled(title, title::set).onSubmit(() ->
                     host.eventLoop().post(() -> showPopup(host, session, details)));
+            input.testTag("clip.title");
             input.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceSubtle()))
                     .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary()));
             var tools = Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER)

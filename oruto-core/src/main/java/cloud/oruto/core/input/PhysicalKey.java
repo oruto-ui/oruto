@@ -116,6 +116,30 @@ public enum PhysicalKey {
     ALT,
     /// META key position.
     META,
+    /// F1 key position.
+    F1,
+    /// F2 key position.
+    F2,
+    /// F3 key position.
+    F3,
+    /// F4 key position.
+    F4,
+    /// F5 key position.
+    F5,
+    /// F6 key position.
+    F6,
+    /// F7 key position.
+    F7,
+    /// F8 key position.
+    F8,
+    /// F9 key position.
+    F9,
+    /// F10 key position.
+    F10,
+    /// F11 key position.
+    F11,
+    /// F12 key position.
+    F12,
     /// UNKNOWN key position.
     UNKNOWN
 }

@@ -6,6 +6,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":oruto-devtools"))
     for (module in listOf("core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {
         implementation(project(":oruto-$module"))
     }
@@ -68,6 +69,9 @@ val smokeChecks = listOf(
     launch("shadowJarXdgSmoke", "xdg", bundled = true),
     launch("webDemoSmoke", "web"),
     launch("shadowJarWebSmoke", "web", bundled = true),
+    launch("shadowJarDevToolsSmoke", "web", bundled = true).also { task ->
+        task.configure { args("--devtools") }
+    },
     launch("win32DemoSmoke", "win32", "cpu"),
     launch("d3d11DemoSmoke", "win32", "d3d11"),
     launch("vulkanDemoSmoke", "win32", "vulkan"),

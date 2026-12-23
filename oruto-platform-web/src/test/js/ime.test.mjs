@@ -50,6 +50,15 @@ test("canvas taps do not open the soft keyboard without an editor transition", a
         socket.onmessage({data: JSON.stringify({type, surfaceId, ...fields})});
     const main = elements.get("#oruto-main"), ime = elements.get("#oruto-ime");
     receive("hello", 1, {webgpu: false});
+    await t.test("function keys retain identity without legacy keyCode", () => {
+        for (let i = 1; i <= 12; i++) {
+            const key = "F" + i;
+            const event = Object.assign(new Event("keydown", {cancelable: true}), {key, code: key, keyCode: 0});
+            window.dispatchEvent(event);
+            assert.equal(sent.at(-1).virtualKeyCode, 111 + i);
+            if (i === 12) assert.equal(event.defaultPrevented, false);
+        }
+    });
     main.touch();
     main.touch();
     assert.equal(sent.filter(m => m.type === "pointer" && m.action === "DOWN").length, 2);

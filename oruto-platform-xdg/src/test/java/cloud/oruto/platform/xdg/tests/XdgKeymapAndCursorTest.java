@@ -16,6 +16,16 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Protocol translations require no display server or native libraries.
 @NotNullByDefault
 final class XdgKeymapAndCursorTest {
+    /// Function rows use disjoint scan ranges and never emit printable characters.
+    @Test void functionKeys() {
+        for (int i = 0; i < 12; i++) {
+            int scan = i < 10 ? 59 + i : 77 + i;
+            assertEquals(112 + i, XdgKeymap.evdev(scan));
+            assertEquals(112 + i, XdgKeymap.keysym(0xffbe + i));
+            assertNull(XdgKeymap.x11Key(scan + 8, 0, 0, true).text());
+        }
+    }
+
     /// Every letter and digit retains its physical identity and prints separately.
     @Test void alphanumeric() {
         var scans = List.of(30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50,

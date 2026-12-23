@@ -17,6 +17,9 @@ public final class Signal<T extends @Nullable Object> extends Node implements Re
     /// Latest value, immediately visible within a batch.
     private T value;
 
+    /// Optional diagnostic name, independent of source identity.
+    private @Nullable String debugLabel;
+
     /// Creates a source without publishing a change.
     Signal(T initial) {
         value = initial;
@@ -25,6 +28,18 @@ public final class Signal<T extends @Nullable Object> extends Node implements Re
     /// Creates a writable reference source.
     public static <T extends @Nullable Object> Signal<T> of(T initial) {
         return new Signal<>(initial);
+    }
+
+    /// Creates a source whose diagnostic label is visible to the writer's observer.
+    public static <T extends @Nullable Object> Signal<T> of(T initial, String debugLabel) {
+        var signal = new Signal<T>(initial);
+        signal.debugLabel = Objects.requireNonNull(debugLabel);
+        return signal;
+    }
+
+    /// Optional diagnostic name.
+    public @Nullable String debugLabel() {
+        return debugLabel;
     }
 
     /// Lazily derives a reference value and suppresses equal results.

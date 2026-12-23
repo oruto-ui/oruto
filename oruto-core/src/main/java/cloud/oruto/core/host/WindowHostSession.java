@@ -439,6 +439,18 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (code >= 'A' && code <= 'Z') return PhysicalKey.values()[code - 'A'];
         if (code >= '0' && code <= '9') return PhysicalKey.values()[PhysicalKey.DIGIT_0.ordinal() + code - '0'];
         return switch (code) {
+            case 112 -> PhysicalKey.F1;
+            case 113 -> PhysicalKey.F2;
+            case 114 -> PhysicalKey.F3;
+            case 115 -> PhysicalKey.F4;
+            case 116 -> PhysicalKey.F5;
+            case 117 -> PhysicalKey.F6;
+            case 118 -> PhysicalKey.F7;
+            case 119 -> PhysicalKey.F8;
+            case 120 -> PhysicalKey.F9;
+            case 121 -> PhysicalKey.F10;
+            case 122 -> PhysicalKey.F11;
+            case 123 -> PhysicalKey.F12;
             case 8 -> PhysicalKey.BACKSPACE;
             case 9 -> PhysicalKey.TAB;
             case 13 -> PhysicalKey.ENTER;

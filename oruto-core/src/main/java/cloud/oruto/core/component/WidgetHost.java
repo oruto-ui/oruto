@@ -163,6 +163,12 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         }
     }
 
+    /// Publishes provider changes without reconciling the subtree.
+    final void refreshEnvironment(EnvironmentProvider provider) {
+        refreshEnvironment(provider, provider.environment);
+        environmentRevision.inc();
+    }
+
     /// Recomputes inherited snapshots in document order.
     private void refreshEnvironment(Widget node, Environment environment) {
         node.environment = environment;

@@ -123,6 +123,12 @@ public final class LayoutEngine {
         return scale;
     }
 
+    /// Constraints supplied by the parent before local sizing, or null before the first layout.
+    public @Nullable BoxConstraints lastConstraints(Widget node) {
+        @Nullable Entry entry = entries.get(node);
+        return entry == null || entry.geometry == null ? null : entry.input;
+    }
+
     /// Most recent absolute geometry for this mount.
     public @Nullable LayoutGeometry geometry(Widget node) {
         @Nullable Entry entry = entries.get(node);
