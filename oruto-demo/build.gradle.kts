@@ -10,7 +10,7 @@ dependencies {
     for (module in listOf("core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {
         implementation(project(":oruto-$module"))
     }
-    for (backend in listOf("platform-web", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan")) {
+    for (backend in listOf("platform-web", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal")) {
         runtimeOnly(project(":oruto-$backend"))
     }
 }
@@ -48,7 +48,7 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
             mainModule.set("cloud.oruto.demo")
             mainClass.set(demoClass)
             if (platform != "web") {
-                jvmArgs("--enable-native-access=cloud.oruto.platform.xdg,cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan")
+                jvmArgs("--enable-native-access=cloud.oruto.platform.xdg,cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan,cloud.oruto.gpu.metal")
             }
         }
         args("--platform=$platform", "--backend=$backend")

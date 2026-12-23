@@ -18,7 +18,7 @@ val platformClasses = configurations.create("platformClasses") {
 }
 
 dependencies {
-    for (module in listOf("platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan")) {
+    for (module in listOf("platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     for (module in listOf("base", "spi", "font", "text", "image", "scene", "shader", "render-cpu", "render-gpu",

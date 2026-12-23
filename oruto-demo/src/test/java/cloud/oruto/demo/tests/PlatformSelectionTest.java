@@ -51,5 +51,6 @@ final class PlatformSelectionTest {
         assertTrue(hosts.containsAll(List.of("web", "win32")), hosts.toString());
         assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("d3d11")));
         assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("vulkan")));
+        assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("metal")));
     }
 }

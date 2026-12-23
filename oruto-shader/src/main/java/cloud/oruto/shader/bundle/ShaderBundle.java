@@ -43,6 +43,7 @@ public final class ShaderBundle {
         var data = new LinkedHashMap<Key, byte @Unmodifiable []>();
         data.put(new Key("", ShaderTarget.HLSL_SM_5_0), HlslEmitter.emit(module).getBytes(UTF_8));
         data.put(new Key("", ShaderTarget.WGSL), WgslEmitter.emit(module).getBytes(UTF_8));
+        data.put(new Key("", ShaderTarget.MSL_2_1), MslEmitter.emit(module).getBytes(UTF_8));
         for (var function : module.functions()) {
             if (function.stage() == null) continue;
             var entry = ShaderEntryReflection.of(module, function);

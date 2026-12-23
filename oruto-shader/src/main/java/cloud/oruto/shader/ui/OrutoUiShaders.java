@@ -30,6 +30,9 @@ public final class OrutoUiShaders {
     /// Combined SM 5.0 translation unit.
     public static String hlslSource() { return Compiled.HLSL; }
 
+    /// Combined Metal 2.1 translation unit.
+    public static String mslSource() { return Compiled.MSL; }
+
     /// Combined WebGPU translation unit.
     public static String wgslSource() { return Compiled.WGSL; }
 
@@ -50,6 +53,8 @@ public final class OrutoUiShaders {
     private static final class Compiled {
         /// Immutable payloads shared by all renderers.
         static final ShaderBundle BUNDLE = ShaderBundle.compile("OrutoUI", module());
+        /// Shared Metal module for runtime compilation.
+        static final String MSL = new String(BUNDLE.payload("vs_sdf_box", ShaderTarget.MSL_2_1), StandardCharsets.UTF_8);
         /// Shared WebGPU module with all fourteen stages.
         static final String WGSL = new String(BUNDLE.payload("vs_sdf_box", ShaderTarget.WGSL),
                 StandardCharsets.UTF_8);
