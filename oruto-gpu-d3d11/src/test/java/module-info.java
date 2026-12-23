@@ -2,6 +2,7 @@
 @SuppressWarnings("module")
 open module cloud.oruto.gpu.d3d11.tests {
     requires static org.jetbrains.annotations;
+    requires cloud.oruto.shader;
     requires org.junit.jupiter.api;
     requires cloud.oruto.gpu.d3d11;
     requires cloud.oruto.platform.win32;

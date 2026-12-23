@@ -3,6 +3,7 @@ package cloud.oruto.gpu.d3d11.tests;
 import cloud.oruto.gpu.d3d11.D3D11GpuHal;
 import cloud.oruto.gpu.d3d11.internal.Call;
 import cloud.oruto.spi.gpu.*;
+import cloud.oruto.shader.ui.OrutoUiShaders;
 import java.io.IOException;
 import java.io.InputStream;
 import org.jetbrains.annotations.Nullable;
@@ -30,9 +31,10 @@ class D3D11MetadataAndShaderTest {
         assertFalse(json.contains("reflection"));
     }
 
-    /// All built-in pipelines share a multi-entry resource.
-    @Test void entries() throws IOException {
-        var shader = resource("cloud/oruto/gpu/d3d11/shaders/oruto_ui.hlsl");
+    /// All built-in pipelines share a multi-entry IR module.
+    @Test void entries() {
+        var shader = OrutoUiShaders.hlslSource();
+        assertEquals(14, OrutoUiShaders.compileBundle().entries().size());
         for (var kind : GpuPipelineKind.values()) {
             var name = kind.name().toLowerCase(Locale.ROOT);
             assertTrue(shader.contains("vs_" + name + "("));

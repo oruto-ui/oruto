@@ -21,7 +21,7 @@ dependencies {
     for (module in listOf("platform-win32", "gpu-d3d11")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
-    for (module in listOf("base", "spi", "font", "text", "image", "scene", "render-cpu", "render-gpu",
+    for (module in listOf("base", "spi", "font", "text", "image", "scene", "shader", "render-cpu", "render-gpu",
             "core", "widgets", "test", "platform-web", "demo")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }

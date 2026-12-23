@@ -41,7 +41,7 @@ final class Pipelines implements AutoCloseable {
     Pipelines(MemorySegment device) {
         this.device = device;
         try (var arena = Arena.ofConfined()) {
-            var source = resource("oruto_ui.hlsl");
+            var source = cloud.oruto.shader.ui.OrutoUiShaders.hlslSource().getBytes(java.nio.charset.StandardCharsets.UTF_8);
             MemorySegment input = NULL;
             for (var pipeline : GpuPipelineKind.values()) {
                 int i = pipeline.ordinal();
@@ -105,12 +105,11 @@ final class Pipelines implements AutoCloseable {
         return keep(create(CreateBlendState, device, desc));
     }
 
-    /// Loads checked-in source or optional precompiled bytecode.
+    /// Loads optional precompiled bytecode.
     static byte @Unmodifiable [] resource(String name) {
         try (var in = Pipelines.class.getResourceAsStream("/cloud/oruto/gpu/d3d11/shaders/" + name)) {
             if (in != null) return in.readAllBytes();
-            if (name.endsWith(".dxbc")) return new byte[0];
-            throw new IllegalStateException("Missing shader " + name);
+            return new byte[0];
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
