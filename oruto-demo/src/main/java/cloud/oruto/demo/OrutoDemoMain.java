@@ -74,11 +74,12 @@ public final class OrutoDemoMain {
 
     /// Delegates policy to the application, leaving provider discovery side-effect free.
     public static void main(String @Unmodifiable [] args) throws IOException {
-        String platform = "auto", backend = "auto", webMode = "auto";
+        String platform = "auto", backend = "auto", webMode = "auto", linuxBackend = "auto";
         @Nullable Path preview = null;
         boolean smoke = false;
         for (String arg : args) {
             if (arg.startsWith("--platform=")) platform = arg.substring(11);
+            else if (arg.startsWith("--linux-backend=")) linuxBackend = arg.substring(16);
             else if (arg.startsWith("--backend=")) backend = arg.substring(10);
             else if (arg.startsWith("--web-mode=")) webMode = arg.substring(11);
             else if (arg.startsWith("--preview=")) preview = Path.of(arg.substring(10));
@@ -106,7 +107,9 @@ public final class OrutoDemoMain {
             software.put("web.mode", "raster");
             options = Map.copyOf(software);
         }
-        try (var host = provider.create(provider.kind() == PlatformHostKind.WEB ? options : Map.of())) {
+        var settings = provider.kind() == PlatformHostKind.WEB ? options
+                : provider.id().equals("linux") ? Map.of("linux.backend", linuxBackend) : Map.<String, String>of();
+        try (var host = provider.create(settings)) {
             @Nullable var endpoint = host.queryCapability(RemoteEndpointCapability.class);
             if (endpoint != null) {
                 if (endpoint.endpointUri() != null) System.out.println("Open " + endpoint.endpointUri());

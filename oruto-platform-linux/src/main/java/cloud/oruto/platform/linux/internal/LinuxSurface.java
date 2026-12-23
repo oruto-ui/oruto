@@ -1,0 +1,331 @@
+package cloud.oruto.platform.linux.internal;
+
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.spi.surface.*;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiFunction;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Common native window lifecycle and exclusive retained BGRA presentation.
+@NotNullByDefault
+public abstract class LinuxSurface implements Surface, SoftwarePresentCapability, NativeHandleCapability,
+        CursorCapability, OverlayCapability, TitlebarCapability, DropTargetCapability, HibernationCapability {
+    /// Empty listener while the window is being configured.
+    @NotNullByDefault
+    private static final class Detached implements SurfaceEventListener {}
+    /// No application is attached.
+    private static final SurfaceEventListener EMPTY = new Detached();
+    /// IDs are never reused.
+    private static final AtomicLong NEXT = new AtomicLong();
+    /// Connection writer.
+    protected final LinuxEventLoop loop;
+    /// Stable logical identity.
+    private final long id = NEXT.incrementAndGet();
+    /// Current client metrics.
+    private volatile SurfaceMetrics metrics;
+    /// Hidden windows support offscreen smoke frames until explicitly suspended.
+    private volatile SurfaceLifecycleState state = SurfaceLifecycleState.ACTIVE;
+    /// Installed event sink.
+    private SurfaceEventListener listener = EMPTY;
+    /// One pending wakeup per window.
+    private final AtomicBoolean scheduled = new AtomicBoolean();
+    /// Maximum cadence.
+    private volatile FramePacingConfig pacing = FramePacingConfig.DEFAULT;
+    /// Earliest next callback.
+    private volatile long next;
+    /// Requested client pointer.
+    private CursorShape cursor = CursorShape.DEFAULT;
+    /// Current decorations.
+    private TitlebarMode titlebar = TitlebarMode.SYSTEM;
+    /// Client titlebar map.
+    private @Nullable BiFunction<Float, Float, NonClientHitRegion> hit;
+    /// Incoming drag target.
+    private @Nullable DropTargetHandler drop;
+    /// Explicit input mask, overriding click-through.
+    private @Nullable @Unmodifiable List<Rect> inputs;
+    /// Default input transparency.
+    private boolean transparent;
+    /// Last software frame identity.
+    private long sequence;
+    /// Retained software image.
+    private @Nullable Storage storage;
+    /// Single-writer lease.
+    private @Nullable Frame writer;
+
+    /// Initializes the logical surface before native role creation.
+    protected LinuxSurface(LinuxEventLoop loop, Size size, float scale) {
+        this.loop = loop;
+        metrics = geometry(size, scale);
+    }
+
+    /// Rounds each client extent once.
+    private static SurfaceMetrics geometry(Size size, float scale) {
+        return new SurfaceMetrics(size, new IntSize(Math.round(size.width() * scale),
+                Math.round(size.height() * scale)), scale, Rect.EMPTY);
+    }
+
+    /// Publishes coherent scale and size changes.
+    public final void updateMetrics(Size size, float scale) {
+        var value = geometry(size, scale);
+        if (value.equals(metrics) || isClosed()) return;
+        metrics = value;
+        listener.onMetricsChanged(value);
+    }
+
+    /// Installed application event sink.
+    public final SurfaceEventListener events() { return listener; }
+    /// Replaces the event sink.
+    @Override public final void setEventListener(@Nullable SurfaceEventListener value) {
+        listener = value == null ? EMPTY : value;
+    }
+    /// Native capabilities implemented by this surface.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == SoftwarePresentCapability.class || type == NativeHandleCapability.class
+                || type == CursorCapability.class || type == OverlayCapability.class
+                || type == DropTargetCapability.class || type == HibernationCapability.class
+                || type == TitlebarCapability.class && this instanceof WindowSurface ? type.cast(this) : null;
+    }
+    /// Stable identity.
+    @Override public final long surfaceId() { return id; }
+    /// One native incarnation per surface.
+    @Override public final long surfaceGeneration() { return id; }
+    /// Presentation state.
+    @Override public final SurfaceLifecycleState lifecycleState() { return state; }
+    /// Client extent.
+    @Override public final SurfaceMetrics metrics() { return metrics; }
+    /// True after retirement.
+    public final boolean isClosed() { return state == SurfaceLifecycleState.CLOSED; }
+    /// Changes future callback cadence.
+    @Override public void setFramePacing(FramePacingConfig value) {
+        pacing = Objects.requireNonNull(value);
+        requestWakeup();
+    }
+    /// Schedules one coalesced paint opportunity.
+    @Override public void requestWakeup() {
+        if (state != SurfaceLifecycleState.ACTIVE || !scheduled.compareAndSet(false, true)) return;
+        loop.schedule(next, () -> {
+            scheduled.set(false);
+            if (state != SurfaceLifecycleState.ACTIVE) return;
+            next = System.nanoTime() + switch (pacing.mode()) {
+                case UNCAPPED -> 0;
+                case CAPPED -> 1_000_000_000L / pacing.maxFps();
+                default -> 16_666_667L;
+            };
+            listener.onPaintRequested();
+            if (pacing.mode() == FramePacingMode.CONTINUOUS_VSYNC) requestWakeup();
+        });
+    }
+
+    /// Notifies the application once per transition.
+    private void transition(SurfaceLifecycleState value) {
+        if (isClosed() || state == value) return;
+        state = value;
+        listener.onLifecycleChanged(value);
+    }
+    /// Tracks native mapping transitions.
+    public final void visible(boolean shown) {
+        if (state != SurfaceLifecycleState.HIBERNATED) {
+            transition(shown ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED);
+            if (shown) requestWakeup();
+        }
+    }
+    /// Releases software and native presentation storage after draining the presenter.
+    @Override public final void hibernate() {
+        if (isClosed() || state == SurfaceLifecycleState.HIBERNATED) return;
+        try { transition(SurfaceLifecycleState.HIBERNATED); }
+        finally { release(); trim(); }
+    }
+    /// Requests a complete fresh frame.
+    @Override public final void resume() {
+        if (state != SurfaceLifecycleState.HIBERNATED) return;
+        transition(SurfaceLifecycleState.ACTIVE);
+        requestWakeup();
+    }
+    /// Retires native handles after the application has released any swapchain.
+    @Override public final void close() {
+        loop.check();
+        if (isClosed()) return;
+        try { transition(SurfaceLifecycleState.CLOSED); }
+        finally {
+            listener = EMPTY;
+            release();
+            destroy();
+        }
+    }
+
+    /// Current pointer shape.
+    public final CursorShape cursor() { return cursor; }
+    /// Changes the native pointer if entered.
+    @Override public void setCursor(CursorShape value) {
+        cursor = Objects.requireNonNull(value);
+        if (!isClosed()) cursorChanged(value);
+    }
+    /// Selects compositor or client decorations.
+    @Override public void setTitlebarMode(TitlebarMode value) {
+        titlebar = Objects.requireNonNull(value);
+        if (!isClosed()) decorationChanged(value);
+    }
+    /// Selected decoration policy.
+    @Override public TitlebarMode titlebarMode() { return titlebar; }
+    /// No native buttons occupy the client area.
+    @Override public Rect captionControlsInset() { return Rect.EMPTY; }
+    /// Installs client titlebar hit testing.
+    @Override public void setHitTestHandler(@Nullable BiFunction<Float, Float, NonClientHitRegion> value) { hit = value; }
+    /// Resolves a titlebar operation in client coordinates.
+    public final NonClientHitRegion hit(float x, float y) {
+        return titlebar == TitlebarMode.MERGED && hit != null ? hit.apply(x, y) : NonClientHitRegion.CLIENT;
+    }
+    /// Requests a stacking hint when the window manager permits it.
+    @Override public void setAlwaysOnTop(boolean top) { if (!isClosed()) stackingChanged(top); }
+    /// Sets full-window input transparency without discarding explicit regions.
+    @Override public void setClickThrough(boolean value) { transparent = value; setInputRegions(inputs); }
+    /// Replaces the logical input mask.
+    @Override public void setInputRegions(@Nullable @Unmodifiable List<Rect> regions) {
+        inputs = regions == null ? null : List.copyOf(regions);
+        if (!isClosed()) inputChanged(inputs == null && transparent ? List.of() : inputs);
+    }
+    /// Updates the application drop target.
+    @Override public void setDropHandler(@Nullable DropTargetHandler handler) { drop = handler; }
+    /// Dispatches a drag sample on the platform thread.
+    public final DropEffect drop(HostDropEvent event) {
+        return drop == null || isClosed() ? DropEffect.NONE : drop.onDropEvent(event);
+    }
+
+    /// Native protocol cursor hook.
+    protected abstract void cursorChanged(CursorShape value);
+    /// Optional shell role decoration.
+    protected void decorationChanged(TitlebarMode mode) {}
+    /// Input mask where supported.
+    protected void inputChanged(@Nullable @Unmodifiable List<Rect> regions) {}
+    /// Window manager hint where supported.
+    protected void stackingChanged(boolean top) {}
+    /// Releases nonessential native storage.
+    protected void trim() {}
+    /// Retires native objects on the platform thread.
+    protected abstract void destroy();
+    /// Sends physical damage using a complete retained image.
+    protected abstract void presentPixels(MemorySegment pixels, int width, int height, IntRect damage);
+
+    /// Retains committed pixels separately from a potentially aborted write.
+    @NotNullByDefault
+    private static final class Storage {
+        /// Both buffers may be touched by a render worker.
+        final Arena arena = Arena.ofShared();
+        /// Committed BGRA.
+        final MemorySegment pixels;
+        /// Exclusive renderer destination.
+        final MemorySegment writable;
+        /// Full extent.
+        final IntRect bounds;
+        /// Accumulated pending presentation.
+        IntRect pending = IntRect.EMPTY;
+        /// No baseline yet.
+        boolean first = true;
+
+        /// Allocates a matched pair.
+        Storage(int width, int height) {
+            bounds = new IntRect(0, 0, width, height);
+            long bytes = Math.multiplyExact(4L * width, height);
+            pixels = arena.allocate(bytes, 4);
+            writable = arena.allocate(bytes, 4);
+        }
+    }
+
+    /// Releases only after any outstanding lease has returned.
+    private synchronized void release() {
+        if (storage != null && writer == null) storage.arena.close();
+        storage = null;
+    }
+
+    /// Acquires one exclusive software destination.
+    @Override public synchronized @Nullable SoftwareFrame acquireFrame(int width, int height) {
+        if (state != SurfaceLifecycleState.ACTIVE || width <= 0 || height <= 0 || writer != null) return null;
+        if (storage == null || storage.bounds.width() != width || storage.bounds.height() != height) {
+            release();
+            storage = new Storage(width, height);
+        }
+        writer = new Frame(storage, ++sequence);
+        return writer;
+    }
+
+    /// Coalesces worker submissions while preserving the full latest image.
+    private synchronized void flush(Storage image) {
+        if (storage != image || image.pending.isEmpty() || state != SurfaceLifecycleState.ACTIVE) return;
+        var damage = image.pending;
+        image.pending = IntRect.EMPTY;
+        presentPixels(image.pixels, image.bounds.width(), image.bounds.height(), damage);
+    }
+
+    /// Replays committed pixels after a native expose or buffer release.
+    protected final synchronized void repaint() {
+        if (storage == null || storage.first) { requestWakeup(); return; }
+        storage.pending = storage.bounds;
+        flush(storage);
+    }
+
+    /// Lease valid until close, including during a queued presentation.
+    @NotNullByDefault
+    private final class Frame implements SoftwareFrame {
+        /// Leased buffer pair.
+        private final Storage image;
+        /// Monotonic submission sequence.
+        private final long number;
+        /// Prevents duplicate submissions.
+        private boolean presented;
+
+        /// Opens a renderer lease.
+        Frame(Storage image, long number) {
+            this.image = image;
+            this.number = number;
+        }
+        /// Writable BGRA.
+        @Override public MemorySegment pixels() { return image.writable; }
+        /// Physical width.
+        @Override public int width() { return image.bounds.width(); }
+        /// Physical height.
+        @Override public int height() { return image.bounds.height(); }
+        /// Packed rows.
+        @Override public int strideBytes() { return width() * 4; }
+        /// Native byte order.
+        @Override public boolean bgraOrder() { return true; }
+        /// Monotonic identifier.
+        @Override public long frameId() { return number; }
+        /// Submits the entire extent.
+        @Override public void present() { present(null); }
+        /// Publishes only changed rows to the display thread.
+        @Override public void present(@Nullable IntRect damage) {
+            synchronized (LinuxSurface.this) {
+                if (writer != this || presented) throw new IllegalStateException("Inactive frame");
+                presented = true;
+                if (storage != image) return;
+                var area = damage == null || image.first ? image.bounds : damage.intersect(image.bounds);
+                if (area.isEmpty()) return;
+                image.first = false;
+                for (int y = area.y(); y < area.y() + area.height(); y++) {
+                    long offset = (long) y * strideBytes() + area.x() * 4L;
+                    MemorySegment.copy(image.writable, offset, image.pixels, offset, area.width() * 4L);
+                }
+                boolean queued = !image.pending.isEmpty();
+                image.pending = image.pending.union(area);
+                if (loop.isPlatformThread()) flush(image);
+                else if (!queued) loop.post(() -> flush(image));
+            }
+        }
+        /// Restores the committed baseline on abort.
+        @Override public void close() {
+            synchronized (LinuxSurface.this) {
+                if (writer != this) return;
+                writer = null;
+                if (storage != image) image.arena.close();
+                else if (!presented) image.writable.copyFrom(image.pixels);
+            }
+        }
+    }
+}

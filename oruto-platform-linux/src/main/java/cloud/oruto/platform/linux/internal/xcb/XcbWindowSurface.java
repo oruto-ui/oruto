@@ -1,0 +1,50 @@
+package cloud.oruto.platform.linux.internal.xcb;
+
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.surface.*;
+import org.jetbrains.annotations.NotNullByDefault;
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+/// ICCCM top level.
+@NotNullByDefault
+final class XcbWindowSurface extends XcbSurface implements WindowSurface {
+    /// Sets properties before the first map.
+    XcbWindowSurface(XcbHost host, WindowDescriptor descriptor) {
+        super(host, descriptor.initialLogicalSize(), false);
+        api.words(id, "WM_PROTOCOLS", 4, api.atom("WM_DELETE_WINDOW"));
+        if (!descriptor.decorated()) setTitlebarMode(TitlebarMode.MERGED);
+        if (!descriptor.resizable()) {
+            var size = metrics().physicalSize();
+            api.words(id, "WM_NORMAL_HINTS", 41, 48, 0, 0, 0, 0, size.width(), size.height(),
+                    size.width(), size.height(), 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+        setTitle(descriptor.title());
+    }
+
+    /// Publishes the UTF-8 title.
+    @Override public void setTitle(String title) {
+        api.bytes(id, api.atom("_NET_WM_NAME"), api.atom("UTF8_STRING"), title.getBytes(UTF_8));
+        api.bytes(id, api.atom("WM_NAME"), 31, title.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+        api.request("flush");
+    }
+
+    /// Requests mapping or unmapping.
+    @Override public void setVisible(boolean visible) {
+        api.request(visible ? "map_window" : "unmap_window", id);
+        api.request("flush");
+    }
+
+    /// Creates an override-redirect child overlay.
+    @Override public PopupSurface createPopup(PopupAnchor anchor, Size size) {
+        return new XcbPopupSurface(this, anchor, size);
+    }
+
+    /// Retires dependent popups first.
+    @Override protected void destroy() {
+        for (var w : java.util.List.copyOf(host.windows.values())) {
+            if (w instanceof XcbPopupSurface popup && popup.owner == this) popup.close();
+        }
+        super.destroy();
+    }
+}
