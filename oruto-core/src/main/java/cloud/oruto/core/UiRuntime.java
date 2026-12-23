@@ -7,6 +7,10 @@ import cloud.oruto.base.reactive.ReactiveContext;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.component.WidgetHost;
+import cloud.oruto.core.focus.FocusManager;
+import cloud.oruto.core.input.HitTestSnapshot;
+import cloud.oruto.core.input.InputDispatcher;
+import cloud.oruto.core.semantics.SemanticsBus;
 import cloud.oruto.core.layout.BoxConstraints;
 import cloud.oruto.core.scene.SceneProjector;
 import cloud.oruto.scene.tree.Scene;
@@ -52,11 +56,83 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     private final SceneProjector projector = new SceneProjector();
     /// Most recent published scene.
     private @Nullable Scene scene;
+    /// Geometry accepted atomically with the latest scene.
+    private @Nullable HitTestSnapshot hits;
+    /// One publication of history accommodates a delayed presentation.
+    private @Nullable HitTestSnapshot previousHits;
+    /// Input path and capture storage, reused across commits.
+    private final InputDispatcher input = new InputDispatcher(this);
+    /// Resolves focus using the currently presented tree.
+    private final FocusManager focus = new FocusManager(this, this::restoreAncestorFocus);
+    /// Dormant until a consumer subscribes.
+    private final SemanticsBus semantics = new SemanticsBus(this);
+    /// Borrowed event batch. The writer cannot be reentered.
+    private @Nullable Runnable event;
+    /// Stable adapter avoids a fresh closure on every pointer sample.
+    private final Runnable dispatch = () -> {
+        enter(EVENT_BATCH);
+        Objects.requireNonNull(event).run();
+    };
     /// Shutdown is idempotent.
     private boolean closed;
 
     /// Binds this runtime to the calling thread.
     public UiRuntime() {}
+
+    /// Last accepted geometric input snapshot.
+    public @Nullable HitTestSnapshot lastHitTestSnapshot() {
+        checkThread();
+        return hits;
+    }
+
+    /// Returns retained geometry for causal checks, or null for an expired publication.
+    public @Nullable HitTestSnapshot hitTestSnapshot(long version) {
+        checkThread();
+        if (hits != null && hits.commitVersion() == version) return hits;
+        return previousHits != null && previousHits.commitVersion() == version ? previousHits : null;
+    }
+
+    /// Single-writer input router.
+    public InputDispatcher inputDispatcher() {
+        checkThread();
+        return input;
+    }
+
+    /// Current window's logical focus.
+    public FocusManager focusManager() {
+        checkThread();
+        return focus;
+    }
+
+    /// Optional semantic tree and action registry.
+    public SemanticsBus semanticsBus() {
+        checkThread();
+        return semantics;
+    }
+
+    /// Outstanding domain bits for deterministic wait diagnostics.
+    public int pendingDirtyMask() {
+        checkThread();
+        return pending;
+    }
+
+    /// Number of registered tickers currently requesting frames.
+    public int activeTickers() {
+        checkThread();
+        int count = 0;
+        for (var registration : tickers) if (registration.ticker.isActive()) count++;
+        return count;
+    }
+
+    /// Teardown is independent of the application's unmount hook.
+    @Override
+    protected void retireInteraction(Widget widget) {
+        try {
+            input.onUnmount(widget);
+        } finally {
+            focus.onUnmount(widget);
+        }
+    }
 
     /// Enables the built-in engine in addition to any installed phase hooks.
     public void configureViewport(Size viewportSize, float scaleFactor, Color backgroundColor) {
@@ -178,13 +254,12 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     @Override
     public void runEventBatch(Runnable batch) {
         requireIdle();
+        event = Objects.requireNonNull(batch);
         phase = EVENT_BATCH;
         try {
-            Signal.batch(() -> {
-                enter(EVENT_BATCH);
-                batch.run();
-            });
+            Signal.batch(dispatch);
         } finally {
+            event = null;
             phase = IDLE;
         }
     }
@@ -217,11 +292,27 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             if (size != null && root != null) layoutEngine().layout(root, BoxConstraints.tight(size), scale);
             enter(SCENE_PROJECTION);
             walk();
-            @Nullable Scene candidate = size == null ? null : project(size);
+            @Nullable Scene candidate = null;
+            @Nullable HitTestSnapshot geometry = null;
+            if (size != null) {
+                while (true) {
+                    candidate = project(size);
+                    try {
+                        geometry = new HitTestSnapshot(candidate.commitVersion(), surfaceGeneration, size, scale, root);
+                        break;
+                    } catch (HitTestSnapshot.PartFailure failure) {
+                        handle(failure.owner(), failure.failure());
+                    }
+                }
+                if (semantics.isSubscribed()) semantics.stage(geometry);
+            }
             enter(ATOMIC_PUBLISH);
             publishTree();
             projector.acceptProjection();
             scene = candidate;
+            previousHits = hits;
+            hits = geometry;
+            semantics.acceptProjection();
             snapshot = new CommitSnapshot(commitVersion() + 1, surfaceGeneration, frameTime, pending);
             pending = 0;
             resumeViewports();
@@ -235,7 +326,9 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         phase = POST_COMMIT_EFFECTS;
         Signal.batch(() -> {
             retirePrevious();
+            focus.validateFocus();
             enter(POST_COMMIT_EFFECTS);
+            semantics.notifySubscribers();
             for (int i = 0; i < count; i++) after.removeFirst().run();
         });
     }
@@ -256,6 +349,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                 } catch (RuntimeException | Error ex) {
                     try {
                         projector.rejectProjection();
+                        semantics.rejectProjection();
                         phase = STRUCTURAL_RECONCILIATION;
                         try (var guard = ReactiveContext.installGuard(this::checkWrite)) {
                             rollbackTree(ex instanceof RecoveryFailure);
@@ -291,6 +385,9 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         try {
             closeTree();
         } finally {
+            semantics.close();
+            previousHits = hits = null;
+            scene = null;
             after.clear();
             hooks.clear();
             tickers.clear();

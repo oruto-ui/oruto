@@ -9,6 +9,12 @@ import cloud.oruto.core.MountGuard;
 import cloud.oruto.core.MountId;
 import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.focus.FocusScopeConfig;
+import cloud.oruto.core.input.EventPhase;
+import cloud.oruto.core.input.HitTestPolicy;
+import cloud.oruto.core.input.PointerEvent;
+import cloud.oruto.core.input.KeyEvent;
+import cloud.oruto.core.input.RoutedEventContext;
 import cloud.oruto.core.layout.BoxConstraints;
 import cloud.oruto.core.layout.IntrinsicContext;
 import cloud.oruto.core.layout.IntrinsicKind;
@@ -23,6 +29,7 @@ import cloud.oruto.core.style.StyleResolver;
 import cloud.oruto.core.style.StyleSheet;
 import cloud.oruto.core.widgets.VirtualList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
@@ -36,6 +43,24 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public abstract class Widget implements LayoutParticipant {
+    /// Optional policy registration.
+    private static final PropertyKey<HitTestPolicy> POLICY = new PropertyKey<>();
+    /// Optional slop registration.
+    private static final PropertyKey<Boolean> SLOP = new PropertyKey<>();
+    /// Optional focusable registration.
+    private static final PropertyKey<Boolean> FOCUSABLE = new PropertyKey<>();
+    /// Optional focus scope registration.
+    private static final PropertyKey<FocusScopeConfig> FOCUS_SCOPE = new PropertyKey<>();
+    /// Optional tag registration.
+    private static final PropertyKey<String> TAG = new PropertyKey<>();
+    /// Optional name registration.
+    private static final PropertyKey<String> NAME = new PropertyKey<>();
+    /// Optional sensitive registration.
+    private static final PropertyKey<Boolean> SENSITIVE = new PropertyKey<>();
+    /// Optional pointer registration.
+    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<PointerEvent>>>> POINTER = new PropertyKey<>();
+    /// Optional keyboard registration.
+    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<KeyEvent>>>> KEYBOARD = new PropertyKey<>();
     /// Optional exact extent, subject to parent limits.
     private static final PropertyKey<Size> FIXED = new PropertyKey<>();
     /// Whether the scene fragment may be shared across commits.
@@ -194,6 +219,148 @@ public abstract class Widget implements LayoutParticipant {
     public final <T> T presented(StyleKey<T> key) {
         @Nullable StyleResolver style = property(RESOLVER);
         return style == null ? key.defaultValue() : style.presented(key);
+    }
+
+    /// Selects how this widget participates in geometric hit testing.
+    public final Widget hitTestPolicy(HitTestPolicy policy) {
+        return setProperty(POLICY, Objects.requireNonNull(policy));
+    }
+
+    /// Containers are transparent to input until a target registration is present.
+    public final HitTestPolicy hitTestPolicy() {
+        @Nullable HitTestPolicy policy = property(POLICY);
+        if (policy != null) return policy;
+        return property(POINTER) != null || isFocusable() ? HitTestPolicy.OPAQUE : HitTestPolicy.PASSTHROUGH;
+    }
+
+    /// Enables a minimum 44 dp target for direct touch.
+    public final Widget touchSlopEnabled(boolean enabled) {
+        return setProperty(SLOP, enabled ? Boolean.TRUE : null);
+    }
+
+    /// Whether the widget itself accepts expanded touch hits.
+    public final boolean touchSlopEnabled() {
+        return Boolean.TRUE.equals(property(SLOP));
+    }
+
+    /// Enables or disables interaction for this subtree.
+    public final Widget disabled(boolean disabled) {
+        return setPseudoState(PseudoState.DISABLED, disabled);
+    }
+
+    /// Local disabled state. Hit testing also accounts for ancestors.
+    public final boolean isDisabled() {
+        return (pseudoStateMask & PseudoState.DISABLED.mask()) != 0;
+    }
+
+    /// Enables whole-widget focus independently of focusable subparts.
+    public final Widget focusable(boolean enabled) {
+        return setProperty(FOCUSABLE, enabled ? Boolean.TRUE : null);
+    }
+
+    /// Whether this widget itself can receive focus.
+    public final boolean isFocusable() {
+        return Boolean.TRUE.equals(property(FOCUSABLE));
+    }
+
+    /// Configures sequential traversal and optional focus containment.
+    public final Widget focusScope(FocusScopeConfig config) {
+        return setProperty(FOCUS_SCOPE, Objects.requireNonNull(config));
+    }
+
+    /// Local navigation policy.
+    public final FocusScopeConfig focusScope() {
+        return Objects.requireNonNullElse(property(FOCUS_SCOPE), FocusScopeConfig.DEFAULT);
+    }
+
+    /// Supplies an automation identifier independent of the accessible name.
+    public final Widget testTag(String tag) {
+        return setProperty(TAG, Objects.requireNonNull(tag));
+    }
+
+    /// Optional automation identifier.
+    public final @Nullable String testTag() {
+        return property(TAG);
+    }
+
+    /// Overrides the default accessible name.
+    public final Widget semanticName(String name) {
+        return setProperty(NAME, Objects.requireNonNull(name));
+    }
+
+    /// Optional explicit accessible name.
+    public final @Nullable String semanticName() {
+        return property(NAME);
+    }
+
+    /// Requests redaction of the semantic value.
+    public final Widget sensitive(boolean sensitive) {
+        return setProperty(SENSITIVE, sensitive ? Boolean.TRUE : null);
+    }
+
+    /// Whether semantic data requires redaction.
+    public final boolean isSensitive() {
+        return Boolean.TRUE.equals(property(SENSITIVE));
+    }
+
+    /// Appends a listener to a sparse per-phase chain.
+    private <E> Widget listen(PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<E>>>> key,
+                              EventPhase phase, Consumer<RoutedEventContext<E>> listener) {
+        checkMutation();
+        Objects.requireNonNull(phase);
+        Objects.requireNonNull(listener);
+        @Nullable EnumMap<EventPhase, Consumer<RoutedEventContext<E>>> handlers = property(key);
+        if (handlers == null) {
+            handlers = new EnumMap<>(EventPhase.class);
+            store(key, handlers);
+        }
+        handlers.merge(phase, listener, Consumer::andThen);
+        markDirty(DirtyDomain.SEMANTICS);
+        return this;
+    }
+
+    /// Receives borrowed pointer cursors in registration order.
+    public final Widget onPointer(EventPhase phase, Consumer<RoutedEventContext<PointerEvent>> listener) {
+        return listen(POINTER, phase, listener);
+    }
+
+    /// Receives borrowed key cursors in registration order.
+    public final Widget onKey(EventPhase phase, Consumer<RoutedEventContext<KeyEvent>> listener) {
+        return listen(KEYBOARD, phase, listener);
+    }
+
+    /// Dispatches the current phase without creating iterators.
+    private <E> void deliver(PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<E>>>> key,
+                             RoutedEventContext<E> context) {
+        if (context.currentTarget() != this) throw new IllegalArgumentException("Incorrect route target");
+        @Nullable EnumMap<EventPhase, Consumer<RoutedEventContext<E>>> handlers = property(key);
+        if (handlers != null) {
+            @Nullable Consumer<RoutedEventContext<E>> handler = handlers.get(context.phase());
+            if (handler != null) handler.accept(context);
+        }
+    }
+
+    /// Delivers a live pointer cursor at this node.
+    public final void deliverPointer(RoutedEventContext<PointerEvent> context) {
+        deliver(POINTER, context);
+    }
+
+    /// Delivers a live key cursor at this node.
+    public final void deliverKey(RoutedEventContext<KeyEvent> context) {
+        deliver(KEYBOARD, context);
+    }
+
+    /// Focus restoration is private to the host's retirement path.
+    final void restoreFocus(boolean visible) {
+        pseudoStateMask |= PseudoState.FOCUSED.mask();
+        if (visible) pseudoStateMask |= PseudoState.FOCUS_VISIBLE.mask();
+        else pseudoStateMask &= ~PseudoState.FOCUS_VISIBLE.mask();
+    }
+
+    /// Clears states belonging only to the retired generation.
+    final void resetInteraction() {
+        pseudoStateMask &= ~(PseudoState.FOCUSED.mask() | PseudoState.FOCUS_VISIBLE.mask()
+                | PseudoState.HOVERED.mask() | PseudoState.PRESSED.mask());
     }
 
     /// Toggles one pseudo state and schedules resolution on a change.

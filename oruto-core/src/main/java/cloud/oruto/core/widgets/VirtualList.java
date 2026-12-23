@@ -209,6 +209,15 @@ public final class VirtualList<T> extends ContainerWidget {
         return scrollTo(offset + delta);
     }
 
+    /// Requests the indexed row of the current source snapshot for the next realization pass.
+    public boolean realizeItem(int index) {
+        checkMutation();
+        var snapshot = items.peek();
+        if (index < 0 || index >= snapshot.size()) return false;
+        scrollToKey(key.apply(snapshot.get(index)), 0);
+        return true;
+    }
+
     /// Seeks from the top of a stable item, including in a pending document replacement.
     public VirtualList<T> scrollToKey(Object businessKey, double intraItemOffsetDp) {
         checkMutation();

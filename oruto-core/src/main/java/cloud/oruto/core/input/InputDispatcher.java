@@ -1,0 +1,407 @@
+package cloud.oruto.core.input;
+
+import cloud.oruto.core.CommitPhase;
+import cloud.oruto.core.MountId;
+import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.control.Control;
+import cloud.oruto.core.control.PartId;
+import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.focus.FocusDirection;
+import cloud.oruto.core.focus.FocusTarget;
+import cloud.oruto.core.style.PseudoState;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.BiConsumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Single-writer pointer and keyboard routing over committed geometry.
+/// Listener traversal borrows one cursor and the same event instance from root to target and back.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class InputDispatcher {
+    /// A gesture stays bound to one mount, even if the same widget is later reattached.
+    @NotNullByDefault
+    private static final class Capture {
+        /// Device stream.
+        final int id;
+        /// Logical receiver of subsequent samples.
+        final FocusTarget target;
+        /// Generation and surface when capture began.
+        final MountId mount;
+        /// Device surface that owns the interaction.
+        final long surface;
+        /// A delayed sample cannot belong to a gesture that started later.
+        final long firstVersion;
+        /// Sample used to synthesize cancellation.
+        @Nullable PointerEvent last;
+
+        /// Captures the receiver and current input lifetime.
+        Capture(int id, Widget widget, @Nullable PartId part, long surface, @Nullable PointerEvent last) {
+            this.id = id;
+            target = new FocusTarget(widget, part);
+            mount = widget.mountId();
+            this.surface = surface;
+            this.last = last;
+            firstVersion = last == null ? 0 : last.presentedCommitVersion();
+        }
+    }
+
+    /// UI writer and owner of the published frame.
+    private final UiRuntime runtime;
+    /// Consumed composition keys keep ownership of repeats and release after a commit clears preedit.
+    private final boolean[] composingKeys = new boolean[PhysicalKey.values().length];
+    /// Small list of active pointers. Integer ids are never boxed.
+    private final List<Capture> captures = new ArrayList<>();
+    /// Target first, then its ancestors.
+    private @Nullable Widget[] path = new @Nullable Widget[16];
+    /// Pointer cursor shared across synchronous routes.
+    private final RoutedEventContext<PointerEvent> pointer = new RoutedEventContext<>();
+    /// Keyboard cursor shared across synchronous routes.
+    private final RoutedEventContext<KeyEvent> keyboard = new RoutedEventContext<>();
+    /// Hover is independent of drag capture.
+    private @Nullable Widget hovered;
+    /// Independent control-part hover.
+    private @Nullable PartId hoveredPart;
+    /// Active sample, also guarding against reentrancy.
+    private @Nullable Object pending;
+    /// Result of the current event batch.
+    private boolean delivered;
+    /// Reused across idle-to-event transitions.
+    private final Runnable process = this::processPending;
+
+    /// Uses the supplied UI writer's focus and hit snapshots.
+    public InputDispatcher(UiRuntime runtime) {
+        this.runtime = Objects.requireNonNull(runtime);
+    }
+
+    /// Delivers a pointer sample. Returns false for stale or blocked input.
+    public boolean dispatch(PointerEvent event) {
+        return dispatchEvent(event);
+    }
+
+    /// Routes a key to the focused widget or performs focus traversal.
+    public boolean dispatch(KeyEvent event) {
+        return dispatchEvent(event);
+    }
+
+    /// A host can dispatch several samples inside one explicit batch.
+    private boolean dispatchEvent(Object event) {
+        runtime.checkThread();
+        if (pending != null) throw new IllegalStateException("Reentrant input dispatch");
+        pending = Objects.requireNonNull(event);
+        try {
+            if (runtime.currentPhase() == CommitPhase.EVENT_BATCH) processPending();
+            else runtime.runEventBatch(process);
+            return delivered;
+        } finally {
+            pending = null;
+        }
+    }
+
+    /// Processes the active sample under event-phase permissions.
+    private void processPending() {
+        delivered = pending instanceof PointerEvent event ? pointerEvent(event)
+                : keyEvent((KeyEvent) Objects.requireNonNull(pending));
+    }
+
+    /// Finds a live capture without allocating a map key.
+    private @Nullable Capture capture(int pointerId) {
+        for (int i = 0; i < captures.size(); i++) {
+            var capture = captures.get(i);
+            if (capture.id == pointerId) return capture;
+        }
+        return null;
+    }
+
+    /// Current receiver for a pointer, if captured.
+    public @Nullable FocusTarget capturedTarget(int pointerId) {
+        runtime.checkThread();
+        @Nullable Capture capture = capture(pointerId);
+        return capture == null ? null : capture.target;
+    }
+
+    /// Captures subsequent samples, including those outside the original hit box.
+    public void setPointerCapture(int pointerId, Widget widget, @Nullable PartId partId) {
+        var phase = runtime.currentPhase();
+        if (phase != CommitPhase.IDLE && phase != CommitPhase.EVENT_BATCH) {
+            throw new IllegalStateException("Cannot capture while committing");
+        }
+        @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
+        if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()
+                || frame.entry(widget, partId) == null || frame.isBlocked(widget, partId)) {
+            throw new IllegalArgumentException("Pointer receiver is unavailable");
+        }
+        @Nullable PointerEvent sample = pending instanceof PointerEvent p && p.pointerId() == pointerId ? p : null;
+        releasePointerCapture(pointerId);
+        captures.add(new Capture(pointerId, widget, partId, frame.surfaceGeneration(), sample));
+    }
+
+    /// Releases a capture, if present.
+    public void releasePointerCapture(int pointerId) {
+        runtime.checkThread();
+        @Nullable Capture active = capture(pointerId);
+        if (active != null) captures.remove(active);
+    }
+
+    /// Drops every reference to the retiring generation before running cancellation listeners.
+    public void onUnmount(Widget widget) {
+        runtime.checkThread();
+        if (hovered == widget) {
+            hovered = null;
+            hoveredPart = null;
+        }
+        @Nullable Throwable failure = null;
+        for (int i = captures.size() - 1; i >= 0; i--) {
+            if (i >= captures.size()) continue;
+            var active = captures.get(i);
+            if (active.target.widget() != widget) continue;
+            captures.remove(i);
+            try {
+                cancel(active, false);
+            } catch (RuntimeException | Error ex) {
+                if (failure == null) failure = ex;
+                else if (failure != ex) failure.addSuppressed(ex);
+            }
+        }
+        if (failure instanceof RuntimeException ex) throw ex;
+        if (failure instanceof Error ex) throw ex;
+    }
+
+    /// Keeps the captured part addressable until the control has disarmed.
+    private void abort(Capture active) {
+        try {
+            cancel(active, true);
+        } finally {
+            captures.remove(active);
+        }
+    }
+
+    /// Uses the last actual coordinates even when teardown occurs outside the surface.
+    private void cancel(Capture active, boolean defaults) {
+        @Nullable PointerEvent last = active.last;
+        var event = new PointerEvent(active.id, last == null ? PointerKind.MOUSE : last.kind(),
+                PointerAction.CANCEL, last == null ? 0 : last.x(), last == null ? 0 : last.y(),
+                last == null ? 0 : last.timestampNanos(), active.surface, runtime.commitVersion());
+        routePointer(event, active.target.widget(), active.target.partId(), defaults);
+    }
+
+    /// Rejects input that would resolve to a different receiver in the current frame.
+    private boolean presented(PointerEvent event, HitTestSnapshot frame, int index) {
+        if (frame.commitVersion() == event.presentedCommitVersion()) return true;
+        @Nullable HitTestSnapshot old = runtime.hitTestSnapshot(event.presentedCommitVersion());
+        if (old == null || old.surfaceGeneration() != event.surfaceGeneration()
+                || index < 0) return false;
+        @Nullable HitTestEntry prior = old.hitTest(event.x(), event.y(), event.kind());
+        var next = frame.entries().get(index);
+        return prior != null && prior.widget() == next.widget() && prior.mountId().equals(next.mountId())
+                && prior.partId() == next.partId() && !prior.disabled();
+    }
+
+    /// A drag can finish outside its target. A delayed release must not turn a miss into a click.
+    private boolean validRelease(PointerEvent event, HitTestSnapshot frame, Capture capture, int index) {
+        if (event.action() != PointerAction.UP || event.presentedCommitVersion() == frame.commitVersion()) return true;
+        @Nullable HitTestSnapshot old = runtime.hitTestSnapshot(event.presentedCommitVersion());
+        if (old == null || old.surfaceGeneration() != event.surfaceGeneration()) return false;
+        @Nullable HitTestEntry prior = old.hitTest(event.x(), event.y(), event.kind());
+        @Nullable HitTestEntry now = index < 0 ? null : frame.entries().get(index);
+        if ((prior != null && prior.widget() == capture.target.widget())
+                || (now != null && now.widget() == capture.target.widget())) {
+            return presented(event, frame, index);
+        }
+        return now == null || now.policy() != HitTestPolicy.MODAL_BARRIER;
+    }
+
+    /// Resolves current hit geometry before applying capture and translucent pass-through.
+    private boolean pointerEvent(PointerEvent event) {
+        @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
+        @Nullable Capture active = capture(event.pointerId());
+        if (frame == null || event.surfaceGeneration() != runtime.surfaceGeneration()
+                || event.surfaceGeneration() != frame.surfaceGeneration()) {
+            if (active != null && active.surface != runtime.surfaceGeneration()) {
+                abort(active);
+            }
+            return false;
+        }
+        if (event.presentedCommitVersion() > frame.commitVersion()
+                || active != null && event.presentedCommitVersion() < active.firstVersion) return false;
+        int index = frame.hitIndex(event.x(), event.y(), event.kind(), frame.entries().size());
+        if (active != null && (active.surface != event.surfaceGeneration()
+                || !active.mount.equals(active.target.widget().mountId())
+                || frame.isBlocked(active.target.widget(), active.target.partId())
+                || !validRelease(event, frame, active, index))) {
+            abort(active);
+            return false;
+        }
+        if (active == null && !presented(event, frame, index)) return false;
+        if (event.kind() != PointerKind.TOUCH) {
+            boolean leave = event.action() == PointerAction.LEAVE || event.action() == PointerAction.CANCEL;
+            hover(!leave && index >= 0 ? frame.entries().get(index) : null);
+        }
+        if (active != null) {
+            active.last = event;
+            boolean end = event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL;
+            try {
+                routePointer(event, active.target.widget(), active.target.partId(), true);
+                return true;
+            } finally {
+                if (end) captures.remove(active);
+            }
+        }
+        boolean routed = false;
+        while (index >= 0) {
+            var entry = frame.entries().get(index);
+            if (!enabled(entry)) break;
+            routed = true;
+            boolean stopped = routePointer(event, entry.widget(), entry.partId(), true);
+            if (stopped || entry.policy() != HitTestPolicy.TRANSLUCENT || capture(event.pointerId()) != null
+                    || frame.commitVersion() != event.presentedCommitVersion()) break;
+            index = frame.hitIndex(event.x(), event.y(), event.kind(), index);
+        }
+        return routed;
+    }
+
+    /// A newly disabled ancestor also blocks input before the next publication.
+    private static boolean enabled(HitTestEntry entry) {
+        if (entry.disabled() || !entry.widget().isMounted() || !entry.mountId().equals(entry.widget().mountId())) {
+            return false;
+        }
+        for (@Nullable Widget w = entry.widget(); w != null; w = w.parent()) {
+            if (w.isDisabled()) return false;
+        }
+        return true;
+    }
+
+    /// Hover tracks only the physical mouse or pen target, including independent subparts.
+    private void hover(@Nullable HitTestEntry entry) {
+        if (entry != null && !enabled(entry)) entry = null;
+        @Nullable Widget next = entry == null ? null : entry.widget();
+        @Nullable PartId part = entry == null ? null : entry.partId();
+        if (hovered == next && hoveredPart == part) return;
+        if (hovered instanceof Control<?, ?> control && hoveredPart != null) {
+            control.setPartPseudoState(hoveredPart, PseudoState.HOVERED, false);
+        }
+        if (hovered != null && hovered != next) hovered.setPseudoState(PseudoState.HOVERED, false);
+        if (next != null && hovered != next) next.setPseudoState(PseudoState.HOVERED, true);
+        if (next instanceof Control<?, ?> control && part != null) {
+            control.setPartPseudoState(part, PseudoState.HOVERED, true);
+        }
+        hovered = next;
+        hoveredPart = part;
+    }
+
+    /// Runs the listener route before any target behavior. A prevented release still disarms the control.
+    private boolean routePointer(PointerEvent event, Widget target, @Nullable PartId part, boolean defaults) {
+        pointer.begin(event, target, part);
+        try {
+            traverse(pointer, Widget::deliverPointer);
+            boolean stopped = pointer.isPropagationStopped();
+            if (defaults && (event.action() == PointerAction.DOWN || event.action() == PointerAction.UP)) {
+                for (@Nullable Widget w = target; w != null; w = w.parent()) {
+                    if (w.isDisabled()) {
+                        if (event.action() == PointerAction.DOWN) return true;
+                        pointer.preventDefault();
+                        break;
+                    }
+                }
+            }
+            if (defaults && target instanceof Control<?, ?> control) {
+                pointer.visit(target, EventPhase.AT_TARGET);
+                if (event.action() == PointerAction.CANCEL || !pointer.isDefaultPrevented()) {
+                    control.handlePointer(pointer);
+                } else if (event.action() == PointerAction.UP) {
+                    var cancel = new PointerEvent(event.pointerId(), event.kind(), PointerAction.CANCEL,
+                            event.x(), event.y(), event.timestampNanos(), event.surfaceGeneration(),
+                            event.presentedCommitVersion());
+                    pointer.begin(cancel, target, part);
+                    control.handlePointer(pointer);
+                }
+            } else if (defaults && event.action() == PointerAction.DOWN && target.isFocusable()
+                    && !pointer.isDefaultPrevented()) {
+                runtime.focusManager().requestFocus(new FocusTarget(target, part), false);
+            }
+            return stopped || pointer.isPropagationStopped();
+        } finally {
+            pointer.end();
+        }
+    }
+
+    /// Composition commands belong exclusively to the active IME target.
+    private boolean keyEvent(KeyEvent event) {
+        int key = event.physicalKey().ordinal();
+        if (composingKeys[key]) {
+            if (event.action() != KeyAction.REPEAT) composingKeys[key] = false;
+            if (event.action() != KeyAction.DOWN) return true;
+        }
+        @Nullable FocusTarget focus = runtime.focusManager().currentFocus();
+        @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
+        if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return false;
+        if (focus == null || frame.isBlocked(focus.widget(), focus.partId())) return navigate(event);
+        Widget target = focus.widget();
+        keyboard.begin(event, target, focus.partId());
+        try {
+            if (target instanceof TextInput input && input.hasPreedit() && switch (event.physicalKey()) {
+                case ENTER, ESCAPE, SPACE -> true;
+                default -> false;
+            }) {
+                composingKeys[key] = event.action() != KeyAction.UP;
+                input.handleKey(keyboard);
+                return true;
+            }
+            traverse(keyboard, Widget::deliverKey);
+            if (frame.isBlocked(target, focus.partId())) return true;
+            if (!keyboard.isDefaultPrevented() && target instanceof Control<?, ?> control) {
+                keyboard.visit(target, EventPhase.AT_TARGET);
+                control.handleKey(keyboard);
+            }
+            if (!keyboard.isDefaultPrevented()) navigate(event);
+            return true;
+        } finally {
+            keyboard.end();
+        }
+    }
+
+    /// Unclaimed physical navigation keys move the keyboard focus.
+    private boolean navigate(KeyEvent event) {
+        if (event.action() == KeyAction.UP) return false;
+        var focus = runtime.focusManager();
+        return switch (event.physicalKey()) {
+            case TAB -> (event.modifiersMask() & KeyEvent.SHIFT) == 0
+                    ? focus.moveFocusNext() : focus.moveFocusPrevious();
+            case LEFT -> focus.moveFocusDirection(FocusDirection.LEFT);
+            case RIGHT -> focus.moveFocusDirection(FocusDirection.RIGHT);
+            case UP -> focus.moveFocusDirection(FocusDirection.UP);
+            case DOWN -> focus.moveFocusDirection(FocusDirection.DOWN);
+            default -> false;
+        };
+    }
+
+    /// Borrows one path for both directions. Handler exceptions cannot retain the tree.
+    private <E> void traverse(RoutedEventContext<E> cx, BiConsumer<Widget, RoutedEventContext<E>> deliver) {
+        int count = 0;
+        try {
+            for (@Nullable Widget widget = cx.target(); widget != null; widget = widget.parent()) {
+                if (count == path.length) path = Arrays.copyOf(path, count * 2);
+                path[count++] = widget;
+            }
+            for (int i = count - 1; i > 0; i--) {
+                var widget = Objects.requireNonNull(path[i]);
+                cx.visit(widget, EventPhase.CAPTURING);
+                deliver.accept(widget, cx);
+                if (cx.isPropagationStopped()) return;
+            }
+            cx.visit(cx.target(), EventPhase.AT_TARGET);
+            deliver.accept(cx.target(), cx);
+            for (int i = 1; i < count && !cx.isPropagationStopped(); i++) {
+                var widget = Objects.requireNonNull(path[i]);
+                cx.visit(widget, EventPhase.BUBBLING);
+                deliver.accept(widget, cx);
+            }
+        } finally {
+            Arrays.fill(path, 0, count, null);
+        }
+    }
+}

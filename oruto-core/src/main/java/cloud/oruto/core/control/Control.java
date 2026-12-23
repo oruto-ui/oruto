@@ -1,0 +1,178 @@
+package cloud.oruto.core.control;
+
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.input.HitTestEntry;
+import cloud.oruto.core.input.HitTestPolicy;
+import cloud.oruto.core.input.KeyEvent;
+import cloud.oruto.core.input.PointerAction;
+import cloud.oruto.core.input.PointerEvent;
+import cloud.oruto.core.input.RoutedEventContext;
+import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.IntrinsicContext;
+import cloud.oruto.core.layout.IntrinsicKind;
+import cloud.oruto.core.layout.LayoutContext;
+import cloud.oruto.core.layout.LayoutGeometry;
+import cloud.oruto.core.layout.LayoutMetrics;
+import cloud.oruto.core.semantics.SemanticAction;
+import cloud.oruto.core.style.PseudoState;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.scene.Canvas;
+import cloud.oruto.text.FontFallbackChain;
+import cloud.oruto.text.TextAlign;
+import cloud.oruto.text.TextLayoutConstraints;
+import cloud.oruto.text.TextLayoutEngine;
+import cloud.oruto.text.TextLayoutResult;
+import cloud.oruto.text.TextParagraph;
+import cloud.oruto.text.TextStyle;
+import cloud.oruto.text.WritingMode;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// A lookless leaf. The first type parameter must be the concrete control type.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public abstract class Control<C extends Control<C, B>, B extends ControlBehavior<C>> extends Widget {
+    /// Interaction logic retained across presentation changes.
+    private final B behavior;
+    /// Active presentation.
+    private ControlSkin<C> skin;
+    /// Overrides application-provided fonts for this control.
+    private @Nullable FontFallbackChain fonts;
+    /// Independent interaction flags indexed by part identity.
+    private final Map<PartId, Integer> states = new IdentityHashMap<>();
+
+    /// Initializes an opaque control. Composite controls can move focusability to their parts.
+    @SuppressWarnings("this-escape") // The final setters only update private slots on this detached widget.
+    protected Control(B behavior, ControlSkin<C> skin) {
+        this.behavior = Objects.requireNonNull(behavior);
+        this.skin = Objects.requireNonNull(skin);
+        focusable(true);
+        touchSlopEnabled(true);
+        hitTestPolicy(HitTestPolicy.OPAQUE);
+    }
+
+    /// Returns the concrete receiver required by the skin contract.
+    @SuppressWarnings("unchecked")
+    private C self() {
+        return (C) this;
+    }
+
+    /// Current input behavior.
+    public final B behavior() {
+        return behavior;
+    }
+
+    /// Current presentation.
+    public final ControlSkin<C> skin() {
+        return skin;
+    }
+
+    /// Replaces presentation while preserving the control and its state.
+    public final C skin(ControlSkin<C> value) {
+        checkMutation();
+        skin = Objects.requireNonNull(value);
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
+        return self();
+    }
+
+    /// Sets a local font chain in preference to the inherited one.
+    public final C fonts(FontFallbackChain chain) {
+        checkMutation();
+        fonts = Objects.requireNonNull(chain);
+        markDirty(DirtyDomain.LAYOUT);
+        return self();
+    }
+
+    /// Shapes one horizontal line. Hosts without a font chain still get interactive geometry.
+    protected final @Nullable TextLayoutResult shape(String text, long revision) {
+        @Nullable FontFallbackChain chain = fonts;
+        if (chain == null) {
+            if (!environment().containsLocal(TextWidget.FONTS)) return null;
+            chain = environment().get(TextWidget.FONTS);
+        }
+        var style = TextStyle.builder(chain, presented(StyleKey.FONT_SIZE)).build();
+        var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
+                environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64);
+        return new TextLayoutEngine().layout(TextParagraph.of(text, style), limits);
+    }
+
+    /// Current region of the widget before ancestor clipping.
+    protected final HitTestEntry hitEntry() {
+        var snapshot = Objects.requireNonNull(runtime().lastHitTestSnapshot());
+        return Objects.requireNonNull(snapshot.entry(this, null));
+    }
+
+    /// Independent state of one part or zero before its first interaction.
+    public final int partPseudoStateMask(PartId part) {
+        return states.getOrDefault(part, 0);
+    }
+
+    /// Updates the selected part without affecting sibling interactions.
+    public final void setPartPseudoState(PartId part, PseudoState state, boolean enabled) {
+        checkMutation();
+        int before = partPseudoStateMask(part);
+        int next = enabled ? before | state.mask() : before & ~state.mask();
+        if (next == before) return;
+        if (next == 0) states.remove(part);
+        else states.put(part, next);
+        markDirty(DirtyDomain.PAINT);
+        markDirty(DirtyDomain.SEMANTICS);
+    }
+
+    /// Uses the same snapped coordinates for each projected representation.
+    public final @Unmodifiable List<SubPart> subParts() {
+        @Nullable LayoutGeometry geometry = layoutGeometry();
+        if (geometry == null) return List.of();
+        var box = geometry.snappedLogicalBounds();
+        return List.copyOf(skin.subParts(self(), new Rect(0, 0, box.width(), box.height())));
+    }
+
+    /// Delegates final measurement to the skin.
+    @Override
+    public final LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
+        return skin.measure(self(), cx, constraints);
+    }
+
+    /// Delegates natural extents to the skin.
+    @Override
+    public final float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        return skin.intrinsic(self(), kind, crossExtent);
+    }
+
+    /// Records local drawing commands for the current presentation.
+    public final void paint(Canvas canvas, Rect localBounds, float scale) {
+        skin.paint(self(), canvas, localBounds, scale);
+    }
+
+    /// Performs the uncancelled pointer action.
+    public final void handlePointer(RoutedEventContext<PointerEvent> cx) {
+        if (!isDisabled() || cx.event().action() == PointerAction.CANCEL) behavior.pointer(self(), cx);
+    }
+
+    /// Performs the uncancelled keyboard action.
+    public final void handleKey(RoutedEventContext<KeyEvent> cx) {
+        if (!isDisabled()) behavior.key(self(), cx);
+    }
+
+    /// Invokes the semantic equivalent of an input action.
+    public final boolean performAction(@Nullable PartId part, SemanticAction action, @Nullable Object argument) {
+        checkMutation();
+        return isMounted() && !isDisabled() && behavior.perform(self(), part, action, argument);
+    }
+
+    /// Drops transient flags when this binding retires.
+    @Override
+    protected void onUnmount() {
+        states.clear();
+    }
+}

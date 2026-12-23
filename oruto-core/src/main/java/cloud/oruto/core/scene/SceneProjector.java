@@ -9,6 +9,7 @@ import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.control.Control;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.ImageFit;
 import cloud.oruto.core.widgets.ImageWidget;
@@ -133,7 +134,8 @@ public final class SceneProjector {
         @Nullable Consumer<Canvas> paint = drawing(widget, bounds, scale);
         DisplayList tape = DisplayList.EMPTY;
         if (paint != null) {
-            boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0;
+            boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0
+                    || widget instanceof Control<?, ?> && widget.subtreePaintDirty();
             tape = !repaint && prior != null && paint.equals(prior.paint())
                     ? prior.tape() : DisplayList.record(paint);
         }
@@ -172,6 +174,7 @@ public final class SceneProjector {
     private static @Nullable Consumer<Canvas> drawing(Widget widget, Rect bounds, float scale) {
         var area = new Rect(0, 0, bounds.width(), bounds.height());
         return switch (widget) {
+            case Control<?, ?> control -> new SkinDrawing(control, area, scale);
             case Box box -> new Decoration(RoundedRect.of(area, box.presented(CORNER_RADII)),
                     box.presented(SHADOW), box.presented(BACKGROUND), box.borderWidth().toLogical(scale),
                     box.presented(BORDER_COLOR));
@@ -181,6 +184,16 @@ public final class SceneProjector {
                     image.fit(), image.sampling());
             default -> null;
         };
+    }
+
+    /// Only recorded primitives cross the publication boundary.
+    @NotNullByDefault
+    private record SkinDrawing(Control<?, ?> control, Rect area, float scale) implements Consumer<Canvas> {
+        /// Records the currently selected skin in control-local coordinates.
+        @Override
+        public void accept(Canvas canvas) {
+            control.paint(canvas, area, scale);
+        }
     }
 
     /// Rounded decoration with a border entirely inside the snapped outer bounds.

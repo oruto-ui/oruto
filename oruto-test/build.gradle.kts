@@ -1,0 +1,11 @@
+plugins {
+    id("oruto.java-library")
+}
+
+description = "Deterministic headless test platform and pixel assertions"
+
+dependencies {
+    api(project(":oruto-core"))
+    api(project(":oruto-render-cpu"))
+    api(project(":oruto-image"))
+}

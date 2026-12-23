@@ -1,0 +1,39 @@
+package cloud.oruto.core.semantics;
+
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.core.MountId;
+import cloud.oruto.core.control.PartId;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// An immutable view of one mounted widget or part. Private content is erased on construction.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public record SemanticNode(long semanticId, long widgetNodeId, MountId mountId, @Nullable PartId partId,
+                           SemanticRole role, String name, @Nullable String testTag, @Nullable String value,
+                           Rect bounds, int flags, @Unmodifiable Set<SemanticAction> actions,
+                           @Unmodifiable List<Long> childIds, @Nullable Double valueMin,
+                           @Nullable Double valueMax, @Nullable Double valueNow) {
+    /// Takes independent snapshots and strips private values before storage.
+    public SemanticNode {
+        Objects.requireNonNull(mountId);
+        Objects.requireNonNull(role);
+        Objects.requireNonNull(name);
+        Objects.requireNonNull(bounds);
+        actions = Set.copyOf(actions);
+        childIds = List.copyOf(childIds);
+        if ((flags & (SemanticFlag.PASSWORD.mask() | SemanticFlag.SENSITIVE.mask())) != 0) {
+            value = null;
+            valueNow = null;
+        }
+    }
+
+    /// Tests one semantic flag.
+    public boolean hasFlag(SemanticFlag flag) {
+        return (flags & flag.mask()) != 0;
+    }
+}

@@ -246,6 +246,21 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         }
     }
 
+    /// Requests one logical update without manufacturing a widget mutation.
+    public final void requestCommit(DirtyDomain domain) {
+        checkExternalMutation();
+        pending |= domain.mask();
+    }
+
+    /// Unbinds input before invalidating the generation or severing the route.
+    protected abstract void retireInteraction(Widget node);
+
+    /// Restores focus to a surviving ancestor under a guarded teardown.
+    protected final void restoreAncestorFocus(Widget node, boolean visible) {
+        node.restoreFocus(visible);
+        dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
+    }
+
     /// Guard installed for phases two through seven.
     protected final void checkWrite(Object signal, boolean local) {
         if (phase == STRUCTURAL_RECONCILIATION) {
@@ -428,6 +443,12 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     private @Nullable Throwable dispose(Widget node, @Nullable Throwable error) {
         @Nullable EffectScope scope = node.mountScope;
         if (scope == null) return error;
+        try {
+            retireInteraction(node);
+        } catch (RuntimeException | Error failure) {
+            error = combine(error, failure);
+        }
+        node.resetInteraction();
         node.mountId = new MountId(node.nodeId(), node.mountId.generation() + 1);
         owners.remove(scope);
         selectors.remove(node);
