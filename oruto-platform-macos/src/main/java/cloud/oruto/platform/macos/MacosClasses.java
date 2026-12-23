@@ -1,0 +1,111 @@
+package cloud.oruto.platform.macos;
+
+import org.jetbrains.annotations.*;
+import java.lang.foreign.*;
+import java.util.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static cloud.oruto.platform.macos.internal.MacosObjc.*;
+
+/// Process-wide Objective-C classes with per-object routing on the AppKit thread.
+@NotNullByDefault
+final class MacosClasses {
+    /// Receiver lifetime ends before native release.
+    static final Map<Long,MacosSurface> ROUTES = new HashMap<>();
+    /// Zero-filled fallback for stale aggregate queries.
+    private static final MemorySegment ZERO = Arena.global().allocate(32,8);
+    /// Class registration is permanent.
+    private static boolean installed;
+    /// Static registration only.
+    private MacosClasses() {}
+    /// Allocates an unregistered Objective-C subclass.
+    private static MemorySegment subclass(String base, String name) {
+        try (var a = Arena.ofConfined()) {
+            var type = (MemorySegment)call("objc_allocateClassPair",cls(base),a.allocateFrom(name),0L);
+            if (type.address()==0) throw new IllegalStateException("Cannot allocate " + name);
+            return type;
+        }
+    }
+    /// ABI encodings for Objective-C introspection.
+    private static String encoding(char type) {
+        return switch (type) {
+            case 'N' -> "{_NSRange=QQ}";
+            case 'P' -> "{CGPoint=dd}";
+            case 'R' -> "{CGRect={CGPoint=dd}{CGSize=dd}}";
+            case 'p' -> "@";
+            case 'l' -> "q";
+            case 'b' -> System.getProperty("os.arch").equals("aarch64") ? "B" : "c";
+            default -> "v";
+        };
+    }
+    /// Registers methods sharing a signature and a guarded receiver lookup.
+    private static void methods(MemorySegment type, String sig, String names) {
+        for (String name : names.split(" ")) {
+            var imp = stub(sig,args -> {
+                @Nullable MacosSurface surface = null;
+                try {
+                    long receiver = ((MemorySegment)args[0]).address();
+                    if (name.equals("isFlipped") || name.equals("acceptsFirstResponder"))
+                        return (byte)1;
+                    if (name.equals("makeBackingLayer")) return ptr(cls("CAMetalLayer"),"layer");
+                    surface = ROUTES.get(receiver);
+                    if (surface != null) return surface.dispatch(receiver,name,args);
+                } catch (Throwable ex) {
+                    if (surface != null) surface.host.report(ex);
+                }
+                return switch (sig.charAt(0)) {
+                    case 'b' -> (byte)0;
+                    case 'l' -> 0L;
+                    case 'N','R' -> ZERO;
+                    default -> NULL;
+                };
+            });
+            StringBuilder types = new StringBuilder(encoding(sig.charAt(0))).append("@:");
+            for (int i=3;i<sig.length();i++) types.append(encoding(sig.charAt(i)));
+            if (name.endsWith("actualRange:")) types.replace(types.length()-1,types.length(),"^{_NSRange=QQ}");
+            if (name.equals("doCommandBySelector:")) types.setCharAt(types.length()-1,':');
+            try (var a = Arena.ofConfined()) {
+                if ((byte)call("class_addMethod",type,sel(name),imp,a.allocateFrom(types.toString()))==0)
+                    throw new IllegalStateException("Cannot register " + name);
+            }
+        }
+    }
+    /// Registers only after the main-thread guard.
+    static synchronized void install() {
+        if (installed) return;
+        var view = subclass("NSView","OrutoContentView");
+        call("class_addProtocol",view,lookup("objc_getProtocol","NSTextInputClient"));
+        methods(view,"bpp","isFlipped acceptsFirstResponder hasMarkedText isAccessibilityElement");
+        methods(view,"ppp","makeBackingLayer validAttributesForMarkedText accessibilityChildren");
+        methods(view,"vpp","unmarkText viewDidChangeEffectiveAppearance");
+        methods(view,"vppp","mouseDown: mouseUp: mouseMoved: mouseDragged: rightMouseDown: rightMouseUp: "
+                + "rightMouseDragged: otherMouseDown: otherMouseUp: otherMouseDragged: mouseEntered: mouseExited: "
+                + "scrollWheel: keyDown: keyUp: flagsChanged: doCommandBySelector: draggingExited: "
+                + "copy: cut: paste: selectAll: appearanceChanged:");
+        methods(view,"vpppNN","setMarkedText:selectedRange:replacementRange:");
+        methods(view,"vpppN","insertText:replacementRange:");
+        methods(view,"Npp","markedRange selectedRange");
+        methods(view,"RppNp","firstRectForCharacterRange:actualRange:");
+        methods(view,"pppNp","attributedSubstringForProposedRange:actualRange:");
+        methods(view,"lppP","characterIndexForPoint:");
+        methods(view,"lppp","draggingEntered: draggingUpdated:");
+        methods(view,"bppp","performDragOperation:");
+        methods(view,"pppP","accessibilityHitTest:");
+        call("objc_registerClassPair",view);
+        var delegate = subclass("NSObject","OrutoWindowDelegate");
+        methods(delegate,"bppp","windowShouldClose:");
+        methods(delegate,"vppp","windowDidResize: windowDidChangeBackingProperties: windowDidBecomeKey: "
+                + "windowDidResignKey: windowDidMiniaturize: windowDidDeminiaturize:");
+        call("objc_registerClassPair",delegate);
+        var ax = subclass("NSAccessibilityElement","OrutoAccessible");
+        methods(ax,"ppp","accessibilityRole accessibilityLabel accessibilityValue accessibilityChildren accessibilityParent");
+        methods(ax,"bpp","accessibilityPerformPress isAccessibilityFocused isAccessibilityEnabled "
+                + "isAccessibilitySelected isAccessibilityExpanded isAccessibilityElement");
+        methods(ax,"vppb","setAccessibilityFocused:");
+        methods(ax,"vppp","setAccessibilityValue:");
+        methods(ax,"Rpp","accessibilityFrame");
+        methods(ax,"pppl","accessibilityChildAtIndex:");
+        methods(ax,"ppppll","accessibilityArrayAttributeValues:index:maxCount:");
+        call("objc_registerClassPair",ax);
+        installed = true;
+    }
+}

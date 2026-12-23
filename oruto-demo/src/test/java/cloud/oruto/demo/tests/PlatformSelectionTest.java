@@ -48,7 +48,7 @@ final class PlatformSelectionTest {
     /// Even on another OS native provider metadata must be readable without native access.
     @Test void servicesAreDiscoverable() {
         var hosts = ServiceLoader.load(PlatformHostProvider.class).stream().map(p -> p.get().id()).toList();
-        assertTrue(hosts.containsAll(List.of("web", "win32")), hosts.toString());
+        assertTrue(hosts.containsAll(List.of("web", "win32", "xdg", "macos")), hosts.toString());
         assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("d3d11")));
         assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("vulkan")));
         assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("metal")));

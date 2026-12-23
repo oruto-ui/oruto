@@ -1,0 +1,91 @@
+package cloud.oruto.platform.macos;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.spi.host.*;
+import cloud.oruto.spi.surface.*;
+import java.lang.foreign.*;
+import java.util.*;
+import java.util.function.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static cloud.oruto.platform.macos.internal.MacosObjc.*;
+
+/// AppKit owns the process main thread. Launch with -XstartOnFirstThread.
+@NotNullByDefault
+@SuppressWarnings({"try","exports"})
+public final class MacosPlatformHost implements PlatformHost {
+    /// Native dispatch loop.
+    final MacosEventLoop loop;
+    /// Shared desktop services.
+    final MacosDesktop desktop;
+    /// Live windows and panels.
+    final Set<MacosSurface> surfaces = new LinkedHashSet<>();
+    /// Covers calls made between initialization and entering the native loop.
+    private final Pool outer;
+    /// Prevents duplicate pool pops.
+    private boolean closed;
+    /// Callback failure sink.
+    private @Nullable Consumer<Throwable> handler;
+
+    /// Validates Thread 0 before initializing AppKit.
+    public MacosPlatformHost() {
+        if (!new MacosPlatformHostProvider().isAvailable()) throw new UnsupportedOperationException("Requires 64-bit macOS");
+        if (!mainThread()) throw new IllegalStateException("Launch AppKit with -XstartOnFirstThread");
+        try (var scope = pool()) {
+            var app = ptr(cls("NSApplication"),"sharedApplication");
+            loop = new MacosEventLoop(app);
+            msg("bl",app,"setActivationPolicy:",0L);
+            MacosClasses.install();
+            var bar = ptr(cls("NSMenu"),"new");
+            menu(bar,"Oruto","About Oruto","orderFrontStandardAboutPanel:","","Hide Oruto","hide:","h","Quit Oruto","terminate:","q");
+            menu(bar,"Edit","Cut","cut:","x","Copy","copy:","c","Paste","paste:","v","Select All","selectAll:","a");
+            send(app,"setMainMenu:",bar);
+            send(bar,"release");
+            send(app,"finishLaunching");
+            desktop = new MacosDesktop(this);
+        }
+        outer = pool();
+    }
+    /// Adds responder-chain commands.
+    private static void menu(MemorySegment bar, String title, String... items) {
+        var item = ptr(bar,"addItemWithTitle:action:keyEquivalent:",str(title),NULL,str(""));
+        var menu = ptr(ptr(cls("NSMenu"),"alloc"),"initWithTitle:",str(title));
+        for (int i=0;i<items.length;i+=3)
+            ptr(menu,"addItemWithTitle:action:keyEquivalent:",str(items[i]),sel(items[i+1]),str(items[i+2]));
+        send(item,"setSubmenu:",menu);
+        send(menu,"release");
+    }
+    /// Installs diagnostics for exceptions crossing into native dispatch.
+    public void setUncaughtUpcallHandler(@Nullable Consumer<Throwable> handler) { this.handler = handler; }
+    /// Prevents user exceptions from unwinding through AppKit.
+    void report(Throwable ex) {
+        try { if (handler != null) handler.accept(ex); else ex.printStackTrace(); }
+        catch (Throwable ignored) { /* The native stack must always regain control. */ }
+    }
+    /// Stable host name.
+    @Override public String name() { return "macos"; }
+    /// Main thread dispatcher.
+    @Override public HostEventLoop eventLoop() { return loop; }
+    /// Monotonic time.
+    @Override public long nanoTime() { return System.nanoTime(); }
+    /// Creates a hidden native window.
+    @Override public WindowSurface createWindow(WindowDescriptor descriptor) {
+        if (!loop.isPlatformThread()) throw new IllegalStateException("Expected AppKit thread");
+        return new MacosWindowSurface(this,descriptor);
+    }
+    /// Host services.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type.isInstance(desktop) ? type.cast(desktop) : null;
+    }
+    /// Closes panels before owner resources.
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        try {
+            for (var surface : List.copyOf(surfaces).reversed()) surface.close();
+            desktop.close();
+            loop.requestExit();
+        } finally {
+            outer.close();
+        }
+    }
+}

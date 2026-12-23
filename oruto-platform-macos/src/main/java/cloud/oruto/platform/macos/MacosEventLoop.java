@@ -1,0 +1,81 @@
+package cloud.oruto.platform.macos;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.spi.host.*;
+import java.lang.foreign.*;
+import java.util.*;
+import java.util.concurrent.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static cloud.oruto.platform.macos.internal.MacosObjc.*;
+import static cloud.oruto.platform.macos.internal.MacosStructs.*;
+
+/// Blocks inside AppKit until input, a scheduled paint or an explicit wakeup.
+@NotNullByDefault
+@SuppressWarnings("try")
+final class MacosEventLoop implements HostEventLoop {
+    /// Deadline on the host monotonic clock.
+    @NotNullByDefault
+    private record Task(long due, Runnable body) {}
+    /// Owner of all AppKit dispatch.
+    private final Thread owner = Thread.currentThread();
+    /// Thread-safe scheduled queue.
+    private final PriorityBlockingQueue<Task> queue = new PriorityBlockingQueue<>(16, Comparator.comparingLong(Task::due));
+    /// Shared application.
+    final MemorySegment app;
+    /// One outstanding synthetic wakeup at most.
+    private final java.util.concurrent.atomic.AtomicBoolean signaled = new java.util.concurrent.atomic.AtomicBoolean();
+    /// Ends the outer loop.
+    private volatile boolean exit;
+
+    /// Initializes on the first thread.
+    MacosEventLoop(MemorySegment app) { this.app = app; }
+    /// Reports thread ownership.
+    @Override public boolean isPlatformThread() { return Thread.currentThread() == owner; }
+    /// Queues a deadline and interrupts the native wait.
+    void schedule(long due, Runnable task) {
+        if (exit) return;
+        queue.add(new Task(due,task));
+        wakeUp();
+    }
+    /// Schedules immediate work.
+    @Override public void post(Runnable task) { schedule(System.nanoTime(),task); }
+    /// AppKit permits posting events from secondary threads.
+    @Override public void wakeUp() {
+        if (!signaled.compareAndSet(false,true)) return;
+        try (var scope = pool(); var a = Arena.ofConfined()) {
+            var event = msg("plPldlpsll",cls("NSEvent"),
+                    "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:",
+                    15L,box(a,0,0),0L,0d,0L,NULL,(short)0,0L,0L);
+            msg("vpb",app,"postEvent:atStart:",event,(byte)0);
+        }
+    }
+    /// Processes one native event per turn to avoid starving user input.
+    @Override public void runLoop() {
+        if (!isPlatformThread()) throw new IllegalStateException("Expected main thread");
+        while (!exit) {
+            try (var scope = pool()) {
+
+                @Nullable var task = queue.peek();
+                if (task != null && task.due <= System.nanoTime()) {
+                    queue.remove(task);
+                    task.body.run();
+                }
+                if (exit) break;
+                task = queue.peek();
+                var date = task == null ? ptr(cls("NSDate"),"distantFuture")
+                        : msg("pd",cls("NSDate"),"dateWithTimeIntervalSinceNow:",
+                                Math.max(0d,(task.due-System.nanoTime())*1e-9));
+                var event = (MemorySegment)msg("plppb",app,"nextEventMatchingMask:untilDate:inMode:dequeue:",
+                        -1L,date,str("kCFRunLoopDefaultMode"),(byte)1);
+                if (event.address()!=0) {
+                    if (number(event,"type")==15) signaled.set(false);
+                    else send(app,"sendEvent:",event);
+                }
+                send(app,"updateWindows");
+            }
+        }
+        queue.clear();
+    }
+    /// Interrupts even an indefinite native wait.
+    @Override public void requestExit() { exit = true; wakeUp(); }
+}

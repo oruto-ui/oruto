@@ -1,0 +1,168 @@
+package cloud.oruto.platform.macos;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.spi.host.*;
+import cloud.oruto.spi.surface.*;
+import cloud.oruto.spi.clipboard.*;
+import cloud.oruto.spi.dialog.*;
+import cloud.oruto.platform.macos.internal.*;
+import java.lang.foreign.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.*;
+import java.nio.file.Path;
+import static java.lang.foreign.ValueLayout.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static cloud.oruto.platform.macos.internal.MacosObjc.*;
+
+/// Main-thread pasteboard, appearance and asynchronous panel services.
+@NotNullByDefault
+@SuppressWarnings({"try","restricted"})
+final class MacosDesktop implements ClipboardCapability, SystemAppearanceCapability, FileDialogCapability {
+    /// Main application.
+    private final MacosPlatformHost host;
+    /// Last known preference snapshot.
+    private SystemAppearance appearance = SystemAppearance.DEFAULT;
+    /// Active session observer.
+    private @Nullable Consumer<SystemAppearance> listener;
+    /// Outstanding native panels, keyed by the captured block identifier.
+    private static final Map<Long,RunnableDialog> PENDING = new HashMap<>();
+    /// Process-unique block capture.
+    private static long nextId;
+    /// Keeps the panel alive until completion.
+    @NotNullByDefault
+    private record RunnableDialog(MacosDesktop owner, MemorySegment panel, boolean save,
+                                  CompletableFuture<@Unmodifiable List<Path>> result) {}
+    /// Block descriptor and invoke pointer remain valid for all copied blocks.
+    private static final MemorySegment DESCRIPTOR = Arena.global().allocateFrom(JAVA_LONG,0,40);
+    /// Exceptions must not escape the Objective-C block.
+    private static final MemorySegment INVOKE = stub("vpl",args -> {
+        try {
+            long id = ((MemorySegment)args[0]).reinterpret(40).get(JAVA_LONG,32);
+            @Nullable var dialog = PENDING.remove(id);
+            if (dialog != null) {
+                try { complete(dialog,(long)args[1] == 1); }
+                catch (Throwable error) { dialog.result.completeExceptionally(error); dialog.owner.host.report(error); }
+                finally { send(dialog.panel,"release"); }
+            }
+        } catch (Throwable ignored) { /* Never cross the block ABI. */ }
+        return NULL;
+    });
+    /// Captures the startup appearance.
+    MacosDesktop(MacosPlatformHost host) { this.host = host; refresh(); }
+    /// Refreshes on workspace or view appearance notifications.
+    void refresh() {
+        var workspace = ptr(cls("NSWorkspace"),"sharedWorkspace");
+        var name = text(ptr(ptr(host.loop.app,"effectiveAppearance"),"name"));
+        var next = MacosAppearanceParser.parse(name,flag(workspace,"accessibilityDisplayShouldIncreaseContrast"),
+                flag(workspace,"accessibilityDisplayShouldReduceMotion"));
+        if (!next.equals(appearance)) {
+            appearance = next;
+            if (listener != null) listener.accept(next);
+        }
+    }
+    /// Current system settings.
+    @Override public SystemAppearance currentAppearance() { return appearance; }
+    /// Replaces the active observer.
+    @Override public void setListener(@Nullable Consumer<SystemAppearance> value) { listener = value; }
+    /// General system pasteboard.
+    private static MemorySegment board() { return ptr(cls("NSPasteboard"),"generalPasteboard"); }
+    /// Writes Unicode and HTML representations.
+    @Override public void write(DataTransfer data) {
+        try (var scope = pool()) {
+            var pb = board();
+            number(pb,"clearContents");
+            if (data.getText()!=null) msg("bpp",pb,"setString:forType:",str(data.getText()),str("public.utf8-plain-text"));
+            if (data.getHtml()!=null) msg("bpp",pb,"setString:forType:",str(data.getHtml()),str("public.html"));
+        }
+    }
+    /// Reads all supported representations, including file lists during drag operations.
+    static DataTransfer read(MemorySegment pb, boolean files) {
+        var builder = DataTransfer.builder();
+        var plain = ptr(pb,"stringForType:",str("public.utf8-plain-text"));
+        var html = ptr(pb,"stringForType:",str("public.html"));
+        if (plain.address()!=0) builder.putText(text(plain));
+        if (html.address()!=0) builder.putHtml(text(html));
+        if (files) {
+            var items = ptr(pb,"pasteboardItems");
+            var urls = new StringBuilder();
+            for (long i=0;i<number(items,"count");i++) {
+                var item = (MemorySegment)msg("pl",items,"objectAtIndex:",i);
+                var url = text(ptr(item,"stringForType:",str("public.file-url")));
+                if (url.startsWith("file:")) urls.append(url).append("\r\n");
+            }
+            if (!urls.isEmpty()) builder.putBytes(DataTransfer.TEXT_URI_LIST,
+                    urls.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return builder.build();
+    }
+    /// Pasteboard snapshot.
+    @Override public CompletableFuture<DataTransfer> readAsync() {
+        try (var scope = pool()) { return CompletableFuture.completedFuture(read(board(),false)); }
+    }
+    /// Checks the supported representations.
+    @Override public boolean hasFormat(String mime) { return readAsync().join().hasMime(mime); }
+    /// Starts a modeless panel with a copied, fixed-layout Objective-C completion block.
+    @Override public CompletableFuture<@Unmodifiable List<Path>> showFileDialog(@Nullable WindowSurface owner,
+                                                                               FileDialogRequest request) {
+        var result = new CompletableFuture<@Unmodifiable List<Path>>();
+        try (var scope = pool(); var a = Arena.ofConfined()) {
+            boolean save = request.mode()==FileDialogMode.SAVE_FILE;
+            var panel = save ? ptr(cls("NSSavePanel"),"savePanel") : ptr(cls("NSOpenPanel"),"openPanel");
+            send(panel,"setTitle:",str(request.title()));
+            if (!save) {
+                boolean dirs = request.mode()==FileDialogMode.SELECT_DIRECTORY;
+                set(panel,"setCanChooseDirectories:",dirs);
+                set(panel,"setCanChooseFiles:",!dirs);
+                set(panel,"setAllowsMultipleSelection:",request.mode()==FileDialogMode.OPEN_MULTIPLE);
+            }
+            if (request.defaultFileName()!=null) send(panel,"setNameFieldStringValue:",str(request.defaultFileName()));
+            if (request.initialDirectory()!=null) send(panel,"setDirectoryURL:",
+                    ptr(cls("NSURL"),"fileURLWithPath:",str(request.initialDirectory().toAbsolutePath().toString())));
+            var extensions = ptr(cls("NSMutableArray"),"array");
+            request.filters().forEach(f -> f.extensions().forEach(ext -> send(extensions,"addObject:",str(ext))));
+            if (number(extensions,"count")>0) send(panel,"setAllowedFileTypes:",extensions);
+            var block = a.allocate(40,8);
+            block.set(ADDRESS,0,symbol("_NSConcreteStackBlock"));
+            block.set(ADDRESS,16,INVOKE);
+            block.set(ADDRESS,24,DESCRIPTOR);
+            block.set(JAVA_LONG,32,++nextId);
+            long id = nextId;
+            PENDING.put(id,new RunnableDialog(this,ptr(panel,"retain"),save,result));
+            try {
+                if (owner instanceof MacosWindowSurface window)
+                    send(panel,"beginSheetModalForWindow:completionHandler:",window.window,block);
+                else send(panel,"beginWithCompletionHandler:",block);
+            } catch (RuntimeException | Error failure) {
+                if (PENDING.remove(id)!=null) send(panel,"release");
+                throw failure;
+            }
+        }
+        return result;
+    }
+    /// Resolves native URLs before the callback pool drains.
+    private static void complete(RunnableDialog dialog, boolean ok) {
+        var paths = new ArrayList<Path>();
+        if (ok) {
+            var urls = dialog.save ? ptr(cls("NSArray"),"arrayWithObject:",ptr(dialog.panel,"URL")) : ptr(dialog.panel,"URLs");
+            for (long i=0;i<number(urls,"count");i++)
+                paths.add(Path.of(text(ptr((MemorySegment)msg("pl",urls,"objectAtIndex:",i),"path"))));
+        }
+        dialog.result.complete(List.copyOf(paths));
+    }
+    /// Cancels panels before host disposal.
+    void close() {
+        listener = null;
+        try (var scope = pool()) {
+            for (long id : List.copyOf(PENDING.keySet())) {
+                @Nullable var d = PENDING.get(id);
+                if (d != null && d.owner == this) {
+                    PENDING.remove(id);
+                    send(d.panel,"cancel:",NULL);
+                    send(d.panel,"release");
+                    d.result.complete(List.of());
+                }
+            }
+        }
+    }
+}

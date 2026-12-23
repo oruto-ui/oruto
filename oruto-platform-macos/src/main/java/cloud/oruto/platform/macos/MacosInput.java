@@ -1,0 +1,160 @@
+package cloud.oruto.platform.macos;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.spi.surface.*;
+import cloud.oruto.spi.clipboard.*;
+import cloud.oruto.platform.macos.internal.*;
+import java.lang.foreign.*;
+import java.util.*;
+import static java.lang.foreign.ValueLayout.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static cloud.oruto.platform.macos.internal.MacosObjc.*;
+import static cloud.oruto.platform.macos.internal.MacosStructs.*;
+
+/// Routes NSEvent, drag destination and NSTextInputClient messages.
+@NotNullByDefault
+final class MacosInput {
+    /// Owner of the input context.
+    private final MacosSurface surface;
+    /// Editor connection.
+    final MacosImeState ime = new MacosImeState();
+    /// Aggregate callback return slots outlive the native invocation.
+    private final MemorySegment range, candidate;
+    /// Allocates bounded result slots.
+    MacosInput(MacosSurface surface) {
+        this.surface=surface;
+        range=surface.lifetime.allocate(RANGE);
+        candidate=surface.lifetime.allocate(RECT);
+    }
+    /// Converts NSNotFound and document indices.
+    private static int index(MemorySegment span) {
+        long n = span.get(JAVA_LONG,0);
+        return n<0 || n>Integer.MAX_VALUE ? -1 : (int)n;
+    }
+    /// Extracts plain text from attributed or plain strings.
+    private static String plain(MemorySegment value) {
+        return text((byte)msg("bp",value,"respondsToSelector:",sel("string"))!=0 ? ptr(value,"string") : value);
+    }
+    /// Returns native carriers matching each installed selector.
+    Object dispatch(String name,Object[] args) {
+        var event = args.length>2 ? (MemorySegment)args[2] : NULL;
+        switch (name) {
+            case "hasMarkedText" -> { return (byte)(ime.marked.isEmpty()?0:1); }
+            case "markedRange","selectedRange" -> {
+                boolean marked = name.equals("markedRange");
+                range.set(JAVA_LONG,0,marked ? ime.marked.isEmpty()?Long.MAX_VALUE:ime.origin : ime.start);
+                range.set(JAVA_LONG,8,marked ? ime.marked.length() : ime.end-ime.start);
+                return range;
+            }
+            case "validAttributesForMarkedText" -> { return ptr(cls("NSArray"),"array"); }
+            case "attributedSubstringForProposedRange:actualRange:", "doCommandBySelector:" -> { return NULL; }
+            case "characterIndexForPoint:" -> { return (long)ime.start; }
+            case "firstRectForCharacterRange:actualRange:" -> {
+                try (var a = Arena.ofConfined()) { return candidate.copyFrom(surface.screen(a,ime.caret)); }
+            }
+            case "setMarkedText:selectedRange:replacementRange:" -> {
+                var selection = (MemorySegment)args[3];
+                var replacement = (MemorySegment)args[4];
+                ime.setMarkedText(plain(event),index(selection),(int)selection.get(JAVA_LONG,8),
+                        index(replacement),(int)replacement.get(JAVA_LONG,8));
+            }
+            case "insertText:replacementRange:" -> {
+                var replacement = (MemorySegment)args[3];
+                ime.insertText(plain(event),index(replacement),(int)replacement.get(JAVA_LONG,8));
+            }
+            case "unmarkText" -> ime.cancelComposition();
+            case "keyDown:", "keyUp:", "flagsChanged:" -> key(event,name);
+            case "cut:", "copy:", "paste:", "selectAll:" -> {
+                int key = switch (name) { case "cut:" -> 88; case "copy:" -> 67; case "paste:" -> 86; default -> 65; };
+                for (var action : List.of(HostKeyAction.DOWN,HostKeyAction.UP))
+                    surface.listener.onKeyEvent(new HostKeyEvent(action,key,0,null,8,System.nanoTime()));
+            }
+            case "draggingEntered:", "draggingUpdated:", "draggingExited:", "performDragOperation:" -> {
+                return drag(name,event);
+            }
+            default -> pointer(event,name);
+        }
+        return NULL;
+    }
+    /// Sends committed text once, retaining physical control keys for shortcuts.
+    private void key(MemorySegment event,String name) {
+        int scan = Short.toUnsignedInt((short)msg("s",event,"keyCode"));
+        int code = MacosKeymap.key(scan);
+        int mods = MacosKeymap.modifiers(number(event,"modifierFlags"));
+        boolean flags = name.equals("flagsChanged:");
+        boolean down = flags ? (mods & switch (code) {
+            case 16 -> 1; case 17 -> 2; case 18 -> 4; default -> 8;
+        })!=0 : name.equals("keyDown:");
+        @Nullable String chars = null;
+        if (down && !flags && (mods & 10)==0) {
+            if (ime.enabled) {
+                ime.consumed=false;
+                send(surface.view,"interpretKeyEvents:",ptr(cls("NSArray"),"arrayWithObject:",event));
+                if (ime.consumed) return;
+            }
+            var value = text(ptr(event,"characters"));
+            if (!value.isEmpty() && !Character.isISOControl(value.charAt(0))
+                    && (value.charAt(0)<0xf700 || value.charAt(0)>0xf8ff)) chars=value;
+        }
+        var action = !down ? HostKeyAction.UP : !flags && flag(event,"isARepeat") ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
+        surface.listener.onKeyEvent(new HostKeyEvent(action,code,scan,chars,mods,System.nanoTime()));
+    }
+    /// Transforms AppKit window coordinates to flipped logical points.
+    private MemorySegment local(Arena a,MemorySegment event,String selector) {
+        return (MemorySegment)msg("PPp",surface.view,"convertPoint:fromView:",a,msg("P",event,selector,a),NULL);
+    }
+    /// Accepts standard drag operations according to the application handler.
+    private Object drag(String name,MemorySegment event) {
+        var action = switch (name) {
+            case "draggingEntered:" -> DropAction.ENTER;
+            case "draggingUpdated:" -> DropAction.OVER;
+            case "draggingExited:" -> DropAction.LEAVE;
+            default -> DropAction.DROP;
+        };
+        var effect = DropEffect.NONE;
+        try (var a = Arena.ofConfined()) {
+            if (surface.drop!=null) {
+                var point = event.address()==0 ? box(a,0,0) : local(a,event,"draggingLocation");
+                var data = event.address()==0 ? DataTransfer.empty() : MacosDesktop.read(ptr(event,"draggingPasteboard"),true);
+                effect=surface.drop.onDropEvent(new HostDropEvent(action,(float)at(point,0),(float)at(point,1),data,
+                        MacosKeymap.modifiers(number(cls("NSEvent"),"modifierFlags"))));
+            }
+        }
+        if (action==DropAction.DROP) return (byte)(effect==DropEffect.NONE ? 0 : 1);
+        if (action==DropAction.LEAVE) return NULL;
+        return switch (effect) { case NONE -> 0L; case COPY -> 1L; case LINK -> 2L; case MOVE -> 16L; };
+    }
+    /// Preserves high-resolution trackpad deltas in logical points.
+    private void pointer(MemorySegment event,String name) {
+        try (var a = Arena.ofConfined()) {
+            var point = local(a,event,"locationInWindow");
+            float x=(float)at(point,0), y=(float)at(point,1);
+            var action = switch (name) {
+                case "mouseEntered:" -> HostPointerAction.ENTER;
+                case "mouseExited:" -> HostPointerAction.LEAVE;
+                case "scrollWheel:" -> HostPointerAction.SCROLL;
+                default -> name.endsWith("Down:") ? HostPointerAction.DOWN :
+                        name.endsWith("Up:") ? HostPointerAction.UP : HostPointerAction.MOVE;
+            };
+            if (action!=HostPointerAction.LEAVE && action!=HostPointerAction.UP && !surface.accepts(x,y)) return;
+            if (action==HostPointerAction.ENTER || action==HostPointerAction.LEAVE)
+                surface.applyCursor(action==HostPointerAction.ENTER);
+            if (name.equals("mouseDown:") && surface.hit!=null &&
+                    surface.hit.apply(x,y)==NonClientHitRegion.DRAG_AREA) {
+                send(surface.window,"performWindowDragWithEvent:",event);
+                return;
+            }
+            int button = action==HostPointerAction.DOWN || action==HostPointerAction.UP ?
+                    1<<(int)number(event,"buttonNumber") : 0;
+            float dx=0,dy=0;
+            if (action==HostPointerAction.SCROLL) {
+                float scale = flag(event,"hasPreciseScrollingDeltas") ? -1 : -40;
+                dx=scale*(float)(double)msg("d",event,"scrollingDeltaX");
+                dy=scale*(float)(double)msg("d",event,"scrollingDeltaY");
+            }
+            surface.listener.onPointerEvent(new HostPointerEvent(1,HostPointerKind.MOUSE,action,x,y,dx,dy,button,
+                    (int)number(cls("NSEvent"),"pressedMouseButtons"),
+                    MacosKeymap.modifiers(number(event,"modifierFlags")),System.nanoTime()));
+        }
+    }
+}

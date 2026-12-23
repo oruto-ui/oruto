@@ -14,5 +14,5 @@ rootProject.name = "oruto"
 include(":oruto-base", ":oruto-spi", ":oruto-font", ":oruto-text", ":oruto-image", ":oruto-scene", ":oruto-shader", ":oruto-render-cpu",
     ":oruto-render-gpu", ":oruto-core", ":oruto-widgets", ":oruto-devtools", ":oruto-test", ":oruto-arch-checks")
 include(":oruto-benchmarks")
-include(":oruto-platform-xdg", ":oruto-platform-win32", ":oruto-gpu-d3d11", ":oruto-gpu-vulkan", ":oruto-gpu-metal")
+include(":oruto-platform-macos", ":oruto-platform-xdg", ":oruto-platform-win32", ":oruto-gpu-d3d11", ":oruto-gpu-vulkan", ":oruto-gpu-metal")
 include(":oruto-platform-web", ":oruto-demo")
