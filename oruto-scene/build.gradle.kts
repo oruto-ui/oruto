@@ -4,4 +4,5 @@ plugins {
 
 dependencies {
     api(project(":oruto-base"))
+    api(project(":oruto-spi"))
 }

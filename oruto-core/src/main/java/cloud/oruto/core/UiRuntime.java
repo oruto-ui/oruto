@@ -85,6 +85,12 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         return hits;
     }
 
+    /// Advances once per committed scroll change, including absolute virtual list seeks.
+    public long scrollEpoch() {
+        checkThread();
+        return hits == null ? 0 : hits.scrollEpoch();
+    }
+
     /// Returns retained geometry for causal checks, or null for an expired publication.
     public @Nullable HitTestSnapshot hitTestSnapshot(long version) {
         checkThread();
@@ -298,7 +304,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                 while (true) {
                     candidate = project(size);
                     try {
-                        geometry = new HitTestSnapshot(candidate.commitVersion(), surfaceGeneration, size, scale, root);
+                        geometry = new HitTestSnapshot(candidate.commitVersion(), surfaceGeneration, size, scale, root, hits);
                         break;
                     } catch (HitTestSnapshot.PartFailure failure) {
                         handle(failure.owner(), failure.failure());

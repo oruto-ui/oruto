@@ -8,24 +8,17 @@ import cloud.oruto.base.reactive.IntSignal;
 import cloud.oruto.base.reactive.ReadableIntSignal;
 import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
-import cloud.oruto.core.DirtyDomain;
-import cloud.oruto.core.FrameTicker;
-import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.component.BuildContext;
 import cloud.oruto.core.component.Component;
 import cloud.oruto.core.component.KeyedEach;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Button;
-import cloud.oruto.core.control.ControlSkin;
 import cloud.oruto.core.control.EditApplyResult;
 import cloud.oruto.core.control.PartId;
 import cloud.oruto.core.control.RangeSlider;
 import cloud.oruto.core.control.TextEditTransaction;
 import cloud.oruto.core.control.TextInput;
 import cloud.oruto.core.environment.Environment;
-import cloud.oruto.core.layout.BoxConstraints;
-import cloud.oruto.core.layout.LayoutContext;
-import cloud.oruto.core.layout.LayoutMetrics;
 import cloud.oruto.core.input.PhysicalKey;
 import cloud.oruto.core.input.PointerKind;
 import cloud.oruto.core.semantics.ActionDispatchStatus;
@@ -37,21 +30,18 @@ import cloud.oruto.core.semantics.SemanticRole;
 import cloud.oruto.core.widgets.AnchorGravity;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.Column;
-import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.core.widgets.VirtualList;
-import cloud.oruto.font.GlyphOutlineSink;
 import cloud.oruto.image.AlphaMode;
 import cloud.oruto.image.ImageCodecRegistry;
 import cloud.oruto.image.PixelBuffer;
 import cloud.oruto.image.PixelFormat;
 import cloud.oruto.render.cpu.ImageResourceResolver;
 import cloud.oruto.render.cpu.RenderResources;
-import cloud.oruto.scene.Brush;
-import cloud.oruto.scene.Canvas;
-import cloud.oruto.scene.PathSink;
 import cloud.oruto.test.GoldenAssert;
 import cloud.oruto.test.HeadlessTestPlatform;
+import cloud.oruto.test.tests.RenderFixtures.Outline;
+import cloud.oruto.test.tests.RenderFixtures.Spinner;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.time.Duration;
@@ -64,86 +54,6 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Exercises the whole prototype with an active clock and a bounded live working set.
 @NotNullByDefault
 final class Prototype1TortureTest {
-    /// Forwards screen-space contours.
-    @NotNullByDefault
-    private record Outline(PathSink sink) implements GlyphOutlineSink {
-        /// Starts a contour.
-        @Override
-        public void moveTo(float x, float y) {
-            sink.moveTo(x, y);
-        }
-
-        /// Adds an edge.
-        @Override
-        public void lineTo(float x, float y) {
-            sink.lineTo(x, y);
-        }
-
-        /// Adds a quadratic curve.
-        @Override
-        public void quadTo(float cx, float cy, float x, float y) {
-            sink.quadTo(cx, cy, x, y);
-        }
-
-        /// Adds a cubic curve.
-        @Override
-        public void cubicTo(float a, float b, float c, float d, float x, float y) {
-            sink.cubicTo(a, b, c, d, x, y);
-        }
-
-        /// Closes a contour.
-        @Override
-        public void closePath() {
-            sink.closePath();
-        }
-    }
-
-    /// A replaceable button skin with an orbiting dot that never goes idle.
-    @NotNullByDefault
-    private static final class Spinner implements ControlSkin<Button>, FrameTicker {
-        /// Host for scheduling the next repaint.
-        private final UiRuntime runtime;
-        /// Button that owns this skin.
-        private final Button button = Button.of("Loading").skin(this);
-        /// Current rotation in radians.
-        private double angle;
-        /// Number of actual time steps.
-        private int ticks;
-
-        /// Binds a presentation to the virtual clock.
-        Spinner(UiRuntime runtime) {
-            this.runtime = runtime;
-        }
-
-        /// Reserves an orbit around the center.
-        @Override
-        public LayoutMetrics measure(Button control, LayoutContext cx, BoxConstraints constraints) {
-            Size size = constraints.constrain(new Size(24, 24));
-            return LayoutMetrics.of(size.width(), size.height());
-        }
-
-        /// Draws the current time sample.
-        @Override
-        public void paint(Button control, Canvas canvas, Rect bounds, float scale) {
-            canvas.fillCircle(bounds.centerX() + 8 * (float) Math.cos(angle),
-                    bounds.centerY() + 8 * (float) Math.sin(angle), 3, Brush.solid(Color.WHITE));
-        }
-
-        /// Demands frames for the entire mount lifetime.
-        @Override
-        public boolean isActive() {
-            return true;
-        }
-
-        /// Schedules invalidation outside the guarded propagation phase.
-        @Override
-        public void tick(long time) {
-            ticks++;
-            angle = time * 2e-9 * Math.PI;
-            runtime.scheduleAfterCommit(() -> button.markDirty(DirtyDomain.PAINT));
-        }
-    }
-
     /// Stable row identity with a replaceable payload.
     @NotNullByDefault
     private record Item(int key, int height) {}

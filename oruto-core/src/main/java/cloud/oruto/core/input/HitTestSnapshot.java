@@ -2,6 +2,7 @@ package cloud.oruto.core.input;
 
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.Size;
+import cloud.oruto.core.MountId;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Control;
 import cloud.oruto.core.control.PartId;
@@ -46,12 +47,22 @@ public final class HitTestSnapshot {
         }
     }
 
+    /// Absolute document offsets, including any outer scroll viewports.
+    @NotNullByDefault
+    private record ScrollContext(MountId viewport, double x, double y, @Nullable ScrollContext parent) {}
+
+    /// All parts of the same widget share one scroll context.
+    @NotNullByDefault
+    private record Position(int index, @Nullable ScrollContext scroll) {}
+
     /// Captured part declarations shared with focus and semantic projection.
     private final @Unmodifiable Map<Widget, @Unmodifiable List<SubPart>> parts;
     /// Minimum touch diameter in logical units.
     private static final float TOUCH_RADIUS = 22;
     /// Logical publication and native surface generation.
     private final long commitVersion, surfaceGeneration;
+    /// Advances once per publication with changed viewport offsets.
+    private final long scrollEpoch;
     /// Logical viewport used by the matching scene.
     private final Size viewportSize;
     /// Device pixels per logical unit.
@@ -59,30 +70,46 @@ public final class HitTestSnapshot {
     /// Each widget is immediately followed by its parts in paint order.
     private final @Unmodifiable List<HitTestEntry> entries;
     /// Identity lookup avoids component equality and per-event composite keys.
-    private final @Unmodifiable Map<Widget, Integer> positions;
+    private final @Unmodifiable Map<Widget, Position> positions;
     /// Bounds of modal interceptors only.
     private final @Unmodifiable List<Integer> barriers;
 
     /// Captures all geometry before atomic publication, after layout and snapping.
     public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
                            float scaleFactor, @Nullable Widget root) {
+        this(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, null);
+    }
+
+    /// Compares offsets against the last accepted geometry without retaining the previous frame.
+    public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
+                           float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous) {
         this.commitVersion = commitVersion;
         this.surfaceGeneration = surfaceGeneration;
         this.viewportSize = viewportSize;
         this.scaleFactor = scaleFactor;
         var list = new ArrayList<HitTestEntry>();
         var descriptors = new IdentityHashMap<Widget, @Unmodifiable List<SubPart>>();
+        var index = new IdentityHashMap<Widget, Position>();
         if (root != null) {
-            collect(root, 0, 0, new Rect(0, 0, viewportSize.width(), viewportSize.height()), false, list, descriptors);
+            collect(root, 0, 0, new Rect(0, 0, viewportSize.width(), viewportSize.height()), false, null,
+                    list, descriptors, index);
         }
         parts = Collections.unmodifiableMap(descriptors);
-        var index = new IdentityHashMap<Widget, Integer>();
+        long priorEpoch = previous == null ? 0 : previous.scrollEpoch;
+        boolean moved = false;
         var modal = new ArrayList<Integer>();
         for (int i = 0; i < list.size(); i++) {
             var e = list.get(i);
-            if (e.partId() == null) index.put(e.widget(), i);
+            if (!moved && (e.widget() instanceof ScrollView || e.widget() instanceof VirtualList<?>)) {
+                var current = Objects.requireNonNull(index.get(e.widget()).scroll());
+                @Nullable ScrollContext prior = previous == null ? null : previous.context(e.widget());
+                moved = prior == null || !prior.viewport().equals(current.viewport())
+                        ? current.x() != 0 || current.y() != 0
+                        : current.x() != prior.x() || current.y() != prior.y();
+            }
             if (e.policy() == HitTestPolicy.MODAL_BARRIER) modal.add(i);
         }
+        scrollEpoch = moved ? Math.incrementExact(priorEpoch) : priorEpoch;
         entries = List.copyOf(list);
         positions = Collections.unmodifiableMap(index);
         barriers = List.copyOf(modal);
@@ -90,12 +117,24 @@ public final class HitTestSnapshot {
 
     /// Applies exactly one translation at each scroll-space boundary.
     private static void collect(Widget widget, double dx, double dy, Rect clip, boolean disabled,
-                                List<HitTestEntry> out, Map<Widget, @Unmodifiable List<SubPart>> descriptors) {
+                                @Nullable ScrollContext context, List<HitTestEntry> out,
+                                Map<Widget, @Unmodifiable List<SubPart>> descriptors, Map<Widget, Position> index) {
         var box = Objects.requireNonNull(widget.layoutGeometry()).snappedLogicalBounds();
         double x = dx + box.x(), y = dy + box.y();
         var world = new Rect((float) x, (float) y, box.width(), box.height());
         disabled |= widget.isDisabled();
         var policy = widget.hitTestPolicy();
+        if (widget instanceof ScrollView scroll) {
+            context = new ScrollContext(widget.mountId(), scroll.scrollX(), scroll.scrollY(), context);
+            dx = x - scroll.scrollX();
+            dy = y - scroll.scrollY();
+        } else if (widget instanceof VirtualList<?> list) {
+            // A floating slot origin may hide an entire document jump from the local translation.
+            context = new ScrollContext(widget.mountId(), 0, list.scrollOffset(), context);
+            dx = x;
+            dy = y - list.localScrollOffset();
+        }
+        index.put(widget, new Position(out.size(), context));
         out.add(new HitTestEntry(widget, widget.mountId(), null, world, clip, policy, disabled,
                 widget.touchSlopEnabled()));
         if (widget instanceof Control<?, ?> control) {
@@ -117,14 +156,30 @@ public final class HitTestSnapshot {
             }
         }
         if (widget.isViewportClipBoundary() || widget instanceof Box b && b.clipContent()) clip = clip.intersect(world);
-        if (widget instanceof ScrollView scroll) {
-            dx = x - scroll.scrollX();
-            dy = y - scroll.scrollY();
-        } else if (widget instanceof VirtualList<?> list) {
-            dx = x;
-            dy = y - list.localScrollOffset();
+        for (var child : widget.children()) {
+            collect(child, dx, dy, clip, disabled, context, out, descriptors, index);
         }
-        for (var child : widget.children()) collect(child, dx, dy, clip, disabled, out, descriptors);
+    }
+
+    /// Monotonic scroll revision shared with the published scene's geometry.
+    public long scrollEpoch() {
+        return scrollEpoch;
+    }
+
+    /// Frozen scroll ancestry for a widget and all of its parts.
+    private @Nullable ScrollContext context(Widget widget) {
+        @Nullable Position position = positions.get(widget);
+        return position == null ? null : position.scroll();
+    }
+
+    /// Speculative clicks require resynchronization anywhere inside a scroll viewport.
+    public boolean inScrollContext(Widget widget) {
+        return context(widget) != null;
+    }
+
+    /// An unrelated viewport can advance the global epoch without moving this target.
+    boolean sameScrollContext(HitTestSnapshot previous, Widget widget) {
+        return Objects.equals(context(widget), previous.context(widget));
     }
 
     /// Descriptor frozen at the same version as its hit bounds.
@@ -163,9 +218,9 @@ public final class HitTestSnapshot {
 
     /// Finds the published position of one captured generation or part.
     private int position(Widget widget, @Nullable PartId part) {
-        @Nullable Integer start = positions.get(widget);
+        @Nullable Position start = positions.get(widget);
         if (start == null) return -1;
-        for (int i = start; i < entries.size(); i++) {
+        for (int i = start.index(); i < entries.size(); i++) {
             var entry = entries.get(i);
             if (entry.widget() != widget) break;
             if (entry.partId() == part) return i;

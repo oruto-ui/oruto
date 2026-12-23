@@ -78,7 +78,7 @@ public final class InputDispatcher {
         this.runtime = Objects.requireNonNull(runtime);
     }
 
-    /// Delivers a pointer sample. Returns false for stale or blocked input.
+    /// Delivers a pointer sample. Stale, blocked and speculative scroll clicks return false.
     public boolean dispatch(PointerEvent event) {
         return dispatchEvent(event);
     }
@@ -189,8 +189,16 @@ public final class InputDispatcher {
         routePointer(event, active.target.widget(), active.target.partId(), defaults);
     }
 
+    /// A compositor prediction has no authoritative hit geometry for a scrolled receiver.
+    private static boolean speculativeClick(PointerEvent event, HitTestSnapshot frame, Widget widget) {
+        return event.predictedScrollEpoch() != 0
+                && (event.action() == PointerAction.DOWN || event.action() == PointerAction.UP)
+                && frame.inScrollContext(widget);
+    }
+
     /// Rejects input that would resolve to a different receiver in the current frame.
     private boolean presented(PointerEvent event, HitTestSnapshot frame, int index) {
+        if (index >= 0 && speculativeClick(event, frame, frame.entries().get(index).widget())) return false;
         if (frame.commitVersion() == event.presentedCommitVersion()) return true;
         @Nullable HitTestSnapshot old = runtime.hitTestSnapshot(event.presentedCommitVersion());
         if (old == null || old.surfaceGeneration() != event.surfaceGeneration()
@@ -198,14 +206,18 @@ public final class InputDispatcher {
         @Nullable HitTestEntry prior = old.hitTest(event.x(), event.y(), event.kind());
         var next = frame.entries().get(index);
         return prior != null && prior.widget() == next.widget() && prior.mountId().equals(next.mountId())
-                && prior.partId() == next.partId() && !prior.disabled();
+                && prior.partId() == next.partId() && !prior.disabled()
+                && (event.action() != PointerAction.DOWN && event.action() != PointerAction.UP
+                        || frame.sameScrollContext(old, next.widget()));
     }
 
     /// A drag can finish outside its target. A delayed release must not turn a miss into a click.
     private boolean validRelease(PointerEvent event, HitTestSnapshot frame, Capture capture, int index) {
+        if (speculativeClick(event, frame, capture.target.widget())) return false;
         if (event.action() != PointerAction.UP || event.presentedCommitVersion() == frame.commitVersion()) return true;
         @Nullable HitTestSnapshot old = runtime.hitTestSnapshot(event.presentedCommitVersion());
-        if (old == null || old.surfaceGeneration() != event.surfaceGeneration()) return false;
+        if (old == null || old.surfaceGeneration() != event.surfaceGeneration()
+                || !frame.sameScrollContext(old, capture.target.widget())) return false;
         @Nullable HitTestEntry prior = old.hitTest(event.x(), event.y(), event.kind());
         @Nullable HitTestEntry now = index < 0 ? null : frame.entries().get(index);
         if ((prior != null && prior.widget() == capture.target.widget())
@@ -254,7 +266,7 @@ public final class InputDispatcher {
         boolean routed = false;
         while (index >= 0) {
             var entry = frame.entries().get(index);
-            if (!enabled(entry)) break;
+            if (!enabled(entry) || speculativeClick(event, frame, entry.widget())) break;
             routed = true;
             boolean stopped = routePointer(event, entry.widget(), entry.partId(), true);
             if (stopped || entry.policy() != HitTestPolicy.TRANSLUCENT || capture(event.pointerId()) != null

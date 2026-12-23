@@ -1,0 +1,31 @@
+package cloud.oruto.spi.surface;
+
+import cloud.oruto.spi.CapabilityProvider;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// A host-managed presentation target.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public interface Surface extends CapabilityProvider, AutoCloseable {
+    /// Stable logical identity.
+    long surfaceId();
+
+    /// Incarnation used to reject stale events and feedback.
+    long surfaceGeneration();
+
+    /// Current presentation availability.
+    SurfaceLifecycleState lifecycleState();
+
+    /// Current geometry and device scale.
+    SurfaceMetrics metrics();
+
+    /// Updates presentation scheduling.
+    void setFramePacing(FramePacingConfig config);
+
+    /// Requests a scheduling opportunity for pending work.
+    void requestWakeup();
+
+    /// Retires the target.
+    @Override
+    void close();
+}

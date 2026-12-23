@@ -1,0 +1,315 @@
+package cloud.oruto.spi.resource;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Thread-safe resource lifetimes shared by scene owners, frame consumers and device queues.
+/// Registration starts without pins. Callers must pin or lease resources before allowing collection.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class ResourceLifecycleTracker {
+    /// One live registration, independent of earlier uses of the same key.
+    @NotNullByDefault
+    private static final class Resource {
+        /// Cleanup obligation of this registration.
+        final ResourceOwnership ownership;
+        /// Owned deallocation or borrowed release notification.
+        final Runnable release;
+        /// Outstanding fence high-water marks by queue.
+        final Map<QueueKey, Long> fences = new HashMap<>();
+        /// Logical and cache holds.
+        long pins;
+        /// Applied and submitted frame holds.
+        long leases;
+
+        /// Starts an unpinned lifetime.
+        Resource(ResourceOwnership ownership, Runnable release) {
+            this.ownership = ownership;
+            this.release = release;
+        }
+
+        /// Reports the first remaining barrier to collection.
+        ResourceLivenessState state() {
+            if (pins > 0) return ResourceLivenessState.ACTIVE;
+            return leases == 0 && fences.isEmpty()
+                    ? ResourceLivenessState.RECLAIMABLE : ResourceLivenessState.PENDING_RECLAMATION;
+        }
+    }
+
+    /// Consumers may use the same commit number independently.
+    @NotNullByDefault
+    private record FrameId(ConsumerId consumer, long number) {
+        /// Accepts nonnegative frame IDs.
+        FrameId {
+            Objects.requireNonNull(consumer);
+            if (number < 0) throw new IllegalArgumentException("Negative frame ID");
+        }
+    }
+
+    /// Live frame and the exact resource lifetimes leased at application.
+    @NotNullByDefault
+    private static final class Frame {
+        /// A frame holds at most one lease per resource.
+        final @Unmodifiable List<Resource> resources;
+        /// Live until submission and presentation, supersession or abort.
+        FrameExecutionState state = FrameExecutionState.APPLIED;
+
+        /// Acquires all leases together after validation.
+        Frame(List<Resource> held) {
+            resources = List.copyOf(held);
+            for (Resource resource : resources) resource.leases++;
+        }
+    }
+
+    /// Terminal diagnostics never retain leases or payloads.
+    private static final int HISTORY_LIMIT = 4096;
+    /// Active registrations, including those awaiting collection.
+    private final Map<ResourceKey, Resource> resources = new HashMap<>();
+    /// Reclaimed keys retain only ownership until reuse.
+    private final Map<ResourceKey, ResourceOwnership> reclaimed = new HashMap<>();
+    /// Frames still holding consumer leases.
+    private final Map<FrameId, Frame> frames = new HashMap<>();
+    /// Recent outcomes in completion order.
+    private final LinkedHashMap<FrameId, FrameExecutionState> history = new LinkedHashMap<>();
+    /// Completion may arrive before a submission is reported.
+    private final Map<QueueKey, Long> completed = new HashMap<>();
+    /// Generations that can never block reclamation again.
+    private final Set<Long> invalid = new HashSet<>();
+    /// Total lifetimes reclaimed, including reused keys.
+    private long total;
+
+    /// Starts with no registrations or outstanding work.
+    public ResourceLifecycleTracker() {}
+
+    /// Registers an allocation to be freed once all holds retire.
+    public synchronized void registerOwned(ResourceKey key, Runnable freeAction) {
+        register(key, ResourceOwnership.OWNED, freeAction);
+    }
+
+    /// Registers a notification only. The external allocation stays under its owner's control.
+    public synchronized void registerBorrowed(ResourceKey key, Runnable releaseCallback) {
+        register(key, ResourceOwnership.BORROWED, releaseCallback);
+    }
+
+    /// A new lifetime may replace only a reclaimed one.
+    private void register(ResourceKey key, ResourceOwnership ownership, Runnable action) {
+        Objects.requireNonNull(key);
+        Objects.requireNonNull(action);
+        if (resources.containsKey(key)) throw new IllegalStateException("Duplicate resource " + key);
+        resources.put(key, new Resource(ownership, action));
+        reclaimed.remove(key);
+    }
+
+    /// Requires a live registration.
+    private Resource live(ResourceKey key) {
+        @Nullable Resource resource = resources.get(key);
+        if (resource == null) throw new IllegalStateException("No live registration for " + key);
+        return resource;
+    }
+
+    /// Adds a logical or cache hold.
+    public synchronized void pin(ResourceKey key) {
+        live(key).pins++;
+    }
+
+    /// Releases one existing pin.
+    public synchronized void unpin(ResourceKey key) {
+        Resource resource = live(key);
+        if (resource.pins == 0) throw new IllegalStateException("No pin for " + key);
+        resource.pins--;
+    }
+
+    /// Atomically transfers one scene's pins. Invalid inputs leave all counts unchanged.
+    public void replaceScenePins(Set<ResourceKey> previous, Set<ResourceKey> current) {
+        @Unmodifiable Set<ResourceKey> before = Set.copyOf(previous);
+        @Unmodifiable Set<ResourceKey> after = Set.copyOf(current);
+        synchronized (this) {
+            for (ResourceKey key : before) {
+                if (live(key).pins == 0) throw new IllegalStateException("No pin for " + key);
+            }
+            for (ResourceKey key : after) live(key);
+            for (ResourceKey key : after) live(key).pins++;
+            for (ResourceKey key : before) live(key).pins--;
+        }
+    }
+
+    /// Leases the registered subset of the frame. A reclaimed key must first be re-registered.
+    /// A frame ID must be unique among the consumer's outstanding frames.
+    public void applyFrameLease(ConsumerId consumer, long frameId, Set<ResourceKey> keys) {
+        FrameId id = new FrameId(consumer, frameId);
+        @Unmodifiable Set<ResourceKey> snapshot = Set.copyOf(keys);
+        synchronized (this) {
+            if (frames.containsKey(id)) throw new IllegalStateException("Duplicate frame " + id);
+            var held = new ArrayList<Resource>(snapshot.size());
+            for (ResourceKey key : snapshot) {
+                @Nullable Resource resource = resources.get(key);
+                if (resource != null) held.add(resource);
+                else if (reclaimed.containsKey(key)) throw new IllegalStateException("Reclaimed resource " + key);
+            }
+            frames.put(id, new Frame(held));
+            history.remove(id);
+        }
+    }
+
+    /// Requires a live frame, optionally at a particular transition point.
+    private Frame requireFrame(FrameId id, @Nullable FrameExecutionState expected) {
+        @Nullable Frame frame = frames.get(id);
+        if (frame == null || expected != null && frame.state != expected) {
+            throw new IllegalStateException("Invalid frame transition for " + id);
+        }
+        return frame;
+    }
+
+    /// Releases queue leases without affecting outstanding device fences.
+    private void finish(FrameId id, Frame frame, FrameExecutionState outcome) {
+        for (Resource resource : frame.resources) resource.leases--;
+        history.put(id, outcome);
+        if (history.size() > HISTORY_LIMIT) history.pollFirstEntry();
+    }
+
+    /// Skips a frame before submission and releases its leases immediately.
+    public synchronized void markFrameSuperseded(ConsumerId consumer, long frameId) {
+        FrameId id = new FrameId(consumer, frameId);
+        Frame frame = requireFrame(id, FrameExecutionState.APPLIED);
+        frames.remove(id);
+        finish(id, frame, FrameExecutionState.SUPERSEDED);
+    }
+
+    /// Adds a device hold independent of the consumer lease.
+    public synchronized void markFrameSubmitted(ConsumerId consumer, long frameId, QueueKey queue, long fenceValue) {
+        Objects.requireNonNull(queue);
+        if (fenceValue < 0) throw new IllegalArgumentException("Negative fence");
+        Frame frame = requireFrame(new FrameId(consumer, frameId), FrameExecutionState.APPLIED);
+        if (!invalid.contains(queue.deviceGeneration()) && fenceValue > completed.getOrDefault(queue, 0L)) {
+            for (Resource resource : frame.resources) resource.fences.merge(queue, fenceValue, Math::max);
+        }
+        frame.state = FrameExecutionState.SUBMITTED;
+    }
+
+    /// Ends a submitted frame's lease even when its device work remains outstanding.
+    public synchronized void markFramePresented(ConsumerId consumer, long frameId) {
+        FrameId id = new FrameId(consumer, frameId);
+        Frame frame = requireFrame(id, FrameExecutionState.SUBMITTED);
+        frames.remove(id);
+        finish(id, frame, FrameExecutionState.PRESENTED);
+    }
+
+    /// Cancels an applied or submitted frame.
+    public synchronized void markFrameAborted(ConsumerId consumer, long frameId) {
+        FrameId id = new FrameId(consumer, frameId);
+        Frame frame = requireFrame(id, null);
+        frames.remove(id);
+        finish(id, frame, FrameExecutionState.ABORTED);
+    }
+
+    /// Revokes all outstanding leases for one consumer.
+    public synchronized void disconnectConsumer(ConsumerId consumer) {
+        Objects.requireNonNull(consumer);
+        var iterator = frames.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            if (entry.getKey().consumer().equals(consumer)) {
+                finish(entry.getKey(), entry.getValue(), FrameExecutionState.ABORTED);
+                iterator.remove();
+            }
+        }
+    }
+
+    /// Advances a queue monotonically. Late notifications for retired devices are ignored.
+    public synchronized void signalQueueFence(QueueKey queue, long completedFence) {
+        if (completedFence < 0) throw new IllegalArgumentException("Negative fence");
+        if (invalid.contains(queue.deviceGeneration()) || completedFence <= completed.getOrDefault(queue, 0L)) return;
+        completed.put(queue, completedFence);
+        for (Resource resource : resources.values()) {
+            @Nullable Long required = resource.fences.get(queue);
+            if (required != null && required <= completedFence) resource.fences.remove(queue);
+        }
+    }
+
+    /// Retires every queue of the lost or unloaded generation, preserving consumer holds.
+    public synchronized void invalidateDevice(long deviceGeneration) {
+        if (deviceGeneration <= 0) throw new IllegalArgumentException("Invalid device generation");
+        if (!invalid.add(deviceGeneration)) return;
+        completed.keySet().removeIf(queue -> queue.deviceGeneration() == deviceGeneration);
+        for (Resource resource : resources.values()) {
+            resource.fences.keySet().removeIf(queue -> queue.deviceGeneration() == deviceGeneration);
+        }
+    }
+
+    /// Claims eligible lifetimes atomically and runs cleanup outside the lock.
+    /// Rethrows the first failure after attempting all callbacks. Failed callbacks are never retried.
+    public int collectReclaimable() {
+        var actions = new ArrayList<Runnable>();
+        synchronized (this) {
+            var iterator = resources.entrySet().iterator();
+            while (iterator.hasNext()) {
+                var entry = iterator.next();
+                Resource resource = entry.getValue();
+                if (resource.state() == ResourceLivenessState.RECLAIMABLE) {
+                    actions.add(resource.release);
+                    reclaimed.put(entry.getKey(), resource.ownership);
+                    iterator.remove();
+                    total++;
+                }
+            }
+        }
+        @Nullable Throwable failure = null;
+        for (Runnable action : actions) {
+            try {
+                action.run();
+            } catch (RuntimeException | Error problem) {
+                if (failure == null) failure = problem;
+                else if (failure != problem) failure.addSuppressed(problem);
+            }
+        }
+        if (failure instanceof RuntimeException exception) throw exception;
+        if (failure instanceof Error error) throw error;
+        return actions.size();
+    }
+
+    /// Reports the latest lifetime's cleanup obligation, including after collection.
+    public synchronized ResourceOwnership resourceOwnership(ResourceKey key) {
+        @Nullable ResourceOwnership previous = reclaimed.get(key);
+        return previous == null ? live(key).ownership : previous;
+    }
+
+    /// Reports eligibility for a registered key.
+    public synchronized ResourceLivenessState resourceState(ResourceKey key) {
+        return reclaimed.containsKey(key) ? ResourceLivenessState.RECLAIMED : live(key).state();
+    }
+
+    /// Reports a live frame or one of the last 4096 terminal states, otherwise null.
+    public synchronized @Nullable FrameExecutionState frameState(ConsumerId consumer, long frameId) {
+        FrameId id = new FrameId(consumer, frameId);
+        @Nullable Frame frame = frames.get(id);
+        return frame == null ? history.get(id) : frame.state;
+    }
+
+    /// Number of registrations not yet reclaimed.
+    public synchronized int activeResourceCount() {
+        return resources.size();
+    }
+
+    /// Number of unpinned resources blocked by consumers or device work.
+    public synchronized int pendingReclamationCount() {
+        int count = 0;
+        for (Resource resource : resources.values()) {
+            if (resource.state() == ResourceLivenessState.PENDING_RECLAMATION) count++;
+        }
+        return count;
+    }
+
+    /// Number of claimed lifetimes since construction.
+    public synchronized long totalReclaimedCount() {
+        return total;
+    }
+}
