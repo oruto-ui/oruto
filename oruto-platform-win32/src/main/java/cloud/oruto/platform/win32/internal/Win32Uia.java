@@ -423,12 +423,19 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
                 case COMBO_BOX -> 50003;
                 case MENU -> 50009;
                 case MENU_ITEM -> 50011;
+                case GRID -> 50028;
+                case GRID_CELL, ROW, CELL -> 50029;
+                case TREE -> 50023;
+                case TREE_ITEM -> 50024;
+                case TABLE -> 50036;
+                case COLUMN_HEADER -> 50035;
             });
         } else if (id == 30086 && (node.role() == A11yRole.CHECKBOX || node.role() == A11yRole.SWITCH)) {
             out.set(JAVA_SHORT, 0, (short) 3);
             out.set(JAVA_INT, 8, (node.flags() & A11yFlag.MIXED.mask()) != 0 ? 2
                     : (node.flags() & A11yFlag.CHECKED.mask()) != 0 ? 1 : 0);
-        } else if (id == 30070 && (node.role() == A11yRole.COMBO_BOX || node.role() == A11yRole.MENU)) {
+        } else if (id == 30070 && (node.role() == A11yRole.COMBO_BOX || node.role() == A11yRole.MENU
+                || node.role() == A11yRole.TREE_ITEM)) {
             out.set(JAVA_SHORT, 0, (short) 3);
             out.set(JAVA_INT, 8, (node.flags() & A11yFlag.EXPANDED.mask()) != 0 ? 1 : 0);
         } else if (id == 30005) {

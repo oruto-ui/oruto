@@ -1,0 +1,197 @@
+package cloud.oruto.widgets.collection;
+
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.reactive.*;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.component.*;
+import cloud.oruto.core.control.PartId;
+import cloud.oruto.core.input.*;
+import cloud.oruto.core.semantics.*;
+import cloud.oruto.scene.*;
+import cloud.oruto.widgets.theme.Theme;
+import java.util.*;
+import java.util.function.*;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Fixed-size keyed cells with a document-space marquee. Supply immutable data snapshots.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class VirtualGrid<T> extends VirtualCells<T> {
+    /// Source snapshots.
+    private final ReadableSignal<List<T>> items;
+    /// Key extractor.
+    private final Function<? super T, ?> key;
+    /// Factory for newly visible cells.
+    private final BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder;
+    /// Fixed cell width.
+    private final float cellWidth;
+    /// Requested count, or nonpositive for adaptive sizing.
+    private final int fixedColumns;
+    /// Pointer tracking the pending gesture.
+    private int pointer = -1;
+    /// Whether movement exceeded the drag threshold.
+    private boolean dragging;
+    /// Horizontal content origin of the gesture.
+    private double anchorX;
+    /// Vertical content origin of the gesture.
+    private double anchorY;
+    /// Last pointer X in viewport coordinates.
+    private float x;
+    /// Last pointer Y in viewport coordinates.
+    private float y;
+    /// Membership preserved by additive selection.
+    private @Unmodifiable Set<Object> retained = Set.of();
+
+    /// Creates a grid with fixed cell metrics and a per-commit mount budget.
+    public VirtualGrid(ReadableSignal<List<T>> items, Function<? super T, ?> keyExtractor,
+                       BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> cellBuilder,
+                       float cellWidth, float cellHeight, float columnGap, float rowGap, int fixedColumns,
+                       float overscanExtent, int maxRealizationsPerCommit, SelectionModel<Object> selection) {
+        super(cellHeight, rowGap, overscanExtent, maxRealizationsPerCommit, selection);
+        if (!(cellWidth > 0) || columnGap < 0 || !Float.isFinite(cellWidth + columnGap))
+            throw new IllegalArgumentException("Invalid cell dimensions");
+        this.items = Objects.requireNonNull(items);
+        key = Objects.requireNonNull(keyExtractor);
+        builder = Objects.requireNonNull(cellBuilder);
+        this.cellWidth = cellWidth;
+        stride = (double) cellWidth + columnGap;
+        this.fixedColumns = fixedColumns;
+    }
+
+    /// Grid role.
+    @Override
+    public SemanticRole semanticRole() { return SemanticRole.GRID; }
+
+    /// Number of columns after layout.
+    public int columnCount() { return columns; }
+
+    /// Moves along the vertical scrolling axis.
+    public void scrollBy(double dx, double dy) {
+        if (dx != 0) throw new IllegalArgumentException("Only vertical scrolling is supported");
+        scrollBy(dy);
+    }
+
+    /// Fits whole columns, excluding a trailing gap.
+    @Override
+    void configure() {
+        columns = fixedColumns > 0 ? fixedColumns : Math.max(1, (int) Math.floor((width - cellWidth) / stride) + 1);
+    }
+
+    /// Cell width excluding gaps.
+    @Override
+    float cellWidth() { return cellWidth; }
+
+    /// Current signal snapshot.
+    @Override
+    @Unmodifiable List<T> source() { return items.get(); }
+
+    /// Stable cell key.
+    @Override
+    Object keyOf(T value) { return key.apply(value); }
+
+    /// Wraps arbitrary cell content in a semantic grid cell.
+    @Override
+    Widget build(ReadableSignal<T> value, ReadableIntSignal index) {
+        return new Cell(keyOf(value.peek())).children(builder.apply(value, index));
+    }
+
+    /// Semantic wrapper preserving the supplied content.
+    @NotNullByDefault
+    private final class Cell extends ContainerWidget {
+        /// Stable identity.
+        private final Object id;
+
+        /// Creates a slot for a single key.
+        Cell(Object id) { this.id = id; }
+
+        /// Exposes grid membership.
+        @Override
+        public SemanticRole semanticRole() { return SemanticRole.GRID_CELL; }
+
+        /// Live selection state.
+        @Override
+        public int semanticFlags(@Nullable PartId part) {
+            return selection.isSelected(id) ? SemanticFlag.SELECTED.mask() : 0;
+        }
+    }
+
+    /// Preserve the membership before a primary-modified press toggles its target.
+    @Override
+    void beforePress(PointerEvent event) {
+        if (pointer < 0 && additive(event)) retained = selection.selectedKeys().peek();
+    }
+
+    /// Starts a marquee when dragging over the grid or non-interactive cell content.
+    @Override
+    void sample(PointerEvent event, float px, float py) {
+        if (event.action() == PointerAction.DOWN && pointer < 0) {
+            pointer = event.pointerId();
+            anchorX = x = px;
+            anchorY = offset + py;
+            y = py;
+        } else if (event.pointerId() == pointer) {
+            x = px;
+            y = py;
+            if (event.action() == PointerAction.MOVE) {
+                if (!dragging && Math.hypot(px - anchorX, offset + py - anchorY) >= 4) {
+                    runtime().inputDispatcher().setPointerCapture(pointer, this, null);
+                    dragging = true;
+                }
+                scrolled();
+            } else if (event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL) {
+                if (event.action() == PointerAction.UP) scrolled();
+                if (dragging) runtime().inputDispatcher().releasePointerCapture(pointer);
+                reset();
+                if (isMounted() && event.action() == PointerAction.UP) markDirty(DirtyDomain.PAINT);
+            }
+        }
+    }
+
+    /// Drops temporary gesture state.
+    private void reset() {
+        pointer = -1;
+        dragging = false;
+        retained = Set.of();
+    }
+
+    /// Unmount cancels a pending drag.
+    @Override
+    protected void onUnmount() {
+        reset();
+        super.onUnmount();
+    }
+
+    /// Selects the intersecting row and column intervals, including unrealized cells.
+    @Override
+    void scrolled() {
+        if (!dragging) return;
+        int start = first(Math.min(anchorY, offset + y));
+        int end = Math.min(Math.ceilDiv(keys.size(), columns), (int) Math.ceil(Math.max(anchorY, offset + y) / pitch));
+        int left = Math.max(0, (int) (Math.floor((Math.min(anchorX, x) - cellWidth) / stride) + 1));
+        int right = Math.min(columns, (int) Math.ceil(Math.max(anchorX, x) / stride));
+        var result = new LinkedHashSet<>(retained);
+        for (int row = start; row < end; row++) {
+            for (int col = left; col < right; col++) {
+                int i = row * columns + col;
+                if (i < keys.size()) result.add(keys.get(i));
+            }
+        }
+        selection.selectAll(result);
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Draws a physical-pixel marquee outline.
+    @Override
+    public void paintOverlay(Canvas canvas, Rect localBounds) {
+        super.paintOverlay(canvas, localBounds);
+        if (!dragging) return;
+        var palette = Theme.from(environment()).palette();
+        float ax = (float) anchorX, ay = (float) (anchorY - offset);
+        var box = Rect.ofLTRB(Math.min(x, ax), Math.min(y, ay), Math.max(x, ax), Math.max(y, ay));
+        canvas.fillRect(box, Brush.solid(palette.selectionFill()));
+        canvas.strokeRoundedRect(RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 0),
+                1 / Objects.requireNonNull(runtime().lastHitTestSnapshot()).scaleFactor(), Brush.solid(palette.accent()));
+    }
+}

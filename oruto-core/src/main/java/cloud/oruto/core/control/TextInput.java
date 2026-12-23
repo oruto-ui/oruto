@@ -39,7 +39,7 @@ import org.jetbrains.annotations.Nullable;
 /// Single-line editor with a committed UTF-16 selection and a separate preedit overlay.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class TextInput extends Control<TextInput, ControlBehavior<TextInput>> {
+public final class TextInput extends Control<TextInput, ControlBehavior<TextInput>> implements TextInputClient {
     /// Authoritative text supplied by a host or a local signal.
     private final ReadableSignal<String> source;
     /// Owned source in uncontrolled mode.
@@ -51,7 +51,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Enter action outside composition.
     private Runnable submit = () -> {};
     /// Session token and sequence window.
-    private final TextInputSession session = new TextInputSession(this);
+    private final TextInputSession session = new TextInputSession(this, this::apply);
     /// Monotonically increasing edit identity.
     private long revision;
     /// Selection in committed text.
@@ -301,8 +301,13 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         return session.apply(tx);
     }
 
+    /// Requires a live, enabled field.
+    @Override
+    public boolean acceptsEdits() { return isMounted() && !isDisabled(); }
+
     /// Checks that an external validation result has not superseded the displayed revision.
-    boolean isSynchronized() {
+    @Override
+    public boolean isSynchronized() {
         return document.equals(source.peek());
     }
 

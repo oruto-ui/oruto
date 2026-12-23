@@ -17,6 +17,7 @@ import cloud.oruto.core.input.PointerEvent;
 import cloud.oruto.core.input.PointerKind;
 import cloud.oruto.core.input.StylusTool;
 import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.control.TextInputClient;
 import cloud.oruto.core.control.TextEditTransaction;
 import cloud.oruto.spi.a11y.AccessibilityCapability;
 import cloud.oruto.spi.clipboard.ClipboardCapability;
@@ -73,7 +74,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Lazily subscribed semantic adapter.
     private final @Nullable HostAccessibility accessibility;
     /// Field owning the native composition session.
-    private @Nullable TextInput editor;
+    private @Nullable TextInputClient editor;
     /// Mode used to associate the current context.
     private boolean password;
     /// Live owned sessions.
@@ -169,6 +170,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public void mount(Widget root, Environment env) {
         requireOpen();
         environment = env.with(Environment.RENDER_SCALE, surface.metrics().scaleFactor());
+        if (clipboard != null) environment = environment.with(Environment.CLIPBOARD, clipboard);
+        environment = environment.with(Environment.UI_EXECUTOR, task -> host.eventLoop().post(() -> input(task)));
         ui.mount(root, environment);
         commit();
     }
@@ -258,18 +261,21 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     }
 
     /// Only an enabled field in the current modal scope may accept native edits.
-    private @Nullable TextInput focusedEditor() {
+    private @Nullable TextInputClient focusedEditor() {
         @Nullable var target = ui.focusManager().currentFocus();
         @Nullable var hits = ui.lastHitTestSnapshot();
-        return target != null && target.widget() instanceof TextInput field && hits != null
-                && !hits.isBlocked(field, null) && !field.isDisabled() ? field : null;
+        return target != null && target.widget() instanceof TextInputClient field && hits != null
+                && !hits.isBlocked(target.widget(), null) && field.acceptsEdits() ? field : null;
     }
+
+    /// Session identity held by the native callback.
+    private long imeSession;
 
     /// Disconnects the old listener before cancellation can send synchronous messages.
     private void syncEditor() {
         if (ime == null) return;
-        @Nullable TextInput next = closed ? null : focusedEditor();
-        if (editor == next && (next == null || next.isPassword() == password)) return;
+        @Nullable TextInputClient next = closed ? null : focusedEditor();
+        if (editor == next && (next == null || next.isPassword() == password && next.sessionId() == imeSession)) return;
         if (editor != null) {
             ime.setListener(null);
             ime.cancelComposition();
@@ -279,6 +285,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (next == null) return;
         password = next.isPassword();
         long connection = next.sessionId();
+        imeSession = connection;
         ime.setListener(event -> input(() -> {
             if (next == focusedEditor() && next.sessionId() == connection) next.applyImeEvent(event);
         }));
@@ -288,8 +295,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Retains the source selection until the platform accepts the copy.
     private boolean shortcut(KeyEvent event) {
         if (clipboard == null || event.action() == KeyAction.UP || event.modifiersMask() != KeyEvent.CTRL) return false;
-        @Nullable TextInput field = focusedEditor();
-        if (field == null || field.hasPreedit()) return false;
+        if (!(focusedEditor() instanceof TextInput field) || field.hasPreedit()) return false;
         int start = field.selectionStartUtf16(), end = field.selectionEndUtf16();
         long revision = field.editRevision(), connection = field.sessionId();
         switch (event.physicalKey()) {

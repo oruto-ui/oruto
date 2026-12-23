@@ -1,0 +1,144 @@
+package cloud.oruto.widgets.tests;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.core.control.EditApplyResult;
+import cloud.oruto.core.control.TextEditTransaction;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.input.KeyEvent;
+import cloud.oruto.core.input.PhysicalKey;
+import cloud.oruto.core.input.PointerKind;
+import cloud.oruto.spi.clipboard.ClipboardCapability;
+import cloud.oruto.spi.clipboard.DataTransfer;
+import cloud.oruto.spi.ime.ImeEvent;
+import cloud.oruto.spi.ime.ImeEventKind;
+import cloud.oruto.test.HeadlessTestPlatform;
+import cloud.oruto.widgets.editor.HighlightSpan;
+import cloud.oruto.widgets.editor.TextEditor;
+import cloud.oruto.widgets.theme.PlatformEtiquette;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Exercises editing through real input routing and semantic projection.
+@NotNullByDefault
+final class PieceTableAndEditorTest {
+    /// Short viewport with deterministic glyph advances.
+    private static HeadlessTestPlatform host() {
+        return HeadlessTestPlatform.create(new Size(300, 110), 1, Color.WHITE);
+    }
+
+    /// Candidate changes never enter history. An acknowledged transaction cannot run twice.
+    @Test
+    void compositionAndHistory() {
+        try (var h = host()) {
+            var e = TextEditor.of("").fonts(TestFonts.chain());
+            h.mount(e);
+            h.click(12, 10);
+            h.pressKey(PhysicalKey.H, 0, "hello");
+            long version = e.editRevision();
+            for (String text : List.of("nihao", "\u4f60\u597d")) {
+                e.applyImeEvent(new ImeEvent(ImeEventKind.UPDATE_PREEDIT, text, -1, -1, List.of(),
+                        text.length(), text.length()));
+                h.commit();
+                assertTrue(e.hasPreedit());
+                assertEquals(version, e.editRevision());
+            }
+            h.pressKey(PhysicalKey.ENTER, 0, null);
+            assertEquals("hello", e.document().snapshot().fullText());
+            var tx = new TextEditTransaction(e.sessionId(), version, e.session().nextSequence(),
+                    5, 5, "\u4f60\u597d", "", 7, 7);
+            assertEquals(EditApplyResult.APPLIED, h.applyTextEdit(e, tx));
+            assertEquals(EditApplyResult.DUPLICATE_IGNORED, h.applyTextEdit(e, tx));
+            assertFalse(e.hasPreedit());
+            h.pressKey(PhysicalKey.Z, KeyEvent.CTRL, null);
+            assertEquals("hello", e.document().snapshot().fullText());
+            assertEquals(5, e.selectionEndUtf16());
+            h.pressKey(PhysicalKey.Z, KeyEvent.CTRL | KeyEvent.SHIFT, null);
+            assertEquals("hello\u4f60\u597d", e.document().snapshot().fullText());
+            h.pressKey(PhysicalKey.ENTER, 0, null);
+            assertEquals(2, e.document().snapshot().lineCount());
+        }
+    }
+
+    /// The highlighter observes only viewport rows. Worker completions are gated by revision.
+    @Test
+    void boundedViewportAndStaleResults() {
+        try (var h = host()) {
+            var jobs = new ArrayDeque<Runnable>();
+            var e = TextEditor.of("abc\n".repeat(49_999) + "end").monospace(TestFonts.chain())
+                    .showLineNumbers(true).highlighter((s, i) -> List.of(
+                            new HighlightSpan(0, 1, s.editRevision() == 0 ? Color.BLACK : Color.WHITE, true, true)),
+                            jobs::add);
+            h.mount(e);
+            assertTrue(e.laidOutLineCount() > 0 && e.laidOutLineCount() < 12);
+            assertEquals(e.laidOutLineCount(), jobs.size());
+            var first = jobs.remove();
+            e.document().insert(0, "z");
+            h.commit();
+            first.run();
+            h.commit();
+            assertTrue(e.highlights(0).isEmpty());
+            while (!jobs.isEmpty()) jobs.remove().run();
+            h.commit();
+            assertEquals(Color.WHITE, e.highlights(0).getFirst().color());
+            e.scrollToLine(49_999);
+            h.commit();
+            assertTrue(e.scrollY() > 500_000);
+            assertTrue(e.laidOutLineCount() < 12);
+            assertTrue(e.highlights(0).isEmpty());
+        }
+    }
+
+    /// In-memory clipboard for platform-key shortcuts.
+    @NotNullByDefault
+    private static final class Clipboard implements ClipboardCapability {
+        /// Most recent copy.
+        private DataTransfer value = DataTransfer.empty();
+
+        /// Retains immutable data.
+        @Override
+        public void write(DataTransfer data) { value = data; }
+
+        /// Reads the last snapshot.
+        @Override
+        public CompletableFuture<DataTransfer> readAsync() { return CompletableFuture.completedFuture(value); }
+
+        /// Checks MIME presence.
+        @Override
+        public boolean hasFormat(String mime) { return value.hasMime(mime); }
+    }
+
+    /// Short rows preserve preferred X. Command shortcuts use the inherited platform.
+    @Test
+    void navigationClipboardAndReadOnly() {
+        try (var h = host()) {
+            var clipboard = new Clipboard();
+            var e = TextEditor.of("abcd\nx\n1234").fonts(TestFonts.chain());
+            h.mount(e, Environment.empty().with(Environment.CLIPBOARD, clipboard)
+                    .with(PlatformEtiquette.KEY, PlatformEtiquette.MACOS));
+            h.drag(6, 5, 18, 25, 4, PointerKind.MOUSE);
+            assertEquals(0, e.selectionStartUtf16());
+            assertEquals(6, e.selectionEndUtf16());
+            e.select(3, 3);
+            h.pressKey(PhysicalKey.DOWN, 0, null);
+            assertEquals(6, e.selectionEndUtf16());
+            h.pressKey(PhysicalKey.DOWN, KeyEvent.SHIFT, null);
+            assertEquals(10, e.selectionEndUtf16());
+            h.pressKey(PhysicalKey.C, KeyEvent.META, null);
+            assertEquals("\n123", clipboard.value.getText());
+            h.pressKey(PhysicalKey.X, KeyEvent.META, null);
+            assertEquals("abcd\nx4", e.document().snapshot().fullText());
+            h.pressKey(PhysicalKey.V, KeyEvent.META, null);
+            assertEquals("abcd\nx\n1234", e.document().snapshot().fullText());
+            e.readOnly(true);
+            h.pressKey(PhysicalKey.A, KeyEvent.META, null);
+            h.pressKey(PhysicalKey.BACKSPACE, 0, null);
+            assertEquals("abcd\nx\n1234", e.document().snapshot().fullText());
+        }
+    }
+}

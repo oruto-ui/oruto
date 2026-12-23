@@ -131,6 +131,9 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     /// Cancels without changing the selected item.
     public final void close() { dismiss(true); }
 
+    /// Releases any interaction lock associated with this popup.
+    void onDismiss() {}
+
     /// Restores document order before tabbing beyond the transient top layer.
     final void leave(boolean reverse) {
         dismiss(false);
@@ -149,6 +152,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         checkMutation();
         if (!expanded) return;
         expanded = false;
+        onDismiss();
         active = -1;
         anchor = null;
         if (restore && isMounted()) {
@@ -164,6 +168,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     /// A retired trigger cannot retain another mount's focus.
     @Override protected void onUnmount() {
         expanded = false;
+        onDismiss();
         previous = null;
         anchor = null;
         active = -1;

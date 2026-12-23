@@ -1,7 +1,7 @@
 package cloud.oruto.core.input;
 
 import cloud.oruto.core.UiRuntime;
-import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.control.TextInputClient;
 import cloud.oruto.core.focus.FocusTarget;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -54,6 +54,6 @@ public final class KeyChordMatcher {
     /// Uses the live text target to suspend shortcuts during IME composition.
     public boolean matches(KeyEvent event, UiRuntime runtime) {
         @Nullable FocusTarget focus = runtime.focusManager().currentFocus();
-        return matches(event, focus != null && focus.widget() instanceof TextInput input && input.hasPreedit());
+        return matches(event, focus != null && focus.widget() instanceof TextInputClient input && input.hasPreedit());
     }
 }

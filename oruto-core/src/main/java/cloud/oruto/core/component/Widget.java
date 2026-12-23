@@ -3,7 +3,10 @@ package cloud.oruto.core.component;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.EffectScope;
 import cloud.oruto.base.reactive.IntSignal;
+import cloud.oruto.base.reactive.ReadableIntSignal;
+import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.widgets.VirtualList;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.MountGuard;
 import cloud.oruto.core.MountId;
@@ -29,7 +32,6 @@ import cloud.oruto.core.style.StyleBuilder;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.style.StyleResolver;
 import cloud.oruto.core.style.StyleSheet;
-import cloud.oruto.core.widgets.VirtualList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -331,7 +333,7 @@ public abstract class Widget implements LayoutParticipant {
     }
 
     /// Optional explicit accessible name.
-    public final @Nullable String semanticName() {
+    public @Nullable String semanticName() {
         return property(NAME);
     }
 
@@ -471,6 +473,45 @@ public abstract class Widget implements LayoutParticipant {
         host().update(item, value, index, position);
     }
 
+    /// Framework-owned sources for a single retained viewport item. External signals
+    /// cannot be passed to the reconciliation write guard through this capability.
+    @NotNullByDefault
+    protected static final class RowBinding<T> {
+        /// Mount that created this binding.
+        private final EffectScope owner;
+        /// Value visible to the builder.
+        private final Signal<T> value;
+        /// Current visual index.
+        private final IntSignal index;
+
+        /// Always creates fresh sources.
+        private RowBinding(EffectScope owner, T initial, int position) {
+            this.owner = owner;
+            value = Signal.of(initial);
+            index = Signal.ofInt(position);
+        }
+
+        /// Current bound value.
+        public ReadableSignal<T> value() { return value; }
+
+        /// Current zero-based position.
+        public ReadableIntSignal index() { return index; }
+    }
+
+    /// Creates private inputs for a newly realized slot.
+    protected final <T> RowBinding<T> bindRow(T value, int position) {
+        if (!isViewportClipBoundary()) throw new IllegalStateException("Not a virtual viewport");
+        return new RowBinding<>(mountScope(), value, position);
+    }
+
+    /// Refreshes only bindings created by this viewport's current mount.
+    protected final <T> void updateRow(RowBinding<T> binding, T value, int position) {
+        if (binding.owner != mountScope()) throw new IllegalStateException("Foreign row binding");
+        var owner = host();
+        owner.checkBinding(this);
+        owner.update(binding.value, value, binding.index, position);
+    }
+
     /// Releases generated child descriptions on unmount.
     void detach() {
         onUnmount();
@@ -572,6 +613,12 @@ public abstract class Widget implements LayoutParticipant {
     public boolean exportsDynamicBaseline() {
         return !children.isEmpty();
     }
+
+    /// Horizontal document offset for input causality in locally positioned viewports.
+    public double viewportOffsetX() { return 0; }
+
+    /// Vertical document offset for input causality in locally positioned viewports.
+    public double viewportOffsetY() { return 0; }
 
     /// Ordinary widgets share the enclosing coordinate space.
     @Override

@@ -10,6 +10,7 @@ import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.EditApplyResult;
 import cloud.oruto.core.control.TextEditTransaction;
 import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.control.TextInputClient;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.input.HitTestEntry;
 import cloud.oruto.core.input.KeyAction;
@@ -39,6 +40,7 @@ import cloud.oruto.render.cpu.RenderResources;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -56,6 +58,8 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     private final SemanticsBus.Subscription subscription;
     /// Reuses scratch memory across golden captures.
     private final CpuRenderer renderer = new CpuRenderer();
+    /// Worker results returned to the writer at the next virtual frame.
+    private final ConcurrentLinkedQueue<Runnable> completions = new ConcurrentLinkedQueue<>();
     /// Monotonic virtual timestamp.
     private long now;
 
@@ -82,12 +86,15 @@ public final class HeadlessTestPlatform implements AutoCloseable {
 
     /// Publishes the first logical frame without advancing the clock.
     public void mount(Widget root, Environment env) {
-        runtime.mount(root, env);
+        runtime.mount(root, env.containsLocal(Environment.UI_EXECUTOR) ? env
+                : env.with(Environment.UI_EXECUTOR, completions::add));
         commit();
     }
 
     /// Drives one pending frame at the current timestamp, returning null when idle.
     public @Nullable CommitSnapshot commit() {
+        @Nullable Runnable next;
+        while ((next = completions.poll()) != null) runtime.runEventBatch(next);
         return runtime.commitFrame(now);
     }
 
@@ -104,7 +111,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
 
     /// Steps one active frame or skips the remainder of an idle interval.
     private void step(long end) {
-        if (!runtime.hasPendingWork()) {
+        if (!runtime.hasPendingWork() && completions.isEmpty()) {
             now = end;
             return;
         }
@@ -241,7 +248,12 @@ public final class HeadlessTestPlatform implements AutoCloseable {
 
     /// Applies one input-method transaction to an active field in this host.
     public EditApplyResult applyTextEdit(TextInput input, TextEditTransaction tx) {
-        if (!input.isMounted() || runtime.semanticsBus().node(input, null) == null) {
+        return applyTextEdit((TextInputClient) input, tx);
+    }
+
+    /// Applies a transaction to an attached single-line or multiline client.
+    public EditApplyResult applyTextEdit(TextInputClient input, TextEditTransaction tx) {
+        if (!(input instanceof Widget widget) || !widget.isMounted() || runtime.semanticsBus().node(widget, null) == null) {
             return EditApplyResult.REJECTED_INVALID_SESSION;
         }
         var result = new EditApplyResult[1];

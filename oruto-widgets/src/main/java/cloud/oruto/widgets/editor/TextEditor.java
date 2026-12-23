@@ -1,0 +1,700 @@
+package cloud.oruto.widgets.editor;
+
+import cloud.oruto.base.geometry.Affine;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.control.Control;
+import cloud.oruto.core.control.ControlBehavior;
+import cloud.oruto.core.control.ControlSkin;
+import cloud.oruto.core.control.EditApplyResult;
+import cloud.oruto.core.control.PartId;
+import cloud.oruto.core.control.TextEditTransaction;
+import cloud.oruto.core.control.TextInputClient;
+import cloud.oruto.core.control.TextInputSession;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.focus.FocusTarget;
+import cloud.oruto.core.input.KeyAction;
+import cloud.oruto.core.input.KeyEvent;
+import cloud.oruto.core.input.PhysicalKey;
+import cloud.oruto.core.input.PointerAction;
+import cloud.oruto.core.input.PointerEvent;
+import cloud.oruto.core.input.RoutedEventContext;
+import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.LayoutContext;
+import cloud.oruto.core.layout.LayoutMetrics;
+import cloud.oruto.core.semantics.SemanticAction;
+import cloud.oruto.core.semantics.SemanticFlag;
+import cloud.oruto.core.semantics.SemanticRole;
+import cloud.oruto.core.style.PseudoState;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.scene.Canvas;
+import cloud.oruto.spi.clipboard.DataTransfer;
+import cloud.oruto.spi.ime.ImeAnchor;
+import cloud.oruto.spi.ime.ImeEvent;
+import cloud.oruto.spi.ime.ImeEventKind;
+import cloud.oruto.spi.ime.ImeTextOrientation;
+import cloud.oruto.text.CaretAffinity;
+import cloud.oruto.text.FontFallbackChain;
+import cloud.oruto.text.TextLayoutResult;
+import cloud.oruto.text.TextPosition;
+import cloud.oruto.text.unicode.GraphemeBreaker;
+import cloud.oruto.widgets.theme.PlatformEtiquette;
+import cloud.oruto.widgets.theme.Theme;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Executor;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Single-caret, unwrapped editor. Only viewport lines and one guard line on each side are shaped.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEditor>> implements TextInputClient {
+    /// Editable source shared with external tools.
+    private final PieceTableDocument document;
+    /// Current connection and retry window.
+    private final TextInputSession session = new TextInputSession(this, this::apply);
+    /// Selection in committed UTF-16 offsets, preserving the moving end.
+    private int anchor, caret;
+    /// Desired horizontal position for vertical navigation.
+    private float preferredColumnX = Float.NaN;
+    /// Native composition cursor and active clause.
+    private int cursor, clauseStart, clauseEnd;
+    /// Active selection pointer.
+    private int drag = -1;
+    /// Visible geometry in logical units.
+    private float lineHeight = 20, gutter = 6, height, width;
+    /// Unsnapped content origin.
+    private double scrollY;
+    /// Horizontal offset for unwrapped lines.
+    private float scrollX;
+    /// Enables line numbers.
+    private boolean numbers;
+    /// Suppresses changes without disabling selection.
+    private boolean readOnly;
+    /// Scroll to the current insertion point on the next measure.
+    private boolean reveal;
+    /// Current viewport rows.
+    private final Map<Integer, Row> rows = new HashMap<>();
+    /// Synchronous or asynchronous decoration source.
+    private @Nullable LineHighlighter highlighter;
+    /// Optional worker for highlighter calls.
+    private @Nullable Executor worker;
+    /// Invalidates outstanding background work.
+    private long generation;
+    /// Completed decorations for the current viewport.
+    private final Map<Integer, @Unmodifiable List<HighlightSpan>> colors = new HashMap<>();
+    /// One pending worker per visible line.
+    private final Map<Integer, Object> pending = new HashMap<>();
+    /// Last skin registry consulted.
+    private @Nullable Theme theme;
+    /// Cached skin instance.
+    private @Nullable ControlSkin<TextEditor> resolved;
+
+    /// Glyphs for a single virtual row.
+    @NotNullByDefault
+    private record Row(@Nullable TextLayoutResult text, @Nullable TextLayoutResult number) {}
+
+    /// Binds an editable document. The initial insertion point is at the start.
+    public TextEditor(PieceTableDocument document) {
+        super(new Behavior(), new Skin());
+        this.document = Objects.requireNonNull(document);
+    }
+
+    /// Creates an editor over initial text.
+    public static TextEditor of(String text) { return new TextEditor(new PieceTableDocument(text)); }
+
+    /// Current committed source.
+    public PieceTableDocument document() { return document; }
+
+    /// Number of rows retained by the built-in skin.
+    public int laidOutLineCount() { return rows.size(); }
+
+    /// Allows a dedicated monospace font chain for code.
+    public TextEditor monospace(FontFallbackChain chain) { return fonts(chain); }
+
+    /// Shows a fixed-width line-number column.
+    public TextEditor showLineNumbers(boolean enabled) {
+        checkMutation();
+        numbers = enabled;
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Prevents user edits and drops pending composition when enabled.
+    public TextEditor readOnly(boolean enabled) {
+        checkMutation();
+        if (readOnly != enabled) {
+            readOnly = enabled;
+            if (enabled) focusLost();
+            markDirty(DirtyDomain.SEMANTICS);
+        }
+        return this;
+    }
+
+    /// Sets a synchronous line decorator.
+    public TextEditor highlighter(@Nullable LineHighlighter value) { return highlighter(value, null); }
+
+    /// Dispatches background results through Environment.UI_EXECUTOR, which must queue onto the UI thread.
+    public TextEditor highlighter(@Nullable LineHighlighter value, @Nullable Executor executor) {
+        checkMutation();
+        highlighter = value;
+        worker = executor;
+        invalidateColors();
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Invalidates the previous generation independently of document identity.
+    private void invalidateColors() {
+        generation++;
+        pending.clear();
+        colors.clear();
+    }
+
+    /// Visible line decorations. Empty while pending or offscreen.
+    public @Unmodifiable List<HighlightSpan> highlights(int line) {
+        return colors.getOrDefault(line, List.of());
+    }
+
+    /// Requests a decoration at most once per visible row and generation.
+    private void highlight(DocumentSnapshot snapshot, int line) {
+        @Nullable var fn = highlighter;
+        if (fn == null || pending.containsKey(line) || colors.containsKey(line)) return;
+        if (worker == null) {
+            colors.put(line, List.copyOf(fn.highlight(snapshot, line)));
+            return;
+        }
+        var ui = environment().get(Environment.UI_EXECUTOR);
+        long ticket = generation;
+        Object request = new Object();
+        pending.put(line, request);
+        worker.execute(() -> {
+            var spans = List.copyOf(fn.highlight(snapshot, line));
+            ui.execute(() -> {
+                if (ticket != generation || snapshot.editRevision() != editRevision()
+                        || !pending.remove(line, request)) return;
+                colors.put(line, spans);
+                markDirty(DirtyDomain.PAINT);
+            });
+        });
+    }
+
+    /// Observes document changes only while mounted.
+    @Override
+    protected void onMount() {
+        watchLayout(() -> Theme.from(environment()));
+        mountScope().onDispose(document.onChange(() -> {
+            invalidateColors();
+            rows.clear();
+            cursor = clauseEnd = document.preeditText().length();
+            clauseStart = 0;
+            anchor = boundary(anchor);
+            caret = boundary(caret);
+            markDirty(DirtyDomain.LAYOUT);
+        }));
+        anchor = boundary(anchor);
+        caret = boundary(caret);
+    }
+
+    /// Retires the editing connection and cached viewport.
+    @Override
+    protected void onUnmount() {
+        super.onUnmount();
+        session.restart();
+        invalidateColors();
+        rows.clear();
+        drag = -1;
+        document.clearPreedit();
+    }
+
+    /// Uses the active theme's skin registry.
+    @Override
+    protected ControlSkin<TextEditor> resolveSkin(ControlSkin<TextEditor> fallback) {
+        var current = Theme.from(environment());
+        if (theme != current) {
+            theme = current;
+            resolved = current.skins().create(this, fallback);
+        }
+        return Objects.requireNonNull(resolved);
+    }
+
+    /// Exposes a text field without flattening the entire document on each semantic projection.
+    @Override
+    public SemanticRole semanticRole() { return SemanticRole.TEXT_FIELD; }
+
+    /// Announces edit restrictions.
+    @Override
+    public int semanticFlags(@Nullable PartId part) { return readOnly ? SemanticFlag.READ_ONLY.mask() : 0; }
+
+    /// Scroll position in logical units.
+    public double scrollY() { return scrollY; }
+
+    /// Clamps to the document extent at the current line height.
+    public void scrollTo(double y) {
+        checkMutation();
+        if (!Double.isFinite(y)) throw new IllegalArgumentException("Non-finite offset");
+        scrollY = Math.max(0, y);
+        reveal = false;
+        markDirty(DirtyDomain.LAYOUT);
+    }
+
+    /// Scrolls to a zero-based line.
+    public void scrollToLine(int line) {
+        Objects.checkIndex(line, document.snapshot().lineCount());
+        scrollTo((double) line * lineHeight);
+    }
+
+    /// Editing session for platform and headless input.
+    public TextInputSession session() { return session; }
+
+    /// Current connection identity.
+    @Override
+    public long sessionId() { return session.sessionId(); }
+
+    /// Latest committed revision.
+    @Override
+    public long editRevision() { return document.snapshot().editRevision(); }
+
+    /// Whether native edits are accepted.
+    @Override
+    public boolean acceptsEdits() { return isMounted() && !isDisabled() && !readOnly; }
+
+    /// Whether there is an uncommitted candidate.
+    @Override
+    public boolean hasPreedit() { return document.hasPreedit(); }
+
+    /// First selected UTF-16 offset.
+    public int selectionStartUtf16() { return Math.min(anchor, caret); }
+
+    /// Exclusive selected UTF-16 offset.
+    public int selectionEndUtf16() { return Math.max(anchor, caret); }
+
+    /// Snaps an offset forward to the nearest complete grapheme.
+    private int boundary(int offset) {
+        var snapshot = document.snapshot();
+        int p = Math.min(offset, snapshot.length());
+        return GraphemeBreaker.isBoundary(snapshot, p) ? p : snapshot.nextGraphemeOffset(p);
+    }
+
+    /// Sets a directional selection at grapheme boundaries.
+    public void select(int start, int end) {
+        checkMutation();
+        if (start < 0 || end < 0 || start != boundary(start) || end != boundary(end)) {
+            throw new IllegalArgumentException("Invalid selection");
+        }
+        anchor = start;
+        caret = end;
+        preferredColumnX = Float.NaN;
+        reveal = true;
+        markDirty(DirtyDomain.LAYOUT);
+    }
+
+    /// Cancels pending native edits on loss of focus.
+    @Override
+    public void focusLost() {
+        session.restart();
+        document.clearPreedit();
+    }
+
+    /// Applies one retry-safe native edit.
+    @Override
+    public EditApplyResult applyTextEdit(TextEditTransaction tx) { return session.apply(tx); }
+
+    /// Routes native composition without adding provisional text to the history.
+    @Override
+    public void applyImeEvent(ImeEvent event) {
+        if (!acceptsEdits() || event.kind() == ImeEventKind.START_COMPOSITION) return;
+        boolean commit = event.kind() == ImeEventKind.COMMIT;
+        boolean cancel = event.kind() == ImeEventKind.CANCEL;
+        int first = event.replaceStartUtf16() < 0
+                ? (hasPreedit() ? document.preeditStart() : selectionStartUtf16()) : event.replaceStartUtf16();
+        int last = event.replaceEndUtf16() < 0
+                ? (hasPreedit() ? document.preeditEnd() : selectionEndUtf16()) : event.replaceEndUtf16();
+        if (first != boundary(first) || last != boundary(last)) return;
+        if (cancel || (!commit && event.text().isEmpty())) {
+            document.clearPreedit();
+            return;
+        }
+        applyTextEdit(new TextEditTransaction(sessionId(), editRevision(), session.nextSequence(), first,
+                last, commit ? event.text() : "", commit ? "" : event.text(),
+                first + event.selectionStartUtf16(), first + event.selectionEndUtf16()));
+        if (hasPreedit()) {
+            cursor = event.selectionEndUtf16();
+            for (var clause : event.clauses()) {
+                if (clause.targetClause()) {
+                    clauseStart = clause.startUtf16();
+                    clauseEnd = clause.endUtf16();
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Publishes one committed change, optionally followed by a new preedit.
+    private void apply(TextEditTransaction tx) {
+        checkMutation();
+        int first = tx.replaceStartUtf16(), last = tx.replaceEndUtf16();
+        boolean overlay = !tx.preeditText().isEmpty();
+        if (first != boundary(first) || last != boundary(last)
+                || tx.newSelectionEnd() > (long) document.snapshot().length() - (last - first)
+                + tx.commitText().length() + tx.preeditText().length()) {
+            throw new IllegalArgumentException("Invalid replacement");
+        }
+        if (!tx.commitText().isEmpty() || (!overlay && first != last)) {
+            int next = first + tx.commitText().length();
+            replace(first, last, tx.commitText(), overlay ? next : tx.newSelectionStart(),
+                    overlay ? next : tx.newSelectionEnd());
+            first = last = next;
+        } else if (!overlay) {
+            document.clearPreedit();
+            select(boundary(tx.newSelectionStart()), boundary(tx.newSelectionEnd()));
+        }
+        if (overlay) {
+            document.updatePreedit(first, last, tx.preeditText());
+            clauseStart = 0;
+            clauseEnd = cursor = tx.preeditText().length();
+            reveal = true;
+        }
+    }
+
+    /// Records one replacement and both selections.
+    private void replace(int start, int end, String value, int nextStart, int nextEnd) {
+        if (readOnly) return;
+        document.applyCommittedEdit(start, end, value, anchor, caret, nextStart, nextEnd);
+        select(boundary(nextStart), boundary(nextEnd));
+    }
+
+    /// Inserts at the selection and collapses it.
+    private void replace(int start, int end, String value) {
+        int next = start + value.length();
+        replace(start, end, value, next, next);
+    }
+
+    /// Replays history while preserving the recorded selection.
+    private void history(boolean redo) {
+        if (readOnly) return;
+        @Nullable EditResult result = redo ? document.redo() : document.undo();
+        if (result != null) select(boundary(result.selectionStartUtf16()), boundary(result.selectionEndUtf16()));
+    }
+
+    /// Handles platform editing shortcuts. Delayed paste cannot cross a changed selection or session.
+    private boolean shortcut(PhysicalKey key, boolean shift) {
+        int a = selectionStartUtf16(), b = selectionEndUtf16();
+        switch (key) {
+            case A -> select(0, document.snapshot().length());
+            case Z -> history(shift);
+            case Y -> history(true);
+            case C, X, V -> {
+                if (!environment().containsLocal(Environment.CLIPBOARD)) return false;
+                var clipboard = environment().get(Environment.CLIPBOARD);
+                long connection = sessionId(), revision = editRevision();
+                if (key == PhysicalKey.V && !readOnly) {
+                    var ui = environment().get(Environment.UI_EXECUTOR);
+                    clipboard.readAsync().thenAcceptAsync(data -> {
+                        @Nullable String text = data.getText();
+                        if (text != null && acceptsEdits() && !hasPreedit() && sessionId() == connection
+                                && editRevision() == revision && a == selectionStartUtf16() && b == selectionEndUtf16()) {
+                            replace(a, b, text);
+                        }
+                    }, ui);
+                } else if (key != PhysicalKey.V && a != b) {
+                    clipboard.write(DataTransfer.ofText(document.snapshot().substring(a, b)));
+                    if (key == PhysicalKey.X && connection == sessionId() && revision == editRevision()) replace(a, b, "");
+                }
+            }
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    /// Line containing the insertion point, or start of the pending replacement.
+    private LineColumn position() {
+        return document.snapshot().offsetToLineColumn(hasPreedit() ? document.preeditStart() : caret);
+    }
+
+    /// Only the candidate's first row carries its provisional text.
+    private String display(int line) {
+        var s = document.snapshot();
+        String text = s.lineText(line);
+        if (!hasPreedit()) return text;
+        var start = position();
+        var end = s.offsetToLineColumn(document.preeditEnd());
+        if (line < start.line() || line > end.line()) return text;
+        if (line != start.line()) return "";
+        return text.substring(0, start.columnUtf16()) + document.preeditText()
+                + s.lineText(end.line()).substring(end.columnUtf16());
+    }
+
+    /// Resolves a row for a navigation request even when just outside the viewport.
+    private @Nullable TextLayoutResult layout(int line) {
+        @Nullable Row row = rows.get(line);
+        return row == null ? shape(display(line), editRevision()) : row.text();
+    }
+
+    /// Fallback character spacing in environments without fonts.
+    private float advance() { return presented(StyleKey.FONT_SIZE) * 0.6f; }
+
+    /// Insertion position within an unwrapped row.
+    private float xAt(int line, int column) {
+        @Nullable var layout = layout(line);
+        if (layout == null) return column * advance();
+        return layout.caretFor(new TextPosition(column, CaretAffinity.DOWNSTREAM)).start().x();
+    }
+
+    /// Resolves an insertion point in document coordinates.
+    private int hit(int line, float x) {
+        var s = document.snapshot();
+        @Nullable var layout = layout(line);
+        int column = layout == null ? Math.max(0, Math.round(x / advance())) : layout.hitTest(x, 0).utf16Offset();
+        return boundary(s.lineStartOffset(line) + Math.min(column, s.lineEndOffset(line) - s.lineStartOffset(line)));
+    }
+
+    /// Converts only the viewport-relative offset to float.
+    private float yAt(int line) { return (float) (line * (double) lineHeight - scrollY); }
+
+    /// Local X of the composition cursor or caret.
+    private float caretX(LineColumn pos) {
+        return xAt(pos.line(), pos.columnUtf16() + (hasPreedit() ? cursor : 0));
+    }
+
+    /// Window-relative geometry of the active candidate and caret.
+    @Override
+    public ImeAnchor imeAnchor() {
+        var bounds = hitEntry().worldBounds();
+        var pos = position();
+        float x = bounds.x() + gutter - scrollX, y = bounds.y() + yAt(pos.line());
+        var insertion = new Rect(x + caretX(pos), y, 1, lineHeight);
+        Rect target = insertion;
+        if (hasPreedit() && clauseEnd > clauseStart) {
+            float a = xAt(pos.line(), pos.columnUtf16() + clauseStart);
+            float b = xAt(pos.line(), pos.columnUtf16() + clauseEnd);
+            target = new Rect(x + Math.min(a, b), y, Math.abs(b - a), lineHeight);
+        }
+        return new ImeAnchor(target, insertion, ImeTextOrientation.HORIZONTAL);
+    }
+
+    /// Preserves the desired advance across short rows.
+    private void vertical(int delta, boolean extend) {
+        var p = position();
+        float target = Float.isNaN(preferredColumnX) ? caretX(p) : preferredColumnX;
+        int line = Math.clamp(p.line() + delta, 0, document.snapshot().lineCount() - 1);
+        int offset = hit(line, target);
+        select(extend ? anchor : offset, offset);
+        preferredColumnX = target;
+    }
+
+    /// Keyboard movement and text edits.
+    private boolean key(KeyEvent event) {
+        var key = event.physicalKey();
+        boolean shift = (event.modifiersMask() & KeyEvent.SHIFT) != 0;
+        if (hasPreedit()) {
+            if (key == PhysicalKey.ESCAPE) document.clearPreedit();
+            return true;
+        }
+        int primary = environment().get(PlatformEtiquette.KEY).primaryModifierMask();
+        if ((event.modifiersMask() & primary) != 0) return shortcut(key, shift);
+        var s = document.snapshot();
+        int a = selectionStartUtf16(), b = selectionEndUtf16();
+        int target;
+        switch (key) {
+            case LEFT -> target = !shift && a != b ? a : s.previousGraphemeOffset(caret);
+            case RIGHT -> target = !shift && a != b ? b : s.nextGraphemeOffset(caret);
+            case HOME -> target = s.lineStartOffset(position().line());
+            case END -> target = s.lineEndOffset(position().line());
+            case UP, DOWN -> {
+                vertical(key == PhysicalKey.UP ? -1 : 1, shift);
+                return true;
+            }
+            default -> {
+                @Nullable String value = event.text();
+                switch (key) {
+                    case BACKSPACE, DELETE -> {
+                        if (a == b) {
+                            if (key == PhysicalKey.BACKSPACE) a = s.previousGraphemeOffset(a);
+                            else b = s.nextGraphemeOffset(b);
+                        }
+                        if (a != b) replace(a, b, "");
+                        return true;
+                    }
+                    case ENTER -> value = "\n";
+                    case SPACE -> value = " ";
+                    default -> {
+                        if (value == null || value.isEmpty() || Character.isISOControl(value.charAt(0))) return false;
+                    }
+                }
+                replace(a, b, value);
+                return true;
+            }
+        }
+        select(shift ? anchor : target, target);
+        return true;
+    }
+
+    /// Default input and accessible editing behavior.
+    @NotNullByDefault
+    private static final class Behavior implements ControlBehavior<TextEditor> {
+        /// Consumes handled keys, including IME-owned transitions.
+        @Override
+        public void key(TextEditor c, RoutedEventContext<KeyEvent> cx) {
+            if (cx.event().action() == KeyAction.UP) return;
+            if (c.hasPreedit()) cx.stopPropagation();
+            if (c.key(cx.event())) cx.preventDefault();
+        }
+
+        /// Extends the directional selection until release or cancellation.
+        @Override
+        public void pointer(TextEditor c, RoutedEventContext<PointerEvent> cx) {
+            var e = cx.event();
+            var dispatcher = c.runtime().inputDispatcher();
+            switch (e.action()) {
+                case SCROLL -> {
+                    c.scrollTo(c.scrollY + e.scrollDeltaY());
+                    return;
+                }
+                case DOWN -> {
+                    if (c.drag != -1 || c.hasPreedit()) return;
+                    c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
+                    c.drag = e.pointerId();
+                    dispatcher.setPointerCapture(c.drag, c, null);
+                }
+                case MOVE, UP, CANCEL -> {
+                    if (c.drag != e.pointerId()) return;
+                    if (e.action() != PointerAction.MOVE) {
+                        c.drag = -1;
+                        dispatcher.releasePointerCapture(e.pointerId());
+                    }
+                    if (e.action() == PointerAction.CANCEL) return;
+                }
+                default -> { return; }
+            }
+            var bounds = c.hitEntry().worldBounds();
+            int line = Math.clamp((int) ((e.y() - bounds.y() + c.scrollY) / c.lineHeight),
+                    0, c.document.snapshot().lineCount() - 1);
+            int hit = c.hit(line, e.x() - bounds.x() - c.gutter + c.scrollX);
+            boolean extend = e.action() != PointerAction.DOWN || (e.modifiersMask() & KeyEvent.SHIFT) != 0;
+            c.select(extend ? c.anchor : hit, hit);
+        }
+
+        /// Replaces all text as a single undoable operation.
+        @Override
+        public boolean perform(TextEditor c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
+            if (action != SemanticAction.SET_TEXT || !(arg instanceof String value) || c.readOnly) return false;
+            c.replace(0, c.document.snapshot().length(), value);
+            return true;
+        }
+    }
+
+    /// Shapes the visible rows with one extra line above and below.
+    private void measureRows(Size size) {
+        var s = document.snapshot();
+        height = size.height();
+        width = size.width();
+        lineHeight = presented(StyleKey.FONT_SIZE) * 1.5f;
+        gutter = numbers ? 12 + Integer.toString(s.lineCount()).length() * advance() : 6;
+        var p = position();
+        if (reveal) {
+            double top = p.line() * (double) lineHeight;
+            scrollY = Math.min(top, Math.max(scrollY, top + lineHeight - height));
+        }
+        scrollY = Math.clamp(scrollY, 0, Math.max(0, s.lineCount() * (double) lineHeight - height));
+        int first = Math.max(0, (int) (scrollY / lineHeight) - 1);
+        int end = Math.min(s.lineCount(), (int) Math.ceil((scrollY + height) / lineHeight) + 1);
+        rows.clear();
+        colors.keySet().removeIf(i -> i < first || i >= end);
+        pending.keySet().removeIf(i -> i < first || i >= end);
+        for (int i = first; i < end; i++) {
+            rows.put(i, new Row(shape(display(i), s.editRevision()),
+                    numbers ? shape(Integer.toString(i + 1), s.editRevision()) : null));
+            highlight(s, i);
+        }
+        if (reveal) {
+            float x = caretX(p);
+            scrollX = Math.max(0, Math.min(x, Math.max(scrollX, x - width + gutter + 4)));
+            reveal = false;
+        }
+    }
+
+    /// Built-in viewport skin.
+    @NotNullByDefault
+    private static final class Skin implements ControlSkin<TextEditor> {
+        /// Chooses a bounded default size in scrollable parents.
+        @Override
+        public LayoutMetrics measure(TextEditor c, LayoutContext cx, BoxConstraints limits) {
+            var size = limits.constrain(new Size(440, 240));
+            c.measureRows(size);
+            return LayoutMetrics.of(size.width(), size.height());
+        }
+
+        /// Keeps the line numbers fixed during horizontal scrolling.
+        @Override
+        public void paint(TextEditor c, Canvas canvas, Rect box, float scale) {
+            var palette = Theme.from(c.environment()).palette();
+            canvas.fillRect(box, Brush.solid(palette.surface()));
+            canvas.withClip(box, clip -> {
+                if (c.numbers) {
+                    clip.fillRect(new Rect(0, 0, c.gutter, box.height()), Brush.solid(palette.surfaceSubtle()));
+                    c.rows.forEach((line, row) -> {
+                        if (row.number() != null) clip.drawGlyphRuns(row.number().glyphRuns(), 4, c.yAt(line),
+                                Brush.solid(palette.textSecondary()));
+                    });
+                }
+                if (box.width() <= c.gutter) return;
+                clip.withClip(new Rect(c.gutter, 0, box.width() - c.gutter, box.height()),
+                        body -> c.rows.forEach((line, row) -> c.paintLine(body, line, row.text(), scale)));
+            });
+        }
+    }
+
+    /// Paints decorations against exactly the same layout used for hit testing.
+    private void paintLine(Canvas canvas, int line, @Nullable TextLayoutResult layout, float scale) {
+        var s = document.snapshot();
+        var palette = Theme.from(environment()).palette();
+        int start = s.lineStartOffset(line), end = s.lineEndOffset(line);
+        float x = gutter - scrollX, y = yAt(line);
+        var pos = position();
+        if (layout != null) {
+            if (!hasPreedit()) {
+                int a = Math.max(selectionStartUtf16(), start), b = Math.min(selectionEndUtf16(), end);
+                if (a < b) {
+                    for (var rect : layout.selectionRects(a - start, b - start)) {
+                        canvas.fillRect(new Rect(x + rect.x(), y + rect.y(), rect.width(), rect.height()),
+                                Brush.solid(palette.selectionFill()));
+                    }
+                }
+            }
+            canvas.drawGlyphRuns(layout.glyphRuns(), x, y, Brush.solid(isDisabled()
+                    ? palette.textDisabled() : palette.textPrimary()));
+            if (!hasPreedit() && !isDisabled()) {
+                for (var span : highlights(line)) {
+                    if (span.endUtf16InLine() > end - start) continue;
+                    for (var rect : layout.selectionRects(span.startUtf16InLine(), span.endUtf16InLine())) {
+                        canvas.withClip(new Rect(x + rect.x(), y + rect.y(), rect.width(), rect.height()), clip -> {
+                            var ink = Brush.solid(span.color());
+                            float shear = span.italic() ? -0.16f : 0;
+                            clip.withTransform(new Affine(1, shear, -shear * (y + layout.firstBaseline()), 0, 1, 0),
+                                    transformed -> {
+                                        transformed.drawGlyphRuns(layout.glyphRuns(), x, y, ink);
+                                        if (span.bold()) transformed.drawGlyphRuns(layout.glyphRuns(), x + 0.6f, y, ink);
+                                    });
+                        });
+                    }
+                }
+            }
+        }
+        if (line != pos.line()) return;
+        if (hasPreedit()) {
+            float a = xAt(line, pos.columnUtf16()), b = xAt(line, pos.columnUtf16() + document.preeditText().length());
+            canvas.fillRect(new Rect(x + Math.min(a, b), y + lineHeight - 2, Math.abs(a - b), 1),
+                    Brush.solid(palette.accent()));
+        }
+        if ((pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0) {
+            canvas.fillRect(new Rect(x + caretX(pos), y, 1 / scale, lineHeight), Brush.solid(palette.textPrimary()));
+        }
+    }
+}

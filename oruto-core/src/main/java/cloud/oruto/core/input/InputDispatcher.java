@@ -6,7 +6,7 @@ import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Control;
 import cloud.oruto.core.control.PartId;
-import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.control.TextInputClient;
 import cloud.oruto.core.focus.FocusDirection;
 import cloud.oruto.core.focus.FocusTarget;
 import cloud.oruto.core.style.PseudoState;
@@ -364,7 +364,7 @@ public final class InputDispatcher {
         Widget target = focus.widget();
         keyboard.begin(event, target, focus.partId());
         try {
-            if (target instanceof TextInput input && input.hasPreedit() && switch (event.physicalKey()) {
+            if (target instanceof TextInputClient input && input.hasPreedit() && switch (event.physicalKey()) {
                 case ENTER, ESCAPE, SPACE -> true;
                 default -> false;
             }) {

@@ -49,5 +49,21 @@ public enum A11yRole {
     /// Group of commands.
     MENU,
     /// A command within a menu.
-    MENU_ITEM
+    MENU_ITEM,
+    /// Two-dimensional collection.
+    GRID,
+    /// Selectable grid entry.
+    GRID_CELL,
+    /// Hierarchical collection.
+    TREE,
+    /// Hierarchical entry.
+    TREE_ITEM,
+    /// Tabular collection.
+    TABLE,
+    /// Column label or sort trigger.
+    COLUMN_HEADER,
+    /// Table row.
+    ROW,
+    /// Table data cell.
+    CELL
 }

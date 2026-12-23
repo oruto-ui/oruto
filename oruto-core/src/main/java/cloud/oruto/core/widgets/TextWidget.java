@@ -91,6 +91,20 @@ public final class TextWidget extends Widget {
         });
     }
 
+    /// Whether ancestor selection regions may include this paragraph.
+    private boolean selectable = true;
+
+    /// Opts decorative paragraphs out of cross-widget selection.
+    public TextWidget selectable(boolean enabled) {
+        checkMutation();
+        selectable = enabled;
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Whether this paragraph participates in cross-widget selection.
+    public boolean isSelectable() { return selectable; }
+
     /// Latest text snapshot.
     public String text() {
         return text;

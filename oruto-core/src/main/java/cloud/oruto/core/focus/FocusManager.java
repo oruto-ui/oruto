@@ -6,7 +6,7 @@ import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Control;
 import cloud.oruto.core.control.PartId;
 import cloud.oruto.core.control.SubPart;
-import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.control.TextInputClient;
 import cloud.oruto.core.input.HitTestSnapshot;
 import cloud.oruto.core.style.PseudoState;
 import java.util.ArrayList;
@@ -123,7 +123,7 @@ public final class FocusManager {
         flags(old, false, false);
         focused = null;
         visible = false;
-        if (old.widget() instanceof TextInput field) field.focusLost();
+        if (old.widget() instanceof TextInputClient field) field.focusLost();
         if (focusListener != null) focusListener.run();
     }
 

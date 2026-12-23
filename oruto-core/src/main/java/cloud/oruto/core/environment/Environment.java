@@ -1,5 +1,7 @@
 package cloud.oruto.core.environment;
 
+import cloud.oruto.spi.clipboard.ClipboardCapability;
+import java.util.concurrent.Executor;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.WritingMode;
 import java.util.HashMap;
@@ -13,6 +15,12 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Environment {
+    /// Host clipboard when explicitly installed by a window or test environment.
+    public static final EnvironmentKey<ClipboardCapability> CLIPBOARD = EnvironmentKey.of(() -> {
+        throw new IllegalStateException("No host clipboard");
+    });
+    /// Marshals background completions onto the UI thread. Headless inline callbacks must run on that thread.
+    public static final EnvironmentKey<Executor> UI_EXECUTOR = EnvironmentKey.of(() -> Runnable::run);
     /// Language and regional formatting.
     public static final EnvironmentKey<Locale> LOCALE = EnvironmentKey.of(() -> Locale.ROOT);
     /// Physical writing axes.

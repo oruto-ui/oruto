@@ -1,6 +1,8 @@
 package cloud.oruto.core.control;
 
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A single writer's IME connection. A focus change invalidates all old transactions.
@@ -10,7 +12,9 @@ public final class TextInputSession {
     /// Process-local session identity allocator.
     private static final AtomicLong NEXT = new AtomicLong();
     /// Owner of the document and selection.
-    private final TextInput owner;
+    private final TextInputClient owner;
+    /// Mutation invoked after validation.
+    private final Consumer<TextEditTransaction> commit;
     /// Active generation.
     private long id = NEXT.incrementAndGet();
     /// Largest operation acknowledged for this session.
@@ -20,8 +24,9 @@ public final class TextInputSession {
     private boolean applying;
 
     /// Creates the initial connection.
-    TextInputSession(TextInput owner) {
-        this.owner = owner;
+    public TextInputSession(TextInputClient owner, Consumer<TextEditTransaction> commit) {
+        this.commit = Objects.requireNonNull(commit);
+        this.owner = Objects.requireNonNull(owner);
     }
 
     /// Identity required for all subsequent edits.
@@ -30,7 +35,7 @@ public final class TextInputSession {
     }
 
     /// Rejects retries from a previous connection.
-    void restart() {
+    public void restart() {
         id = NEXT.incrementAndGet();
         acknowledged = -1;
     }
@@ -42,7 +47,7 @@ public final class TextInputSession {
 
     /// Checks session, sequence, then revision before handing off a complete edit.
     public EditApplyResult apply(TextEditTransaction tx) {
-        if (tx.sessionId() != id || !owner.isMounted() || owner.isDisabled()) {
+        if (tx.sessionId() != id || !owner.acceptsEdits()) {
             return EditApplyResult.REJECTED_INVALID_SESSION;
         }
         if (tx.opSequence() <= acknowledged) return EditApplyResult.DUPLICATE_IGNORED;
@@ -51,7 +56,7 @@ public final class TextInputSession {
         }
         applying = true;
         try {
-            owner.apply(tx);
+            commit.accept(tx);
             if (tx.sessionId() == id) acknowledged = tx.opSequence();
             return EditApplyResult.APPLIED;
         } finally {

@@ -181,6 +181,9 @@ final class SemanticProjection {
         else role = widget.parent() == null ? SemanticRole.WINDOW : SemanticRole.GROUP;
         if (widget instanceof Control<?, ?>) {
             switch (role) {
+                case TEXT_FIELD -> {
+                    if ((flags & SemanticFlag.READ_ONLY.mask()) == 0) actions.add(SemanticAction.SET_TEXT);
+                }
                 case BUTTON, CHECKBOX, RADIO, SWITCH, TAB, MENU, MENU_ITEM, COMBO_BOX, LIST_ITEM ->
                         actions.add(SemanticAction.CLICK);
                 default -> {}

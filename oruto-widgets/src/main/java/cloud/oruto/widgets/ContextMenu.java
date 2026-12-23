@@ -31,6 +31,7 @@ public final class ContextMenu extends Component {
             event.preventDefault();
             event.stopPropagation();
             menu.showAt(new Point(event.event().x() - box.x(), event.event().y() - box.y()));
+            menu.retainRow(event.target());
         });
     }
 

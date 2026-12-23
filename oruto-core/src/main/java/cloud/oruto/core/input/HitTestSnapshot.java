@@ -112,7 +112,7 @@ public final class HitTestSnapshot {
         var modal = new ArrayList<Integer>();
         for (int i = 0; i < list.size(); i++) {
             var e = list.get(i);
-            if (!moved && (e.widget() instanceof ScrollView || e.widget() instanceof VirtualList<?>)) {
+            if (!moved && e.widget().isViewportClipBoundary()) {
                 var current = Objects.requireNonNull(index.get(e.widget()).scroll());
                 @Nullable ScrollContext prior = previous == null ? null : previous.context(e.widget());
                 moved = prior == null || !prior.viewport().equals(current.viewport())
@@ -146,6 +146,10 @@ public final class HitTestSnapshot {
             context = new ScrollContext(widget.mountId(), 0, list.scrollOffset(), context);
             dx = x;
             dy = y - list.localScrollOffset();
+        } else if (widget.isViewportClipBoundary()) {
+            context = new ScrollContext(widget.mountId(), widget.viewportOffsetX(), widget.viewportOffsetY(), context);
+            dx = x;
+            dy = y;
         }
         index.put(widget, new Position(out.size(), context));
         out.add(new HitTestEntry(widget, widget.mountId(), null, world, clip, policy, disabled,

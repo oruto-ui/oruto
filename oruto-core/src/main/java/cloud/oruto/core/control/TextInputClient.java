@@ -1,0 +1,45 @@
+package cloud.oruto.core.control;
+
+import cloud.oruto.core.input.KeyEvent;
+import cloud.oruto.core.input.RoutedEventContext;
+import cloud.oruto.spi.ime.ImeAnchor;
+import cloud.oruto.spi.ime.ImeEvent;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// A focusable editing control with a versioned native input connection.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public interface TextInputClient {
+    /// Whether the document currently accepts edits.
+    boolean acceptsEdits();
+
+    /// Whether the displayed revision agrees with its backing store.
+    default boolean isSynchronized() { return true; }
+
+    /// Whether this field must suppress platform learning.
+    default boolean isPassword() { return false; }
+
+    /// Whether candidate selection owns Enter, Space and Escape.
+    boolean hasPreedit();
+
+    /// Receives keys reserved for the active composition.
+    void handleKey(RoutedEventContext<KeyEvent> context);
+
+    /// Retires the active input session on focus loss.
+    void focusLost();
+
+    /// Current input connection identity.
+    long sessionId();
+
+    /// Current committed edit revision.
+    long editRevision();
+
+    /// Receives a host composition event.
+    void applyImeEvent(ImeEvent event);
+
+    /// Applies an atomic replacement or rejects a stale operation.
+    EditApplyResult applyTextEdit(TextEditTransaction transaction);
+
+    /// Reports insertion and target clause bounds in window coordinates.
+    ImeAnchor imeAnchor();
+}

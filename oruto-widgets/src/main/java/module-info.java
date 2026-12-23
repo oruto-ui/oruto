@@ -6,4 +6,6 @@ module cloud.oruto.widgets {
     exports cloud.oruto.widgets;
     exports cloud.oruto.widgets.theme;
     exports cloud.oruto.widgets.icon;
+    exports cloud.oruto.widgets.collection;
+    exports cloud.oruto.widgets.editor;
 }

@@ -154,6 +154,8 @@ public final class SceneProjector {
                 content = new ScrollNode(id, bounds, scroll.scrollX(), scroll.scrollY(), content);
             } else if (widget instanceof VirtualList<?> list) {
                 content = new ScrollNode(id, bounds, 0, list.localScrollOffset(), content);
+            } else if (widget.isViewportClipBoundary()) {
+                content = new ScrollNode(id, bounds, 0, 0, content);
             } else if (widget instanceof Box box && box.clipContent()) {
                 var radii = box.presented(CORNER_RADII);
                 var clip = radii.isZero() ? new RectClip(bounds) : new RoundedRectClip(RoundedRect.of(bounds, radii));
@@ -165,6 +167,14 @@ public final class SceneProjector {
                 // Decoration is outside the content clip so the outer shadow remains visible.
                 var surface = new DisplayListNode(-id, new Point(bounds.x(), bounds.y()), tape);
                 result = new GroupNode(id, List.of(surface, content));
+            }
+        }
+        if (widget instanceof OverlayPainter painter) {
+            var area = new Rect(0, 0, bounds.width(), bounds.height());
+            var overlay = DisplayList.record(canvas -> painter.paintOverlay(canvas, area));
+            if (!overlay.isEmpty()) {
+                var node = new DisplayListNode(Long.MIN_VALUE + id, new Point(bounds.x(), bounds.y()), overlay);
+                result = new GroupNode(id, List.of(result, new ClipNode(id, new RectClip(bounds), node)));
             }
         }
         float opacity = widget.presented(OPACITY);
