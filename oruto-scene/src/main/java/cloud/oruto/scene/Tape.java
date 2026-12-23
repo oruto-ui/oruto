@@ -1,0 +1,92 @@
+package cloud.oruto.scene;
+
+import cloud.oruto.base.geometry.Affine;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.base.resource.ImageResourceId;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Recording storage shared by the lexical canvases of a single fragment.
+@NotNullByDefault
+final class Tape {
+    /// Encodes the optional boolean operand without boxing.
+    static final int FLAG = 1 << 8;
+    /// Concatenates a local transform.
+    static final int PUSH_TRANSFORM = 0;
+    /// Restores the enclosing transform.
+    static final int POP_TRANSFORM = 1;
+    /// Intersects the current clip with a rectangle.
+    static final int PUSH_RECT_CLIP = 2;
+    /// Intersects with normalized rounded corners.
+    static final int PUSH_ROUNDED_RECT_CLIP = 3;
+    /// Intersects with a filled path.
+    static final int PUSH_PATH_CLIP = 4;
+    /// Restores the enclosing clip.
+    static final int POP_CLIP = 5;
+    /// Begins isolated composition. Missing bounds have zero coordinates.
+    static final int PUSH_LAYER = 6;
+    /// Composites the current layer.
+    static final int POP_LAYER = 7;
+    /// Fills a rectangle.
+    static final int FILL_RECT = 8;
+    /// Fills a normalized rounded rectangle.
+    static final int FILL_ROUNDED_RECT = 9;
+    /// Strokes a rounded border centered on the outline.
+    static final int STROKE_ROUNDED_RECT = 10;
+    /// Draws a box shadow.
+    static final int DRAW_SHADOW = 11;
+    /// Fills path interiors.
+    static final int FILL_PATH = 12;
+    /// Strokes the path.
+    static final int STROKE_PATH = 13;
+    /// Draws an image. Missing source coordinates are zero.
+    static final int DRAW_IMAGE = 14;
+    /// Draws positioned glyphs at a local origin.
+    static final int DRAW_GLYPH_RUN = 15;
+    /// References an immutable child fragment.
+    static final int DRAW_DISPLAY_LIST = 16;
+
+    /// Mutable command stream.
+    int[] ops = new int[16];
+    /// Mutable scalar stream.
+    float[] floats = new float[64];
+    /// Mutable reference stream.
+    Object[] refs = new Object[16];
+    /// Used lengths of the respective streams.
+    int commands, scalars, references;
+    /// Current mapping shared by all enclosing handles.
+    Affine transform = Affine.IDENTITY;
+    /// Active clip in fragment coordinates.
+    @Nullable Rect clip;
+    /// Union of visible drawing extents.
+    Rect bounds = Rect.EMPTY;
+    /// Transitive image handles.
+    final Set<ImageResourceId> images = new HashSet<>();
+    /// Transitive font faces.
+    final Set<FontResourceId> fonts = new HashSet<>();
+
+    /// Appends a command and its consecutive numeric operands.
+    void emit(int op, float... values) {
+        if (commands == ops.length) {
+            ops = Arrays.copyOf(ops, commands * 2);
+        }
+        if (scalars + values.length > floats.length) {
+            floats = Arrays.copyOf(floats, floats.length * 2);
+        }
+        ops[commands++] = op;
+        System.arraycopy(values, 0, floats, scalars, values.length);
+        scalars += values.length;
+    }
+
+    /// Appends an immutable operand.
+    void ref(Object value) {
+        if (references == refs.length) {
+            refs = Arrays.copyOf(refs, references * 2);
+        }
+        refs[references++] = value;
+    }
+}

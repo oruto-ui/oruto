@@ -1,0 +1,149 @@
+package cloud.oruto.scene;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.base.resource.GlyphRun;
+import cloud.oruto.base.resource.ImageResourceId;
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+import static cloud.oruto.scene.Tape.*;
+
+/// Immutable drawing commands with local bounds and transitive resource dependencies.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class DisplayList {
+    /// Shared empty recording.
+    public static final DisplayList EMPTY = new DisplayList(new Tape());
+
+    /// Opcode stream with one optional boolean bit per command.
+    private final int @Unmodifiable [] ops;
+    /// Geometry and scalar operands in command order.
+    private final float @Unmodifiable [] floats;
+    /// Immutable operands in command order.
+    private final Object @Unmodifiable [] refs;
+    /// Conservative local extent of recorded draws.
+    private final Rect bounds;
+    /// Referenced images including child fragments.
+    private final @Unmodifiable Set<ImageResourceId> images;
+    /// Referenced font faces including child fragments.
+    private final @Unmodifiable Set<FontResourceId> fonts;
+
+    /// Freezes only the used portions of the three streams.
+    private DisplayList(Tape tape) {
+        ops = Arrays.copyOf(tape.ops, tape.commands);
+        floats = Arrays.copyOf(tape.floats, tape.scalars);
+        refs = Arrays.copyOf(tape.refs, tape.references);
+        bounds = tape.bounds;
+        images = Set.copyOf(tape.images);
+        fonts = Set.copyOf(tape.fonts);
+    }
+
+    /// Records synchronously and invalidates the canvas even when the callback throws.
+    public static DisplayList record(Consumer<Canvas> recorder) {
+        var tape = new Tape();
+        new RecordingCanvas(tape).record(recorder);
+        return tape.commands == 0 ? EMPTY : new DisplayList(tape);
+    }
+
+    /// Whether no commands were recorded.
+    public boolean isEmpty() {
+        return ops.length == 0;
+    }
+
+    /// Top-level commands including scope boundaries.
+    public int commandCount() {
+        return ops.length;
+    }
+
+    /// Conservative bounds after transforms and clips.
+    public Rect bounds() {
+        return bounds;
+    }
+
+    /// All referenced image handles.
+    public @Unmodifiable Set<ImageResourceId> imageDependencies() {
+        return images;
+    }
+
+    /// All referenced font faces.
+    public @Unmodifiable Set<FontResourceId> fontDependencies() {
+        return fonts;
+    }
+
+    /// Replays primitive operands and passes each child to the sink by reference.
+    public void replay(DisplayListSink sink) {
+        play(Objects.requireNonNull(sink), -1);
+    }
+
+    /// Expands up to 128 nested fragments, rejecting deeper recursion.
+    public void replayFlattened(DisplayListSink sink) {
+        play(Objects.requireNonNull(sink), 128);
+    }
+
+    /// Negative depth preserves child references. All cursors are stack-local.
+    private void play(DisplayListSink sink, int depth) {
+        int f = 0, r = 0;
+        for (int op : ops) {
+            switch (op & ~FLAG) {
+                case PUSH_TRANSFORM -> sink.pushTransform(floats[f++], floats[f++], floats[f++], floats[f++],
+                        floats[f++], floats[f++]);
+                case POP_TRANSFORM -> sink.popTransform();
+                case PUSH_RECT_CLIP -> sink.pushRectClip(floats[f++], floats[f++], floats[f++], floats[f++]);
+                case PUSH_ROUNDED_RECT_CLIP -> sink.pushRoundedRectClip(floats[f++], floats[f++], floats[f++],
+                        floats[f++], floats[f++], floats[f++], floats[f++], floats[f++]);
+                case PUSH_PATH_CLIP -> sink.pushPathClip((Path) refs[r++], (FillRule) refs[r++]);
+                case POP_CLIP -> sink.popClip();
+                case PUSH_LAYER -> sink.pushLayer(floats[f++], (BlendMode) refs[r++], (op & FLAG) != 0,
+                        floats[f++], floats[f++], floats[f++], floats[f++], floats[f++]);
+                case POP_LAYER -> sink.popLayer();
+                case FILL_RECT -> sink.fillRect(floats[f++], floats[f++], floats[f++], floats[f++],
+                        (Brush) refs[r++]);
+                case FILL_ROUNDED_RECT -> sink.fillRoundedRect(floats[f++], floats[f++], floats[f++], floats[f++],
+                        floats[f++], floats[f++], floats[f++], floats[f++], (Brush) refs[r++]);
+                case STROKE_ROUNDED_RECT -> sink.strokeRoundedRect(floats[f++], floats[f++], floats[f++],
+                        floats[f++], floats[f++], floats[f++], floats[f++], floats[f++], floats[f++],
+                        (Brush) refs[r++]);
+                case DRAW_SHADOW -> sink.drawShadow(floats[f++], floats[f++], floats[f++], floats[f++],
+                        floats[f++], floats[f++], floats[f++], floats[f++], floats[f++], floats[f++], floats[f++],
+                        floats[f++], (Color) refs[r++], (op & FLAG) != 0);
+                case FILL_PATH -> sink.fillPath((Path) refs[r++], (FillRule) refs[r++], (Brush) refs[r++]);
+                case STROKE_PATH -> sink.strokePath((Path) refs[r++], (Stroke) refs[r++], (Brush) refs[r++]);
+                case DRAW_IMAGE -> sink.drawImage((ImageResourceId) refs[r++], floats[f++], floats[f++],
+                        floats[f++], floats[f++], (op & FLAG) != 0, floats[f++], floats[f++], floats[f++],
+                        floats[f++], (ImageSampling) refs[r++], floats[f++]);
+                case DRAW_GLYPH_RUN -> sink.drawGlyphRun((GlyphRun) refs[r++], floats[f++], floats[f++],
+                        (Brush) refs[r++]);
+                case DRAW_DISPLAY_LIST -> {
+                    var child = (DisplayList) refs[r++];
+                    if (depth < 0) {
+                        sink.drawDisplayList(child);
+                    } else if (depth == 0) {
+                        throw new IllegalStateException("Display list nesting exceeds 128");
+                    } else {
+                        child.play(sink, depth - 1);
+                    }
+                }
+                default -> throw new AssertionError(op);
+            }
+        }
+    }
+
+    /// Compares independently recorded fragments by command content.
+    @Override
+    public boolean equals(@Nullable Object other) {
+        return this == other || other instanceof DisplayList list && Arrays.equals(ops, list.ops)
+                && Arrays.equals(floats, list.floats) && Arrays.equals(refs, list.refs);
+    }
+
+    /// Hashes the three operand streams.
+    @Override
+    public int hashCode() {
+        return 31 * (31 * Arrays.hashCode(ops) + Arrays.hashCode(floats)) + Arrays.hashCode(refs);
+    }
+}

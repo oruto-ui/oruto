@@ -1,0 +1,71 @@
+package cloud.oruto.scene;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.resource.GlyphRun;
+import cloud.oruto.base.resource.ImageResourceId;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Primitive playback target. Geometric arguments are local to the current transform.
+/// All object arguments are immutable and may be retained by the backend.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public interface DisplayListSink {
+    /// Concatenates a local transform.
+    void pushTransform(float m00, float m01, float m02, float m10, float m11, float m12);
+
+    /// Restores the enclosing transform.
+    void popTransform();
+
+    /// Intersects the current clip with a rectangle.
+    void pushRectClip(float x, float y, float width, float height);
+
+    /// Intersects with normalized rounded corners.
+    void pushRoundedRectClip(float x, float y, float width, float height, float tl, float tr, float br,
+            float bl);
+
+    /// Intersects with a filled path.
+    void pushPathClip(Path path, FillRule fillRule);
+
+    /// Restores the enclosing clip.
+    void popClip();
+
+    /// Begins isolated composition. Missing bounds have zero coordinates.
+    void pushLayer(float opacity, BlendMode blendMode, boolean hasBounds, float bx, float by,
+            float bw, float bh, float backdropBlurRadius);
+
+    /// Composites the current layer.
+    void popLayer();
+
+    /// Fills a rectangle.
+    void fillRect(float x, float y, float width, float height, Brush brush);
+
+    /// Fills a normalized rounded rectangle.
+    void fillRoundedRect(float x, float y, float width, float height, float tl, float tr, float br,
+            float bl, Brush brush);
+
+    /// Strokes a rounded border centered on the outline.
+    void strokeRoundedRect(float x, float y, float width, float height, float tl, float tr, float br,
+            float bl, float strokeWidth, Brush brush);
+
+    /// Draws a box shadow.
+    void drawShadow(float x, float y, float width, float height, float tl, float tr, float br,
+            float bl, float offsetX, float offsetY, float blurRadius, float spreadRadius,
+            Color color, boolean inset);
+
+    /// Fills path interiors.
+    void fillPath(Path path, FillRule fillRule, Brush brush);
+
+    /// Strokes the path.
+    void strokePath(Path path, Stroke stroke, Brush brush);
+
+    /// Draws an image. Missing source coordinates are zero.
+    void drawImage(ImageResourceId imageId, float dstX, float dstY, float dstW, float dstH,
+            boolean hasSourceRect, float srcX, float srcY, float srcW, float srcH,
+            ImageSampling sampling, float opacity);
+
+    /// Draws positioned glyphs at a local origin.
+    void drawGlyphRun(GlyphRun run, float x, float y, Brush brush);
+
+    /// References an immutable child fragment.
+    void drawDisplayList(DisplayList child);
+}

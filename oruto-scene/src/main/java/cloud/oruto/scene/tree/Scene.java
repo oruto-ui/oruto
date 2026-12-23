@@ -1,0 +1,108 @@
+package cloud.oruto.scene.tree;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.base.resource.ImageResourceId;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Immutable logical frame with the complete resource footprint of its tree.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class Scene {
+    /// Nonnegative commit version.
+    private final long commitVersion;
+    /// Viewport dimensions in logical units.
+    private final Size viewportSize;
+    /// Device pixels per logical unit.
+    private final float scaleFactor;
+    /// Viewport clear color.
+    private final Color backgroundColor;
+    /// Root of the immutable tree.
+    private final SceneNode root;
+    /// Reachable image resources.
+    private final @Unmodifiable Set<ImageResourceId> imageDependencies;
+    /// Reachable font faces.
+    private final @Unmodifiable Set<FontResourceId> fontDependencies;
+
+    /// Collects dependencies once, including clipped and scrolled content.
+    private Scene(long commitVersion, Size viewportSize, float scaleFactor, Color backgroundColor, SceneNode root) {
+        if (commitVersion < 0 || !Float.isFinite(scaleFactor) || scaleFactor <= 0) {
+            throw new IllegalArgumentException("Invalid commit version or scale factor");
+        }
+        this.commitVersion = commitVersion;
+        this.viewportSize = Objects.requireNonNull(viewportSize);
+        this.scaleFactor = scaleFactor;
+        this.backgroundColor = Objects.requireNonNull(backgroundColor);
+        this.root = Objects.requireNonNull(root);
+        var images = new HashSet<ImageResourceId>();
+        var fonts = new HashSet<FontResourceId>();
+        collect(root, images, fonts);
+        imageDependencies = Set.copyOf(images);
+        fontDependencies = Set.copyOf(fonts);
+    }
+
+    /// Visits references without expanding the command tapes.
+    private static void collect(SceneNode node, Set<ImageResourceId> images, Set<FontResourceId> fonts) {
+        switch (node) {
+            case GroupNode group -> {
+                for (var child : group.children()) {
+                    collect(child, images, fonts);
+                }
+            }
+            case TransformNode n -> collect(n.child(), images, fonts);
+            case ClipNode n -> collect(n.child(), images, fonts);
+            case LayerNode n -> collect(n.child(), images, fonts);
+            case ScrollNode n -> collect(n.child(), images, fonts);
+            case DisplayListNode leaf -> {
+                images.addAll(leaf.displayList().imageDependencies());
+                fonts.addAll(leaf.displayList().fontDependencies());
+            }
+        }
+    }
+
+    /// Creates a snapshot with a positive finite scale and a nonnegative version.
+    public static Scene of(long commitVersion, Size viewportSize, float scaleFactor,
+                           Color backgroundColor, SceneNode root) {
+        return new Scene(commitVersion, viewportSize, scaleFactor, backgroundColor, root);
+    }
+
+    /// Nonnegative commit version.
+    public long commitVersion() {
+        return commitVersion;
+    }
+
+    /// Viewport dimensions in logical units.
+    public Size viewportSize() {
+        return viewportSize;
+    }
+
+    /// Device pixels per logical unit.
+    public float scaleFactor() {
+        return scaleFactor;
+    }
+
+    /// Viewport clear color.
+    public Color backgroundColor() {
+        return backgroundColor;
+    }
+
+    /// Root of the immutable tree.
+    public SceneNode root() {
+        return root;
+    }
+
+    /// Reachable image resources.
+    public @Unmodifiable Set<ImageResourceId> imageDependencies() {
+        return imageDependencies;
+    }
+
+    /// Reachable font faces.
+    public @Unmodifiable Set<FontResourceId> fontDependencies() {
+        return fontDependencies;
+    }
+}
