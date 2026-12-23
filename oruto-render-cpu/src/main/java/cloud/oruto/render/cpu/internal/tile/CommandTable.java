@@ -74,6 +74,8 @@ abstract class CommandTable extends SceneTraversal {
     float[] opacity = new float[64];
     /// Local distance to physical distance.
     float[] scale = new float[64];
+    /// Device ppem, zero for non-glyph commands.
+    float[] glyphSize = new float[64];
     /// Source left.
     float[] sx = new float[64];
     /// Source top.
@@ -128,6 +130,7 @@ abstract class CommandTable extends SceneTraversal {
             spread = Arrays.copyOf(spread, capacity);
             opacity = Arrays.copyOf(opacity, capacity);
             scale = Arrays.copyOf(scale, capacity);
+            glyphSize = Arrays.copyOf(glyphSize, capacity);
             sx = Arrays.copyOf(sx, capacity);
             sy = Arrays.copyOf(sy, capacity);
             sw = Arrays.copyOf(sw, capacity);

@@ -260,12 +260,17 @@ final class SceneBatcher extends SceneTraversal {
 
     /// Streams sparse coverage rectangles sharing a paint operand.
     private void emit(int first, Brush brush) {
-        if (first == strips.size() || empty()) return;
         emit(first, brush, SRC_OVER_PREMULTIPLIED);
     }
 
     /// Uses a custom operator when subtracting an outline from a transformed shadow.
     private void emit(int first, Brush brush, GpuBlendState mode) {
+        emit(first, brush, mode, 0);
+    }
+
+    /// A positive device size enables perceptual glyph coverage.
+    private void emit(int first, Brush brush, GpuBlendState mode, float ppem) {
+        if (first == strips.size() || empty()) return;
         paint.prepare(brush);
         int source = -1;
         for (int j = first; j < strips.size(); j++) {
@@ -279,6 +284,7 @@ final class SceneBatcher extends SceneTraversal {
             stream.data[i + 4] = strips.alphaOffset(j);
             stream.data[i + 5] = strips.alphaPitch(j);
             stream.data[i + 6] = stream.pitch;
+            stream.data[i + 13] = ppem;
         }
     }
 
@@ -306,12 +312,12 @@ final class SceneBatcher extends SceneTraversal {
         if (empty()) return;
         for (int j = 0; j < run.glyphCount(); j++) {
             double px = (double) x + run.xOffset(j), py = (double) y + run.yOffset(j);
-            if (run.orientation() == GlyphOrientation.HORIZONTAL_0) push(1, 0, px, 0, 1, py);
-            else push(0, -1, px, 1, 0, py);
+            if (paintGlyph(resources.colors(), run, j, brush, px, py)) continue;
+            pushGlyph(run, px, py);
             start();
             boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), flat);
             popTransform();
-            if (found) emit(finish(FillRule.NON_ZERO), brush);
+            if (found) emit(finish(FillRule.NON_ZERO), brush, SRC_OVER_PREMULTIPLIED, glyphSize(run));
             else flat.finish();
         }
     }

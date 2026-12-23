@@ -5,7 +5,10 @@ plugins {
 dependencies {
     api(project(":oruto-scene"))
     testImplementation(project(":oruto-image"))
+    testImplementation(project(":oruto-core"))
 }
+
+sourceSets.test { java.srcDir("src/parity/java") }
 
 val stripTests = "cloud.oruto.scene/cloud.oruto.scene.strips=cloud.oruto.render.cpu.tests"
 

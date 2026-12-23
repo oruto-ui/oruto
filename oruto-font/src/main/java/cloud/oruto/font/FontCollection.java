@@ -62,7 +62,7 @@ public final class FontCollection {
     }
 
     /// TTC offsets are relative to the beginning of the file.
-    private long directory(int i) {
+    long directory(int i) {
         return collection ? u32(data, 12 + 4L * i) : 0;
     }
 

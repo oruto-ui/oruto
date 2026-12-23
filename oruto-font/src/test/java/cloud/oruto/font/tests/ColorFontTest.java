@@ -1,0 +1,176 @@
+package cloud.oruto.font.tests;
+
+import static cloud.oruto.font.TableTag.*;
+import static cloud.oruto.font.tests.TestFontBuilder.*;
+import static org.junit.jupiter.api.Assertions.*;
+import cloud.oruto.base.color.*;
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.font.*;
+import cloud.oruto.font.color.*;
+import cloud.oruto.image.*;
+import java.lang.foreign.MemorySegment;
+import java.util.Arrays;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+/// Paint graph order, palette decoding and zero-copy PNG payloads.
+@NotNullByDefault
+class ColorFontTest implements ColrPainter {
+    /// Nested callback trace.
+    private final StringBuilder trace = new StringBuilder();
+    /// Palette with an orange entry.
+    private static byte[] palette(int version) {
+        return cat(words(version,1,1,1), ints(14+version*12), words(0),
+                version == 1 ? ints(30,0,0) : bytes(), bytes(0,128,255,255), ints(3));
+    }
+
+    /// Both CPAL versions and the foreground sentinel.
+    @Test void layers() {
+        for (int version = 0; version <= 1; version++) {
+            var colr = cat(words(0,1), ints(14,20), words(2,1,0,2,2,0,3,65535));
+            var face = FontFace.parse(new TestFontBuilder().put(CPAL, palette(version)).put(COLR, colr).build());
+            assertEquals(1, face.colorPaletteCount());
+            var palette = Objects.requireNonNull(face.colorPalette());
+            assertEquals(Color.srgb8(255,128,0,255), palette.color(0,0));
+            assertEquals(version == 1, palette.isUsableWithLightBackground(0));
+            assertEquals(version == 1, palette.isUsableWithDarkBackground(0));
+            assertTrue(face.hasColorGlyph(1));
+            assertFalse(face.hasColorGlyph(4));
+            assertTrue(face.paintColorGlyph(1,0,Color.WHITE,this));
+            assertEquals("2O]3W]", trace.toString());
+            trace.setLength(0);
+        }
+    }
+
+    /// Embeds one root, optional layer list and clip list.
+    private static FontFace graph(byte[] root, byte[] layers, byte[] clip) {
+        int layerOffset = 44+root.length;
+        var colr = cat(words(1,0), ints(0,0), words(0), ints(34, layers.length == 0 ? 0 : layerOffset,
+                clip.length == 0 ? 0 : layerOffset+layers.length, 0,0), ints(1), words(1), ints(10), root, layers, clip);
+        return FontFace.parse(new TestFontBuilder().put(CPAL, palette(1)).put(COLR,colr).build());
+    }
+
+    /// Nontrivial graph with a matrix, nested glyph clip and isolated composite.
+    @Test void paints() {
+        var line = cat(bytes(1), words(2,0,0,16384,16384,65535,8192));
+        var linear = cat(bytes(4,0,0,16), words(0,0,100,0,0,100), line);
+        var radial = cat(bytes(6,0,0,16), words(0,0,0,100,100,90), line);
+        var sweep = cat(bytes(8,0,0,12), words(0,0,-16384,16384), line);
+        var transform = cat(bytes(12,0,0,31,0,0,7), ints(65536,0,0,65536,65536,0),
+                bytes(10,0,0,6,0,2), linear);
+        var composite = cat(bytes(32,0,0,13,23,0,0,8,2,0,0,64,0), radial);
+        var layers = cat(ints(3,16,16+transform.length,16+transform.length+composite.length),
+                transform,composite,sweep);
+        var clip = cat(bytes(1), ints(1), words(1,1), bytes(0,0,12,1), words(0,0,500,600));
+        assertTrue(graph(bytes(1,3,0,0,0,0),layers,clip).paintColorGlyph(1,0,Color.WHITE,this));
+        assertEquals("[T2L]t(OMR))S]", trace.toString());
+        var cyclic = graph(bytes(11,0,1), bytes(), bytes());
+        assertThrows(CorruptFontException.class, () -> cyclic.paintColorGlyph(1,0,Color.WHITE,this));
+    }
+
+    /// Generates a real opaque red PNG.
+    private static byte[] png() {
+        var rgba = MemorySegment.ofArray(bytes(255,0,0,255));
+        try (var image = PixelBuffer.wrapBorrowed(rgba,1,1,4,PixelFormat.RGBA8_UNORM,
+                AlphaMode.STRAIGHT,ColorSpace.SRGB)) {
+            return ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG,image,EncodeOptions.defaults());
+        }
+    }
+
+    /// Verifies payload and borrowed storage identity.
+    private static void check(FontFace face, int glyph, int ppem, byte[] png, TableTag table) {
+        var bitmap = Objects.requireNonNull(face.findBitmapGlyph(glyph, table == SBIX ? 22 : 19));
+        assertEquals(ppem, bitmap.ppem());
+        assertEquals(1, bitmap.width());
+        assertEquals(1, bitmap.height());
+        assertEquals(-1, bitmap.originOffsetX());
+        assertEquals(1, bitmap.originOffsetY());
+        assertTrue(bitmap.data().isReadOnly());
+        assertTrue(bitmap.data().asOverlappingSlice(Objects.requireNonNull(face.tableData(table))).isPresent());
+        assertEquals(-1, bitmap.data().mismatch(MemorySegment.ofArray(png)));
+        try (var decoded = ImageCodecRegistry.withBuiltins().decode(bitmap.data())) {
+            assertEquals(-1, decoded.segment().mismatch(MemorySegment.ofArray(bytes(255,0,0,255))));
+        }
+    }
+
+    /// Exercises all three location formats and three bitmap metric layouts.
+    @Test void bitmap() {
+        var png = png();
+        for (int format = 17; format <= 19; format++) {
+            var metrics = bytes(1,1,-1,1,1,0,0,0);
+            var record = cat(Arrays.copyOf(metrics, format == 17 ? 5 : format == 18 ? 8 : 0), ints(png.length), png);
+            int index = format == 17 ? 1 : format == 18 ? 3 : 2;
+            var offsets = switch (index) {
+                case 1 -> ints(0,record.length);
+                case 2 -> cat(ints(record.length), metrics);
+                default -> words(0,record.length);
+            };
+            var table = cat(ints(0x30000,1,56,16+offsets.length,1,0), new byte[24], words(1,1),
+                    bytes(24,24,32,1), words(1,1), ints(8), words(index,format), ints(4), offsets);
+            var face = FontFace.parse(new TestFontBuilder().put(CBLC,table)
+                    .put(CBDT,cat(ints(0x30000), record)).build());
+            check(face,1,24,png,CBDT);
+        }
+    }
+
+    /// Two strikes and a one-hop duplicate with independent placement.
+    @Test void apple() {
+        var png = png();
+        int end = 56 + 8 + png.length;
+        var strike = cat(words(18,72), ints(56,56,end), repeated(end+10),
+                words(-1,1), ints(0x706e6720), png, words(-1,1), ints(0x64757065), words(1));
+        var large = strike.clone();
+        large[1] = 24;
+        var table = cat(words(1,1),ints(2,16,16+strike.length),strike,large);
+        var face = FontFace.parse(new TestFontBuilder().put(SBIX,table).build());
+        check(face,1,24,png,SBIX);
+        check(face,2,24,png,SBIX);
+        assertEquals(18, Objects.requireNonNull(face.findBitmapGlyph(1,19)).ppem());
+        table[table.length-1] = 2;
+        var cycle = FontFace.parse(new TestFontBuilder().put(SBIX,table).build());
+        assertThrows(CorruptFontException.class, () -> cycle.findBitmapGlyph(2,24));
+    }
+
+    /// Empty trailing glyph records.
+    private static byte[] repeated(int end) {
+        var a = new int[10];
+        Arrays.fill(a,end);
+        return ints(a);
+    }
+
+    /// Checks a transform.
+    public void pushTransform(Affine m) { assertEquals(1,m.m02()); trace.append('T'); }
+    /// Restores transform.
+    public void popTransform() { trace.append('t'); }
+    /// Begins a glyph.
+    public void pushClipGlyph(int id) { trace.append(id); }
+    /// Begins a clip box.
+    public void pushClipRect(Rect r) { assertEquals(600,r.height()); trace.append('['); }
+    /// Restores clip.
+    public void popClip() { trace.append(']'); }
+    /// Begins a composite.
+    public void pushLayer(ColrCompositeMode mode) { trace.append(mode == ColrCompositeMode.MULTIPLY ? 'M' : '('); }
+    /// Ends a composite.
+    public void popLayer() { trace.append(')'); }
+    /// Identifies foreground and palette fills.
+    public void fillSolid(Color color) { trace.append(color.equals(Color.WHITE) ? 'W' : 'O'); }
+    /// Checks linear color stops.
+    public void fillLinearGradient(Point a, Point b, Point c, ColrExtend e, ColrColorLine l) {
+        assertEquals(ColrExtend.REPEAT,e);
+        assertEquals(2,l.stopCount());
+        assertEquals(1,l.stopOffset(1));
+        assertEquals(0.5f,l.stopColor(1).alpha());
+        trace.append('L');
+    }
+    /// Checks radial geometry.
+    public void fillRadialGradient(Point a, float r, Point b, float s, ColrExtend e, ColrColorLine l) {
+        assertEquals(90,s);
+        trace.append('R');
+    }
+    /// Checks angular units.
+    public void fillSweepGradient(Point a, float start, float end, ColrExtend e, ColrColorLine l) {
+        assertEquals(360,end);
+        trace.append('S');
+    }
+}

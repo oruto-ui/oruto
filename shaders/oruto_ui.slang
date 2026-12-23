@@ -158,18 +158,33 @@ Vertex vs_sparse_strip(Instance a, uint id : SV_VertexID) {
     return projectVertex(a, lerp(a.box.xy, a.box.zw, q), q);
 }
 
+float glyphCoverage(float alpha, float4 paint, float ppem) {
+    if (ppem <= 0) return alpha;
+    float l = dot(paint.rgb, float3(0.2126, 0.7152, 0.0722)) / max(1e-8, paint.a);
+    float strength = 0.32 * saturate((l - 0.35) / 0.65) * saturate((48 - ppem) / 32);
+    return alpha + strength * alpha * (1 - alpha);
+}
+
 float4 ps_sparse_strip(Vertex v) : SV_Target {
     float2 p = v.position.xy + u.xy;
     uint2 cell = uint2(floor(p)) - uint2(v.box.xy);
     uint pitch = uint(v.shape.y), width = uint(v.shape.z);
     uint idx = uint(v.shape.x) + cell.y * pitch + (pitch == 1u ? 0u : cell.x);
     float alpha = texture0.Load(int3(idx % width, idx / width, 0)).r;
-    return alpha * evaluatePaint(v.paint, uint(v.shape.w), v.extra.x, p);
+    float4 paint = evaluatePaint(v.paint, uint(v.shape.w), v.extra.x, p);
+    return glyphCoverage(alpha, paint, v.extra.y) * paint;
 }
 
 Vertex imageVertex(Instance a, uint id) {
     float2 q = corner(id);
-    return projectVertex(a, a.box.xy + q * a.box.zw + q.yx * a.extra.zw, q);
+    // Include partial edge pixels without shifting the source texel grid.
+    float2 p = a.box.xy + q * a.box.zw + q.yx * a.extra.zw;
+    if (all(a.extra.zw == 0) && all(a.box.zw != 0)) {
+        float2 edge = lerp(floor(p), ceil(p), step(0, (q - 0.5) * a.box.zw));
+        q = (edge - a.box.xy) / a.box.zw;
+        p = edge;
+    }
+    return projectVertex(a, p, q);
 }
 
 Vertex vs_image_quad(Instance a, uint id : SV_VertexID) { return imageVertex(a, id); }
@@ -214,13 +229,22 @@ float4 sampleImage(Vertex v) {
     return result * tint;
 }
 
+float imageCoverage(Vertex v) {
+    if (any(v.extra.zw != 0)) return 1;
+    float2 p = v.position.xy + u.xy;
+    float2 end = v.box.xy + v.box.zw;
+    float2 area = saturate(min(p + 0.5, max(v.box.xy, end)) - max(p - 0.5, min(v.box.xy, end)));
+    return area.x * area.y;
+}
+
 float4 ps_image_quad(Vertex v) : SV_Target {
-    return sampleImage(v);
+    return sampleImage(v) * imageCoverage(v);
 }
 
 float4 ps_glyph_quad(Vertex v) : SV_Target {
-    if (u.w < 4) return sampleImage(v);
-    return texture0.SampleLevel(sampler0, safeUV(v, v.uv, dimensions()), 0).r * v.paint * v.extra.x;
+    if (u.w < 4) return sampleImage(v) * imageCoverage(v);
+    float alpha = texture0.SampleLevel(sampler0, safeUV(v, v.uv, dimensions()), 0).r;
+    return glyphCoverage(alpha, v.paint, abs(v.box.w)) * v.paint * v.extra.x * imageCoverage(v);
 }
 
 Vertex vs_layer_composite(Instance a, uint id : SV_VertexID) {

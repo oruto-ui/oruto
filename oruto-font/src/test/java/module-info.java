@@ -5,4 +5,5 @@ open module cloud.oruto.font.tests {
     requires cloud.oruto.font;
     requires cloud.oruto.render.cpu;
     requires cloud.oruto.image;
+    requires cloud.oruto.core;
 }

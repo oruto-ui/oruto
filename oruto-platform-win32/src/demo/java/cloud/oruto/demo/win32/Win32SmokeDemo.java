@@ -11,15 +11,16 @@ import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.control.Button;
 import cloud.oruto.core.host.RenderThreadingMode;
 import cloud.oruto.core.host.WindowHostSession;
+import cloud.oruto.core.scene.OutlineAdapter;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.ImageWidget;
 import cloud.oruto.core.widgets.Row;
+import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.core.environment.Environment;
 import cloud.oruto.platform.win32.Win32PlatformHost;
 import cloud.oruto.render.cpu.CpuAlphaMode;
 import cloud.oruto.render.cpu.CpuPixelFormat;
-import cloud.oruto.render.cpu.GlyphOutlineResolver;
 import cloud.oruto.render.cpu.ImageView;
-import cloud.oruto.render.cpu.RenderResources;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.resource.ResourceKey;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
@@ -57,6 +58,7 @@ public final class Win32SmokeDemo {
         long start = System.nanoTime();
         var options = new ArrayList<>(List.of(args));
         boolean d3d11 = options.remove("--backend=d3d11");
+        options.remove("--backend=cpu");
         if (options.isEmpty()) {
             DesktopShowcase.run(null, d3d11);
             return;
@@ -82,7 +84,13 @@ public final class Win32SmokeDemo {
         tracker.registerBorrowed(ResourceKey.of(id), releases::incrementAndGet);
         var image = new ImageView(MemorySegment.ofArray(new byte[] {0, 0, 0, -1}), 1, 1, 4,
                 CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
-        var resources = new RenderResources(key -> key.equals(id) ? image : null, GlyphOutlineResolver.EMPTY);
+        var fallback = DemoFonts.fallback();
+        if (!fallback.emitOutline(fallback.glyphId('A'), 16, true,
+                new OutlineAdapter(cloud.oruto.scene.Path.builder()))) {
+            throw new AssertionError("Missing fallback glyph");
+        }
+        var fonts = new DemoFonts(tracker);
+        var resources = fonts.resources(key -> key.equals(id) ? image : null);
         var completed = new LinkedBlockingQueue<Long>();
         try (var host = new Win32PlatformHost()) {
             host.setUncaughtUpcallHandler(error -> callbacks.compareAndSet(null, error));
@@ -101,8 +109,10 @@ public final class Win32SmokeDemo {
                 var root = Row.create().children(
                         Box.create().size(10, 10).style(s -> s.bg(Color.srgb(1, 0, 0))),
                         Box.create().size(10, 10).style(s -> s.bg(Color.srgb(0, 1, 0))),
-                        button, ImageWidget.of(id, new Size(8, 8)));
-                session.mount(root);
+                        button, ImageWidget.of(id, new Size(8, 8)),
+                        TextWidget.of("A\u591c\uD83D\uDE03"));
+                session.mount(root, Environment.empty()
+                        .with(TextWidget.FONTS, fonts.chain));
                 await(completed, runtime.commitVersion());
 
                 // Exercise fractional DPI independently of the monitor hosting the test.

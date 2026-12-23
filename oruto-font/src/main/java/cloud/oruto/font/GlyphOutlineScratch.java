@@ -2,12 +2,15 @@ package cloud.oruto.font;
 
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import static cloud.oruto.font.internal.Bytes.*;
 
 /// Growable scratch for one active outline. Use separate instances for concurrent or nested calls.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class GlyphOutlineScratch {
+    /// Allocated on first use of compact outlines.
+    @Nullable Cff cff;
     /// Unscaled X coordinates in component order.
     float[] xs = new float[64];
     /// Unscaled Y coordinates in component order.

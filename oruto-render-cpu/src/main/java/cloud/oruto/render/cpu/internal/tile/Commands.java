@@ -1,7 +1,6 @@
 package cloud.oruto.render.cpu.internal.tile;
 
 import cloud.oruto.base.color.Color;
-import cloud.oruto.base.resource.GlyphOrientation;
 import cloud.oruto.base.resource.GlyphRun;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.render.cpu.CpuRenderTarget;
@@ -57,6 +56,7 @@ final class Commands extends CommandTable {
     /// Stores the inverse local mapping for paint and image sampling.
     private int command(int tag) {
         int i = add(tag);
+        glyphSize[i] = 0;
         double u = matrix[m], v = matrix[m+1], tx = matrix[m+2];
         double p = matrix[m+3], q = matrix[m+4], ty = matrix[m+5];
         double det = u*q - v*p;
@@ -279,9 +279,10 @@ final class Commands extends CommandTable {
     public void drawGlyphRun(GlyphRun run, float x, float y, Brush brush) {
         for (int j = 0; j < run.glyphCount(); j++) {
             double px = (double) x + run.xOffset(j), py = (double) y + run.yOffset(j);
+            if (paintGlyph(resources.colors(), run, j, brush, px, py)) continue;
             int i = command(VECTOR);
-            if (run.orientation() == GlyphOrientation.HORIZONTAL_0) push(1, 0, px, 0, 1, py);
-            else push(0, -1, px, 1, 0, py);
+            glyphSize[i] = glyphSize(run);
+            pushGlyph(run, px, py);
             start();
             boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), flat);
             popTransform();

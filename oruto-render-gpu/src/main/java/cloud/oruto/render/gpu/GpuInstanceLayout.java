@@ -7,7 +7,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Box lanes hold xywh, corner radii, paint and (stroke width, ramp V, flags, 0).
 /// Shadow lanes hold xywh, radii, (dx, dy, signed blur, spread) and linear premultiplied RGBA.
 /// The blur sign bit denotes inset, including negative zero.
-/// Strip lanes hold LTRB, (sample offset, pitch, atlas width, flags), paint and (ramp V, 0, 0, 0).
+/// Strip lanes hold LTRB, (sample offset, pitch, atlas width, flags), paint and (ramp V, glyph ppem or zero, 0, 0).
 /// Paint is linear premultiplied RGBA, linear (start.xy, end.xy), or radial (center.xy, rx, ry).
 /// Strips sample texture 0 using offset + row * pitch + (pitch == 1 ? 0 : column).
 /// Gradients sample texture 1 at ramp V. Repeat and reflect apply before ramp sampling.

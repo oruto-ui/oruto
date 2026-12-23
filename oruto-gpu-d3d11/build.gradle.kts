@@ -13,6 +13,8 @@ dependencies {
     testImplementation(project(":oruto-platform-win32"))
 }
 
+sourceSets.test { java.srcDir(rootProject.file("oruto-render-cpu/src/parity/java")) }
+
 val metadataTests = "cloud.oruto.gpu.d3d11/cloud.oruto.gpu.d3d11.internal=cloud.oruto.gpu.d3d11.tests"
 tasks.compileTestJava {
     options.compilerArgs.addAll(listOf("--add-exports", metadataTests))

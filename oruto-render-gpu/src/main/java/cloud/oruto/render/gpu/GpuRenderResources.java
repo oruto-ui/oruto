@@ -1,12 +1,19 @@
 package cloud.oruto.render.gpu;
 
+import cloud.oruto.scene.GlyphColorResolver;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// External resource lookups for one scene.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public record GpuRenderResources(GpuImageResolver images, GpuGlyphOutlineResolver glyphs) {
+public record GpuRenderResources(GpuImageResolver images, GpuGlyphOutlineResolver glyphs,
+        GlyphColorResolver colors) {
+    /// Uses monochrome outlines only.
+    public GpuRenderResources(GpuImageResolver images, GpuGlyphOutlineResolver glyphs) {
+        this(images, glyphs, GlyphColorResolver.EMPTY);
+    }
+
     /// For scenes without external data.
     public static final GpuRenderResources EMPTY = new GpuRenderResources(GpuImageResolver.EMPTY, GpuGlyphOutlineResolver.EMPTY);
 
@@ -14,5 +21,6 @@ public record GpuRenderResources(GpuImageResolver images, GpuGlyphOutlineResolve
     public GpuRenderResources {
         Objects.requireNonNull(images);
         Objects.requireNonNull(glyphs);
+        Objects.requireNonNull(colors);
     }
 }

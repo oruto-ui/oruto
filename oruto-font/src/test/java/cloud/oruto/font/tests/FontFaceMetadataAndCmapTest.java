@@ -47,7 +47,7 @@ class FontFaceMetadataAndCmapTest {
                 .put(SBIX, bytes(1)).build());
         assertTrue(face.hasCffOutlines() && face.hasColorOutlines() && face.hasBitmapStrikes());
         assertFalse(face.hasTrueTypeOutlines());
-        assertThrows(UnsupportedFontException.class, () -> face.emitOutline(1, 10, true, new OutlineProbe()));
+        assertThrows(CorruptFontException.class, () -> face.emitOutline(1, 10, true, new OutlineProbe()));
     }
 
     /// Readers share a single native face but retain independent outline workspaces.

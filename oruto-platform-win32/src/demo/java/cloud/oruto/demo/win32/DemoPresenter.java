@@ -43,7 +43,7 @@ final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                     ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.BGRA8_UNORM;
             return new GpuImageData(image.segment(), image.width(), image.height(), image.strideBytes(),
                     format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
-        }, data.glyphs()::emitOutline);
+        }, data.glyphs()::emitOutline, data.colors());
         fallback = d3d11 ? new FallbackSurfacePresenter(this::gpu, this::recover) : null;
     }
 

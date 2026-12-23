@@ -229,6 +229,15 @@ public final class TilePipeline {
                 double u = lx-t.x[i], v = ly-t.y[i];
                 float cov = vector ? coverage[p] : box(i, u, v);
                 if (tag == SHADOW) cov = shadow(i, u, v, cov);
+                if (t.glyphSize[i] > 0 && cov > 0 && cov < 1) {
+                    var paint = t.paint[i];
+                    int q = paint.index(lx, ly);
+                    float[] rgba = paint.samples;
+                    float luminance = (rgba[q]*0.2126f + rgba[q+1]*0.7152f + rgba[q+2]*0.0722f)
+                            / Math.max(1e-8f, rgba[q+3]);
+                    float strength = 0.32f * Sdf.cover((luminance - 0.35f)/0.65f) * Sdf.cover((48-t.glyphSize[i])/32);
+                    cov += strength * cov * (1-cov);
+                }
                 cov *= mask[p];
                 if (cov <= 0) continue;
                 if (clipping) {

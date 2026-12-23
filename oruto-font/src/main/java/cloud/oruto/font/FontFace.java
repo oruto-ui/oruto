@@ -1,6 +1,8 @@
 package cloud.oruto.font;
 
+import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.font.color.*;
 import cloud.oruto.font.table.GdefTable;
 import cloud.oruto.font.table.GposTable;
 import cloud.oruto.font.table.GsubTable;
@@ -38,6 +40,8 @@ public final class FontFace {
     private final @Nullable MemorySegment vertical, kern;
     /// Long metric counts.
     private final int hCount, vCount;
+    /// Borrowed compact outlines, interpreted only on demand.
+    private final @Nullable MemorySegment cff;
     /// TrueType outline reader.
     private final @Nullable TrueType outlines;
     /// Glyph properties.
@@ -86,14 +90,13 @@ public final class FontFace {
                 post == null ? 0 : s16(post, 8), post == null ? 0 : s16(post, 10),
                 os == null ? 0 : s16(os, 28), os == null ? 0 : s16(os, 26),
                 Rect.ofLTRB(left, bottom, right, top));
-        style = new FontStyle(os == null ? ((mac & 1) != 0 ? 700 : 400) : u16(os, 4),
-                os == null ? 5 : u16(os, 6), (selection & 1) != 0 || (mac & 2) != 0,
-                (selection & 512) != 0, post != null && word(post, 12) != 0);
+        style = style(mac, os, post);
         license = new FontEmbeddingLicense(os == null ? 0 : u16(os, 8));
         cmap = new CharacterMap(tableData(CMAP));
         kern = tableData(KERN);
         require(hasTable(GLYF) == hasTable(LOCA));
         outlines = hasTable(GLYF) ? new TrueType(required(GLYF), required(LOCA), s16(head, 50), glyphCount) : null;
+        cff = hasTable(CFF2) ? required(CFF2) : tableData(CFF);
         gdef = hasTable(GDEF) ? new GdefTable(required(GDEF)) : null;
         gsub = hasTable(GSUB) ? new GsubTable(required(GSUB)) : null;
         gpos = hasTable(GPOS) ? new GposTable(required(GPOS)) : null;
@@ -107,8 +110,16 @@ public final class FontFace {
         return n;
     }
 
+    /// Reads classification without touching layout tables or outline offsets.
+    static FontStyle style(int mac, @Nullable MemorySegment os, @Nullable MemorySegment post) {
+        int selection = os == null ? 0 : u16(os, 62);
+        return new FontStyle(os == null ? ((mac & 1) != 0 ? 700 : 400) : u16(os, 4),
+                os == null ? 5 : u16(os, 6), (selection & 1) != 0 || (mac & 2) != 0,
+                (selection & 512) != 0, post != null && word(post, 12) != 0);
+    }
+
     /// Finds a directory record without requiring sorted tags.
-    private long record(TableTag tag) {
+    private static long record(MemorySegment data, long directory, TableTag tag) {
         int n = u16(data, directory + 4);
         for (int i = 0; i < n; i++) {
             long p = directory + 12 + i * 16L;
@@ -119,12 +130,17 @@ public final class FontFace {
 
     /// Whether the directory contains this table.
     public boolean hasTable(TableTag tag) {
-        return record(tag) >= 0;
+        return record(data, directory, tag) >= 0;
     }
 
     /// Returns a borrowed read-only slice or null for an absent table.
     public @Nullable MemorySegment tableData(TableTag tag) {
-        long p = record(tag);
+        return table(data, directory, tag);
+    }
+
+    /// Returns one borrowed table for the directory scanner or a full face.
+    static @Nullable MemorySegment table(MemorySegment data, long directory, TableTag tag) {
+        long p = record(data, directory, tag);
         return p < 0 ? null : slice(data, u32(data, p + 8), u32(data, p + 12));
     }
 
@@ -229,7 +245,11 @@ public final class FontFace {
 
     /// Decodes the best Windows Unicode or Unicode record, preferring US English within a platform.
     public @Nullable String name(int nameId) {
-        @Nullable MemorySegment names = tableData(NAME);
+        return name(tableData(NAME), nameId);
+    }
+
+    /// Shared name decoder used by metadata-only scans.
+    static @Nullable String name(@Nullable MemorySegment names, int nameId) {
         if (names == null) return null;
         int count = u16(names, 2), storage = u16(names, 4), best = -1, score = 0;
         range(names, 6, 12L * count);
@@ -328,6 +348,39 @@ public final class FontFace {
         return result;
     }
 
+    /// Number of named or unnamed color palettes.
+    public int colorPaletteCount() {
+        @Nullable ColorPalette palette = colorPalette();
+        return palette == null ? 0 : palette.paletteCount();
+    }
+
+    /// Opens a borrowed view of the palette table.
+    public @Nullable ColorPalette colorPalette() {
+        @Nullable MemorySegment table = tableData(CPAL);
+        return table == null ? null : new ColorPalette(table);
+    }
+
+    /// Whether a vector paint graph or legacy layer list exists.
+    public boolean hasColorGlyph(int glyphId) {
+        Objects.checkIndex(glyphId, glyphCount);
+        @Nullable MemorySegment table = tableData(COLR);
+        return table != null && Colr.find(table, glyphId) != 0;
+    }
+
+    /// Streams design-space paints, preferring version one over legacy layers.
+    public boolean paintColorGlyph(int glyphId, int paletteIndex, Color foreground, ColrPainter painter) {
+        Objects.checkIndex(glyphId, glyphCount);
+        @Nullable MemorySegment table = tableData(COLR);
+        return table != null && new Colr(table, colorPalette(), paletteIndex, foreground, painter).glyph(glyphId, 0);
+    }
+
+    /// Prefers downsampling for CBDT and the closest strike for sbix.
+    public @Nullable GlyphBitmap findBitmapGlyph(int glyphId, float requestedPpem) {
+        Objects.checkIndex(glyphId, glyphCount);
+        if (!(requestedPpem > 0 && Float.isFinite(requestedPpem))) throw new IllegalArgumentException("Invalid ppem");
+        return Bitmaps.find(this, glyphId, requestedPpem);
+    }
+
     /// Extracts one unhinted glyph with temporary workspace. Empty glyphs return false.
     public boolean emitOutline(int glyphId, float fontSize, boolean flipY, GlyphOutlineSink sink) {
         return emitOutline(glyphId, fontSize, flipY, sink, new GlyphOutlineScratch());
@@ -339,7 +392,11 @@ public final class FontFace {
                                GlyphOutlineScratch scratch) {
         Objects.checkIndex(glyphId, glyphCount);
         float scale = metrics.factor(fontSize);
-        if (outlines == null) throw new UnsupportedFontException("TrueType outlines unavailable");
+        if (outlines == null) {
+            if (cff == null) throw new UnsupportedFontException("No supported outlines");
+            if (scratch.cff == null) scratch.cff = new Cff();
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink);
+        }
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
     }
 }

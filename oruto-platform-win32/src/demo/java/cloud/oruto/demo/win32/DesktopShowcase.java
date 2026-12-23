@@ -5,7 +5,6 @@ import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.base.geometry.Point;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.Signal;
-import cloud.oruto.base.resource.FontResourceId;
 import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Button;
@@ -26,9 +25,6 @@ import cloud.oruto.core.widgets.MainAxisAlignment;
 import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.Stack;
 import cloud.oruto.core.widgets.TextWidget;
-import cloud.oruto.font.FontFace;
-import cloud.oruto.font.GlyphOutlineScratch;
-import cloud.oruto.font.GlyphOutlineSink;
 import cloud.oruto.image.AlphaMode;
 import cloud.oruto.image.EncodeOptions;
 import cloud.oruto.image.ImageCodecRegistry;
@@ -37,23 +33,17 @@ import cloud.oruto.image.PixelBuffer;
 import cloud.oruto.image.PixelFormat;
 import cloud.oruto.platform.win32.Win32PlatformHost;
 import cloud.oruto.render.cpu.ImageResourceResolver;
-import cloud.oruto.render.cpu.RenderResources;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Gradient;
-import cloud.oruto.scene.PathSink;
 import cloud.oruto.scene.Shadow;
 import cloud.oruto.spi.host.WindowDescriptor;
-import cloud.oruto.spi.resource.ResourceKey;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.PopupAnchor;
 import cloud.oruto.spi.surface.PopupFlipRule;
 import cloud.oruto.spi.surface.SoftwarePresentCapability;
 import cloud.oruto.spi.surface.WindowSurface;
-import cloud.oruto.text.FontEntry;
-import cloud.oruto.text.FontFallbackChain;
 import cloud.oruto.text.TextAlign;
 import java.io.IOException;
-import java.lang.foreign.MemorySegment;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -74,7 +64,7 @@ final class DesktopShowcase {
     /// Initial time window in seconds.
     private static final RangeSlider.Range INITIAL = new RangeSlider.Range(12, 45);
     /// Editable caption shared by the card and text field.
-    private final Signal<String> title = Signal.of("Night train");
+    private final Signal<String> title = Signal.of("Night train  \u591c\u8f66  \uD83D\uDE03");
     /// Selected interval in the one-minute preview.
     private final Signal<RangeSlider.Range> range = Signal.of(INITIAL);
     /// The single owned popup, replaced on subsequent requests.
@@ -85,16 +75,10 @@ final class DesktopShowcase {
 
     /// Uses the system UI font. A preview path keeps the window hidden.
     static void run(@Nullable Path preview, boolean d3d11) throws IOException {
-        var path = Path.of(System.getenv("SystemRoot"), "Fonts", "segoeui.ttf");
-        var face = FontFace.parse(MemorySegment.ofArray(Files.readAllBytes(path)));
-        var id = new FontResourceId(1);
-        var fonts = FontFallbackChain.of(new FontEntry(id, face));
-        var env = Environment.empty().with(TextWidget.FONTS, fonts);
         var tracker = new ResourceLifecycleTracker();
-        tracker.registerBorrowed(ResourceKey.of(id), () -> {});
-        var scratch = new GlyphOutlineScratch();
-        var resources = new RenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) ->
-                face.emitOutline(glyph, size, true, new Outline(sink), scratch));
+        var fonts = new DemoFonts(tracker);
+        var env = Environment.empty().with(TextWidget.FONTS, fonts.chain);
+        var resources = fonts.resources(ImageResourceResolver.EMPTY);
         try (var host = new Win32PlatformHost()) {
             var window = host.createWindow(new WindowDescriptor("Oruto  /  Clip studio", new Size(736, 540), true, true));
             var presenter = new DemoPresenter(window, resources, d3d11);
@@ -136,7 +120,7 @@ final class DesktopShowcase {
         details.style(s -> s.variant(v -> v.bg(INK)).foreground(Color.WHITE)
                 .pseudo(PseudoState.HOVERED, h -> h.bg(Color.argb8(0xff3253a1))));
         var reset = Button.of("Reset", () -> {
-            title.set("Night train");
+            title.set("Night train  \u591c\u8f66  \uD83D\uDE03");
             range.set(INITIAL);
         });
         reset.style(s -> s.variant(v -> v.bg(Color.argb8(0xffe9effb))).foreground(INK)
@@ -218,37 +202,4 @@ final class DesktopShowcase {
         return seconds == 60 ? "01:00" : seconds < 10 ? "00:0" + seconds : "00:" + seconds;
     }
 
-    /// Sends scaled screen-space contours to the CPU path builder.
-    @NotNullByDefault
-    private record Outline(PathSink sink) implements GlyphOutlineSink {
-        /// Begins a contour.
-        @Override
-        public void moveTo(float x, float y) {
-            sink.moveTo(x, y);
-        }
-
-        /// Draws a line.
-        @Override
-        public void lineTo(float x, float y) {
-            sink.lineTo(x, y);
-        }
-
-        /// Draws a quadratic segment.
-        @Override
-        public void quadTo(float cx, float cy, float x, float y) {
-            sink.quadTo(cx, cy, x, y);
-        }
-
-        /// Draws a cubic segment.
-        @Override
-        public void cubicTo(float x1, float y1, float x2, float y2, float x, float y) {
-            sink.cubicTo(x1, y1, x2, y2, x, y);
-        }
-
-        /// Closes the current contour.
-        @Override
-        public void closePath() {
-            sink.closePath();
-        }
-    }
 }

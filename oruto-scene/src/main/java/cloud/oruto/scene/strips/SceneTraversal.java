@@ -1,12 +1,16 @@
 package cloud.oruto.scene.strips;
 
+import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.resource.GlyphRun;
+import cloud.oruto.base.resource.GlyphOrientation;
 import cloud.oruto.scene.*;
 import cloud.oruto.scene.geometry.PathFlattener;
 import cloud.oruto.scene.tree.*;
 import java.util.Arrays;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Synchronous scene playback shared by both renderers. Translation stays double until projection.
 @NotNullByDefault
@@ -144,6 +148,40 @@ public abstract class SceneTraversal implements DisplayListSink {
     @Override
     public void popTransform() {
         m -= 6;
+    }
+
+    /// Physical em size based on area scale, invariant under rotation.
+    protected final float glyphSize(GlyphRun run) {
+        return run.fontSize() * (float) Math.sqrt(Math.abs(matrix[m]*matrix[m+4] - matrix[m+1]*matrix[m+3]));
+    }
+
+    /// Nested artwork depth, reset even when a child fails.
+    private int artworkDepth;
+
+    /// Preserves run-local brush coordinates for monochrome outlines.
+    protected final void pushGlyph(GlyphRun run, double px, double py) {
+        if (run.orientation() == GlyphOrientation.HORIZONTAL_0) push(1, 0, px, 0, 1, py);
+        else push(0, -1, px, 1, 0, py);
+    }
+
+    /// Replays local colored artwork before falling back to a single outline.
+    protected final boolean paintGlyph(GlyphColorResolver resolver,
+            GlyphRun run, int index, Brush brush, double px, double py) {
+        if (resolver == GlyphColorResolver.EMPTY) return false;
+        var color = brush instanceof SolidBrush solid ? solid.color() : Color.BLACK;
+        @Nullable DisplayList list =
+                resolver.resolve(run.fontId(), run.glyphId(index), run.fontSize(), color);
+        if (list == null) return false;
+        if (artworkDepth >= 32) throw new IllegalStateException("Recursive glyph artwork");
+        pushGlyph(run, px, py);
+        artworkDepth++;
+        try {
+            list.replayFlattened(this);
+            return true;
+        } finally {
+            artworkDepth--;
+            popTransform();
+        }
     }
 
     /// References an immutable child fragment.

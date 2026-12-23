@@ -37,10 +37,13 @@ final class OutlineProbe implements GlyphOutlineSink {
         lineTo(x, y);
     }
 
-    /// TrueType never emits cubic edges.
+    /// Records a cubic with both control points.
     @Override
     public void cubicTo(float a, float b, float c, float d, float x, float y) {
-        throw new AssertionError("Unexpected cubic");
+        curves++;
+        lineTo(a, b);
+        lineTo(c, d);
+        lineTo(x, y);
     }
 
     /// Counts completed contours.
