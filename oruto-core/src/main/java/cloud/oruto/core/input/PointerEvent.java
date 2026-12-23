@@ -41,6 +41,8 @@ public final class PointerEvent {
     private final long presentedCommitVersion;
     /// Speculative compositor scroll, or zero for a committed sample.
     private final long predictedScrollEpoch;
+    /// Authoritative scroll revision associated with the presented commit.
+    private final long scrollEpoch;
 
     /// Creates a full device sample in logical coordinates.
     public PointerEvent(int pointerId, PointerKind kind, StylusTool tool, PointerAction action,
@@ -57,6 +59,19 @@ public final class PointerEvent {
                         boolean momentumScroll, int button, int buttonsMask, int modifiersMask,
                         long timestampNanos, long surfaceGeneration, long presentedCommitVersion,
                         long predictedScrollEpoch) {
+        this(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY, momentumScroll,
+                button, buttonsMask, modifiersMask, timestampNanos, surfaceGeneration, presentedCommitVersion,
+                predictedScrollEpoch, 0);
+    }
+
+    /// Includes the authoritative scroll revision independently of speculative compositor motion.
+    public PointerEvent(int pointerId, PointerKind kind, StylusTool tool, PointerAction action,
+                        float x, float y, float pressure, float scrollDeltaX, float scrollDeltaY,
+                        boolean momentumScroll, int button, int buttonsMask, int modifiersMask,
+                        long timestampNanos, long surfaceGeneration, long presentedCommitVersion,
+                        long predictedScrollEpoch, long scrollEpoch) {
+        if (scrollEpoch < 0) throw new IllegalArgumentException("Negative committed scroll epoch");
+        this.scrollEpoch = scrollEpoch;
         if (predictedScrollEpoch < 0) throw new IllegalArgumentException("Negative scroll epoch");
         if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(pressure)
                 || !Float.isFinite(scrollDeltaX) || !Float.isFinite(scrollDeltaY)) {
@@ -175,11 +190,16 @@ public final class PointerEvent {
         return predictedScrollEpoch;
     }
 
+    /// Scroll revision of the committed hit geometry, or zero if unavailable.
+    public long scrollEpoch() {
+        return scrollEpoch;
+    }
+
     /// Copies this sample with the given prediction, retaining all device and presentation fields.
     public PointerEvent withPredictedScrollEpoch(long epoch) {
         return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
                 momentumScroll, button, buttonsMask, modifiersMask, timestampNanos,
-                surfaceGeneration, presentedCommitVersion, epoch);
+                surfaceGeneration, presentedCommitVersion, epoch, scrollEpoch);
     }
 
     /// Explicitly copies this sample for a deferred consumer.

@@ -1,0 +1,53 @@
+package cloud.oruto.core.host;
+
+import cloud.oruto.core.CommitSnapshot;
+import cloud.oruto.core.UiRuntime;
+import cloud.oruto.spi.surface.PopupSurface;
+import java.util.List;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// An anchored child with its own widget tree, frame queue and resource pins.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class PopupSession implements AutoCloseable {
+    /// Owner of the popup UI and renderer.
+    private final WindowHostSession session;
+    /// Surface for repositioning.
+    private final PopupSurface surface;
+    /// Live popups retained by the owner.
+    private final List<PopupSession> siblings;
+
+    /// Created through the owner window's popup factory.
+    PopupSession(WindowHostSession session, PopupSurface surface, List<PopupSession> siblings) {
+        this.session = session;
+        this.surface = surface;
+        this.siblings = siblings;
+    }
+
+    /// Returns the repositionable platform target.
+    public PopupSurface surface() {
+        return surface;
+    }
+
+    /// Returns this popup's UI writer.
+    public UiRuntime runtime() {
+        return session.runtime();
+    }
+
+    /// Submits any pending popup change.
+    public @Nullable CommitSnapshot commit() {
+        return session.commit();
+    }
+
+    /// Releases popup resources without affecting the owner window.
+    @Override
+    public void close() {
+        session.close();
+    }
+
+    /// Unlinks the popup once the UI writer can safely perform the teardown.
+    void detach() {
+        siblings.remove(this);
+    }
+}

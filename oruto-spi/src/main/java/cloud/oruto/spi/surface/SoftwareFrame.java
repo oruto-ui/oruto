@@ -1,0 +1,34 @@
+package cloud.oruto.spi.surface;
+
+import java.lang.foreign.MemorySegment;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Exclusive writable sRGB frame. Close on the acquiring thread, even if presentation fails.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public interface SoftwareFrame extends AutoCloseable {
+    /// Writable top-down four-byte pixels, valid only while this lease is open.
+    MemorySegment pixels();
+
+    /// Physical width.
+    int width();
+
+    /// Physical height.
+    int height();
+
+    /// Byte distance between successive rows.
+    int strideBytes();
+
+    /// True for BGRA, false for RGBA.
+    boolean bgraOrder();
+
+    /// Surface-local frame identifier.
+    long frameId();
+
+    /// Submits the finished pixels once.
+    void present();
+
+    /// Releases the lease, discarding an unsubmitted frame.
+    @Override
+    void close();
+}

@@ -1,0 +1,73 @@
+package cloud.oruto.platform.win32;
+
+import cloud.oruto.platform.win32.internal.Win32EventLoop;
+import cloud.oruto.spi.host.HostEventLoop;
+import cloud.oruto.spi.host.PlatformHost;
+import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.surface.WindowSurface;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Owns a Win64 message pump and its windows on the creating platform thread.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class Win32PlatformHost implements PlatformHost {
+    /// Owns the native class, callback and message-only window.
+    private final Win32EventLoop loop;
+
+    /// Requires a 64-bit Windows platform thread and native access for this module.
+    public Win32PlatformHost() {
+        if (!System.getProperty("os.name").startsWith("Windows")) {
+            throw new UnsupportedOperationException("The Win32 backend requires Windows");
+        }
+        if (Thread.currentThread().isVirtual()) {
+            throw new IllegalStateException("A native message pump requires a platform thread");
+        }
+        loop = new Win32EventLoop();
+    }
+
+    /// Installs the observer for exceptions caught at the native callback boundary.
+    public void setUncaughtUpcallHandler(Consumer<Throwable> handler) {
+        loop.setUncaughtUpcallHandler(handler);
+    }
+
+    /// Posts an asynchronous message to a window owned by this host.
+    public void postMessage(long hwnd, int message, long wParam, long lParam) {
+        loop.postMessage(hwnd, message, wParam, lParam);
+    }
+
+    /// Returns the GraalVM foreign-call metadata required by this backend.
+    public static String foreignMetadata() {
+        return Win32EventLoop.foreignMetadata();
+    }
+
+    /// Stable backend name.
+    @Override
+    public String name() {
+        return "Win32";
+    }
+
+    /// The host's UI-thread dispatcher.
+    @Override
+    public HostEventLoop eventLoop() {
+        return loop;
+    }
+
+    /// Creates an initially hidden but paintable window.
+    @Override
+    public WindowSurface createWindow(WindowDescriptor descriptor) {
+        return loop.createWindow(descriptor);
+    }
+
+    /// Host monotonic time.
+    @Override
+    public long nanoTime() {
+        return System.nanoTime();
+    }
+
+    /// Retires owned windows before releasing the native callback.
+    @Override
+    public void close() {
+        loop.close();
+    }
+}

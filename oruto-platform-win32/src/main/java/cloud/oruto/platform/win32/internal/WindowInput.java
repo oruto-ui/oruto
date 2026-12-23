@@ -1,0 +1,139 @@
+package cloud.oruto.platform.win32.internal;
+
+import cloud.oruto.spi.surface.*;
+import java.lang.foreign.Arena;
+import org.jetbrains.annotations.NotNullByDefault;
+
+import static cloud.oruto.platform.win32.internal.Call.*;
+import static java.lang.foreign.ValueLayout.*;
+
+/// Per-window mouse tracking and UTF-16 keyboard translation.
+@NotNullByDefault
+final class WindowInput {
+    /// Target client area.
+    private final Win32Surface window;
+    /// Outstanding TrackMouseEvent request.
+    private boolean tracking;
+    /// Buttons currently held during capture.
+    private int buttons;
+    /// Last logical mouse abscissa for leave and cancel events.
+    private float x;
+    /// Last logical mouse ordinate for leave and cancel events.
+    private float y;
+    /// Buffered high surrogate from WM_CHAR.
+    private char high;
+
+    /// Maintains state for one HWND.
+    WindowInput(Win32Surface window) {
+        this.window = window;
+    }
+
+    /// Returns whether a message was consumed.
+    boolean dispatch(int message, long wParam, long lParam, SurfaceEventListener listener) {
+        switch (message) {
+            case 0x0100, 0x0101 -> {
+                var action = message == 0x0101 ? HostKeyAction.UP
+                        : (lParam & 0x40000000L) != 0 ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
+                listener.onKeyEvent(new HostKeyEvent(action, (int) wParam, (int) (lParam >>> 16) & 0x1ff,
+                        null, modifiers(), System.nanoTime()));
+            }
+            case 0x0102 -> character((char) wParam, (int) (lParam >>> 16) & 0x1ff, listener);
+            case 0x0200, 0x0201, 0x0202, 0x0204, 0x0205, 0x020A -> mouse(message, wParam, lParam, listener);
+            case 0x02A3 -> {
+                tracking = false;
+                emit(HostPointerAction.LEAVE, 0, 0, listener);
+            }
+            case 0x0215 -> { // WM_CAPTURECHANGED
+                if (buttons != 0) {
+                    buttons = 0;
+                    emit(HostPointerAction.CANCEL, 0, 0, listener);
+                }
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Delivers printable text once per scalar, preserving supplementary characters.
+    private void character(char ch, int scanCode, SurfaceEventListener listener) {
+        if (Character.isHighSurrogate(ch)) {
+            high = ch;
+            return;
+        }
+        char first = high;
+        high = 0;
+        if (Character.isISOControl(ch) || Character.isLowSurrogate(ch) && first == 0) return;
+        String text = Character.isLowSurrogate(ch) ? new String(new char[]{first, ch}) : String.valueOf(ch);
+        // AltGr may be reported as Ctrl+Alt, but WM_CHAR already contains committed printable text.
+        int mask = modifiers();
+        if ((mask & 6) == 6) mask &= ~6;
+        listener.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, scanCode, text, mask, System.nanoTime()));
+    }
+
+    /// Converts signed client or wheel screen coordinates to device-independent units.
+    private void mouse(int message, long wParam, long lParam, SurfaceEventListener listener) {
+        int px = (short) lParam;
+        int py = (short) (lParam >>> 16);
+        if (message == 0x020A) {
+            try (var temp = Arena.ofConfined()) {
+                var point = temp.allocate(8, 4);
+                point.set(JAVA_INT, 0, px);
+                point.set(JAVA_INT, 4, py);
+                ScreenToClient.check(window.hwnd, point);
+                px = point.get(JAVA_INT, 0);
+                py = point.get(JAVA_INT, 4);
+            }
+        }
+        x = px / window.metrics().scaleFactor();
+        y = py / window.metrics().scaleFactor();
+        int button = message == 0x0201 || message == 0x0202 ? 1 : 2;
+        switch (message) {
+            case 0x0200 -> {
+                if (!tracking) {
+                    try (var temp = Arena.ofConfined()) {
+                        var request = temp.allocate(24, 8);
+                        request.set(JAVA_INT, 0, 24);
+                        request.set(JAVA_INT, 4, 2);
+                        request.set(ADDRESS, 8, window.hwnd);
+                        tracking = TrackMouseEvent.number(request) != 0;
+                    }
+                    emit(HostPointerAction.ENTER, 0, 0, listener);
+                }
+                emit(HostPointerAction.MOVE, 0, 0, listener);
+            }
+            case 0x0201, 0x0204 -> {
+                buttons |= button;
+                if (IsWindowVisible.number(window.hwnd) != 0) SetCapture.pointer(window.hwnd);
+                emit(HostPointerAction.DOWN, button, 0, listener);
+            }
+            case 0x0202, 0x0205 -> {
+                buttons &= ~button;
+                try {
+                    emit(HostPointerAction.UP, button, 0, listener);
+                } finally {
+                    if (buttons == 0 && GetCapture.pointer().address() == window.nativeHandle()
+                            && window.nativeHandle() != 0) ReleaseCapture.number();
+                }
+            }
+            case 0x020A -> emit(HostPointerAction.SCROLL, 0, -(short) (wParam >>> 16) / 120f, listener);
+            default -> throw new IllegalArgumentException("Unexpected mouse message");
+        }
+    }
+
+    /// Emits one logical mouse transition.
+    private void emit(HostPointerAction action, int button, float wheel, SurfaceEventListener listener) {
+        listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y, 0, wheel,
+                button, buttons, modifiers(), System.nanoTime()));
+    }
+
+    /// Reads queue-synchronized shift, control, alternate and Windows modifiers.
+    private int modifiers() {
+        // Hidden windows receive synthetic input independently of the foreground keyboard.
+        if (IsWindowVisible.number(window.hwnd) == 0) return 0;
+        return (GetKeyState.number(0x10) < 0 ? 1 : 0) | (GetKeyState.number(0x11) < 0 ? 2 : 0)
+                | (GetKeyState.number(0x12) < 0 ? 4 : 0)
+                | (GetKeyState.number(0x5B) < 0 || GetKeyState.number(0x5C) < 0 ? 8 : 0);
+    }
+}

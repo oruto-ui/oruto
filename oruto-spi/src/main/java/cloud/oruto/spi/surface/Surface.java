@@ -2,11 +2,15 @@ package cloud.oruto.spi.surface;
 
 import cloud.oruto.spi.CapabilityProvider;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// A host-managed presentation target.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public interface Surface extends CapabilityProvider, AutoCloseable {
+    /// Replaces the platform-thread listener or detaches it with null.
+    default void setEventListener(@Nullable SurfaceEventListener listener) {}
+
     /// Stable logical identity.
     long surfaceId();
 

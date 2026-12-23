@@ -8,6 +8,7 @@ module cloud.oruto.core {
     requires transitive cloud.oruto.scene;
 
     exports cloud.oruto.core;
+    exports cloud.oruto.core.host;
     exports cloud.oruto.core.component;
     exports cloud.oruto.core.environment;
     exports cloud.oruto.core.style;

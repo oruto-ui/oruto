@@ -1,0 +1,158 @@
+package cloud.oruto.demo.win32;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.color.ColorSpace;
+import cloud.oruto.base.geometry.Point;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.resource.ImageResourceId;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.control.Button;
+import cloud.oruto.core.host.RenderThreadingMode;
+import cloud.oruto.core.host.WindowHostSession;
+import cloud.oruto.core.widgets.Box;
+import cloud.oruto.core.widgets.ImageWidget;
+import cloud.oruto.core.widgets.Row;
+import cloud.oruto.platform.win32.Win32PlatformHost;
+import cloud.oruto.render.cpu.CpuAlphaMode;
+import cloud.oruto.render.cpu.CpuPixelFormat;
+import cloud.oruto.render.cpu.CpuSurfacePresenter;
+import cloud.oruto.render.cpu.GlyphOutlineResolver;
+import cloud.oruto.render.cpu.ImageView;
+import cloud.oruto.render.cpu.RenderResources;
+import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.resource.ResourceKey;
+import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import cloud.oruto.spi.surface.NativeHandleCapability;
+import cloud.oruto.spi.surface.PopupAnchor;
+import cloud.oruto.spi.surface.PopupFlipRule;
+import cloud.oruto.spi.surface.SoftwarePresentCapability;
+import cloud.oruto.spi.surface.Surface;
+import cloud.oruto.spi.surface.SurfaceLifecycleState;
+import java.io.IOException;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.nio.file.Path;
+import java.util.Objects;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Opens the showcase by default. Pass `--smoke` for a hidden self-check or `--preview=file.png`
+/// to save the first interactive frame without showing a window.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class Win32SmokeDemo {
+    /// Entry point only.
+    private Win32SmokeDemo() {}
+
+    /// Aborts on any native callback failure or rendering mismatch.
+    public static void main(String @Unmodifiable [] args) throws IOException, InterruptedException {
+        long start = System.nanoTime();
+        if (args.length == 0) {
+            DesktopShowcase.run(null);
+            return;
+        }
+        if (args.length == 1 && args[0].startsWith("--preview=") && args[0].length() > "--preview=".length()) {
+            DesktopShowcase.run(Path.of(args[0].substring("--preview=".length())));
+            return;
+        }
+        if (args.length != 1 || !"--smoke".equals(args[0])) {
+            throw new IllegalArgumentException("Expected no arguments, --smoke or --preview=file.png");
+        }
+        smoke();
+        System.out.println("Win32 smoke OK in " + (System.nanoTime() - start) / 1_000_000 + " ms");
+    }
+
+    /// Drives a hidden window through native message dispatch and a final in-flight frame.
+    private static void smoke() throws InterruptedException {
+        var callbacks = new AtomicReference<@Nullable Throwable>();
+        var tracker = new ResourceLifecycleTracker();
+        var id = new ImageResourceId(1);
+        var releases = new AtomicInteger();
+        tracker.registerBorrowed(ResourceKey.of(id), releases::incrementAndGet);
+        var image = new ImageView(MemorySegment.ofArray(new byte[] {0, 0, 0, -1}), 1, 1, 4,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+        var cpu = new CpuSurfacePresenter(new RenderResources(key -> key.equals(id) ? image : null,
+                GlyphOutlineResolver.EMPTY));
+        var completed = new LinkedBlockingQueue<Long>();
+        try (var host = new Win32PlatformHost()) {
+            host.setUncaughtUpcallHandler(error -> callbacks.compareAndSet(null, error));
+            var window = host.createWindow(new WindowDescriptor("Oruto smoke", new Size(200, 100), false, false));
+            var runtime = new UiRuntime();
+            try (var session = new WindowHostSession(host, window, runtime, (surface, scene, damage) -> {
+                if (!cpu.present(surface, scene, damage)) return false;
+                if (surface == window) completed.add(scene.commitVersion());
+                return true;
+            }, tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
+                var clicks = new AtomicInteger();
+                var button = Button.of("Advance", clicks::incrementAndGet);
+                var root = Row.create().children(
+                        Box.create().size(10, 10).style(s -> s.bg(Color.srgb(1, 0, 0))),
+                        Box.create().size(10, 10).style(s -> s.bg(Color.srgb(0, 1, 0))),
+                        button, ImageWidget.of(id, new Size(8, 8)));
+                session.mount(root);
+                await(completed, runtime.commitVersion());
+
+                // Exercise fractional DPI independently of the monitor hosting the test.
+                runtime.configureViewport(new Size(160, 80), 1.25f, Color.WHITE);
+                for (int i = 0; i < 2; i++) {
+                    runtime.requestCommit(DirtyDomain.PAINT);
+                    session.commit();
+                    await(completed, runtime.commitVersion());
+                }
+                checkPixels(window);
+                var anchor = new PopupAnchor(new Rect(4, 4, 16, 8), Point.ZERO, PopupFlipRule.FLIP_BOTH);
+                try (var popup = session.openPopup(anchor, new Size(48, 24), Box.create())) {
+                    popup.surface().reposition(anchor, new Size(56, 28));
+                }
+
+                long hwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
+                var bounds = Objects.requireNonNull(button.layoutGeometry()).snappedLogicalBounds();
+                float scale = window.metrics().scaleFactor();
+                long xy = Math.round(bounds.centerX() * scale) | (long) Math.round(bounds.centerY() * scale) << 16;
+                long version = runtime.commitVersion();
+                host.postMessage(hwnd, 0x0201, 1, xy); // WM_LBUTTONDOWN
+                host.postMessage(hwnd, 0x0202, 0, xy); // WM_LBUTTONUP
+                host.eventLoop().post(host.eventLoop()::requestExit);
+                host.eventLoop().runLoop();
+                session.commit();
+                if (clicks.get() != 1 || runtime.commitVersion() <= version || releases.get() != 0) {
+                    throw new AssertionError("Mouse activation or resource lifetime failed");
+                }
+            }
+            if (window.lifecycleState() != SurfaceLifecycleState.CLOSED || releases.get() != 1
+                    || tracker.activeResourceCount() != 0) {
+                throw new AssertionError("Window or image survived session close");
+            }
+        }
+        if (callbacks.get() != null) throw new AssertionError("Native callback failed", callbacks.get());
+    }
+
+    /// Waits for each requested version so the consumer cannot coalesce the three test frames.
+    private static void await(LinkedBlockingQueue<Long> frames, long version) throws InterruptedException {
+        if (version < 1 || !Long.valueOf(version).equals(frames.poll(10, TimeUnit.SECONDS))) {
+            throw new AssertionError("Missing presentation for version " + version);
+        }
+    }
+
+    /// Checks the native top-down BGRA pixels on both sides of the shared edge.
+    private static void checkPixels(Surface window) {
+        var capability = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));
+        try (var frame = Objects.requireNonNull(capability.acquireFrame(200, 100))) {
+            for (int y = 0; y < 13; y++) {
+                for (int x = 0; x < 25; x++) {
+                    int pixel = frame.pixels().get(ValueLayout.JAVA_INT_UNALIGNED, y * frame.strideBytes() + 4L * x);
+                    if ((pixel & 0xffffff) != (x < 13 ? 0xff0000 : 0x00ff00)) {
+                        throw new AssertionError("Invalid shared edge at " + x + ", " + y);
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,10 @@
+/// Standalone desktop and native-image smoke entry point.
+@SuppressWarnings("module")
+module cloud.oruto.demo.win32 {
+    requires static org.jetbrains.annotations;
+    requires cloud.oruto.platform.win32;
+    requires cloud.oruto.core;
+    requires cloud.oruto.render.cpu;
+
+    exports cloud.oruto.demo.win32;
+}

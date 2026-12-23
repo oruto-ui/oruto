@@ -12,7 +12,13 @@ val coreClasses = configurations.create("coreClasses") {
     isTransitive = false
 }
 
+val platformClasses = configurations.create("platformClasses") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
+    platformClasses(project(path = ":oruto-platform-win32", configuration = "architectureClasses"))
     for (module in listOf("base", "spi", "font", "text", "image", "scene", "render-cpu", "core", "test")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
@@ -26,11 +32,15 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
     @get:Classpath
     abstract val directories: ConfigurableFileCollection
 
-    override fun asArguments() = listOf("-Doruto.classes=${directories.asPath}")
+    @get:Classpath
+    abstract val win32: ConfigurableFileCollection
+
+    override fun asArguments() = listOf("-Doruto.classes=${directories.asPath}", "-Doruto.win32=${win32.singleFile}")
 }
 
 val classPaths = objects.newInstance<CoreClassPaths>()
 classPaths.directories.from(coreClasses)
+classPaths.win32.from(platformClasses)
 
 tasks.test {
     useJUnitPlatform()

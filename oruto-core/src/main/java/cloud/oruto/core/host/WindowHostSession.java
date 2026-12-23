@@ -1,0 +1,340 @@
+package cloud.oruto.core.host;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.core.CommitPhase;
+import cloud.oruto.core.CommitSnapshot;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.input.HitTestSnapshot;
+import cloud.oruto.core.input.KeyAction;
+import cloud.oruto.core.input.KeyEvent;
+import cloud.oruto.core.input.PhysicalKey;
+import cloud.oruto.core.input.PointerAction;
+import cloud.oruto.core.input.PointerEvent;
+import cloud.oruto.core.input.PointerKind;
+import cloud.oruto.core.input.StylusTool;
+import cloud.oruto.spi.host.PlatformHost;
+import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import cloud.oruto.spi.surface.HostKeyEvent;
+import cloud.oruto.spi.surface.HostPointerEvent;
+import cloud.oruto.spi.surface.PopupAnchor;
+import cloud.oruto.spi.surface.Surface;
+import cloud.oruto.spi.surface.SurfaceEventListener;
+import cloud.oruto.spi.surface.SurfaceLifecycleState;
+import cloud.oruto.spi.surface.SurfaceMetrics;
+import cloud.oruto.spi.surface.WindowSurface;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Owns one UI writer and surface on the platform thread. Register all scene resources
+/// with the shared tracker before mounting. The caller retains ownership of the platform host.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class WindowHostSession implements AutoCloseable, SurfaceEventListener {
+    /// A cleanup step with unchecked failures, ordered by try-with-resources.
+    @FunctionalInterface
+    @NotNullByDefault
+    private interface Cleanup extends AutoCloseable {
+        /// Performs the step even if an earlier step failed.
+        @Override void close();
+    }
+
+    /// Owner of the clock and event queue.
+    private final PlatformHost host;
+    /// Primary or anchored target.
+    private final Surface surface;
+    /// Single-writer widget tree.
+    private final UiRuntime ui;
+    /// Shared with owned popups.
+    private final SurfacePresenter presenter;
+    /// Resource lifetimes shared across the window family.
+    private final ResourceLifecycleTracker tracker;
+    /// Execution policy inherited by popups.
+    private final RenderThreadingMode mode;
+    /// Outstanding frame ownership and completion.
+    private final FramePump pump;
+    /// Live owned sessions.
+    private final List<PopupSession> popups = new ArrayList<>();
+    /// Root bindings inherited by popups.
+    private Environment environment = Environment.empty();
+    /// Clear color retained across changes to physical scale.
+    private Color background = Color.WHITE;
+    /// User policy for a native close request.
+    private Runnable closeHandler = this::close;
+    /// Logical commits remain available when visual work is suspended.
+    private boolean active;
+    /// No callbacks or new submissions are accepted after retirement begins.
+    private boolean closed;
+    /// Owning session's registration for a popup, absent for a top-level window.
+    private @Nullable PopupSession registration;
+
+    /// Takes ownership of the supplied window and UI runtime.
+    public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
+                             ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
+        this(host, (Surface) window, runtime, presenter, tracker, mode);
+    }
+
+    /// Configures a new writer for either a primary window or a popup.
+    private WindowHostSession(PlatformHost host, Surface surface, UiRuntime runtime, SurfacePresenter presenter,
+                              ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
+        this.host = Objects.requireNonNull(host);
+        if (!host.eventLoop().isPlatformThread()) throw new IllegalStateException("Expected platform thread");
+        this.surface = Objects.requireNonNull(surface);
+        this.ui = Objects.requireNonNull(runtime);
+        this.presenter = Objects.requireNonNull(presenter);
+        this.tracker = Objects.requireNonNull(tracker);
+        this.mode = Objects.requireNonNull(mode);
+        active = surface.lifecycleState() == SurfaceLifecycleState.ACTIVE;
+        ui.bindSurfaceGeneration(surface.surfaceGeneration());
+        configure(surface.metrics());
+        pump = new FramePump(surface, presenter, tracker, mode);
+        try {
+            surface.setEventListener(this);
+        } catch (RuntimeException | Error ex) {
+            pump.close();
+            throw ex;
+        }
+    }
+
+    /// Writer of this window's logical commits.
+    public UiRuntime runtime() {
+        return ui;
+    }
+
+    /// Last successfully presented version, readable from any thread.
+    public long presentedCommitVersion() {
+        return pump.presented();
+    }
+
+    /// Number of queued frames superseded before rendering.
+    public long coalescedFrameCount() {
+        return pump.coalesced();
+    }
+
+    /// Replaces the default close action, allowing the application to veto or exit its event loop.
+    public void setCloseHandler(Runnable handler) {
+        requireOpen();
+        closeHandler = Objects.requireNonNull(handler);
+    }
+
+    /// Changes the clear color for the next logical commit.
+    public void setBackgroundColor(Color color) {
+        requireOpen();
+        background = Objects.requireNonNull(color);
+        configure(surface.metrics());
+    }
+
+    /// Updates the platform viewport without remounting the tree.
+    private void configure(SurfaceMetrics metrics) {
+        ui.configureViewport(metrics.logicalSize(), metrics.scaleFactor(), background);
+    }
+
+    /// Mounts with the default environment and submits an initial frame.
+    public void mount(Widget root) {
+        mount(root, Environment.empty());
+    }
+
+    /// Mounts with inherited logical settings and this target's physical scale.
+    public void mount(Widget root, Environment env) {
+        requireOpen();
+        environment = env.with(Environment.RENDER_SCALE, surface.metrics().scaleFactor());
+        ui.mount(root, environment);
+        commit();
+    }
+
+    /// Advances pending logical work without waiting for a dedicated presenter.
+    public @Nullable CommitSnapshot commit() {
+        requireOpen();
+        pump.checkFailure();
+        long before = ui.commitVersion();
+        @Nullable CommitSnapshot result = ui.commitFrame(host.nanoTime());
+        if (ui.commitVersion() != before) pump.publish(Objects.requireNonNull(ui.lastScene()), active);
+        if (active && ui.hasPendingWork()) surface.requestWakeup();
+        return result;
+    }
+
+    /// Creates a separate UI writer with the owner's logical environment.
+    public PopupSession openPopup(PopupAnchor anchor, Size logicalSize, Widget popupRoot) {
+        requireOpen();
+        if (!(surface instanceof WindowSurface window)) throw new IllegalStateException("Expected owner window");
+        var popup = window.createPopup(anchor, logicalSize);
+        WindowHostSession child;
+        try {
+            child = new WindowHostSession(host, popup, new UiRuntime(), presenter, tracker, mode);
+        } catch (RuntimeException | Error ex) {
+            try (popup) {
+                throw ex;
+            }
+        }
+        var session = new PopupSession(child, popup, popups);
+        popups.add(session);
+        child.registration = session;
+        try {
+            child.mount(popupRoot, environment);
+            return session;
+        } catch (RuntimeException | Error ex) {
+            try (session) {
+                throw ex;
+            }
+        }
+    }
+
+    /// Rejects writes from outside the owner thread or after retirement.
+    private void requireOpen() {
+        ui.checkThread();
+        if (closed) throw new IllegalStateException("Closed window session");
+    }
+
+    /// Defers synchronous OS reentry until the current batch or guarded phase finishes.
+    private void whenIdle(Runnable callback) {
+        if (closed) return;
+        if (ui.currentPhase() == CommitPhase.IDLE) callback.run();
+        else host.eventLoop().post(() -> whenIdle(callback));
+    }
+
+    /// An occluded host still commits input without scheduling visual work.
+    private void input(Runnable action) {
+        whenIdle(() -> {
+            ui.runEventBatch(action);
+            if (ui.hasPendingWork()) {
+                if (active) surface.requestWakeup();
+                else commit();
+            }
+        });
+    }
+
+    /// Uses the presented hit revision, keeping committed scrolling distinct from prediction.
+    @Override
+    public void onPointerEvent(HostPointerEvent event) {
+        if (closed) return;
+        long version = pump.presented();
+        @Nullable HitTestSnapshot hits = ui.hitTestSnapshot(version);
+        var kind = PointerKind.valueOf(event.kind().name());
+        var action = PointerAction.valueOf(event.action().name());
+        var sample = new PointerEvent(event.pointerId(), kind,
+                kind == PointerKind.PEN ? StylusTool.TIP : StylusTool.NONE, action,
+                event.logicalX(), event.logicalY(), event.buttonsMask() == 0 ? 0 : 1,
+                event.scrollDeltaX(), event.scrollDeltaY(), false, event.button(), event.buttonsMask(),
+                event.modifiersMask(), event.timestampNanos(), surface.surfaceGeneration(), version,
+                0, hits == null ? 0 : hits.scrollEpoch());
+        input(() -> ui.inputDispatcher().dispatch(sample));
+    }
+
+    /// Printable text may arrive separately from its physical transition.
+    @Override
+    public void onKeyEvent(HostKeyEvent event) {
+        // TextInput already inserts a space on physical SPACE.
+        if (event.virtualKeyCode() == 0 && " ".equals(event.text())) return;
+        var key = new KeyEvent(KeyAction.valueOf(event.action().name()), physicalKey(event.virtualKeyCode()),
+                event.text(), event.modifiersMask(), event.timestampNanos());
+        input(() -> ui.inputDispatcher().dispatch(key));
+    }
+
+    /// Maps common virtual keys independently of printable text.
+    private static PhysicalKey physicalKey(int code) {
+        if (code >= 'A' && code <= 'Z') return PhysicalKey.values()[code - 'A'];
+        if (code >= '0' && code <= '9') return PhysicalKey.values()[PhysicalKey.DIGIT_0.ordinal() + code - '0'];
+        return switch (code) {
+            case 8 -> PhysicalKey.BACKSPACE;
+            case 9 -> PhysicalKey.TAB;
+            case 13 -> PhysicalKey.ENTER;
+            case 16 -> PhysicalKey.SHIFT;
+            case 17 -> PhysicalKey.CONTROL;
+            case 18 -> PhysicalKey.ALT;
+            case 27 -> PhysicalKey.ESCAPE;
+            case 32 -> PhysicalKey.SPACE;
+            case 33 -> PhysicalKey.PAGE_UP;
+            case 34 -> PhysicalKey.PAGE_DOWN;
+            case 35 -> PhysicalKey.END;
+            case 36 -> PhysicalKey.HOME;
+            case 37 -> PhysicalKey.LEFT;
+            case 38 -> PhysicalKey.UP;
+            case 39 -> PhysicalKey.RIGHT;
+            case 40 -> PhysicalKey.DOWN;
+            case 45 -> PhysicalKey.INSERT;
+            case 46 -> PhysicalKey.DELETE;
+            case 91, 92 -> PhysicalKey.META;
+            default -> PhysicalKey.UNKNOWN;
+        };
+    }
+
+    /// Drops logical focus on deactivation.
+    @Override
+    public void onFocusChanged(boolean focused) {
+        if (!focused) input(() -> ui.focusManager().clearFocus());
+    }
+
+    /// Applies new client geometry and schedules a repaint even inside a modal resize loop.
+    @Override
+    public void onMetricsChanged(SurfaceMetrics metrics) {
+        whenIdle(() -> {
+            configure(metrics);
+            if (active && ui.hasPendingWork()) surface.requestWakeup();
+        });
+    }
+
+    /// Suspends visual scheduling while hidden and refreshes the latest scene on resume.
+    @Override
+    public void onLifecycleChanged(SurfaceLifecycleState state) {
+        whenIdle(() -> {
+            active = state == SurfaceLifecycleState.ACTIVE;
+            if (state == SurfaceLifecycleState.CLOSED) close();
+            if (active) {
+                ui.requestCommit(DirtyDomain.PAINT);
+                surface.requestWakeup();
+            }
+        });
+    }
+
+    /// Allows paint messages inside a platform modal loop to drive pending work immediately.
+    @Override
+    public void onPaintRequested() {
+        whenIdle(() -> {
+            if (active) commit();
+        });
+    }
+
+    /// Executes the selected close policy outside any active UI phase.
+    @Override
+    public void onCloseRequested() {
+        whenIdle(closeHandler);
+    }
+
+    /// Retires all child renderers even when one presenter or disposal callback fails.
+    private void closeChildren() {
+        @Nullable Throwable failure = null;
+        for (var child : List.copyOf(popups)) {
+            try {
+                child.close();
+            } catch (RuntimeException | Error ex) {
+                if (failure == null) failure = ex;
+                else if (failure != ex) failure.addSuppressed(ex);
+            }
+        }
+        if (failure instanceof RuntimeException ex) throw ex;
+        if (failure instanceof Error ex) throw ex;
+    }
+
+    /// Drains the renderer, disposes mounts, releases fenced resources, then destroys the window.
+    @Override
+    @SuppressWarnings("try")
+    public void close() {
+        if (closed) return;
+        if (ui.currentPhase() != CommitPhase.IDLE ||
+                popups.stream().anyMatch(child -> child.runtime().currentPhase() != CommitPhase.IDLE)) {
+            host.eventLoop().post(this::close);
+            return;
+        }
+        closed = true;
+        if (registration != null) registration.detach();
+        try (surface; Cleanup release = pump::releasePins; ui; pump; Cleanup children = this::closeChildren) {
+            if (surface.lifecycleState() != SurfaceLifecycleState.CLOSED) surface.setEventListener(null);
+        }
+    }
+}

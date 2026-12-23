@@ -79,6 +79,16 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     /// Binds this runtime to the calling thread.
     public UiRuntime() {}
 
+    /// Adopts the platform's initial surface generation before the first logical commit.
+    public void bindSurfaceGeneration(long generation) {
+        checkExternalMutation();
+        if (generation < 0) throw new IllegalArgumentException("Negative surface generation");
+        if (snapshot != null && generation != surfaceGeneration) {
+            throw new IllegalStateException("Cannot rebind a published surface");
+        }
+        surfaceGeneration = generation;
+    }
+
     /// Last accepted geometric input snapshot.
     public @Nullable HitTestSnapshot lastHitTestSnapshot() {
         checkThread();

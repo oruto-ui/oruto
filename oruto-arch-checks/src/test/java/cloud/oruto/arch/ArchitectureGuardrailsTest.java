@@ -65,6 +65,26 @@ class ArchitectureGuardrailsTest {
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 
+    /// Only the Win32 backend may use restricted FFM symbols.
+    @Test
+    void checksWin32Backend() throws IOException {
+        var root = Path.of(System.getProperty("oruto.win32"));
+        try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
+            assertEquals("cloud.oruto.platform.win32", ModuleDescriptor.read(input).name());
+        }
+        var failures = new TreeSet<String>();
+        try (var files = Files.walk(root)) {
+            var classes = files.filter(path -> path.toString().endsWith(".class")).toList();
+            assertTrue(classes.size() > 1, "Missing Win32 implementation");
+            for (var path : classes) {
+                for (var violation : violations(Files.readAllBytes(path))) {
+                    if (!violation.startsWith("FFM: ")) failures.add(path + " -> " + violation);
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
+    }
+
     /// Checks symbolic references without interpreting string literals as class names.
     private static Set<String> violations(byte[] bytes) {
         var model = ClassFile.of().parse(bytes);

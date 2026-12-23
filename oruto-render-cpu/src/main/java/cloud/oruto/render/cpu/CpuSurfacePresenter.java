@@ -1,0 +1,47 @@
+package cloud.oruto.render.cpu;
+
+import cloud.oruto.base.color.ColorSpace;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.scene.tree.Scene;
+import cloud.oruto.spi.surface.SoftwarePresentCapability;
+import cloud.oruto.spi.surface.Surface;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Renders directly into an opaque software surface. Use one presenter per render thread.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class CpuSurfacePresenter {
+    /// Reusable tile storage.
+    private final CpuRenderer renderer = new CpuRenderer();
+    /// Borrowed resource resolvers.
+    private final RenderResources resources;
+
+    /// Creates a presenter for scenes without external resources.
+    public CpuSurfacePresenter() {
+        this(RenderResources.EMPTY);
+    }
+
+    /// Creates a presenter with shared resource resolvers.
+    public CpuSurfacePresenter(RenderResources resources) {
+        this.resources = Objects.requireNonNull(resources);
+    }
+
+    /// Returns false if the surface cannot supply a frame. Partial damage requires retained pixels.
+    public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
+        var capability = surface.queryCapability(SoftwarePresentCapability.class);
+        if (capability == null) return false;
+        int width = Math.round(scene.viewportSize().width() * scene.scaleFactor());
+        int height = Math.round(scene.viewportSize().height() * scene.scaleFactor());
+        try (var frame = capability.acquireFrame(width, height)) {
+            if (frame == null) return false;
+            var format = frame.bgraOrder() ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM;
+            var target = CpuRenderTarget.of(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
+                    format, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+            renderer.render(scene, target, resources, logicalDamage);
+            frame.present();
+            return true;
+        }
+    }
+}

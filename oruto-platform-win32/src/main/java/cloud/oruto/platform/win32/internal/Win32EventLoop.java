@@ -1,0 +1,277 @@
+package cloud.oruto.platform.win32.internal;
+
+import cloud.oruto.spi.host.HostEventLoop;
+import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.surface.WindowSurface;
+import java.lang.foreign.Arena;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemorySegment;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import static cloud.oruto.platform.win32.internal.Call.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static java.lang.foreign.ValueLayout.*;
+
+/// Thread-affine message pump. Each instance owns a distinct window class.
+@NotNullByDefault
+public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
+    /// Disambiguates classes registered in the same process.
+    private static final AtomicLong CLASS_IDS = new AtomicLong();
+    /// Private mailbox message in the WM_APP range.
+    private static final int WAKEUP = 0x8001;
+    /// The only thread allowed to enter native window lifecycle operations.
+    private final Thread owner = Thread.currentThread();
+    /// Class metadata and callback lifetime.
+    private final Arena arena = Arena.ofConfined();
+    /// Native application instance.
+    private final MemorySegment instance;
+    /// Registered UTF-16 class name.
+    private final MemorySegment className;
+    /// Stable handle for cross-thread notifications.
+    private final MemorySegment mailbox;
+    /// Live user and owned windows.
+    private final HashMap<Long, Win32Surface> windows = new HashMap<>();
+    /// Pending tasks from any thread.
+    private final ConcurrentLinkedQueue<Runnable> tasks = new ConcurrentLinkedQueue<>();
+    /// Callback failure observer.
+    private Consumer<Throwable> uncaught = Throwable::printStackTrace;
+    /// Indicates a pump awaiting WM_QUIT.
+    private boolean running;
+    /// Nesting level of synchronous native entries.
+    private int callbackDepth;
+    /// Host closure requested inside an active upcall.
+    private boolean closeRequested;
+    /// Cross-thread loop termination request.
+    private volatile boolean exitRequested;
+    /// Rejects new work once shutdown begins.
+    private volatile boolean closed;
+
+    /// Registers the callback before constructing the private HWND_MESSAGE window.
+    public Win32EventLoop() {
+        if (ADDRESS.byteSize() != 8) throw new UnsupportedOperationException("Win64 is required");
+        try {
+            // A process that already selected its DPI context can refuse this request.
+            SetProcessDpiAwarenessContext.number(MemorySegment.ofAddress(-4));
+            instance = GetModuleHandleW.handle(NULL);
+            className = arena.allocateFrom("Oruto-" + CLASS_IDS.incrementAndGet(), StandardCharsets.UTF_16LE);
+            registerClass();
+            try {
+                mailbox = createHandle(0, 0, "", 0, 0, 0, 0, MemorySegment.ofAddress(-3));
+            } catch (Throwable failure) {
+                UnregisterClassW.check(className, instance);
+                throw failure;
+            }
+        } catch (RuntimeException | Error failure) {
+            arena.close();
+            throw failure;
+        }
+    }
+
+    /// Installs WNDCLASSEXW with a callback scoped to this pump.
+    @SuppressWarnings("restricted")
+    private void registerClass() {
+        try {
+            var method = MethodHandles.lookup().findVirtual(Win32EventLoop.class, "procedure",
+                    MethodType.methodType(long.class, MemorySegment.class, int.class, long.class, long.class));
+            var stub = Linker.nativeLinker().upcallStub(method.bindTo(this), PROCEDURE, arena);
+            var wc = arena.allocate(80, 8);
+            wc.set(JAVA_INT, 0, 80);
+            wc.set(ADDRESS, 8, stub);
+            wc.set(ADDRESS, 24, instance);
+            wc.set(ADDRESS, 40, LoadCursorW.handle(NULL, MemorySegment.ofAddress(32512)));
+            wc.set(ADDRESS, 64, className);
+            RegisterClassExW.check(wc);
+        } catch (NoSuchMethodException | IllegalAccessException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    /// Creates the owner or popup HWND without showing it.
+    MemorySegment createHandle(int extended, int style, String title, int x, int y,
+                               int width, int height, MemorySegment parent) {
+        checkOwner();
+        if (closed) throw new IllegalStateException("Closed host");
+        try (var temp = Arena.ofConfined()) {
+            return CreateWindowExW.handle(extended, className, temp.allocateFrom(title, StandardCharsets.UTF_16LE),
+                    style, x, y, width, height, parent, NULL, instance, NULL);
+        }
+    }
+
+    /// Tracks a fully created window.
+    void attach(Win32Surface surface) {
+        windows.put(surface.nativeHandle(), surface);
+    }
+
+    /// Retires a destroyed handle and exits when the final top-level window closes.
+    void detach(Win32Surface surface) {
+        windows.remove(surface.nativeHandle());
+        if (running && !closed && windows.isEmpty()) requestExit();
+    }
+
+    /// Creates a hidden top-level surface.
+    public WindowSurface createWindow(WindowDescriptor descriptor) {
+        checkOwner();
+        return new Win32WindowSurface(this, descriptor);
+    }
+
+    /// Required GraalVM registrations, available even on non-Windows build hosts.
+    public static String foreignMetadata() {
+        return Call.metadata();
+    }
+
+    /// Changes the callback failure observer.
+    public void setUncaughtUpcallHandler(Consumer<Throwable> handler) {
+        checkOwner();
+        uncaught = Objects.requireNonNull(handler);
+    }
+
+    /// Queues scalar messages only to this host's live application windows.
+    public void postMessage(long hwnd, int message, long wParam, long lParam) {
+        checkOwner();
+        if (!windows.containsKey(hwnd)) throw new IllegalArgumentException("Unknown window");
+        switch (message) {
+            case 0x0005, 0x0007, 0x0008, 0x000F, 0x0010, 0x0100, 0x0101, 0x0102,
+                 0x0200, 0x0201, 0x0202, 0x0204, 0x0205, 0x020A, 0x02A3 -> {}
+            default -> throw new IllegalArgumentException("Expected a scalar input or window message");
+        }
+        PostMessageW.check(MemorySegment.ofAddress(hwnd), message, wParam, lParam);
+    }
+
+    /// Guards even nested entries during CreateWindowExW and DestroyWindow.
+    private long procedure(MemorySegment hwnd, int message, long wParam, long lParam) {
+        callbackDepth++;
+        try {
+            if (message == WAKEUP && mailbox != null && hwnd.address() == mailbox.address()) {
+                if (!closed) drainTasks();
+                return 0;
+            }
+            @Nullable Win32Surface window = windows.get(hwnd.address());
+            if (window != null && window.dispatch(message, wParam, lParam)) return 0;
+            return DefWindowProcW.result(hwnd, message, wParam, lParam);
+        } catch (Throwable failure) {
+            report(failure);
+            if (message == 0x0010) return 0; // A failed close request must not destroy an in-flight surface.
+            try {
+                return DefWindowProcW.result(hwnd, message, wParam, lParam);
+            } catch (Throwable ignored) {
+                return 0;
+            }
+        } finally {
+            callbackDepth--;
+        }
+    }
+
+    /// Observer failures must never unwind into user32.
+    void report(Throwable failure) {
+        try {
+            uncaught.accept(failure);
+        } catch (Throwable ignored) {
+            // The callback boundary is the terminal failure handler.
+        }
+    }
+
+    /// Leaves recursively posted work to the next wakeup for input fairness.
+    private void drainTasks() {
+        @Nullable Runnable task = tasks.poll();
+        if (task != null) {
+            try {
+                task.run();
+            } catch (Throwable failure) {
+                report(failure);
+            }
+        }
+        if (exitRequested) {
+            exitRequested = false;
+            Call.quit();
+        }
+    }
+
+    /// Rejects thread-affinity violations before entering user32.
+    void checkOwner() {
+        if (!isPlatformThread()) throw new IllegalStateException("Expected the platform thread");
+    }
+
+    /// Whether this is the UI writer thread.
+    @Override
+    public boolean isPlatformThread() {
+        return Thread.currentThread() == owner;
+    }
+
+    /// Enqueues one task with one wakeup so posted work cannot starve other messages.
+    @Override
+    public synchronized void post(Runnable task) {
+        if (closed) throw new IllegalStateException("Closed host");
+        tasks.add(Objects.requireNonNull(task));
+        wakeUp();
+    }
+
+    /// Interrupts GetMessageW from any thread.
+    @Override
+    public synchronized void wakeUp() {
+        if (!closed) PostMessageW.check(mailbox, WAKEUP, 0L, 0L);
+    }
+
+    /// Posts an exit request to the owner thread.
+    @Override
+    public void requestExit() {
+        exitRequested = true;
+        wakeUp();
+    }
+
+    /// Waits without polling, including while windows are hidden.
+    @Override
+    public void runLoop() {
+        checkOwner();
+        if (running || closed) throw new IllegalStateException("Cannot enter message pump");
+        running = true;
+        try (var temp = Arena.ofConfined()) {
+            var msg = temp.allocate(48, 8);
+            while (true) {
+                int status = GetMessageW.number(msg, NULL, 0, 0);
+                if (status < 0) throw new IllegalStateException("GetMessageW failed");
+                if (status == 0) break;
+                TranslateMessage.number(msg);
+                DispatchMessageW.result(msg);
+            }
+        } finally {
+            running = false;
+            if (closeRequested) close();
+        }
+    }
+
+    /// Waits for nested WNDPROC entries to return before invalidating the stub.
+    @Override
+    public void close() {
+        checkOwner();
+        if (closed) return;
+        if (callbackDepth != 0) {
+            if (!running) throw new IllegalStateException("Close the host outside a native callback");
+            closeRequested = true;
+            requestExit();
+            return;
+        }
+        synchronized (this) {
+            closed = true;
+        }
+        tasks.clear();
+        for (var window : windows.values().toArray(Win32Surface[]::new)) window.close();
+        try (var temp = Arena.ofConfined()) {
+            var msg = temp.allocate(48, 8);
+            while (PeekMessageW.number(msg, mailbox, 0, 0, 1) != 0) {
+                DispatchMessageW.result(msg);
+            }
+        }
+        DestroyWindow.check(mailbox);
+        UnregisterClassW.check(className, instance);
+        arena.close();
+    }
+}

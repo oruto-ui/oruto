@@ -1,0 +1,177 @@
+package cloud.oruto.core.host;
+
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.scene.sync.SceneDeltaEngine;
+import cloud.oruto.scene.sync.SlowConsumerChannel;
+import cloud.oruto.scene.tree.Scene;
+import cloud.oruto.scene.tree.SceneDamage;
+import cloud.oruto.spi.resource.ConsumerId;
+import cloud.oruto.spi.resource.QueueKey;
+import cloud.oruto.spi.resource.ResourceKey;
+import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import cloud.oruto.spi.surface.Surface;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// One surface's synchronous queue or asynchronous single-slot mailbox.
+@NotNullByDefault
+final class FramePump implements AutoCloseable {
+    /// Independent queue namespaces for windows and their owned popups.
+    private static final AtomicLong NEXT_ID = new AtomicLong();
+    /// Local software consumer.
+    private final ConsumerId consumer = new ConsumerId(NEXT_ID.incrementAndGet());
+    /// Only this pump signals this queue's completion.
+    private final QueueKey queue = new QueueKey(consumer.value(), 0);
+    /// Target retained until the last fence completes.
+    private final Surface surface;
+    /// Synchronous rasterization boundary.
+    private final SurfacePresenter presenter;
+    /// Resource ledger shared by the window family.
+    private final ResourceLifecycleTracker tracker;
+    /// Queued deltas for the dedicated worker, absent in inline mode.
+    private final @Nullable SlowConsumerChannel channel;
+    /// Dedicated consumer, if enabled.
+    private final @Nullable Thread worker;
+    /// Current logical holds, owned by the UI writer.
+    private @Unmodifiable Set<ResourceKey> pins = Set.of();
+    /// Last successful presentation, confined to the presenter thread.
+    private @Nullable Scene previous;
+    /// Set when no more producers can publish.
+    private volatile boolean stopping;
+    /// Latest successfully displayed commit, including after shutdown.
+    private volatile long presented;
+    /// Propagated on the next UI commit or during shutdown.
+    private volatile @Nullable Throwable failure;
+
+    /// Starts an idle worker only for asynchronous sessions.
+    FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
+        this.surface = surface;
+        this.presenter = presenter;
+        this.tracker = tracker;
+        if (mode == RenderThreadingMode.INLINE) {
+            channel = null;
+            worker = null;
+        } else {
+            var mailbox = new SlowConsumerChannel(consumer, surface.surfaceGeneration(), 1 << 20, tracker);
+            channel = mailbox;
+            worker = Thread.ofPlatform().name("Oruto-Render-" + consumer.value()).unstarted(() -> drain(mailbox));
+            worker.start();
+        }
+    }
+
+    /// Advances logical pins even while the surface is occluded.
+    void publish(Scene scene, boolean active) {
+        checkFailure();
+        var next = new HashSet<ResourceKey>();
+        for (var id : scene.imageDependencies()) next.add(ResourceKey.of(id));
+        for (var id : scene.fontDependencies()) next.add(ResourceKey.of(id));
+        if (!pins.equals(next)) {
+            tracker.replaceScenePins(pins, next);
+            pins = Set.copyOf(next);
+        }
+        if (!active) return;
+        if (channel == null) {
+            tracker.applyFrameLease(consumer, scene.commitVersion(), pins);
+            render(scene);
+        } else {
+            channel.publish(scene, List.of());
+            LockSupport.unpark(worker);
+        }
+    }
+
+    /// Polls only on demand. A stop request still drains the latest queued scene.
+    private void drain(SlowConsumerChannel mailbox) {
+        try {
+            @Nullable Scene base = null;
+            while (true) {
+                var delta = mailbox.poll();
+                if (delta == null) {
+                    if (stopping && !mailbox.hasPending()) return;
+                    LockSupport.park(this);
+                    continue;
+                }
+                base = base == null ? Objects.requireNonNull(delta.fullSnapshot()) : SceneDeltaEngine.apply(base, delta);
+                render(base);
+            }
+        } catch (Throwable cause) {
+            failure = cause;
+        }
+    }
+
+    /// The presenter returns only after the software buffer is no longer in use.
+    private void render(Scene scene) {
+        long version = scene.commitVersion();
+        tracker.markFrameSubmitted(consumer, version, queue, version);
+        boolean success = false;
+        try {
+            @Nullable Rect damage = previous == null ? null : SceneDamage.computeDamage(previous, scene);
+            if (worker == null) {
+                success = presenter.present(surface, scene, damage);
+            } else {
+                // Owned popups may share a stateful renderer with their parent.
+                synchronized (presenter) {
+                    success = presenter.present(surface, scene, damage);
+                }
+            }
+        } finally {
+            previous = success ? scene : null;
+            if (success) {
+                tracker.markFramePresented(consumer, version);
+                presented = version;
+            } else {
+                tracker.markFrameAborted(consumer, version);
+            }
+            tracker.signalQueueFence(queue, version);
+        }
+    }
+
+    /// Last confirmed visible version.
+    long presented() {
+        return presented;
+    }
+
+    /// Number of submissions replaced before the worker received them.
+    long coalesced() {
+        return channel == null ? 0 : channel.coalescedFrameCount();
+    }
+
+    /// Reports a worker failure without losing the originating exception.
+    void checkFailure() {
+        if (failure != null) throw new IllegalStateException("Render thread failed", failure);
+    }
+
+    /// Stops acceptance and waits for the final in-flight frame before revoking leases.
+    @Override
+    public void close() {
+        if (worker != null) {
+            stopping = true;
+            LockSupport.unpark(worker);
+            boolean interrupted = false;
+            while (worker.isAlive()) {
+                try {
+                    worker.join();
+                } catch (InterruptedException ignored) {
+                    interrupted = true;
+                }
+            }
+            if (interrupted) Thread.currentThread().interrupt();
+            Objects.requireNonNull(channel).close();
+        }
+        previous = null;
+        checkFailure();
+    }
+
+    /// Called after the UI has released its mounts and their resource holds.
+    void releasePins() {
+        tracker.replaceScenePins(pins, Set.of());
+        pins = Set.of();
+        tracker.collectReclaimable();
+    }
+}
