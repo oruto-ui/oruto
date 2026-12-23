@@ -1,0 +1,257 @@
+package cloud.oruto.scene.geometry;
+
+import cloud.oruto.base.geometry.Affine;
+import cloud.oruto.scene.LineCap;
+import cloud.oruto.scene.LineJoin;
+import cloud.oruto.scene.Path;
+import cloud.oruto.scene.PathSink;
+import cloud.oruto.scene.Stroke;
+import java.util.Arrays;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Reusable, single-threaded conversion to closed nonzero-winding outlines.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class StrokeExpander implements LineSegmentSink {
+    /// Workspace for the static convenience entry point.
+    private static final ThreadLocal<StrokeExpander> LOCAL = ThreadLocal.withInitial(StrokeExpander::new);
+    /// Current undashed contour.
+    private final Points contour = new Points();
+    /// Current dash and postponed seam fragment.
+    private final Points dash = new Points(), first = new Points();
+    /// Active style and destination.
+    private @Nullable Stroke style;
+    /// Borrowed output.
+    private @Nullable PathSink out;
+    /// Half width and maximum arc angle.
+    private double radius, step;
+
+    /// Creates an independent workspace.
+    public StrokeExpander() {
+    }
+
+    /// Expands using thread-local storage.
+    public static void expand(Path path, Stroke stroke, float tolerance, PathSink out) {
+        var worker = LOCAL.get();
+        if (worker.out != null) worker = new StrokeExpander();
+        worker.expandInto(path, stroke, tolerance, out);
+    }
+
+    /// Emits a closed outline for each solid contour or visible dash.
+    public void expandInto(Path path, Stroke stroke, float tolerance, PathSink destination) {
+        style = stroke;
+        radius = stroke.width() * 0.5;
+        step = 2 * Math.acos(Math.max(0, 1 - tolerance / radius));
+        out = Objects.requireNonNull(destination);
+        try {
+            PathFlattener.flatten(path, Affine.IDENTITY, tolerance, false, this);
+        } finally {
+            out = null;
+            style = null;
+        }
+    }
+
+    /// Starts an independent dash phase.
+    @Override
+    public void beginContour(float x, float y) {
+        contour.size = 0;
+        contour.add(x, y);
+    }
+
+    /// Appends a distinct endpoint.
+    @Override
+    public void accept(float x0, float y0, float x1, float y1) {
+        contour.add(x1, y1);
+    }
+
+    /// Completes the outline before the next contour.
+    @Override
+    public void endContour(boolean closed) {
+        if (style.isDashed()) {
+            split(closed);
+        } else {
+            outline(contour, closed);
+        }
+    }
+
+    /// Cuts by accumulated polyline length, joining a dash that wraps the closing seam.
+    private void split(boolean closed) {
+        int n = style.dashCount();
+        double period = 0;
+        for (int i = 0; i < n; i++) period += style.dashLength(i);
+        int cycle = (n & 1) == 0 ? n : n * 2;
+        if (cycle != n) period *= 2;
+        double phase = style.dashOffset() % period;
+        if (phase < 0) phase += period;
+        int k = 0;
+        while (phase >= style.dashLength(k % n)) {
+            phase -= style.dashLength(k % n);
+            k = (k + 1) % cycle;
+        }
+        double left = style.dashLength(k % n) - phase;
+        boolean postpone = closed && (k & 1) == 0;
+        dash.size = first.size = 0;
+        if (contour.size == 1 && (k & 1) == 0) outline(contour, false);
+        for (int i = 1; i < contour.size; i++) {
+            double x = contour.x[i - 1], y = contour.y[i - 1];
+            double dx = contour.x[i] - x, dy = contour.y[i] - y;
+            double length = Math.hypot(dx, dy);
+            for (double pos = 0; pos < length; ) {
+                double to = Math.min(length, pos + left);
+                if (to == pos && left > 0) throw new IllegalArgumentException("Unrepresentable dash step");
+                if ((k & 1) == 0) {
+                    dash.add(x + dx * (pos / length), y + dy * (pos / length));
+                    dash.add(x + dx * (to / length), y + dy * (to / length));
+                }
+                boolean boundary = left <= length - pos;
+                left -= to - pos;
+                pos = to;
+                if (boundary) {
+                    if (dash.size > 0) {
+                        if (postpone) {
+                            first.append(dash);
+                            postpone = false;
+                        } else {
+                            outline(dash, false);
+                        }
+                        dash.size = 0;
+                    }
+                    k = (k + 1) % cycle;
+                    left = style.dashLength(k % n);
+                }
+            }
+        }
+        if (dash.size > 0 && first.size > 0) {
+            dash.append(first);
+            first.size = 0;
+        }
+        if (dash.size > 0) outline(dash, postpone);
+        if (first.size > 0) outline(first, false);
+    }
+
+    /// Emits a clockwise arc with an exact final endpoint supplied by the caller.
+    private void arc(double x, double y, double nx, double ny, double angle) {
+        int count = Math.max(2, (int) Math.ceil(angle / step));
+        if (count > Integer.MAX_VALUE - 3) throw new IllegalArgumentException("Arc exceeds segment range");
+        if (angle == Math.PI * 2) count = (count + 3) & ~3;
+        else if (angle == Math.PI) count = (count + 1) & ~1;
+        double start = Math.atan2(ny, nx);
+        for (int i = 1; i < count; i++) {
+            double theta = start - angle * i / count;
+            line(x + radius * Math.cos(theta), y + radius * Math.sin(theta));
+        }
+    }
+
+    /// Emits a local outline vertex.
+    private void line(double x, double y) {
+        out.lineTo((float) x, (float) y);
+    }
+
+    /// Joins successive left offsets. The reverse traversal covers the other side.
+    private void join(double x, double y, double u, double v, double nx, double ny, double available) {
+        double cross = u * ny - v * nx, dot = u * nx + v * ny;
+        if (cross > 0) {
+            // Trim overlap on smooth bends. Beyond either segment the vertex prevents a bowtie.
+            if (1 + dot > 0 && radius * cross <= available * (1 + dot)) {
+                double scale = radius / (1 + dot);
+                line(x + (u + nx) * scale, y + (v + ny) * scale);
+            } else {
+                line(x, y);
+            }
+        } else if (style.join() == LineJoin.ROUND && dot < 1) {
+            arc(x, y, u, v, Math.acos(Math.max(-1, dot)));
+        } else if (style.join() == LineJoin.MITER && dot > -1
+                && 2 / (1 + dot) <= (double) style.miterLimit() * style.miterLimit()) {
+            double scale = radius / (1 + dot);
+            line(x + (u + nx) * scale, y + (v + ny) * scale);
+        }
+        line(x + nx * radius, y + ny * radius);
+    }
+
+    /// Walks one side, then the end cap or closing corner.
+    private void side(Points p, int dir, boolean closed) {
+        int i = dir == 1 ? 0 : p.size - 1;
+        double u = 0, v = 0, firstX = 0, firstY = 0;
+        double previousLength = 0, firstLength = 0;
+        double extension = !closed && style.cap() == LineCap.SQUARE ? radius : 0;
+        int edges = closed ? p.size : p.size - 1;
+        for (int edge = 0; edge < edges; edge++) {
+            int j = (i + dir + p.size) % p.size;
+            double x = p.x[i], y = p.y[i], dx = p.x[j] - x, dy = p.y[j] - y;
+            double length = Math.hypot(dx, dy);
+            double nx = -dy / length, ny = dx / length;
+            if (edge == 0) {
+                firstX = nx;
+                firstLength = length;
+                firstY = ny;
+                double px = x + radius * nx - extension * ny, py = y + radius * ny + extension * nx;
+                if (closed || dir == 1) out.moveTo((float) px, (float) py);
+                else line(px, py);
+            } else {
+                join(x, y, u, v, nx, ny, Math.min(previousLength, length));
+            }
+            double ext = edge == edges - 1 ? extension : 0;
+            line(p.x[j] + radius * nx + ext * ny, p.y[j] + radius * ny - ext * nx);
+            u = nx;
+            previousLength = length;
+            v = ny;
+            i = j;
+        }
+        if (closed) {
+            join(p.x[i], p.y[i], u, v, firstX, firstY, Math.min(previousLength, firstLength));
+            out.closePath();
+        } else if (style.cap() == LineCap.ROUND) {
+            arc(p.x[i], p.y[i], u, v, Math.PI);
+        }
+    }
+
+    /// Handles point strokes separately to avoid normalizing zero vectors.
+    private void outline(Points p, boolean closed) {
+        if (closed && p.size > 1 && p.x[0] == p.x[p.size - 1] && p.y[0] == p.y[p.size - 1]) p.size--;
+        if (p.size == 1) {
+            double x = p.x[0], y = p.y[0];
+            if (style.cap() == LineCap.BUTT) return;
+            if (style.cap() == LineCap.ROUND) {
+                out.moveTo((float) (x + radius), (float) y);
+                arc(x, y, 1, 0, Math.PI * 2);
+            } else {
+                out.moveTo((float) (x - radius), (float) (y - radius));
+                line(x - radius, y + radius);
+                line(x + radius, y + radius);
+                line(x + radius, y - radius);
+            }
+            out.closePath();
+            return;
+        }
+        side(p, 1, closed);
+        side(p, -1, closed);
+        if (!closed) out.closePath();
+    }
+
+    /// Distinct vertices of one piece.
+    @NotNullByDefault
+    private static final class Points {
+        /// Parallel coordinate arrays.
+        private float[] x = new float[32], y = new float[32];
+        /// Live vertex count.
+        private int size;
+
+        /// Drops consecutive duplicates.
+        void add(double px, double py) {
+            if (size != 0 && x[size - 1] == (float) px && y[size - 1] == (float) py) return;
+            if (size == x.length) {
+                x = Arrays.copyOf(x, size * 2);
+                y = Arrays.copyOf(y, size * 2);
+            }
+            x[size] = (float) px;
+            y[size++] = (float) py;
+        }
+
+        /// Joins adjacent pieces at a common point.
+        void append(Points other) {
+            for (int i = 0; i < other.size; i++) add(other.x[i], other.y[i]);
+        }
+    }
+}

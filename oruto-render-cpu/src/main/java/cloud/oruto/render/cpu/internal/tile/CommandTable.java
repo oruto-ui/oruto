@@ -1,0 +1,152 @@
+package cloud.oruto.render.cpu.internal.tile;
+
+import cloud.oruto.render.cpu.ImageView;
+import cloud.oruto.render.cpu.internal.sdf.BrushEvaluator;
+import cloud.oruto.scene.BlendMode;
+import cloud.oruto.scene.ImageSampling;
+import java.util.Arrays;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Columnar draw operands with stable storage across frames.
+@NotNullByDefault
+class CommandTable {
+    /// Operation tags. Clip commands include their geometry.
+    static final int BOX = 1, VECTOR = 2, SHADOW = 3, IMAGE = 4, CLIP = 5, UNCLIP = 6, LAYER = 7, END = 8;
+    /// Live commands.
+    int count;
+    /// Operation tags.
+    int[] kind = new int[64];
+    /// Minimum device column.
+    int[] left = new int[64];
+    /// Minimum device row.
+    int[] top = new int[64];
+    /// Exclusive maximum column.
+    int[] right = new int[64];
+    /// Exclusive maximum row.
+    int[] bottom = new int[64];
+    /// First coverage descriptor, or -1 for analytic boxes.
+    int[] first = new int[64];
+    /// End of coverage descriptors.
+    int[] last = new int[64];
+    /// Physical radius for one backdrop box pass.
+    int[] radius = new int[64];
+    /// Inverse transform first horizontal coefficient.
+    double[] a = new double[64];
+    /// Inverse horizontal shear.
+    double[] b = new double[64];
+    /// Inverse horizontal translation.
+    double[] c = new double[64];
+    /// Inverse vertical shear.
+    double[] d = new double[64];
+    /// Inverse vertical scale.
+    double[] e = new double[64];
+    /// Inverse vertical translation.
+    double[] f = new double[64];
+    /// Local left edge.
+    float[] x = new float[64];
+    /// Local top edge.
+    float[] y = new float[64];
+    /// Local width.
+    float[] w = new float[64];
+    /// Local height.
+    float[] h = new float[64];
+    /// Top-left radius.
+    float[] tl = new float[64];
+    /// Top-right radius.
+    float[] tr = new float[64];
+    /// Bottom-right radius.
+    float[] br = new float[64];
+    /// Bottom-left radius.
+    float[] bl = new float[64];
+    /// Border operands.
+    float[] border = new float[64];
+    /// Shadow horizontal offset.
+    float[] ox = new float[64];
+    /// Shadow vertical offset.
+    float[] oy = new float[64];
+    /// Blur operands.
+    float[] blur = new float[64];
+    /// Spread operands.
+    float[] spread = new float[64];
+    /// Opacity operands.
+    float[] opacity = new float[64];
+    /// Local distance to physical distance.
+    float[] scale = new float[64];
+    /// Source left.
+    float[] sx = new float[64];
+    /// Source top.
+    float[] sy = new float[64];
+    /// Source width.
+    float[] sw = new float[64];
+    /// Source height.
+    float[] sh = new float[64];
+    /// Inset operands.
+    boolean[] inset = new boolean[64];
+    /// Whether any corners are curved.
+    boolean[] rounded = new boolean[64];
+    /// Layer compositing operators.
+    @Nullable BlendMode[] mode = new BlendMode[64];
+    /// Resolved image for this frame.
+    @Nullable ImageView[] image = new ImageView[64];
+    /// Sampling operands.
+    @Nullable ImageSampling[] sampling = new ImageSampling[64];
+    /// Reusable paint slots.
+    @Nullable BrushEvaluator[] paint = new BrushEvaluator[64];
+
+    /// Allocates a slot, growing all columns together.
+    int add(int tag) {
+        if (count == kind.length) {
+            int capacity = count * 2;
+            kind = Arrays.copyOf(kind, capacity);
+            left = Arrays.copyOf(left, capacity);
+            top = Arrays.copyOf(top, capacity);
+            right = Arrays.copyOf(right, capacity);
+            bottom = Arrays.copyOf(bottom, capacity);
+            first = Arrays.copyOf(first, capacity);
+            last = Arrays.copyOf(last, capacity);
+            radius = Arrays.copyOf(radius, capacity);
+            a = Arrays.copyOf(a, capacity);
+            b = Arrays.copyOf(b, capacity);
+            c = Arrays.copyOf(c, capacity);
+            d = Arrays.copyOf(d, capacity);
+            e = Arrays.copyOf(e, capacity);
+            f = Arrays.copyOf(f, capacity);
+            x = Arrays.copyOf(x, capacity);
+            y = Arrays.copyOf(y, capacity);
+            w = Arrays.copyOf(w, capacity);
+            h = Arrays.copyOf(h, capacity);
+            tl = Arrays.copyOf(tl, capacity);
+            tr = Arrays.copyOf(tr, capacity);
+            br = Arrays.copyOf(br, capacity);
+            bl = Arrays.copyOf(bl, capacity);
+            border = Arrays.copyOf(border, capacity);
+            ox = Arrays.copyOf(ox, capacity);
+            oy = Arrays.copyOf(oy, capacity);
+            blur = Arrays.copyOf(blur, capacity);
+            spread = Arrays.copyOf(spread, capacity);
+            opacity = Arrays.copyOf(opacity, capacity);
+            scale = Arrays.copyOf(scale, capacity);
+            sx = Arrays.copyOf(sx, capacity);
+            sy = Arrays.copyOf(sy, capacity);
+            sw = Arrays.copyOf(sw, capacity);
+            sh = Arrays.copyOf(sh, capacity);
+            inset = Arrays.copyOf(inset, capacity);
+            rounded = Arrays.copyOf(rounded, capacity);
+            mode = Arrays.copyOf(mode, capacity);
+            image = Arrays.copyOf(image, capacity);
+            sampling = Arrays.copyOf(sampling, capacity);
+            paint = Arrays.copyOf(paint, capacity);
+        }
+        kind[count] = tag;
+        first[count] = -1;
+        border[count] = 0;
+        return count++;
+    }
+
+    /// Reuses prepared ramps while immutable paint identities are stable.
+    void color(int i, Object value) {
+        if (paint[i] == null) paint[i] = new BrushEvaluator();
+        paint[i].prepare(value);
+    }
+}

@@ -3,5 +3,6 @@ module cloud.oruto.scene {
     requires transitive cloud.oruto.base;
 
     exports cloud.oruto.scene;
+    exports cloud.oruto.scene.geometry;
     exports cloud.oruto.scene.tree;
 }

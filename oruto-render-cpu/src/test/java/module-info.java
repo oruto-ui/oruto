@@ -3,4 +3,5 @@ open module cloud.oruto.render.cpu.tests {
     requires org.junit.jupiter.api;
     requires cloud.oruto.render.cpu;
     requires cloud.oruto.image;
+    requires jdk.management;
 }

@@ -1,0 +1,48 @@
+package cloud.oruto.render.cpu;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.render.cpu.internal.tile.TilePipeline;
+import cloud.oruto.scene.DisplayList;
+import cloud.oruto.scene.tree.Scene;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Reusable single-threaded CPU renderer. BICUBIC currently uses linear-light bilinear sampling.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class CpuRenderer {
+    /// Reusable high-water workspaces.
+    private TilePipeline pipeline = new TilePipeline();
+
+    /// Creates a renderer with independent scratch storage.
+    public CpuRenderer() {
+    }
+
+    /// Redraws a scene without external resources.
+    public void render(Scene scene, CpuRenderTarget target) {
+        render(scene, target, RenderResources.EMPTY);
+    }
+
+    /// Redraws the complete target.
+    public void render(Scene scene, CpuRenderTarget target, RenderResources resources) {
+        render(scene, target, resources, null);
+    }
+
+    /// Repaints intersecting tiles, expanding logical damage for backdrop sampling.
+    /// Null requests a full repaint and an empty rectangle leaves storage untouched.
+    public void render(Scene scene, CpuRenderTarget target, RenderResources resources, @Nullable Rect logicalDamage) {
+        pipeline.render(scene, null, scene.backgroundColor(), scene.scaleFactor(), target, resources, logicalDamage);
+    }
+
+    /// Draws a standalone fragment at the requested physical scale.
+    public void renderDisplayList(DisplayList displayList, Color backgroundColor, float scaleFactor,
+                                  CpuRenderTarget target, RenderResources resources) {
+        pipeline.render(null, displayList, backgroundColor, scaleFactor, target, resources, null);
+    }
+
+    /// Releases retained frame storage between rendering sessions.
+    public void trimScratchMemory() {
+        pipeline = new TilePipeline();
+    }
+}

@@ -1,0 +1,137 @@
+package cloud.oruto.render.cpu.internal.strips;
+
+import cloud.oruto.scene.FillRule;
+import java.util.Arrays;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Frame-local sparse four-row strips with repeated interiors and explicit boundary alpha.
+@NotNullByDefault
+public final class StripRasterizer {
+    /// Reusable microtile binning state.
+    private final TileBinner bins = new TileBinner();
+    /// Per-lane winding and a single active 4x4 area block.
+    private final double[] winding = new double[4], area = new double[16];
+    /// Strip bounds, alpha offsets and sample pitches.
+    private int[] x = new int[64], y = new int[64], end = new int[64], offset = new int[64], pitch = new int[64];
+    /// Quantized samples.
+    private byte[] alphas = new byte[1024];
+    /// Live descriptors and sample count.
+    private int count, used;
+
+    /// Discards the preceding frame.
+    public void reset() {
+        count = used = 0;
+    }
+
+    /// Exclusive descriptor cursor for a batch.
+    public int size() {
+        return count;
+    }
+
+    /// First device column.
+    public int left(int i) {
+        return x[i];
+    }
+
+    /// Exclusive final column.
+    public int right(int i) {
+        return end[i];
+    }
+
+    /// First scanline of the four-row band.
+    public int top(int i) {
+        return y[i];
+    }
+
+    /// Appends coverage for one filled path.
+    public void append(LineBuffer edges, FillRule rule) {
+        if (edges.size == 0) return;
+        bins.bin(edges);
+        int item = 0;
+        for (int top = edges.minRow & ~3; top < edges.maxRow; top += 4) {
+            System.arraycopy(bins.backdrop, top, winding, 0, 4);
+            int cursor = edges.left & ~3;
+            while (item < bins.size) {
+                int key = (int) (bins.keys[item] >>> 32);
+                if (key / bins.pitch != top / 4) break;
+                int left = (key % bins.pitch) * 4;
+                if (cursor < left) emit(cursor, top, left, 1, winding, rule);
+                for (int i = 0; i < 4; i++) Arrays.fill(area, i * 4, i * 4 + 4, winding[i]);
+                do {
+                    int index = (int) bins.keys[item++];
+                    int lane = bins.lane[index];
+                    double l = bins.lo[index] - left, r = bins.hi[index] - left, h = bins.height[index];
+                    winding[lane] += h;
+                    for (int col = 0; col < 4; col++) {
+                        area[4 * lane + col] += h * integral(col, l, r);
+                    }
+                } while (item < bins.size && (int) (bins.keys[item] >>> 32) == key);
+                emit(left, top, Math.min(left + 4, edges.right), 4, area, rule);
+                cursor = left + 4;
+            }
+            if (cursor < edges.right) emit(cursor, top, edges.right, 1, winding, rule);
+        }
+    }
+
+    /// Average horizontal coverage to the right of a linear edge inside a unit pixel.
+    private static double integral(int col, double l, double r) {
+        if (r <= col) return 1;
+        if (l >= col + 1) return 0;
+        if (l == r) return col + 1 - l;
+        double a = Math.max(l, col), b = Math.min(r, col + 1);
+        return (Math.max(0, col - l) + (b - a) * (col + 1 - (a + b) * 0.5)) / (r - l);
+    }
+
+    /// Stores one repeated interior column or a complete boundary microtile.
+    private void emit(int left, int top, int right, int stride, double[] values, FillRule rule) {
+        int n = 4 * stride;
+        if (used + n > alphas.length) alphas = Arrays.copyOf(alphas, alphas.length * 2);
+        int any = 0;
+        for (int i = 0; i < n; i++) {
+            double w = values[i];
+            if (rule == FillRule.EVEN_ODD) w -= 2 * Math.rint(w * 0.5);
+            int alpha = (int) Math.round(Math.min(1, Math.abs(w)) * 255);
+            alphas[used + i] = (byte) alpha;
+            any |= alpha;
+        }
+        if (any == 0) return;
+        if (count == x.length) {
+            int capacity = count * 2;
+            x = Arrays.copyOf(x, capacity);
+            y = Arrays.copyOf(y, capacity);
+            end = Arrays.copyOf(end, capacity);
+            offset = Arrays.copyOf(offset, capacity);
+            pitch = Arrays.copyOf(pitch, capacity);
+        }
+        x[count] = left;
+        y[count] = top;
+        end[count] = right;
+        offset[count] = used;
+        pitch[count++] = stride;
+        used += n;
+    }
+
+    /// Intersects a descriptor range with a tile, writing coverage into a cleared mask.
+    public void copy(int first, int last, int left, int top, int width, int height, float[] mask) {
+        Arrays.fill(mask, 0, width * height, 0);
+        int high = last;
+        while (first < high) {
+            int mid = (first + high) >>> 1;
+            if (y[mid] + 4 <= top) first = mid + 1;
+            else high = mid;
+        }
+        for (int i = first; i < last && y[i] < top + height; i++) {
+            int l = Math.max(left, x[i]), r = Math.min(left + width, end[i]);
+            if (r <= l) continue;
+            for (int j = Math.max(top, y[i]); j < Math.min(top + height, y[i] + 4); j++) {
+                int p = offset[i] + (j - y[i]) * pitch[i];
+                int dst = (j - top) * width + l - left;
+                if (pitch[i] == 1) {
+                    Arrays.fill(mask, dst, dst + r - l, (alphas[p] & 255) / 255f);
+                } else {
+                    for (int k = l; k < r; k++) mask[dst++] = (alphas[p + k - x[i]] & 255) / 255f;
+                }
+            }
+        }
+    }
+}

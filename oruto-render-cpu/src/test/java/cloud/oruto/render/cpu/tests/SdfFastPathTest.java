@@ -1,0 +1,84 @@
+package cloud.oruto.render.cpu.tests;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Point;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.geometry.RoundedRect;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.scene.ColorStop;
+import cloud.oruto.scene.DisplayList;
+import cloud.oruto.scene.FillRule;
+import cloud.oruto.scene.Gradient;
+import cloud.oruto.scene.GradientInterpolation;
+import cloud.oruto.scene.GradientSpread;
+import cloud.oruto.scene.Path;
+import cloud.oruto.scene.Shadow;
+import java.util.List;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import static cloud.oruto.render.cpu.tests.RenderFixtures.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Compares scalar distance coverage, strip integration and linear-light paint.
+@NotNullByDefault
+class SdfFastPathTest {
+    /// The two AA models agree in area and differ only at boundary pixels.
+    @Test
+    void rounded() {
+        var box = RoundedRect.of(12, 12, 64, 48, 10);
+        var path = Path.builder().addRoundedRect(box).build();
+        byte[] a = render(DisplayList.record(c -> c.fillRoundedRect(box, WHITE)));
+        byte[] b = render(DisplayList.record(c -> c.fillPath(path, FillRule.NON_ZERO, WHITE)));
+        int max = 0, sum = 0;
+        for (int i = 3; i < a.length; i += 4) {
+            int diff = (a[i]&255)-(b[i]&255);
+            max = Math.max(max, Math.abs(diff));
+            sum += diff;
+        }
+        assertTrue(max <= 2,"Maximum AA difference " + max + ", area delta " + sum/255.0);
+        assertEquals(0, sum/255.0, 1);
+        var edge = render(DisplayList.record(c -> c.strokeRoundedRect(box, 4, WHITE)));
+        for (int x = 8; x < 16; x++) assertEquals(x >= 10 && x < 14 ? 255 : 0, alpha(edge, x, 30));
+    }
+
+    /// Shadows respect the original silhouette even at partial card opacity.
+    @Test
+    void shadows() {
+        var box = RoundedRect.of(20, 20, 40, 40, 5);
+        var outer = render(DisplayList.record(c -> {
+            c.drawShadow(box, Shadow.outer(0, 0, 6, Color.BLACK));
+            c.fillRoundedRect(box, Brush.solid(Color.srgb(1, 1, 1, 0.5f)));
+        }));
+        assertEquals(128, alpha(outer, 20, 40));
+        assertTrue(alpha(outer, 19, 40) > 0);
+        for (int i = 1; i < 20; i++) assertTrue(alpha(outer, i, 40) >= alpha(outer, i-1, 40));
+        var inner = render(DisplayList.record(c -> c.drawShadow(box, Shadow.inset(0, 0, 4, 2, Color.BLACK))));
+        assertEquals(0, alpha(inner, 19, 40));
+        assertTrue(alpha(inner, 20, 40) > alpha(inner, 30, 40));
+        var sharp = render(DisplayList.record(c -> c.drawShadow(box, Shadow.outer(4, 0, 0, Color.BLACK))));
+        assertEquals(255, alpha(sharp, 63, 40));
+        assertEquals(0, alpha(sharp, 64, 40));
+    }
+
+    /// Distinguishes all interpolation spaces and spread policies at pixel centers.
+    @Test
+    void gradients() {
+        var stops = List.of(new ColorStop(0, Color.BLACK), new ColorStop(1, Color.WHITE));
+        for (var mode : GradientInterpolation.values()) {
+            int mid = switch (mode) {
+                case SRGB -> 55;
+                case LINEAR_SRGB -> 128;
+                case OKLAB -> 32;
+            };
+            for (var spread : GradientSpread.values()) {
+                for (var paint : List.<Brush>of(Gradient.linear(new Point(0.5f, 0), new Point(8.5f, 0), stops, spread, mode),
+                        Gradient.radial(new Point(0.5f, 0.5f), 8, stops, spread, mode))) {
+                    var data = render(DisplayList.record(c -> c.fillRect(new Rect(0, 0, 32, 1), paint)));
+                    assertEquals(mid, data[16]&255, 1);
+                    assertEquals(spread == GradientSpread.CLAMP ? 255 : mid, data[48]&255, 1);
+                    assertEquals(spread == GradientSpread.REPEAT ? 0 : 255, data[32]&255, 1);
+                }
+            }
+        }
+    }
+}
