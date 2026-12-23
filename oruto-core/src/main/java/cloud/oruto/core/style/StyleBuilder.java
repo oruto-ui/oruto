@@ -160,6 +160,12 @@ public final class StyleBuilder {
         return set(StyleKey.GAP, value);
     }
 
+    /// Sets an inherited weight, clamped to the typographic range.
+    public StyleBuilder fontWeight(float value) {
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid weight");
+        return set(StyleKey.FONT_WEIGHT, Math.clamp(value, 1f, 1000f));
+    }
+
     /// Sets the font size.
     public StyleBuilder fontSize(float value) {
         return set(StyleKey.FONT_SIZE, value);

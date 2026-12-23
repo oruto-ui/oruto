@@ -18,6 +18,40 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Checks shader operands, coverage sharing and draw order.
 @NotNullByDefault
 class GpuBatchingTest {
+    /// A single resource and glyph can have distinct outlines in adjacent runs.
+    @Test
+    void variableOutlines() {
+        var seen = new java.util.ArrayList<VariationCoordinates>();
+        var light = VariationCoordinates.ofF2Dot14((short) -8192);
+        var bold = VariationCoordinates.ofF2Dot14((short) 16384);
+        var resolver = new GpuGlyphOutlineResolver() {
+            @Override public boolean emitOutline(FontResourceId font, int glyph, float size, PathSink sink) {
+                throw new AssertionError("Missing design coordinates");
+            }
+
+            @Override public boolean emitOutline(FontResourceId font, int glyph, float size,
+                                                 VariationCoordinates variations, PathSink sink) {
+                seen.add(variations);
+                sink.moveTo(0, 0);
+                sink.lineTo(size + variations.coordFloat(0), 0);
+                sink.lineTo(0, size);
+                sink.closePath();
+                return true;
+            }
+        };
+        var scene = scene(DisplayList.record(c -> {
+            for (var design : java.util.List.of(light, bold)) {
+                var run = GlyphRun.of(new FontResourceId(1), 12, GlyphOrientation.HORIZONTAL_0,
+                        new int[]{1}, new float[]{0}, new float[]{0}, new Rect(0, 0, 14, 14), design);
+                c.drawGlyphRun(run, design == light ? 10 : 30, 20, Brush.solid(Color.BLACK));
+            }
+        }));
+        try (var device = new RecordingGpuDevice(); var renderer = new GpuRenderer(device)) {
+            renderer.renderToTexture(scene, device.target(512, 512), new GpuRenderResources(id -> null, resolver), null);
+            assertEquals(java.util.List.of(light, bold), seen);
+        }
+    }
+
     /// Wraps a fragment in a single retained node.
     static Scene scene(DisplayList list) {
         return Scene.of(7, new Size(512, 512), 1, Color.WHITE, new DisplayListNode(1, Point.ZERO, list));

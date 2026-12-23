@@ -2,6 +2,8 @@ package cloud.oruto.text;
 
 import cloud.oruto.base.color.Color;
 import cloud.oruto.font.TableTag;
+import cloud.oruto.font.VariationSetting;
+import cloud.oruto.font.VariationAxis;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +32,36 @@ public final class TextStyle {
     /// Foreground color.
     private final Color color;
 
+    /// User coordinates in declaration order.
+    private final @Unmodifiable List<VariationSetting> variations;
+
+    /// Returns immutable user-space overrides.
+    public @Unmodifiable List<VariationSetting> variations() { return variations; }
+
+    /// Replaces design settings, preserving shaping and painting attributes.
+    public TextStyle withVariations(List<VariationSetting> values) {
+        return builder(fonts, fontSize).color(color).styleTag(styleTag).features(features).language(language)
+                .letterSpacing(letterSpacing).lineHeightMultiplier(lineHeightMultiplier).variations(values).build();
+    }
+
+    /// Replaces all axis settings.
+    public TextStyle withVariations(VariationSetting... values) { return withVariations(List.of(values)); }
+
+    /// Preserves width, optical size and other independent axes.
+    public TextStyle withWeight(float weight) {
+        var settings = new ArrayList<>(variations);
+        settings.removeIf(v -> v.tag().equals(VariationAxis.WGHT));
+        settings.add(VariationSetting.weight(weight));
+        return withVariations(settings);
+    }
+
+    /// Resolves once per item before measurement, shaping and line placement.
+    FontEntry resolve(FontEntry entry) {
+        if (variations.isEmpty()) return entry;
+        var face = entry.face().withVariations(variations);
+        return face == entry.face() ? entry : new FontEntry(entry.id(), face);
+    }
+
     /// Freezes all feature overrides.
     private TextStyle(Builder b) {
         if (!(b.fontSize > 0 && b.lineHeightMultiplier > 0)
@@ -42,6 +74,7 @@ public final class TextStyle {
         letterSpacing = b.letterSpacing;
         language = b.language;
         features = List.copyOf(b.features);
+        variations = b.variations;
         styleTag = b.styleTag;
         color = b.color;
     }
@@ -110,6 +143,15 @@ public final class TextStyle {
         private int styleTag = 0;
         /// Foreground color.
         private Color color = Color.BLACK;
+
+        /// Requested axis settings.
+        private @Unmodifiable List<VariationSetting> variations = List.of();
+
+        /// Replaces user coordinates.
+        public Builder variations(List<VariationSetting> settings) {
+            variations = List.copyOf(settings);
+            return this;
+        }
 
         /// Requires a font chain.
         private Builder(FontFallbackChain fonts, float fontSize) {

@@ -23,6 +23,15 @@ public final class GlyphOutlineScratch {
     final int[] stack = new int[17];
     /// Live points, contours and component visits.
     int points, contours, visits;
+    /// Parent component offsets survive recursive child decoding.
+    private Gvar.@Nullable Work @Nullable [] variation;
+    /// Lazily allocates only the depths used by variable glyphs.
+    Gvar.Work work(int depth) {
+        if (variation == null) variation = new Gvar.Work[stack.length];
+        @Nullable var level = variation[depth];
+        if (level == null) variation[depth] = level = new Gvar.Work();
+        return level;
+    }
 
     /// Starts with space for a small outline.
     public GlyphOutlineScratch() {

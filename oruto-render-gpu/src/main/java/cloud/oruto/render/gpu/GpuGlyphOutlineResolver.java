@@ -1,6 +1,7 @@
 package cloud.oruto.render.gpu;
 
 import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.base.resource.VariationCoordinates;
 import cloud.oruto.scene.PathSink;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -14,4 +15,10 @@ public interface GpuGlyphOutlineResolver {
 
     /// Returns true when the sink received an outline.
     boolean emitOutline(FontResourceId fontId, int glyphId, float fontSize, PathSink sink);
+
+    /// Emits one normalized instance. Legacy resolvers draw the default design.
+    default boolean emitOutline(FontResourceId fontId, int glyphId, float fontSize,
+                                VariationCoordinates variations, PathSink sink) {
+        return emitOutline(fontId, glyphId, fontSize, sink);
+    }
 }

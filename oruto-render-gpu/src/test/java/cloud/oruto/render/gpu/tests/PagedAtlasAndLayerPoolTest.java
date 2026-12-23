@@ -3,6 +3,7 @@ package cloud.oruto.render.gpu.tests;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.base.resource.VariationCoordinates;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.render.gpu.*;
 import cloud.oruto.scene.*;
@@ -17,6 +18,29 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Verifies page-level LRU, shared fences and visible layer allocation.
 @NotNullByDefault
 class PagedAtlasAndLayerPoolTest {
+    /// Variation coordinates partition the atlas under the same font resource.
+    @Test void normalizedDesignKeys() {
+        var id = new FontResourceId(1);
+        var light = new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.ofF2Dot14((short)-4096));
+        var bold = new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.ofF2Dot14((short)8192));
+        var data = new GpuImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GpuTextureFormat.RGBA8_UNORM, true);
+        var tracker = new ResourceLifecycleTracker();
+        try (var d = new RecordingGpuDevice(); var atlas = new PagedAtlasCache(d, tracker, 4, 128)) {
+            atlas.beginFrame();
+            var a = atlas.put(light, data);
+            var b = atlas.put(bold, data);
+            assertNotSame(a, b);
+            assertSame(a, atlas.lookup(light));
+            assertSame(b, atlas.lookup(new GlyphCacheKey(id, 3, 12, 0,
+                    VariationCoordinates.ofF2Dot14((short)8192, (short)0))));
+            assertNull(atlas.lookup(new GlyphCacheKey(id, 3, 12, 0)));
+            atlas.endFrame(1);
+            tracker.signalQueueFence(d.primaryQueue(), 1);
+            atlas.purgeAll();
+            tracker.collectReclaimable();
+        }
+    }
+
     /// Promotes the first page before evicting the second.
     @Test
     void coldPageRetiresAfterFence() {

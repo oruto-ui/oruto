@@ -26,9 +26,16 @@ public final class GlyphRun {
     /// Conservative local bounds.
     private final Rect bounds;
 
+    /// Normalized design position.
+    private final VariationCoordinates variations;
+
+    /// Coordinates shared by every glyph in this run.
+    public VariationCoordinates variations() { return variations; }
+
     /// Snapshots caller-owned arrays and validates all positions.
     private GlyphRun(FontResourceId fontId, float fontSize, GlyphOrientation orientation,
-                     int[] glyphIds, float[] xOffsets, float[] yOffsets, Rect bounds) {
+                     int[] glyphIds, float[] xOffsets, float[] yOffsets, Rect bounds, VariationCoordinates variations) {
+        this.variations = Objects.requireNonNull(variations);
         if (!Float.isFinite(fontSize) || fontSize <= 0) {
             throw new IllegalArgumentException("Invalid font size");
         }
@@ -52,7 +59,14 @@ public final class GlyphRun {
     /// Copies equally sized arrays, including empty runs.
     public static GlyphRun of(FontResourceId fontId, float fontSize, GlyphOrientation orientation,
                               int[] glyphIds, float[] xOffsets, float[] yOffsets, Rect bounds) {
-        return new GlyphRun(fontId, fontSize, orientation, glyphIds, xOffsets, yOffsets, bounds);
+        return of(fontId, fontSize, orientation, glyphIds, xOffsets, yOffsets, bounds, VariationCoordinates.DEFAULT);
+    }
+
+    /// Copies positioned glyphs from one design instance.
+    public static GlyphRun of(FontResourceId fontId, float fontSize, GlyphOrientation orientation,
+                              int[] glyphIds, float[] xOffsets, float[] yOffsets, Rect bounds,
+                              VariationCoordinates variations) {
+        return new GlyphRun(fontId, fontSize, orientation, glyphIds, xOffsets, yOffsets, bounds, variations);
     }
 
     /// Creates a horizontal run.
@@ -110,7 +124,7 @@ public final class GlyphRun {
     @Override
     public boolean equals(@Nullable Object other) {
         return this == other || other instanceof GlyphRun run && fontId.equals(run.fontId)
-                && fontSize == run.fontSize && orientation == run.orientation && bounds.equals(run.bounds)
+                && variations.equals(run.variations) && fontSize == run.fontSize && orientation == run.orientation && bounds.equals(run.bounds)
                 && Arrays.equals(glyphIds, run.glyphIds) && Arrays.equals(xOffsets, run.xOffsets)
                 && Arrays.equals(yOffsets, run.yOffsets);
     }
@@ -118,7 +132,7 @@ public final class GlyphRun {
     /// Hashes the same values used by equality.
     @Override
     public int hashCode() {
-        int hash = Objects.hash(fontId, fontSize, orientation, bounds);
+        int hash = Objects.hash(fontId, fontSize, orientation, bounds, variations);
         hash = 31 * hash + Arrays.hashCode(glyphIds);
         hash = 31 * hash + Arrays.hashCode(xOffsets);
         return 31 * hash + Arrays.hashCode(yOffsets);

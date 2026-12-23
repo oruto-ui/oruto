@@ -39,7 +39,7 @@ public final class TextWidget extends Widget {
     /// All inputs that affect immutable paragraph output.
     @NotNullByDefault
     private record Input(String text, float limit, WritingMode mode, TextDirection direction, Locale locale,
-                         FontFallbackChain fonts, float size, Color ink, TextAlign align,
+                         FontFallbackChain fonts, float size, float weight, Color ink, TextAlign align,
                          float lineHeight, float spacing, int maxLines) {}
 
     /// Optional live binding, evaluated only by the mount effect.
@@ -182,7 +182,7 @@ public final class TextWidget extends Widget {
     private Input input(float limit) {
         var env = environment();
         return new Input(text, limit, env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
-                env.get(Environment.LOCALE), fonts == null ? env.get(FONTS) : fonts, presented(StyleKey.FONT_SIZE),
+                env.get(Environment.LOCALE), fonts == null ? env.get(FONTS) : fonts, presented(StyleKey.FONT_SIZE), presented(StyleKey.FONT_WEIGHT),
                 presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines);
     }
 
@@ -191,6 +191,7 @@ public final class TextWidget extends Widget {
         if (in.equals(key)) return Objects.requireNonNull(result);
         var style = TextStyle.builder(in.fonts, in.size).color(in.ink).language(language(in.locale))
                 .lineHeightMultiplier(in.lineHeight).letterSpacing(in.spacing).build();
+        if (in.weight != 400f || in.fonts.entries().getFirst().face().isVariable()) style = style.withWeight(in.weight);
         var limits = new TextLayoutConstraints(in.limit, in.mode, in.direction, in.align, revision, 64);
         var engine = new TextLayoutEngine();
         var layout = engine.layout(TextParagraph.of(in.text, style), limits);

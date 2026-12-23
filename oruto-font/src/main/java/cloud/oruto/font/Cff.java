@@ -2,6 +2,7 @@ package cloud.oruto.font;
 
 import static cloud.oruto.font.internal.Bytes.*;
 import java.lang.foreign.MemorySegment;
+import cloud.oruto.base.resource.VariationCoordinates;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Reusable Type 2 interpreter for CFF and default-instance CFF2.
@@ -110,7 +111,10 @@ final class Cff {
         return (int) s[i];
     }
 
-    /// Drops variation deltas while retaining all preceding and default values.
+    /// Coordinates for the current invocation.
+    private VariationCoordinates coords = VariationCoordinates.DEFAULT;
+
+    /// Blends consecutive delta sets with the current vsindex region list.
     private void blend() {
         int size = integer(n - 1);
         require(store > 0 && size > 0);
@@ -120,6 +124,14 @@ final class Cff {
         long extra = 1L + (long) size * u16(data, item + 4);
         require(extra + size <= n);
         n -= (int) extra;
+        if (!coords.isDefault()) {
+            require(u16(data,p) == 1);
+            int regions = u16(data,item+4);
+            for (int j=0;j<regions;j++) {
+                float weight = VariationStore.scalar(data,p,item,j,coords);
+                for (int i=0;i<size;i++) s[n-size+i] += weight * s[n+i*regions+j];
+            }
+        }
     }
 
     /// Collects addressing operators and composes a per-FD matrix with the top matrix.
@@ -201,7 +213,8 @@ final class Cff {
     }
 
     /// Opens an outline, resolving subroutine indices without creating table slices.
-    boolean emit(MemorySegment table, int glyph, float size, boolean flip, GlyphOutlineSink sink) {
+    boolean emit(MemorySegment table, int glyph, float size, boolean flip, GlyphOutlineSink sink, VariationCoordinates coords) {
+        this.coords = coords;
         data = table;
         try {
             modern = u8(data, 0) == 2;
@@ -250,6 +263,7 @@ final class Cff {
             return open;
         } finally {
             data = MemorySegment.NULL;
+            coords = VariationCoordinates.DEFAULT;
         }
     }
 

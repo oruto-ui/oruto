@@ -315,7 +315,7 @@ final class SceneBatcher extends SceneTraversal {
             if (paintGlyph(resources.colors(), run, j, brush, px, py)) continue;
             pushGlyph(run, px, py);
             start();
-            boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), flat);
+            boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
             if (found) emit(finish(FillRule.NON_ZERO), brush, SRC_OVER_PREMULTIPLIED, glyphSize(run));
             else flat.finish();

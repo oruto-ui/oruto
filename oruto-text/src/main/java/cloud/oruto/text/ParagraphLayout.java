@@ -151,7 +151,7 @@ final class ParagraphLayout {
                         p = q;
                     }
                 }
-                items.add(new Item(start, p, style, font, script, null));
+                items.add(new Item(start, p, style, style.resolve(font), script, null));
             }
         }
     }
@@ -252,7 +252,7 @@ final class ParagraphLayout {
             } else {
                 @Nullable TextStyle style = item == null ? source.defaultStyle : item.style;
                 if (style != null) {
-                    var font = item == null ? style.fonts().entries().getFirst() : Objects.requireNonNull(item.font);
+                    var font = item == null ? style.resolve(style.fonts().entries().getFirst()) : Objects.requireNonNull(item.font);
                     var metrics = font.face().metrics();
                     float height = style.fontSize() * style.lineHeightMultiplier();
                     float mid = constraints.writingMode().isVertical() ? 0

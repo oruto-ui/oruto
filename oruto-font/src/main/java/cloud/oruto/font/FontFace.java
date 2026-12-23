@@ -10,6 +10,9 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.List;
+import org.jetbrains.annotations.Unmodifiable;
+import cloud.oruto.base.resource.VariationCoordinates;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static cloud.oruto.font.TableTag.*;
@@ -50,6 +53,13 @@ public final class FontFace {
     private final @Nullable GsubTable gsub;
     /// Positioning view.
     private final @Nullable GposTable gpos;
+
+    /// Shared axis and variation directory.
+    private final @Nullable Variations design;
+    /// Default face for absolute instance selection.
+    private final FontFace origin;
+    /// Normalized design position.
+    private final VariationCoordinates coords;
 
     /// Opens the first face.
     public static FontFace parse(MemorySegment data) {
@@ -100,6 +110,88 @@ public final class FontFace {
         gdef = hasTable(GDEF) ? new GdefTable(required(GDEF)) : null;
         gsub = hasTable(GSUB) ? new GsubTable(required(GSUB)) : null;
         gpos = hasTable(GPOS) ? new GposTable(required(GPOS)) : null;
+        design = hasTable(FVAR) ? new Variations(this,required(FVAR)) : null;
+        origin = this;
+        coords = VariationCoordinates.DEFAULT;
+    }
+
+    /// Shares table readers and resource identity across the design space.
+    private FontFace(FontFace source, Variations design, VariationCoordinates coords) {
+        origin = source;
+        this.design = design;
+        this.coords = coords;
+        data = source.data;
+        directory = source.directory;
+        faceIndex = source.faceIndex;
+        glyphCount = source.glyphCount;
+        style = source.style;
+        license = source.license;
+        cmap = source.cmap;
+        horizontal = source.horizontal;
+        vertical = source.vertical;
+        kern = source.kern;
+        hCount = source.hCount;
+        vCount = source.vCount;
+        cff = source.cff;
+        gdef = source.gdef;
+        gsub = source.gsub;
+        gpos = source.gpos;
+        metrics = design.global == null ? source.metrics : VariationStore.metrics(design.global,source.metrics,coords);
+        outlines = source.outlines == null || design.outlines == null ? source.outlines
+                : new TrueType(source.outlines,design.outlines,coords);
+    }
+
+    /// Whether the face declares design axes.
+    public boolean isVariable() { return design != null; }
+
+    /// Ordered fvar axis definitions.
+    public @Unmodifiable List<VariationAxis> variationAxes() { return design == null ? List.of() : design.axes; }
+
+    /// Named fvar positions.
+    public @Unmodifiable List<NamedInstance> namedInstances() { return design == null ? List.of() : design.instances; }
+
+    /// Canonical coordinates for shaping and raster cache keys.
+    public VariationCoordinates variations() { return coords; }
+
+    /// Full fvar-order tuple including implicit zeros.
+    public short @Unmodifiable [] normalizedVariationCoordsF2Dot14() {
+        short[] result = new short[variationAxes().size()];
+        for (int i=0;i<result.length;i++) result[i] = coords.coordF2Dot14(i);
+        return result;
+    }
+
+    /// Selects a single axis without allocating a varargs array.
+    public FontFace withVariations(VariationSetting setting) {
+        return design == null ? this : withVariations(design.normalize(coords,List.of(),setting));
+    }
+
+    /// Overrides selected user-space axes.
+    public FontFace withVariations(VariationSetting... values) { return withVariations(List.of(values)); }
+
+    /// Unknown axes are ignored.
+    public FontFace withVariations(List<VariationSetting> values) {
+        return design == null || values.isEmpty() ? this : withVariations(design.normalize(coords,values,null));
+    }
+
+    /// Selects an already normalized position without applying avar again.
+    public FontFace withVariations(VariationCoordinates position) {
+        if (design == null || coords.equals(position)) return this;
+        if (position.isDefault()) return origin;
+        if (position.axisCount() > design.axes.size()) throw new IllegalArgumentException("Excess variation axes");
+        @Nullable var last = design.recent;
+        if (last != null && last.coords.equals(position)) return last;
+        var selected = new FontFace(origin, design, position);
+        design.recent = selected;
+        return selected;
+    }
+
+    /// HVAR and VVAR take precedence over phantom point interpolation.
+    private int adjustment(int glyph, boolean upright, boolean bearing) {
+        if (design == null || coords.isDefault()) return 0;
+        @Nullable var table = upright ? design.vertical : design.horizontal;
+        if (table != null && (!bearing || u32(table,12)!=0))
+            return VariationStore.metric(table,glyph,bearing,coords);
+        return outlines == null ? 0 : outlines.metric(glyph,upright,bearing);
     }
 
     /// Checks both the long records and the trailing bearings.
@@ -285,13 +377,13 @@ public final class FontFace {
     /// Horizontal advance in design units.
     public int horizontalAdvance(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
-        return u16(horizontal, 4 * Math.min(glyphId, hCount - 1));
+        return u16(horizontal, 4 * Math.min(glyphId, hCount - 1)) + adjustment(glyphId,false,false);
     }
 
     /// Horizontal left bearing in design units.
     public int leftSideBearing(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
-        return s16(horizontal, bearing(glyphId, hCount));
+        return s16(horizontal, bearing(glyphId, hCount)) + adjustment(glyphId,false,true);
     }
 
     /// Offset of a bearing in the long or compressed part of a metrics table.
@@ -307,13 +399,13 @@ public final class FontFace {
     /// Falls back to ascent minus descent when vertical metrics are absent.
     public int verticalAdvance(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
-        return vertical == null ? metrics.ascent() - metrics.descent() : u16(vertical, 4 * Math.min(glyphId, vCount - 1));
+        return vertical == null ? metrics.ascent() - metrics.descent() : u16(vertical, 4 * Math.min(glyphId, vCount - 1)) + adjustment(glyphId,true,false);
     }
 
     /// Returns zero without vertical metrics.
     public int topSideBearing(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
-        return vertical == null ? 0 : s16(vertical, bearing(glyphId, vCount));
+        return vertical == null ? 0 : s16(vertical, bearing(glyphId, vCount)) + adjustment(glyphId,true,true);
     }
 
     /// Adds legacy format-zero horizontal pairs, honoring override subtables.
@@ -395,7 +487,7 @@ public final class FontFace {
         if (outlines == null) {
             if (cff == null) throw new UnsupportedFontException("No supported outlines");
             if (scratch.cff == null) scratch.cff = new Cff();
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink);
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords);
         }
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
     }

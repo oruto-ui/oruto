@@ -284,7 +284,7 @@ final class Commands extends CommandTable {
             glyphSize[i] = glyphSize(run);
             pushGlyph(run, px, py);
             start();
-            boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), flat);
+            boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
             if (found) {
                 finish(i, FillRule.NON_ZERO);

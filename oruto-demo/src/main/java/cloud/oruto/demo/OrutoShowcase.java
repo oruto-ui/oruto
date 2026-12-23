@@ -96,6 +96,8 @@ final class OrutoShowcase {
     private boolean followSystem = true;
     /// Editable caption shared by the card and text field.
     private final Signal<String> title = Signal.of("Night train  \u591c\u8f66  \uD83D\uDE03", "clip.title");
+    /// Lower and upper weights control the preview label and title.
+    private final Signal<RangeSlider.Range> weights = Signal.of(new RangeSlider.Range(300, 600), "clip.weights");
     /// Selected interval in the one-minute preview.
     private final Signal<RangeSlider.Range> range = Signal.of(INITIAL, "clip.range");
     /// The single owned popup, replaced on subsequent requests.
@@ -341,7 +343,11 @@ final class OrutoShowcase {
                     ActionButton.of("Select all", () -> range.set(new RangeSlider.Range(0, 60))).variant(ControlVariant.PRIMARY),
                     ActionButton.of("Review clip", review::open).variant(ControlVariant.ACCENT).leadingIcon(StandardIcon.CHECK));
             var content = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).gap(13)
-                    .children(preview(), selection, RangeSlider.controlled(0, 60, 1, range, range::set),
+                    .children(preview(), Row.create().gap(16).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                            TextWidget.bind(() -> "Font weight  " + (int) weights.get().lower() + " / "
+                                    + (int) weights.get().upper()),
+                            FlexItem.grow(1).applyTo(RangeSlider.controlled(100, 900, 1, weights, weights::set))),
+                            selection, RangeSlider.controlled(0, 60, 1, range, range::set),
                             TextWidget.of("Clip name"), tools, tabs, actions);
             return Box.create().width(740).child(content).style(s -> s.paddingBlock(14));
         }), TabItem.of(1, "Library", this::collections), TabItem.of(2, "Session notes", () -> editor(files))),
@@ -427,9 +433,13 @@ final class OrutoShowcase {
         }
         var waveform = Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER).gap(3).children(bars);
         var heading = TextWidget.bind(() -> title.get().isBlank() ? "Untitled" : title.get()).maxLines(1)
-                .style(s -> s.fontSize(30).foreground(Color.WHITE));
+                .style(s -> s.fontSize(30).foreground(Color.WHITE)
+                        .bind(StyleKey.FONT_WEIGHT, () -> (float) weights.get().upper())
+                        .transition(StyleKey.FONT_WEIGHT, new cloud.oruto.core.style.TweenTransition(
+                                120_000_000L, cloud.oruto.core.animation.Easing.LINEAR)));
         var label = TextWidget.of("ORUTO    /    CLIP STUDIO").letterSpacing(2)
-                .style(s -> s.fontSize(11).foreground(Color.argb8(0xffb9dafe)));
+                .style(s -> s.fontSize(11).foreground(Color.argb8(0xffb9dafe))
+                        .bind(StyleKey.FONT_WEIGHT, () -> (float) weights.get().lower()));
         return Box.create().height(176).clipContent(true)
                 .style(s -> s.bg(Gradient.linearOklab(0, 0, 560, 140,
                         Color.argb8(0xff15244a), Color.argb8(0xff5d47b8)))

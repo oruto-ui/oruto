@@ -2,6 +2,10 @@ package cloud.oruto.demo;
 
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.base.resource.VariationCoordinates;
+import cloud.oruto.render.cpu.GlyphOutlineResolver;
+import cloud.oruto.render.gpu.GpuGlyphOutlineResolver;
+import cloud.oruto.scene.PathSink;
 import cloud.oruto.core.host.DirectorySystemFontProvider;
 import cloud.oruto.core.scene.ColorGlyphArtwork;
 import cloud.oruto.core.scene.OutlineAdapter;
@@ -66,7 +70,8 @@ public final class DemoFonts {
         var provider = new DirectorySystemFontProvider(paths.toArray(Path[]::new));
         var entries = new ArrayList<FontEntry>();
         for (var group : List.of(
-                List.of("Segoe UI", "Arial", "Helvetica", "Noto Sans", "DejaVu Sans", "Liberation Sans"),
+                List.of("Segoe UI Variable", "Segoe UI Variable Text", "Bahnschrift", "SF Pro", "Inter Variable",
+                        "Noto Sans Variable", "Cantarell", "Inter", "Segoe UI", "Arial", "Helvetica", "Noto Sans", "DejaVu Sans", "Liberation Sans"),
                 List.of("Segoe UI Emoji", "Noto Emoji", "Apple Symbols"),
                 List.of("Microsoft YaHei", "SimSun", "Microsoft JhengHei", "PingFang SC", "Noto Sans CJK SC",
                         "WenQuanYi Zen Hei"))) {
@@ -90,8 +95,30 @@ public final class DemoFonts {
 
     /// Configures both the software and GPU font paths.
     public RenderResources resources(ImageResourceResolver images) {
-        return new RenderResources(images, (id, gid, size, sink) -> face(id).emitOutline(
-                gid, size, true, new OutlineAdapter(sink), scratch), this::color);
+        return new RenderResources(images, new Outlines(), this::color);
+    }
+
+    /// Shares the most recent instance across a run without retaining past animation frames.
+    @NotNullByDefault
+    private final class Outlines implements GlyphOutlineResolver, GpuGlyphOutlineResolver {
+        /// Last resolved resource and coordinate tuple.
+        private @Nullable FontFace source, instance;
+
+        /// Default design.
+        @Override public boolean emitOutline(FontResourceId id, int gid, float size, PathSink sink) {
+            return emitOutline(id, gid, size, VariationCoordinates.DEFAULT, sink);
+        }
+
+        /// Shaped design, shared by the CPU and GPU paths.
+        @Override public boolean emitOutline(FontResourceId id, int gid, float size,
+                                             VariationCoordinates coords, PathSink sink) {
+            var base = face(id);
+            if (source != base || instance == null || !instance.variations().equals(coords)) {
+                source = base;
+                instance = base.withVariations(coords);
+            }
+            return instance.emitOutline(gid, size, true, new OutlineAdapter(sink), scratch);
+        }
     }
 
     /// Maps a local resource identity back to its face.

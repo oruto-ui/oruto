@@ -2,6 +2,8 @@ package cloud.oruto.font;
 
 import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
+import cloud.oruto.base.resource.VariationCoordinates;
 import org.jetbrains.annotations.NotNullByDefault;
 import static cloud.oruto.font.internal.Bytes.*;
 
@@ -13,8 +15,27 @@ final class TrueType {
     /// Offset width and glyph limit.
     private final int format, count;
 
+    /// Optional variation data for a non-default instance.
+    private final @Nullable Gvar gvar;
+    /// Normalized position shared by child components.
+    private final VariationCoordinates coords;
+    /// Per-thread metric decoding storage never retains the face.
+    private static final ThreadLocal<GlyphOutlineScratch> METRIC = ThreadLocal.withInitial(GlyphOutlineScratch::new);
+
+    /// Reuses the validated location directory.
+    TrueType(TrueType source, Gvar gvar, VariationCoordinates coords) {
+        glyf = source.glyf;
+        loca = source.loca;
+        format = source.format;
+        count = source.count;
+        this.gvar = gvar;
+        this.coords = coords;
+    }
+
     /// Validates monotonic offsets without materializing a location array.
     TrueType(MemorySegment glyf, MemorySegment loca, int format, int count) {
+        gvar = null;
+        coords = VariationCoordinates.DEFAULT;
         this.glyf = glyf;
         this.loca = loca;
         this.format = format;
@@ -26,6 +47,44 @@ final class TrueType {
             require(previous <= next && next <= glyf.byteSize());
             previous = next;
         }
+    }
+
+    /// Each composite record contributes one independently varied origin.
+    private int components(long p, long end) {
+        int flags, n = 0;
+        do {
+            require(p + 4 <= end && ++n <= 65536);
+            flags = u16(glyf, p);
+            p += 4 + ((flags & 1) != 0 ? 4 : 2)
+                    + ((flags & 8) != 0 ? 2 : (flags & 64) != 0 ? 4 : (flags & 128) != 0 ? 8 : 0);
+            require(p <= end);
+        } while ((flags & 32) != 0);
+        return n;
+    }
+
+    /// Phantom-point changes relative to the unmodified hmtx or vmtx values.
+    int metric(int glyph, boolean vertical, boolean bearing) {
+        if (gvar == null) return 0;
+        var s = METRIC.get();
+        long p = location(glyph), end = location(glyph+1);
+        require(p == end || p+10 <= end);
+        int paths = p == end ? 0 : s16(glyf,p);
+        require(paths >= -1 && (paths <= 0 || p+10+2L*paths <= end));
+        int n = paths < 0 ? components(p+10,end) : paths == 0 ? 0 : u16(glyf,p+8+2L*paths)+1;
+        float bound = 0;
+        if (bearing && paths != 0) {
+            s.points = s.contours = s.visits = 0;
+            decode(glyph,0,s);
+            if (s.points > 0) {
+                float extreme = vertical ? s.ys[0] : s.xs[0];
+                for (int i=1;i<s.points;i++)
+                    extreme = vertical ? Math.max(extreme,s.ys[i]) : Math.min(extreme,s.xs[i]);
+                bound = extreme - s16(glyf,p+(vertical ? 8 : 2));
+            }
+        } else gvar.apply(glyph,coords,s,0,0,-1,n);
+        var work = s.work(0);
+        if (vertical) return Math.round(work.y[n+2] - (bearing ? bound : work.y[n+3]));
+        return Math.round((bearing ? bound : work.x[n+1]) - work.x[n]);
     }
 
     /// Short locations count pairs of bytes.
@@ -51,7 +110,11 @@ final class TrueType {
         if (p == end) return;
         require(p + 10 <= end);
         int n = s16(glyf, p);
-        if (n > 0) simple(p + 10, end, n, s);
+        if (n > 0) {
+            int first = s.points, contour = s.contours;
+            simple(p + 10, end, n, s);
+            if (gvar != null) gvar.apply(glyph, coords, s, depth, first, contour, s.points-first);
+        }
         else if (n == -1) composite(p + 10, end, depth, s);
         else {
             require(n == 0);
@@ -127,7 +190,9 @@ final class TrueType {
 
     /// Appends child points, then maps them into the current parent's coordinate system.
     private void composite(long p, long end, int depth, GlyphOutlineScratch s) {
-        int base = s.points, flags;
+        int base = s.points, flags, component = 0;
+        Gvar.@Nullable Work offsets = gvar == null ? null :
+                gvar.apply(s.stack[depth], coords, s, depth, 0, -1, components(p, end));
         boolean instructions = false;
         do {
             require(p + 4 <= end);
@@ -160,14 +225,20 @@ final class TrueType {
             int start = s.points;
             decode(child, depth + 1, s);
             float dx = arg1, dy = arg2;
+            if (xy && offsets != null) {
+                dx += offsets.x[component];
+                dy += offsets.y[component];
+            }
+            component++;
             if (!xy) {
                 int parentPoint = base + index(arg1, start - base);
                 int childPoint = start + index(arg2, s.points - start);
                 dx = s.xs[parentPoint] - (a * s.xs[childPoint] + c * s.ys[childPoint]);
                 dy = s.ys[parentPoint] - (b * s.xs[childPoint] + d * s.ys[childPoint]);
             } else if ((flags & 0x800) != 0) {
-                dx = a * arg1 + c * arg2;
-                dy = b * arg1 + d * arg2;
+                float tx = a * dx + c * dy;
+                dy = b * dx + d * dy;
+                dx = tx;
             }
             for (int i = start; i < s.points; i++) {
                 float x = s.xs[i], y = s.ys[i];

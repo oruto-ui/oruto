@@ -45,6 +45,9 @@ public final class StyleKey<T> {
     public static final StyleKey<Float> PADDING_BLOCK = length(0f);
     /// Space between neighboring elements.
     public static final StyleKey<Float> GAP = length(0f);
+    /// Inherited variable-font weight in CSS weight units.
+    public static final StyleKey<Float> FONT_WEIGHT = new StyleKey<>(400f, DirtyDomain.LAYOUT,
+            (a, b, t) -> Math.clamp(ValueInterpolator.FLOAT.interpolate(a, b, t), 1f, 1000f), true);
     /// Inherited font size in logical units.
     public static final StyleKey<Float> FONT_SIZE = new StyleKey<>(14f, DirtyDomain.LAYOUT,
             (a, b, t) -> Math.max(Float.MIN_NORMAL, ValueInterpolator.FLOAT.interpolate(a, b, t)), true);
@@ -105,6 +108,7 @@ public final class StyleKey<T> {
         if (this == PADDING_INLINE) return "PADDING_INLINE";
         if (this == PADDING_BLOCK) return "PADDING_BLOCK";
         if (this == GAP) return "GAP";
+        if (this == FONT_WEIGHT) return "FONT_WEIGHT";
         if (this == FONT_SIZE) return "FONT_SIZE";
         return super.toString();
     }

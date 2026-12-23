@@ -56,6 +56,14 @@ public record TableTag(int value) {
     public static final TableTag FVAR = of("fvar");
     /// The gvar table.
     public static final TableTag GVAR = of("gvar");
+    /// The avar table.
+    public static final TableTag AVAR = of("avar");
+    /// The VVAR table.
+    public static final TableTag VVAR = of("VVAR");
+    /// The MVAR table.
+    public static final TableTag MVAR = of("MVAR");
+    /// The STAT table.
+    public static final TableTag STAT = of("STAT");
     /// The HVAR table.
     public static final TableTag HVAR = of("HVAR");
 

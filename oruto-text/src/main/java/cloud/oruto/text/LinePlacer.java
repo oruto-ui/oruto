@@ -175,7 +175,7 @@ final class LinePlacer {
                         maxX + box.maxY() * scale, maxY + box.maxX() * scale)
                 : Rect.ofLTRB(minX + box.minX() * scale, minY - box.maxY() * scale,
                         maxX + box.maxX() * scale, maxY - box.minY() * scale);
-        var run = GlyphRun.of(font.id(), style.fontSize(), orientation, ids, x, y, bounds);
+        var run = GlyphRun.of(font.id(), style.fontSize(), orientation, ids, x, y, bounds, font.face().variations());
         runs.add(new PositionedGlyphRun(run, vertical ? baseline : origin, vertical ? origin : baseline,
                 style, clusters, ends, components));
     }
