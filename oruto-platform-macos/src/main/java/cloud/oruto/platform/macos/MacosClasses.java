@@ -11,6 +11,8 @@ import static cloud.oruto.platform.macos.internal.MacosObjc.*;
 final class MacosClasses {
     /// Receiver lifetime ends before native release.
     static final Map<Long,MacosSurface> ROUTES = new HashMap<>();
+    /// Screen observers live independently of visible windows.
+    static final Map<Long,MacosPlatformHost> SCREEN_OBSERVERS = new HashMap<>();
     /// Zero-filled fallback for stale aggregate queries.
     private static final MemorySegment ZERO = Arena.global().allocate(32,8);
     /// Class registration is permanent.
@@ -44,6 +46,14 @@ final class MacosClasses {
                 @Nullable MacosSurface surface = null;
                 try {
                     long receiver = ((MemorySegment)args[0]).address();
+                    if (name.equals("screensChanged:")) {
+                        @Nullable var host = SCREEN_OBSERVERS.get(receiver);
+                        if (host != null) {
+                            try { host.displays.refresh(); }
+                            catch (Throwable error) { host.report(error); }
+                        }
+                        return NULL;
+                    }
                     if (name.equals("isFlipped") || name.equals("acceptsFirstResponder"))
                         return (byte)1;
                     if (name.equals("makeBackingLayer")) return ptr(cls("CAMetalLayer"),"layer");
@@ -72,6 +82,9 @@ final class MacosClasses {
     /// Registers only after the main-thread guard.
     static synchronized void install() {
         if (installed) return;
+        var observer = subclass("NSObject","OrutoScreenObserver");
+        methods(observer,"vppp","screensChanged:");
+        call("objc_registerClassPair",observer);
         var view = subclass("NSView","OrutoContentView");
         call("class_addProtocol",view,lookup("objc_getProtocol","NSTextInputClient"));
         methods(view,"bpp","isFlipped acceptsFirstResponder hasMarkedText isAccessibilityElement");

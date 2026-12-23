@@ -1,0 +1,53 @@
+package cloud.oruto.platform.win32.tests;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.image.*;
+import cloud.oruto.platform.win32.Win32PlatformHost;
+import cloud.oruto.spi.capture.*;
+import cloud.oruto.spi.host.*;
+import cloud.oruto.spi.surface.*;
+import java.lang.foreign.ValueLayout;
+import org.junit.jupiter.api.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static java.util.Objects.requireNonNull;
+
+/// Reads a small rectangle in memory only.
+@NotNullByDefault
+class Win32CaptureAndDisplayTest {
+    /// Validates primary display, hidden window placement and GDI pixel layout.
+    @Test void desktop() {
+        Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        try (var host = new Win32PlatformHost()) {
+            var topology = requireNonNull(host.queryCapability(DisplayTopologyCapability.class));
+            assertEquals(1, topology.displays().stream().filter(DisplayInfo::primary).count());
+            var monitor = topology.displays().getFirst();
+            assertTrue(topology.virtualDesktopLogicalBounds().contains(0,0));
+            var window = host.createWindow(new WindowDescriptor("Placement",new Size(64,64),false,false));
+            var placement = requireNonNull(window.queryCapability(WindowPlacementCapability.class));
+            var rect = new Rect(32,32,128,128);
+            placement.setScreenBounds(rect);
+            assertEquals(monitor.physical(rect),monitor.physical(placement.screenBounds()));
+            var capture = requireNonNull(host.queryCapability(ScreenCaptureCapability.class));
+            try (@Nullable var frame = capture.captureRegion(new Rect(0,0,32,32)).join()) {
+                if (!cloud.oruto.platform.win32.internal.Win32EventLoop.interactiveDesktop()) {
+                    assertNull(frame, "A private window station has no screen");
+                    return;
+                }
+                assertNotNull(frame);
+                assertTrue(frame.bgraOrder());
+                assertEquals(Math.round(32 * monitor.scaleFactor()),frame.width());
+                assertEquals(frame.width(),frame.height());
+                assertEquals(frame.width()*4,frame.strideBytes());
+                try (var pixels = PixelBuffer.wrapBorrowed(frame.pixels(),frame.width(),frame.height(),
+                        frame.strideBytes(),PixelFormat.BGRA8_UNORM,AlphaMode.STRAIGHT,cloud.oruto.base.color.ColorSpace.SRGB)) {
+                    assertTrue(ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG,pixels,
+                            EncodeOptions.defaults()).length > 8);
+                }
+                for (long i=3;i<frame.pixels().byteSize();i+=4)
+                    assertEquals((byte)255,frame.pixels().get(ValueLayout.JAVA_BYTE,i));
+            }
+            window.close();
+        }
+    }
+}

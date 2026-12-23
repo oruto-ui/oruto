@@ -145,12 +145,23 @@ final class WaylandDataDevice implements ClipboardCapability {
         return local != null ? local.hasMime(mime) : mime(selection, mime) != null;
     }
 
-    /// Requests plain text first, then URI lists or the first advertised type.
+    /// Reads each supported representation, falling back to the first offered type.
     @Override public CompletableFuture<DataTransfer> readAsync() {
         if (local != null) return CompletableFuture.completedFuture(local);
-        @Nullable String type = mime(selection, DataTransfer.TEXT_PLAIN);
-        if (type == null) type = mime(selection, DataTransfer.TEXT_URI_LIST);
-        if (type == null) type = offers.getOrDefault(selection.address(), Set.of()).stream().findFirst().orElse(null);
+        var combined = CompletableFuture.completedFuture(DataTransfer.builder());
+        boolean requested = false;
+        for (String key : java.util.List.of(DataTransfer.TEXT_PLAIN, DataTransfer.TEXT_HTML,
+                DataTransfer.TEXT_URI_LIST, DataTransfer.IMAGE_PNG)) {
+            @Nullable String offered = mime(selection,key);
+            if (offered == null) continue;
+            requested = true;
+            combined = combined.thenCombine(read(selection,offered), (builder, part) -> {
+                byte @Nullable [] bytes = part.getBytes(key);
+                return bytes == null ? builder : builder.putBytes(key,bytes);
+            });
+        }
+        if (requested) return combined.thenApply(DataTransfer.Builder::build);
+        @Nullable String type = offers.getOrDefault(selection.address(), Set.of()).stream().findFirst().orElse(null);
         if (type == null) return CompletableFuture.completedFuture(DataTransfer.empty());
         return read(selection, type);
     }

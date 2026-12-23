@@ -1,6 +1,6 @@
 package cloud.oruto.platform.win32.internal;
 
-import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.geometry.*;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.surface.*;
 import java.lang.foreign.Arena;
@@ -15,7 +15,25 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /// Top-level client surface with explicitly owned popup lifetimes.
 @NotNullByDefault
-final class Win32WindowSurface extends Win32Surface implements WindowSurface {
+final class Win32WindowSurface extends Win32Surface implements WindowSurface, WindowPlacementCapability {
+    /// Outer frame relative to the owning monitor.
+    @Override public Rect screenBounds() {
+        try (var a = Arena.ofConfined()) {
+            var r = a.allocate(16,4);
+            GetWindowRect.check(hwnd,r);
+            long id = MonitorFromWindow.pointer(hwnd,2).address();
+            for (var d : loop.displays.displays()) if (d.displayId() == id)
+                return d.logical(Win32Displays.rect(r,0));
+            throw new IllegalStateException("Monitor disconnected");
+        }
+    }
+
+    /// Moves without changing activation or stacking order.
+    @Override public void setScreenBounds(Rect bounds) {
+        var r = loop.displays.target(bounds).physical(bounds);
+        SetWindowPos.check(hwnd,NULL,r.x(),r.y(),r.width(),r.height(),0x14);
+    }
+
     /// Owned windows are closed before the parent HWND.
     final HashSet<Win32PopupSurface> popups = new HashSet<>();
 

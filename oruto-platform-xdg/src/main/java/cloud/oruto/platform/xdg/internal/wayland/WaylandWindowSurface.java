@@ -15,7 +15,16 @@ import static java.lang.foreign.ValueLayout.*;
 /// Desktop shell toplevel.
 @SuppressWarnings("restricted")
 @NotNullByDefault
-final class WaylandWindowSurface extends WaylandSurface implements WindowSurface, WindowBackdropCapability {
+final class WaylandWindowSurface extends WaylandSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability {
+    /// Wayland exposes only surface-local bounds.
+    @Override public cloud.oruto.base.geometry.Rect screenBounds() {
+        var size = metrics().logicalSize();
+        return new cloud.oruto.base.geometry.Rect(0,0,size.width(),size.height());
+    }
+
+    /// Global coordinates are compositor-owned.
+    @Override public void setScreenBounds(cloud.oruto.base.geometry.Rect bounds) {}
+
     /// Current material.
     private WindowBackdrop material = WindowBackdrop.NONE;
 

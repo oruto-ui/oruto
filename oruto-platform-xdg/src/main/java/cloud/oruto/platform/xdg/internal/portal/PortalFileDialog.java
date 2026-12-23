@@ -14,10 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -26,63 +23,25 @@ import static cloud.oruto.platform.xdg.internal.dbus.DbusValue.*;
 /// Asynchronous portal requests scoped to one session connection.
 @NotNullByDefault
 public final class PortalFileDialog implements FileDialogCapability {
-    /// Shared portal destination.
-    static final String SERVICE = "org.freedesktop.portal.Desktop";
+    /// Portal destination.
+    static final String SERVICE = PortalRequests.SERVICE;
     /// Portal entry point.
-    static final String DESKTOP = "/org/freedesktop/portal/desktop";
-    /// Request response interface.
-    private static final String REQUEST = "org.freedesktop.portal.Request";
-    /// Null when the desktop has no session bus.
-    private final @Nullable DbusConnection bus;
-    /// Includes requests awaiting a response after a successful method return.
-    private final Set<CompletableFuture<@Unmodifiable List<Path>>> pending = ConcurrentHashMap.newKeySet();
+    static final String DESKTOP = PortalRequests.DESKTOP;
+    /// Pending requests.
+    private final PortalRequests requests;
 
-    /// Cancels outstanding requests when the host disconnects.
-    public PortalFileDialog(@Nullable DbusConnection bus) {
-        this.bus = bus;
-        if (bus != null) bus.disconnected().whenComplete((_, _) ->
-                pending.forEach(result -> result.complete(List.of())));
-    }
+    /// Uses the session bus when available.
+    public PortalFileDialog(@Nullable DbusConnection bus) { requests = new PortalRequests(bus); }
 
     /// Accepts results only from the service that returned the request handle.
     @Override public CompletableFuture<@Unmodifiable List<Path>> showFileDialog(
             @Nullable WindowSurface owner, FileDialogRequest request) {
-        if (bus == null) return CompletableFuture.completedFuture(List.of());
-        var result = new CompletableFuture<@Unmodifiable List<Path>>();
-        pending.add(result);
-        result.whenComplete((_, _) -> pending.remove(result));
-        if (bus.disconnected().isDone()) {
-            result.complete(List.of());
-            return result;
-        }
-        String token = "oruto_" + UUID.randomUUID().toString().replace("-", "");
-        String sender = bus.uniqueName().substring(1).replace('.', '_');
-        String predicted = DESKTOP + "/request/" + sender + "/" + token;
         String parent = parentWindow(owner);
         String method = request.mode() == FileDialogMode.SAVE_FILE ? "SaveFile" : "OpenFile";
-        var reply = new CompletableFuture<DbusMessage>();
-        String rule = "type='signal',sender='" + SERVICE + "',interface='" + REQUEST + "',member='Response'";
-        bus.addSignalListener(rule, signal -> {
-            if (!REQUEST.equals(signal.iface()) || !"Response".equals(signal.member())) return;
-            if (!reply.isDone() && !signal.path().equals(predicted)) return;
-            reply.thenAccept(handle -> {
-                if (handle.sender().equals(signal.sender()) && handle.body().getFirst().text().equals(signal.path())) {
-                    result.complete(paths(signal));
-                }
-            }).exceptionally(_ -> { result.complete(List.of()); return null; });
-        }).thenCompose(remove -> {
-            result.whenComplete((_, _) -> remove.run());
-            return bus.call(SERVICE, DESKTOP, "org.freedesktop.portal.FileChooser", method,
-                    s(parent), s(request.title()), options(request, token));
-        }).whenComplete((message, error) -> {
-            if (error != null || message.type() != 2 || message.body().size() != 1
-                    || !"o".equals(message.body().getFirst().signature())) {
-                result.complete(List.of());
-            } else {
-                reply.complete(message);
-            }
-        });
-        return result;
+        return requests.invoke("org.freedesktop.portal.FileChooser", method,
+                token -> new DbusValue[]{s(parent), s(request.title()), options(request, token)})
+                .thenApply(signal -> signal == null ? List.<Path>of() : paths(signal))
+                .exceptionally(_ -> List.of());
     }
 
     /// X11 parents use hexadecimal XIDs. Wayland needs an exported foreign handle.

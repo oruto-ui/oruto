@@ -24,6 +24,8 @@ public final class XdgPlatformHost implements PlatformHost {
     private final XdgEventLoop loop;
     /// Selected native transport.
     private final XdgDisplay display;
+    /// Screen snapshots for the selected transport.
+    private final cloud.oruto.spi.capture.ScreenCaptureCapability capture;
     /// Optional desktop session shared by the portal clients.
     private final @Nullable DbusConnection bus;
     /// User preference subscription.
@@ -49,6 +51,9 @@ public final class XdgPlatformHost implements PlatformHost {
             bus = session();
             appearance = new PortalAppearance(bus, loop::post);
             dialogs = new PortalFileDialog(bus);
+            capture = display instanceof WaylandHost ?
+                    new cloud.oruto.platform.xdg.internal.portal.PortalScreenshot(bus,display.topology()) :
+                    new cloud.oruto.platform.xdg.internal.xcb.XcbScreenCapture(display.topology());
         } catch (RuntimeException | Error failure) {
             loop.close();
             throw failure;
@@ -110,6 +115,8 @@ public final class XdgPlatformHost implements PlatformHost {
 
     /// Exposes protocol clipboard services and shared desktop portals.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == cloud.oruto.spi.host.DisplayTopologyCapability.class) return type.cast(display.topology());
+        if (type == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return type.cast(capture);
         if (type == FileDialogCapability.class) return type.cast(dialogs);
         if (type == SystemAppearanceCapability.class) return type.cast(appearance);
         return type == ClipboardCapability.class ? type.cast(display) : null;
@@ -120,6 +127,7 @@ public final class XdgPlatformHost implements PlatformHost {
         loop.check();
         if (closed) return;
         closed = true;
+        display.topology().setListener(null);
         try { display.close(); } finally {
             if (bus != null) bus.close();
             loop.close();

@@ -90,7 +90,8 @@ public final class Win32Clipboard implements ClipboardCapability {
     @Override
     public boolean hasFormat(String mimeType) {
         check();
-        return IsClipboardFormatAvailable.number(format(mimeType)) != 0;
+        return IsClipboardFormatAvailable.number(format(mimeType)) != 0 || IMAGE_PNG.equals(mimeType)
+                && (IsClipboardFormatAvailable.number(17) != 0 || IsClipboardFormatAvailable.number(8) != 0);
     }
 
     /// Registers lazy formats without evaluating their suppliers.
@@ -99,6 +100,7 @@ public final class Win32Clipboard implements ClipboardCapability {
         check();
         var formats = new HashMap<Integer, String>();
         for (String mime : data.mimeTypes()) formats.put(format(mime), mime);
+        if (data.hasMime(IMAGE_PNG)) formats.put(17, IMAGE_PNG);
         OpenClipboard.check(mailbox);
         try {
             EmptyClipboard.check();
@@ -127,6 +129,7 @@ public final class Win32Clipboard implements ClipboardCapability {
             case TEXT_HTML -> CfHtmlCodec.encode(requireNonNull(snapshot.getHtml()));
             default -> requireNonNull(snapshot.getBytes(mime));
         };
+        if (id == 17) bytes = CfDibCodec.encodeDibV5FromPng(bytes);
         var handle = GlobalAlloc.handle(0x42, Math.max(1L, bytes.length));
         boolean transferred = false;
         try {
@@ -174,6 +177,7 @@ public final class Win32Clipboard implements ClipboardCapability {
         OpenClipboard.check(mailbox);
         try (var arena = Arena.ofConfined()) {
             var builder = DataTransfer.builder();
+            boolean png = false;
             var name = arena.allocate(512, 2);
             for (int id = EnumClipboardFormats.number(0); id != 0; id = EnumClipboardFormats.number(id)) {
                 @Nullable String mime = mime(id, name);
@@ -181,6 +185,7 @@ public final class Win32Clipboard implements ClipboardCapability {
                 var handle = GetClipboardData.pointer(id);
                 if (handle.address() == 0) continue;
                 byte[] bytes = copy(handle, id);
+                png |= IMAGE_PNG.equals(mime);
                 switch (mime) {
                     case TEXT_PLAIN -> {
                         int end = 0;
@@ -191,10 +196,33 @@ public final class Win32Clipboard implements ClipboardCapability {
                     default -> builder.putBytes(mime, bytes);
                 }
             }
+            if (!png) {
+                byte @Nullable [] encoded = bitmapPng();
+                if (encoded != null) builder.putBytes(IMAGE_PNG, encoded);
+            }
             return builder.build();
         } finally {
             CloseClipboard.check();
         }
+    }
+
+    /// Reads just the native bitmap representation, even when registered PNG is available.
+    public byte @Nullable [] readBitmapPng() {
+        check();
+        OpenClipboard.check(mailbox);
+        try { return bitmapPng(); }
+        finally { CloseClipboard.check(); }
+    }
+
+    /// Prefers explicit V5 alpha masks to a legacy DIB.
+    private byte @Nullable [] bitmapPng() {
+        for (int id : new int[]{17, 8}) {
+            var bitmap = GetClipboardData.pointer(id);
+            if (bitmap.address() == 0) continue;
+            byte @Nullable [] encoded = CfDibCodec.decodeDibToPng(copy(bitmap, id));
+            if (encoded != null) return encoded;
+        }
+        return null;
     }
 
     /// Locks only for the duration of a bounded copy.

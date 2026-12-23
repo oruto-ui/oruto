@@ -2,7 +2,7 @@ package cloud.oruto.platform.xdg.internal.xcb;
 
 import cloud.oruto.spi.clipboard.*;
 import java.lang.foreign.*;
-import java.nio.charset.StandardCharsets;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -18,7 +18,17 @@ final class XcbSelection implements ClipboardCapability {
     /// Input-only selection owner.
     private final int window;
     /// Standard selection and conversion atoms.
-    private final int clipboard, utf8, targets, property;
+    private final int clipboard, utf8, targets, property, incr;
+    /// Target of a pending ICCCM incremental conversion.
+    private int incremental;
+    /// Bounded transfer accumulator, released with the final chunk.
+    private @Nullable java.io.ByteArrayOutputStream chunks;
+    /// Native target atoms in conversion order.
+    private final Map<Integer,String> formats = new LinkedHashMap<>();
+    /// Remaining targets in the current read.
+    private final ArrayDeque<Integer> remaining = new ArrayDeque<>();
+    /// Bytes received so far.
+    private DataTransfer.Builder received = DataTransfer.builder();
     /// Current local snapshot.
     private DataTransfer data = DataTransfer.empty();
     /// Coalesced pending read.
@@ -29,10 +39,16 @@ final class XcbSelection implements ClipboardCapability {
         this.host = host;
         api = host.api;
         window = api.id();
-        api.request("create_window", 0, window, api.root, 0, 0, 1, 1, 0, 2, 0, 0, MemorySegment.NULL);
+        api.request("create_window", 0, window, api.root, 0, 0, 1, 1, 0, 2, 0, 1 << 11,
+                api.arena.allocateFrom(JAVA_INT,1 << 22));
+        incr = api.atom("INCR");
         clipboard = api.atom("CLIPBOARD");
         utf8 = api.atom("UTF8_STRING");
         targets = api.atom("TARGETS");
+        formats.put(utf8,DataTransfer.TEXT_PLAIN);
+        formats.put(api.atom("text/plain;charset=utf-8"),DataTransfer.TEXT_PLAIN);
+        formats.put(api.atom(DataTransfer.TEXT_HTML),DataTransfer.TEXT_HTML);
+        formats.put(api.atom(DataTransfer.IMAGE_PNG),DataTransfer.IMAGE_PNG);
         property = api.atom("_ORUTO_CLIPBOARD");
     }
 
@@ -50,22 +66,31 @@ final class XcbSelection implements ClipboardCapability {
         finally { api.free(r); }
     }
 
-    /// Remote owners are requested as UTF-8 text.
+    /// Remote owners are queried asynchronously during a read.
     @Override public boolean hasFormat(String mime) {
         int current = owner();
-        return current == window ? data.hasMime(mime) : current != 0 && mime.equals(DataTransfer.TEXT_PLAIN);
+        return current == window ? data.hasMime(mime) : current != 0 && formats.containsValue(mime);
     }
 
     /// Coalesces requests until the next selection notification.
     @Override public CompletableFuture<DataTransfer> readAsync() {
         if (pending != null) return pending.copy();
+        if (owner() == window) return CompletableFuture.completedFuture(data);
         pending = new CompletableFuture<>();
-        api.request("convert_selection", window, clipboard, utf8, property, 0);
-        api.request("flush");
+        received = DataTransfer.builder();
+        remaining.clear();
+        remaining.add(targets);
+        requestNext();
         return pending.copy();
     }
 
-    /// Serves TARGETS or UTF8_STRING, declining unsupported formats and oversized requests.
+    /// Serializes conversions through the private requestor property.
+    private void requestNext() {
+        api.request("convert_selection",window,clipboard,remaining.removeFirst(),property,0);
+        api.request("flush");
+    }
+
+    /// Serves advertised MIME representations, declining unsupported formats and oversized requests.
     private void serve(MemorySegment event) {
         int dest = event.get(JAVA_INT, 12), target = event.get(JAVA_INT, 20), prop = event.get(JAVA_INT, 24);
         if (prop == 0) prop = target;
@@ -76,13 +101,22 @@ final class XcbSelection implements ClipboardCapability {
             MemorySegment.copy(event, 12, notice, 8, 12);
             try {
                 if (target == targets) {
-                    var values = data.hasMime(DataTransfer.TEXT_PLAIN) ? a.allocateFrom(JAVA_INT, targets, utf8)
-                            : a.allocateFrom(JAVA_INT, targets);
+                    var atoms = formats.entrySet().stream().filter(e -> data.hasMime(e.getValue()))
+                            .mapToInt(Map.Entry::getKey).toArray();
+                    var values = a.allocateFrom(JAVA_INT,java.util.stream.IntStream.concat(
+                            java.util.stream.IntStream.of(targets),Arrays.stream(atoms)).toArray());
                     api.request("change_property", 0, dest, prop, 4, 32, values.byteSize() / 4, values);
-                } else if (target == utf8) {
-                    byte @Nullable [] bytes = data.getBytes(DataTransfer.TEXT_PLAIN);
-                    if (bytes == null || bytes.length > api.maxBytes) return;
-                    api.bytes(dest, prop, utf8, bytes);
+                } else if (formats.containsKey(target)) {
+                    byte @Nullable [] bytes = data.getBytes(formats.get(target));
+                    if (bytes == null || bytes.length > 16 << 20) return;
+                    if (bytes.length <= api.maxBytes) api.bytes(dest, prop, target, bytes);
+                    else {
+                        var source = a.allocateFrom(JAVA_BYTE,bytes);
+                        for (int start=0; start<bytes.length; start+=api.maxBytes) {
+                            int n = Math.min(api.maxBytes,bytes.length-start);
+                            api.request("change_property",start == 0 ? 0 : 2,dest,prop,target,8,n,source.asSlice(start,n));
+                        }
+                    }
                 } else return;
                 notice.set(JAVA_INT, 20, prop);
             } finally { api.request("send_event", 0, dest, 0, notice); }
@@ -98,17 +132,64 @@ final class XcbSelection implements ClipboardCapability {
         } else {
             int dest = e.get(JAVA_INT, 8), prop = e.get(JAVA_INT, 20);
             if (dest == window && e.get(JAVA_INT, 12) == clipboard && pending != null) {
-                @Nullable var read = pending;
-                pending = null;
+                var read = java.util.Objects.requireNonNull(pending);
                 try {
-                    read.complete(prop == property ? DataTransfer.ofText(
-                            new String(api.property(window, property, utf8, true), StandardCharsets.UTF_8))
-                            : DataTransfer.empty());
-                } catch (RuntimeException failure) { read.completeExceptionally(failure); }
+                    int target = e.get(JAVA_INT,16);
+                    if (target == targets) {
+                        if (prop == property) {
+                            var atoms = java.nio.ByteBuffer.wrap(api.property(window,property,4,true))
+                                    .order(java.nio.ByteOrder.nativeOrder());
+                            var seen = new HashSet<String>();
+                            while (atoms.remaining() >= 4) {
+                                int atom = atoms.getInt();
+                                if (formats.containsKey(atom) && seen.add(formats.get(atom))) remaining.add(atom);
+                            }
+                        } else remaining.add(utf8);
+                    } else if (prop == property && formats.containsKey(target)) {
+                        var payload = api.property(window,property,target,true);
+                        if (payload.length == 0 && api.property(window,property,incr,true).length >= 4) {
+                            incremental = target;
+                            chunks = new java.io.ByteArrayOutputStream();
+                            api.request("flush");
+                            return;
+                        }
+                        received.putBytes(formats.get(target),payload);
+                    }
+                    if (!remaining.isEmpty()) { requestNext(); return; }
+                    pending = null;
+                    read.complete(received.build());
+                } catch (RuntimeException failure) {
+                    pending = null;
+                    read.completeExceptionally(failure);
+                }
             } else if (e.get(JAVA_INT, 12) == api.atom("XdndSelection")) {
                 @Nullable var target = host.windows.get(dest);
                 if (target != null) target.xdnd.finish(prop);
             }
+        }
+    }
+
+    /// Deleting each INCR property acknowledges the chunk to the external owner.
+    void propertyChanged(MemorySegment event) {
+        if (chunks == null || pending == null || event.get(JAVA_INT,4) != window
+                || event.get(JAVA_INT,8) != property || event.get(JAVA_BYTE,16) != 0) return;
+        var read = java.util.Objects.requireNonNull(pending);
+        try {
+            var bytes = api.property(window,property,incremental,true);
+            if (chunks.size()+bytes.length > 32 << 20) throw new IllegalStateException("Clipboard image too large");
+            if (bytes.length != 0) {
+                chunks.writeBytes(bytes);
+                return;
+            }
+            received.putBytes(formats.get(incremental),chunks.toByteArray());
+            chunks = null;
+            if (!remaining.isEmpty()) { requestNext(); return; }
+            pending = null;
+            read.complete(received.build());
+        } catch (RuntimeException failure) {
+            pending = null;
+            chunks = null;
+            read.completeExceptionally(failure);
         }
     }
 

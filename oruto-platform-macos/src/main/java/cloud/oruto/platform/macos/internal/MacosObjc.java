@@ -24,11 +24,16 @@ public final class MacosObjc {
             Map.entry("CGColorSpaceCreateDeviceRGB","p"), Map.entry("CGColorSpaceRelease","vp"),
             Map.entry("CFDataCreate","pppl"), Map.entry("CFRelease","vp"),
             Map.entry("CGDataProviderCreateWithCFData","pp"), Map.entry("CGDataProviderRelease","vp"),
+            Map.entry("CGDisplayCreateImage","pi"), Map.entry("CGWindowListCreateImage","pRiii"),
+            Map.entry("CGPreflightScreenCaptureAccess","b"),
+            Map.entry("CGImageGetWidth","lp"), Map.entry("CGImageGetHeight","lp"),
+            Map.entry("CGBitmapContextCreate","ppllllpi"), Map.entry("CGContextDrawImage","vpRp"),
+            Map.entry("CGContextRelease","vp"),
             Map.entry("CGImageCreate","plllllpippbi"), Map.entry("CGImageRelease","vp"),
             Map.entry("NSAccessibilityPostNotification","vpp"));
     /// Objective-C signatures omit self and _cmd.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
-            "p","pp","ppp","pppp","pl","pd","pR","pRllb","plppb","plPldlpsll",
+            "p","pp","ppp","pppp","ppl","pl","pd","pR","pRllb","plppb","plPldlpsll",
             "l","ll","s","d","b","bp","bpp","v","vp","vpp","vppp","vpppp","vl","vd","vb","vpb",
             "vpl","vRb","P","PP","PPp","R","RR","RRp","bl","pRlpp");
     /// Callback signatures include implicit parameters.
@@ -108,8 +113,12 @@ public final class MacosObjc {
                 symbols = symbols.or(SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name
                         + ".framework/" + name, Arena.global()));
             SYMBOLS = symbols;
-            FUNCTIONS.forEach((name, code) -> HANDLES.put(name,
-                    linker.downcallHandle(symbol(name), descriptor(code))));
+            FUNCTIONS.forEach((name, code) -> {
+                if (name.equals("CGDisplayCreateImage") || name.equals("CGWindowListCreateImage")
+                        || name.equals("CGPreflightScreenCaptureAccess")) {
+                    SYMBOLS.find(name).ifPresent(address -> HANDLES.put(name, linker.downcallHandle(address, descriptor(code))));
+                } else HANDLES.put(name, linker.downcallHandle(symbol(name), descriptor(code)));
+            });
             boolean intel = Set.of("amd64","x86_64").contains(System.getProperty("os.arch"));
             for (var code : MESSAGES) {
                 var address = symbol(intel && code.startsWith("R") ? "objc_msgSend_stret" : "objc_msgSend");
@@ -117,7 +126,9 @@ public final class MacosObjc {
             }
         }
     }
-    /// Resolves a required system export.
+    /// Tests for an optional native entry point.
+    public static boolean available(String name) { return Native.HANDLES.containsKey(name); }
+    /// Required native symbol.
     public static MemorySegment symbol(String name) { return Native.SYMBOLS.find(name).orElseThrow(); }
     /// Dispatches a prelinked fixed signature.
     public static Object call(String name, Object... args) {

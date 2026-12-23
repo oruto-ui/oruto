@@ -303,6 +303,10 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     /// Exposes optional services independently of the core surface contract.
     @Override
     public final <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (capabilityType == WindowPlacementCapability.class && this instanceof WindowSurface) {
+            loop.displays();
+            return capabilityType.cast(this);
+        }
         if (capabilityType == HibernationCapability.class) return capabilityType.cast(this);
         if (capabilityType == DropTargetCapability.class || capabilityType == CursorCapability.class) {
             return capabilityType.cast(desktop);

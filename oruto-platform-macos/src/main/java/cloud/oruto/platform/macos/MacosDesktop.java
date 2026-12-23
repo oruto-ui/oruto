@@ -67,11 +67,16 @@ final class MacosDesktop implements ClipboardCapability, SystemAppearanceCapabil
     @Override public void setListener(@Nullable Consumer<SystemAppearance> value) { listener = value; }
     /// General system pasteboard.
     private static MemorySegment board() { return ptr(cls("NSPasteboard"),"generalPasteboard"); }
-    /// Writes Unicode and HTML representations.
+    /// Writes PNG, Unicode and HTML representations.
     @Override public void write(DataTransfer data) {
         try (var scope = pool()) {
             var pb = board();
             number(pb,"clearContents");
+            byte @Nullable [] bytes = data.getBytes(DataTransfer.IMAGE_PNG);
+            if (bytes != null) try (var arena = Arena.ofConfined()) {
+                var png = msg("ppl",cls("NSData"),"dataWithBytes:length:",arena.allocateFrom(JAVA_BYTE,bytes),(long)bytes.length);
+                msg("bpp",pb,"setData:forType:",png,str("public.png"));
+            }
             if (data.getText()!=null) msg("bpp",pb,"setString:forType:",str(data.getText()),str("public.utf8-plain-text"));
             if (data.getHtml()!=null) msg("bpp",pb,"setString:forType:",str(data.getHtml()),str("public.html"));
         }
@@ -79,6 +84,12 @@ final class MacosDesktop implements ClipboardCapability, SystemAppearanceCapabil
     /// Reads all supported representations, including file lists during drag operations.
     static DataTransfer read(MemorySegment pb, boolean files) {
         var builder = DataTransfer.builder();
+        var png = ptr(pb,"dataForType:",str("public.png"));
+        if (png.address() != 0) {
+            long length = number(png,"length");
+            if (length > 0 && length <= Integer.MAX_VALUE)
+                builder.putBytes(DataTransfer.IMAGE_PNG,ptr(png,"bytes").reinterpret(length).toArray(JAVA_BYTE));
+        }
         var plain = ptr(pb,"stringForType:",str("public.utf8-plain-text"));
         var html = ptr(pb,"stringForType:",str("public.html"));
         if (plain.address()!=0) builder.putText(text(plain));

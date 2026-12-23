@@ -121,22 +121,30 @@ final class WebCapabilitiesAndLifecycleTest {
 
     /// Cached writes survive a denied or unanswered asynchronous clipboard request.
     @Test void clipboardReplyAndTimeout() {
-        var config = WebServerConfig.builder().clipboardReadTimeoutMillis(1000).build();
+        var config = WebServerConfig.builder().maxUploadBytes(3).clipboardReadTimeoutMillis(1000).build();
         try (var host = new WebPlatformHost(config); var window = window(host)) {
             var clipboard = Objects.requireNonNull(host.queryCapability(ClipboardCapability.class));
             run(host, () -> {
                 try (var tab = new WebProbe(host)) {
                     assertEquals(window.surfaceId(), message(tab, "hello").get("surfaceId"));
-                    host.eventLoop().post(() -> clipboard.write(DataTransfer.ofText("local")));
-                    assertEquals("local", message(tab, "clipboard_write").get("text"));
+                    host.eventLoop().post(() -> clipboard.write(DataTransfer.builder().putText("local").putBytes(DataTransfer.IMAGE_PNG, new byte[]{1,2,3}).build()));
+                    var write = message(tab, "clipboard_write");
+                    assertEquals("local", write.get("text"));
+                    assertEquals("AQID", write.get("pngBase64"));
                     var reply = call(host, clipboard::readAsync);
                     var id = message(tab, "clipboard_read").get("requestId");
                     tab.send("""
-                            {"type":"clipboard_data","requestId":%s,"text":"remote","html":"<i>remote</i>"}
+                            {"type":"clipboard_data","requestId":%s,"text":"remote","pngBase64":"AQID","html":"<i>remote</i>"}
                             """.formatted(id));
                     var data = reply.orTimeout(4, TimeUnit.SECONDS).join();
                     assertEquals("remote", data.getText());
                     assertEquals("<i>remote</i>", data.getHtml());
+                    assertArrayEquals(new byte[]{1,2,3}, data.getBytes(DataTransfer.IMAGE_PNG));
+                    var oversized = call(host, clipboard::readAsync);
+                    tab.send("""
+                            {"type":"clipboard_data","requestId":%s,"pngBase64":"AQIDBA=="}
+                            """.formatted(message(tab, "clipboard_read").get("requestId")));
+                    assertFalse(oversized.join().hasMime(DataTransfer.IMAGE_PNG));
                     var fallback = call(host, clipboard::readAsync);
                     assertNotEquals(id, message(tab, "clipboard_read").get("requestId"));
                     assertEquals("local", fallback.orTimeout(4, TimeUnit.SECONDS).join().getText());

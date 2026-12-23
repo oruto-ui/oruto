@@ -48,6 +48,12 @@ enum Call {
     GlobalSize(JAVA_LONG, ADDRESS),
     /// Disposes memory before ownership transfer.
     GlobalFree(ADDRESS, ADDRESS),
+    /// Returns the calling thread identifier.
+    GetCurrentThreadId(JAVA_INT),
+    /// Desktop associated with a thread.
+    GetThreadDesktop(ADDRESS, JAVA_INT),
+    /// Queries desktop visibility.
+    GetUserObjectInformationW(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
     /// Creates an isolated clipboard namespace.
     CreateWindowStationW(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
     /// Binds a process to its window station.
@@ -156,6 +162,12 @@ enum Call {
     MonitorFromWindow(ADDRESS, ADDRESS, JAVA_INT),
     /// Reads the physical monitor work area.
     GetMonitorInfoW(JAVA_INT, ADDRESS, ADDRESS),
+    /// Enumerates attached monitors.
+    EnumDisplayMonitors(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG),
+    /// Effective monitor DPI.
+    GetDpiForMonitor(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS),
+    /// Outer window coordinates.
+    GetWindowRect(JAVA_INT, ADDRESS, ADDRESS),
     /// Starts a paint and validates its update region.
     BeginPaint(ADDRESS, ADDRESS, ADDRESS),
     /// Completes a paint.
@@ -223,7 +235,9 @@ enum Call {
     /// Resolves an initial directory as a shell item.
     SHCreateItemFromParsingName(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
 
-    /// Win64 WNDPROC signature with pointer-sized message parameters.
+    /// Win64 MONITORENUMPROC callback signature.
+    static final FunctionDescriptor MONITOR = FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG);
+    /// Window procedure.
     static final FunctionDescriptor PROCEDURE = FunctionDescriptor.of(JAVA_LONG, ADDRESS, JAVA_INT, JAVA_LONG, JAVA_LONG);
 
     /// Exact layout shared by the native linker and AOT metadata.
@@ -238,11 +252,11 @@ enum Call {
     @NotNullByDefault
     private static final class Libraries {
         /// Downcalls in declaration order.
-        private static final MethodHandle @Unmodifiable [] HANDLES = load();
+        private static final @Nullable MethodHandle @Unmodifiable [] HANDLES = load();
 
         /// Binds all functions before any window or callback is created.
         @SuppressWarnings("restricted")
-        private static MethodHandle @Unmodifiable [] load() {
+        private static @Nullable MethodHandle @Unmodifiable [] load() {
             var linker = Linker.nativeLinker();
             var symbols = SymbolLookup.libraryLookup("user32.dll", Arena.global())
                     .or(SymbolLookup.libraryLookup("gdi32.dll", Arena.global()))
@@ -254,9 +268,15 @@ enum Call {
                     .or(SymbolLookup.libraryLookup("ole32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("advapi32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("kernel32.dll", Arena.global()));
+            try {
+                symbols = symbols.or(SymbolLookup.libraryLookup("shcore.dll", Arena.global()));
+            } catch (IllegalArgumentException unavailable) {
+                // Use 96 DPI without Shcore.
+            }
             var calls = values();
             var handles = new MethodHandle[calls.length];
             for (var call : calls) {
+                if (call == GetDpiForMonitor && symbols.find(call.name()).isEmpty()) continue;
                 handles[call.ordinal()] = linker.downcallHandle(symbols.find(call.name()).orElseThrow(), call.descriptor);
             }
             return handles;
@@ -266,7 +286,9 @@ enum Call {
     /// Calls a bound system function, preserving native runtime failures.
     @Nullable Object invoke(Object... arguments) {
         try {
-            return Libraries.HANDLES[ordinal()].invokeWithArguments(arguments);
+            var handle = Libraries.HANDLES[ordinal()];
+            if (handle == null) return -1;
+            return handle.invokeWithArguments(arguments);
         } catch (RuntimeException | Error failure) {
             throw failure;
         } catch (Throwable failure) {
@@ -313,6 +335,7 @@ enum Call {
         for (var method : DialogMethod.values()) downcalls.add(entry(method.signature));
         var upcalls = new LinkedHashSet<String>();
         upcalls.add(entry(PROCEDURE));
+        upcalls.add(entry(MONITOR));
         for (var method : UiaMethod.values()) {
             upcalls.add(entry(method.signature));
             downcalls.add(entry(method.signature));

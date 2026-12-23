@@ -58,22 +58,32 @@ public final class Win32ClipboardTest {
         var onShutdown = new AtomicInteger();
         try (var host = new Win32PlatformHost()) {
             var clipboard = requireNonNull(host.queryCapability(ClipboardCapability.class));
+            var images = new AtomicInteger();
             var calls = new AtomicInteger();
             String mime = "application/x-oruto-test-lazy";
             String text = "Plain \u4E2D\u6587";
             String html = "<b>" + text + "</b>";
             clipboard.write(DataTransfer.builder().putText(text).putHtml(html)
                     .putBytes("application/x-oruto-test", new byte[]{3, 2, 1})
+                    .putLazy(DataTransfer.IMAGE_PNG, () -> {
+                        images.incrementAndGet();
+                        return CfDibCodecTest.png();
+                    })
                     .putLazy(mime, () -> {
                         calls.incrementAndGet();
                         return new byte[]{1, 2, 3, 0};
                     }).build());
             assertTrue(clipboard.hasFormat(mime));
+            assertEquals(0, images.get());
+            assertArrayEquals(CfDibCodecTest.png(), ((Win32Clipboard) clipboard).readBitmapPng());
+            assertEquals(1, images.get());
             assertEquals(0, calls.get());
             var result = clipboard.readAsync();
             result.whenComplete((ignored, error) -> host.eventLoop().requestExit());
             host.eventLoop().runLoop();
             var data = result.join();
+            assertArrayEquals(CfDibCodecTest.png(), data.getBytes(DataTransfer.IMAGE_PNG));
+            assertEquals(1, images.get());
             assertEquals(text, data.getText());
             assertEquals(html, data.getHtml());
             assertArrayEquals(new byte[]{3, 2, 1}, data.getBytes("application/x-oruto-test"));

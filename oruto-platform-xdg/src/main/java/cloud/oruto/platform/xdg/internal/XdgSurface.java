@@ -93,6 +93,7 @@ public abstract class XdgSurface implements Surface, SoftwarePresentCapability, 
     }
     /// Native capabilities implemented by this surface.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WindowPlacementCapability.class && this instanceof WindowSurface) return type.cast(this);
         if (type == WindowBackdropCapability.class && this instanceof WindowBackdropCapability material)
             return type.cast(material);
         if (type == AccessibilityCapability.class) return type.cast(accessibility);

@@ -22,6 +22,12 @@ import static java.lang.foreign.ValueLayout.*;
 @SuppressWarnings("restricted")
 @NotNullByDefault
 public final class WaylandHost implements XdgDisplay {
+    /// Published desktop geometry.
+    private final cloud.oruto.platform.xdg.internal.XdgDisplays topology = new cloud.oruto.platform.xdg.internal.XdgDisplays();
+
+    /// Current output snapshot.
+    @Override public cloud.oruto.platform.xdg.internal.XdgDisplays topology() { return topology; }
+
     /// Current blur capability advertised by the background effect manager.
     boolean blurAvailable;
     /// Event payload borrowed until the callback returns.
@@ -80,6 +86,11 @@ public final class WaylandHost implements XdgDisplay {
     private final Map<Long, Listener> listeners = new HashMap<>();
     /// Window and popup identities.
     final Map<Long, WaylandSurface> surfaces = new LinkedHashMap<>();
+    /// Live output proxies keyed by global name.
+    private final Map<Integer,MemorySegment> monitors = new HashMap<>();
+    /// Complete geometry through the last wl_output.done.
+    private final Map<Integer,cloud.oruto.spi.host.DisplayInfo> descriptions = new LinkedHashMap<>();
+
     /// Integer output scales.
     final Map<Long, Integer> outputs = new HashMap<>();
     /// Input devices.
@@ -106,6 +117,17 @@ public final class WaylandHost implements XdgDisplay {
             var registry = create(display, 1, "wl_registry");
             listen(registry, (op, args) -> {
                 if (op == 0) bind(registry, number(args, 0), string(args, 1), number(args, 2));
+                else if (op == 1) {
+                    int id = number(args,0);
+                    @Nullable var output = monitors.remove(id);
+                    if (output != null) {
+                        outputs.remove(output.address());
+                        if (version(output) >= 3) destroy(output,0);
+                        descriptions.remove(id);
+                        topology.update(descriptions.values());
+                        for (var surface : List.copyOf(surfaces.values())) surface.rescale();
+                    }
+                }
             });
             sync();
             for (String name : List.of("wl_compositor", "xdg_wm_base", "wl_shm")) {
@@ -128,7 +150,7 @@ public final class WaylandHost implements XdgDisplay {
             case "wl_compositor" -> 6;
             case "wl_seat" -> 7;
             case "xdg_wm_base", "wl_data_device_manager" -> 3;
-            case "wl_output" -> 2;
+            case "wl_output" -> 4;
             case "ext_background_effect_manager_v1", "wl_shm", "wp_fractional_scale_manager_v1", "wp_viewporter",
                     "zwp_text_input_manager_v3", "wp_cursor_shape_manager_v1", "zxdg_decoration_manager_v1" -> 1;
             default -> 0;
@@ -137,8 +159,18 @@ public final class WaylandHost implements XdgDisplay {
         int version = Math.min(max, available);
         var proxy = send(registry, 0, name, version, 0, id, name, version, NULL);
         if (name.equals("wl_output")) {
+            monitors.put(id,proxy);
             outputs.put(proxy.address(), 1);
+            var output = new WaylandOutput(id);
             listen(proxy, (op, a) -> {
+                output.event(op,a);
+                if (op == 2 || version == 1 && op == 1) {
+                    @Nullable var info = output.info();
+                    if (info != null) {
+                        descriptions.put(id,info);
+                        topology.update(descriptions.values());
+                    }
+                }
                 if (op == 3) {
                     outputs.put(proxy.address(), number(a, 0));
                     for (var surface : List.copyOf(surfaces.values())) surface.rescale();

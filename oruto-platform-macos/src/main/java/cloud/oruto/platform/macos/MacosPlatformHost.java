@@ -17,6 +17,10 @@ public final class MacosPlatformHost implements PlatformHost {
     final MacosEventLoop loop;
     /// Shared desktop services.
     final MacosDesktop desktop;
+    /// AppKit screen coordinates.
+    final MacosDisplays displays = new MacosDisplays();
+    /// Independent of window lifetimes.
+    private final MemorySegment screenObserver;
     /// Live windows and panels.
     final Set<MacosSurface> surfaces = new LinkedHashSet<>();
     /// Covers calls made between initialization and entering the native loop.
@@ -42,6 +46,10 @@ public final class MacosPlatformHost implements PlatformHost {
             send(bar,"release");
             send(app,"finishLaunching");
             desktop = new MacosDesktop(this);
+            screenObserver = ptr(cls("OrutoScreenObserver"),"new");
+            MacosClasses.SCREEN_OBSERVERS.put(screenObserver.address(),this);
+            send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"addObserver:selector:name:object:",screenObserver,
+                    sel("screensChanged:"),str("NSApplicationDidChangeScreenParametersNotification"),NULL);
         }
         outer = pool();
     }
@@ -74,6 +82,8 @@ public final class MacosPlatformHost implements PlatformHost {
     }
     /// Host services.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == DisplayTopologyCapability.class) return type.cast(displays);
+        if (type == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return type.cast(new MacosScreenCapture(displays));
         return type.isInstance(desktop) ? type.cast(desktop) : null;
     }
     /// Closes panels before owner resources.
@@ -82,6 +92,10 @@ public final class MacosPlatformHost implements PlatformHost {
         closed = true;
         try {
             for (var surface : List.copyOf(surfaces).reversed()) surface.close();
+            send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"removeObserver:",screenObserver);
+            MacosClasses.SCREEN_OBSERVERS.remove(screenObserver.address());
+            send(screenObserver,"release");
+            displays.setListener(null);
             desktop.close();
             loop.requestExit();
         } finally {

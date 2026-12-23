@@ -11,7 +11,23 @@ import static cloud.oruto.platform.macos.internal.MacosObjc.*;
 /// AppKit top-level window.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MacosWindowSurface extends MacosSurface implements WindowSurface, WindowBackdropCapability {
+final class MacosWindowSurface extends MacosSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability {
+    /// Outer window frame in desktop points.
+    @Override public Rect screenBounds() {
+        try (var scope = pool(); var a = java.lang.foreign.Arena.ofConfined()) {
+            return host.displays.mapper().flip(MacosDisplays.rect(window,"frame",a));
+        }
+    }
+
+    /// Positions without activation.
+    @Override public void setScreenBounds(Rect bounds) {
+        var r = host.displays.mapper().flip(bounds);
+        try (var scope = pool(); var a = java.lang.foreign.Arena.ofConfined()) {
+            msg("vRb",window,"setFrame:display:",cloud.oruto.platform.macos.internal.MacosStructs.box(
+                    a,r.x(),r.y(),r.width(),r.height()),(byte)1);
+        }
+    }
+
     /// Effective material.
     private WindowBackdrop material = WindowBackdrop.NONE;
 

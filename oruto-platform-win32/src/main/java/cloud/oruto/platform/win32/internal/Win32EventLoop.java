@@ -27,8 +27,36 @@ import static java.lang.foreign.ValueLayout.*;
 /// Thread-affine message pump. Each instance owns a distinct window class.
 @NotNullByDefault
 public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
+    /// Monitor coordinates for this thread.
+    final Win32Displays displays = new Win32Displays();
+
+    /// Current desktop topology.
+    public cloud.oruto.spi.host.DisplayTopologyCapability displays() {
+        requireOpen();
+        if (monitorWindow.address() == 0) monitorWindow = createHandle(0x80,0x80000000,"",0,0,0,0,NULL);
+        return displays;
+    }
+
+    /// Asynchronous screen capture.
+    public cloud.oruto.spi.capture.ScreenCaptureCapability capture() {
+        displays();
+        return new Win32ScreenCapture(displays);
+    }
+
     /// Disambiguates classes registered in the same process.
     private static final AtomicLong CLASS_IDS = new AtomicLong();
+    /// Whether the current thread is on the input desktop (UOI_IO).
+    public static boolean interactiveDesktop() {
+        try (var arena = Arena.ofConfined()) {
+            var active = arena.allocate(JAVA_INT);
+            var desktop = GetThreadDesktop.handle(GetCurrentThreadId.number());
+            GetUserObjectInformationW.check(desktop,6,active,4,NULL);
+            return active.get(JAVA_INT,0) != 0;
+        }
+    }
+
+    /// Hidden top-level receiver for broadcast display changes.
+    private MemorySegment monitorWindow = NULL;
     /// Private mailbox message in the WM_APP range.
     private static final int WAKEUP = 0x8001;
     /// Last system message below WM_USER, excluding application mailboxes.
@@ -204,6 +232,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private long procedure(MemorySegment hwnd, int message, long wParam, long lParam) {
         callbackDepth++;
         try {
+            if (message == 0x007e && hwnd.address() == monitorWindow.address()) displays.refresh();
             if (message == WAKEUP && mailbox != null && hwnd.address() == mailbox.address()) {
                 if (!closed) drainTasks();
                 return 0;
@@ -339,6 +368,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             closed = true;
         }
         tasks.clear();
+        displays.setListener(null);
         if (appearance != null) appearance.setListener(null);
         for (var window : windows.values().toArray(Win32Surface[]::new)) window.close();
         try (var temp = Arena.ofConfined()) {
@@ -347,6 +377,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                 DispatchMessageW.result(msg);
             }
         }
+        if (monitorWindow.address() != 0) DestroyWindow.check(monitorWindow);
         DestroyWindow.check(mailbox);
         if (clipboard != null) clipboard.close();
         UnregisterClassW.check(className, instance);

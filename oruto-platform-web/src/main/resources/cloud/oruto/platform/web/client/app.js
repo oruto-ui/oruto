@@ -490,15 +490,29 @@ async function clipboard(m) {
     const current = socket;
     try {
         if (m.type === "clipboard_write") {
-            if (m.html && window.ClipboardItem) {
-                await navigator.clipboard.write([new ClipboardItem({
-                    "text/plain": new Blob([m.text ?? ""], {type: "text/plain"}),
-                    "text/html": new Blob([m.html], {type: "text/html"})
-                })]);
-            } else await navigator.clipboard.writeText(m.text ?? "");
+            if ((m.html || m.pngBase64) && window.ClipboardItem && navigator.clipboard.write) {
+                const types = {};
+                if (m.text != null) types["text/plain"] = new Blob([m.text], {type: "text/plain"});
+                if (m.html) types["text/html"] = new Blob([m.html], {type: "text/html"});
+                if (m.pngBase64 && m.pngBase64.length <= Math.ceil(maxUploadBytes / 3) * 4) {
+                    const bytes = Uint8Array.from(atob(m.pngBase64), c => c.charCodeAt(0));
+                    if (bytes.length <= maxUploadBytes) types["image/png"] = new Blob([bytes], {type: "image/png"});
+                }
+                if (Object.keys(types).length) await navigator.clipboard.write([new ClipboardItem(types)]);
+            } else if (m.text != null) await navigator.clipboard.writeText(m.text);
         } else {
-            const text = await navigator.clipboard.readText();
-            if (current === socket) send("clipboard_data", {requestId: m.requestId, text}, m.surfaceId);
+            const reply = {requestId: m.requestId};
+            if (navigator.clipboard.read) {
+                for (const item of await navigator.clipboard.read()) {
+                    if (item.types.includes("text/plain")) reply.text = await (await item.getType("text/plain")).text();
+                    if (item.types.includes("text/html")) reply.html = await (await item.getType("text/html")).text();
+                    if (item.types.includes("image/png")) {
+                        const blob = await item.getType("image/png");
+                        if (blob.size <= maxUploadBytes) reply.pngBase64 = (await encodeFiles([blob]))[0].dataBase64;
+                    }
+                }
+            } else reply.text = await navigator.clipboard.readText();
+            if (current === socket) send("clipboard_data", reply, m.surfaceId);
         }
     } catch {
         // The host retains its local snapshot when browser permissions are denied.

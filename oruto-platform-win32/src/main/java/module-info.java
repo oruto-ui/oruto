@@ -3,6 +3,7 @@
 module cloud.oruto.platform.win32 {
     requires static org.jetbrains.annotations;
     requires transitive cloud.oruto.spi;
+    requires cloud.oruto.image;
 
     exports cloud.oruto.platform.win32;
     provides cloud.oruto.spi.host.PlatformHostProvider with cloud.oruto.platform.win32.Win32PlatformHostProvider;

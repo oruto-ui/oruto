@@ -16,6 +16,8 @@ final class XcbApi implements AutoCloseable {
     /// Signatures shared by the loader and native-image metadata.
     static final @Unmodifiable Map<String, String> CALLS = Map.ofEntries(
             entry("xcb_connect", "ppp"), entry("xcb_disconnect", "vp"),
+            entry("xcb_get_image","ipbissssi"), entry("xcb_get_image_reply","ppip"),
+            entry("xcb_get_geometry","ipi"), entry("xcb_get_geometry_reply","ppip"),
             entry("xcb_get_setup", "pp"), entry("xcb_screen_sizeof", "ip"),
             entry("xcb_connection_has_error", "ip"), entry("xcb_generate_id", "ip"),
             entry("xcb_get_file_descriptor", "ip"), entry("xcb_get_maximum_request_length", "ip"),

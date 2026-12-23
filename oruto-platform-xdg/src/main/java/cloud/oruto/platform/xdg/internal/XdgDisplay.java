@@ -8,6 +8,9 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// One connection and its platform-thread dispatch protocol.
 @NotNullByDefault
 public interface XdgDisplay extends ClipboardCapability, AutoCloseable {
+    /// Desktop geometry.
+    XdgDisplays topology();
+
     /// Creates a hidden native window.
     WindowSurface createWindow(WindowDescriptor descriptor);
     /// Display descriptor watched by poll.

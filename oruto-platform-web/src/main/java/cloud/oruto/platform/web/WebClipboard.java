@@ -13,6 +13,8 @@ final class WebClipboard implements ClipboardCapability {
     private final Consumer<String> send;
     /// Maximum browser read latency in milliseconds.
     private final long timeout;
+    /// Decoded image size limit.
+    private final long limit;
     /// Outstanding requests indexed by the echoed browser request identifier.
     private final ConcurrentMap<Long, CompletableFuture<DataTransfer>> pending = new ConcurrentHashMap<>();
     /// Last local write, used when the browser cannot answer.
@@ -22,14 +24,18 @@ final class WebClipboard implements ClipboardCapability {
 
     /// Binds the clipboard to the configured timeout and session sender.
     WebClipboard(WebServerConfig config, Consumer<String> send) {
+        limit = config.maxUploadBytes();
         timeout = config.clipboardReadTimeoutMillis();
         this.send = send;
     }
 
-    /// Caches all formats and forwards plain text and HTML to the browser.
+    /// Caches all formats and forwards text, HTML and bounded PNG data to the browser.
     @Override public void write(DataTransfer data) {
         cache = data;
-        send.accept(Wire.message("clipboard_write", 0, "text", data.getText(), "html", data.getHtml()));
+        byte @Nullable [] png = data.getBytes(DataTransfer.IMAGE_PNG);
+        if (png != null && png.length > limit && data.getText() == null && data.getHtml() == null) return;
+        send.accept(Wire.message("clipboard_write", 0, "text", data.getText(), "html", data.getHtml(),
+                "pngBase64", png != null && png.length <= limit ? java.util.Base64.getEncoder().encodeToString(png) : null));
     }
 
     /// Checks the last local write without requesting browser permissions.
@@ -52,6 +58,14 @@ final class WebClipboard implements ClipboardCapability {
         var data = DataTransfer.builder();
         if (wire.fields().get("text") instanceof String text) data.putText(text);
         if (wire.fields().get("html") instanceof String html) data.putHtml(html);
+        if (wire.fields().get("pngBase64") instanceof String png && png.length() <= (limit+2)/3*4) {
+            try {
+                byte[] bytes = java.util.Base64.getDecoder().decode(png);
+                if (bytes.length <= limit) data.putBytes(DataTransfer.IMAGE_PNG, bytes);
+            } catch (IllegalArgumentException ignored) {
+                // Keep valid text formats.
+            }
+        }
         result.complete(data.build());
     }
 

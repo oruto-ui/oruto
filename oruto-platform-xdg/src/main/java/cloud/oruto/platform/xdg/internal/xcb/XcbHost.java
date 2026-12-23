@@ -18,6 +18,12 @@ import static cloud.oruto.platform.xdg.internal.xcb.XcbApi.*;
 @SuppressWarnings("restricted")
 @NotNullByDefault
 public final class XcbHost implements XdgDisplay {
+    /// Published desktop geometry.
+    private final cloud.oruto.platform.xdg.internal.XdgDisplays topology = new cloud.oruto.platform.xdg.internal.XdgDisplays();
+
+    /// Current output snapshot.
+    @Override public cloud.oruto.platform.xdg.internal.XdgDisplays topology() { return topology; }
+
     /// SPI scheduling owner.
     final XdgEventLoop loop;
     /// Native connection.
@@ -47,6 +53,8 @@ public final class XcbHost implements XdgDisplay {
         this.loop = loop;
         try {
             scale = scaleFactor();
+            resizeRoot(u16(api.screen,20),u16(api.screen,22));
+            api.request("change_window_attributes", api.root, 1 << 11, api.arena.allocateFrom(JAVA_INT,1 << 17));
             selection = new XcbSelection(this);
             font = api.id();
             api.request("open_font", font, 6, api.arena.allocateFrom("cursor"));
@@ -54,6 +62,13 @@ public final class XcbHost implements XdgDisplay {
             api.close();
             throw t;
         }
+    }
+
+    /// The X screen is one virtual drawable, including all connected heads.
+    private void resizeRoot(int w, int h) {
+        var bounds = new cloud.oruto.base.geometry.Rect(0,0,w/scale,h/scale);
+        topology.update(List.of(new cloud.oruto.spi.host.DisplayInfo(Integer.toUnsignedLong(api.root),
+                "X11",true,bounds,bounds,new cloud.oruto.base.geometry.IntRect(0,0,w,h),scale)));
     }
 
     /// Prefers configured font DPI over physical screen size.
@@ -148,6 +163,11 @@ public final class XcbHost implements XdgDisplay {
             loop.report(new IllegalStateException("X11 error " + u8(event, 1) + " for request " + u8(event, 10)));
             return;
         }
+        if (type == 22 && event.get(JAVA_INT,8) == api.root) {
+            resizeRoot(u16(event,20),u16(event,22));
+            return;
+        }
+        if (type == 28) selection.propertyChanged(event);
         if (type == 34) { keymap.clear(); return; }
         if (type >= 29 && type <= 31) { selection.event(type, event); return; }
         int offset = type >= 2 && type <= 8 ? 12 : type == 22 || type == 18 || type == 19 ? 8 : 4;
