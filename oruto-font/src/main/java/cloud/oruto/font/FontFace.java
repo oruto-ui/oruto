@@ -1,0 +1,345 @@
+package cloud.oruto.font;
+
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.font.table.GdefTable;
+import cloud.oruto.font.table.GposTable;
+import cloud.oruto.font.table.GsubTable;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import static cloud.oruto.font.TableTag.*;
+import static cloud.oruto.font.internal.Bytes.*;
+
+/// Immutable face over borrowed storage. Keep the source alive and unchanged.
+/// Share only storage accessible to all reader threads and use one scratch per active outline.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class FontFace {
+    /// Original file, including any TTC prefix.
+    private final MemorySegment data;
+    /// Offset table within the file.
+    private final long directory;
+    /// Collection index and number of glyphs.
+    private final int faceIndex, glyphCount;
+    /// Design metrics.
+    private final FontMetrics metrics;
+    /// Classification.
+    private final FontStyle style;
+    /// Embedding rights.
+    private final FontEmbeddingLicense license;
+    /// Selected character maps.
+    private final CharacterMap cmap;
+    /// Horizontal metric records.
+    private final MemorySegment horizontal;
+    /// Optional vertical metrics and legacy kerning.
+    private final @Nullable MemorySegment vertical, kern;
+    /// Long metric counts.
+    private final int hCount, vCount;
+    /// TrueType outline reader.
+    private final @Nullable TrueType outlines;
+    /// Glyph properties.
+    private final @Nullable GdefTable gdef;
+    /// Substitution view.
+    private final @Nullable GsubTable gsub;
+    /// Positioning view.
+    private final @Nullable GposTable gpos;
+
+    /// Opens the first face.
+    public static FontFace parse(MemorySegment data) {
+        return parse(data, 0);
+    }
+
+    /// Opens a face by its zero-based collection index.
+    public static FontFace parse(MemorySegment data, int faceIndex) {
+        return FontCollection.parse(data).face(faceIndex);
+    }
+
+    /// Reads scalar metadata and retains only frequently used table views.
+    FontFace(MemorySegment data, long directory, int faceIndex) {
+        this.data = data;
+        this.directory = directory;
+        this.faceIndex = faceIndex;
+        var head = required(HEAD);
+        int units = u16(head, 18);
+        require(units >= 16 && units <= 16384);
+        glyphCount = u16(required(MAXP), 4);
+        require(glyphCount > 0);
+        int left = s16(head, 36), bottom = s16(head, 38), right = s16(head, 40), top = s16(head, 42);
+        require(left <= right && bottom <= top);
+        int mac = u16(head, 44);
+        var hhea = required(HHEA);
+        horizontal = required(HMTX);
+        hCount = metricCount(hhea, horizontal);
+        vertical = hasVerticalMetrics() ? required(VMTX) : null;
+        vCount = vertical == null ? 0 : metricCount(required(VHEA), vertical);
+        @Nullable MemorySegment os = tableData(OS2);
+        @Nullable MemorySegment post = tableData(POST);
+        int selection = os == null ? 0 : u16(os, 62);
+        boolean typo = (selection & 128) != 0;
+        boolean heights = os != null && u16(os, 0) >= 2;
+        metrics = new FontMetrics(units, typo ? s16(os, 68) : s16(hhea, 4),
+                typo ? s16(os, 70) : s16(hhea, 6), typo ? s16(os, 72) : s16(hhea, 8),
+                heights ? s16(os, 88) : 0, heights ? s16(os, 86) : 0,
+                post == null ? 0 : s16(post, 8), post == null ? 0 : s16(post, 10),
+                os == null ? 0 : s16(os, 28), os == null ? 0 : s16(os, 26),
+                Rect.ofLTRB(left, bottom, right, top));
+        style = new FontStyle(os == null ? ((mac & 1) != 0 ? 700 : 400) : u16(os, 4),
+                os == null ? 5 : u16(os, 6), (selection & 1) != 0 || (mac & 2) != 0,
+                (selection & 512) != 0, post != null && word(post, 12) != 0);
+        license = new FontEmbeddingLicense(os == null ? 0 : u16(os, 8));
+        cmap = new CharacterMap(tableData(CMAP));
+        kern = tableData(KERN);
+        require(hasTable(GLYF) == hasTable(LOCA));
+        outlines = hasTable(GLYF) ? new TrueType(required(GLYF), required(LOCA), s16(head, 50), glyphCount) : null;
+        gdef = hasTable(GDEF) ? new GdefTable(required(GDEF)) : null;
+        gsub = hasTable(GSUB) ? new GsubTable(required(GSUB)) : null;
+        gpos = hasTable(GPOS) ? new GposTable(required(GPOS)) : null;
+    }
+
+    /// Checks both the long records and the trailing bearings.
+    private int metricCount(MemorySegment header, MemorySegment records) {
+        int n = u16(header, 34);
+        require(n > 0 && n <= glyphCount);
+        range(records, 0, 2L * (n + glyphCount));
+        return n;
+    }
+
+    /// Finds a directory record without requiring sorted tags.
+    private long record(TableTag tag) {
+        int n = u16(data, directory + 4);
+        for (int i = 0; i < n; i++) {
+            long p = directory + 12 + i * 16L;
+            if (word(data, p) == tag.value()) return p;
+        }
+        return -1;
+    }
+
+    /// Whether the directory contains this table.
+    public boolean hasTable(TableTag tag) {
+        return record(tag) >= 0;
+    }
+
+    /// Returns a borrowed read-only slice or null for an absent table.
+    public @Nullable MemorySegment tableData(TableTag tag) {
+        long p = record(tag);
+        return p < 0 ? null : slice(data, u32(data, p + 8), u32(data, p + 12));
+    }
+
+    /// Rejects missing mandatory data.
+    private MemorySegment required(TableTag tag) {
+        @Nullable MemorySegment table = tableData(tag);
+        if (table == null) throw new CorruptFontException("Missing " + tag);
+        return table;
+    }
+
+    /// Collection index.
+    public int faceIndex() {
+        return faceIndex;
+    }
+
+    /// Number of addressable glyphs.
+    public int glyphCount() {
+        return glyphCount;
+    }
+
+    /// Design units per em.
+    public int unitsPerEm() {
+        return metrics.unitsPerEm();
+    }
+
+    /// Unscaled face metrics.
+    public FontMetrics metrics() {
+        return metrics;
+    }
+
+    /// Weight, width and style.
+    public FontStyle style() {
+        return style;
+    }
+
+    /// Embedding flags, defaulting to zero without OS/2.
+    public FontEmbeddingLicense embeddingLicense() {
+        return license;
+    }
+
+    /// Both glyf and loca are present.
+    public boolean hasTrueTypeOutlines() {
+        return outlines != null;
+    }
+
+    /// A CFF or CFF2 table is present.
+    public boolean hasCffOutlines() {
+        return hasTable(CFF) || hasTable(CFF2);
+    }
+
+    /// Both color layers and palettes are present.
+    public boolean hasColorOutlines() {
+        return hasTable(COLR) && hasTable(CPAL);
+    }
+
+    /// Embedded bitmap data is available.
+    public boolean hasBitmapStrikes() {
+        return hasTable(SBIX) || hasTable(CBDT) && hasTable(CBLC);
+    }
+
+    /// Vertical metrics are available.
+    public boolean hasVerticalMetrics() {
+        return hasTable(VHEA) && hasTable(VMTX);
+    }
+
+    /// Optional glyph definitions.
+    public @Nullable GdefTable gdef() {
+        return gdef;
+    }
+
+    /// Optional substitutions.
+    public @Nullable GsubTable gsub() {
+        return gsub;
+    }
+
+    /// Optional positioning.
+    public @Nullable GposTable gpos() {
+        return gpos;
+    }
+
+    /// Typographic family, falling back to the legacy family.
+    public @Nullable String familyName() {
+        @Nullable String value = name(16);
+        return value == null ? name(1) : value;
+    }
+
+    /// Typographic style, falling back to the legacy subfamily.
+    public @Nullable String subfamilyName() {
+        @Nullable String value = name(17);
+        return value == null ? name(2) : value;
+    }
+
+    /// Full font name.
+    public @Nullable String fullName() {
+        return name(4);
+    }
+
+    /// PostScript name.
+    public @Nullable String postScriptName() {
+        return name(6);
+    }
+
+    /// Decodes the best Windows Unicode or Unicode record, preferring US English within a platform.
+    public @Nullable String name(int nameId) {
+        @Nullable MemorySegment names = tableData(NAME);
+        if (names == null) return null;
+        int count = u16(names, 2), storage = u16(names, 4), best = -1, score = 0;
+        range(names, 6, 12L * count);
+        for (int i = 0; i < count; i++) {
+            int p = 6 + i * 12;
+            if (u16(names, p + 6) != nameId) continue;
+            int platform = u16(names, p), encoding = u16(names, p + 2);
+            int rank = platform == 3 && (encoding == 1 || encoding == 10) ? 3 : platform == 0 ? 1 : 0;
+            if (rank == 0) continue;
+            if (u16(names, p + 4) == 0x409) rank++;
+            if (rank > score) {
+                score = rank;
+                best = p;
+            }
+        }
+        if (best < 0) return null;
+        int length = u16(names, best + 8);
+        require(length % 2 == 0);
+        var text = slice(names, storage + u16(names, best + 10), length);
+        return new String(text.toArray(ValueLayout.JAVA_BYTE), StandardCharsets.UTF_16BE);
+    }
+
+    /// Returns zero for invalid or unmapped Unicode scalars.
+    public int glyphId(int codepoint) {
+        return index(cmap.glyph(codepoint), glyphCount);
+    }
+
+    /// Uses the default mapping for unknown variation sequences.
+    public int glyphId(int codepoint, int variationSelector) {
+        return index(cmap.glyph(codepoint, variationSelector), glyphCount);
+    }
+
+    /// Horizontal advance in design units.
+    public int horizontalAdvance(int glyphId) {
+        Objects.checkIndex(glyphId, glyphCount);
+        return u16(horizontal, 4 * Math.min(glyphId, hCount - 1));
+    }
+
+    /// Horizontal left bearing in design units.
+    public int leftSideBearing(int glyphId) {
+        Objects.checkIndex(glyphId, glyphCount);
+        return s16(horizontal, bearing(glyphId, hCount));
+    }
+
+    /// Offset of a bearing in the long or compressed part of a metrics table.
+    private static int bearing(int id, int count) {
+        return id < count ? id * 4 + 2 : 2 * (count + id);
+    }
+
+    /// Horizontal advance scaled to local units.
+    public float scaledHorizontalAdvance(int glyphId, float fontSize) {
+        return horizontalAdvance(glyphId) * metrics.factor(fontSize);
+    }
+
+    /// Falls back to ascent minus descent when vertical metrics are absent.
+    public int verticalAdvance(int glyphId) {
+        Objects.checkIndex(glyphId, glyphCount);
+        return vertical == null ? metrics.ascent() - metrics.descent() : u16(vertical, 4 * Math.min(glyphId, vCount - 1));
+    }
+
+    /// Returns zero without vertical metrics.
+    public int topSideBearing(int glyphId) {
+        Objects.checkIndex(glyphId, glyphCount);
+        return vertical == null ? 0 : s16(vertical, bearing(glyphId, vCount));
+    }
+
+    /// Adds legacy format-zero horizontal pairs, honoring override subtables.
+    public int kerning(int leftGlyphId, int rightGlyphId) {
+        Objects.checkIndex(leftGlyphId, glyphCount);
+        Objects.checkIndex(rightGlyphId, glyphCount);
+        if (kern == null || u16(kern, 0) != 0) return 0;
+        int target = leftGlyphId << 16 | rightGlyphId;
+        int count = u16(kern, 2), result = 0;
+        long p = 4;
+        for (int i = 0; i < count; i++) {
+            int length = u16(kern, p + 2), coverage = u16(kern, p + 4);
+            require(length >= 6);
+            range(kern, p, length);
+            if ((coverage & 0xff07) == 1) {
+                int lo = 0, hi = u16(kern, p + 6);
+                require(14 + 6 * hi <= length);
+                while (lo < hi) {
+                    int mid = (lo + hi) >>> 1;
+                    long pair = p + 14 + mid * 6;
+                    int order = Integer.compareUnsigned(word(kern, pair), target);
+                    if (order < 0) lo = mid + 1;
+                    else if (order > 0) hi = mid;
+                    else {
+                        result = ((coverage & 8) == 0 ? result : 0) + s16(kern, pair + 4);
+                        break;
+                    }
+                }
+            }
+            p += length;
+        }
+        return result;
+    }
+
+    /// Extracts one unhinted glyph with temporary workspace. Empty glyphs return false.
+    public boolean emitOutline(int glyphId, float fontSize, boolean flipY, GlyphOutlineSink sink) {
+        return emitOutline(glyphId, fontSize, flipY, sink, new GlyphOutlineScratch());
+    }
+
+    /// Streams a scaled outline, optionally reflecting Y for screen coordinates.
+    /// Reuse scratch across sequential calls to avoid allocations after capacity warmup.
+    public boolean emitOutline(int glyphId, float fontSize, boolean flipY, GlyphOutlineSink sink,
+                               GlyphOutlineScratch scratch) {
+        Objects.checkIndex(glyphId, glyphCount);
+        float scale = metrics.factor(fontSize);
+        if (outlines == null) throw new UnsupportedFontException("TrueType outlines unavailable");
+        return outlines.emit(glyphId, scale, flipY, sink, scratch);
+    }
+}

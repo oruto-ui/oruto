@@ -1,0 +1,193 @@
+package cloud.oruto.font.tests;
+
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.font.*;
+import java.lang.foreign.Arena;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import static cloud.oruto.font.TableTag.*;
+import static cloud.oruto.font.tests.TestFontBuilder.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Directory, metadata, character mapping and compressed metric tests.
+@NotNullByDefault
+class FontFaceMetadataAndCmapTest {
+    /// Selects TTC faces and verifies the borrowed, read-only table identity.
+    @Test
+    void containers() {
+        for (boolean v2 : new boolean[]{false, true}) {
+            var a = new TestFontBuilder();
+            var b = new TestFontBuilder();
+            b.version = 0x74727565;
+            b.table(HMTX)[3] = 18;
+            var data = collection(v2, a, b);
+            var fonts = FontCollection.parse(data);
+            assertEquals(2, fonts.faceCount());
+            assertEquals(0, fonts.face(0).leftSideBearing(0));
+            var face = FontFace.parse(data, 1);
+            assertEquals(1, face.faceIndex());
+            assertEquals(18, face.leftSideBearing(0));
+            var head = Objects.requireNonNull(face.tableData(HEAD));
+            assertTrue(head.isReadOnly());
+            assertEquals(54, head.byteSize());
+            assertTrue(data.asOverlappingSlice(head).isPresent());
+            assertNull(face.tableData(CFF));
+            assertThrows(IndexOutOfBoundsException.class, () -> fonts.face(2));
+        }
+        var cff = new TestFontBuilder();
+        cff.version = 0x4f54544f;
+        cff.tables.remove("glyf");
+        cff.tables.remove("loca");
+        var face = FontFace.parse(cff.put(CFF, bytes(1)).put(COLR, bytes(1)).put(CPAL, bytes(1))
+                .put(SBIX, bytes(1)).build());
+        assertTrue(face.hasCffOutlines() && face.hasColorOutlines() && face.hasBitmapStrikes());
+        assertFalse(face.hasTrueTypeOutlines());
+        assertThrows(UnsupportedFontException.class, () -> face.emitOutline(1, 10, true, new OutlineProbe()));
+    }
+
+    /// Readers share a single native face but retain independent outline workspaces.
+    @Test
+    void sharedFace() throws Exception {
+        var bytes = new TestFontBuilder().build();
+        try (var arena = Arena.ofShared(); var pool = Executors.newFixedThreadPool(4)) {
+            var face = FontFace.parse(arena.allocate(bytes.byteSize()).copyFrom(bytes));
+            var tasks = new ArrayList<Future<?>>();
+            for (int i = 0; i < 8; i++) {
+                tasks.add(pool.submit(() -> {
+                    var scratch = new GlyphOutlineScratch();
+                    var probe = new OutlineProbe();
+                    for (int j = 0; j < 200; j++) {
+                        probe.reset();
+                        assertEquals(1, face.glyphId('A'));
+                        assertEquals(1000, face.verticalAdvance(3));
+                        assertTrue(face.emitOutline(9, 1000, true, probe, scratch));
+                        assertEquals(2, probe.contours);
+                        assertEquals(-400, probe.coords[9]);
+                    }
+                }));
+            }
+            for (var task : tasks) task.get();
+        }
+    }
+
+    /// Validates scalar design metadata, priorities and style fallbacks.
+    @Test
+    void metadata() {
+        var b = new TestFontBuilder();
+        var face = FontFace.parse(b.build());
+        assertEquals("OS/2", OS2.toAscii());
+        assertEquals("CFF ", CFF.toString());
+        assertEquals(0x68656164, HEAD.value());
+        assertThrows(IllegalArgumentException.class, () -> TableTag.of("abc"));
+        assertThrows(IllegalArgumentException.class, () -> TableTag.of("abc\n"));
+        assertEquals(12, face.glyphCount());
+        assertEquals(1000, face.unitsPerEm());
+        assertEquals(new FontMetrics(1000, 800, -200, 20, 680, 480, -80, 50, 300, 40,
+                new Rect(-100, -200, 1000, 1000)), face.metrics());
+        var scaled = face.metrics().scale(100);
+        assertEquals(80, scaled.ascent());
+        assertEquals(-20, scaled.descent());
+        assertEquals(68, scaled.capHeight());
+        assertEquals(new Rect(-10, -20, 100, 100), scaled.boundingBox());
+        assertThrows(IllegalArgumentException.class, () -> face.metrics().scale(Float.NaN));
+        assertEquals(new FontStyle(600, 5, true, true, true), face.style());
+        assertTrue(face.embeddingLicense().isPreviewAndPrint());
+        assertEquals("Family", face.familyName());
+        assertEquals("Book", face.subfamilyName());
+        assertEquals("Full Name", face.fullName());
+        assertEquals("Family-Regular", face.postScriptName());
+        assertEquals("Legacy", face.name(1));
+        assertNull(face.name(99));
+        var names = ByteBuffer.wrap(b.table(NAME));
+        for (int i : new int[]{0, 1, 2, 7}) names.putShort(12 + i * 12, (short) 99);
+        var fallback = FontFace.parse(b.build());
+        assertEquals("Legacy", fallback.familyName());
+        assertEquals("Regular", fallback.subfamilyName());
+    }
+
+    /// Each permission flag remains independent of all other bits.
+    @Test
+    void license() {
+        for (int mask = 0; mask < 1024; mask++) {
+            var rights = new FontEmbeddingLicense(mask);
+            assertEquals((mask & 15) == 0, rights.isInstallable());
+            assertEquals((mask & 2) != 0, rights.isRestrictedLicense());
+            assertEquals((mask & 4) != 0, rights.isPreviewAndPrint());
+            assertEquals((mask & 8) != 0, rights.isEditable());
+            assertEquals((mask & 256) == 0, rights.isSubsettingAllowed());
+            assertEquals((mask & 512) != 0, rights.isBitmapOnly());
+            assertEquals((mask & 514) == 0, rights.allowsEmbedding());
+        }
+    }
+
+    /// Exercises all selected formats and unmapped scalar handling.
+    @Test
+    void mappings() {
+        var face = FontFace.parse(new TestFontBuilder().build());
+        assertEquals(1, face.glyphId('A'));
+        assertEquals(2, face.glyphId('B'));
+        assertEquals(0, face.glyphId('C'));
+        assertEquals(3, face.glyphId(0x1f600));
+        assertEquals(4, face.glyphId(0x20000));
+        assertEquals(5, face.glyphId('A', 0xfe0f));
+        assertEquals(2, face.glyphId('B', 0xfe0f));
+        assertEquals(1, face.glyphId('A', 0x180b));
+        for (int cp : new int[]{-1, 0x110000, 0xd800, 0x1ffff}) assertEquals(0, face.glyphId(cp));
+        var legacy = new byte[256];
+        legacy[90] = 5;
+        var map = cat(words(0, 2, 0, 0), ints(20), words(0, 0), ints(282),
+                words(0, 262, 0), legacy, words(6, 14, 0, 100, 2, 6, 7));
+        var other = FontFace.parse(new TestFontBuilder().put(CMAP, map).build());
+        assertEquals(5, other.glyphId(90));
+        assertEquals(7, other.glyphId(101));
+    }
+
+    /// Verifies final advance reuse, signed bearings and pair lookup.
+    @Test
+    void metrics() {
+        var b = new TestFontBuilder();
+        var face = FontFace.parse(b.build());
+        assertEquals(500, face.horizontalAdvance(0));
+        assertEquals(600, face.horizontalAdvance(11));
+        assertEquals(12, face.leftSideBearing(1));
+        assertEquals(-7, face.leftSideBearing(2));
+        assertEquals(60, face.scaledHorizontalAdvance(2, 100));
+        assertTrue(face.hasVerticalMetrics());
+        assertEquals(900, face.verticalAdvance(0));
+        assertEquals(1000, face.verticalAdvance(11));
+        assertEquals(-3, face.topSideBearing(2));
+        assertEquals(-45, face.kerning(1, 2));
+        assertEquals(30, face.kerning(2, 3));
+        assertEquals(0, face.kerning(2, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> face.horizontalAdvance(12));
+        b.tables.remove("vhea");
+        b.tables.remove("vmtx");
+        b.tables.remove("kern");
+        var fallback = FontFace.parse(b.build());
+        assertEquals(1000, fallback.verticalAdvance(1));
+        assertEquals(0, fallback.topSideBearing(1));
+        assertEquals(0, fallback.kerning(1, 2));
+    }
+
+    /// Directory offsets and lengths are unsigned and must fit the supplied span.
+    @Test
+    void corrupt() {
+        var data = new TestFontBuilder().build();
+        for (int n : new int[]{0, 1, 11, 15, 120, (int)data.byteSize() - 5}) {
+            assertThrows(CorruptFontException.class, () -> FontFace.parse(data.asSlice(0, n)));
+        }
+        data.asByteBuffer().putInt(20, -1);
+        assertThrows(CorruptFontException.class, () -> FontCollection.parse(data));
+        var b = new TestFontBuilder();
+        ByteBuffer.wrap(b.table(HEAD)).putShort(18, (short) 0);
+        assertThrows(CorruptFontException.class, () -> FontFace.parse(b.build()));
+        var map = new TestFontBuilder();
+        ByteBuffer.wrap(map.table(CMAP)).putInt(8, -1);
+        assertThrows(CorruptFontException.class, () -> FontFace.parse(map.build()));
+    }
+}
