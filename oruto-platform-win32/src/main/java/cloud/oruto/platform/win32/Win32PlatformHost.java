@@ -1,12 +1,14 @@
 package cloud.oruto.platform.win32;
 
 import cloud.oruto.platform.win32.internal.Win32EventLoop;
+import cloud.oruto.spi.clipboard.ClipboardCapability;
 import cloud.oruto.spi.host.HostEventLoop;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.surface.WindowSurface;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Owns a Win64 message pump and its windows on the creating platform thread.
 @SuppressWarnings("exports")
@@ -29,6 +31,17 @@ public final class Win32PlatformHost implements PlatformHost {
     /// Installs the observer for exceptions caught at the native callback boundary.
     public void setUncaughtUpcallHandler(Consumer<Throwable> handler) {
         loop.setUncaughtUpcallHandler(handler);
+    }
+
+    /// Returns the clipboard owned by this host's message-only window.
+    @Override
+    public <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        return capabilityType == ClipboardCapability.class ? capabilityType.cast(loop.clipboard()) : null;
+    }
+
+    /// Sends a scalar input or accessibility message to a live application window.
+    public long sendMessage(long hwnd, int message, long wParam, long lParam) {
+        return loop.sendMessage(hwnd, message, wParam, lParam);
     }
 
     /// Posts an asynchronous message to a window owned by this host.

@@ -1,0 +1,92 @@
+package cloud.oruto.platform.win32.tests;
+
+import cloud.oruto.platform.win32.Win32PlatformHost;
+import cloud.oruto.platform.win32.internal.CfHtmlCodec;
+import cloud.oruto.platform.win32.internal.Win32Clipboard;
+import cloud.oruto.spi.clipboard.ClipboardCapability;
+import cloud.oruto.spi.clipboard.DataTransfer;
+import java.nio.file.Path;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+import static java.nio.charset.StandardCharsets.US_ASCII;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Objects.requireNonNull;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/// Native integration runs in a disposable process on a separate window station.
+@NotNullByDefault
+public final class Win32ClipboardTest {
+    /// Offsets count UTF-8 bytes, including supplementary characters.
+    @Test
+    void htmlFragment() {
+        String fragment = "<b>\u4E2D\u6587 \uD83D\uDE00</b>";
+        byte[] bytes = CfHtmlCodec.encode(fragment);
+        String header = new String(bytes, US_ASCII);
+        int start = header.indexOf("StartFragment:") + "StartFragment:".length();
+        int end = header.indexOf("EndFragment:") + "EndFragment:".length();
+        assertEquals(fragment.getBytes(UTF_8).length,
+                Integer.parseInt(header, end, end + 10, 10) - Integer.parseInt(header, start, start + 10, 10));
+        assertEquals(fragment, CfHtmlCodec.decode(bytes));
+        assertThrows(IllegalArgumentException.class, () -> CfHtmlCodec.decode(new byte[0]));
+    }
+
+    /// Never open the interactive clipboard, even briefly.
+    @Test
+    void privateWindowStation() throws Exception {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java.exe").toString(),
+                "--module-path", System.getProperty("jdk.module.path"),
+                "--enable-native-access=cloud.oruto.platform.win32", "--illegal-native-access=deny",
+                "--add-exports", "cloud.oruto.platform.win32/cloud.oruto.platform.win32.internal=cloud.oruto.platform.win32.tests",
+                "--module", "cloud.oruto.platform.win32.tests/" + Win32ClipboardTest.class.getName())
+                .redirectErrorStream(true).start();
+        try {
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS));
+            assertEquals(0, process.exitValue(), new String(process.getInputStream().readAllBytes(), UTF_8));
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
+        }
+    }
+
+    /// The isolated station is required before any clipboard write.
+    public static void main(String[] args) {
+        Win32Clipboard.isolateProcess();
+        var onShutdown = new AtomicInteger();
+        try (var host = new Win32PlatformHost()) {
+            var clipboard = requireNonNull(host.queryCapability(ClipboardCapability.class));
+            var calls = new AtomicInteger();
+            String mime = "application/x-oruto-test-lazy";
+            String text = "Plain \u4E2D\u6587";
+            String html = "<b>" + text + "</b>";
+            clipboard.write(DataTransfer.builder().putText(text).putHtml(html)
+                    .putBytes("application/x-oruto-test", new byte[]{3, 2, 1})
+                    .putLazy(mime, () -> {
+                        calls.incrementAndGet();
+                        return new byte[]{1, 2, 3, 0};
+                    }).build());
+            assertTrue(clipboard.hasFormat(mime));
+            assertEquals(0, calls.get());
+            var result = clipboard.readAsync();
+            result.whenComplete((ignored, error) -> host.eventLoop().requestExit());
+            host.eventLoop().runLoop();
+            var data = result.join();
+            assertEquals(text, data.getText());
+            assertEquals(html, data.getHtml());
+            assertArrayEquals(new byte[]{3, 2, 1}, data.getBytes("application/x-oruto-test"));
+            assertArrayEquals(new byte[]{1, 2, 3, 0}, data.getBytes(mime));
+            assertEquals(1, calls.get());
+            clipboard.write(DataTransfer.empty());
+            assertFalse(clipboard.hasFormat(mime));
+            clipboard.write(DataTransfer.builder().putLazy(mime, () -> {
+                onShutdown.incrementAndGet();
+                return new byte[]{5};
+            }).build());
+            assertEquals(0, onShutdown.get());
+        }
+        assertEquals(1, onShutdown.get());
+    }
+}

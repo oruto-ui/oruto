@@ -161,6 +161,16 @@ public final class SemanticsBus implements AutoCloseable {
         return current == null ? null : current.byTarget.get(new SemanticProjection.Target(widget, part));
     }
 
+    /// Resolves a virtual row against the currently published list and mounted slots.
+    public @Nullable SemanticNode virtualItem(long listId, int index) {
+        runtime.checkThread();
+        if (current == null) return null;
+        @Nullable var target = current.targets.get(listId);
+        if (target == null || !(target.widget() instanceof VirtualList<?> list)) return null;
+        @Nullable Widget row = list.realizedItem(index);
+        return row == null ? null : node(row, null);
+    }
+
     /// Invokes an action in a single event batch, rechecking the binding after batch entry.
     public ActionDispatchStatus dispatch(SemanticActionRequest request) {
         runtime.checkThread();

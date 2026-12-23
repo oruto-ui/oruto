@@ -35,6 +35,11 @@ public final class TextInputSession {
         acknowledged = -1;
     }
 
+    /// Sequence for the next host edit in this connection.
+    public long nextSequence() {
+        return Math.incrementExact(acknowledged);
+    }
+
     /// Checks session, sequence, then revision before handing off a complete edit.
     public EditApplyResult apply(TextEditTransaction tx) {
         if (tx.sessionId() != id || !owner.isMounted() || owner.isDisabled()) {

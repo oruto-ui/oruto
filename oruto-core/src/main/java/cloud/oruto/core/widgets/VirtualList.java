@@ -209,6 +209,14 @@ public final class VirtualList<T> extends ContainerWidget {
         return scrollTo(offset + delta);
     }
 
+    /// Mounted root of a row, if its index has already been realized.
+    public @Nullable Widget realizedItem(int index) {
+        for (var row : active.values()) {
+            if (row.index().peek() == index) return row.widget();
+        }
+        return null;
+    }
+
     /// Requests the indexed row of the current source snapshot for the next realization pass.
     public boolean realizeItem(int index) {
         checkMutation();

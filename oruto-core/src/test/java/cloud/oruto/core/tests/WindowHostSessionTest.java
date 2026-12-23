@@ -193,7 +193,7 @@ final class WindowHostSessionTest {
 
     /// Single hidden target with an explicitly advanced message queue.
     @NotNullByDefault
-    private static class Host implements PlatformHost, WindowSurface, HostEventLoop {
+    static class Host implements PlatformHost, WindowSurface, HostEventLoop {
         /// Thread owning the UI runtime.
         private final Thread owner = Thread.currentThread();
         /// Listener retired before close.

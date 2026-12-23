@@ -29,6 +29,14 @@ public final class FocusManager {
     private @Nullable FocusTarget focused;
     /// Keyboard modality survives focus restoration.
     private boolean visible;
+    /// Optional host hook for native text connections.
+    private @Nullable Runnable focusListener;
+
+    /// Replaces the surface listener notified after a focus transition.
+    public void setFocusListener(@Nullable Runnable listener) {
+        runtime.checkThread();
+        focusListener = listener;
+    }
 
     /// Connects a runtime and its internal restoration path.
     public FocusManager(UiRuntime runtime, BiConsumer<Widget, Boolean> restore) {
@@ -103,6 +111,7 @@ public final class FocusManager {
         flags(target, true, keyboardOrigin);
         focused = target;
         visible = keyboardOrigin;
+        if (focusListener != null) focusListener.run();
         return true;
     }
 
@@ -115,6 +124,7 @@ public final class FocusManager {
         focused = null;
         visible = false;
         if (old.widget() instanceof TextInput field) field.focusLost();
+        if (focusListener != null) focusListener.run();
     }
 
     /// Drops focus when the published tree no longer accepts the existing target.
@@ -137,9 +147,11 @@ public final class FocusManager {
             if (disabled) continue;
             restore.accept(parent, visible);
             focused = new FocusTarget(parent);
+            if (focusListener != null) focusListener.run();
             return;
         }
         visible = false;
+        if (focusListener != null) focusListener.run();
     }
 
     /// Selects live, visible targets in the active scope.

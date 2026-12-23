@@ -3,6 +3,9 @@ module cloud.oruto.spi {
     requires transitive cloud.oruto.base;
 
     exports cloud.oruto.spi;
+    exports cloud.oruto.spi.a11y;
+    exports cloud.oruto.spi.clipboard;
+    exports cloud.oruto.spi.ime;
     exports cloud.oruto.spi.font;
     exports cloud.oruto.spi.gpu;
     exports cloud.oruto.spi.host;

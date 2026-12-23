@@ -18,6 +18,62 @@ import static java.lang.foreign.ValueLayout.*;
 /// Win64 calling conventions. Descriptors are portable to build hosts without Windows libraries.
 @NotNullByDefault
 enum Call {
+    /// Locks the current window station's clipboard.
+    OpenClipboard(JAVA_INT, ADDRESS),
+    /// Releases the clipboard lock.
+    CloseClipboard(JAVA_INT),
+    /// Replaces the clipboard owner.
+    EmptyClipboard(JAVA_INT),
+    /// Checks the current clipboard owner.
+    GetClipboardOwner(ADDRESS),
+    /// Publishes movable memory or a delayed promise.
+    SetClipboardData(ADDRESS, JAVA_INT, ADDRESS),
+    /// Requests a format from the current owner.
+    GetClipboardData(ADDRESS, JAVA_INT),
+    /// Tests availability without rendering data.
+    IsClipboardFormatAvailable(JAVA_INT, JAVA_INT),
+    /// Resolves a named format.
+    RegisterClipboardFormatW(JAVA_INT, ADDRESS),
+    /// Enumerates clipboard formats under the open lock.
+    EnumClipboardFormats(JAVA_INT, JAVA_INT),
+    /// Reads a registered format name.
+    GetClipboardFormatNameW(JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT),
+    /// Creates a movable memory object.
+    GlobalAlloc(ADDRESS, JAVA_INT, JAVA_LONG),
+    /// Pins a memory object.
+    GlobalLock(ADDRESS, ADDRESS),
+    /// Unpins a memory object.
+    GlobalUnlock(JAVA_INT, ADDRESS),
+    /// Measures an allocation in bytes.
+    GlobalSize(JAVA_LONG, ADDRESS),
+    /// Disposes memory before ownership transfer.
+    GlobalFree(ADDRESS, ADDRESS),
+    /// Creates an isolated clipboard namespace.
+    CreateWindowStationW(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
+    /// Binds a process to its window station.
+    SetProcessWindowStation(JAVA_INT, ADDRESS),
+    /// Creates a desktop in the current window station.
+    CreateDesktopW(ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
+    /// Binds the calling thread to a desktop before creating windows.
+    SetThreadDesktop(JAVA_INT, ADDRESS),
+    /// Publishes a UI Automation provider for WM_GETOBJECT.
+    UiaReturnRawElementProvider(JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_LONG, ADDRESS),
+    /// Retrieves the default HWND provider.
+    UiaHostProviderFromHwnd(JAVA_INT, ADDRESS, ADDRESS),
+    /// Broadcasts a provider event.
+    UiaRaiseAutomationEvent(JAVA_INT, ADDRESS, JAVA_INT),
+    /// Detaches a provider from UI Automation.
+    UiaDisconnectProvider(JAVA_INT, ADDRESS),
+    /// Allocates a caller-owned automation string.
+    SysAllocStringLen(ADDRESS, ADDRESS, JAVA_INT),
+    /// Releases a caller-owned automation string.
+    SysFreeString(null, ADDRESS),
+    /// Creates a vector for a fragment runtime ID.
+    SafeArrayCreateVector(ADDRESS, JAVA_SHORT, JAVA_INT, JAVA_INT),
+    /// Writes an automation array element.
+    SafeArrayPutElement(JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// Releases a failed array result.
+    SafeArrayDestroy(JAVA_INT, ADDRESS),
     /// Retrieves the current executable module.
     GetModuleHandleW(ADDRESS, ADDRESS),
     /// Enables per-monitor DPI awareness.
@@ -60,6 +116,32 @@ enum Call {
     SetWindowTextW(JAVA_INT, ADDRESS, ADDRESS),
     /// Applies physical outer bounds.
     SetWindowPos(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT),
+    /// Delivers a synchronous message to a host window.
+    SendMessageW(JAVA_LONG, ADDRESS, JAVA_INT, JAVA_LONG, JAVA_LONG),
+    /// Borrows the current input method context.
+    ImmGetContext(ADDRESS, ADDRESS),
+    /// Returns a borrowed input method context.
+    ImmReleaseContext(JAVA_INT, ADDRESS, ADDRESS),
+    /// Reads UTF-16 text, attributes or a scalar position.
+    ImmGetCompositionStringW(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT),
+    /// Sets the candidate exclusion rectangle.
+    ImmSetCandidateWindow(JAVA_INT, ADDRESS, ADDRESS),
+    /// Positions composition at the caret.
+    ImmSetCompositionWindow(JAVA_INT, ADDRESS, ADDRESS),
+    /// Cancels composition at the input method.
+    ImmNotifyIME(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT),
+    /// Enables or removes the default input context.
+    ImmAssociateContextEx(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT),
+    /// Extends the system frame into custom captions.
+    DwmExtendFrameIntoClientArea(JAVA_INT, ADDRESS, ADDRESS),
+    /// Reads window style bits.
+    GetWindowLongW(JAVA_INT, ADDRESS, JAVA_INT),
+    /// Changes extended style bits.
+    SetWindowLongW(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT),
+    /// Checks the maximized state.
+    IsZoomed(JAVA_INT, ADDRESS),
+    /// Reads per-monitor sizing and caption metrics.
+    GetSystemMetricsForDpi(JAVA_INT, JAVA_INT, JAVA_INT),
     /// Measures the current client area.
     GetClientRect(JAVA_INT, ADDRESS, ADDRESS),
     /// Projects client coordinates onto the desktop.
@@ -132,6 +214,10 @@ enum Call {
             var linker = Linker.nativeLinker();
             var symbols = SymbolLookup.libraryLookup("user32.dll", Arena.global())
                     .or(SymbolLookup.libraryLookup("gdi32.dll", Arena.global()))
+                    .or(SymbolLookup.libraryLookup("imm32.dll", Arena.global()))
+                    .or(SymbolLookup.libraryLookup("dwmapi.dll", Arena.global()))
+                    .or(SymbolLookup.libraryLookup("uiautomationcore.dll", Arena.global()))
+                    .or(SymbolLookup.libraryLookup("oleaut32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("kernel32.dll", Arena.global()));
             var calls = values();
             var handles = new MethodHandle[calls.length];
@@ -143,7 +229,7 @@ enum Call {
     }
 
     /// Calls a bound system function, preserving native runtime failures.
-    private @Nullable Object invoke(Object[] arguments) {
+    @Nullable Object invoke(Object... arguments) {
         try {
             return Libraries.HANDLES[ordinal()].invokeWithArguments(arguments);
         } catch (RuntimeException | Error failure) {
@@ -189,8 +275,14 @@ enum Call {
     static String metadata() {
         var downcalls = new LinkedHashSet<String>();
         for (var call : values()) downcalls.add(entry(call.descriptor));
+        var upcalls = new LinkedHashSet<String>();
+        upcalls.add(entry(PROCEDURE));
+        for (var method : UiaMethod.values()) {
+            upcalls.add(entry(method.signature));
+            downcalls.add(entry(method.signature));
+        }
         return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", downcalls)
-                + "\n    ],\n    \"upcalls\": [\n" + entry(PROCEDURE) + "\n    ]\n  }\n}\n";
+                + "\n    ],\n    \"upcalls\": [\n" + String.join(",\n", upcalls) + "\n    ]\n  }\n}\n";
     }
 
     /// A single distinct C signature.
@@ -206,6 +298,7 @@ enum Call {
         if (layout.equals(JAVA_INT)) return "\"int\"";
         if (layout.equals(JAVA_LONG)) return "\"long long\"";
         if (layout.equals(JAVA_SHORT)) return "\"short\"";
+        if (layout.equals(JAVA_DOUBLE)) return "\"double\"";
         throw new IllegalArgumentException(layout.toString());
     }
 }

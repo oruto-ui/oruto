@@ -22,6 +22,11 @@ import cloud.oruto.core.style.PseudoState;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.spi.ime.ImeAnchor;
+import cloud.oruto.spi.ime.ImeEvent;
+import cloud.oruto.spi.ime.ImeEventKind;
+import cloud.oruto.spi.ime.ImeTextOrientation;
 import cloud.oruto.text.CaretAffinity;
 import cloud.oruto.text.TextLayoutResult;
 import cloud.oruto.text.TextPosition;
@@ -55,6 +60,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     private int anchor;
     /// Uncommitted text provided by the IME.
     private String preedit = "";
+    /// Local composition cursor and selected clause, in UTF-16 units.
+    private int cursor, clauseStart, clauseEnd;
+    /// Last committed offset hidden by the candidate.
+    private int overlayEnd;
     /// Whether rendering and semantic projection suppress the original text.
     private boolean password;
     /// Layout of visible text only.
@@ -109,6 +118,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         checkMutation();
         if (password != enabled) {
             password = enabled;
+            if (enabled && hasPreedit()) {
+                preedit = "";
+                revision++;
+            }
             layout = null;
             markDirty(DirtyDomain.LAYOUT);
             markDirty(DirtyDomain.SEMANTICS);
@@ -119,6 +132,75 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Whether this editor contains a password.
     public boolean passwordMode() {
         return password;
+    }
+
+    /// Whether platform learning and copying must be disabled.
+    public boolean isPassword() {
+        return password;
+    }
+
+    /// Applies a platform event without committing a provisional selection replacement.
+    public void applyImeEvent(ImeEvent event) {
+        if (password || event.kind() == ImeEventKind.START_COMPOSITION) return;
+        boolean cancel = event.kind() == ImeEventKind.CANCEL;
+        if (cancel && !hasPreedit()) return;
+        boolean commit = event.kind() == ImeEventKind.COMMIT;
+        int first = event.replaceStartUtf16() < 0 ? start : event.replaceStartUtf16();
+        int last = event.replaceEndUtf16() < 0 ? end : event.replaceEndUtf16();
+        if (cancel) {
+            first = start;
+            last = end;
+        }
+        if (last > document.length() || !GraphemeBreaker.isBoundary(document, first)
+                || !GraphemeBreaker.isBoundary(document, last)) return;
+        var tx = new TextEditTransaction(sessionId(), revision, session.nextSequence(), first,
+                commit ? last : first, commit ? event.text() : "", commit || cancel ? "" : event.text(),
+                commit ? first + event.selectionStartUtf16() : first,
+                commit ? first + event.selectionEndUtf16() : last);
+        if (applyTextEdit(tx) == EditApplyResult.APPLIED && hasPreedit()) {
+            overlayEnd = last;
+            cursor = event.selectionEndUtf16();
+            clauseStart = clauseEnd = cursor;
+            for (var clause : event.clauses()) {
+                if (clause.targetClause()) {
+                    clauseStart = clause.startUtf16();
+                    clauseEnd = clause.endUtf16();
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Window coordinates of the visible insertion point and active conversion clause.
+    public ImeAnchor imeAnchor() {
+        var box = hitEntry().worldBounds();
+        var mode = environment().get(Environment.WRITING_MODE);
+        var orientation = mode.isVertical() ? ImeTextOrientation.valueOf(mode.name()) : ImeTextOrientation.HORIZONTAL;
+        if (layout == null) {
+            var caret = mode.isVertical() ? new Rect(box.x(), box.y(), box.width(), 1)
+                    : new Rect(box.x() + Skin.INSET, box.y(), 1, box.height());
+            return new ImeAnchor(caret, caret, orientation);
+        }
+        float x = box.x() + Skin.INSET;
+        float y = box.centerY() - layout.extent().height() / 2;
+        var caret = caretRect(layout, x, y, 1 / environment().get(Environment.RENDER_SCALE));
+        Rect target = Rect.EMPTY;
+        if (hasPreedit() && !password && clauseStart < clauseEnd) {
+            for (var rect : layout.selectionRects(anchor + clauseStart, anchor + clauseEnd)) {
+                target = target.union(new Rect(x + rect.x(), y + rect.y(), rect.width(), rect.height()));
+            }
+        }
+        return new ImeAnchor(target.isEmpty() ? caret : target, caret, orientation);
+    }
+
+    /// Shared projection for native candidate placement and local drawing.
+    private Rect caretRect(TextLayoutResult result, float x, float y, float thickness) {
+        int caret = hasPreedit() ? anchor + cursor : end;
+        if (password) caret = clusters(composedText(), caret);
+        var metrics = result.caretFor(new TextPosition(caret, CaretAffinity.DOWNSTREAM));
+        return new Rect(x + metrics.start().x(), y + metrics.start().y(),
+                Math.max(thickness, metrics.end().x() - metrics.start().x()),
+                Math.max(thickness, metrics.end().y() - metrics.start().y()));
     }
 
     /// Committed value, without preedit.
@@ -246,6 +328,9 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         document = local == null ? source.peek() : requested;
         anchor = boundary(insertion);
         preedit = overlay;
+        overlayEnd = anchor;
+        cursor = clauseEnd = overlay.length();
+        clauseStart = 0;
         start = boundary(first);
         end = boundary(last);
         revision++;
@@ -265,7 +350,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Applies the overlay before grapheme segmentation so combining candidates share their base.
     private String composedText() {
-        return hasPreedit() ? document.substring(0, anchor) + preedit + document.substring(anchor) : document;
+        return hasPreedit() ? document.substring(0, anchor) + preedit + document.substring(overlayEnd) : document;
     }
 
     /// Projection of the transient text or its password mask.
@@ -323,7 +408,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                     cx.preventDefault();
                     cx.stopPropagation();
                     if (key == PhysicalKey.ESCAPE) c.commit(c.document, c.start, c.end, c.anchor, "");
-                    else c.replace(c.anchor, c.anchor, c.preedit);
+                    else c.replace(c.anchor, c.overlayEnd, c.preedit);
                 }
                 return;
             }
@@ -379,7 +464,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         /// Shapes only display text, never raw password content.
         @Override
         public LayoutMetrics measure(TextInput c, LayoutContext cx, BoxConstraints limits) {
-            c.layout = c.shape(c.displayText(), c.revision);
+            c.layout = c.shape(c.displayText(), c.revision, c.environment().get(Environment.WRITING_MODE));
             float line = c.layout == null ? c.presented(StyleKey.FONT_SIZE) : c.layout.extent().height();
             var size = limits.constrain(new Size(180, Math.max(32, line + 12)));
             float base = c.layout == null ? Float.NaN : c.layout.firstBaseline() + (size.height() - line) / 2;
@@ -402,11 +487,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             canvas.withClip(shape, clip -> {
                 clip.drawGlyphRuns(layout.glyphRuns(), INSET, top, ink);
                 if (!focus) return;
-                int caret = c.hasPreedit() ? c.anchor + c.preedit.length() : c.end;
-                if (c.password) caret = clusters(c.composedText(), caret);
-                var metrics = layout.caretFor(new TextPosition(caret, CaretAffinity.DOWNSTREAM));
-                clip.fillRect(new Rect(INSET + metrics.start().x(), top + metrics.start().y(),
-                        1 / scale, metrics.end().y() - metrics.start().y()), ink);
+                clip.fillRect(c.caretRect(layout, INSET, top, 1 / scale), ink);
             });
         }
     }

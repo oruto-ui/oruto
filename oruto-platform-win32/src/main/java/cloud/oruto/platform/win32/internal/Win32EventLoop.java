@@ -1,6 +1,7 @@
 package cloud.oruto.platform.win32.internal;
 
 import cloud.oruto.spi.host.HostEventLoop;
+import cloud.oruto.spi.clipboard.ClipboardCapability;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.surface.WindowSurface;
 import java.lang.foreign.Arena;
@@ -38,6 +39,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private final MemorySegment className;
     /// Stable handle for cross-thread notifications.
     private final MemorySegment mailbox;
+    /// Installed only on the first clipboard request.
+    private @Nullable Win32Clipboard clipboard;
     /// Live user and owned windows.
     private final HashMap<Long, Win32Surface> windows = new HashMap<>();
     /// Pending tasks from any thread.
@@ -146,6 +149,25 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         PostMessageW.check(MemorySegment.ofAddress(hwnd), message, wParam, lParam);
     }
 
+    /// Resolves the optional service on the UI thread.
+    public ClipboardCapability clipboard() {
+        checkOwner();
+        if (closed) throw new IllegalStateException("Closed host");
+        if (clipboard == null) clipboard = new Win32Clipboard(this, mailbox);
+        return clipboard;
+    }
+
+    /// Dispatches a scalar message and returns its native result.
+    public long sendMessage(long hwnd, int message, long wParam, long lParam) {
+        checkOwner();
+        if (!windows.containsKey(hwnd)) throw new IllegalArgumentException("Unknown window");
+        switch (message) {
+            case 0x003D, 0x0084, 0x0100, 0x0101, 0x0102, 0x010D, 0x010E, 0x010F -> {}
+            default -> throw new IllegalArgumentException("Expected a scalar window message");
+        }
+        return SendMessageW.result(MemorySegment.ofAddress(hwnd), message, wParam, lParam);
+    }
+
     /// Guards even nested entries during CreateWindowExW and DestroyWindow.
     private long procedure(MemorySegment hwnd, int message, long wParam, long lParam) {
         callbackDepth++;
@@ -154,8 +176,13 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                 if (!closed) drainTasks();
                 return 0;
             }
+            if (clipboard != null && hwnd.address() == mailbox.address() && clipboard.dispatch(message, wParam)) return 0;
             @Nullable Win32Surface window = windows.get(hwnd.address());
-            if (window != null && window.dispatch(message, wParam, lParam)) return 0;
+            if (window != null) {
+                long result = window.intercept(message, wParam, lParam);
+                if (result != Long.MIN_VALUE) return result;
+                if (window.dispatch(message, wParam, lParam)) return 0;
+            }
             return DefWindowProcW.result(hwnd, message, wParam, lParam);
         } catch (Throwable failure) {
             report(failure);
@@ -271,6 +298,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             }
         }
         DestroyWindow.check(mailbox);
+        if (clipboard != null) clipboard.close();
         UnregisterClassW.check(className, instance);
         arena.close();
     }

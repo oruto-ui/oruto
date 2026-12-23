@@ -95,13 +95,18 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
 
     /// Shapes one horizontal line. Hosts without a font chain still get interactive geometry.
     protected final @Nullable TextLayoutResult shape(String text, long revision) {
+        return shape(text, revision, WritingMode.HORIZONTAL_TB);
+    }
+
+    /// Shapes one unwrapped line in the requested writing mode.
+    protected final @Nullable TextLayoutResult shape(String text, long revision, WritingMode mode) {
         @Nullable FontFallbackChain chain = fonts;
         if (chain == null) {
             if (!environment().containsLocal(TextWidget.FONTS)) return null;
             chain = environment().get(TextWidget.FONTS);
         }
         var style = TextStyle.builder(chain, presented(StyleKey.FONT_SIZE)).build();
-        var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
+        var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, mode,
                 environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64);
         return new TextLayoutEngine().layout(TextParagraph.of(text, style), limits);
     }

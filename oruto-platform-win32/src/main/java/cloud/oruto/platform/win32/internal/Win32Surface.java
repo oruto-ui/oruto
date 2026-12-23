@@ -3,6 +3,8 @@ package cloud.oruto.platform.win32.internal;
 import cloud.oruto.base.geometry.IntSize;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.Size;
+import cloud.oruto.spi.a11y.AccessibilityCapability;
+import cloud.oruto.spi.ime.ImeInputCapability;
 import cloud.oruto.spi.surface.*;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -33,6 +35,12 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
     private final AtomicBoolean wakeup = new AtomicBoolean();
     /// Input tracking state, including in-flight character pairs.
     private final WindowInput input = new WindowInput(this);
+    /// Custom caption and overlay policy.
+    private final WindowFrame frame = new WindowFrame(this);
+    /// Native composition state.
+    private final Win32Ime ime = new Win32Ime(this);
+    /// Accessibility callbacks are activated by WM_GETOBJECT.
+    private final Win32Uia uia;
     /// Current client extent and DPI.
     private volatile SurfaceMetrics metrics;
     /// Published availability for the optional worker thread.
@@ -56,6 +64,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
         this.hwnd = hwnd;
         try {
             metrics = readMetrics();
+            uia = new Win32Uia(this);
             loop.attach(this);
         } catch (Throwable failure) {
             DestroyWindow.check(hwnd);
@@ -94,6 +103,17 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
         refreshMetrics();
     }
 
+    /// Routes messages with an explicit LRESULT before ordinary event dispatch.
+    final long intercept(int message, long wParam, long lParam) {
+        if (closing) return Long.MIN_VALUE;
+        return switch (message) {
+            case 0x003D -> (int) lParam == -25 ? uia.getObject(wParam, lParam) : Long.MIN_VALUE;
+            case 0x0083 -> wParam != 0 ? frame.calculate(lParam) : Long.MIN_VALUE;
+            case 0x0084 -> frame.hit(lParam);
+            default -> Long.MIN_VALUE;
+        };
+    }
+
     /// Handles native messages that need no additional DefWindowProcW processing.
     final boolean dispatch(int message, long wParam, long lParam) {
         if (state == SurfaceLifecycleState.CLOSED) return false;
@@ -124,6 +144,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
                 if (listener != null) listener.onFocusChanged(message == 7);
             }
             default -> {
+                if (ime.dispatch(message, lParam)) return true;
                 return listener != null && input.dispatch(message, wParam, lParam, listener);
             }
         }
@@ -243,9 +264,15 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
         }
     }
 
-    /// Exposes software presentation and the HWND as separate capabilities.
+    /// Exposes optional services independently of the core surface contract.
     @Override
     public final <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (capabilityType == ImeInputCapability.class) return capabilityType.cast(ime);
+        if (capabilityType == AccessibilityCapability.class) return capabilityType.cast(uia);
+        if (capabilityType == OverlayCapability.class
+                || (capabilityType == TitlebarCapability.class && this instanceof WindowSurface)) {
+            return capabilityType.cast(frame);
+        }
         if (capabilityType == NativeHandleCapability.class) return capabilityType.cast(this);
         if (capabilityType == SoftwarePresentCapability.class) return capabilityType.cast(presenter);
         return null;
@@ -262,6 +289,11 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
         closing = true;
         if (timerPending) cancelTimer();
         detachOwned();
+        try {
+            uia.close();
+        } catch (Throwable failure) {
+            loop.report(failure);
+        }
         presenter.close();
         loop.detach(this);
         state = SurfaceLifecycleState.CLOSED;

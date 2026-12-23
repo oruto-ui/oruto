@@ -16,6 +16,13 @@ import cloud.oruto.core.input.PointerAction;
 import cloud.oruto.core.input.PointerEvent;
 import cloud.oruto.core.input.PointerKind;
 import cloud.oruto.core.input.StylusTool;
+import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.control.TextEditTransaction;
+import cloud.oruto.spi.a11y.AccessibilityCapability;
+import cloud.oruto.spi.clipboard.ClipboardCapability;
+import cloud.oruto.spi.clipboard.DataTransfer;
+import cloud.oruto.spi.ime.ImeInputCapability;
+import cloud.oruto.spi.ime.ImeInputMode;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.HostKeyEvent;
@@ -59,6 +66,16 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private final RenderThreadingMode mode;
     /// Outstanding frame ownership and completion.
     private final FramePump pump;
+    /// Optional native services inherited by this editing surface.
+    private final @Nullable ClipboardCapability clipboard;
+    /// Input context of this surface.
+    private final @Nullable ImeInputCapability ime;
+    /// Lazily subscribed semantic adapter.
+    private final @Nullable HostAccessibility accessibility;
+    /// Field owning the native composition session.
+    private @Nullable TextInput editor;
+    /// Mode used to associate the current context.
+    private boolean password;
     /// Live owned sessions.
     private final List<PopupSession> popups = new ArrayList<>();
     /// Root bindings inherited by popups.
@@ -93,9 +110,17 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         active = surface.lifecycleState() == SurfaceLifecycleState.ACTIVE;
         ui.bindSurfaceGeneration(surface.surfaceGeneration());
         configure(surface.metrics());
+        clipboard = host.queryCapability(ClipboardCapability.class);
+        ime = surface.queryCapability(ImeInputCapability.class);
+        @Nullable var bridge = surface.queryCapability(AccessibilityCapability.class);
         pump = new FramePump(surface, presenter, tracker, mode);
         try {
             surface.setEventListener(this);
+            accessibility = bridge == null ? null : new HostAccessibility(this, bridge);
+            if (ime != null) {
+                ui.focusManager().setFocusListener(this::syncEditor);
+                ime.setActive(false, ImeInputMode.TEXT);
+            }
         } catch (RuntimeException | Error ex) {
             pump.close();
             throw ex;
@@ -154,7 +179,13 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         pump.checkFailure();
         long before = ui.commitVersion();
         @Nullable CommitSnapshot result = ui.commitFrame(host.nanoTime());
-        if (ui.commitVersion() != before) pump.publish(Objects.requireNonNull(ui.lastScene()), active);
+        if (ui.commitVersion() != before) {
+            pump.publish(Objects.requireNonNull(ui.lastScene()), active);
+            if (ime != null) {
+                syncEditor();
+                if (editor != null) ime.updateAnchor(editor.imeAnchor());
+            }
+        }
         if (active && ui.hasPendingWork()) surface.requestWakeup();
         return result;
     }
@@ -226,6 +257,69 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         input(() -> ui.inputDispatcher().dispatch(sample));
     }
 
+    /// Only an enabled field in the current modal scope may accept native edits.
+    private @Nullable TextInput focusedEditor() {
+        @Nullable var target = ui.focusManager().currentFocus();
+        @Nullable var hits = ui.lastHitTestSnapshot();
+        return target != null && target.widget() instanceof TextInput field && hits != null
+                && !hits.isBlocked(field, null) && !field.isDisabled() ? field : null;
+    }
+
+    /// Disconnects the old listener before cancellation can send synchronous messages.
+    private void syncEditor() {
+        if (ime == null) return;
+        @Nullable TextInput next = closed ? null : focusedEditor();
+        if (editor == next && (next == null || next.isPassword() == password)) return;
+        if (editor != null) {
+            ime.setListener(null);
+            ime.cancelComposition();
+            ime.setActive(false, ImeInputMode.TEXT);
+        }
+        editor = next;
+        if (next == null) return;
+        password = next.isPassword();
+        long connection = next.sessionId();
+        ime.setListener(event -> input(() -> {
+            if (next == focusedEditor() && next.sessionId() == connection) next.applyImeEvent(event);
+        }));
+        ime.setActive(true, password ? ImeInputMode.PASSWORD : ImeInputMode.TEXT);
+    }
+
+    /// Retains the source selection until the platform accepts the copy.
+    private boolean shortcut(KeyEvent event) {
+        if (clipboard == null || event.action() == KeyAction.UP || event.modifiersMask() != KeyEvent.CTRL) return false;
+        @Nullable TextInput field = focusedEditor();
+        if (field == null || field.hasPreedit()) return false;
+        int start = field.selectionStartUtf16(), end = field.selectionEndUtf16();
+        long revision = field.editRevision(), connection = field.sessionId();
+        switch (event.physicalKey()) {
+            case C, X -> {
+                if (!field.isPassword() && start < end) {
+                    clipboard.write(DataTransfer.ofText(field.text().substring(start, end)));
+                    if (event.physicalKey() == PhysicalKey.X) {
+                        paste(field, connection, revision, start, end, "");
+                    }
+                }
+            }
+            case V -> clipboard.readAsync().thenAccept(data -> {
+                @Nullable String text = data.getText();
+                if (text != null) host.eventLoop().post(() ->
+                        input(() -> paste(field, connection, revision, start, end, text)));
+            });
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    /// Rejects clipboard completions after an intervening edit, selection change or focus loss.
+    private void paste(TextInput field, long connection, long revision, int start, int end, String value) {
+        if (focusedEditor() != field || connection != field.sessionId() || revision != field.editRevision()
+                || start != field.selectionStartUtf16() || end != field.selectionEndUtf16()) return;
+        int caret = start + value.length();
+        field.applyTextEdit(new TextEditTransaction(connection, revision, field.session().nextSequence(),
+                start, end, value, "", caret, caret));
+    }
+
     /// Printable text may arrive separately from its physical transition.
     @Override
     public void onKeyEvent(HostKeyEvent event) {
@@ -233,7 +327,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (event.virtualKeyCode() == 0 && " ".equals(event.text())) return;
         var key = new KeyEvent(KeyAction.valueOf(event.action().name()), physicalKey(event.virtualKeyCode()),
                 event.text(), event.modifiersMask(), event.timestampNanos());
-        input(() -> ui.inputDispatcher().dispatch(key));
+        input(() -> {
+            if (!shortcut(key)) ui.inputDispatcher().dispatch(key);
+        });
     }
 
     /// Maps common virtual keys independently of printable text.
@@ -333,7 +429,12 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         }
         closed = true;
         if (registration != null) registration.detach();
-        try (surface; Cleanup release = pump::releasePins; ui; pump; Cleanup children = this::closeChildren) {
+        try (surface; Cleanup release = pump::releasePins; ui; pump; Cleanup children = this::closeChildren;
+             accessibility) {
+            if (ime != null) {
+                ui.focusManager().setFocusListener(null);
+                if (surface.lifecycleState() != SurfaceLifecycleState.CLOSED) syncEditor();
+            }
             if (surface.lifecycleState() != SurfaceLifecycleState.CLOSED) surface.setEventListener(null);
         }
     }

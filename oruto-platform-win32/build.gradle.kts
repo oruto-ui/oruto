@@ -37,7 +37,13 @@ val demoClass = "cloud.oruto.demo.win32.Win32SmokeDemo"
 val demoRuntime = configurations.named(demo.runtimeClasspathConfigurationName)
 val demoPath = files(demoJar, demoRuntime)
 
+val internalAccess = "cloud.oruto.platform.win32/cloud.oruto.platform.win32.internal=cloud.oruto.platform.win32.tests"
+tasks.compileTestJava {
+    options.compilerArgs.addAll(listOf("--add-exports", internalAccess))
+}
+
 tasks.test {
+    jvmArgs("--add-exports", internalAccess)
     // Keep deny for all other modules, including the black-box tests.
     jvmArgs(nativeAccess)
 }

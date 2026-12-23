@@ -1,0 +1,168 @@
+package cloud.oruto.platform.win32.internal;
+
+import static cloud.oruto.platform.win32.internal.Call.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.spi.surface.*;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.BiFunction;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Non-client geometry and transparent input regions for one HWND.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class WindowFrame implements TitlebarCapability, OverlayCapability {
+    /// Window owning the native frame.
+    private final Win32Surface window;
+    /// Controls whether the system draws the caption.
+    private TitlebarMode mode = TitlebarMode.SYSTEM;
+    /// Optional logical caption layout.
+    private @Nullable BiFunction<Float, Float, NonClientHitRegion> handler;
+    /// Explicit regions take priority over whole-window transparency.
+    private @Nullable @Unmodifiable List<Rect> regions;
+    /// Default policy outside regional mode.
+    private boolean transparent;
+
+    /// Retains the window for DPI and lifetime checks.
+    WindowFrame(Win32Surface window) {
+        this.window = window;
+    }
+
+    /// Recalculates non-client geometry without moving or activating the window.
+    @Override
+    public void setTitlebarMode(TitlebarMode mode) {
+        window.requireLive();
+        if (this.mode == mode) return;
+        this.mode = Objects.requireNonNull(mode);
+        try (var arena = Arena.ofConfined()) {
+            var margins = arena.allocate(16, 4);
+            if (mode == TitlebarMode.MERGED) margins.set(JAVA_INT, 8, 1);
+            DwmExtendFrameIntoClientArea.number(window.hwnd, margins);
+        }
+        SetWindowPos.check(window.hwnd, NULL, 0, 0, 0, 0, 0x37);
+    }
+
+    /// Current caption policy.
+    @Override
+    public TitlebarMode titlebarMode() {
+        return mode;
+    }
+
+    /// Supplies client-defined caption regions.
+    @Override
+    public void setHitTestHandler(@Nullable BiFunction<Float, Float, NonClientHitRegion> handler) {
+        window.requireLive();
+        this.handler = handler;
+    }
+
+    /// Converts physical caption button sizes into client coordinates.
+    @Override
+    public Rect captionControlsInset() {
+        window.requireLive();
+        int dpi = GetDpiForWindow.number(window.hwnd);
+        float width = window.metrics().logicalSize().width();
+        float controls = Math.min(width, 3 * GetSystemMetricsForDpi.number(30, dpi) * 96f / dpi);
+        return new Rect(width - controls, 0, controls, GetSystemMetricsForDpi.number(31, dpi) * 96f / dpi);
+    }
+
+    /// Selects HWND_TOPMOST or HWND_NOTOPMOST without stealing focus.
+    @Override
+    public void setAlwaysOnTop(boolean enabled) {
+        window.requireLive();
+        SetWindowPos.check(window.hwnd, MemorySegment.ofAddress(enabled ? -1 : -2), 0, 0, 0, 0, 0x13);
+    }
+
+    /// Updates the whole-window input policy.
+    @Override
+    public void setClickThrough(boolean enabled) {
+        window.requireLive();
+        transparent = enabled;
+        updateStyle();
+    }
+
+    /// Takes an independent snapshot of the interactive rectangles.
+    @Override
+    public void setInputRegions(@Nullable @Unmodifiable List<Rect> interactiveLogicalRects) {
+        window.requireLive();
+        regions = interactiveLogicalRects == null ? null : List.copyOf(interactiveLogicalRects);
+        updateStyle();
+    }
+
+    /// WS_EX_TRANSPARENT is only suitable for uniform transparency.
+    private void updateStyle() {
+        int style = GetWindowLongW.number(window.hwnd, -20);
+        int next = (regions == null ? transparent : regions.isEmpty()) ? style | 32 : style & ~32;
+        if (next != style) SetWindowLongW.number(window.hwnd, -20, next);
+    }
+
+    /// Keeps the whole frame as client space except for maximized monitor overflow.
+    @SuppressWarnings("restricted")
+    long calculate(long address) {
+        if (mode != TitlebarMode.MERGED) return Long.MIN_VALUE;
+        if (IsZoomed.number(window.hwnd) != 0) {
+            try (var arena = Arena.ofConfined()) {
+                var monitor = MonitorFromWindow.handle(window.hwnd, 2);
+                var info = arena.allocate(40, 4);
+                info.set(JAVA_INT, 0, 40);
+                GetMonitorInfoW.check(monitor, info);
+                MemorySegment.copy(info, 20, MemorySegment.ofAddress(address).reinterpret(16), 0, 16);
+            }
+        }
+        return 0;
+    }
+
+    /// Packs a logical client point in WM_NCHITTEST screen coordinates.
+    public long screenPoint(float x, float y) {
+        window.requireLive();
+        try (var arena = Arena.ofConfined()) {
+            var point = arena.allocate(8, 4);
+            point.set(JAVA_INT, 0, Math.round(x * window.metrics().scaleFactor()));
+            point.set(JAVA_INT, 4, Math.round(y * window.metrics().scaleFactor()));
+            ClientToScreen.check(window.hwnd, point);
+            return (point.get(JAVA_INT, 0) & 0xFFFFL) | ((point.get(JAVA_INT, 4) & 0xFFFFL) << 16);
+        }
+    }
+
+    /// Tests a signed physical screen point before native caption handling.
+    long hit(long packed) {
+        if (!transparent && regions == null && mode == TitlebarMode.SYSTEM) return Long.MIN_VALUE;
+        try (var arena = Arena.ofConfined()) {
+            var point = arena.allocate(8, 4);
+            point.set(JAVA_INT, 0, (short) packed);
+            point.set(JAVA_INT, 4, (short) (packed >>> 16));
+            ScreenToClient.check(window.hwnd, point);
+            int x = point.get(JAVA_INT, 0);
+            int y = point.get(JAVA_INT, 4);
+            float scale = window.metrics().scaleFactor();
+            if (regions == null ? transparent : regions.stream().noneMatch(r -> r.contains(x / scale, y / scale))) {
+                return -1;
+            }
+            if (mode == TitlebarMode.SYSTEM) return Long.MIN_VALUE;
+            if ((GetWindowLongW.number(window.hwnd, -16) & 0x40000) != 0 && IsZoomed.number(window.hwnd) == 0) {
+                int dpi = GetDpiForWindow.number(window.hwnd);
+                int edge = GetSystemMetricsForDpi.number(32, dpi) + GetSystemMetricsForDpi.number(92, dpi);
+                var size = window.metrics().physicalSize();
+                boolean left = x < edge;
+                boolean right = x >= size.width() - edge;
+                if (y < edge) return left ? 13 : right ? 14 : 12;
+                if (y >= size.height() - edge) return left ? 16 : right ? 17 : 15;
+                if (left) return 10;
+                if (right) return 11;
+            }
+            if (handler == null) return 1;
+            return switch (handler.apply(x / scale, y / scale)) {
+                case CLIENT -> 1;
+                case DRAG_AREA -> 2;
+                case MINIMIZE_BUTTON -> 8;
+                case MAXIMIZE_BUTTON -> 9;
+                case CLOSE_BUTTON -> 20;
+            };
+        }
+    }
+}
