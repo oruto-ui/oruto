@@ -2,5 +2,6 @@
 open module cloud.oruto.core.tests {
     requires static org.jetbrains.annotations;
     requires cloud.oruto.core;
+    requires cloud.oruto.render.cpu;
     requires org.junit.jupiter.api;
 }

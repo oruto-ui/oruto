@@ -11,7 +11,7 @@ public class ContainerWidget extends Widget {
     public ContainerWidget() {}
 
     /// Sets children immediately before mount, or queues replacement for reconciliation.
-    public final ContainerWidget children(Widget... widgets) {
+    public ContainerWidget children(Widget... widgets) {
         var next = List.of(widgets);
         if (mountScope == null) {
             WidgetHost.validate(this, next);

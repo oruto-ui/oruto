@@ -13,6 +13,11 @@ import cloud.oruto.core.MountId;
 import cloud.oruto.core.ProjectionPhaseHook;
 import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.LayoutContext;
+import cloud.oruto.core.layout.LayoutEngine;
+import cloud.oruto.core.layout.LayoutGeometry;
+import cloud.oruto.core.layout.LayoutMetrics;
 import cloud.oruto.core.style.StyleResolver;
 import cloud.oruto.core.style.StyleSheet;
 import java.util.ArrayDeque;
@@ -78,6 +83,10 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     private @Nullable Widget measuring;
     /// Prevents nested viewport capabilities.
     private boolean realizing;
+    /// Continuations from budgeted viewports are activated only after clearing this frame.
+    private final List<Widget> continuations = new ArrayList<>();
+    /// Retains measurement caches for the active bindings.
+    private final LayoutEngine engine = new LayoutEngine(this::measureNode, continuations::add, this::recoverMeasurement);
     /// Installed layout seam.
     private LayoutPhaseHook layout = (node, time) -> {};
     /// Installed projection seam.
@@ -107,7 +116,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
 
     /// Tentative or retired mounts must never dispatch post-commit callbacks.
     protected final Runnable bindCallback(Runnable callback) {
-        var scope = callbackOwner;
+        @Nullable EffectScope scope = callbackOwner;
         if (scope == null) return callback;
         return () -> {
             if (!scope.isDisposed()) callback.run();
@@ -170,6 +179,63 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         checkExternalMutation();
         projection = Objects.requireNonNull(hook);
         if (root != null) pending |= DirtyDomain.PAINT.mask();
+    }
+
+    /// Layout diagnostics and bounded intrinsic query policy.
+    public final LayoutEngine layoutEngine() {
+        checkThread();
+        return engine;
+    }
+
+    /// Restores the enclosing viewport capability after each nested measurement.
+    private LayoutMetrics measureNode(Widget node, LayoutContext cx, BoxConstraints constraints) {
+        checkThread();
+        if (phase != LAYOUT_AND_SNAP) throw new CommitPhaseViolationException(phase, "Outside layout");
+        @Nullable Widget parent = measuring;
+        @Nullable EffectScope enclosing = callbackOwner;
+        measuring = node;
+        callbackOwner = node.mountScope;
+        try {
+            return node.measure(cx, constraints);
+        } catch (RuntimeException failure) {
+            if (!(node instanceof ErrorBoundary boundary)) throw failure;
+            recoverMeasurement(boundary, failure);
+            try {
+                var child = boundary.children.getFirst();
+                var metrics = cx.layout(child, constraints, cx.parentUsesBaseline());
+                cx.place(child, 0, 0);
+                return metrics;
+            } catch (RuntimeException rejected) {
+                recoverMeasurement(boundary, rejected);
+                throw rejected;
+            }
+        } finally {
+            measuring = parent;
+            callbackOwner = enclosing;
+        }
+    }
+
+    /// Restores the boundary once without repeating any healthy final measurements.
+    private void recoverMeasurement(ErrorBoundary boundary, RuntimeException failure) {
+        if (boundary.recovering) {
+            replace(boundary, List.of());
+            throw new RecoveryFailure(failure);
+        }
+        recover(boundary, failure);
+    }
+
+    /// Bindings may be registered only for the mount under construction.
+    final void checkBinding(Widget widget) {
+        checkThread();
+        if (callbackOwner != widget.mountScope || !(phase == STRUCTURAL_RECONCILIATION || realizing)) {
+            throw new CommitPhaseViolationException(phase, "Registering a binding outside mount");
+        }
+    }
+
+    /// Internal binding invalidation, including retained row updates before measurement.
+    final void bindingChanged(Widget widget) {
+        selectors.put(widget, true);
+        dirty(widget, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
     }
 
     /// Only input and post-commit callbacks may mutate mounted descriptions.
@@ -312,6 +378,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
 
     /// Binds a node with a tentative lifetime and rolls back descendants before propagating an error.
     private void attach(Widget node, Environment env) {
+        node.store(Widget.HOST, this);
         node.environment = env;
         MountId id = node.mountId;
         try (var attempt = lifetime.beginTentativeChild(job -> {
@@ -320,7 +387,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         })) {
             node.mountScope = attempt.scope();
             owners.put(attempt.scope(), node);
-            var enclosing = callbackOwner;
+            @Nullable EffectScope enclosing = callbackOwner;
             callbackOwner = attempt.scope();
             try {
                 try {
@@ -378,7 +445,13 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         node.store(Widget.RESOLVER, null);
         node.mountScope = null;
         node.dirtyMask = 0;
-        node.detach();
+        try {
+            node.detach();
+        } catch (RuntimeException | Error failure) {
+            error = combine(error, failure);
+        } finally {
+            node.store(Widget.HOST, null);
+        }
         return error;
     }
 
@@ -394,7 +467,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Only the failed branch is replaced. Catch up the new subtree through the interrupted phase.
     private void recover(ErrorBoundary boundary, RuntimeException failure) {
         var interrupted = phase;
-        var enclosing = callbackOwner;
+        @Nullable EffectScope enclosing = callbackOwner;
         callbackOwner = boundary.mountScope;
         try {
             phase = STRUCTURAL_RECONCILIATION;
@@ -409,12 +482,21 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
                 visit(replacement);
             }
             if (interrupted == SCENE_PROJECTION) {
+                @Nullable LayoutGeometry slot = boundary.layoutGeometry();
+                if (slot != null) engine.layoutReplacement(replacement, slot);
                 phase = SCENE_PROJECTION;
                 visit(replacement);
             }
-        } catch (RecoveryFailure rejected) {
-            throw rejected;
         } catch (RuntimeException fallback) {
+            if (boundary.isMounted() && !boundary.children.isEmpty()) {
+                phase = STRUCTURAL_RECONCILIATION;
+                try {
+                    replace(boundary, List.of());
+                } catch (RuntimeException cleanup) {
+                    combine(fallback, cleanup);
+                }
+            }
+            if (fallback instanceof RecoveryFailure rejected) throw rejected;
             if (fallback != failure) fallback.addSuppressed(failure);
             throw new RecoveryFailure(fallback);
         } finally {
@@ -424,7 +506,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     }
 
     /// Resolves the nearest eligible ancestor without retrying an already failed fallback.
-    private void handle(Widget node, RuntimeException failure) {
+    protected final void handle(Widget node, RuntimeException failure) {
         boolean attempted = false;
         for (@Nullable Widget p = node.parent; p != null; p = p.parent) {
             if (p instanceof ErrorBoundary boundary) {
@@ -466,7 +548,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
 
     /// Runs a mounted action with ancestor fault isolation.
     private void run(Widget node, Runnable action) {
-        var enclosing = callbackOwner;
+        @Nullable EffectScope enclosing = callbackOwner;
         callbackOwner = node.mountScope;
         try {
             action.run();
@@ -504,7 +586,6 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
             requested = null;
             staged = true;
             if (root != null) {
-                root.store(Widget.HOST, this);
                 attach(root, requestedEnvironment);
             }
         }
@@ -523,7 +604,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Visits a single node and skips descendants of a retired binding.
     private void visit(Widget node) {
         if (!node.isMounted()) return;
-        var enclosing = callbackOwner;
+        @Nullable EffectScope enclosing = callbackOwner;
         callbackOwner = node.mountScope;
         try {
             switch (phase) {
@@ -573,7 +654,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Allows a layout hook to realize only its own unmeasured direct slots.
     public final void withVirtualization(ContainerWidget viewport, Consumer<VirtualizationScope> operation) {
         checkThread();
-        if (phase != LAYOUT_AND_SNAP || measuring != viewport || realizing) {
+        if (phase != LAYOUT_AND_SNAP || measuring != viewport || realizing || engine.probing()) {
             throw new CommitPhaseViolationException(phase, "Viewport is outside the active layout slot");
         }
         var scope = new VirtualizationScope(this, viewport);
@@ -619,10 +700,18 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         if (root != null) clear(root);
     }
 
+    /// Schedules only the requesting viewport, without dirtying its ancestors.
+    protected final void resumeViewports() {
+        for (var node : continuations) if (node.isMounted()) dirty(node, DirtyDomain.LAYOUT.mask());
+        continuations.clear();
+    }
+
     /// Restores the original tree before disposing an unpublished candidate.
-    protected final void rollbackTree() {
+    protected final void rollbackTree(boolean exhausted) {
+        if (!staged && exhausted) blocked = true;
+        continuations.clear();
         if (!staged) return;
-        var rejected = root;
+        @Nullable Widget rejected = root;
         root = previous;
         previous = rejected;
         staged = false;
@@ -633,7 +722,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
 
     /// Releases the superseded binding exactly once, even if a cleanup throws.
     protected final void retirePrevious() {
-        var retired = previous;
+        @Nullable Widget retired = previous;
         previous = null;
         if (retired == null) return;
         @Nullable Throwable error = dispose(retired, null);

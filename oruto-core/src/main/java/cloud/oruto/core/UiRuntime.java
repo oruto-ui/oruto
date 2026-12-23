@@ -1,9 +1,15 @@
 package cloud.oruto.core;
 
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.EffectScope;
 import cloud.oruto.base.reactive.ReactiveContext;
 import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.component.WidgetHost;
+import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.scene.SceneProjector;
+import cloud.oruto.scene.tree.Scene;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -36,11 +42,59 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     private @Nullable Throwable failure;
     /// Surface replacement does not invalidate persistent component identity.
     private long surfaceGeneration = 1;
+    /// Null keeps the original host-driven layout and projection hooks.
+    private @Nullable Size viewport;
+    /// Physical pixels per logical unit.
+    private float scale = 1;
+    /// Clear color of the configured viewport.
+    private Color background = Color.TRANSPARENT;
+    /// Accepted and provisional fragments are kept separate.
+    private final SceneProjector projector = new SceneProjector();
+    /// Most recent published scene.
+    private @Nullable Scene scene;
     /// Shutdown is idempotent.
     private boolean closed;
 
     /// Binds this runtime to the calling thread.
     public UiRuntime() {}
+
+    /// Enables the built-in engine in addition to any installed phase hooks.
+    public void configureViewport(Size viewportSize, float scaleFactor, Color backgroundColor) {
+        checkExternalMutation();
+        Objects.requireNonNull(viewportSize);
+        Objects.requireNonNull(backgroundColor);
+        if (!(scaleFactor > 0) || !Float.isFinite(scaleFactor)) throw new IllegalArgumentException("Invalid scale");
+        if (!viewportSize.equals(viewport) || scale != scaleFactor) pending |= DirtyDomain.LAYOUT.mask();
+        if (!backgroundColor.equals(background)) pending |= DirtyDomain.PAINT.mask();
+        viewport = viewportSize;
+        scale = scaleFactor;
+        background = backgroundColor;
+    }
+
+    /// Last immutable scene, unchanged by a rejected frame.
+    public @Nullable Scene lastScene() {
+        checkThread();
+        return scene;
+    }
+
+    /// Supplies retained-node diagnostics for the current surface.
+    public SceneProjector sceneProjector() {
+        checkThread();
+        return projector;
+    }
+
+    /// Stages the scene, replacing a failed branch at most once per boundary.
+    private Scene project(Size size) {
+        while (true) {
+            try {
+                return projector.stage(root(), commitVersion() + 1, size, scale, background);
+            } catch (RuntimeException failure) {
+                @Nullable Widget source = projector.failedWidget();
+                if (source == null) throw failure;
+                handle(source, failure);
+            }
+        }
+    }
 
     /// Last published version, or zero before the first commit.
     @Override
@@ -158,12 +212,19 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             walk();
             enter(LAYOUT_AND_SNAP);
             walk();
+            @Nullable Size size = viewport;
+            @Nullable Widget root = root();
+            if (size != null && root != null) layoutEngine().layout(root, BoxConstraints.tight(size), scale);
             enter(SCENE_PROJECTION);
             walk();
+            @Nullable Scene candidate = size == null ? null : project(size);
             enter(ATOMIC_PUBLISH);
             publishTree();
+            projector.acceptProjection();
+            scene = candidate;
             snapshot = new CommitSnapshot(commitVersion() + 1, surfaceGeneration, frameTime, pending);
             pending = 0;
+            resumeViewports();
             failure = null;
         }
     }
@@ -194,9 +255,10 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                     publish();
                 } catch (RuntimeException | Error ex) {
                     try {
+                        projector.rejectProjection();
                         phase = STRUCTURAL_RECONCILIATION;
                         try (var guard = ReactiveContext.installGuard(this::checkWrite)) {
-                            rollbackTree();
+                            rollbackTree(ex instanceof RecoveryFailure);
                         }
                     } catch (RuntimeException | Error cleanup) {
                         if (cleanup != ex) ex.addSuppressed(cleanup);

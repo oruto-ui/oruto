@@ -12,4 +12,7 @@ module cloud.oruto.core {
     exports cloud.oruto.core.environment;
     exports cloud.oruto.core.style;
     exports cloud.oruto.core.animation;
+    exports cloud.oruto.core.layout;
+    exports cloud.oruto.core.widgets;
+    exports cloud.oruto.core.scene;
 }

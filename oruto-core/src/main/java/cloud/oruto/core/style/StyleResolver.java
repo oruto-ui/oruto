@@ -168,6 +168,11 @@ public final class StyleResolver implements AutoCloseable {
             states = pseudoStateMask;
             select(env);
         }
+        // Cache inherited layout and ink inputs once per node, including intermediate wrappers.
+        if (parent != null) {
+            slot(StyleKey.FONT_SIZE);
+            slot(StyleKey.FOREGROUND);
+        }
         for (var slot : slots.values()) slot.evaluate(this);
         boolean reduced = env.get(Environment.REDUCED_MOTION);
         int mask = 0;
@@ -176,7 +181,9 @@ public final class StyleResolver implements AutoCloseable {
             var slot = entries.next();
             mask |= slot.present(this, frameTimeNanos, reduced);
             animating |= slot.track.active();
-            if (slot.winner == null && !sheet.transitions.containsKey(slot.key)) entries.remove();
+            if (slot.winner == null && !slot.key.inherited() && !sheet.transitions.containsKey(slot.key)) {
+                entries.remove();
+            }
         }
         return mask;
     }

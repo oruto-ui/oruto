@@ -1,0 +1,261 @@
+package cloud.oruto.core.scene;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.CornerRadii;
+import cloud.oruto.base.geometry.Point;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.geometry.RoundedRect;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.resource.ImageResourceId;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.widgets.Box;
+import cloud.oruto.core.widgets.ImageFit;
+import cloud.oruto.core.widgets.ImageWidget;
+import cloud.oruto.core.widgets.ScrollView;
+import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.core.widgets.VirtualList;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.scene.Canvas;
+import cloud.oruto.scene.DisplayList;
+import cloud.oruto.scene.ImageSampling;
+import cloud.oruto.scene.LayerSpec;
+import cloud.oruto.scene.RectClip;
+import cloud.oruto.scene.RoundedRectClip;
+import cloud.oruto.scene.Shadow;
+import cloud.oruto.scene.SolidBrush;
+import cloud.oruto.scene.tree.ClipNode;
+import cloud.oruto.scene.tree.DisplayListNode;
+import cloud.oruto.scene.tree.GroupNode;
+import cloud.oruto.scene.tree.LayerNode;
+import cloud.oruto.scene.tree.Scene;
+import cloud.oruto.scene.tree.SceneNode;
+import cloud.oruto.scene.tree.ScrollNode;
+import cloud.oruto.text.TextLayoutResult;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import static cloud.oruto.core.style.StyleKey.*;
+
+/// Single-writer projection from snapped layout to immutable scenes. Only the resulting scene
+/// crosses the render-thread boundary. Cached fragments expire with their widget mounts.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class SceneProjector {
+    /// Local drawing commands are independent of descendant changes and translations.
+    @NotNullByDefault
+    private record Entry(SceneNode node, Rect bounds, float scale, @Nullable Consumer<Canvas> paint,
+                         DisplayList tape) {}
+
+    /// Most recent accepted projection for each live mount.
+    private final Map<Widget, Entry> retained = new IdentityHashMap<>();
+    /// Only nodes visited during this projection need a pending entry.
+    private final Map<Widget, Entry> staged = new IdentityHashMap<>();
+    /// Owner of a failed projection, for error boundary selection.
+    private @Nullable Widget failure;
+
+    /// Starts with no retained fragments.
+    public SceneProjector() {}
+
+    /// Last accepted node for a live mount, or null before its first publication.
+    public @Nullable SceneNode lastNode(Widget widget) {
+        @Nullable Entry entry = retained.get(widget);
+        return entry == null ? null : entry.node();
+    }
+
+    /// Innermost widget responsible for the last failure, until the next projection.
+    public @Nullable Widget failedWidget() {
+        return failure;
+    }
+
+    /// Projects and immediately accepts a standalone scene.
+    public Scene project(@Nullable Widget root, long version, Size viewport, float scale, Color background) {
+        var result = stage(root, version, viewport, scale, background);
+        acceptProjection();
+        return result;
+    }
+
+    /// Produces a candidate scene without overwriting published cache entries.
+    public Scene stage(@Nullable Widget root, long version, Size viewport, float scale, Color background) {
+        staged.clear();
+        failure = null;
+        try {
+            var node = root == null ? new GroupNode(0, List.of()) : visit(root, scale);
+            return Scene.of(version, viewport, scale, background, node);
+        } catch (RuntimeException | Error ex) {
+            staged.clear();
+            throw ex;
+        }
+    }
+
+    /// Accepts cached fragments together with their scene.
+    public void acceptProjection() {
+        staged.forEach((widget, entry) -> {
+            if (retained.put(widget, entry) == null) {
+                widget.mountScope().onDispose(() -> retained.remove(widget));
+            }
+        });
+        staged.clear();
+    }
+
+    /// Discards a candidate without touching the last accepted fragments.
+    public void rejectProjection() {
+        staged.clear();
+        failure = null;
+    }
+
+    /// Preserves the innermost failing mount while unwinding ancestors.
+    private SceneNode visit(Widget widget, float scale) {
+        try {
+            return compose(widget, scale);
+        } catch (RuntimeException ex) {
+            if (failure == null) failure = widget;
+            throw ex;
+        }
+    }
+
+    /// Combines a widget's local decoration with its spatial descendants in paint order.
+    private SceneNode compose(Widget widget, float scale) {
+        var bounds = Objects.requireNonNull(widget.layoutGeometry(), "Missing layout").snappedLogicalBounds();
+        @Nullable Entry prior = retained.get(widget);
+        if (prior != null && widget.isRepaintBoundary() && !widget.subtreePaintDirty()
+                && bounds.equals(prior.bounds()) && scale == prior.scale()) {
+            return prior.node();
+        }
+
+        long id = widget.nodeId();
+        @Nullable Consumer<Canvas> paint = drawing(widget, bounds, scale);
+        DisplayList tape = DisplayList.EMPTY;
+        if (paint != null) {
+            boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0;
+            tape = !repaint && prior != null && paint.equals(prior.paint())
+                    ? prior.tape() : DisplayList.record(paint);
+        }
+
+        SceneNode result;
+        if (widget.children().isEmpty() && !widget.isViewportClipBoundary()) {
+            result = new DisplayListNode(id, new Point(bounds.x(), bounds.y()), tape);
+        } else {
+            var children = new ArrayList<SceneNode>(widget.children().size());
+            for (var child : widget.children()) children.add(visit(child, scale));
+            SceneNode content = new GroupNode(id, children);
+            if (widget instanceof ScrollView scroll) {
+                content = new ScrollNode(id, bounds, scroll.scrollX(), scroll.scrollY(), content);
+            } else if (widget instanceof VirtualList<?> list) {
+                content = new ScrollNode(id, bounds, 0, list.localScrollOffset(), content);
+            } else if (widget instanceof Box box && box.clipContent()) {
+                var radii = box.presented(CORNER_RADII);
+                var clip = radii.isZero() ? new RectClip(bounds) : new RoundedRectClip(RoundedRect.of(bounds, radii));
+                content = new ClipNode(id, clip, content);
+            }
+            if (tape.isEmpty()) {
+                result = content;
+            } else {
+                // Decoration is outside the content clip so the outer shadow remains visible.
+                var surface = new DisplayListNode(-id, new Point(bounds.x(), bounds.y()), tape);
+                result = new GroupNode(id, List.of(surface, content));
+            }
+        }
+        float opacity = widget.presented(OPACITY);
+        if (opacity != 1) result = new LayerNode(id, LayerSpec.opacity(opacity), result);
+        staged.put(widget, new Entry(result, bounds, scale, paint, tape));
+        return result;
+    }
+
+    /// Captures drawing inputs in local coordinates, without retaining a widget in the scene.
+    private static @Nullable Consumer<Canvas> drawing(Widget widget, Rect bounds, float scale) {
+        var area = new Rect(0, 0, bounds.width(), bounds.height());
+        return switch (widget) {
+            case Box box -> new Decoration(RoundedRect.of(area, box.presented(CORNER_RADII)),
+                    box.presented(SHADOW), box.presented(BACKGROUND), box.borderWidth().toLogical(scale),
+                    box.presented(BORDER_COLOR));
+            case TextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult(), "Missing text layout"),
+                    text.presented(FOREGROUND));
+            case ImageWidget image -> new Image(area, image.imageId(), image.intrinsicSize(),
+                    image.fit(), image.sampling());
+            default -> null;
+        };
+    }
+
+    /// Rounded decoration with a border entirely inside the snapped outer bounds.
+    @NotNullByDefault
+    private record Decoration(RoundedRect shape, Shadow shadow, Brush background, float width, Color border)
+            implements Consumer<Canvas> {
+        /// Keeps inset shadows above the background and outside shadows below it.
+        @Override
+        public void accept(Canvas canvas) {
+            if (shape.bounds().isEmpty()) return;
+            if (!shadow.inset() && shadow.color().alpha() > 0) canvas.drawShadow(shape, shadow);
+            if (!(background instanceof SolidBrush solid) || solid.color().alpha() > 0) {
+                canvas.fillRoundedRect(shape, background);
+            }
+            if (shadow.inset() && shadow.color().alpha() > 0) canvas.drawShadow(shape, shadow);
+            if (width > 0 && border.alpha() > 0) {
+                var inner = shape.bounds().inset(width / 2, width / 2);
+                if (inner.isEmpty()) {
+                    canvas.fillRoundedRect(shape, Brush.solid(border));
+                    return;
+                }
+                var r = shape.normalizedRadii();
+                var radii = new CornerRadii(Math.max(0, r.topLeft() - width / 2),
+                        Math.max(0, r.topRight() - width / 2), Math.max(0, r.bottomRight() - width / 2),
+                        Math.max(0, r.bottomLeft() - width / 2));
+                canvas.strokeRoundedRect(RoundedRect.of(inner, radii), width, Brush.solid(border));
+            }
+        }
+    }
+
+    /// Text layout offsets already include each span's origin.
+    @NotNullByDefault
+    private record Text(TextLayoutResult layout, Color foreground) implements Consumer<Canvas> {
+        /// Samples the live foreground even if the layout itself was reused.
+        @Override
+        public void accept(Canvas canvas) {
+            var brush = Brush.solid(foreground);
+            for (var span : layout.positionedGlyphRuns()) canvas.drawGlyphRun(span.glyphRun(), 0, 0, brush);
+        }
+    }
+
+    /// Centered image fit in a snapped destination.
+    @NotNullByDefault
+    private record Image(Rect area, ImageResourceId id, Size size, ImageFit fit, ImageSampling sampling)
+            implements Consumer<Canvas> {
+        /// Computes an optional source crop before recording the image reference.
+        @Override
+        public void accept(Canvas canvas) {
+            if (area.isEmpty() || size.isEmpty()) return;
+            float w = size.width(), h = size.height();
+            float xScale = area.width() / w, yScale = area.height() / h;
+            Rect destination = area;
+            @Nullable Rect source = null;
+            switch (fit) {
+                case FILL -> {}
+                case CONTAIN -> {
+                    float ratio = Math.min(xScale, yScale);
+                    destination = center(area.width(), area.height(), w * ratio, h * ratio);
+                }
+                case COVER -> {
+                    float ratio = Math.max(xScale, yScale);
+                    source = center(w, h, area.width() / ratio, area.height() / ratio);
+                }
+                case NONE -> {
+                    float dw = Math.min(w, area.width()), dh = Math.min(h, area.height());
+                    destination = center(area.width(), area.height(), dw, dh);
+                    source = center(w, h, dw, dh);
+                }
+            }
+            canvas.drawImage(id, destination, source, sampling, 1);
+        }
+
+        /// Centers a rectangle in a source or destination box.
+        private static Rect center(float w, float h, float width, float height) {
+            return new Rect((w - width) / 2, (h - height) / 2, width, height);
+        }
+    }
+}
