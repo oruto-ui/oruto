@@ -1,0 +1,191 @@
+package cloud.oruto.arch;
+
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
+import org.junit.jupiter.api.Test;
+
+import java.io.File;
+import java.io.IOException;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.CodeBuilder;
+import java.lang.classfile.constantpool.ClassEntry;
+import java.lang.classfile.constantpool.MemberRefEntry;
+import java.lang.classfile.constantpool.MethodTypeEntry;
+import java.lang.classfile.constantpool.ModuleEntry;
+import java.lang.classfile.constantpool.NameAndTypeEntry;
+import java.lang.constant.ClassDesc;
+import java.lang.constant.MethodTypeDesc;
+import java.lang.module.ModuleDescriptor;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
+
+import static java.lang.constant.ConstantDescs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Enforces portable bytecode across all published modules.
+@NotNullByDefault
+class ArchitectureGuardrailsTest {
+    /// Object types inside field, method and array descriptors.
+    private static final Pattern OBJECT_TYPE = Pattern.compile("L([^;]+);");
+
+    /// Reflective lookup operations on Class.
+    private static final @Unmodifiable Set<String> LOOKUPS = Set.of(
+            "forName", "getMethod", "getMethods", "getDeclaredMethod", "getDeclaredMethods",
+            "getField", "getFields", "getDeclaredField", "getDeclaredFields", "getConstructor",
+            "getConstructors", "getDeclaredConstructor", "getDeclaredConstructors", "newInstance");
+
+    /// Each expected module must provide its own descriptor and compiled classes.
+    @Test
+    void checksAllCoreModules() throws IOException {
+        var modules = new HashSet<String>();
+        var failures = new TreeSet<String>();
+        for (String directory : System.getProperty("oruto.classes").split(File.pathSeparator)) {
+            var root = Path.of(directory);
+            try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
+                assertTrue(modules.add(ModuleDescriptor.read(input).name()), directory);
+            }
+            try (var files = Files.walk(root)) {
+                var classes = files.filter(path -> path.toString().endsWith(".class")).toList();
+                assertTrue(classes.size() > 1, "No classes beyond module-info in " + root);
+                for (var path : classes) {
+                    for (String violation : violations(Files.readAllBytes(path))) {
+                        failures.add(path + " -> " + violation);
+                    }
+                }
+            }
+        }
+        assertEquals(Set.of("cloud.oruto.base", "cloud.oruto.image", "cloud.oruto.scene",
+                "cloud.oruto.render.cpu"), modules);
+        assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
+    }
+
+    /// Checks symbolic references without interpreting string literals as class names.
+    private static Set<String> violations(byte[] bytes) {
+        var model = ClassFile.of().parse(bytes);
+        var errors = new TreeSet<String>();
+        model.fields().forEach(field -> checkDescriptor(field.fieldType().stringValue(), errors));
+        model.methods().forEach(method -> checkDescriptor(method.methodType().stringValue(), errors));
+        for (var entry : model.constantPool()) {
+            switch (entry) {
+                case ModuleEntry module when module.name().equalsString("java.desktop") ->
+                        errors.add("desktop: java.desktop");
+                case ClassEntry type -> checkDescriptor(type.asSymbol().descriptorString(), errors);
+                case NameAndTypeEntry member -> checkDescriptor(member.type().stringValue(), errors);
+                case MethodTypeEntry method -> checkDescriptor(method.descriptor().stringValue(), errors);
+                // All field, method and interface method owners also have a ClassEntry.
+                case MemberRefEntry member -> {
+                    String owner = member.owner().asInternalName();
+                    String name = member.name().stringValue();
+                    if (owner.equals("java/lang/foreign/MemorySegment") && name.equals("reinterpret")) {
+                        errors.add("FFM: " + owner + "." + name);
+                    }
+                    if ((owner.equals("java/lang/Class") && LOOKUPS.contains(name))
+                            || (owner.equals("java/lang/invoke/MethodHandles") && name.equals("privateLookupIn"))) {
+                        errors.add("reflection: " + owner + "." + name);
+                    }
+                }
+                default -> {}
+            }
+        }
+        return errors;
+    }
+
+    /// Checks all referenced types, including array components.
+    private static void checkDescriptor(String descriptor, Set<String> errors) {
+        var matcher = OBJECT_TYPE.matcher(descriptor);
+        while (matcher.find()) {
+            String type = matcher.group(1);
+            if (type.startsWith("java/awt/") || type.startsWith("javax/swing/")
+                    || type.startsWith("javax/imageio/") || type.startsWith("java/applet/")) {
+                errors.add("desktop: " + type);
+            } else if (type.equals("java/lang/foreign/Linker") || type.startsWith("java/lang/foreign/Linker$")
+                    || type.equals("java/lang/foreign/SymbolLookup")
+                    || type.equals("java/lang/foreign/FunctionDescriptor")
+                    || type.equals("java/lang/foreign/AddressLayout")) {
+                errors.add("FFM: " + type);
+            } else if (type.startsWith("java/lang/reflect/")) {
+                errors.add("reflection: " + type);
+            }
+        }
+    }
+
+    /// Builds a probe method whose final stack value is discarded.
+    private static Set<String> probe(Consumer<CodeBuilder> body) {
+        byte[] bytes = ClassFile.of().build(ClassDesc.of("Probe"), builder ->
+                builder.withMethodBody("probe", MethodTypeDesc.of(CD_void), ClassFile.ACC_STATIC, code -> {
+                    body.accept(code);
+                    code.pop().return_();
+                }));
+        return violations(bytes);
+    }
+
+    /// Desktop class literals must be rejected.
+    @Test
+    void rejectsColor() {
+        assertEquals(Set.of("desktop: java/awt/Color"),
+                probe(code -> code.ldc(ClassDesc.of("java.awt.Color"))));
+    }
+
+    /// Static interface calls must not provide access to the native linker.
+    @Test
+    void rejectsNativeLinker() {
+        var linker = ClassDesc.of("java.lang.foreign.Linker");
+        assertEquals(Set.of("FFM: java/lang/foreign/Linker"),
+                probe(code -> code.invokestatic(linker, "nativeLinker", MethodTypeDesc.of(linker), true)));
+    }
+
+    /// Segment bounds must not be reinterpreted.
+    @Test
+    void rejectsReinterpret() {
+        var segment = ClassDesc.of("java.lang.foreign.MemorySegment");
+        assertEquals(Set.of("FFM: java/lang/foreign/MemorySegment.reinterpret"),
+                probe(code -> code.aconst_null().lconst_0()
+                        .invokeinterface(segment, "reinterpret", MethodTypeDesc.of(segment, CD_long))));
+    }
+
+    /// Dynamic class lookup must be rejected.
+    @Test
+    void rejectsForName() {
+        assertEquals(Set.of("reflection: java/lang/Class.forName"),
+                probe(code -> code.ldc("Example").invokestatic(CD_Class, "forName",
+                        MethodTypeDesc.of(CD_Class, CD_String))));
+    }
+
+    /// Reflective metadata is forbidden even without a lookup call.
+    @Test
+    void rejectsReflectMethod() {
+        assertEquals(Set.of("reflection: java/lang/reflect/Method"),
+                probe(code -> code.ldc(ClassDesc.of("java.lang.reflect.Method"))));
+    }
+
+    /// A field descriptor alone can introduce a forbidden array component.
+    @Test
+    void rejectsDesktopArrayField() {
+        byte[] bytes = ClassFile.of().build(ClassDesc.of("Probe"), builder ->
+                builder.withField("colors", ClassDesc.of("java.awt.Color").arrayType(), 0));
+        assertEquals(Set.of("desktop: java/awt/Color"), violations(bytes));
+    }
+
+    /// Standard service discovery does not require reflective lookup.
+    @Test
+    void permitsServiceLoader() {
+        var loader = ClassDesc.of("java.util.ServiceLoader");
+        assertEquals(Set.of(), probe(code -> code.ldc(ClassDesc.of("java.lang.Runnable"))
+                .invokestatic(loader, "load", MethodTypeDesc.of(loader, CD_Class))));
+    }
+
+    /// Heap segments and unaligned layouts remain available.
+    @Test
+    void permitsSafeMemory() {
+        var segment = ClassDesc.of("java.lang.foreign.MemorySegment");
+        var layout = ClassDesc.of("java.lang.foreign.ValueLayout");
+        assertEquals(Set.of(), probe(code -> code.aconst_null()
+                .invokestatic(segment, "ofArray", MethodTypeDesc.of(segment, CD_byte.arrayType()), true)
+                .pop().getstatic(layout, "JAVA_INT_UNALIGNED", layout.nested("OfInt"))));
+    }
+}

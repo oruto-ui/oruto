@@ -1,1 +1,14 @@
+pluginManagement {
+    includeBuild("build-logic")
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        mavenCentral()
+    }
+}
+
 rootProject.name = "oruto"
+
+include(":oruto-base", ":oruto-image", ":oruto-scene", ":oruto-render-cpu", ":oruto-arch-checks")

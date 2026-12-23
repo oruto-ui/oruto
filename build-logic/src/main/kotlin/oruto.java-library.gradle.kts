@@ -1,0 +1,39 @@
+plugins {
+    `java-library`
+}
+
+group = "cloud.oruto"
+version = "0.1.0-SNAPSHOT"
+
+java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.release.set(25)
+    options.compilerArgs.addAll(listOf("-parameters", "-Xlint:all,-serial,-processing", "-Xpkginfo:always"))
+}
+
+val catalog = versionCatalogs.named("libs")
+
+dependencies {
+    val annotations = catalog.findLibrary("jetbrains-annotations").get()
+    compileOnly(annotations)
+    testCompileOnly(annotations)
+    testImplementation(platform(catalog.findLibrary("junit-bom").get()))
+    testImplementation(catalog.findLibrary("junit-jupiter").get())
+    testRuntimeOnly(catalog.findLibrary("junit-platform-launcher").get())
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    jvmArgs("--illegal-native-access=deny")
+}
+
+tasks.withType<Jar>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
+configurations.consumable("architectureClasses") {
+    outgoing.artifact(tasks.compileJava.flatMap { it.destinationDirectory })
+}
