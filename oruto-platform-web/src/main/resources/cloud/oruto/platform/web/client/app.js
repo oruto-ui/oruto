@@ -43,12 +43,86 @@ function focusInput() {
     ime.focus({preventScroll: true});
 }
 
+const preferences = ["prefers-color-scheme: dark", "prefers-contrast: more", "forced-colors: active",
+    "prefers-reduced-motion: reduce"].map(query => matchMedia("(" + query + ")"));
+
+function appearance() {
+    const [dark, contrast, forced, reduced] = preferences;
+    if (primary != null) send("appearance", {colorScheme: dark.matches ? "DARK" : "LIGHT",
+        highContrast: contrast.matches || forced.matches, reducedMotion: reduced.matches});
+}
+for (const pref of preferences) pref.addEventListener("change", appearance);
+
+let maxUploadBytes = 0;
+async function encodeFiles(files) {
+    if (files.length > 128 || files.reduce((total, file) => total + file.size, 0) > maxUploadBytes) {
+        throw new Error("Upload exceeds limit");
+    }
+    return Promise.all(files.map(file => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({name: file.name, dataBase64: reader.result.split(",").pop()});
+        reader.onerror = reader.onabort = reject;
+        reader.readAsDataURL(file);
+    })));
+}
+
+function pickFile(m) {
+    const current = socket;
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.accept = m.accept;
+    picker.multiple = m.multiple;
+    const reply = files => {
+        if (socket === current) send("file_dialog_result", {requestId: m.requestId,
+            cancelled: !files.length, files}, m.surfaceId);
+    };
+    picker.oncancel = () => reply([]);
+    picker.onchange = async () => {
+        try { reply(await encodeFiles([...picker.files])); }
+        catch { reply([]); }
+    };
+    try {
+        if (picker.showPicker) picker.showPicker();
+        else picker.click();
+    } catch { reply([]); }
+}
+
+function download(m) {
+    const link = document.createElement("a");
+    const bytes = Uint8Array.from(atob(m.dataBase64), c => c.charCodeAt(0));
+    link.download = m.name;
+    link.href = URL.createObjectURL(new Blob([bytes], {type: "application/octet-stream"}));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
 function register(id, canvas) {
     const surface = {canvas, queue: Promise.resolve()};
     surfaces.set(id, surface);
     canvas.dataset.surface = String(id);
     if (canvas === main && main.dataset.ready) return;
     canvas.dataset.ready = "true";
+    for (const [event, action] of Object.entries({
+        dragenter: "ENTER", dragover: "OVER", dragleave: "LEAVE", drop: "DROP"
+    })) {
+        canvas.addEventListener(event, async e => {
+            e.preventDefault();
+            const current = socket;
+            const surfaceId = Number(canvas.dataset.surface);
+            const box = canvas.getBoundingClientRect();
+            const fields = {action, x: e.clientX - box.left, y: e.clientY - box.top, modifiersMask: modifiers(e)};
+            if (action === "OVER") e.dataTransfer.dropEffect = "copy";
+            if (action === "DROP") {
+                fields.text = e.dataTransfer.getData("text/plain");
+                const files = [...e.dataTransfer.files];
+                if (files.length) delete fields.text;
+                else if (new TextEncoder().encode(fields.text).length > maxUploadBytes) return;
+                try { fields.files = await encodeFiles(files); }
+                catch { return; }
+            }
+            if (current === socket) send("drop", fields, surfaceId);
+        });
+    }
     canvas.addEventListener("contextmenu", e => e.preventDefault());
     for (const [event, action] of Object.entries({
         pointerdown: "DOWN", pointermove: "MOVE", pointerup: "UP",
@@ -273,12 +347,23 @@ function message(m) {
                 metricsKey = "";
             }
             primary = active = id;
+            maxUploadBytes = m.maxUploadBytes || 0;
             register(id, main);
+            appearance();
             document.title = m.title || "Oruto";
             metrics();
             send("visibility", {visible: !document.hidden});
             send("focus", {focused: document.hasFocus()});
             if (accessible) setAccessibility(true);
+            break;
+        case "cursor":
+            if (surfaces.has(id)) surfaces.get(id).canvas.style.cursor = m.cursor;
+            break;
+        case "file_dialog_open":
+            pickFile(m);
+            break;
+        case "file_download":
+            download(m);
             break;
         case "window_title":
             document.title = m.title;

@@ -129,7 +129,7 @@ final class WindowInput {
     }
 
     /// Reads queue-synchronized shift, control, alternate and Windows modifiers.
-    private int modifiers() {
+    int modifiers() {
         // Hidden windows receive synthetic input independently of the foreground keyboard.
         if (IsWindowVisible.number(window.hwnd) == 0) return 0;
         return (GetKeyState.number(0x10) < 0 ? 1 : 0) | (GetKeyState.number(0x11) < 0 ? 2 : 0)

@@ -87,6 +87,8 @@ public final class StyleResolver implements AutoCloseable {
         }
     }
 
+    /// Control defaults below all application rules.
+    private final StyleSheet defaults;
     /// Widget-local rules.
     private StyleSheet sheet;
     /// Lifetime of all binding effects.
@@ -108,6 +110,12 @@ public final class StyleResolver implements AutoCloseable {
 
     /// Creates a resolver without evaluating any user code.
     public StyleResolver(StyleSheet sheet, EffectScope scope, Runnable invalidate) {
+        this(sheet, scope, invalidate, StyleSheet.EMPTY);
+    }
+
+    /// Keeps control defaults available across application sheet replacements.
+    public StyleResolver(StyleSheet sheet, EffectScope scope, Runnable invalidate, StyleSheet defaults) {
+        this.defaults = defaults;
         this.sheet = Objects.requireNonNull(sheet);
         this.owner = Objects.requireNonNull(scope);
         this.invalidate = Objects.requireNonNull(invalidate);
@@ -147,6 +155,7 @@ public final class StyleResolver implements AutoCloseable {
     private void select(Environment env) {
         for (var slot : slots.values()) slot.winner = null;
         boolean forced = env.get(Environment.HIGH_CONTRAST);
+        for (var rule : defaults.rules) consider(rule, forced, -1);
         var theme = env.get(StyleSheet.THEME);
         for (var rule : theme.rules) {
             if (rule.key().inherited() && parent != null && parent.environment != null
@@ -201,6 +210,12 @@ public final class StyleResolver implements AutoCloseable {
     /// Value to use for drawing and layout at the most recent frame.
     public <T> T presented(StyleKey<T> key) {
         return sample(key, true);
+    }
+
+    /// Whether an application declaration overrides a built-in control default.
+    public boolean overridesDefault(StyleKey<?> key) {
+        @Nullable var slot = slots.get(key);
+        return slot != null && slot.winner != null && slot.priority >= 0;
     }
 
     /// Returns an inherited sample or the property's default.

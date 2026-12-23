@@ -24,10 +24,19 @@ import cloud.oruto.spi.clipboard.ClipboardCapability;
 import cloud.oruto.spi.clipboard.DataTransfer;
 import cloud.oruto.spi.ime.ImeInputCapability;
 import cloud.oruto.spi.ime.ImeInputMode;
+import cloud.oruto.spi.dialog.FileDialogCapability;
+import cloud.oruto.spi.host.SystemAppearance;
+import cloud.oruto.spi.host.SystemAppearanceCapability;
+import cloud.oruto.spi.surface.DropEffect;
+import cloud.oruto.spi.surface.DropTargetCapability;
+import cloud.oruto.spi.surface.DropTargetHandler;
+import java.util.function.Consumer;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.HostKeyEvent;
 import cloud.oruto.spi.surface.HostPointerEvent;
+import cloud.oruto.spi.surface.CursorCapability;
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.spi.surface.PopupAnchor;
 import cloud.oruto.spi.surface.Surface;
 import cloud.oruto.spi.surface.SurfaceEventListener;
@@ -57,6 +66,12 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private final PlatformHost host;
     /// Primary or anchored target.
     private final Surface surface;
+    /// Optional feedback for hover-capable pointers.
+    private final @Nullable CursorCapability cursor;
+    /// Last non-touch sample inside the surface, for stationary pointers during commits.
+    private @Nullable PointerEvent hover;
+    /// Most recent shape sent to the surface.
+    private CursorShape lastCursor = CursorShape.DEFAULT;
     /// Single-writer widget tree.
     private final UiRuntime ui;
     /// Shared with owned popups.
@@ -79,6 +94,16 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private boolean password;
     /// Live owned sessions.
     private final List<PopupSession> popups = new ArrayList<>();
+    /// Host preferences and the application's optional observer.
+    private final @Nullable SystemAppearanceCapability appearance;
+    /// Releases this window's share of the native listener.
+    private final Runnable unsubscribe;
+    /// Application callback invoked inside a UI event batch.
+    private @Nullable Consumer<SystemAppearance> appearanceListener;
+    /// Optional native drop registration owned by this session.
+    private @Nullable DropTargetCapability dropTarget;
+    /// Suppresses repeated trims while the surface remains asleep.
+    private boolean hibernated;
     /// Root bindings inherited by popups.
     private Environment environment = Environment.empty();
     /// Clear color retained across changes to physical scale.
@@ -104,6 +129,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         this.host = Objects.requireNonNull(host);
         if (!host.eventLoop().isPlatformThread()) throw new IllegalStateException("Expected platform thread");
         this.surface = Objects.requireNonNull(surface);
+        cursor = surface.queryCapability(CursorCapability.class);
         this.ui = Objects.requireNonNull(runtime);
         this.presenter = Objects.requireNonNull(presenter);
         this.tracker = Objects.requireNonNull(tracker);
@@ -111,6 +137,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         active = surface.lifecycleState() == SurfaceLifecycleState.ACTIVE;
         ui.bindSurfaceGeneration(surface.surfaceGeneration());
         configure(surface.metrics());
+        appearance = host.queryCapability(SystemAppearanceCapability.class);
         clipboard = host.queryCapability(ClipboardCapability.class);
         ime = surface.queryCapability(ImeInputCapability.class);
         @Nullable var bridge = surface.queryCapability(AccessibilityCapability.class);
@@ -122,6 +149,11 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 ui.focusManager().setFocusListener(this::syncEditor);
                 ime.setActive(false, ImeInputMode.TEXT);
             }
+            unsubscribe = appearance == null ? () -> {} : AppearanceSubscriptions.observe(appearance, value ->
+                    input(() -> {
+                        if (ui.root() != null) ui.updateEnvironment(withAppearance(value));
+                        if (appearanceListener != null) appearanceListener.accept(value);
+                    }));
         } catch (RuntimeException | Error ex) {
             pump.close();
             throw ex;
@@ -149,6 +181,41 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         closeHandler = Objects.requireNonNull(handler);
     }
 
+    /// Current system preferences independent of local overrides.
+    public SystemAppearance systemAppearance() {
+        return appearance == null ? SystemAppearance.DEFAULT : appearance.currentAppearance();
+    }
+
+    /// Observes subsequent host preference changes on the UI thread.
+    public void setAppearanceListener(@Nullable Consumer<SystemAppearance> listener) {
+        requireOpen();
+        appearanceListener = listener;
+    }
+
+    /// Applies OS defaults only where the application has no explicit accessibility choice.
+    private Environment withAppearance(SystemAppearance value) {
+        var result = environment.with(Environment.SYSTEM_APPEARANCE, value);
+        if (!environment.containsLocal(Environment.HIGH_CONTRAST)) {
+            result = result.with(Environment.HIGH_CONTRAST, value.highContrast());
+        }
+        if (!environment.containsLocal(Environment.REDUCED_MOTION)) {
+            result = result.with(Environment.REDUCED_MOTION, value.reducedMotion());
+        }
+        return result;
+    }
+
+    /// Installs a drop target when supported. Reentrant delivery is deferred and reports no immediate effect.
+    public void setDropHandler(@Nullable DropTargetHandler handler) {
+        requireOpen();
+        dropTarget = surface.queryCapability(DropTargetCapability.class);
+        if (dropTarget == null) return;
+        dropTarget.setDropHandler(handler == null ? null : event -> {
+            var result = new DropEffect[] { DropEffect.NONE };
+            input(() -> result[0] = handler.onDropEvent(event));
+            return result[0];
+        });
+    }
+
     /// Changes the clear color for the next logical commit.
     public void setBackgroundColor(Color color) {
         requireOpen();
@@ -172,7 +239,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         environment = env.with(Environment.RENDER_SCALE, surface.metrics().scaleFactor());
         if (clipboard != null) environment = environment.with(Environment.CLIPBOARD, clipboard);
         environment = environment.with(Environment.UI_EXECUTOR, task -> host.eventLoop().post(() -> input(task)));
-        ui.mount(root, environment);
+        @Nullable var dialogs = host.queryCapability(FileDialogCapability.class);
+        if (dialogs != null) environment = environment.with(Environment.FILE_DIALOG, dialogs);
+        ui.mount(root, appearance == null ? environment : withAppearance(systemAppearance()));
         commit();
     }
 
@@ -184,6 +253,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         @Nullable CommitSnapshot result = ui.commitFrame(host.nanoTime());
         if (ui.commitVersion() != before) {
             pump.publish(Objects.requireNonNull(ui.lastScene()), active);
+            syncCursor();
             if (ime != null) {
                 syncEditor();
                 if (editor != null) ime.updateAnchor(editor.imeAnchor());
@@ -257,7 +327,30 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 event.scrollDeltaX(), event.scrollDeltaY(), false, event.button(), event.buttonsMask(),
                 event.modifiersMask(), event.timestampNanos(), surface.surfaceGeneration(), version,
                 0, hits == null ? 0 : hits.scrollEpoch());
-        input(() -> ui.inputDispatcher().dispatch(sample));
+        input(() -> {
+            ui.inputDispatcher().dispatch(sample);
+            if (cursor != null && kind != PointerKind.TOUCH) {
+                hover = action == PointerAction.LEAVE || action == PointerAction.CANCEL ? null : sample;
+                syncCursor();
+            }
+        });
+    }
+
+    /// Capture wins over geometry until release, even when the pointer crosses another control.
+    private void syncCursor() {
+        if (cursor == null) return;
+        var next = CursorShape.DEFAULT;
+        @Nullable var hits = ui.lastHitTestSnapshot();
+        if (hover != null && hits != null) {
+            @Nullable var capture = ui.inputDispatcher().capturedTarget(hover.pointerId());
+            @Nullable var entry = capture == null ? hits.hitTest(hover.x(), hover.y(), hover.kind())
+                    : hits.entry(capture.widget(), capture.partId());
+            if (entry != null) next = entry.widget().cursorShape(entry.disabled(), capture != null);
+        }
+        if (next != lastCursor) {
+            cursor.setCursor(next);
+            lastCursor = next;
+        }
     }
 
     /// Only an enabled field in the current modal scope may accept native edits.
@@ -387,6 +480,11 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         whenIdle(() -> {
             active = state == SurfaceLifecycleState.ACTIVE;
             if (state == SurfaceLifecycleState.CLOSED) close();
+            if (state == SurfaceLifecycleState.HIBERNATED && !hibernated) {
+                hibernated = true;
+                pump.hibernate();
+            }
+            if (active) hibernated = false;
             if (active) {
                 ui.requestCommit(DirtyDomain.PAINT);
                 surface.requestWakeup();
@@ -436,7 +534,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         closed = true;
         if (registration != null) registration.detach();
         try (surface; Cleanup release = pump::releasePins; ui; pump; Cleanup children = this::closeChildren;
-             accessibility) {
+             accessibility; Cleanup preferences = unsubscribe::run) {
+            if (dropTarget != null && surface.lifecycleState() != SurfaceLifecycleState.CLOSED) {
+                dropTarget.setDropHandler(null);
+            }
             if (ime != null) {
                 ui.focusManager().setFocusListener(null);
                 if (surface.lifecycleState() != SurfaceLifecycleState.CLOSED) syncEditor();

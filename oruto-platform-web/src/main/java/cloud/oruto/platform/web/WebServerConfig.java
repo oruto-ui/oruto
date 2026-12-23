@@ -27,6 +27,8 @@ public final class WebServerConfig {
     private final int maxHttpHeaderBytes;
     /// Maximum incoming reassembled payload bytes.
     private final int maxWebSocketPayloadBytes;
+    /// Maximum combined decoded bytes in a file selection or drop.
+    private final int maxUploadBytes;
     /// PNG compression effort.
     private final int pngCompressionLevel;
     /// Clipboard reply deadline.
@@ -44,6 +46,8 @@ public final class WebServerConfig {
         sessionMode = Objects.requireNonNull(b.sessionMode);
         maxHttpHeaderBytes = b.maxHttpHeaderBytes;
         maxWebSocketPayloadBytes = b.maxWebSocketPayloadBytes;
+        maxUploadBytes = b.maxUploadBytes;
+        if (maxUploadBytes < 1) throw new IllegalArgumentException("Invalid upload limit");
         pngCompressionLevel = b.pngCompressionLevel;
         clipboardReadTimeoutMillis = b.clipboardReadTimeoutMillis;
         if (maxHttpHeaderBytes < 1 || maxWebSocketPayloadBytes < 1 || pngCompressionLevel < 0
@@ -85,6 +89,9 @@ public final class WebServerConfig {
 
     /// Incoming message byte limit.
     public int maxWebSocketPayloadBytes() { return maxWebSocketPayloadBytes; }
+
+    /// Maximum combined decoded bytes per upload, also subject to WebSocket limits.
+    public int maxUploadBytes() { return maxUploadBytes; }
 
     /// PNG compression level.
     public int pngCompressionLevel() { return pngCompressionLevel; }
@@ -153,7 +160,16 @@ public final class WebServerConfig {
         }
 
         /// Reassembled payload limit.
-        private int maxWebSocketPayloadBytes = 1024 * 1024;
+        private int maxWebSocketPayloadBytes = 6 * 1024 * 1024;
+
+        /// File selection and drop budget before Base64 encoding.
+        private int maxUploadBytes = 4 * 1024 * 1024;
+
+        /// Sets the aggregate file byte limit for one upload.
+        public Builder maxUploadBytes(int value) {
+            maxUploadBytes = value;
+            return this;
+        }
 
         /// Limits each reassembled WebSocket message.
         public Builder maxWebSocketPayloadBytes(int value) {

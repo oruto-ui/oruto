@@ -1,5 +1,6 @@
 package cloud.oruto.core.style;
 
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.core.DirtyDomain;
@@ -18,6 +19,9 @@ public final class StyleKey<T> {
     public static final StyleKey<Brush> BACKGROUND = new StyleKey<>(Brush.solid(Color.TRANSPARENT),
             DirtyDomain.PAINT, (a, b, t) -> a instanceof SolidBrush x && b instanceof SolidBrush y
                     ? Brush.solid(ValueInterpolator.COLOR.interpolate(x.color(), y.color(), t)) : b);
+    /// Discrete pointer feedback inherited by descendants.
+    public static final StyleKey<CursorShape> CURSOR = new StyleKey<>(CursorShape.DEFAULT,
+            DirtyDomain.STYLE, null, true);
     /// Inherited text and icon color.
     public static final StyleKey<Color> FOREGROUND = new StyleKey<>(Color.BLACK,
             DirtyDomain.PAINT, ValueInterpolator.COLOR, true);

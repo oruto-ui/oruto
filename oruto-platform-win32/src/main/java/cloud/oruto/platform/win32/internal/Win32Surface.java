@@ -20,7 +20,9 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Common HWND lifecycle and input dispatch for primary windows and owned popups.
 @NotNullByDefault
-abstract class Win32Surface implements Surface, NativeHandleCapability {
+abstract class Win32Surface implements Surface, NativeHandleCapability, HibernationCapability {
+    /// Current client cursor and shell drop registration.
+    private final WindowDesktop desktop = new WindowDesktop(this);
     /// Stable identity independent of HWND reuse.
     private static final AtomicLong IDS = new AtomicLong();
     /// Globally unique instance number.
@@ -107,6 +109,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
     final long intercept(int message, long wParam, long lParam) {
         if (closing) return Long.MIN_VALUE;
         return switch (message) {
+            case 0x0020 -> desktop.setCursorMessage(lParam);
             case 0x003D -> (int) lParam == -25 ? uia.getObject(wParam, lParam) : Long.MIN_VALUE;
             case 0x0083 -> wParam != 0 ? frame.calculate(lParam) : Long.MIN_VALUE;
             case 0x0084 -> frame.hit(lParam);
@@ -127,6 +130,11 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
                     if (listener != null) listener.onPaintRequested();
                 }
             }
+            case 0x001A, 0x031A -> {
+                loop.refreshAppearance();
+                return false;
+            }
+            case 0x0233 -> desktop.drop(MemorySegment.ofAddress(wParam), input.modifiers());
             case 0x02E0 -> resizeForDpi(lParam);
             case 0x000F -> paint();
             case 0x0113 -> { // WM_TIMER
@@ -180,6 +188,27 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
                 wakeup.set(false);
             }
             if (listener != null) listener.onLifecycleChanged(next);
+        }
+    }
+
+    /// Suspends presentation without destroying the HWND or outstanding leases.
+    @Override
+    public final void hibernate() {
+        requireLive();
+        try {
+            transition(SurfaceLifecycleState.HIBERNATED);
+        } finally {
+            presenter.hibernate();
+        }
+    }
+
+    /// Resumes presentation with fresh storage.
+    @Override
+    public final void resume() {
+        requireLive();
+        if (state == SurfaceLifecycleState.HIBERNATED) {
+            transition(SurfaceLifecycleState.ACTIVE);
+            requestWakeup();
         }
     }
 
@@ -273,6 +302,10 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
     /// Exposes optional services independently of the core surface contract.
     @Override
     public final <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (capabilityType == HibernationCapability.class) return capabilityType.cast(this);
+        if (capabilityType == DropTargetCapability.class || capabilityType == CursorCapability.class) {
+            return capabilityType.cast(desktop);
+        }
         if (capabilityType == ImeInputCapability.class) return capabilityType.cast(ime);
         if (capabilityType == AccessibilityCapability.class) return capabilityType.cast(uia);
         if (capabilityType == OverlayCapability.class
@@ -300,6 +333,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
         } catch (Throwable failure) {
             loop.report(failure);
         }
+        desktop.detach();
         presenter.close();
         loop.detach(this);
         state = SurfaceLifecycleState.CLOSED;

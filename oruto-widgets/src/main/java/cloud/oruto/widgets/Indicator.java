@@ -35,7 +35,7 @@ abstract class Indicator<C extends Indicator<C>> extends SpectrumControl<C> impl
     /// Registers only indefinite indicators for animation.
     @Override protected void onMount() {
         super.onMount();
-        if (cycles && !environment().get(Environment.REDUCED_MOTION)) runtime().addTicker(mountScope(), this);
+        if (cycles) runtime().addTicker(mountScope(), this);
     }
 
     /// Published progress role.

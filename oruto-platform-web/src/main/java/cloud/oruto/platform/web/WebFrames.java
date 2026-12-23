@@ -41,6 +41,8 @@ final class WebFrames implements SoftwarePresentCapability {
     private long version;
     /// Exclusive writer.
     private boolean leased;
+    /// Whether backing storage is suspended.
+    private boolean suspended;
     /// Rejects later acquisitions.
     private boolean closed;
 
@@ -68,7 +70,7 @@ final class WebFrames implements SoftwarePresentCapability {
 
     /// Acquires the sole writer without blocking on a pending client acknowledgment.
     @Override public synchronized @Nullable SoftwareFrame acquireFrame(int width, int height) {
-        if (closed || leased || !valid(width, height)) return null;
+        if (closed || suspended || leased || !valid(width, height)) return null;
         var bounds = new IntRect(0, 0, width, height);
         if (!bounds.equals(full) || writable.length != retained.length) {
             writable = bounds.equals(full) ? retained.clone() : new byte[width * height * 4];
@@ -120,6 +122,7 @@ final class WebFrames implements SoftwarePresentCapability {
         @Override public void present(@Nullable IntRect damage) {
             synchronized (WebFrames.this) {
                 if (released || submitted || closed) throw new IllegalStateException("Inactive frame");
+                if (suspended || id != sequence) return;
                 boolean resized = !bounds.equals(full);
                 boolean reset = resized || damage == null;
                 IntRect tile = reset ? bounds : bounds.intersect(damage);
@@ -199,6 +202,17 @@ final class WebFrames implements SoftwarePresentCapability {
                     .putInt(tile.width()).putInt(tile.height()).put((byte) (reset ? 1 : 0)).put(png).array();
         }
     }
+
+    /// Drops all retained pixels and invalidates any outstanding writer.
+    synchronized void hibernate() {
+        suspended = true;
+        ++sequence;
+        full = IntRect.EMPTY;
+        retained = writable = scratch = new byte[0];
+    }
+
+    /// Allows lazy allocation on the first resumed presentation.
+    synchronized void resume() { suspended = false; }
 
     /// Retires backing storage and all tab bindings.
     synchronized void close() {

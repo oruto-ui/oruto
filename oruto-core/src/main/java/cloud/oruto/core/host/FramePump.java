@@ -43,6 +43,8 @@ final class FramePump implements AutoCloseable {
     private @Unmodifiable Set<ResourceKey> pins = Set.of();
     /// Last successful presentation, confined to the presenter thread.
     private @Nullable Scene previous;
+    /// One UI writer may request a synchronous barrier after its last publication.
+    private volatile boolean trimming;
     /// Set when no more producers can publish.
     private volatile boolean stopping;
     /// Latest successfully displayed commit, including after shutdown.
@@ -93,6 +95,15 @@ final class FramePump implements AutoCloseable {
             while (true) {
                 var delta = mailbox.poll();
                 if (delta == null) {
+                    if (trimming) {
+                        if (mailbox.hasPending()) continue;
+                        trim();
+                        synchronized (this) {
+                            trimming = false;
+                            notifyAll();
+                        }
+                        continue;
+                    }
                     if (stopping && !mailbox.hasPending()) return;
                     LockSupport.park(this);
                     continue;
@@ -101,7 +112,10 @@ final class FramePump implements AutoCloseable {
                 render(base);
             }
         } catch (Throwable cause) {
-            failure = cause;
+            synchronized (this) {
+                failure = cause;
+                notifyAll();
+            }
         }
     }
 
@@ -129,6 +143,35 @@ final class FramePump implements AutoCloseable {
                 tracker.markFrameAborted(consumer, version);
             }
             tracker.signalQueueFence(queue, version);
+        }
+    }
+
+    /// Drains published work and trims resources on the presenter thread.
+    synchronized void hibernate() {
+        checkFailure();
+        if (worker == null) {
+            trim();
+            return;
+        }
+        trimming = true;
+        LockSupport.unpark(worker);
+        boolean interrupted = false;
+        while (trimming && failure == null) {
+            try {
+                wait();
+            } catch (InterruptedException ignored) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+        checkFailure();
+    }
+
+    /// Retains the delta base but forces full damage after reactivation.
+    private void trim() {
+        previous = null;
+        synchronized (presenter) {
+            presenter.hibernate();
         }
     }
 

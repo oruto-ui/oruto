@@ -35,6 +35,9 @@ import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Gradient;
 import cloud.oruto.scene.Shadow;
 import cloud.oruto.spi.host.PlatformHost;
+import cloud.oruto.spi.host.ColorScheme;
+import cloud.oruto.spi.host.SystemAppearance;
+import cloud.oruto.spi.surface.HibernationCapability;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.NativeHandleCapability;
@@ -54,6 +57,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.IntStream;
@@ -76,6 +81,8 @@ final class OrutoShowcase {
     private static final RangeSlider.Range INITIAL = new RangeSlider.Range(12, 45);
     /// A shared live theme for titlebar, editor and modal content.
     private final Signal<Theme> theme = Signal.of(Themes.light());
+    /// Manual selection overrides the system palette until Follow OS is selected again.
+    private boolean followSystem = true;
     /// Editable caption shared by the card and text field.
     private final Signal<String> title = Signal.of("Night train  \u591c\u8f66  \uD83D\uDE03");
     /// Selected interval in the one-minute preview.
@@ -105,11 +112,13 @@ final class OrutoShowcase {
                 window.queryCapability(NativeHandleCapability.class) != null);
         var presenter = new DemoPresenter(window, resources, hal);
         try (var session = new WindowHostSession(host, window, new UiRuntime(), presenter,
-                tracker, RenderThreadingMode.INLINE); presenter) {
+                tracker, RenderThreadingMode.INLINE); presenter;
+             var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
             session.setCloseHandler(host.eventLoop()::requestExit);
             session.setBackgroundColor(Color.argb8(0xffedf2fa));
             var app = new OrutoShowcase();
-            session.mount(app.view(host, session, window), env.with(Theme.KEY, Theme.dynamic(app.theme)));
+            session.mount(app.view(host, session, window, jobs), env.with(Theme.KEY, Theme.dynamic(app.theme))
+                    .with(Environment.HIGH_CONTRAST, false));
             if (smoke) {
                 long first = session.presentedCommitVersion();
                 session.runtime().runEventBatch(() -> app.theme.set(Themes.dark().withDensity(Density.COMPACT)));
@@ -121,6 +130,16 @@ final class OrutoShowcase {
                         throw new IllegalStateException("Cannot open tab " + tab, session.runtime().lastFailure());
                     }
                 }
+                boolean gpu = presenter.usingGpu();
+                var lifecycle = Objects.requireNonNull(window.queryCapability(HibernationCapability.class));
+                lifecycle.hibernate();
+                if (presenter.usingGpu()) throw new IllegalStateException("GPU retained during hibernation");
+                lifecycle.resume();
+                session.commit();
+                if (session.presentedCommitVersion() != session.runtime().commitVersion()) {
+                    throw new IllegalStateException("Missing presentation after resume");
+                }
+                if (gpu && !presenter.usingGpu()) throw new IllegalStateException("GPU did not resume");
                 if (hal != null && !backend.equals("auto") && !presenter.usingGpu()) {
                     throw new IllegalStateException("Showcase fell back to CPU");
                 }
@@ -154,13 +173,31 @@ final class OrutoShowcase {
         }
     }
 
+    /// Preserves the selected density across OS preference changes.
+    private void applySystemTheme(SystemAppearance value) {
+        if (followSystem) {
+            var appearance = value.highContrast() ? ThemeAppearance.HIGH_CONTRAST
+                    : value.colorScheme() == ColorScheme.DARK ? ThemeAppearance.DARK : ThemeAppearance.LIGHT;
+            theme.set(theme.peek().withAppearance(appearance));
+        }
+    }
+
     /// A single editing model persists across density and theme switches.
-    private Widget view(PlatformHost host, WindowHostSession session, WindowSurface window) {
-        var appearance = ComboBox.of(List.of(ThemeAppearance.values()), a -> switch (a) {
-            case LIGHT -> "Light";
-            case DARK -> "Dark";
-            case HIGH_CONTRAST -> "High contrast";
-        }, ThemeAppearance.LIGHT).onChange(a -> theme.set(theme.peek().withAppearance(a)));
+    private Widget view(PlatformHost host, WindowHostSession session, WindowSurface window, ExecutorService jobs) {
+        applySystemTheme(session.systemAppearance());
+        session.setAppearanceListener(this::applySystemTheme);
+        var files = new NoteFiles(host, window, session, notes, page, jobs);
+        session.setDropHandler(files::drop);
+        var appearance = ComboBox.of(List.of("Follow OS", "Light", "Dark", "High contrast"), "Follow OS")
+                .onChange(choice -> {
+                    followSystem = choice.equals("Follow OS");
+                    if (followSystem) applySystemTheme(session.systemAppearance());
+                    else theme.set(theme.peek().withAppearance(switch (choice) {
+                        case "Dark" -> ThemeAppearance.DARK;
+                        case "Light" -> ThemeAppearance.LIGHT;
+                        default -> ThemeAppearance.HIGH_CONTRAST;
+                    }));
+                });
         var density = ComboBox.of(List.of(Density.values()), d -> switch (d) {
             case COMPACT -> "Compact";
             case COMFORTABLE -> "Comfortable";
@@ -222,7 +259,7 @@ final class OrutoShowcase {
                     .children(preview(), selection, RangeSlider.controlled(0, 60, 1, range, range::set),
                             TextWidget.of("Clip name"), tools, tabs, actions);
             return Box.create().width(740).child(content).style(s -> s.paddingBlock(14));
-        }), TabItem.of(1, "Library", this::collections), TabItem.of(2, "Session notes", this::editor)),
+        }), TabItem.of(1, "Library", this::collections), TabItem.of(2, "Session notes", () -> editor(files))),
                 page, page::set);
         var card = Box.create().width(792).child(sections)
                 .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surface()))
@@ -273,14 +310,17 @@ final class OrutoShowcase {
     }
 
     /// Editable production notes and an independently selectable reference.
-    private Widget editor() {
+    private Widget editor(NoteFiles files) {
         var editor = new TextEditor(notes).showLineNumbers(true).highlighter((snapshot, index) -> {
             var line = snapshot.lineText(index);
             return line.startsWith("#") ? List.of(new HighlightSpan(0, line.length(),
                     theme.peek().palette().accent(), true, false)) : List.of();
         });
         return Column.create().gap(16).children(
-                Row.create().gap(10).children(ActionButton.of("Undo", notes::undo), ActionButton.of("Redo", notes::redo)),
+                Row.create().gap(10).children(ActionButton.of("Open...", () -> files.choose(false)),
+                        ActionButton.of("Save...", () -> files.choose(true)),
+                        ActionButton.of("Undo", notes::undo), ActionButton.of("Redo", notes::redo),
+                        FlexItem.grow(1).applyTo(TextWidget.bind(files::status).maxLines(1))),
                 editor.fixedSize(720, 320), TextWidget.of("Session reference"),
                 new SelectionRegion(Column.create().gap(6).children(
                         TextWidget.of("Night train  /  Platform 3"),

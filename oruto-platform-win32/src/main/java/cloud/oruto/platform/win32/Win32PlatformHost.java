@@ -2,6 +2,8 @@ package cloud.oruto.platform.win32;
 
 import cloud.oruto.platform.win32.internal.Win32EventLoop;
 import cloud.oruto.spi.clipboard.ClipboardCapability;
+import cloud.oruto.spi.host.SystemAppearanceCapability;
+import cloud.oruto.spi.dialog.FileDialogCapability;
 import cloud.oruto.spi.host.HostEventLoop;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.host.WindowDescriptor;
@@ -33,9 +35,11 @@ public final class Win32PlatformHost implements PlatformHost {
         loop.setUncaughtUpcallHandler(handler);
     }
 
-    /// Returns the clipboard owned by this host's message-only window.
+    /// Returns optional desktop services on the platform thread.
     @Override
     public <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (capabilityType == SystemAppearanceCapability.class) return capabilityType.cast(loop.appearance());
+        if (capabilityType == FileDialogCapability.class) return capabilityType.cast(loop.dialogs());
         return capabilityType == ClipboardCapability.class ? capabilityType.cast(loop.clipboard()) : null;
     }
 

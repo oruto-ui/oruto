@@ -23,6 +23,6 @@ public final class EnvironmentKey<T> {
 
     /// Resolves the default outside the retained snapshot.
     T defaultValue() {
-        return Objects.requireNonNull(fallback.get());
+        return fallback.get();
     }
 }

@@ -6,6 +6,9 @@ import cloud.oruto.platform.web.internal.net.WebServer;
 import cloud.oruto.platform.web.internal.protocol.JsonCodec;
 import cloud.oruto.spi.clipboard.ClipboardCapability;
 import cloud.oruto.spi.host.*;
+import cloud.oruto.spi.dialog.FileDialogCapability;
+import cloud.oruto.spi.dialog.FileDownloadCapability;
+import java.util.function.Consumer;
 import cloud.oruto.spi.surface.WindowSurface;
 import java.net.URI;
 import java.nio.file.Path;
@@ -16,7 +19,43 @@ import org.jetbrains.annotations.Nullable;
 /// Browser host. Construct and run the event loop on the same thread.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapability {
+public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapability, SystemAppearanceCapability {
+    /// Host-scoped staging area and pending dialogs.
+    final WebFiles files;
+    /// Latest browser preferences.
+    private SystemAppearance appearance = SystemAppearance.DEFAULT;
+    /// Optional application notification.
+    private @Nullable Consumer<SystemAppearance> appearanceListener;
+    /// Last interacting tab.
+    private @Nullable Connection active;
+
+    /// Returns the latest preferences received from the browser.
+    @Override public SystemAppearance currentAppearance() { return appearance; }
+
+    /// Replaces the preference change listener.
+    @Override public void setListener(@Nullable Consumer<SystemAppearance> listener) {
+        appearanceListener = listener;
+    }
+
+    /// Publishes changed snapshots on the host thread.
+    private void appearance(Wire wire) {
+        var next = new SystemAppearance(ColorScheme.valueOf(wire.text("colorScheme", "LIGHT")),
+                wire.flag("highContrast"), wire.flag("reducedMotion"));
+        if (next.equals(appearance)) return;
+        appearance = next;
+        if (appearanceListener != null) appearanceListener.accept(next);
+    }
+
+    /// Selects a viewer belonging to the requested window.
+    @Nullable Connection viewer(@Nullable WindowSurface owner) {
+        if (closed) return null;
+        if (active != null && (owner == null || tabs.get(active).window == owner)) return active;
+        for (var entry : tabs.entrySet()) {
+            if (entry.getValue().window == owner) return entry.getKey();
+        }
+        return null;
+    }
+
     /// Listener and connection workers owned by this host.
     private final WebServer server;
     /// Session policy and resource limits shared by the surfaces.
@@ -63,6 +102,7 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
     /// Independent tabs require a session factory.
     public WebPlatformHost(WebServerConfig config, @Nullable WebSessionHandler sessionHandler) {
         this.config = config;
+        files = new WebFiles(this);
         handler = config.sessionMode() == WebSessionMode.PER_TAB_INDEPENDENT
                 ? Objects.requireNonNull(sessionHandler, "Independent tabs require a session handler") : null;
         shared = new WebClipboard(config, text -> tabs.keySet().forEach(peer -> peer.text(text)));
@@ -97,7 +137,8 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
 
     /// Exposes endpoint discovery and the current session clipboard.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        if (type == RemoteEndpointCapability.class) return type.cast(this);
+        if (type == FileDialogCapability.class || type == FileDownloadCapability.class) return type.cast(files);
+        if (type == SystemAppearanceCapability.class || type == RemoteEndpointCapability.class) return type.cast(this);
         if (type == ClipboardCapability.class) return type.cast(current == null ? shared : current);
         return null;
     }
@@ -126,6 +167,7 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
         if (closed) return;
         Tab tab = new Tab(handler == null ? shared : new WebClipboard(config, peer::text));
         tabs.put(peer, tab);
+        active = peer;
         current = tab.clipboard;
         try {
             if (handler != null) {
@@ -148,7 +190,10 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
         try {
             if (!(JsonCodec.parse(text) instanceof Map<?, ?> map)) return;
             Wire wire = new Wire(map);
-            if (wire.type().equals("clipboard_data")) tab.clipboard.receive(wire);
+            if (wire.type().equals("pointer") || wire.type().equals("key") || wire.flag("focused")) active = peer;
+            if (wire.type().equals("appearance")) appearance(wire);
+            else if (wire.type().equals("file_dialog_result")) files.result(peer, wire);
+            else if (wire.type().equals("clipboard_data")) tab.clipboard.receive(wire);
             else if (tab.window != null) tab.window.route(peer, wire);
         } catch (IllegalArgumentException malformed) {
             peer.close();
@@ -162,6 +207,8 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
         @Nullable Tab tab = tabs.remove(peer);
         if (tab == null) return;
         connected = tabs.size();
+        if (active == peer) active = tabs.keySet().stream().findFirst().orElse(null);
+        files.disconnect(peer);
         if (tab.window == null) return;
         tab.window.leave(peer);
         if (handler == null) return;
@@ -190,8 +237,13 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
                 else failure.addSuppressed(ex);
             }
         }
-        shared.close();
-        if (primary != null) primary.close();
+        appearanceListener = null;
+        try {
+            shared.close();
+            if (primary != null) primary.close();
+        } finally {
+            files.close();
+        }
         if (failure != null) throw failure;
     }
 }

@@ -1,5 +1,8 @@
 package cloud.oruto.widgets;
 
+import cloud.oruto.core.style.StyleSheet;
+import cloud.oruto.core.style.StyleBuilder;
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.control.*;
@@ -22,6 +25,12 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends SpectrumControl<C> permits ComboBox, Menu {
+    /// Default pointer feedback for this control.
+    private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.POINTER).build();
+
+    /// Preserves cursor feedback when the application customizes other properties.
+    @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
+
     /// Logical order shared by the skin and the item navigator.
     final @Unmodifiable List<String> labels;
     /// Stable part identities survive reopening.

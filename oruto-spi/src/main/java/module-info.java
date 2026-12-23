@@ -5,6 +5,7 @@ module cloud.oruto.spi {
     exports cloud.oruto.spi;
     exports cloud.oruto.spi.a11y;
     exports cloud.oruto.spi.clipboard;
+    exports cloud.oruto.spi.dialog;
     exports cloud.oruto.spi.ime;
     exports cloud.oruto.spi.font;
     exports cloud.oruto.spi.gpu;

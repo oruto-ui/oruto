@@ -57,6 +57,17 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
         if (acquired == null) disposeBitmap();
     }
 
+    /// Discards the retained frame when the current writer has finished.
+    synchronized void hibernate() {
+        if (acquired == null) disposeBitmap();
+        else acquired.retired = true;
+    }
+
+    /// Whether a native DIB is still retained.
+    synchronized boolean hasStorage() {
+        return bitmap != null;
+    }
+
     /// Releases an unused allocation.
     private void disposeBitmap() {
         if (bitmap != null) {
@@ -152,6 +163,8 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
         private final MemorySegment pixels;
         /// Rejects duplicate submissions.
         private boolean submitted;
+        /// Prevents a pre-hibernation writer from restoring stale pixels.
+        private boolean retired;
 
         /// Bounds the DIB memory to the dimensions passed to CreateDIBSection.
         @SuppressWarnings("restricted")
@@ -203,6 +216,7 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
             synchronized (DibPresenter.this) {
                 if (closed || acquired != this || submitted) throw new IllegalStateException("Inactive frame");
                 submitted = true;
+                if (retired) return;
                 var dc = GetDC.handle(window.hwnd);
                 try {
                     buffer.blit(dc, window.hwnd);
@@ -219,7 +233,7 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
                 if (acquired != this) return;
                 scope.close();
                 acquired = null;
-                if (closed) disposeBitmap();
+                if (closed || retired) disposeBitmap();
             }
         }
     }

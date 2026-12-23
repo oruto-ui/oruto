@@ -1,5 +1,8 @@
 package cloud.oruto.widgets.editor;
 
+import cloud.oruto.core.style.StyleSheet;
+import cloud.oruto.core.style.StyleBuilder;
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.Size;
@@ -55,6 +58,12 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEditor>> implements TextInputClient {
+    /// Default pointer feedback for this control.
+    private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.TEXT).build();
+
+    /// Preserves cursor feedback when the application customizes other properties.
+    @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
+
     /// Editable source shared with external tools.
     private final PieceTableDocument document;
     /// Current connection and retry window.

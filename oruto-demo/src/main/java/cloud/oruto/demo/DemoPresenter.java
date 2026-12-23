@@ -85,6 +85,15 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         return chain != null && fallback != null && !fallback.isDegraded();
     }
 
+    /// Releases the entire device generation and software scratch memory.
+    @Override public void hibernate() {
+        try {
+            close();
+        } finally {
+            cpu.hibernate();
+        }
+    }
+
     /// Retires the swapchain before the session destroys its HWND.
     @Override public void close() {
         @Nullable GpuDevice adapter = device;

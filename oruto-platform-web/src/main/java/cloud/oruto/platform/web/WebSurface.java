@@ -13,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Retained surface with per-viewer delivery and demand-driven paint scheduling.
 @NotNullByDefault
-abstract class WebSurface implements Surface {
+abstract class WebSurface implements Surface, HibernationCapability, CursorCapability, DropTargetCapability {
     /// Host owning the event thread.
     final WebPlatformHost host;
     /// Stable routing identifier within the host.
@@ -34,6 +34,33 @@ abstract class WebSurface implements Surface {
     private volatile SurfaceLifecycleState state = SurfaceLifecycleState.ACTIVE;
     /// Application callbacks while a session is installed.
     private @Nullable SurfaceEventListener listener;
+
+    /// Last advertised pointer shape.
+    private CursorShape cursor = CursorShape.DEFAULT;
+    /// Optional drop receiver.
+    private @Nullable DropTargetHandler dropHandler;
+
+    /// Publishes pointer changes to current viewers.
+    @Override public void setCursor(CursorShape shape) {
+        if (cursor == shape) return;
+        cursor = shape;
+        broadcast(cursorMessage());
+    }
+
+    /// Maps platform-neutral shapes to CSS cursor names.
+    private String cursorMessage() {
+        String css = switch (cursor) {
+            case RESIZE_EW -> "ew-resize";
+            case RESIZE_NS -> "ns-resize";
+            case RESIZE_NESW -> "nesw-resize";
+            case RESIZE_NWSE -> "nwse-resize";
+            default -> cursor.name().toLowerCase(Locale.ROOT).replace('_', '-');
+        };
+        return Wire.message("cursor", id, "cursor", css);
+    }
+
+    /// Installs the window-local receiver.
+    @Override public void setDropHandler(@Nullable DropTargetHandler handler) { dropHandler = handler; }
 
     /// Creates an active surface at the initial pixel scale.
     WebSurface(WebPlatformHost host, Size size, float scale) {
@@ -66,6 +93,7 @@ abstract class WebSurface implements Surface {
     @Override public void setEventListener(@Nullable SurfaceEventListener listener) { this.listener = listener; }
     /// Offers software presentation, IME and accessibility.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == HibernationCapability.class || type == CursorCapability.class || type == DropTargetCapability.class) return type.cast(this);
         if (type == SoftwarePresentCapability.class) return type.cast(frames);
         if (type == ImeInputCapability.class || type == AccessibilityCapability.class) return type.cast(input);
         return null;
@@ -94,6 +122,7 @@ abstract class WebSurface implements Surface {
     /// Starts delivery with retained pixels and current input state.
     void join(Connection peer) {
         viewers.add(peer);
+        peer.text(cursorMessage());
         frames.attach(peer);
         input.replay(peer);
     }
@@ -103,6 +132,28 @@ abstract class WebSurface implements Surface {
         viewers.remove(peer);
         frames.detach(peer);
         input.detach(peer);
+        if (viewers.isEmpty()) suspendStorage();
+    }
+
+    /// Drains presentation before releasing both pixel buffers.
+    @Override public void hibernate() { suspendStorage(); }
+
+    /// Releases this canvas independently from child surfaces.
+    private void suspendStorage() {
+        host.loop.check();
+        if (closed() || state == SurfaceLifecycleState.HIBERNATED) return;
+        state = SurfaceLifecycleState.HIBERNATED;
+        try {
+            if (listener != null) listener.onLifecycleChanged(state);
+        } finally {
+            if (state == SurfaceLifecycleState.HIBERNATED) frames.hibernate();
+        }
+    }
+
+    /// Allows a fresh presentation after idle hibernation.
+    @Override public void resume() {
+        host.loop.check();
+        visible(true);
     }
 
     /// Publishes changed logical dimensions or pixel density.
@@ -116,7 +167,8 @@ abstract class WebSurface implements Surface {
     /// Updates presentation eligibility until the surface closes.
     void visible(boolean visible) {
         var next = visible ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED;
-        if (closed() || state == next) return;
+        if (closed() || state == next || !visible && state == SurfaceLifecycleState.HIBERNATED) return;
+        if (visible) frames.resume();
         state = next;
         if (listener != null) listener.onLifecycleChanged(next);
     }
@@ -124,6 +176,10 @@ abstract class WebSurface implements Surface {
     /// Dispatches acknowledgements and browser input on the host thread.
     void receive(Connection peer, Wire m) {
         if (closed()) return;
+        if (m.type().equals("drop")) {
+            if (dropHandler != null) host.files.drop(m, dropHandler);
+            return;
+        }
         if (m.type().equals("frame_ack")) {
             frames.acknowledge(peer, m.number("frameId", -1).longValue());
             return;
@@ -153,6 +209,7 @@ abstract class WebSurface implements Surface {
         host.loop.check();
         if (closed()) return;
         state = SurfaceLifecycleState.CLOSED;
+        dropHandler = null;
         frames.close();
         for (Connection peer : List.copyOf(viewers)) input.detach(peer);
         viewers.clear();

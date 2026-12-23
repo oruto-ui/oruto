@@ -1,5 +1,6 @@
 package cloud.oruto.core.style;
 
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.core.style.StyleSheet.Layer;
@@ -101,6 +102,11 @@ public final class StyleBuilder {
     /// Sets a solid background.
     public StyleBuilder bg(Color color) {
         return bg(Brush.solid(color));
+    }
+
+    /// Sets the inherited cursor without requesting new geometry or pixels.
+    public StyleBuilder cursor(CursorShape shape) {
+        return set(StyleKey.CURSOR, shape);
     }
 
     /// Sets the foreground ink.

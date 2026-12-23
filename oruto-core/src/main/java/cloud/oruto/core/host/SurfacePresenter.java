@@ -11,6 +11,9 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public interface SurfacePresenter {
+    /// Releases private presentation resources on the rendering thread.
+    default void hibernate() {}
+
     /// Returns true on successful presentation. Null damage requests a full redraw.
     boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage);
 }

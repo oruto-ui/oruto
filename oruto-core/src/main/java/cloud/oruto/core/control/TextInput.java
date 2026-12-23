@@ -1,5 +1,8 @@
 package cloud.oruto.core.control;
 
+import cloud.oruto.core.style.StyleSheet;
+import cloud.oruto.core.style.StyleBuilder;
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
@@ -40,6 +43,12 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextInput extends Control<TextInput, ControlBehavior<TextInput>> implements TextInputClient {
+    /// Default pointer feedback for this control.
+    private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.TEXT).build();
+
+    /// Preserves cursor feedback when the application customizes other properties.
+    @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
+
     /// Authoritative text supplied by a host or a local signal.
     private final ReadableSignal<String> source;
     /// Owned source in uncontrolled mode.

@@ -1,5 +1,8 @@
 package cloud.oruto.widgets.editor;
 
+import cloud.oruto.core.style.StyleSheet;
+import cloud.oruto.core.style.StyleBuilder;
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.ContainerWidget;
@@ -40,6 +43,12 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class SelectionRegion extends ContainerWidget implements OverlayPainter {
+    /// Default pointer feedback for this control.
+    private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.TEXT).build();
+
+    /// Preserves cursor feedback when the application customizes other properties.
+    @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
+
     /// Stable endpoint across layout and scroll changes.
     @NotNullByDefault
     private record Stop(TextWidget text, int offset) {}

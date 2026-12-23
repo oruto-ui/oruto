@@ -1,6 +1,8 @@
 package cloud.oruto.core.environment;
 
 import cloud.oruto.spi.clipboard.ClipboardCapability;
+import cloud.oruto.spi.dialog.FileDialogCapability;
+import cloud.oruto.spi.host.SystemAppearance;
 import java.util.concurrent.Executor;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.WritingMode;
@@ -15,6 +17,11 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Environment {
+    /// Optional asynchronous file picker.
+    public static final EnvironmentKey<@Nullable FileDialogCapability> FILE_DIALOG = EnvironmentKey.of(() -> null);
+    /// Current host preferences before application overrides.
+    public static final EnvironmentKey<SystemAppearance> SYSTEM_APPEARANCE =
+            EnvironmentKey.of(() -> SystemAppearance.DEFAULT);
     /// Host clipboard when explicitly installed by a window or test environment.
     public static final EnvironmentKey<ClipboardCapability> CLIPBOARD = EnvironmentKey.of(() -> {
         throw new IllegalStateException("No host clipboard");

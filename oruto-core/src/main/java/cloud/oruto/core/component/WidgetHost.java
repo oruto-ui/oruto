@@ -55,6 +55,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     private @Nullable Widget requested;
     /// Whether a request is waiting for phase three.
     private boolean changing;
+    /// Invalidates bindings that read their mounted environment.
+    final IntSignal environmentRevision = Signal.ofInt(0);
     /// Environment for the next root.
     private Environment requestedEnvironment = Environment.empty();
     /// A newly staged root is reversible until publication.
@@ -149,6 +151,26 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         requested = widget;
         changing = true;
         pending |= DirtyDomain.STRUCTURE.mask();
+    }
+
+    /// Replaces host bindings without changing mount identities or local provider overrides.
+    public final void updateEnvironment(Environment environment) {
+        checkExternalMutation();
+        requestedEnvironment = Objects.requireNonNull(environment);
+        if (root != null) {
+            refreshEnvironment(root, environment);
+            environmentRevision.inc();
+        }
+    }
+
+    /// Recomputes inherited snapshots in document order.
+    private void refreshEnvironment(Widget node, Environment environment) {
+        node.environment = environment;
+        dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
+        if (!node.children.isEmpty()) {
+            var inherited = node.childEnvironment();
+            for (var child : node.children) refreshEnvironment(child, inherited);
+        }
     }
 
     /// Queues whole-tree disposal.
@@ -662,10 +684,11 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         @Nullable StyleResolver resolver = node.property(Widget.RESOLVER);
         if (resolver == null) {
             @Nullable StyleSheet sheet = node.property(Widget.SHEET);
-            if (sheet == null && parent == null && !node.environment.containsLocal(StyleSheet.THEME)
+            var defaults = node.defaultStyle();
+            if (defaults == StyleSheet.EMPTY && sheet == null && parent == null && !node.environment.containsLocal(StyleSheet.THEME)
                     && !node.environment.containsLocal(StyleSheet.FORCED_COLORS)) return;
             resolver = new StyleResolver(sheet == null ? StyleSheet.EMPTY : sheet, node.mountScope(),
-                    () -> dirty(node, DirtyDomain.STYLE.mask()));
+                    () -> dirty(node, DirtyDomain.STYLE.mask()), defaults);
             node.store(Widget.RESOLVER, resolver);
         }
         dirty(node, resolver.resolve(node.environment, node.pseudoStateMask(), frameTime, parent));

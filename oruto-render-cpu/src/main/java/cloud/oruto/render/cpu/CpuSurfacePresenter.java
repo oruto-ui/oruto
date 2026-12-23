@@ -28,6 +28,11 @@ public final class CpuSurfacePresenter {
         this.resources = Objects.requireNonNull(resources);
     }
 
+    /// Releases retained raster scratch storage between presentations.
+    public void hibernate() {
+        renderer.trimScratchMemory();
+    }
+
     /// Returns false if the surface cannot supply a frame. Partial damage requires retained pixels.
     public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
         var capability = surface.queryCapability(SoftwarePresentCapability.class);

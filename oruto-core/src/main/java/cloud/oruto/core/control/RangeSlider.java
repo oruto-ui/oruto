@@ -1,5 +1,8 @@
 package cloud.oruto.core.control;
 
+import cloud.oruto.core.style.StyleSheet;
+import cloud.oruto.core.style.StyleBuilder;
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.Size;
@@ -31,6 +34,12 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class RangeSlider extends Control<RangeSlider, ControlBehavior<RangeSlider>> {
+    /// Default pointer feedback for this control.
+    private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.GRAB).build();
+
+    /// Preserves cursor feedback when the application customizes other properties.
+    @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
+
     /// Stable identity of the lower endpoint.
     public static final PartId LOWER_THUMB = PartId.of("Lower");
     /// Stable identity of the upper endpoint.

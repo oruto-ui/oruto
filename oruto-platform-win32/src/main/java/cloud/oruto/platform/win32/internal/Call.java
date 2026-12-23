@@ -189,7 +189,35 @@ enum Call {
     /// Schedules a deferred capped frame request.
     SetTimer(JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, ADDRESS),
     /// Retires a window-local timer.
-    KillTimer(JAVA_INT, ADDRESS, JAVA_LONG);
+    KillTimer(JAVA_INT, ADDRESS, JAVA_LONG),
+    /// Sets the cursor for the active input queue.
+    SetCursor(ADDRESS, ADDRESS),
+    /// Gets the mouse position on the desktop.
+    GetCursorPos(JAVA_INT, ADDRESS),
+    /// Finds the topmost window under a packed Win64 POINT.
+    WindowFromPoint(ADDRESS, JAVA_LONG),
+    /// Reads a registry value with type constraints.
+    RegGetValueW(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// Reads accessibility preferences.
+    SystemParametersInfoW(JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT),
+    /// Enables shell file drops.
+    DragAcceptFiles(null, ADDRESS, JAVA_INT),
+    /// Reads a file count or path from an HDROP.
+    DragQueryFileW(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT),
+    /// Reads the drop point relative to the client area.
+    DragQueryPoint(JAVA_INT, ADDRESS, ADDRESS),
+    /// Releases a shell drop handle.
+    DragFinish(null, ADDRESS),
+    /// Initializes a COM apartment on the caller.
+    CoInitializeEx(JAVA_INT, ADDRESS, JAVA_INT),
+    /// Activates a COM class.
+    CoCreateInstance(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS),
+    /// Releases shell-allocated strings.
+    CoTaskMemFree(null, ADDRESS),
+    /// Balances successful apartment initialization.
+    CoUninitialize(null),
+    /// Resolves an initial directory as a shell item.
+    SHCreateItemFromParsingName(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
 
     /// Win64 WNDPROC signature with pointer-sized message parameters.
     static final FunctionDescriptor PROCEDURE = FunctionDescriptor.of(JAVA_LONG, ADDRESS, JAVA_INT, JAVA_LONG, JAVA_LONG);
@@ -218,6 +246,9 @@ enum Call {
                     .or(SymbolLookup.libraryLookup("dwmapi.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("uiautomationcore.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("oleaut32.dll", Arena.global()))
+                    .or(SymbolLookup.libraryLookup("shell32.dll", Arena.global()))
+                    .or(SymbolLookup.libraryLookup("ole32.dll", Arena.global()))
+                    .or(SymbolLookup.libraryLookup("advapi32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("kernel32.dll", Arena.global()));
             var calls = values();
             var handles = new MethodHandle[calls.length];
@@ -275,6 +306,7 @@ enum Call {
     static String metadata() {
         var downcalls = new LinkedHashSet<String>();
         for (var call : values()) downcalls.add(entry(call.descriptor));
+        for (var method : DialogMethod.values()) downcalls.add(entry(method.signature));
         var upcalls = new LinkedHashSet<String>();
         upcalls.add(entry(PROCEDURE));
         for (var method : UiaMethod.values()) {

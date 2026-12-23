@@ -1,5 +1,8 @@
 package cloud.oruto.widgets;
 
+import cloud.oruto.core.style.StyleSheet;
+import cloud.oruto.core.style.StyleBuilder;
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.base.reactive.ReadableSignal;
@@ -122,6 +125,12 @@ public final class Tabs<K> extends Component {
     @SuppressWarnings("exports")
     @NotNullByDefault
     public static final class Bar<K> extends SpectrumControl<Bar<K>> {
+        /// Default pointer feedback for this control.
+        private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.POINTER).build();
+
+        /// Preserves cursor feedback when the application customizes other properties.
+        @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
+
         /// Owning page model.
         private final Tabs<K> owner;
         /// Independent focus identities in logical order.

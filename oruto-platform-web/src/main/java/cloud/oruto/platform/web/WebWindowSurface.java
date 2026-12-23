@@ -43,6 +43,18 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
         for (var popup : popups.values()) popup.visible(lifecycleState() == SurfaceLifecycleState.ACTIVE);
     }
 
+    /// Suspends both the window and its child canvases.
+    @Override public void hibernate() {
+        super.hibernate();
+        for (var popup : popups.values()) popup.hibernate();
+    }
+
+    /// Resumes the child canvases with the owner.
+    @Override public void resume() {
+        super.resume();
+        for (var popup : popups.values()) popup.resume();
+    }
+
     /// Opens a child canvas in all attached tabs.
     @Override public PopupSurface createPopup(PopupAnchor anchor, Size size) {
         if (closed()) throw new IllegalStateException("Window closed");
@@ -56,7 +68,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
     @Override void join(Connection peer) {
         var size = metrics().logicalSize();
         peer.text(Wire.message("hello", id, "title", title, "width", size.width(), "height", size.height(),
-                "scaleFactor", metrics().scaleFactor()));
+                "scaleFactor", metrics().scaleFactor(), "maxUploadBytes", host.config.maxUploadBytes()));
         super.join(peer);
         popups.values().forEach(popup -> popup.join(peer));
         refreshVisibility();

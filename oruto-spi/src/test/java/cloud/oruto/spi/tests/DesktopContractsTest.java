@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.spi.a11y.*;
 import cloud.oruto.spi.ime.*;
+import cloud.oruto.spi.dialog.*;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -12,6 +13,22 @@ import org.junit.jupiter.api.Test;
 /// Checks platform snapshots without requiring a window system.
 @NotNullByDefault
 final class DesktopContractsTest {
+    /// Native and browser filters share normalized, immutable suffix lists.
+    @Test
+    void pickerOptions() {
+        var suffixes = new ArrayList<>(List.of("TXT", "txt", "md"));
+        var filter = new FileFilter("Text", suffixes);
+        suffixes.clear();
+        var request = FileDialogRequest.save("Save", "notes.txt", filter);
+        assertEquals(List.of("txt", "md"), request.filters().getFirst().extensions());
+        assertEquals(FileDialogMode.SAVE_FILE, request.mode());
+        assertThrows(UnsupportedOperationException.class, () -> request.filters().clear());
+        assertThrows(IllegalArgumentException.class, () -> new FileFilter(" ", List.of("txt")));
+        for (var invalid : List.of(".txt", "a;*", "../file", "")) {
+            assertThrows(IllegalArgumentException.class, () -> new FileFilter("Text", List.of(invalid)));
+        }
+    }
+
     /// Composition ranges and selections are measured in UTF-16 units.
     @Test
     void composition() {

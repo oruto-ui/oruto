@@ -1,5 +1,6 @@
 package cloud.oruto.core.component;
 
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.EffectScope;
 import cloud.oruto.base.reactive.IntSignal;
@@ -175,8 +176,9 @@ public abstract class Widget implements LayoutParticipant {
         return children;
     }
 
-    /// Inherited environment at mount.
+    /// Inherited snapshot. Mounted bindings observe changes to the root environment.
     public final Environment environment() {
+        if (mountScope != null) host().environmentRevision.get();
         return environment;
     }
 
@@ -232,6 +234,20 @@ public abstract class Widget implements LayoutParticipant {
             markDirty(DirtyDomain.PAINT);
         }
         return this;
+    }
+
+    /// Built-in declarations below the theme and any application style.
+    protected StyleSheet defaultStyle() {
+        return StyleSheet.EMPTY;
+    }
+
+    /// Resolves part-specific feedback without overriding application declarations.
+    public final CursorShape cursorShape(boolean disabled, boolean captured) {
+        var shape = presented(StyleKey.CURSOR);
+        @Nullable var style = property(RESOLVER);
+        if (style != null && style.overridesDefault(StyleKey.CURSOR)) return shape;
+        if (disabled) return CursorShape.NOT_ALLOWED;
+        return captured && shape == CursorShape.GRAB ? CursorShape.GRABBING : shape;
     }
 
     /// Builds an immutable local sheet.

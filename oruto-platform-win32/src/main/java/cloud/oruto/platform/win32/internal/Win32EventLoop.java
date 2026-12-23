@@ -1,6 +1,8 @@
 package cloud.oruto.platform.win32.internal;
 
+import cloud.oruto.spi.dialog.FileDialogCapability;
 import cloud.oruto.spi.host.HostEventLoop;
+import cloud.oruto.spi.host.SystemAppearanceCapability;
 import cloud.oruto.spi.clipboard.ClipboardCapability;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.surface.WindowSurface;
@@ -41,6 +43,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private final MemorySegment mailbox;
     /// Installed only on the first clipboard request.
     private @Nullable Win32Clipboard clipboard;
+    /// Preferences are queried only when requested by the host application.
+    private @Nullable Win32Appearance appearance;
     /// Live user and owned windows.
     private final HashMap<Long, Win32Surface> windows = new HashMap<>();
     /// Pending tasks from any thread.
@@ -149,10 +153,33 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         PostMessageW.check(MemorySegment.ofAddress(hwnd), message, wParam, lParam);
     }
 
-    /// Resolves the optional service on the UI thread.
-    public ClipboardCapability clipboard() {
+    /// Rejects new desktop requests after host teardown.
+    void requireOpen() {
         checkOwner();
         if (closed) throw new IllegalStateException("Closed host");
+    }
+
+    /// Returns the shared preferences snapshot and change notifications.
+    public SystemAppearanceCapability appearance() {
+        requireOpen();
+        if (appearance == null) appearance = new Win32Appearance();
+        return appearance;
+    }
+
+    /// Refreshes preferences once even when several HWNDs receive the same broadcast.
+    void refreshAppearance() {
+        if (appearance != null) appearance.refresh();
+    }
+
+    /// Returns an asynchronous shell dialog launcher.
+    public FileDialogCapability dialogs() {
+        requireOpen();
+        return new Win32Dialogs(this);
+    }
+
+    /// Resolves the optional service on the UI thread.
+    public ClipboardCapability clipboard() {
+        requireOpen();
         if (clipboard == null) clipboard = new Win32Clipboard(this, mailbox);
         return clipboard;
     }
@@ -162,9 +189,10 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         checkOwner();
         if (!windows.containsKey(hwnd)) throw new IllegalArgumentException("Unknown window");
         switch (message) {
-            case 0x003D, 0x0084, 0x0100, 0x0101, 0x0102, 0x010D, 0x010E, 0x010F -> {}
+            case 0x001A, 0x0020, 0x031A, 0x003D, 0x0084, 0x0100, 0x0101, 0x0102, 0x010D, 0x010E, 0x010F -> {}
             default -> throw new IllegalArgumentException("Expected a scalar window message");
         }
+        if (message == 0x001A && lParam != 0) throw new IllegalArgumentException("Expected no settings string");
         return SendMessageW.result(MemorySegment.ofAddress(hwnd), message, wParam, lParam);
     }
 
@@ -290,6 +318,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             closed = true;
         }
         tasks.clear();
+        if (appearance != null) appearance.setListener(null);
         for (var window : windows.values().toArray(Win32Surface[]::new)) window.close();
         try (var temp = Arena.ofConfined()) {
             var msg = temp.allocate(48, 8);

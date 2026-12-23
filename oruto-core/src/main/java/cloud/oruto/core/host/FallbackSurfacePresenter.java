@@ -30,6 +30,16 @@ public final class FallbackSurfacePresenter implements SurfacePresenter {
         return degraded;
     }
 
+    /// Trims both presenters without changing the fallback policy.
+    @Override
+    public void hibernate() {
+        try {
+            primary.hibernate();
+        } finally {
+            if (primary != fallback) fallback.hibernate();
+        }
+    }
+
     /// Forces a full redraw on handoff because the alternate target can have unrelated contents.
     @Override
     public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
