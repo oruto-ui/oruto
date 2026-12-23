@@ -1,0 +1,132 @@
+package cloud.oruto.text;
+
+import cloud.oruto.font.TableTag;
+import cloud.oruto.font.table.GdefTable;
+import cloud.oruto.font.table.OpenTypeLayout;
+import java.util.Arrays;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Feature masks indexed by lookup number, shared by GSUB and GPOS.
+@NotNullByDefault
+final class ShapingPlan {
+    /// Features enabled independently of joining form.
+    static final int COMMON = 1;
+    /// Mutually exclusive joining forms.
+    static final int ISOL = 2, INIT = 4, MEDI = 8, FINA = 16;
+    /// Font-supplied vertical forms and optional upright alternates.
+    static final int VERT = 32, VRT2 = 64;
+    /// Combining mark fallback in the absence of a GDEF classification.
+    static final int MARK = 128;
+    /// A joining barrier precedes this glyph.
+    static final int BARRIER = 256;
+
+    /// Feature tags for positional and vertical alternates.
+    private static final int ISOL_TAG = TableTag.of("isol").value(), INIT_TAG = TableTag.of("init").value(),
+            MEDI_TAG = TableTag.of("medi").value(), FINA_TAG = TableTag.of("fina").value(),
+            VERT_TAG = TableTag.of("vert").value(), VRT2_TAG = TableTag.of("vrt2").value();
+    /// Standard substitution features.
+    private static final int CCMP = TableTag.of("ccmp").value(), LOCL = TableTag.of("locl").value(),
+            LIGA = TableTag.of("liga").value(), CLIG = TableTag.of("clig").value(),
+            RLIG = TableTag.of("rlig").value(), CALT = TableTag.of("calt").value();
+    /// Standard positioning features.
+    private static final int KERN = TableTag.of("kern").value(), VKRN = TableTag.of("vkrn").value(),
+            MARK_TAG = TableTag.of("mark").value(), MKMK = TableTag.of("mkmk").value();
+
+    /// Feature lookup indices, counted with a uint16 in OpenType.
+    private int[] indices = new int[0];
+    /// Union of enabling masks for each lookup.
+    int[] masks = new int[0];
+    /// One-based alternate choices.
+    int[] choices = new int[0];
+    /// Whether the selected language supplies a kerning feature.
+    boolean hasKern;
+    /// Lookup flags and filtering set for the current pass.
+    private int flags, markSet;
+
+    /// Explicit feature values override defaults, with the last declaration winning.
+    private static int value(TextStyle style, int tag, boolean vertical) {
+        var features = style.features();
+        for (int i = features.size() - 1; i >= 0; i--) {
+            var feature = features.get(i);
+            if (feature.tag().value() == tag) return feature.value();
+        }
+        return tag == CCMP || tag == LOCL || tag == LIGA || tag == CLIG || tag == RLIG || tag == CALT
+                || tag == MARK_TAG || tag == MKMK || tag == KERN || vertical && tag == VKRN
+                || tag == ISOL_TAG || tag == INIT_TAG || tag == MEDI_TAG || tag == FINA_TAG
+                || vertical && tag == VERT_TAG ? 1 : 0;
+    }
+
+    /// Whether legacy kerning is enabled by the caller.
+    static boolean kernEnabled(TextStyle style) {
+        return value(style, KERN, false) != 0;
+    }
+
+    /// Selects the script and language and combines duplicate lookups in directory order.
+    void select(OpenTypeLayout layout, TableTag script, TextStyle style, boolean vertical) {
+        int count = layout.lookupCount();
+        if (masks.length < count) {
+            masks = new int[count];
+            choices = new int[count];
+        }
+        Arrays.fill(masks, 0, count, 0);
+        Arrays.fill(choices, 0, count, 0);
+        hasKern = false;
+        int language = layout.languageOffset(layout.scriptOffset(script), style.language());
+        if (language == 0) return;
+        int n = layout.featureCount(language);
+        for (int i = -1; i < n; i++) {
+            int feature = i < 0 ? layout.requiredFeatureIndex(language) : layout.featureIndex(language, i);
+            if (feature < 0) continue;
+            int tag = layout.featureTag(feature);
+            int choice = value(style, tag, vertical);
+            if (choice == 0 && i >= 0) continue;
+            if (tag == KERN) hasKern = true;
+            int mask = tag == ISOL_TAG ? ISOL : tag == INIT_TAG ? INIT : tag == MEDI_TAG ? MEDI
+                    : tag == FINA_TAG ? FINA : tag == VERT_TAG ? VERT : tag == VRT2_TAG ? VRT2 : COMMON;
+            if (indices.length == 0) indices = new int[65535];
+            int length = layout.collectLookups(feature, indices, 0);
+            for (int j = 0; j < length; j++) {
+                int lookup = indices[j];
+                masks[lookup] |= mask;
+                choices[lookup] = Math.max(choices[lookup], Math.max(1, choice));
+            }
+        }
+    }
+
+    /// Activates lookup-specific filtering.
+    void begin(OpenTypeLayout layout, int lookup) {
+        flags = layout.lookupFlag(lookup);
+        markSet = layout.markFilteringSet(lookup);
+    }
+
+    /// Uses Unicode and substitution history for glyphs unclassified in GDEF.
+    static int glyphClass(ShapingBuffer b, int i, @Nullable GdefTable gdef) {
+        int defined = gdef == null ? 0 : gdef.glyphClass(b.glyphIds[i]);
+        if (defined != 0) return defined;
+        if ((b.featureMasks[i] & MARK) != 0) return 3;
+        return b.ligatureComponentCount[i] > 1 ? 2 : 1;
+    }
+
+    /// Mark filtering sets take precedence over mark attachment types.
+    boolean ignored(ShapingBuffer b, int i, @Nullable GdefTable gdef) {
+        if ((flags & 0xff1e) == 0) return false;
+        int cls = glyphClass(b, i, gdef);
+        if (cls == 1) return (flags & 2) != 0;
+        if (cls == 2) return (flags & 4) != 0;
+        if (cls != 3) return false;
+        if ((flags & 8) != 0) return true;
+        int id = b.glyphIds[i];
+        if (markSet >= 0) return gdef == null || !gdef.isInMarkGlyphSet(markSet, id);
+        return flags >>> 8 != 0 && (gdef == null || gdef.markAttachmentClass(id) != flags >>> 8);
+    }
+
+    /// Finds the next participating component without crossing a non-joiner.
+    int next(ShapingBuffer b, int i, @Nullable GdefTable gdef) {
+        while (++i < b.size) {
+            if ((b.featureMasks[i] & BARRIER) != 0 || b.orientations[i - 1] != b.orientations[i]) break;
+            if (!ignored(b, i, gdef)) return i;
+        }
+        return -1;
+    }
+}

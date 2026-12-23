@@ -1,0 +1,271 @@
+package cloud.oruto.text;
+
+import cloud.oruto.font.TableTag;
+import cloud.oruto.text.unicode.BidiParagraph;
+import cloud.oruto.text.unicode.BidiResolver;
+import cloud.oruto.text.unicode.ComplexLineBreakProvider;
+import cloud.oruto.text.unicode.GraphemeBreaker;
+import cloud.oruto.text.unicode.LineBreakClass;
+import cloud.oruto.text.unicode.LineBreaker;
+import cloud.oruto.text.unicode.UnicodeProperties;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Logical run itemization and line fitting. Arrays use absolute UTF-16 coordinates.
+@NotNullByDefault
+final class ParagraphLayout {
+    /// Bounds per-shape scratch even for unwrapped source code.
+    private static final int CHUNK = 4096;
+    /// Unresolved script for common characters.
+    private static final TableTag DEFAULT = TableTag.of("DFLT");
+    /// Grapheme starts, optional wraps and hard separators.
+    static final byte STOP = 1, SOFT = 2, HARD = 4, RTL = 8;
+    /// Line contains mixed directions or zero-advance clusters.
+    static final byte AMBIGUOUS = 16;
+    /// Source text with atomic placeholders.
+    final String text;
+    /// Requested writing system and viewport.
+    final TextLayoutConstraints constraints;
+    /// Resolved directional levels.
+    final BidiParagraph bidi;
+    /// Original text and styles.
+    private final TextParagraph source;
+    /// Shared shaping workspace.
+    private final TextShaper shaper;
+    /// Grapheme and line decisions.
+    final byte[] flags;
+    /// Inline advance at each grapheme start.
+    final float[] widths;
+    /// Logical shaping runs.
+    final List<Item> items = new ArrayList<>();
+    /// Lines in reading order.
+    final List<Row> rows = new ArrayList<>();
+    /// Sum of all line heights or column widths.
+    float blockExtent;
+    /// Widest shaped line.
+    float inlineExtent;
+
+    /// A contiguous run with one font and embedding level, or one atomic embed.
+    @NotNullByDefault
+    record Item(int start, int end, @Nullable TextStyle style, @Nullable FontEntry font,
+                TableTag script, @Nullable InlineEmbed embed) {}
+
+    /// Logical line metrics before block-axis positioning.
+    @NotNullByDefault
+    record Row(int start, int end, float width, float before, float after) {}
+
+    /// Analyzes once before choosing line edges.
+    ParagraphLayout(TextParagraph source, TextLayoutConstraints constraints, TextShaper shaper,
+                    ComplexLineBreakProvider dictionary) {
+        this.source = source;
+        this.constraints = constraints;
+        this.shaper = shaper;
+        text = source.text();
+        bidi = BidiResolver.resolve(text, constraints.baseDirection());
+        flags = new byte[text.length() + 1];
+        widths = new float[text.length()];
+        var state = new GraphemeBreaker.State();
+        for (int i = 0; i < text.length();) {
+            int cp = text.codePointAt(i);
+            if (state.accept(cp)) flags[i] = STOP;
+            var c = UnicodeProperties.lineBreakClass(cp);
+            if (c == LineBreakClass.BK || c == LineBreakClass.LF || c == LineBreakClass.CR
+                    || c == LineBreakClass.NL) flags[i] |= HARD;
+            i += Character.charCount(cp);
+        }
+        flags[text.length()] = STOP;
+        LineBreaker.forEachBreak(text, dictionary, (i, kind) -> flags[i] |= SOFT);
+        for (var span : source.spans) {
+            if (span.embed() != null) {
+                flags[span.start()] |= STOP | SOFT;
+                flags[span.end()] |= STOP | SOFT;
+            }
+        }
+        itemize();
+        for (var item : items) measure(item, item.start, item.end);
+        wrap();
+    }
+
+    /// Next cached grapheme stop.
+    int next(int i) {
+        do i++; while ((flags[i] & STOP) == 0);
+        return i;
+    }
+
+    /// Preceding cached grapheme stop.
+    int previous(int i) {
+        do i--; while ((flags[i] & STOP) == 0);
+        return i;
+    }
+
+    /// Resolves leading Common characters from the first specific script in this span.
+    private TableTag initialScript(int p, int end) {
+        for (; p < end && (flags[p] & HARD) == 0; p = next(p)) {
+            var script = UnicodeProperties.openTypeScriptTag(text.codePointAt(p));
+            if (!script.equals(DEFAULT)) return script;
+        }
+        return DEFAULT;
+    }
+
+    /// Preserves grapheme boundaries across style changes and fallback.
+    private void itemize() {
+        int p = 0;
+        for (var span : source.spans) {
+            if (p >= span.end()) continue;
+            if (span.embed() != null) {
+                items.add(new Item(p, span.end(), null, null, DEFAULT, span.embed()));
+                p = span.end();
+                continue;
+            }
+            var style = Objects.requireNonNull(span.style());
+            var script = initialScript(p, span.end());
+            while (p < span.end()) {
+                int start = p;
+                int level = bidi.levelAt(start);
+                boolean rtl = (level & 1) != 0;
+                var font = style.fonts().cluster(text, p, next(p), rtl);
+                var current = UnicodeProperties.openTypeScriptTag(text.codePointAt(p));
+                if (!current.equals(DEFAULT)) script = current;
+                p = next(p);
+                if ((flags[start] & HARD) != 0) {
+                    script = initialScript(p, span.end());
+                } else {
+                    int safe = start;
+                    while (p < span.end() && (flags[p] & HARD) == 0
+                            && bidi.levelAt(p) == level) {
+                        if ((flags[p] & SOFT) != 0) safe = p;
+                        if (p - start >= CHUNK) {
+                            // Keep the word crossing a scratch boundary together whenever possible.
+                            if (safe - start >= CHUNK / 2) p = safe;
+                            break;
+                        }
+                        var tag = UnicodeProperties.openTypeScriptTag(text.codePointAt(p));
+                        if (!tag.equals(DEFAULT) && !tag.equals(script)) break;
+                        int q = next(p);
+                        if (!UnicodeProperties.isDefaultIgnorable(text.codePointAt(p))
+                                && style.fonts().cluster(text, p, q, rtl) != font) break;
+                        p = q;
+                    }
+                }
+                items.add(new Item(start, p, style, font, script, null));
+            }
+        }
+    }
+
+    /// Locates a containing run without scanning earlier lines.
+    int indexAt(int p) {
+        int low = 0, high = items.size();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (items.get(mid).end <= p) low = mid + 1;
+            else high = mid;
+        }
+        return low;
+    }
+
+    /// Always starts with disconnected joining state at a real line edge.
+    ShapingBuffer shape(Item item, int start, int end, boolean rtl) {
+        return shaper.shape(text, start, end, Objects.requireNonNull(item.style),
+                Objects.requireNonNull(item.font), item.script, rtl, constraints.writingMode());
+    }
+
+    /// Interpolates caret positions through a ligature at the original grapheme stops.
+    void distribute(ShapingBuffer b, int start, int end) {
+        Arrays.fill(widths, start, end, 0);
+        for (int i = 0; i < b.size;) {
+            int p = b.clusters[i], limit = b.clusterEnds[i];
+            float width = b.advances[i++];
+            while (i < b.size && b.clusters[i] == p) {
+                limit = Math.max(limit, b.clusterEnds[i]);
+                width += b.advances[i++];
+            }
+            int count = 1;
+            for (int q = next(p); q < limit; q = next(q)) count++;
+            for (; p < limit; p = next(p)) widths[p] = width / count;
+        }
+    }
+
+    /// Measures a shaped range, including partial runs after wrapping.
+    private void measure(Item item, int start, int end) {
+        if (item.embed != null) widths[start] = item.embed.inlineSize();
+        else if ((flags[start] & HARD) == 0) {
+            distribute(shape(item, start, end, (bidi.levelAt(start) & 1) != 0), start, end);
+        }
+    }
+
+    /// Last fitting legal stop, with emergency wrapping at a whole grapheme.
+    private int fit(int start, int limit) {
+        int p = start, legal = start;
+        float pen = 0;
+        while (p < limit && (flags[p] & HARD) == 0) {
+            pen += widths[p];
+            if (pen > constraints.maxInlineExtent()) {
+                if (p == start) return next(p);
+                return legal > start ? legal : p;
+            }
+            p = next(p);
+            if ((flags[p] & SOFT) != 0) legal = p;
+        }
+        return p;
+    }
+
+    /// Re-shapes clipped runs, then rechecks fit because losing ligatures can increase width.
+    private void wrap() {
+        int p = 0;
+        while (p < text.length()) {
+            int limit = (int) Math.min(text.length(), p + (long) CHUNK * constraints.maxLineChunks());
+            int end = fit(p, limit);
+            while (end > p) {
+                int first = indexAt(p), last = indexAt(end - 1);
+                Item left = items.get(first), right = items.get(last);
+                if (p != left.start || first == last && end != left.end) measure(left, p, Math.min(end, left.end));
+                if (last != first && end != right.end) measure(right, right.start, end);
+                int shorter = fit(p, end);
+                if (shorter == end) break;
+                end = shorter;
+            }
+            addRow(p, end);
+            p = end;
+            if (p < text.length() && (flags[p] & HARD) != 0) {
+                p = next(p);
+                if (p == text.length()) addRow(p, p);
+            }
+        }
+        if (text.isEmpty()) addRow(0, 0);
+    }
+
+    /// Combines alphabetic metrics or central column metrics with object baselines.
+    private void addRow(int start, int end) {
+        float before = 0, after = 0, width = 0;
+        for (int p = start; p < end; p = next(p)) width += widths[p];
+        int index = indexAt(start);
+        if (index == items.size()) index--;
+        do {
+            @Nullable Item item = index < 0 ? null : items.get(index);
+            if (item != null && item.embed != null) {
+                before = Math.max(before, item.embed.baselineOffset());
+                after = Math.max(after, item.embed.blockSize() - item.embed.baselineOffset());
+            } else {
+                @Nullable TextStyle style = item == null ? source.defaultStyle : item.style;
+                if (style != null) {
+                    var font = item == null ? style.fonts().entries().getFirst() : Objects.requireNonNull(item.font);
+                    var metrics = font.face().metrics();
+                    float height = style.fontSize() * style.lineHeightMultiplier();
+                    float mid = constraints.writingMode().isVertical() ? 0
+                            : (metrics.ascent() + metrics.descent()) * (style.fontSize() / metrics.unitsPerEm()) / 2;
+                    before = Math.max(before, height / 2 + mid);
+                    after = Math.max(after, height / 2 - mid);
+                }
+            }
+            index++;
+        } while (index < items.size() && items.get(index).start < end);
+        if (constraints.writingMode().isVertical()) before = after = Math.max(before, after);
+        rows.add(new Row(start, end, width, before, after));
+        inlineExtent = Math.max(inlineExtent, width);
+        blockExtent += before + after;
+    }
+}

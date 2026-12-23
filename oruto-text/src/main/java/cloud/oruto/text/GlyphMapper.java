@@ -1,0 +1,140 @@
+package cloud.oruto.text;
+
+import cloud.oruto.base.resource.GlyphOrientation;
+import cloud.oruto.font.FontFace;
+import cloud.oruto.font.TableTag;
+import cloud.oruto.text.unicode.GraphemeBreakClass;
+import cloud.oruto.text.unicode.GraphemeBreaker;
+import cloud.oruto.text.unicode.JoiningType;
+import cloud.oruto.text.unicode.UnicodeProperties;
+import cloud.oruto.text.unicode.VerticalOrientation;
+import org.jetbrains.annotations.NotNullByDefault;
+
+import static cloud.oruto.text.ShapingPlan.*;
+
+/// Maps one logical run, retaining grapheme ranges and shaping eligibility.
+@NotNullByDefault
+final class GlyphMapper {
+    /// Scripts using positional forms.
+    private static final TableTag ARABIC = TableTag.of("arab"), MONGOLIAN = TableTag.of("mong");
+    /// Reusable boundary state for a linear pass through regional indicators.
+    private final GraphemeBreaker.State graphemes = new GraphemeBreaker.State();
+    /// Index of the preceding glyph capable of joining forward.
+    private int pending;
+    /// Whether a leading joiner or a separated suffix forces a connecting form.
+    private boolean forced;
+
+    /// Returns whether the input can use a direct horizontal monospace grid.
+    static boolean grid(String text, int start, int end, FontFace face, TextStyle style) {
+        if (!face.style().monospace() || face.gsub() != null || face.gpos() != null
+                || face.hasTable(TableTag.KERN) && ShapingPlan.kernEnabled(style)) return false;
+        for (int i = 0; i < style.features().size(); i++) {
+            if (style.features().get(i).value() != 0) return false;
+        }
+        for (int i = start; i < end; i++) {
+            char c = text.charAt(i);
+            if (c < ' ' || c > '~') return false;
+        }
+        return true;
+    }
+
+    /// Maps printable ASCII without script, orientation or grapheme lookups.
+    static void mapGrid(ShapingBuffer b, String text, int start, int end, FontFace face, TextStyle style) {
+        float step = 0;
+        for (int i = start; i < end; i++) {
+            int id = face.glyphId(text.charAt(i));
+            if (i == start) step = Math.max(0, face.scaledHorizontalAdvance(id, style.fontSize())
+                    + style.letterSpacing());
+            b.add(id, i, i + 1, 1, COMMON, GlyphOrientation.HORIZONTAL_0);
+            b.xAdvance[b.size - 1] = b.advances[b.size - 1] = step;
+        }
+    }
+
+    /// Recognizes Mongolian free variation selectors and both standard selector ranges.
+    private static boolean selector(int cp) {
+        return cp >= 0x180b && cp <= 0x180d || cp == 0x180f
+                || cp >= 0xfe00 && cp <= 0xfe0f || cp >= 0xe0100 && cp <= 0xe01ef;
+    }
+
+    /// Resolves the run from a disconnected initial state, including after line wrapping.
+    void map(ShapingBuffer b, String text, int start, int end, FontFace face, TableTag script,
+             boolean rtl, boolean vertical) {
+        boolean mongolian = MONGOLIAN.equals(script);
+        boolean cursive = mongolian || ARABIC.equals(script);
+        pending = -1;
+        // A wrapped suffix retains the separator's effect even when it starts a new run.
+        forced = mongolian && start > 0 && suffixSeparator(text.codePointBefore(start));
+        int barrier = 0;
+        graphemes.reset();
+        if (start < end) graphemes.accept(text.codePointAt(start));
+        for (int cluster = start, next; cluster < end; cluster = next) {
+            int first = text.codePointAt(cluster);
+            next = cluster + Character.charCount(first);
+            while (next < end && !graphemes.accept(text.codePointAt(next))) {
+                next += Character.charCount(text.codePointAt(next));
+            }
+            VerticalOrientation vo = vertical ? UnicodeProperties.verticalOrientation(first) : VerticalOrientation.U;
+            GlyphOrientation orientation = vo == VerticalOrientation.R || vo == VerticalOrientation.TR
+                    ? GlyphOrientation.ROTATED_90_CW : GlyphOrientation.HORIZONTAL_0;
+            int verticalForms = !vertical || vo == VerticalOrientation.R ? 0
+                    : vo == VerticalOrientation.U ? VRT2 : VERT;
+            for (int p = cluster; p < next;) {
+                int cp = text.codePointAt(p);
+                p += Character.charCount(cp);
+                if (selector(cp)) continue;
+                int mask = COMMON | verticalForms;
+                if (cursive) mask |= joining(b, cp, mongolian);
+                var cls = UnicodeProperties.graphemeBreakClass(cp);
+                if (cp == 0x200c || cp == 0x180e) barrier = BARRIER;
+                if (hidden(cp, cls, cursive)) continue;
+                if (cls == GraphemeBreakClass.EXTEND) mask |= MARK;
+                int mapped = rtl ? UnicodeProperties.bidiMirror(cp) : cp;
+                int base = face.glyphId(mapped), id = base;
+                while (p < next && selector(text.codePointAt(p))) {
+                    int vs = text.codePointAt(p);
+                    int variant = face.glyphId(mapped, vs);
+                    if (variant != base) id = variant;
+                    p += Character.charCount(vs);
+                }
+                if (id == 0 && (cp == 0x180e || cp == 0x200d)) continue;
+                b.add(id, cluster, next, 1, mask | barrier, orientation);
+                barrier = 0;
+            }
+        }
+    }
+
+    /// Keeps a mapped emoji joiner available to a ligature lookup.
+    private static boolean hidden(int cp, GraphemeBreakClass cls, boolean cursive) {
+        if (cp == 0x200d) return cursive;
+        if (cp == 0x180e || cp == '\t') return false;
+        return UnicodeProperties.isDefaultIgnorable(cp) || cls == GraphemeBreakClass.CONTROL
+                || cls == GraphemeBreakClass.CR || cls == GraphemeBreakClass.LF;
+    }
+
+    /// Unicode 16 MVS and the legacy NNBSP spelling of a separated suffix.
+    private static boolean suffixSeparator(int cp) {
+        return cp == 0x180e || cp == 0x202f;
+    }
+
+    /// Transparent marks leave the preceding joining opportunity intact.
+    /// Mongolian suffix separators disconnect the stem and select a joining suffix form.
+    private int joining(ShapingBuffer b, int cp, boolean mongolian) {
+        if (mongolian && suffixSeparator(cp)) {
+            pending = -1;
+            forced = true;
+            return 0;
+        }
+        JoiningType type = UnicodeProperties.joiningType(cp);
+        if (type == JoiningType.T) return 0;
+        boolean joinsBack = type == JoiningType.D || type == JoiningType.R || type == JoiningType.C;
+        boolean connected = joinsBack && (pending >= 0 || forced);
+        if (connected && pending >= 0) {
+            int mask = b.featureMasks[pending];
+            b.featureMasks[pending] = mask & ~(ISOL | FINA) | ((mask & FINA) != 0 ? MEDI : INIT);
+        }
+        forced = type == JoiningType.C;
+        pending = type == JoiningType.L || type == JoiningType.D ? b.size : -1;
+        if (type == JoiningType.U || type == JoiningType.C) return 0;
+        return connected ? FINA : ISOL;
+    }
+}

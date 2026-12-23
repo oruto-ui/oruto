@@ -1,0 +1,199 @@
+package cloud.oruto.text.tests;
+
+import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.base.resource.GlyphOrientation;
+import cloud.oruto.base.resource.GlyphRun;
+import cloud.oruto.font.FontFace;
+import cloud.oruto.font.TableTag;
+import cloud.oruto.text.FontEntry;
+import cloud.oruto.text.FontFallbackChain;
+import cloud.oruto.text.FontFeature;
+import cloud.oruto.text.TextAlign;
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.TextLayoutConstraints;
+import cloud.oruto.text.TextLayoutEngine;
+import cloud.oruto.text.TextLayoutResult;
+import cloud.oruto.text.TextParagraph;
+import cloud.oruto.text.TextStyle;
+import cloud.oruto.text.WritingMode;
+import java.util.List;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Black-box shaping through the same paragraph entry point used by renderers.
+@NotNullByDefault
+final class OpenTypeShapingTest {
+    /// Reused across fonts and writing modes to catch stale lookup masks.
+    private final TextLayoutEngine engine = new TextLayoutEngine();
+    /// Face with ligatures, positional forms, kerning and mark anchors.
+    private final FontFace face = TestFontBuilder.face();
+
+    /// Selects overrides on a single face at 20 logical units per em.
+    private static TextStyle style(FontFace font, FontFeature... features) {
+        var builder = TextStyle.builder(FontFallbackChain.of(new FontEntry(new FontResourceId(1), font)), 20f);
+        for (var feature : features) builder.feature(feature);
+        return builder.build();
+    }
+
+    /// Lays out a single unwrapped line.
+    private TextLayoutResult layout(String text, TextStyle style, WritingMode mode) {
+        return engine.layout(TextParagraph.of(text, style), new TextLayoutConstraints(Float.POSITIVE_INFINITY,
+                mode, TextDirection.AUTO, TextAlign.START, 0, 64));
+    }
+
+    /// Lays out horizontal text on the full fixture.
+    private TextLayoutResult shape(String text, FontFeature... features) {
+        return layout(text, style(face, features), WritingMode.HORIZONTAL_TB);
+    }
+
+    /// Compares glyph IDs in visual order across all emitted runs.
+    private static void glyphs(TextLayoutResult result, int... expected) {
+        int index = 0;
+        for (var run : result.glyphRuns()) {
+            for (int i = 0; i < run.glyphCount(); i++) {
+                assertTrue(index < expected.length, "Unexpected glyph " + run.glyphId(i));
+                assertEquals(expected[index++], run.glyphId(i));
+            }
+        }
+        assertEquals(expected.length, index);
+    }
+
+    /// Disabling liga restores individual glyphs. IGNORE_MARKS keeps intervening marks.
+    @Test
+    void ligatureComponentsAndFiltering() {
+        var plain = shape("fi");
+        glyphs(plain, 160);
+        var span = plain.positionedGlyphRuns().getFirst();
+        assertEquals(2, span.ligatureComponentCount(0));
+        assertEquals(0, span.cluster(0));
+        assertEquals(2, span.clusterEnd(0));
+        glyphs(shape("fi", new FontFeature(TableTag.of("liga"), 0)), 'f', 'i');
+        var marked = shape("f\u0301i");
+        glyphs(marked, 160, 2);
+        var joined = marked.positionedGlyphRuns().getFirst();
+        assertEquals(0, joined.cluster(1));
+        assertEquals(3, joined.clusterEnd(0));
+        assertEquals(2, joined.ligatureComponentCount(0));
+    }
+
+    /// User-selected features activate single, alternate and multiple substitutions.
+    @Test
+    void featureOverrides() {
+        glyphs(shape("1"), '1');
+        glyphs(shape("1", FontFeature.TNUM), 161);
+        glyphs(shape("1", FontFeature.TNUM, new FontFeature(TableTag.of("tnum"), 0)), '1');
+        glyphs(shape("X", new FontFeature(TableTag.of("salt"), 2)), 163);
+        var expanded = shape("X", new FontFeature(TableTag.of("ss01"), 1));
+        glyphs(expanded, 'A', 'B');
+        assertEquals(0, expanded.positionedGlyphRuns().getFirst().cluster(1));
+    }
+
+    /// Language selection and GDEF flags filter lookups independently of feature enablement.
+    @Test
+    void languageAndLookupFlags() {
+        var japanese = TextStyle.builder(style(face).fonts(), 20f).language(TableTag.of("JAN ")).build();
+        glyphs(shape("\u65e5"), 182);
+        glyphs(layout("\u65e5", japanese, WritingMode.HORIZONTAL_TB), 187);
+        glyphs(shape("X", new FontFeature(TableTag.of("ss03"), 1)), 'X');
+        glyphs(shape("fi", new FontFeature(TableTag.of("ss04"), 1)), 160);
+        for (String tag : List.of("ss05", "ss06")) {
+            var feature = new FontFeature(TableTag.of(tag), 1);
+            glyphs(shape("B\u0300", feature), 'B', 1);
+            glyphs(shape("B\u0301", feature), 'B', 3);
+        }
+    }
+
+    /// Returns the horizontal spacing of the first two glyphs.
+    private static float distance(TextLayoutResult result) {
+        var run = result.glyphRuns().getFirst();
+        return run.xOffset(1) - run.xOffset(0);
+    }
+
+    /// GPOS pair and class kerning take precedence over legacy kern.
+    @Test
+    void positioning() {
+        assertEquals(10f, distance(shape("AV")));
+        assertEquals(11f, distance(shape("To")));
+        assertEquals(12f, distance(shape("AV", new FontFeature(TableTag.of("kern"), 0))));
+        var legacy = style(new TestFontBuilder().legacy().build());
+        assertEquals(9f, distance(layout("AV", legacy, WritingMode.HORIZONTAL_TB)));
+        var single = shape("X", new FontFeature(TableTag.of("ss02"), 1));
+        assertEquals(2f, single.glyphRuns().getFirst().xOffset(0));
+        assertEquals(single.firstBaseline() - 1f, single.glyphRuns().getFirst().yOffset(0));
+    }
+
+    /// Verifies anchor displacement independently of visual glyph order.
+    private static void anchored(GlyphRun run, int base, int mark) {
+        assertEquals(2, run.glyphCount());
+        int b = run.glyphId(0) == base ? 0 : 1;
+        assertEquals(base, run.glyphId(b));
+        assertEquals(mark, run.glyphId(1 - b));
+        assertEquals(2f, run.xOffset(1 - b) - run.xOffset(b));
+        assertEquals(-8f, run.yOffset(1 - b) - run.yOffset(b));
+    }
+
+    /// Hebrew uses RTL mark positioning but never activates cursive substitutions.
+    @Test
+    void marksAndHebrew() {
+        anchored(shape("A\u0301").glyphRuns().getFirst(), 'A', 2);
+        anchored(shape("\u05d0\u05b0").glyphRuns().getFirst(), 130, 3);
+        glyphs(shape("\u05d0\u05d1"), 131, 130);
+        glyphs(shape("(\u05d0"), 130, ')');
+    }
+
+    /// Transparent marks preserve joining, while a right-joining letter blocks a forward connection.
+    @Test
+    void arabic() {
+        glyphs(shape("\u0628"), 308);
+        glyphs(shape("\u0628\u0628\u0628"), 608, 508, 408);
+        glyphs(shape("\u0628\u0627\u0628"), 308, 607, 408);
+        var marked = shape("\u0628\u064e\u0628\u0628");
+        glyphs(marked, 608, 508, 4, 408);
+        glyphs(shape("\u0628\u200c\u0628"), 308, 308);
+    }
+
+    /// Mongolian FVS is applied before contextual substitutions. MVS and NNBSP separate suffixes.
+    @Test
+    void mongolian() {
+        glyphs(shape("\u1820\u1821\u1822"), 460, 561, 662);
+        glyphs(shape("\u1820\u180b\u1821"), 560, 661);
+        glyphs(shape("\u1820\u180e\u1821"), 360, 661);
+        glyphs(shape("\u1820\u202f\u1821"), 360, 32, 661);
+        glyphs(shape("\u1820\u180e\u1821\u1822"), 360, 561, 662);
+    }
+
+    /// The fixture advertises vrt2 even without vert to expose double rotation.
+    @Test
+    void verticalAlternates() {
+        var upright = layout("\u30fc", style(face, FontFeature.VRT2), WritingMode.VERTICAL_RL);
+        glyphs(upright, 171);
+        assertEquals(GlyphOrientation.HORIZONTAL_0, upright.glyphRuns().getFirst().orientation());
+        var rotated = style(new TestFontBuilder().withoutVert().build(), FontFeature.VRT2);
+        var sideways = layout("\u30fc", rotated, WritingMode.VERTICAL_RL);
+        glyphs(sideways, 170);
+        assertEquals(GlyphOrientation.ROTATED_90_CW, sideways.glyphRuns().getFirst().orientation());
+        glyphs(layout("A", rotated, WritingMode.VERTICAL_LR), 'A');
+        var punctuation = layout("\u3001", rotated, WritingMode.VERTICAL_RL);
+        assertEquals(GlyphOrientation.HORIZONTAL_0, punctuation.glyphRuns().getFirst().orientation());
+    }
+
+    /// Fallback returns to the primary monospace grid after a supplementary scalar.
+    @Test
+    void fallbackRetainsUtf16Clusters() {
+        var primary = new FontEntry(new FontResourceId(1), new TestFontBuilder().asciiOnly().build());
+        var secondary = new FontEntry(new FontResourceId(2), face);
+        var style = TextStyle.builder(FontFallbackChain.of(primary, secondary), 20f).build();
+        var result = layout("fi\ud83d\ude00A", style, WritingMode.HORIZONTAL_TB);
+        glyphs(result, 'f', 'i', 175, 'A');
+        var spans = result.positionedGlyphRuns();
+        assertEquals(3, spans.size());
+        assertEquals(primary.id(), spans.get(0).glyphRun().fontId());
+        assertEquals(secondary.id(), spans.get(1).glyphRun().fontId());
+        assertEquals(primary.id(), spans.get(2).glyphRun().fontId());
+        assertEquals(2, spans.get(1).cluster(0));
+        assertEquals(4, spans.get(1).clusterEnd(0));
+        assertEquals(4, spans.get(2).cluster(0));
+    }
+}

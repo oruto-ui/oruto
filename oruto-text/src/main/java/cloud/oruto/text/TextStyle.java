@@ -1,0 +1,168 @@
+package cloud.oruto.text;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.font.TableTag;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Shape and paint properties shared by a span of text.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class TextStyle {
+    /// Priority order for missing glyphs.
+    private final FontFallbackChain fonts;
+    /// Size in logical units.
+    private final float fontSize;
+    /// Line box height relative to the font size.
+    private final float lineHeightMultiplier;
+    /// Extra space after a shaped cluster.
+    private final float letterSpacing;
+    /// Optional OpenType language system.
+    private final @Nullable TableTag language;
+    /// Overrides in declaration order.
+    private final @Unmodifiable List<FontFeature> features;
+    /// Opaque application style identifier.
+    private final int styleTag;
+    /// Foreground color.
+    private final Color color;
+
+    /// Freezes all feature overrides.
+    private TextStyle(Builder b) {
+        if (!(b.fontSize > 0 && b.lineHeightMultiplier > 0)
+                || !Float.isFinite(b.fontSize * b.lineHeightMultiplier) || !Float.isFinite(b.letterSpacing)) {
+            throw new IllegalArgumentException("Invalid text metrics");
+        }
+        fonts = b.fonts;
+        fontSize = b.fontSize;
+        lineHeightMultiplier = b.lineHeightMultiplier;
+        letterSpacing = b.letterSpacing;
+        language = b.language;
+        features = List.copyOf(b.features);
+        styleTag = b.styleTag;
+        color = b.color;
+    }
+
+    /// Starts with black text and a 1.2 line-height multiplier.
+    public static Builder builder(FontFallbackChain fonts, float fontSize) {
+        return new Builder(fonts, fontSize);
+    }
+
+    /// Priority order for missing glyphs.
+    public FontFallbackChain fonts() {
+        return fonts;
+    }
+
+    /// Size in logical units.
+    public float fontSize() {
+        return fontSize;
+    }
+
+    /// Line box height relative to the font size.
+    public float lineHeightMultiplier() {
+        return lineHeightMultiplier;
+    }
+
+    /// Extra space after a shaped cluster.
+    public float letterSpacing() {
+        return letterSpacing;
+    }
+
+    /// Optional OpenType language system.
+    public @Nullable TableTag language() {
+        return language;
+    }
+
+    /// Overrides in declaration order.
+    public @Unmodifiable List<FontFeature> features() {
+        return features;
+    }
+
+    /// Opaque application style identifier.
+    public int styleTag() {
+        return styleTag;
+    }
+
+    /// Foreground color.
+    public Color color() {
+        return color;
+    }
+
+    /// Mutable style configuration.
+    @NotNullByDefault
+    public static final class Builder {
+        /// Priority order for missing glyphs.
+        private final FontFallbackChain fonts;
+        /// Size in logical units.
+        private final float fontSize;
+        /// Line box height relative to the font size.
+        private float lineHeightMultiplier = 1.2f;
+        /// Extra space after a shaped cluster.
+        private float letterSpacing = 0;
+        /// Optional OpenType language system.
+        private @Nullable TableTag language = null;
+        /// Overrides in declaration order.
+        private final List<FontFeature> features = new ArrayList<>();
+        /// Opaque application style identifier.
+        private int styleTag = 0;
+        /// Foreground color.
+        private Color color = Color.BLACK;
+
+        /// Requires a font chain.
+        private Builder(FontFallbackChain fonts, float fontSize) {
+            this.fonts = Objects.requireNonNull(fonts);
+            this.fontSize = fontSize;
+        }
+
+        /// Line box height relative to the font size.
+        public Builder lineHeightMultiplier(float value) {
+            lineHeightMultiplier = value;
+            return this;
+        }
+
+        /// Extra space after a shaped cluster.
+        public Builder letterSpacing(float value) {
+            letterSpacing = value;
+            return this;
+        }
+
+        /// Optional OpenType language system.
+        public Builder language(@Nullable TableTag value) {
+            language = value;
+            return this;
+        }
+
+        /// Appends an override. Later declarations take precedence.
+        public Builder feature(FontFeature feature) {
+            features.add(Objects.requireNonNull(feature));
+            return this;
+        }
+
+        /// Replaces all feature overrides.
+        public Builder features(List<FontFeature> values) {
+            features.clear();
+            features.addAll(values);
+            return this;
+        }
+
+        /// Opaque application style identifier.
+        public Builder styleTag(int value) {
+            styleTag = value;
+            return this;
+        }
+
+        /// Foreground color.
+        public Builder color(Color value) {
+            color = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Validates the requested metrics and snapshots this configuration.
+        public TextStyle build() {
+            return new TextStyle(this);
+        }
+    }
+}

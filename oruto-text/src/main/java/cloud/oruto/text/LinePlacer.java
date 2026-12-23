@@ -1,0 +1,182 @@
+package cloud.oruto.text;
+
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.resource.GlyphOrientation;
+import cloud.oruto.base.resource.GlyphRun;
+import cloud.oruto.text.ParagraphLayout.Item;
+import cloud.oruto.text.ParagraphLayout.Row;
+import cloud.oruto.text.unicode.BidiRun;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Lowers logical lines to render-ready glyph arrays and physical caret stops.
+@NotNullByDefault
+final class LinePlacer {
+    /// Finalized line breaks and reusable shaping workspace.
+    private final ParagraphLayout layout;
+    /// Inline direction of the first paragraph.
+    private final TextDirection direction;
+    /// Physical axis selection.
+    private final WritingMode mode;
+    /// Whether to exchange the inline and block axes.
+    private final boolean vertical;
+    /// Immutable output records in reading order.
+    private final List<TextLine> lines = new ArrayList<>();
+    /// Render spans in visual order within each line.
+    private final List<PositionedGlyphRun> runs = new ArrayList<>();
+    /// Atomic objects in visual order.
+    private final List<PlacedInlineEmbed> embeds = new ArrayList<>();
+    /// Physical inline edges of each logical grapheme.
+    private final float[] leading, trailing;
+    /// Current inline pen and physical baseline.
+    private float pen, baseline;
+
+    /// Allocates insertion geometry once for this result.
+    LinePlacer(ParagraphLayout layout) {
+        this.layout = layout;
+        direction = layout.bidi.resolvedBaseDirection();
+        mode = layout.constraints.writingMode();
+        vertical = mode.isVertical();
+        leading = new float[layout.flags.length];
+        trailing = new float[layout.flags.length];
+    }
+
+    /// Places columns after total block extent is known so right-to-left columns stay positive.
+    TextLayoutResult place() {
+        float measure = layout.constraints.maxInlineExtent();
+        if (!Float.isFinite(measure)) measure = layout.inlineExtent;
+        float block = 0;
+        for (Row row : layout.rows) {
+            float height = row.before() + row.after();
+            float start = mode == WritingMode.VERTICAL_RL ? layout.blockExtent - block - height : block;
+            baseline = start + row.before();
+            float free = Math.max(0, measure - row.width());
+            TextDirection base = row.start() < layout.text.length()
+                    ? layout.bidi.baseDirectionAt(row.start()) : direction;
+            pen = switch (layout.constraints.alignment()) {
+                case START -> base == TextDirection.RTL ? free : 0;
+                case END -> base == TextDirection.RTL ? 0 : free;
+                case CENTER -> free / 2;
+                case LEFT -> 0;
+                case RIGHT -> free;
+            };
+            Rect box = vertical ? new Rect(start, pen, height, row.width()) : new Rect(pen, start, row.width(), height);
+            lines.add(new TextLine(row.start(), row.end(), box, baseline));
+            var visual = layout.bidi.visualRuns(row.start(), row.end());
+            if (visual.size() > 1) layout.flags[row.start()] |= ParagraphLayout.AMBIGUOUS;
+            for (var run : visual) placeRun(run);
+            block += height;
+        }
+        float inline = Math.max(measure, layout.inlineExtent);
+        Size size = vertical ? new Size(block, inline) : new Size(inline, block);
+        return new TextLayoutResult(layout.constraints.revision(), mode, direction, size,
+                lines, runs, embeds, layout.flags, leading, trailing);
+    }
+
+    /// A level transition inside an indivisible cluster belongs to its first scalar.
+    private int stop(int p) {
+        while ((layout.flags[p] & ParagraphLayout.STOP) == 0) p++;
+        return p;
+    }
+
+    /// Walks style and font changes backwards in odd runs while shaping each slice logically.
+    private void placeRun(BidiRun run) {
+        boolean rtl = run.direction() == TextDirection.RTL;
+        int start = stop(run.start()), end = stop(run.end());
+        if (start == end) return;
+        int first = layout.indexAt(start), last = layout.indexAt(end - 1);
+        for (int index = rtl ? last : first; index >= first && index <= last; index += rtl ? -1 : 1) {
+            var item = layout.items.get(index);
+            int a = Math.max(item.start(), start), b = Math.min(item.end(), end);
+            float origin = pen;
+            if (item.embed() != null) {
+                embed(item.embed(), a);
+            } else {
+                var buffer = layout.shape(item, a, b, rtl);
+                layout.distribute(buffer, a, b);
+                for (int i = 0; i < buffer.size;) {
+                    int j = i + 1;
+                    while (j < buffer.size && buffer.orientations[visual(buffer, i, rtl)]
+                            == buffer.orientations[visual(buffer, j, rtl)]) j++;
+                    glyphs(item, buffer, i, j, rtl);
+                    i = j;
+                }
+            }
+            float pos = rtl ? pen : origin;
+            for (int p = a; p < b; p = layout.next(p)) {
+                if (rtl) layout.flags[p] |= ParagraphLayout.RTL;
+                if (layout.widths[p] == 0) layout.flags[lines.getLast().startUtf16()] |= ParagraphLayout.AMBIGUOUS;
+                leading[p] = pos;
+                pos += rtl ? -layout.widths[p] : layout.widths[p];
+                trailing[p] = layout.next(p) == b ? (rtl ? origin : pen) : pos;
+            }
+        }
+    }
+
+    /// Resolves an object baseline from the appropriate block edge.
+    private void embed(InlineEmbed object, int p) {
+        float before = mode == WritingMode.VERTICAL_RL
+                ? object.blockSize() - object.baselineOffset() : object.baselineOffset();
+        Rect rect = vertical ? new Rect(baseline - before, pen, object.blockSize(), object.inlineSize())
+                : new Rect(pen, baseline - before, object.inlineSize(), object.blockSize());
+        embeds.add(new PlacedInlineEmbed(object, p, lines.size() - 1, rect));
+        pen += object.inlineSize();
+    }
+
+    /// Visual index to logical index in the scratch buffer.
+    private static int visual(ShapingBuffer b, int i, boolean rtl) {
+        return rtl ? b.size - 1 - i : i;
+    }
+
+    /// Exports one orientation, retaining absolute cluster offsets and conservative ink bounds.
+    private void glyphs(Item item, ShapingBuffer b, int start, int end, boolean rtl) {
+        var style = Objects.requireNonNull(item.style());
+        var font = Objects.requireNonNull(item.font());
+        var metrics = font.face().metrics();
+        float scale = style.fontSize() / metrics.unitsPerEm();
+        int count = end - start;
+        int[] ids = new int[count], clusters = new int[count], ends = new int[count], components = new int[count];
+        float[] x = new float[count], y = new float[count];
+        GlyphOrientation orientation = b.orientations[visual(b, start, rtl)];
+        boolean rotated = orientation == GlyphOrientation.ROTATED_90_CW;
+        float minX = Float.POSITIVE_INFINITY, minY = minX, maxX = -minX, maxY = -minY;
+        float origin = pen;
+        for (int j = 0; j < count; j++) {
+            int i = visual(b, start + j, rtl);
+            ids[j] = b.glyphIds[i];
+            clusters[j] = b.clusters[i];
+            ends[j] = b.clusterEnds[i];
+            components[j] = b.ligatureComponentCount[i];
+            float px = vertical ? baseline : pen;
+            float py = vertical ? pen : baseline;
+            if (rotated) {
+                px -= (metrics.ascent() + metrics.descent()) * scale / 2;
+            } else if (vertical) {
+                // A mark inherits its base's vertical origin even when its own advance is zero.
+                int base = b.attachment[i] < 0 ? i : b.attachment[i];
+                px -= font.face().horizontalAdvance(b.glyphIds[base]) * scale / 2;
+                py += (font.face().verticalAdvance(b.glyphIds[base])
+                        + (metrics.ascent() + metrics.descent())) * scale / 2;
+            }
+            x[j] = px + b.xOffset[i];
+            y[j] = py + b.yOffset[i];
+            minX = Math.min(minX, x[j]);
+            maxX = Math.max(maxX, x[j]);
+            minY = Math.min(minY, y[j]);
+            maxY = Math.max(maxY, y[j]);
+            pen += b.advances[i];
+        }
+        Rect box = metrics.boundingBox();
+        Rect bounds = rotated
+                ? Rect.ofLTRB(minX + box.minY() * scale, minY + box.minX() * scale,
+                        maxX + box.maxY() * scale, maxY + box.maxX() * scale)
+                : Rect.ofLTRB(minX + box.minX() * scale, minY - box.maxY() * scale,
+                        maxX + box.maxX() * scale, maxY - box.minY() * scale);
+        var run = GlyphRun.of(font.id(), style.fontSize(), orientation, ids, x, y, bounds);
+        runs.add(new PositionedGlyphRun(run, vertical ? baseline : origin, vertical ? origin : baseline,
+                style, clusters, ends, components));
+    }
+}
