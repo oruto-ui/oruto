@@ -13,7 +13,7 @@ val coreClasses = configurations.create("coreClasses") {
 }
 
 dependencies {
-    for (module in listOf("base", "font", "text", "image", "scene", "render-cpu")) {
+    for (module in listOf("base", "font", "text", "image", "scene", "render-cpu", "core")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     testCompileOnly(libs.jetbrains.annotations)

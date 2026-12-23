@@ -1,0 +1,77 @@
+package cloud.oruto.core.environment;
+
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.WritingMode;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Persistent identity-keyed environment. Values should themselves be immutable.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class Environment {
+    /// Language and regional formatting.
+    public static final EnvironmentKey<Locale> LOCALE = EnvironmentKey.of(() -> Locale.ROOT);
+    /// Physical writing axes.
+    public static final EnvironmentKey<WritingMode> WRITING_MODE = EnvironmentKey.of(() -> WritingMode.HORIZONTAL_TB);
+    /// Logical inline direction.
+    public static final EnvironmentKey<TextDirection> TEXT_DIRECTION = EnvironmentKey.of(() -> TextDirection.AUTO);
+    /// Suppresses motion where requested.
+    public static final EnvironmentKey<Boolean> REDUCED_MOTION = EnvironmentKey.of(() -> false);
+    /// Enables forced color overrides.
+    public static final EnvironmentKey<Boolean> HIGH_CONTRAST = EnvironmentKey.of(() -> false);
+    /// Device pixels per logical unit on the actual host.
+    public static final EnvironmentKey<Float> RENDER_SCALE = EnvironmentKey.of(() -> 1f);
+    /// Empty snapshot shared across roots.
+    private static final Environment EMPTY = new Environment(Map.of());
+    /// Distinct immutable bindings.
+    private final @Unmodifiable Map<EnvironmentKey<?>, Object> values;
+
+    /// Accepts a frozen map.
+    private Environment(@Unmodifiable Map<EnvironmentKey<?>, Object> values) {
+        this.values = values;
+    }
+
+    /// Returns the snapshot with no explicit bindings.
+    public static Environment empty() {
+        return EMPTY;
+    }
+
+    /// Replaces one binding without changing the source.
+    public <T> Environment with(EnvironmentKey<T> key, T value) {
+        if (key == RENDER_SCALE && value instanceof Float scale && (!(scale > 0) || !Float.isFinite(scale))) {
+            throw new IllegalArgumentException("Invalid render scale");
+        }
+        var copy = new HashMap<>(values);
+        copy.put(key, value);
+        return new Environment(Map.copyOf(copy));
+    }
+
+    /// Reads a retained value or the key's default.
+    @SuppressWarnings("unchecked")
+    public <T> T get(EnvironmentKey<T> key) {
+        @Nullable Object value = values.get(key);
+        return value == null ? key.defaultValue() : (T) value;
+    }
+
+    /// Whether the snapshot explicitly contains this key.
+    public boolean containsLocal(EnvironmentKey<?> key) {
+        return values.containsKey(key);
+    }
+
+    /// Overlays all explicit provider bindings.
+    public Environment overlay(Environment overrides) {
+        if (overrides.values.isEmpty()) return this;
+        var copy = new HashMap<>(values);
+        copy.putAll(overrides.values);
+        return new Environment(Map.copyOf(copy));
+    }
+
+    /// A popup inherits its logical owner's context and its host's physical scale.
+    public static Environment mergeSurfaceOverrides(Environment logicalOwnerEnv, Environment hostSurfaceEnv) {
+        return logicalOwnerEnv.with(RENDER_SCALE, hostSurfaceEnv.get(RENDER_SCALE));
+    }
+}

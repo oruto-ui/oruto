@@ -1,0 +1,218 @@
+package cloud.oruto.core.tests;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.CornerRadii;
+import cloud.oruto.base.reactive.EffectScope;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.CommitPhase;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.animation.Easing;
+import cloud.oruto.core.animation.SpringSpec;
+import cloud.oruto.core.component.ContainerWidget;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.style.PseudoState;
+import cloud.oruto.core.style.SpringTransition;
+import cloud.oruto.core.style.StyleBuilder;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.core.style.StyleResolver;
+import cloud.oruto.core.style.StyleSheet;
+import cloud.oruto.core.style.TweenTransition;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Reactive cascade and motion at deterministic frame times.
+@NotNullByDefault
+final class StyleTest {
+    /// Priority is independent of declaration order and losing bindings are dormant.
+    @Test
+    void cascade() {
+        var opacity = Signal.ofFloat(0.7f);
+        var theme = new StyleBuilder().opacity(0.1f).fontSize(10).build();
+        var policy = new StyleBuilder().opacity(0.9f).build();
+        var env = Environment.empty().with(StyleSheet.THEME, theme).with(StyleSheet.FORCED_COLORS, policy);
+        var widget = new ContainerWidget().style(s -> s
+                .opacity(opacity::get)
+                .pseudo(PseudoState.HOVERED, p -> p.opacity(0.5f))
+                .variant(v -> v.opacity(0.3f)));
+        var themed = new ContainerWidget();
+        var variant = new ContainerWidget().style(s -> s
+                .pseudo(PseudoState.HOVERED, p -> p
+                        .pseudo(PseudoState.PRESSED, both -> both.opacity(0.6f))
+                        .opacity(0.5f))
+                .variant(v -> v.opacity(0.3f)));
+        var parent = new ContainerWidget().children(themed, widget, variant).style(s -> s.fontSize(16));
+        try (var runtime = new UiRuntime()) {
+            runtime.mount(parent, env);
+            runtime.commitFrame(1);
+            assertEquals(0.1f, themed.target(StyleKey.OPACITY));
+            assertEquals(16f, themed.presented(StyleKey.FONT_SIZE));
+            assertEquals(0.3f, variant.target(StyleKey.OPACITY));
+            runtime.runEventBatch(() -> {
+                variant.setPseudoState(PseudoState.HOVERED, true);
+                widget.setPseudoState(PseudoState.HOVERED, true);
+            });
+            runtime.commitFrame(2);
+            assertEquals(0.5f, variant.presented(StyleKey.OPACITY));
+            assertEquals(0.7f, widget.presented(StyleKey.OPACITY));
+            runtime.runEventBatch(() -> variant.setPseudoState(PseudoState.PRESSED, true));
+            runtime.commitFrame(3);
+            assertEquals(0.6f, variant.target(StyleKey.OPACITY));
+        }
+        var calls = new AtomicInteger();
+        var sheet = new StyleBuilder().opacity(opacity::get).build();
+        try (var scope = new EffectScope();
+             var resolver = new StyleResolver(sheet, scope, calls::incrementAndGet)) {
+            resolver.resolve(env, 0, 0, null);
+            resolver.resolve(env.with(Environment.HIGH_CONTRAST, true), 0, 1, null);
+            assertEquals(0.9f, resolver.presented(StyleKey.OPACITY));
+            opacity.set(0.2f);
+            assertEquals(0, calls.get());
+            resolver.resolve(env, 0, 2, null);
+            assertEquals(0.2f, resolver.target(StyleKey.OPACITY));
+        }
+        opacity.set(0.4f);
+        assertEquals(0, calls.get());
+    }
+
+    /// A losing binding must neither run nor enqueue invalidations.
+    @Test
+    void subscribesOnlyToWinningRules() {
+        var low = Signal.ofFloat(0.2f);
+        var high = Signal.ofFloat(0.8f);
+        var calls = new AtomicInteger();
+        var sheet = new StyleBuilder()
+                .variant(v -> v.opacity(low::get))
+                .pseudo(PseudoState.HOVERED, p -> p.opacity(high::get))
+                .forcedColors(p -> p.opacity(1f)).build();
+        try (var scope = new EffectScope();
+             var resolver = new StyleResolver(sheet, scope, calls::incrementAndGet)) {
+            var env = Environment.empty();
+            resolver.resolve(env, 0, 0, null);
+            low.set(0.1f);
+            assertEquals(1, calls.get());
+            int hover = PseudoState.HOVERED.mask();
+            resolver.resolve(env, hover, 1, null);
+            assertEquals(0.8f, resolver.target(StyleKey.OPACITY));
+            low.set(0.3f);
+            assertEquals(1, calls.get());
+            high.set(0.6f);
+            assertEquals(2, calls.get());
+            resolver.resolve(env.with(Environment.HIGH_CONTRAST, true), hover, 2, null);
+            assertEquals(1f, resolver.presented(StyleKey.OPACITY));
+            high.set(0.9f);
+            assertEquals(2, calls.get());
+        }
+    }
+
+    /// Binding pulls run in phase four. Interrupting a tween keeps the current sample.
+    @Test
+    void tween() {
+        var value = Signal.ofFloat(0f);
+        try (var runtime = new UiRuntime()) {
+            var widget = new ContainerWidget().style(s -> s.opacity(() -> {
+                assertEquals(CommitPhase.STYLE_RESOLUTION, runtime.currentPhase());
+                return value.get();
+            }).transition(StyleKey.OPACITY, new TweenTransition(100_000_000L, Easing.LINEAR)));
+            runtime.mount(widget);
+            runtime.commitFrame(0);
+            assertFalse(runtime.hasPendingWork());
+            runtime.runEventBatch(() -> value.set(1));
+            runtime.commitFrame(10_000_000L);
+            assertEquals(1f, widget.target(StyleKey.OPACITY));
+            assertEquals(0f, widget.presented(StyleKey.OPACITY));
+            assertTrue(runtime.hasPendingWork());
+            runtime.commitFrame(60_000_000L);
+            assertEquals(0.5f, widget.presented(StyleKey.OPACITY), 0.0001f);
+            runtime.runEventBatch(() -> value.set(0));
+            runtime.commitFrame(60_000_000L);
+            assertEquals(0.5f, widget.presented(StyleKey.OPACITY), 0.0001f);
+            runtime.commitFrame(61_000_000L);
+            assertTrue(widget.presented(StyleKey.OPACITY) > 0.5f);
+            runtime.commitFrame(160_000_000L);
+            assertEquals(0f, widget.presented(StyleKey.OPACITY));
+            assertFalse(runtime.hasPendingWork());
+        }
+    }
+
+    /// Replacing a sheet detaches the old expression and starts from the last presentation.
+    @Test
+    void replacesLiveSheet() {
+        var old = Signal.ofFloat(0f);
+        var widget = new ContainerWidget().style(s -> s.opacity(old::get));
+        var transition = new TweenTransition(100, Easing.LINEAR);
+        try (var runtime = new UiRuntime()) {
+            runtime.mount(widget);
+            runtime.commitFrame(0);
+            runtime.runEventBatch(() -> widget.style(s -> s.opacity(1f).transition(StyleKey.OPACITY, transition)));
+            runtime.commitFrame(1);
+            assertEquals(0f, widget.presented(StyleKey.OPACITY));
+            assertEquals(1f, widget.target(StyleKey.OPACITY));
+            runtime.commitFrame(51);
+            assertEquals(0.5f, widget.presented(StyleKey.OPACITY));
+            runtime.commitFrame(101);
+            assertEquals(1f, widget.presented(StyleKey.OPACITY));
+            old.set(0.25f);
+            assertFalse(runtime.hasPendingWork());
+        }
+    }
+
+    /// A reversed spring travels briefly in the old direction before settling.
+    @Test
+    void springAndReducedMotion() {
+        for (boolean reduced : new boolean[]{false, true}) {
+            var value = Signal.ofFloat(0f);
+            var widget = new ContainerWidget().style(s -> s.bind(StyleKey.GAP, value::get)
+                    .transition(StyleKey.GAP, new SpringTransition(SpringSpec.SMOOTH)));
+            try (var runtime = new UiRuntime()) {
+                runtime.mount(widget, Environment.empty().with(Environment.REDUCED_MOTION, reduced));
+                runtime.commitFrame(0);
+                runtime.runEventBatch(() -> value.set(10));
+                runtime.commitFrame(10_000_000L);
+                if (reduced) {
+                    assertEquals(10f, widget.presented(StyleKey.GAP));
+                    assertFalse(runtime.hasPendingWork());
+                    continue;
+                }
+                runtime.commitFrame(60_000_000L);
+                float midway = widget.presented(StyleKey.GAP);
+                assertTrue(midway > 0 && midway < 10);
+                runtime.runEventBatch(() -> value.set(0));
+                runtime.commitFrame(60_000_000L);
+                assertEquals(midway, widget.presented(StyleKey.GAP));
+                runtime.commitFrame(61_000_000L);
+                assertTrue(widget.presented(StyleKey.GAP) > midway);
+                runtime.commitFrame(3_000_000_000L);
+                assertEquals(0f, widget.presented(StyleKey.GAP));
+                assertFalse(runtime.hasPendingWork());
+            }
+        }
+    }
+
+    /// Geometry and color use their typed interpolators and dirty domains.
+    @Test
+    void typedMotionAndSnapshotIsolation() {
+        var tween = new TweenTransition(100, Easing.LINEAR);
+        var builder = new StyleBuilder().variant(s -> s.rounded(2))
+                .pseudo(PseudoState.HOVERED, s -> s.rounded(10).foreground(Color.WHITE).gap(4))
+                .transition(StyleKey.CORNER_RADII, tween).transition(StyleKey.FOREGROUND, tween);
+        var sheet = builder.build();
+        builder.rounded(99);
+        try (var scope = new EffectScope();
+             var resolver = new StyleResolver(sheet, scope, () -> fail("Static styles have no subscriptions"))) {
+            var env = Environment.empty();
+            int active = PseudoState.HOVERED.mask();
+            assertEquals(DirtyDomain.PAINT.mask(), resolver.resolve(env, 0, 0, null));
+            assertEquals(DirtyDomain.LAYOUT.mask(), resolver.resolve(env, active, 1, null));
+            assertEquals(DirtyDomain.PAINT.mask(), resolver.resolve(env, active, 51, null));
+            assertEquals(CornerRadii.all(6), resolver.presented(StyleKey.CORNER_RADII));
+            assertEquals(Color.BLACK.lerpOklab(Color.WHITE, 0.5f), resolver.presented(StyleKey.FOREGROUND));
+            resolver.resolve(env.with(Environment.REDUCED_MOTION, true), active, 52, null);
+            assertEquals(Color.WHITE, resolver.presented(StyleKey.FOREGROUND));
+            assertFalse(resolver.isAnimating());
+        }
+    }
+}

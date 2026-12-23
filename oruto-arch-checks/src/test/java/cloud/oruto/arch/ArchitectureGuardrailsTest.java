@@ -60,7 +60,7 @@ class ArchitectureGuardrailsTest {
             }
         }
         assertEquals(Set.of("cloud.oruto.base", "cloud.oruto.font", "cloud.oruto.image", "cloud.oruto.scene",
-                "cloud.oruto.render.cpu", "cloud.oruto.text"), modules);
+                "cloud.oruto.render.cpu", "cloud.oruto.text", "cloud.oruto.core"), modules);
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 

@@ -1,0 +1,15 @@
+/// Single-writer UI commits and retained component lifetimes.
+module cloud.oruto.core {
+    requires static org.jetbrains.annotations;
+    requires transitive cloud.oruto.base;
+    requires transitive cloud.oruto.font;
+    requires transitive cloud.oruto.text;
+    requires transitive cloud.oruto.image;
+    requires transitive cloud.oruto.scene;
+
+    exports cloud.oruto.core;
+    exports cloud.oruto.core.component;
+    exports cloud.oruto.core.environment;
+    exports cloud.oruto.core.style;
+    exports cloud.oruto.core.animation;
+}

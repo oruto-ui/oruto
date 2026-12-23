@@ -1,0 +1,13 @@
+plugins {
+    id("oruto.java-library")
+}
+
+description = "Single-writer UI commits, component lifetimes, styles and animation"
+
+dependencies {
+    api(project(":oruto-base"))
+    api(project(":oruto-font"))
+    api(project(":oruto-text"))
+    api(project(":oruto-image"))
+    api(project(":oruto-scene"))
+}

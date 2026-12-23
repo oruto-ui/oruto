@@ -1,0 +1,59 @@
+package cloud.oruto.core.component;
+
+import cloud.oruto.base.reactive.ReadableBooleanSignal;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// A conditional branch with no retained subscriptions while hidden.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class Show extends Widget {
+    /// Visibility dependency.
+    private final BooleanSupplier condition;
+    /// Lazy child description.
+    private final Supplier<? extends Widget> builder;
+    /// Last observed choice.
+    private boolean visible;
+
+    /// Saves the two independent lazy computations.
+    private Show(BooleanSupplier condition, Supplier<? extends Widget> builder) {
+        this.condition = Objects.requireNonNull(condition);
+        this.builder = Objects.requireNonNull(builder);
+    }
+
+    /// Evaluates the condition reactively.
+    public static Show when(BooleanSupplier condition, Supplier<? extends Widget> builder) {
+        return new Show(condition, builder);
+    }
+
+    /// Observes a primitive source.
+    public static Show when(ReadableBooleanSignal condition, Supplier<? extends Widget> builder) {
+        return when(condition::get, builder);
+    }
+
+    /// Only the condition participates in dependency tracking.
+    @Override
+    void attach() {
+        mountScope().effect(() -> {
+            visible = condition.getAsBoolean();
+            host().structure(this);
+        });
+    }
+
+    /// Preserves the child while the condition stays true.
+    @Override
+    void reconcile() {
+        if (visible == children.isEmpty()) {
+            host().replace(this, visible ? List.of(builder.get()) : List.of());
+        }
+    }
+
+    /// Releases the conditional branch.
+    @Override
+    void detach() {
+        clearGenerated();
+    }
+}

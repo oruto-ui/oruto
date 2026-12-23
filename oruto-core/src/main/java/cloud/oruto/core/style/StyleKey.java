@@ -1,0 +1,95 @@
+package cloud.oruto.core.style;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.CornerRadii;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.scene.Shadow;
+import cloud.oruto.scene.SolidBrush;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Identity key defining the type, default, inheritance and invalidation cost of a style property.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class StyleKey<T> {
+    /// Surface fill. Only solid brush pairs blend continuously.
+    public static final StyleKey<Brush> BACKGROUND = new StyleKey<>(Brush.solid(Color.TRANSPARENT),
+            DirtyDomain.PAINT, (a, b, t) -> a instanceof SolidBrush x && b instanceof SolidBrush y
+                    ? Brush.solid(ValueInterpolator.COLOR.interpolate(x.color(), y.color(), t)) : b);
+    /// Inherited text and icon color.
+    public static final StyleKey<Color> FOREGROUND = new StyleKey<>(Color.BLACK,
+            DirtyDomain.PAINT, ValueInterpolator.COLOR, true);
+    /// Overall paint opacity.
+    public static final StyleKey<Float> OPACITY = new StyleKey<>(1f, DirtyDomain.PAINT,
+            (a, b, t) -> Math.clamp(ValueInterpolator.FLOAT.interpolate(a, b, t), 0f, 1f));
+    /// Per-corner rounding.
+    public static final StyleKey<CornerRadii> CORNER_RADII = new StyleKey<>(CornerRadii.ZERO,
+            DirtyDomain.PAINT, ValueInterpolator.RADII);
+    /// Border extent in logical units.
+    public static final StyleKey<Float> BORDER_WIDTH = length(0f);
+    /// Border ink.
+    public static final StyleKey<Color> BORDER_COLOR = new StyleKey<>(Color.TRANSPARENT,
+            DirtyDomain.PAINT, ValueInterpolator.COLOR);
+    /// A transparent shadow by default.
+    public static final StyleKey<Shadow> SHADOW = new StyleKey<>(Shadow.outer(0, 0, 0, Color.TRANSPARENT),
+            DirtyDomain.PAINT, null);
+    /// Inset along the inline axis.
+    public static final StyleKey<Float> PADDING_INLINE = length(0f);
+    /// Inset along the block axis.
+    public static final StyleKey<Float> PADDING_BLOCK = length(0f);
+    /// Space between neighboring elements.
+    public static final StyleKey<Float> GAP = length(0f);
+    /// Inherited font size in logical units.
+    public static final StyleKey<Float> FONT_SIZE = new StyleKey<>(14f, DirtyDomain.LAYOUT,
+            (a, b, t) -> Math.max(Float.MIN_NORMAL, ValueInterpolator.FLOAT.interpolate(a, b, t)), true);
+
+    /// Initial value for absent declarations.
+    private final T defaultValue;
+    /// Domain affected by changes to the presentation.
+    private final DirtyDomain domain;
+    /// Optional transition function.
+    private final @Nullable ValueInterpolator<T> interpolator;
+    /// Whether a parent's value participates in the cascade.
+    private final boolean inherited;
+
+    /// Defines a non-inherited key.
+    public StyleKey(T defaultValue, DirtyDomain domain, @Nullable ValueInterpolator<T> interpolator) {
+        this(defaultValue, domain, interpolator, false);
+    }
+
+    /// Defines a key with explicit inheritance.
+    public StyleKey(T defaultValue, DirtyDomain domain, @Nullable ValueInterpolator<T> interpolator, boolean inherited) {
+        this.defaultValue = Objects.requireNonNull(defaultValue);
+        this.domain = Objects.requireNonNull(domain);
+        this.interpolator = interpolator;
+        this.inherited = inherited;
+    }
+
+    /// Creates a nonnegative layout length.
+    private static StyleKey<Float> length(float initial) {
+        return new StyleKey<>(initial, DirtyDomain.LAYOUT,
+                (a, b, t) -> Math.max(0f, ValueInterpolator.FLOAT.interpolate(a, b, t)));
+    }
+
+    /// Value used without a contributing declaration.
+    public T defaultValue() {
+        return defaultValue;
+    }
+
+    /// Domain invalidated when the presented value changes.
+    public DirtyDomain domain() {
+        return domain;
+    }
+
+    /// Interpolator or null for a discrete change.
+    public @Nullable ValueInterpolator<T> interpolator() {
+        return interpolator;
+    }
+
+    /// Whether descendants inherit this property by default.
+    public boolean inherited() {
+        return inherited;
+    }
+}

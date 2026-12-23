@@ -11,5 +11,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "oruto"
 
-include(":oruto-base", ":oruto-font", ":oruto-text", ":oruto-image", ":oruto-scene", ":oruto-render-cpu", ":oruto-arch-checks")
+include(":oruto-base", ":oruto-font", ":oruto-text", ":oruto-image", ":oruto-scene", ":oruto-render-cpu",
+    ":oruto-core", ":oruto-arch-checks")
 include(":oruto-benchmarks")

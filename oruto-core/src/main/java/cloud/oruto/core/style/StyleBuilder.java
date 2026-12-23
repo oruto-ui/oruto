@@ -1,0 +1,166 @@
+package cloud.oruto.core.style;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.CornerRadii;
+import cloud.oruto.core.style.StyleSheet.Layer;
+import cloud.oruto.core.style.StyleSheet.Rule;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.scene.Shadow;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Builds declarations from low-priority defaults through explicit inline values.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class StyleBuilder {
+    /// Current rule layer.
+    private final Layer layer;
+    /// Combined conditions of enclosing pseudo-state blocks.
+    private final int required;
+    /// Rules in declaration order.
+    private final List<Rule<?>> rules = new ArrayList<>();
+    /// Per-property motion independent of the winning declaration.
+    private final Map<StyleKey<?>, TransitionSpec> transitions = new HashMap<>();
+
+    /// Direct setters on the root builder are inline overrides.
+    public StyleBuilder() {
+        this(Layer.INLINE, 0);
+    }
+
+    /// Collects declarations with a common condition.
+    private StyleBuilder(Layer layer, int required) {
+        this.layer = layer;
+        this.required = required;
+    }
+
+    /// Declares a constant style value.
+    public <T> StyleBuilder set(StyleKey<T> key, T value) {
+        Objects.requireNonNull(value);
+        rules.add(new Rule<>(Objects.requireNonNull(key), layer, required, () -> value, false));
+        return this;
+    }
+
+    /// Tracks only the binding that wins the cascade during style resolution.
+    public <T> StyleBuilder bind(StyleKey<T> key, Supplier<? extends T> value) {
+        rules.add(new Rule<>(Objects.requireNonNull(key), layer, required, Objects.requireNonNull(value), true));
+        return this;
+    }
+
+    /// Supplies defaults below variants.
+    public StyleBuilder theme(Consumer<StyleBuilder> body) {
+        return block(Layer.THEME, required, body);
+    }
+
+    /// Sets values below pseudo-state and inline rules.
+    public StyleBuilder variant(Consumer<StyleBuilder> body) {
+        return block(Layer.VARIANT, required, body);
+    }
+
+    /// Requires this state in addition to conditions from enclosing blocks.
+    public StyleBuilder pseudo(PseudoState state, Consumer<StyleBuilder> body) {
+        return pseudo(state.mask(), body);
+    }
+
+    /// Matches every bit in the mask. More specific combinations win within the same layer.
+    public StyleBuilder pseudo(int mask, Consumer<StyleBuilder> body) {
+        if (mask == 0) throw new IllegalArgumentException("Empty pseudo-state condition");
+        return block(layer == Layer.FORCED ? layer : Layer.PSEUDO, required | mask, body);
+    }
+
+    /// Forces values over inline overrides when high contrast is enabled.
+    public StyleBuilder forcedColors(Consumer<StyleBuilder> body) {
+        return block(Layer.FORCED, required, body);
+    }
+
+    /// Appends a successful declaration block atomically.
+    private StyleBuilder block(Layer layer, int mask, Consumer<StyleBuilder> body) {
+        var nested = new StyleBuilder(layer, mask);
+        body.accept(nested);
+        rules.addAll(nested.rules);
+        transitions.putAll(nested.transitions);
+        return this;
+    }
+
+    /// Applies a transition to changes from any layer of this sheet.
+    public StyleBuilder transition(StyleKey<?> key, TransitionSpec spec) {
+        transitions.put(Objects.requireNonNull(key), Objects.requireNonNull(spec));
+        return this;
+    }
+
+    /// Sets the background brush.
+    public StyleBuilder bg(Brush brush) {
+        return set(StyleKey.BACKGROUND, brush);
+    }
+
+    /// Sets a solid background.
+    public StyleBuilder bg(Color color) {
+        return bg(Brush.solid(color));
+    }
+
+    /// Sets the foreground ink.
+    public StyleBuilder foreground(Color color) {
+        return set(StyleKey.FOREGROUND, color);
+    }
+
+    /// Sets the paint opacity.
+    public StyleBuilder opacity(float opacity) {
+        if (!(opacity >= 0 && opacity <= 1)) throw new IllegalArgumentException("Invalid opacity");
+        return set(StyleKey.OPACITY, opacity);
+    }
+
+    /// Binds opacity to a reactive expression.
+    public StyleBuilder opacity(Supplier<Float> opacity) {
+        return bind(StyleKey.OPACITY, opacity);
+    }
+
+    /// Sets uniform corner radii.
+    public StyleBuilder rounded(float radius) {
+        return set(StyleKey.CORNER_RADII, CornerRadii.all(radius));
+    }
+
+    /// Sets the border thickness.
+    public StyleBuilder borderWidth(float width) {
+        return set(StyleKey.BORDER_WIDTH, width);
+    }
+
+    /// Sets the border ink.
+    public StyleBuilder borderColor(Color color) {
+        return set(StyleKey.BORDER_COLOR, color);
+    }
+
+    /// Sets the shadow.
+    public StyleBuilder shadow(Shadow shadow) {
+        return set(StyleKey.SHADOW, shadow);
+    }
+
+    /// Sets inline-axis padding.
+    public StyleBuilder paddingInline(float value) {
+        return set(StyleKey.PADDING_INLINE, value);
+    }
+
+    /// Sets block-axis padding.
+    public StyleBuilder paddingBlock(float value) {
+        return set(StyleKey.PADDING_BLOCK, value);
+    }
+
+    /// Sets component spacing.
+    public StyleBuilder gap(float value) {
+        return set(StyleKey.GAP, value);
+    }
+
+    /// Sets the font size.
+    public StyleBuilder fontSize(float value) {
+        return set(StyleKey.FONT_SIZE, value);
+    }
+
+    /// Takes an immutable snapshot.
+    public StyleSheet build() {
+        return rules.isEmpty() && transitions.isEmpty() ? StyleSheet.EMPTY : new StyleSheet(rules, transitions);
+    }
+}

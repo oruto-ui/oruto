@@ -1,0 +1,238 @@
+package cloud.oruto.core;
+
+import cloud.oruto.base.reactive.EffectScope;
+import cloud.oruto.base.reactive.ReactiveContext;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.component.WidgetHost;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import static cloud.oruto.core.CommitPhase.*;
+
+/// Single-writer logical commit loop. No clock, thread or presentation wait is created here.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class UiRuntime extends WidgetHost implements AutoCloseable {
+    /// Bounds post-commit feedback without limiting independent events.
+    private static final int MAX_CASCADE = 32;
+    /// A registration is removed when its scope closes.
+    @NotNullByDefault
+    private record Registration(EffectScope scope, FrameTicker ticker) {}
+
+    /// Host diagnostics and optional integration points, called inside their phase barriers.
+    private final Map<CommitPhase, Runnable> hooks = new EnumMap<>(CommitPhase.class);
+    /// Live animation registrations, including paused ones.
+    private final List<Registration> tickers = new ArrayList<>();
+    /// FIFO after successful publication.
+    private final ArrayDeque<Runnable> after = new ArrayDeque<>();
+    /// Last completed logical publication.
+    private @Nullable CommitSnapshot snapshot;
+    /// Most recent failed recovery, cleared on a later successful publish.
+    private @Nullable Throwable failure;
+    /// Surface replacement does not invalidate persistent component identity.
+    private long surfaceGeneration = 1;
+    /// Shutdown is idempotent.
+    private boolean closed;
+
+    /// Binds this runtime to the calling thread.
+    public UiRuntime() {}
+
+    /// Last published version, or zero before the first commit.
+    @Override
+    public long commitVersion() {
+        checkThread();
+        return snapshot == null ? 0 : snapshot.commitVersion();
+    }
+
+    /// Last immutable publication, unchanged by a failed frame.
+    public @Nullable CommitSnapshot lastSnapshot() {
+        checkThread();
+        return snapshot;
+    }
+
+    /// Failure of a root fallback, if any.
+    public @Nullable Throwable lastFailure() {
+        checkThread();
+        return failure;
+    }
+
+    /// Generation of the current physical surface.
+    @Override
+    public long surfaceGeneration() {
+        checkThread();
+        return surfaceGeneration;
+    }
+
+    /// Invalidates presentation without remounting components.
+    public void replaceSurface() {
+        checkExternalMutation();
+        surfaceGeneration++;
+        pending |= DirtyDomain.PAINT.mask();
+    }
+
+    /// Installs a phase entry observer. The same write restrictions apply to callbacks.
+    public void setPhaseHook(CommitPhase stage, Runnable hook) {
+        checkExternalMutation();
+        if (stage == IDLE) throw new IllegalArgumentException("Idle has no callback");
+        hooks.put(stage, Objects.requireNonNull(hook));
+    }
+
+    /// Registers a writer-thread ticker for the supplied lifetime.
+    public void addTicker(EffectScope scope, FrameTicker ticker) {
+        checkThread();
+        var entry = new Registration(scope, Objects.requireNonNull(ticker));
+        scope.onDispose(() -> tickers.remove(entry));
+        tickers.add(entry);
+    }
+
+    /// Reports actual demand, excluding dormant controllers.
+    @Override
+    public boolean hasPendingWork() {
+        checkThread();
+        if (awaitingReplacement()) return false;
+        if (pending != 0 || styleActive || !after.isEmpty()) return true;
+        for (var registration : tickers) if (registration.ticker.isActive()) return true;
+        return false;
+    }
+
+    /// Registers work for phase eight. A hook registered there belongs to the next publication.
+    @Override
+    public void scheduleAfterCommit(Runnable action) {
+        checkThread();
+        after.addLast(bindCallback(Objects.requireNonNull(action)));
+    }
+
+    /// Rejects synchronous re-entry into the writer.
+    private void requireIdle() {
+        checkThread();
+        if (phase != IDLE) throw new CommitPhaseViolationException(phase, "Reentrant commit or input");
+    }
+
+    /// Enters a phase before notifying host observers.
+    private void enter(CommitPhase stage) {
+        phase = stage;
+        @Nullable Runnable hook = hooks.get(stage);
+        if (hook != null) hook.run();
+    }
+
+    /// Coalesces event writes. Mounted subscriptions are pulled in the following propagation phase.
+    @Override
+    public void runEventBatch(Runnable batch) {
+        requireIdle();
+        phase = EVENT_BATCH;
+        try {
+            Signal.batch(() -> {
+                enter(EVENT_BATCH);
+                batch.run();
+            });
+        } finally {
+            phase = IDLE;
+        }
+    }
+
+    /// Tickers may unregister through disposal during error recovery.
+    private void advance() {
+        for (var registration : List.copyOf(tickers)) {
+            if (!registration.scope.isDisposed() && registration.ticker.isActive()) {
+                pending |= DirtyDomain.REACTIVE.mask();
+                tick(registration.scope, () -> registration.ticker.tick(frameTime));
+            }
+        }
+    }
+
+    /// Publishes once after every guarded phase succeeds.
+    @SuppressWarnings("try")
+    private void publish() {
+        try (var guard = ReactiveContext.installGuard(this::checkWrite)) {
+            enter(REACTIVE_PROPAGATION);
+            advance();
+            propagate();
+            enter(STRUCTURAL_RECONCILIATION);
+            reconcileTree();
+            enter(STYLE_RESOLUTION);
+            walk();
+            enter(LAYOUT_AND_SNAP);
+            walk();
+            enter(SCENE_PROJECTION);
+            walk();
+            enter(ATOMIC_PUBLISH);
+            publishTree();
+            snapshot = new CommitSnapshot(commitVersion() + 1, surfaceGeneration, frameTime, pending);
+            pending = 0;
+            failure = null;
+        }
+    }
+
+    /// Captures a fixed prefix so callbacks cannot grow their own dispatch turn.
+    private void postCommit() {
+        int count = after.size();
+        phase = POST_COMMIT_EFFECTS;
+        Signal.batch(() -> {
+            retirePrevious();
+            enter(POST_COMMIT_EFFECTS);
+            for (int i = 0; i < count; i++) after.removeFirst().run();
+        });
+    }
+
+    /// Runs bounded follow-up commits for explicitly scheduled effects. Time never advances implicitly.
+    /// If a live root exhausts all fallbacks, the last publication remains visible until mount or unmount.
+    @Override
+    @SuppressWarnings("try")
+    public @Nullable CommitSnapshot commitFrame(long frameTimeNanos) {
+        requireIdle();
+        if (!hasPendingWork()) return null;
+        frameTime = frameTimeNanos;
+        try {
+            for (int cascade = 0; cascade < MAX_CASCADE; cascade++) {
+                int retained = after.size();
+                try {
+                    publish();
+                } catch (RuntimeException | Error ex) {
+                    try {
+                        phase = STRUCTURAL_RECONCILIATION;
+                        try (var guard = ReactiveContext.installGuard(this::checkWrite)) {
+                            rollbackTree();
+                        }
+                    } catch (RuntimeException | Error cleanup) {
+                        if (cleanup != ex) ex.addSuppressed(cleanup);
+                    } finally {
+                        while (after.size() > retained) after.removeLast();
+                    }
+                    if (ex instanceof RecoveryFailure rejected) {
+                        failure = rejected.getCause();
+                        return snapshot;
+                    }
+                    throw ex;
+                }
+                postCommit();
+                if (after.isEmpty()) return snapshot;
+            }
+            after.clear();
+            throw new IllegalStateException("Post-commit cascade exceeded " + MAX_CASCADE + " publications");
+        } finally {
+            phase = IDLE;
+        }
+    }
+
+    /// Retires every mount, dropping outstanding host callbacks.
+    @Override
+    public void close() {
+        if (closed) return;
+        requireIdle();
+        closed = true;
+        phase = STRUCTURAL_RECONCILIATION;
+        try {
+            closeTree();
+        } finally {
+            after.clear();
+            hooks.clear();
+            tickers.clear();
+            phase = IDLE;
+        }
+    }
+}

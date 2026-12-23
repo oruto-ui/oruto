@@ -1,0 +1,278 @@
+package cloud.oruto.base.tests;
+
+import cloud.oruto.base.reactive.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Black-box writer, subscription, disposal and async supersession checks.
+@NotNullByDefault
+class ReactiveTest {
+    /// Each distinct source value publishes once, including signed zero but excluding repeated NaN.
+    @Test
+    void primitivesAndReferences() {
+        var n = Signal.ofInt(10_000);
+        var l = Signal.ofLong(6_000_000_000L);
+        var f = Signal.ofFloat(0f);
+        var d = Signal.ofDouble(Double.NaN);
+        var flag = Signal.ofBoolean(false);
+        var name = Signal.of("Ada");
+        var text = Signal.computed(name::get);
+        var number = Signal.computedInt(n::get);
+        var size = Signal.computedLong(l::get);
+        var x = Signal.computedFloat(f::get);
+        var y = Signal.computedDouble(d::get);
+        var visible = Signal.computedBoolean(flag::get);
+        int[] runs = {0};
+        try (var scope = new EffectScope()) {
+            scope.effect(() -> {
+                runs[0]++;
+                text.get();
+                number.get();
+                size.get();
+                x.get();
+                y.get();
+                visible.get();
+            });
+            n.set(10_000);
+            l.set(l.peek());
+            f.set(0);
+            d.set(Double.longBitsToDouble(0x7ff8000000000001L));
+            flag.set(false);
+            name.set(new String("Ada"));
+            assertEquals(1, runs[0]);
+            assertEquals(10_001, n.inc());
+            assertEquals(10_000, n.dec());
+            assertEquals(6_000_000_003L, l.add(3));
+            f.set(-0f);
+            assertEquals(-0f, x.peek());
+            d.set(0);
+            assertTrue(flag.toggle());
+            name.update(s -> s + "!");
+            assertEquals(8, runs[0]);
+            assertEquals("Ada!", text.peek());
+            assertTrue(visible.peek());
+        }
+    }
+
+    /// Pulling through one arm during a nested batch must never publish mixed generations.
+    @Test
+    void diamondAndCutoff() {
+        var source = Signal.ofInt(1);
+        var a = Signal.computedInt(() -> source.get() * 2);
+        var b = Signal.computedInt(() -> source.get() * 3);
+        var seen = new ArrayList<Integer>();
+        var results = new ArrayList<Integer>();
+        var sum = Signal.computedInt(() -> {
+            int result = a.get() + b.get();
+            seen.add(result);
+            return result;
+        });
+        assertTrue(seen.isEmpty());
+        try (var scope = new EffectScope()) {
+            scope.effect(() -> results.add(sum.get()));
+            source.set(2);
+            Signal.batch(() -> {
+                source.set(3);
+                assertEquals(6, a.get());
+                Signal.batch(() -> {
+                    source.set(4);
+                    assertEquals(20, sum.peek());
+                });
+                assertEquals(List.of(5, 10), results);
+                source.set(5);
+            });
+            assertEquals(List.of(5, 10, 20, 25), seen);
+            assertEquals(List.of(5, 10, 25), results);
+            var parity = Signal.computedInt(() -> source.get() & 1);
+            int[] recomputed = {0};
+            var derived = Signal.computedBoolean(() -> {
+                recomputed[0]++;
+                return parity.get() != 0;
+            });
+            scope.effect(() -> assertTrue(derived.get()));
+            source.add(2);
+            assertEquals(1, recomputed[0]);
+        }
+        source.set(8);
+        assertEquals(40, sum.peek());
+    }
+
+    /// Dead branches must not even enqueue a validation job.
+    @Test
+    void dropsInactiveEdges() {
+        var flag = Signal.ofBoolean(true);
+        var a = Signal.ofInt(1);
+        var b = Signal.ofInt(2);
+        var selected = Signal.computedInt(() -> flag.get() ? a.get() : b.get());
+        var seen = new ArrayList<Integer>();
+        var jobs = new ArrayDeque<Runnable>();
+        try (var scope = new EffectScope(jobs::add)) {
+            scope.effect(() -> {
+                seen.add(selected.get());
+                Signal.untracked(() -> { a.get(); });
+                Signal.untracked(b::get);
+                a.peek();
+            });
+            b.inc();
+            assertTrue(jobs.isEmpty());
+            flag.toggle();
+            b.inc();
+            assertEquals(1, jobs.size());
+            jobs.remove().run();
+            a.inc();
+            assertTrue(jobs.isEmpty());
+            assertEquals(List.of(1, 4), seen);
+            b.inc();
+        }
+        jobs.remove().run();
+        b.inc();
+        assertTrue(jobs.isEmpty());
+        assertEquals(List.of(1, 4), seen);
+    }
+
+    /// Cycles must restore the previous read collector and allow later re-evaluation.
+    @Test
+    void cyclesAreRecoverable() {
+        var cyclic = Signal.ofBoolean(true);
+        var holder = new AtomicReference<ReadableIntSignal>();
+        var indirect = Signal.computedInt(() -> holder.get().get());
+        holder.set(Signal.computedInt(() -> cyclic.get() ? indirect.get() : 42));
+        assertThrows(ReactiveCycleException.class, indirect::peek);
+        cyclic.set(false);
+        assertEquals(42, indirect.get());
+        var n = Signal.ofInt(1);
+        var seen = new ArrayList<Integer>();
+        try (var scope = new EffectScope()) {
+            scope.effect(() -> seen.add(n.get()));
+            n.inc();
+            assertEquals(List.of(1, 2), seen);
+        }
+    }
+
+    /// Cleanup continues in LIFO order after failure. Uncommitted work never runs again.
+    @Test
+    void lifetimesAndRollback() {
+        var root = new EffectScope();
+        var calls = new ArrayList<String>();
+        var n = Signal.ofInt(0);
+        root.onDispose(() -> calls.add("root"));
+        var child = root.childScope();
+        child.onDispose(() -> calls.add("child"));
+        child.onDispose(() -> { throw new IllegalArgumentException(); });
+        root.onDispose(() -> calls.add("last"));
+        assertThrows(IllegalStateException.class, () -> {
+            try (var tx = root.beginTentativeChild()) {
+                tx.scope().onDispose(() -> calls.add("rollback"));
+                tx.scope().effect(() -> calls.add("temp " + n.get()));
+                throw new IllegalStateException();
+            }
+        });
+        try (var tx = root.beginTentativeChild()) {
+            tx.scope().effect(() -> calls.add("active " + n.get()));
+            tx.commit();
+        }
+        n.inc();
+        assertThrows(IllegalArgumentException.class, root::close);
+        assertTrue(root.isDisposed());
+        assertTrue(child.isDisposed());
+        root.close();
+        n.inc();
+        assertEquals(List.of("temp 0", "rollback", "active 0", "active 1", "last", "child", "root"), calls);
+    }
+
+    /// Cleanup writes only reach surviving subscribers after the entire subtree disconnects.
+    @Test
+    void disposalDoesNotWakeDyingEffects() {
+        var source = Signal.ofInt(0);
+        var dying = new ArrayList<Integer>();
+        var survivors = new ArrayList<Integer>();
+        try (var root = new EffectScope()) {
+            root.effect(() -> survivors.add(source.get()));
+            var child = root.childScope();
+            child.effect(() -> dying.add(source.get()));
+            child.onDispose(source::inc);
+            child.close();
+            assertEquals(List.of(0), dying);
+            assertEquals(List.of(0, 1), survivors);
+        }
+    }
+
+    /// A failing subscriber must not strand a healthy sibling in the propagation queue.
+    @Test
+    void failingEffectDoesNotStarveSibling() {
+        var source = Signal.ofInt(0);
+        var seen = new ArrayList<Integer>();
+        try (var scope = new EffectScope()) {
+            scope.effect(() -> seen.add(source.get()));
+            scope.effect(() -> {
+                if (source.get() == 1) throw new IllegalStateException();
+            });
+            assertThrows(IllegalStateException.class, source::inc);
+            source.inc();
+            assertEquals(List.of(0, 1, 2), seen);
+        }
+    }
+
+    /// Epoch and owner checks protect the writer against late completions.
+    @Test
+    void newerRequestsWin() {
+        var owner = new EffectScope();
+        var slot = LatestTaskSlot.in(owner);
+        var slow = slot.start();
+        var fast = slot.start();
+        assertEquals(1, slow.epoch());
+        assertEquals(2, fast.epoch());
+        assertTrue(slow.cancellationToken().isCancelled());
+        assertTrue(slow.taskScope().isDisposed());
+        var results = new ArrayList<String>();
+        assertTrue(slot.runIfCurrent(fast.epoch(), () -> results.add("fast")));
+        assertFalse(slot.runIfCurrent(slow.epoch(), () -> results.add("slow")));
+        assertEquals(List.of("fast"), results);
+        owner.close();
+        assertTrue(fast.cancellationToken().isCancelled());
+        assertTrue(fast.taskScope().isDisposed());
+        assertFalse(slot.isCurrent(fast.epoch()));
+        assertThrows(IllegalStateException.class, slot::start);
+    }
+
+    /// Each guard has its own cutoff. Nested scopes cannot relax outer restrictions.
+    @Test
+    @SuppressWarnings("try")
+    void guardsAndThreadAffinity() throws Exception {
+        var existing = Signal.ofInt(0);
+        try (var outer = ReactiveContext.installGuard((signal, local) -> {
+            if (!local) throw new IllegalStateException();
+        })) {
+            assertThrows(IllegalStateException.class, () -> {
+                var old = Signal.of("new");
+                try (var denied = ReactiveContext.installGuard((s, local) -> {
+                    if (!local) throw new IllegalStateException();
+                })) {
+                    old.update(value -> fail("Update callback should not run"));
+                }
+            });
+            var created = Signal.ofInt(1);
+            created.inc();
+            try (var inner = ReactiveContext.installGuard((signal, local) -> {
+                if (signal == created) assertFalse(local);
+                else if (signal != existing) assertTrue(local);
+            })) {
+                created.inc();
+                Signal.ofLong(0).inc();
+                assertThrows(IllegalStateException.class, () -> existing.set(0));
+            }
+        }
+        existing.inc();
+        var work = new FutureTask<>(existing::inc);
+        Thread.startVirtualThread(work);
+        assertInstanceOf(IllegalStateException.class, assertThrows(ExecutionException.class, work::get).getCause());
+        assertEquals(1, existing.peek());
+    }
+}
