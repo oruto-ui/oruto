@@ -2,6 +2,7 @@ package cloud.oruto.render.cpu.internal.tile;
 
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.color.ColorSpace;
+import cloud.oruto.base.geometry.IntRect;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.render.cpu.CpuAlphaMode;
 import cloud.oruto.render.cpu.CpuPixelFormat;
@@ -46,16 +47,39 @@ public final class TilePipeline {
     /// Stack depths.
     private int layer, clip;
 
+    /// Exclusive physical bounds of the last partial tile submission.
+    private int lastDamageLeft, lastDamageTop, lastDamageRight, lastDamageBottom;
+    /// Full presentation is distinct from an empty dirty rectangle.
+    private boolean lastDamageFull;
+
+    /// Materializes a rectangle only for callers that request presentation metadata.
+    public @Nullable IntRect lastRenderedPhysicalDamage() {
+        if (lastDamageFull) return null;
+        if (lastDamageLeft >= lastDamageRight || lastDamageTop >= lastDamageBottom) return IntRect.EMPTY;
+        return new IntRect(lastDamageLeft, lastDamageTop, lastDamageRight - lastDamageLeft,
+                lastDamageBottom - lastDamageTop);
+    }
+
     /// Renders a retained tree or a single immutable fragment.
     public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
                        CpuRenderTarget target, RenderResources resources, @Nullable Rect damage) {
-        if (damage != null && damage.isEmpty()) return;
+        lastDamageFull = damage == null;
+        if (damage != null && damage.isEmpty()) {
+            lastDamageLeft = lastDamageTop = lastDamageRight = lastDamageBottom = 0;
+            return;
+        }
         t.begin(target, factor, resources);
         try {
             if (scene != null) t.visit(scene.root());
             else Objects.requireNonNull(list).replayFlattened(t);
             background.prepare(clear);
             bins.build(t, factor, damage);
+            if (!lastDamageFull) {
+                lastDamageLeft = Math.min(target.width(), bins.left * 32);
+                lastDamageTop = Math.min(target.height(), bins.top * 32);
+                lastDamageRight = Math.min(target.width(), bins.right * 32);
+                lastDamageBottom = Math.min(target.height(), bins.bottom * 32);
+            }
             for (int y = bins.top; y < bins.bottom; y++) {
                 for (int x = bins.left; x < bins.right; x++) {
                     renderTile(x*32, y*32, bins.head[y*bins.pitch+x]);

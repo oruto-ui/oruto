@@ -1,0 +1,54 @@
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    font: 14px system-ui, sans-serif;
+    background: #f5f6fa;
+}
+canvas {
+    display: block;
+    touch-action: none;
+    user-select: none;
+}
+#oruto-main {
+    width: 100%;
+    height: 100%;
+}
+.oruto-popup, #oruto-status, #oruto-access, #oruto-ime, #oruto-a11y, #oruto-a11y * {
+    position: fixed;
+}
+#oruto-ime, #oruto-a11y {
+    top: 0;
+    left: 0;
+    opacity: 0;
+    pointer-events: none;
+    padding: 0;
+    border: 0;
+    width: 1px;
+    height: 1px;
+    font: 16px system-ui;
+    resize: none;
+}
+#oruto-access, #oruto-status {
+    background: #141e35ec;
+    color: white;
+    border-radius: 8px;
+    padding: 8px 14px;
+    box-shadow: 0 2px 8px #17203a22;
+    z-index: 2;
+}
+#oruto-status {
+    bottom: 16px;
+    right: 16px;
+    pointer-events: none;
+}
+#oruto-access {
+    top: 8px;
+    left: 8px;
+    transform: translateY(-150%);
+    border: 1px solid #a4c7ff;
+}
+#oruto-access:focus {
+    transform: none;
+}

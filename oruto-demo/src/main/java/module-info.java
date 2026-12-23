@@ -1,0 +1,16 @@
+/// Application-owned platform selection and interactive showcase.
+module cloud.oruto.demo {
+    requires static org.jetbrains.annotations;
+    requires cloud.oruto.core;
+    requires cloud.oruto.widgets;
+    requires cloud.oruto.render.cpu;
+    requires cloud.oruto.render.gpu;
+    requires cloud.oruto.image;
+    requires cloud.oruto.font;
+    requires cloud.oruto.text;
+    requires cloud.oruto.spi;
+
+    uses cloud.oruto.spi.host.PlatformHostProvider;
+    uses cloud.oruto.spi.gpu.GpuHalProvider;
+    exports cloud.oruto.demo;
+}

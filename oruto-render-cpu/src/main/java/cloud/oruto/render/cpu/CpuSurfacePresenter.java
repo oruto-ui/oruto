@@ -40,7 +40,7 @@ public final class CpuSurfacePresenter {
             var target = CpuRenderTarget.of(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
                     format, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
             renderer.render(scene, target, resources, logicalDamage);
-            frame.present();
+            frame.present(renderer.lastRenderedPhysicalDamage());
             return true;
         }
     }

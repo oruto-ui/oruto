@@ -1,6 +1,8 @@
 package cloud.oruto.spi.surface;
 
+import cloud.oruto.base.geometry.IntRect;
 import java.lang.foreign.MemorySegment;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Exclusive writable sRGB frame. Close on the acquiring thread, even if presentation fails.
@@ -27,6 +29,11 @@ public interface SoftwareFrame extends AutoCloseable {
 
     /// Submits the finished pixels once.
     void present();
+
+    /// Submits once, with null for full damage or an empty rectangle for unchanged pixels.
+    default void present(@Nullable IntRect physicalDamage) {
+        present();
+    }
 
     /// Releases the lease, discarding an unsubmitted frame.
     @Override

@@ -1,0 +1,365 @@
+// Authentication is carried by the host's HttpOnly cookie after the initial navigation.
+history.replaceState(null, "", location.pathname);
+const main = document.querySelector("#oruto-main");
+const popups = document.querySelector("#oruto-popups");
+const ime = document.querySelector("#oruto-ime");
+const access = document.querySelector("#oruto-access");
+const aria = document.querySelector("#oruto-a11y");
+const status = document.querySelector("#oruto-status");
+const surfaces = new Map();
+let socket, primary, active, composing = false, password = false, accessible = false;
+let retry = 300;
+let metricsKey = "";
+
+function send(type, fields = {}, surfaceId = primary) {
+    if (socket.readyState === WebSocket.OPEN && surfaceId != null) {
+        socket.send(JSON.stringify({type, surfaceId, ...fields}));
+    }
+}
+
+function metrics() {
+    if (primary == null) return;
+    const {width, height} = main.getBoundingClientRect();
+    const scaleFactor = devicePixelRatio;
+    const key = [width, height, scaleFactor].join("/");
+    if (width && height && key !== metricsKey) {
+        metricsKey = key;
+        send("metrics", {width, height, scaleFactor});
+    }
+}
+
+function watchScale() {
+    matchMedia("(resolution: " + devicePixelRatio + "dppx)").addEventListener("change", () => {
+        metrics();
+        watchScale();
+    }, {once: true});
+}
+
+function modifiers(e) {
+    return +e.shiftKey | (+e.ctrlKey << 1) | (+e.altKey << 2) | (+e.metaKey << 3);
+}
+
+function focusInput() {
+    ime.focus({preventScroll: true});
+}
+
+function register(id, canvas) {
+    const surface = {canvas, queue: Promise.resolve()};
+    surfaces.set(id, surface);
+    canvas.dataset.surface = String(id);
+    if (canvas === main && main.dataset.ready) return;
+    canvas.dataset.ready = "true";
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+    for (const [event, action] of Object.entries({
+        pointerdown: "DOWN", pointermove: "MOVE", pointerup: "UP",
+        pointercancel: "CANCEL", pointerenter: "ENTER", pointerleave: "LEAVE", wheel: "SCROLL"
+    })) {
+        canvas.addEventListener(event, e => {
+            const surfaceId = Number(canvas.dataset.surface);
+            if (action === "DOWN") {
+                active = surfaceId;
+                canvas.setPointerCapture(e.pointerId);
+                focusInput();
+            }
+            e.preventDefault();
+            const box = canvas.getBoundingClientRect();
+            const factor = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.height : 1;
+            send("pointer", {
+                pointerId: e.pointerId ?? 1, kind: (e.pointerType || "mouse").toUpperCase(),
+                action, x: e.clientX - box.left, y: e.clientY - box.top,
+                scrollDeltaX: (e.deltaX || 0) * factor, scrollDeltaY: (e.deltaY || 0) * factor,
+                button: [1, 4, 2, 8, 16][e.button] ?? 0,
+                buttonsMask: e.buttons, modifiersMask: modifiers(e)
+            }, surfaceId);
+        }, {passive: false});
+    }
+}
+
+// Decode in submission order per surface. A retired stream cannot acknowledge a new session.
+function tile(data) {
+    const view = new DataView(data);
+    if (data.byteLength <= 42 || view.getUint8(0) !== 1) return socket.close(4001);
+    const id = Number(view.getBigUint64(1));
+    const frameId = Number(view.getBigUint64(9));
+    const [width, height, x, y, w, h] = [17, 21, 25, 29, 33, 37].map(i => view.getUint32(i));
+    const surface = surfaces.get(id);
+    if (!surface) return;
+    const {canvas} = surface;
+    const session = socket;
+    surface.queue = surface.queue.then(async () => {
+        if (surfaces.get(id) !== surface) return;
+        const bitmap = await createImageBitmap(new Blob([new Uint8Array(data, 42)], {type: "image/png"}));
+        try {
+            if (surfaces.get(id) !== surface) return;
+            if (bitmap.width !== w || bitmap.height !== h || x + w > width || y + h > height) {
+                throw new Error("Invalid frame region");
+            }
+            if (canvas.width !== width || canvas.height !== height) {
+                canvas.width = width;
+                canvas.height = height;
+            }
+            const ctx = canvas.getContext("2d");
+            ctx.clearRect(x, y, w, h);
+            ctx.drawImage(bitmap, x, y);
+            send("frame_ack", {frameId}, id);
+            if (id === primary) status.hidden = true;
+        } finally {
+            bitmap.close();
+        }
+    }).catch(() => session.close(4002, "Frame decode failed"));
+}
+
+function place(element, bounds) {
+    for (const [prop, field] of [["left", "x"], ["top", "y"], ["width", "width"], ["height", "height"]]) {
+        element.style[prop] = bounds[field] + "px";
+    }
+}
+
+function compose(kind, text) {
+    if (!password) send("ime", {kind, text, selectionStartUtf16: text.length,
+        selectionEndUtf16: text.length}, active);
+}
+
+ime.addEventListener("compositionstart", () => {
+    composing = !password;
+    compose("START_COMPOSITION", "");
+});
+ime.addEventListener("compositionupdate", e => {
+    if (composing) compose("UPDATE_PREEDIT", e.data);
+});
+ime.addEventListener("compositionend", e => {
+    if (composing) compose(e.data ? "COMMIT" : "CANCEL", e.data);
+    composing = false;
+    ime.value = "";
+});
+ime.addEventListener("input", () => {
+    if (!composing) ime.value = "";
+});
+
+function setAccessibility(enabled) {
+    accessible = enabled;
+    access.setAttribute("aria-pressed", String(enabled));
+    if (!enabled) aria.replaceChildren();
+    send(enabled ? "a11y_attach" : "a11y_detach");
+}
+access.addEventListener("click", () => setAccessibility(!accessible));
+
+function keyboard(e) {
+    if (e.isComposing || e.keyCode === 229 || composing || e.target === access || aria.contains(e.target)) return;
+    // Closing one browser tab should not terminate every mirrored session.
+    if (e.altKey && e.shiftKey && e.code === "KeyQ") {
+        e.preventDefault();
+        if (e.type === "keydown" && !e.repeat) send("close_request", {}, active);
+        return;
+    }
+    if (e.altKey && e.shiftKey && e.code === "KeyA") {
+        e.preventDefault();
+        if (e.type === "keydown" && !e.repeat) setAccessibility(!accessible);
+        return;
+    }
+    const down = e.type === "keydown";
+    const printable = [...e.key].length === 1 && (!e.ctrlKey && !e.metaKey || e.getModifierState("AltGraph"));
+    const code = /^Key[A-Z]$/.test(e.code) ? e.code.charCodeAt(3) : e.keyCode;
+    if (e.key === "Dead" || e.key === "Process") return;
+    if (e.key !== "F5" && e.key !== "F12") e.preventDefault();
+    send("key", {action: down ? (e.repeat ? "REPEAT" : "DOWN") : "UP",
+        virtualKeyCode: code, scanCode: e.which, text: down && printable ? e.key : null,
+        modifiersMask: modifiers(e)}, active);
+}
+window.addEventListener("keydown", keyboard);
+window.addEventListener("keyup", keyboard);
+
+const roles = {
+    WINDOW: "application", RADIO_GROUP: "radiogroup", PROGRESS_BAR: "progressbar",
+    TAB_LIST: "tablist", TAB_PANEL: "tabpanel", COMBO_BOX: "combobox", MENU_ITEM: "menuitem",
+    TEXT: "paragraph", TEXT_FIELD: "textbox", LIST_ITEM: "listitem", LIVE_REGION: "status",
+    TREE_ITEM: "treeitem", GRID_CELL: "gridcell", COLUMN_HEADER: "columnheader"
+};
+
+// Preserve accessible element identities across animation frames.
+const elements = new Map();
+function tree(message) {
+    if (!accessible) return;
+    const live = new Set();
+    for (const n of message.nodes) {
+        const key = String(n.id);
+        live.add(key);
+        const role = roles[n.role] || n.role.toLowerCase();
+        let el = elements.get(key);
+        if (!el) {
+            const action = (action, value) => send("a11y_action", {nodeId: n.id, action, value}, message.surfaceId);
+            el = document.createElement(role === "textbox" || role === "slider" ? "input" : "div");
+            if (role === "slider") el.type = "range";
+            el.addEventListener("focus", () => action("focus"));
+            el.addEventListener("click", () => {
+                if (el.tagName !== "INPUT") action("invoke");
+            });
+            el.addEventListener("change", () => {
+                if (role === "slider") action("set_number", el.valueAsNumber);
+                else action("set_text", el.value);
+            });
+            el.addEventListener("keydown", e => {
+                if (el.tagName !== "INPUT" && ["Enter", " "].includes(e.key)) {
+                    e.preventDefault();
+                    action("invoke");
+                }
+            });
+            elements.set(key, el);
+        }
+        el.id = "oruto-node-" + key;
+        place(el, n.bounds);
+        el.setAttribute("role", role);
+        el.setAttribute("aria-label", n.name || "");
+        el.setAttribute("aria-disabled", String(!(n.flags & 1)));
+        el.tabIndex = (n.flags & 3) === 3 ? 0 : -1;
+        if (role === "textbox") {
+            el.type = n.flags & 24 ? "password" : "text";
+            el.readOnly = !!(n.flags & 64);
+            if (el !== document.activeElement) el.value = n.flags & 24 ? "" : n.value ?? "";
+        }
+        if (["checkbox", "switch", "radio"].includes(role)) {
+            el.setAttribute("aria-checked", n.flags & 256 ? "mixed" : String(!!(n.flags & 128)));
+        }
+        if (["tab", "row", "treeitem", "gridcell"].includes(role)) {
+            el.setAttribute("aria-selected", String(!!(n.flags & 512)));
+        }
+        if (["treeitem", "combobox"].includes(role)) el.setAttribute("aria-expanded", String(!!(n.flags & 1024)));
+        if (n.valueNow != null) {
+            el.setAttribute("aria-valuemin", n.valueMin);
+            el.setAttribute("aria-valuemax", n.valueMax);
+            el.setAttribute("aria-valuenow", n.valueNow);
+            if (role === "slider") {
+                el.min = n.valueMin;
+                el.max = n.valueMax;
+                el.step = "any";
+                el.value = n.valueNow;
+            }
+        }
+        if (n.childIds?.length) el.setAttribute("aria-owns", n.childIds.map(id => "oruto-node-" + id).join(" "));
+        else el.removeAttribute("aria-owns");
+        if (!el.isConnected) aria.append(el);
+    }
+    for (const [key, el] of elements) if (!live.has(key)) {
+        el.remove();
+        elements.delete(key);
+    }
+}
+
+async function clipboard(m) {
+    const current = socket;
+    try {
+        if (m.type === "clipboard_write") {
+            if (m.html && window.ClipboardItem) {
+                await navigator.clipboard.write([new ClipboardItem({
+                    "text/plain": new Blob([m.text ?? ""], {type: "text/plain"}),
+                    "text/html": new Blob([m.html], {type: "text/html"})
+                })]);
+            } else await navigator.clipboard.writeText(m.text ?? "");
+        } else {
+            const text = await navigator.clipboard.readText();
+            if (current === socket) send("clipboard_data", {requestId: m.requestId, text}, m.surfaceId);
+        }
+    } catch {
+        // The host retains its local snapshot when browser permissions are denied.
+    }
+}
+
+function message(m) {
+    const id = m.surfaceId;
+    switch (m.type) {
+        case "hello":
+            if (primary !== id) {
+                surfaces.delete(primary);
+                metricsKey = "";
+            }
+            primary = active = id;
+            register(id, main);
+            document.title = m.title || "Oruto";
+            metrics();
+            send("visibility", {visible: !document.hidden});
+            send("focus", {focused: document.hasFocus()});
+            if (accessible) setAccessibility(true);
+            break;
+        case "window_title":
+            document.title = m.title;
+            break;
+        case "popup_open": {
+            const canvas = document.createElement("canvas");
+            canvas.className = "oruto-popup";
+            place(canvas, m);
+            register(id, canvas);
+            popups.append(canvas);
+            break;
+        }
+        case "popup_reposition":
+            if (surfaces.has(id)) place(surfaces.get(id).canvas, m);
+            break;
+        case "popup_close":
+            if (id === active) active = primary;
+            surfaces.get(id)?.canvas.remove();
+            surfaces.delete(id);
+            break;
+        case "ime_state": {
+            if (!m.active) {
+                if (id === active) ime.blur();
+                break;
+            }
+            active = id;
+            password = m.mode === "PASSWORD";
+            ime.inputMode = password ? "none" : m.mode.toLowerCase();
+            ime.style.webkitTextSecurity = password ? "disc" : "none";
+            if (m.caret) {
+                const box = surfaces.get(id).canvas.getBoundingClientRect();
+                place(ime, {...m.caret, x: m.caret.x + box.left, y: m.caret.y + box.top});
+                ime.style.writingMode = m.orientation.toLowerCase().replace("_", "-");
+            }
+            if (document.hasFocus()) focusInput();
+            break;
+        }
+        case "ime_cancel":
+            composing = false;
+            ime.value = "";
+            ime.blur();
+            break;
+        case "clipboard_read":
+        case "clipboard_write":
+            clipboard(m);
+            break;
+        case "a11y_tree":
+            tree(m);
+            break;
+    }
+}
+
+function connect() {
+    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    socket = ws;
+    ws.binaryType = "arraybuffer";
+    ws.onmessage = e => {
+        if (typeof e.data === "string") message(JSON.parse(e.data));
+        else tile(e.data);
+        retry = 300;
+    };
+    ws.onclose = () => {
+        status.textContent = "Disconnected · Reconnecting…";
+        status.hidden = false;
+        aria.replaceChildren();
+        elements.clear();
+        popups.replaceChildren();
+        surfaces.clear();
+        primary = active = null;
+        metricsKey = "";
+        composing = password = false;
+        ime.value = "";
+        setTimeout(connect, retry);
+        retry = Math.min(10000, retry * 2);
+    };
+}
+
+document.addEventListener("visibilitychange", () => send("visibility", {visible: !document.hidden}));
+window.addEventListener("focus", () => send("focus", {focused: true}, active));
+window.addEventListener("blur", () => send("focus", {focused: false}, active));
+window.addEventListener("pagehide", () => socket.close(1000));
+new ResizeObserver(metrics).observe(main);
+watchScale();
+connect();

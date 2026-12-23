@@ -1,4 +1,4 @@
-package cloud.oruto.demo.win32;
+package cloud.oruto.demo;
 
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.resource.FontResourceId;
@@ -13,6 +13,7 @@ import cloud.oruto.spi.resource.*;
 import cloud.oruto.text.FontEntry;
 import cloud.oruto.text.FontFallbackChain;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.nio.file.*;
@@ -22,9 +23,13 @@ import org.jetbrains.annotations.Nullable;
 
 /// Window-local text resources backed by installed fonts or a tiny placeholder face.
 @NotNullByDefault
-final class DemoFonts {
+@SuppressWarnings("exports")
+public final class DemoFonts {
     /// Selected UI, CJK and emoji faces.
-    final FontFallbackChain chain;
+    private final FontFallbackChain chain;
+
+    /// Ordered faces for the root environment.
+    public FontFallbackChain chain() { return chain; }
     /// Monochrome outline workspace.
     private final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
     /// Reused vector emoji fragments.
@@ -35,15 +40,37 @@ final class DemoFonts {
     private record Key(FontResourceId id, int glyph, float size, Color color) { }
 
     /// Selects only a few faces after the short-lived directory scan.
-    DemoFonts(ResourceLifecycleTracker tracker) {
+    public DemoFonts(ResourceLifecycleTracker tracker) {
         var paths = new ArrayList<Path>();
         @Nullable String root = System.getenv("SystemRoot"), local = System.getenv("LOCALAPPDATA");
         if (root != null) paths.add(Path.of(root, "Fonts"));
         if (local != null) paths.add(Path.of(local, "Microsoft", "Windows", "Fonts"));
+        if (System.getProperty("os.name").startsWith("Mac")) {
+            paths.add(Path.of("/System/Library/Fonts"));
+            paths.add(Path.of("/Library/Fonts"));
+        } else if (!System.getProperty("os.name").startsWith("Windows")) {
+            paths.add(Path.of("/usr/share/fonts"));
+            paths.add(Path.of("/usr/local/share/fonts"));
+        }
+        // FontDirectoryScanner examines one directory at a time. Unix installations
+        // often nest families by format and vendor (e.g. truetype/dejavu).
+        if (!System.getProperty("os.name").startsWith("Windows")) {
+            for (var path : List.copyOf(paths)) {
+                try (var entries = Files.walk(path, 6)) {
+                    entries.skip(1).filter(Files::isDirectory).forEach(paths::add);
+                } catch (IOException | UncheckedIOException ignored) {
+                    // Missing and restricted font directories are optional.
+                }
+            }
+        }
         var provider = new DirectorySystemFontProvider(paths.toArray(Path[]::new));
         var entries = new ArrayList<FontEntry>();
-        for (String group : List.of("Segoe UI|Arial", "Segoe UI Emoji", "Microsoft YaHei|SimSun|Microsoft JhengHei")) {
-            for (String family : group.split("[|]")) {
+        for (var group : List.of(
+                List.of("Segoe UI", "Arial", "Helvetica", "Noto Sans", "DejaVu Sans", "Liberation Sans"),
+                List.of("Segoe UI Emoji", "Noto Emoji", "Apple Symbols"),
+                List.of("Microsoft YaHei", "SimSun", "Microsoft JhengHei", "PingFang SC", "Noto Sans CJK SC",
+                        "WenQuanYi Zen Hei"))) {
+            for (String family : group) {
                 @Nullable var descriptor = provider.match(family, 400, false);
                 if (descriptor == null) continue;
                 try {
@@ -62,7 +89,7 @@ final class DemoFonts {
     }
 
     /// Configures both the software and GPU font paths.
-    RenderResources resources(ImageResourceResolver images) {
+    public RenderResources resources(ImageResourceResolver images) {
         return new RenderResources(images, (id, gid, size, sink) -> face(id).emitOutline(
                 gid, size, true, new OutlineAdapter(sink), scratch), this::color);
     }
@@ -80,7 +107,7 @@ final class DemoFonts {
     }
 
     /// Small built-in block alphabet for systems with no accessible UI font.
-    static FontFace fallback() {
+    public static FontFace fallback() {
         String alphabet = "? ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-./";
         String[] rows = {
                 "72102", "00000", "25755", "65656", "34443", "65556", "74647", "74644",

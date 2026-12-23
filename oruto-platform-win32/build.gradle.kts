@@ -1,8 +1,5 @@
-import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
-
 plugins {
     id("oruto.java-library")
-    alias(libs.plugins.shadow) apply false
 }
 
 val demo = sourceSets.create("demo")
@@ -19,11 +16,13 @@ dependencies {
     testImplementation(project(":oruto-image"))
     testImplementation(project(":oruto-test"))
     testImplementation(files(demoJar))
+    testImplementation(project(":oruto-demo")) { isTransitive = false }
     testImplementation(project(":oruto-render-gpu"))
     testImplementation(project(":oruto-gpu-d3d11"))
 
     // The desktop application composes the backend and renderer outside the published module.
     add(demo.compileOnlyConfigurationName, libs.jetbrains.annotations)
+    add(demo.implementationConfigurationName, project(":oruto-demo")) { isTransitive = false }
     add(demo.implementationConfigurationName, files(tasks.jar))
     add(demo.implementationConfigurationName, project(":oruto-core"))
     add(demo.implementationConfigurationName, project(":oruto-widgets"))
@@ -70,28 +69,8 @@ val d3d11Smoke = tasks.register<JavaExec>("d3d11Smoke") {
     args("--smoke", "--backend=d3d11")
 }
 
-val shadowJar = tasks.register<ShadowJar>("shadowJar") {
-    group = "distribution"
-    description = "Package the Win32 demo and its runtime dependencies in one executable JAR."
-    archiveBaseName.set("oruto-win32-demo")
-    archiveClassifier.set("all")
-    from(demo.output)
-    configurations.add(demoRuntime)
-    exclude("module-info.class", "META-INF/versions/**/module-info.class")
-    manifest.attributes("Main-Class" to demoClass, "Enable-Native-Access" to "ALL-UNNAMED")
-}
-
-val shadowJarSmoke = tasks.register<JavaExec>("shadowJarSmoke") {
-    group = "verification"
-    description = "Run the standalone demo JAR with hidden windows."
-    onlyIf("Requires Windows") { System.getProperty("os.name").startsWith("Windows") }
-    classpath = files(shadowJar)
-    jvmArgs("--illegal-native-access=deny")
-    args("--smoke")
-}
-
 tasks.check {
-    dependsOn(shadowJarSmoke, d3d11Smoke)
+    dependsOn(d3d11Smoke)
 }
 
 val windows = System.getProperty("os.name").startsWith("Windows")

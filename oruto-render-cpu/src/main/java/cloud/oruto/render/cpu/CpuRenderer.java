@@ -1,6 +1,7 @@
 package cloud.oruto.render.cpu;
 
 import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.IntRect;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.render.cpu.internal.tile.TilePipeline;
 import cloud.oruto.scene.DisplayList;
@@ -39,6 +40,11 @@ public final class CpuRenderer {
     public void renderDisplayList(DisplayList displayList, Color backgroundColor, float scaleFactor,
                                   CpuRenderTarget target, RenderResources resources) {
         pipeline.render(null, displayList, backgroundColor, scaleFactor, target, resources, null);
+    }
+
+    /// Physical writes from the last successful render, or null for a full repaint.
+    @Nullable IntRect lastRenderedPhysicalDamage() {
+        return pipeline.lastRenderedPhysicalDamage();
     }
 
     /// Releases retained frame storage between rendering sessions.

@@ -1,9 +1,8 @@
-package cloud.oruto.demo.win32;
+package cloud.oruto.demo;
 
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.core.host.FallbackSurfacePresenter;
 import cloud.oruto.core.host.SurfacePresenter;
-import cloud.oruto.gpu.d3d11.D3D11GpuHal;
 import cloud.oruto.render.cpu.*;
 import cloud.oruto.render.gpu.*;
 import cloud.oruto.scene.tree.Scene;
@@ -14,11 +13,13 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Routes the primary window to DXGI on request and keeps popups on the software surface.
-@SuppressWarnings("exports")
 @NotNullByDefault
-final class DemoPresenter implements SurfacePresenter, AutoCloseable {
+@SuppressWarnings("exports")
+public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Primary surface, shared with the UI session.
     private final Surface window;
+    /// Optional device factory selected by the application.
+    private final @Nullable GpuHal hal;
     /// Software presenter for popups and recovery.
     private final CpuSurfacePresenter cpu;
     /// Optional hardware path.
@@ -33,7 +34,8 @@ final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     private @Nullable GpuSwapchain chain;
 
     /// Uses sRGB demo images with alpha and the same glyph outlines on both paths.
-    DemoPresenter(Surface window, RenderResources data, boolean d3d11) {
+    public DemoPresenter(Surface window, RenderResources data, @Nullable GpuHal hal) {
+        this.hal = hal;
         this.window = window;
         cpu = new CpuSurfacePresenter(data);
         resources = new GpuRenderResources(id -> {
@@ -44,7 +46,7 @@ final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             return new GpuImageData(image.segment(), image.width(), image.height(), image.strideBytes(),
                     format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
         }, data.glyphs()::emitOutline, data.colors());
-        fallback = d3d11 ? new FallbackSurfacePresenter(this::gpu, this::recover) : null;
+        fallback = hal != null ? new FallbackSurfacePresenter(this::gpu, this::recover) : null;
     }
 
     /// Releases the flip chain before painting the replacement DIB.
@@ -65,7 +67,7 @@ final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         var size = surface.metrics().physicalSize();
         if (chain == null) {
             try {
-                device = D3D11GpuHal.createDefault();
+                device = java.util.Objects.requireNonNull(hal).createDevice();
                 renderer = new GpuRenderer(device);
                 chain = device.createSwapchain(window, size.width(), size.height(), FramePacingConfig.DEFAULT);
             } catch (IllegalStateException unavailable) {
@@ -79,7 +81,7 @@ final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Smoke runs require real DXGI presentation.
-    boolean usingGpu() {
+    public boolean usingGpu() {
         return chain != null && fallback != null && !fallback.isDegraded();
     }
 

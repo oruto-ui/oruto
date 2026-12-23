@@ -1,0 +1,102 @@
+package cloud.oruto.platform.web;
+
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.platform.web.internal.net.Connection;
+import cloud.oruto.spi.surface.*;
+import java.util.*;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// A browser viewport shared by one or more tabs.
+@NotNullByDefault
+final class WebWindowSurface extends WebSurface implements WindowSurface {
+    /// Open popups in creation order.
+    final Map<Long, WebPopupSurface> popups = new LinkedHashMap<>();
+    /// Attached tabs reporting a hidden document.
+    private final Set<Connection> hidden = new HashSet<>();
+    /// Browser title for current and future viewers.
+    private String title;
+    /// Visibility requested by the application.
+    private boolean shown = true;
+
+    /// Uses unit scale until the first browser metrics arrive.
+    WebWindowSurface(WebPlatformHost host, String title, Size size) {
+        super(host, size, 1);
+        this.title = title;
+    }
+
+    /// Updates the title of every mirrored tab.
+    @Override public void setTitle(String title) {
+        this.title = title;
+        broadcast(Wire.message("window_title", id, "title", title));
+    }
+
+    /// Allows rendering only while the application requests visibility.
+    @Override public void setVisible(boolean visible) {
+        shown = visible;
+        refreshVisibility();
+    }
+
+    /// Suspends the window and its popups when no tab is visible.
+    private void refreshVisibility() {
+        visible(shown && !viewers.isEmpty() && hidden.size() < viewers.size());
+        for (var popup : popups.values()) popup.visible(lifecycleState() == SurfaceLifecycleState.ACTIVE);
+    }
+
+    /// Opens a child canvas in all attached tabs.
+    @Override public PopupSurface createPopup(PopupAnchor anchor, Size size) {
+        if (closed()) throw new IllegalStateException("Window closed");
+        var popup = new WebPopupSurface(this, anchor, size);
+        popups.put(popup.id, popup);
+        viewers.forEach(popup::join);
+        return popup;
+    }
+
+    /// Introduces the window before replaying its frames and open popups.
+    @Override void join(Connection peer) {
+        var size = metrics().logicalSize();
+        peer.text(Wire.message("hello", id, "title", title, "width", size.width(), "height", size.height(),
+                "scaleFactor", metrics().scaleFactor()));
+        super.join(peer);
+        popups.values().forEach(popup -> popup.join(peer));
+        refreshVisibility();
+    }
+
+    /// Unsubscribes the tab from both the window and its popups.
+    @Override void leave(Connection peer) {
+        hidden.remove(peer);
+        super.leave(peer);
+        for (var popup : popups.values()) popup.leave(peer);
+        refreshVisibility();
+    }
+
+    /// Routes input only to surfaces owned by this window.
+    void route(Connection peer, Wire m) {
+        if (closed()) return;
+        long target = m.number("surfaceId", id).longValue();
+        if (target != id && target != 0) {
+            @Nullable WebPopupSurface popup = popups.get(target);
+            if (popup != null) popup.receive(peer, m);
+            return;
+        }
+        switch (m.type()) {
+            case "metrics" -> {
+                resize(new Size(m.coordinate("width", 0), m.coordinate("height", 0)), m.coordinate("scaleFactor", 1));
+                for (var popup : popups.values()) popup.reflow();
+            }
+            case "visibility" -> {
+                if (m.flag("visible")) hidden.remove(peer);
+                else hidden.add(peer);
+                refreshVisibility();
+            }
+            default -> receive(peer, m);
+        }
+    }
+
+    /// Closes all child canvases before retiring the window.
+    @Override public void close() {
+        for (var popup : List.copyOf(popups.values())) popup.close();
+        hidden.clear();
+        super.close();
+    }
+}

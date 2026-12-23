@@ -1,0 +1,65 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+
+plugins {
+    id("oruto.java-library")
+    alias(libs.plugins.shadow) apply false
+}
+
+dependencies {
+    for (module in listOf("core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {
+        implementation(project(":oruto-$module"))
+    }
+    for (backend in listOf("platform-web", "platform-win32", "gpu-d3d11")) {
+        runtimeOnly(project(":oruto-$backend"))
+    }
+}
+
+val demoClass = "cloud.oruto.demo.OrutoDemoMain"
+val demoPath = files(tasks.jar, configurations.runtimeClasspath)
+val shadowJar = tasks.register<ShadowJar>("shadowJar") {
+    group = "distribution"
+    archiveFileName.set("oruto-demo-all.jar")
+    from(sourceSets.main.get().output)
+    configurations.add(project.configurations.runtimeClasspath)
+    exclude("module-info.class", "META-INF/versions/**/module-info.class")
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
+    mergeServiceFiles()
+    manifest.attributes("Main-Class" to demoClass, "Enable-Native-Access" to "ALL-UNNAMED")
+}
+
+fun launch(name: String, platform: String, backend: String = "auto", bundled: Boolean = false) =
+    tasks.register<JavaExec>(name) {
+        val smoke = name.endsWith("Smoke")
+        group = if (smoke) "verification" else "application"
+        if (platform == "win32") onlyIf("Requires Windows") { System.getProperty("os.name").startsWith("Windows") }
+        jvmArgs("--illegal-native-access=deny")
+        if (bundled) {
+            classpath = files(shadowJar)
+        } else {
+            classpath = demoPath
+            mainModule.set("cloud.oruto.demo")
+            mainClass.set(demoClass)
+            if (platform != "web" && System.getProperty("os.name").startsWith("Windows")) {
+                jvmArgs("--enable-native-access=cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11")
+            }
+        }
+        args("--platform=$platform", "--backend=$backend")
+        if (smoke) args("--smoke")
+        if (name == "runWebDemo") {
+            args("--web-port=8080")
+            // Gradle's --args replaces the default arguments. Keep this launch web-only.
+            argumentProviders.add(CommandLineArgumentProvider { listOf("--platform=web") })
+        }
+    }
+
+launch("runDemo", "auto")
+launch("runWebDemo", "web")
+val smokeChecks = listOf(
+    launch("webDemoSmoke", "web"),
+    launch("shadowJarWebSmoke", "web", bundled = true),
+    launch("win32DemoSmoke", "win32", "cpu"),
+    launch("d3d11DemoSmoke", "win32", "d3d11"),
+    launch("shadowJarWin32Smoke", "win32", bundled = true)
+)
+tasks.check { dependsOn(smokeChecks) }

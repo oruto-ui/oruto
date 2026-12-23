@@ -5,4 +5,5 @@ module cloud.oruto.gpu.d3d11 {
     requires transitive cloud.oruto.spi;
 
     exports cloud.oruto.gpu.d3d11;
+    provides cloud.oruto.spi.gpu.GpuHalProvider with cloud.oruto.gpu.d3d11.D3D11GpuHalProvider;
 }

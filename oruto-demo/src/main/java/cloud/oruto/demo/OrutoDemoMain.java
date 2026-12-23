@@ -1,0 +1,100 @@
+package cloud.oruto.demo;
+
+import cloud.oruto.spi.gpu.GpuHal;
+import cloud.oruto.spi.gpu.GpuHalProvider;
+import cloud.oruto.spi.host.PlatformHostKind;
+import cloud.oruto.spi.host.PlatformHostProvider;
+import cloud.oruto.spi.host.RemoteEndpointCapability;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.ServiceLoader;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Showcase launcher. Only auto mode may fall back from native to browser presentation.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class OrutoDemoMain {
+    /// Entry point only.
+    private OrutoDemoMain() {}
+
+    /// Chooses a provider without opening any endpoint.
+    public static PlatformHostProvider selectPlatform(String id, List<PlatformHostProvider> providers) {
+        boolean auto = id.equals("auto");
+        boolean nativeOnly = id.equals("native-only");
+        var available = providers.stream()
+                .filter(p -> auto || (nativeOnly ? p.kind() == PlatformHostKind.NATIVE : p.id().equals(id)))
+                .filter(PlatformHostProvider::isAvailable)
+                .sorted(Comparator.comparingInt(PlatformHostProvider::priority).reversed()).toList();
+        if (!auto && !available.isEmpty()) return available.getFirst();
+        if (auto) {
+            for (var kind : List.of(PlatformHostKind.NATIVE, PlatformHostKind.WEB)) {
+                for (var p : available) if (p.kind() == kind) return p;
+            }
+        }
+        throw new IllegalStateException("No available platform for " + id + " in the current OS session");
+    }
+
+    /// Maps only explicitly supported browser arguments to host settings.
+    public static @Unmodifiable Map<String, String> webOptions(String @Unmodifiable [] args) {
+        var options = new HashMap<>(Map.of("web.host", "127.0.0.1", "web.port", "0", "web.requireAuth", "true"));
+        for (String arg : args) {
+            if (arg.equals("--web-no-auth")) options.put("web.requireAuth", "false");
+            else if (arg.startsWith("--web-host=")) options.put("web.host", arg.substring(11));
+            else if (arg.startsWith("--web-port=")) options.put("web.port", arg.substring(11));
+            else if (arg.startsWith("--web-unix-socket=")) options.put("web.unixSocket", arg.substring(18));
+            else if (arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
+        }
+        return Map.copyOf(options);
+    }
+
+    /// Finds a driver only when a native swapchain can be created.
+    static @Nullable GpuHal gpu(String backend, boolean nativeSurface) {
+        if (backend.equals("cpu")) return null;
+        boolean auto = backend.equals("auto");
+        if (nativeSurface) {
+            var provider = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
+                    .filter(p -> auto || p.id().equals(backend)).filter(GpuHalProvider::isAvailable)
+                    .max(Comparator.comparingInt(GpuHalProvider::priority));
+            if (provider.isPresent()) return provider.get().create();
+        }
+        if (!auto) throw new IllegalStateException("Unavailable renderer for this surface: " + backend);
+        return null;
+    }
+
+    /// Delegates policy to the application, leaving provider discovery side-effect free.
+    public static void main(String @Unmodifiable [] args) throws IOException {
+        String platform = "auto", backend = "auto";
+        @Nullable Path preview = null;
+        boolean smoke = false;
+        for (String arg : args) {
+            if (arg.startsWith("--platform=")) platform = arg.substring(11);
+            else if (arg.startsWith("--backend=")) backend = arg.substring(10);
+            else if (arg.startsWith("--preview=")) preview = Path.of(arg.substring(10));
+            else if (arg.equals("--smoke")) smoke = true;
+            else if (!arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
+        }
+        var provider = selectPlatform(platform, ServiceLoader.load(PlatformHostProvider.class).stream()
+                .map(ServiceLoader.Provider::get).toList());
+        var options = webOptions(args);
+        if (platform.equals("auto") && provider.kind() == PlatformHostKind.WEB) {
+            System.out.println("No native desktop available in this session. Falling back to the browser.");
+            options = Map.of("web.host", "127.0.0.1", "web.requireAuth", "true",
+                    "web.port", options.get("web.port"));
+        }
+        try (var host = provider.create(provider.kind() == PlatformHostKind.WEB ? options : Map.of())) {
+            @Nullable var endpoint = host.queryCapability(RemoteEndpointCapability.class);
+            if (endpoint != null) {
+                if (endpoint.endpointUri() != null) System.out.println("Open " + endpoint.endpointUri());
+                else System.out.println("Unix socket: " + endpoint.unixSocketPath());
+            }
+            OrutoShowcase.show(host, preview, backend, smoke);
+        }
+        if (smoke) System.out.println("Oruto demo smoke OK (" + provider.id() + ", " + backend + ")");
+    }
+}

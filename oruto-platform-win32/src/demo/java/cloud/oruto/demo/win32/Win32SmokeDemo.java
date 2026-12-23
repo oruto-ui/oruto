@@ -33,7 +33,10 @@ import cloud.oruto.spi.surface.SurfaceLifecycleState;
 import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
-import java.nio.file.Path;
+import cloud.oruto.demo.DemoFonts;
+import cloud.oruto.demo.DemoPresenter;
+import cloud.oruto.demo.OrutoDemoMain;
+import cloud.oruto.gpu.d3d11.D3D11GpuHal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -59,20 +62,13 @@ public final class Win32SmokeDemo {
         var options = new ArrayList<>(List.of(args));
         boolean d3d11 = options.remove("--backend=d3d11");
         options.remove("--backend=cpu");
-        if (options.isEmpty()) {
-            DesktopShowcase.run(null, d3d11);
-            return;
-        }
-        if (!d3d11 && options.size() == 1 && options.getFirst().startsWith("--preview=")
-                && options.getFirst().length() > "--preview=".length()) {
-            DesktopShowcase.run(Path.of(options.getFirst().substring("--preview=".length())), false);
-            return;
-        }
         if (!options.equals(List.of("--smoke"))) {
-            throw new IllegalArgumentException("Expected [--smoke] [--backend=d3d11] or --preview=file.png");
+            var shared = new ArrayList<>(List.of(args));
+            shared.add("--platform=win32");
+            OrutoDemoMain.main(shared.toArray(String[]::new));
+            return;
         }
         smoke(d3d11);
-        DesktopShowcase.smoke(d3d11);
         System.out.println("Win32 smoke OK in " + (System.nanoTime() - start) / 1_000_000 + " ms");
     }
 
@@ -97,7 +93,7 @@ public final class Win32SmokeDemo {
             host.setUncaughtUpcallHandler(error -> callbacks.compareAndSet(null, error));
             var window = host.createWindow(new WindowDescriptor("Oruto smoke", new Size(200, 100), false, false));
             var runtime = new UiRuntime();
-            var presenter = new DemoPresenter(window, resources, d3d11);
+            var presenter = new DemoPresenter(window, resources, d3d11 ? D3D11GpuHal::createDefault : null);
             // DXGI may synchronously send messages to the owner thread during presentation.
             var mode = d3d11 ? RenderThreadingMode.INLINE : RenderThreadingMode.DEDICATED_RENDER_THREAD;
             try (var session = new WindowHostSession(host, window, runtime, (surface, scene, damage) -> {
@@ -113,7 +109,7 @@ public final class Win32SmokeDemo {
                         button, ImageWidget.of(id, new Size(8, 8)),
                         TextWidget.of("A\u591c\uD83D\uDE03"));
                 session.mount(root, Environment.empty()
-                        .with(TextWidget.FONTS, fonts.chain));
+                        .with(TextWidget.FONTS, fonts.chain()));
                 await(completed, runtime.commitVersion());
 
                 // Exercise fractional DPI independently of the monitor hosting the test.

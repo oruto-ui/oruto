@@ -5,4 +5,5 @@ module cloud.oruto.platform.win32 {
     requires transitive cloud.oruto.spi;
 
     exports cloud.oruto.platform.win32;
+    provides cloud.oruto.spi.host.PlatformHostProvider with cloud.oruto.platform.win32.Win32PlatformHostProvider;
 }

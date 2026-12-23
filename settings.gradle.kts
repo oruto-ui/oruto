@@ -15,3 +15,4 @@ include(":oruto-base", ":oruto-spi", ":oruto-font", ":oruto-text", ":oruto-image
     ":oruto-render-gpu", ":oruto-core", ":oruto-widgets", ":oruto-test", ":oruto-arch-checks")
 include(":oruto-benchmarks")
 include(":oruto-platform-win32", ":oruto-gpu-d3d11")
+include(":oruto-platform-web", ":oruto-demo")

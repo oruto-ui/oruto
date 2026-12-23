@@ -21,7 +21,8 @@ dependencies {
     for (module in listOf("platform-win32", "gpu-d3d11")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
-    for (module in listOf("base", "spi", "font", "text", "image", "scene", "render-cpu", "render-gpu", "core", "widgets", "test")) {
+    for (module in listOf("base", "spi", "font", "text", "image", "scene", "render-cpu", "render-gpu",
+            "core", "widgets", "test", "platform-web", "demo")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     testCompileOnly(libs.jetbrains.annotations)

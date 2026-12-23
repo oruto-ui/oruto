@@ -1,0 +1,353 @@
+package cloud.oruto.demo;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.color.ColorSpace;
+import cloud.oruto.base.geometry.Point;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.control.Button;
+import cloud.oruto.core.control.RangeSlider;
+import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.host.PopupSession;
+import cloud.oruto.core.host.RenderThreadingMode;
+import cloud.oruto.core.host.WindowHostSession;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.core.widgets.Alignment;
+import cloud.oruto.core.widgets.Box;
+import cloud.oruto.core.widgets.Column;
+import cloud.oruto.core.widgets.CrossAxisAlignment;
+import cloud.oruto.core.widgets.FlexItem;
+import cloud.oruto.core.widgets.MainAxisAlignment;
+import cloud.oruto.core.widgets.Row;
+import cloud.oruto.core.widgets.Stack;
+import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.image.AlphaMode;
+import cloud.oruto.image.EncodeOptions;
+import cloud.oruto.image.ImageCodecRegistry;
+import cloud.oruto.image.ImageFormat;
+import cloud.oruto.image.PixelBuffer;
+import cloud.oruto.image.PixelFormat;
+import cloud.oruto.render.cpu.ImageResourceResolver;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.scene.Gradient;
+import cloud.oruto.scene.Shadow;
+import cloud.oruto.spi.host.PlatformHost;
+import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import cloud.oruto.spi.surface.NativeHandleCapability;
+import cloud.oruto.spi.surface.PopupAnchor;
+import cloud.oruto.spi.surface.PopupFlipRule;
+import cloud.oruto.spi.surface.SoftwarePresentCapability;
+import cloud.oruto.spi.surface.TitlebarCapability;
+import cloud.oruto.spi.surface.TitlebarMode;
+import cloud.oruto.spi.surface.WindowSurface;
+import cloud.oruto.text.TextAlign;
+import cloud.oruto.widgets.*;
+import cloud.oruto.widgets.collection.*;
+import cloud.oruto.widgets.editor.*;
+import cloud.oruto.widgets.icon.StandardIcon;
+import cloud.oruto.widgets.theme.*;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.IntStream;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// An editable selection over a synthetic waveform. All controls are ordinary Oruto widgets.
+@NotNullByDefault
+final class OrutoShowcase {
+    /// Primary text and action ink.
+    private static final Color INK = Color.argb8(0xff142645);
+    /// Secondary label ink.
+    private static final Color MUTED = Color.argb8(0xff546583);
+    /// Selected samples against the gradient.
+    private static final Brush SELECTED = Brush.solid(Color.argb8(0xff93ffe0));
+    /// Unselected samples.
+    private static final Brush DIMMED = Brush.solid(Color.argb8(0x60ffffff));
+    /// Initial time window in seconds.
+    private static final RangeSlider.Range INITIAL = new RangeSlider.Range(12, 45);
+    /// A shared live theme for titlebar, editor and modal content.
+    private final Signal<Theme> theme = Signal.of(Themes.light());
+    /// Editable caption shared by the card and text field.
+    private final Signal<String> title = Signal.of("Night train  \u591c\u8f66  \uD83D\uDE03");
+    /// Selected interval in the one-minute preview.
+    private final Signal<RangeSlider.Range> range = Signal.of(INITIAL);
+    /// The single owned popup, replaced on subsequent requests.
+    private @Nullable PopupSession popup;
+
+    /// Starts a fresh editing model.
+    private OrutoShowcase() {}
+
+    /// Selected showcase page.
+    private final Signal<Integer> page = Signal.of(0);
+    /// Preserve notes and undo history across page changes.
+    private final PieceTableDocument notes = new PieceTableDocument(
+            "# Night train\n\n00:12   Fade in the platform ambience.\n00:45   End on the last bell.\n");
+
+    /// Owns one showcase window, presenter and font lifetime.
+    static void show(PlatformHost host, @Nullable Path preview, String backend, boolean smoke) throws IOException {
+        var tracker = new ResourceLifecycleTracker();
+        var fonts = new DemoFonts(tracker);
+        var env = Environment.empty().with(TextWidget.FONTS, fonts.chain());
+        var resources = fonts.resources(ImageResourceResolver.EMPTY);
+        var window = host.createWindow(new WindowDescriptor("Oruto  /  Clip studio", new Size(1040, 804), true, true));
+        @Nullable var frame = window.queryCapability(TitlebarCapability.class);
+        if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
+        var hal = OrutoDemoMain.gpu(preview == null ? backend : "cpu",
+                window.queryCapability(NativeHandleCapability.class) != null);
+        var presenter = new DemoPresenter(window, resources, hal);
+        try (var session = new WindowHostSession(host, window, new UiRuntime(), presenter,
+                tracker, RenderThreadingMode.INLINE); presenter) {
+            session.setCloseHandler(host.eventLoop()::requestExit);
+            session.setBackgroundColor(Color.argb8(0xffedf2fa));
+            var app = new OrutoShowcase();
+            session.mount(app.view(host, session, window), env.with(Theme.KEY, Theme.dynamic(app.theme)));
+            if (smoke) {
+                long first = session.presentedCommitVersion();
+                session.runtime().runEventBatch(() -> app.theme.set(Themes.dark().withDensity(Density.COMPACT)));
+                session.commit();
+                for (int tab : List.of(1, 2, 0)) {
+                    session.runtime().runEventBatch(() -> app.page.set(tab));
+                    session.commit();
+                    if (session.runtime().lastFailure() != null) {
+                        throw new IllegalStateException("Cannot open tab " + tab, session.runtime().lastFailure());
+                    }
+                }
+                if (backend.equals("d3d11") && !presenter.usingGpu()) throw new IllegalStateException("Showcase fell back to CPU");
+                if (first == 0 || session.presentedCommitVersion() <= first || session.runtime().lastFailure() != null) {
+                    throw new IllegalStateException("Showcase did not update", session.runtime().lastFailure());
+                }
+                return;
+            }
+            if (preview != null) {
+                if (session.presentedCommitVersion() == 0) {
+                    throw new IllegalStateException("Preview did not render", session.runtime().lastFailure());
+                }
+                savePreview(window, preview);
+                return;
+            }
+            window.setVisible(true);
+            host.eventLoop().runLoop();
+        }
+    }
+
+    /// Encodes the pixels retained in the window's last software frame.
+    private static void savePreview(WindowSurface window, Path path) throws IOException {
+        var size = window.metrics().physicalSize();
+        var capability = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));
+        try (var frame = Objects.requireNonNull(capability.acquireFrame(size.width(), size.height()));
+             var pixels = PixelBuffer.wrapBorrowed(frame.pixels(), frame.width(), frame.height(),
+                     frame.strideBytes(), frame.bgraOrder() ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM,
+                     AlphaMode.OPAQUE, ColorSpace.SRGB);
+             var out = Files.newOutputStream(path)) {
+            ImageCodecRegistry.withBuiltins().encode(ImageFormat.PNG, pixels, EncodeOptions.defaults(), out);
+        }
+    }
+
+    /// A single editing model persists across density and theme switches.
+    private Widget view(PlatformHost host, WindowHostSession session, WindowSurface window) {
+        var appearance = ComboBox.of(List.of(ThemeAppearance.values()), a -> switch (a) {
+            case LIGHT -> "Light";
+            case DARK -> "Dark";
+            case HIGH_CONTRAST -> "High contrast";
+        }, ThemeAppearance.LIGHT).onChange(a -> theme.set(theme.peek().withAppearance(a)));
+        var density = ComboBox.of(List.of(Density.values()), d -> switch (d) {
+            case COMPACT -> "Compact";
+            case COMFORTABLE -> "Comfortable";
+            case TOUCH -> "Touch";
+        }, Density.COMFORTABLE).onChange(d -> theme.set(theme.peek().withDensity(d)));
+        var switches = Row.create().gap(12).children(appearance, density);
+        @Nullable var capability = window.queryCapability(TitlebarCapability.class);
+        Widget caption = capability == null
+                ? Box.create().style(s -> s.paddingBlock(12).paddingInline(24)).child(
+                        Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                FlexItem.grow(1).applyTo(TextWidget.of("Oruto    /    Clip studio")
+                                        .style(s -> s.fontSize(18).bind(StyleKey.FOREGROUND,
+                                                () -> theme.get().palette().textPrimary()))), switches))
+                : Titlebar.of("Oruto    /    Clip studio").bind(capability).trailing(switches)
+                        .onClose(host.eventLoop()::requestExit);
+        var confirm = Dialog.of("Reset this clip?", TextWidget.of("Discard the edited title and restore the original range."))
+                .actions("Reset", "Keep editing").onConfirm(() -> {
+                    title.set("Night train  \u591c\u8f66  \uD83D\uDE03");
+                    range.set(INITIAL);
+                });
+        var format = Signal.of("WAV");
+        var quality = Signal.of("Studio");
+        var normalize = Signal.of(CheckState.INDETERMINATE);
+        var summary = TextWidget.bind(() -> title.get() + "\n" + rangeLabel() + "\n"
+                + format.get() + "    /    " + quality.get()
+                + (normalize.get() == CheckState.CHECKED ? "    /    Normalized" : ""));
+        var review = Dialog.of("Clip summary", summary).actions("Done", "Back");
+        var sections = Tabs.controlled(List.of(TabItem.of(0, "Clip studio", () -> {
+            var details = ActionButton.of("Selection details").variant(ControlVariant.SECONDARY)
+                    .controlStyle(ControlStyle.OUTLINE).leadingIcon(StandardIcon.INFO);
+            details.onClick(() -> host.eventLoop().post(() -> showPopup(host, session, details)));
+            var reset = ActionButton.of("Reset", confirm::open).variant(ControlVariant.NEGATIVE)
+                    .controlStyle(ControlStyle.QUIET);
+            var input = TextInput.controlled(title, title::set).onSubmit(() ->
+                    host.eventLoop().post(() -> showPopup(host, session, details)));
+            input.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceSubtle()))
+                    .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary()));
+            var tools = Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(FlexItem.grow(1).applyTo(input), reset, details);
+            var selection = Row.create().children(
+                            FlexItem.grow(1).applyTo(TextWidget.of("Selected range")),
+                            FlexItem.grow(1).applyTo(TextWidget.bind(this::rangeLabel).textAlign(TextAlign.END)))
+                    .style(s -> s.fontSize(16));
+            var tabs = Tabs.of(List.of(TabItem.of(0, "Output", () -> Box.create().style(s -> s.paddingBlock(10))
+                            .child(Row.create().gap(24).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                    ComboBox.controlled(List.of("WAV", "FLAC", "MP3"), v -> v, format, format::set),
+                                    RadioGroup.controlled(List.of(new RadioOption<>("Studio", "Studio", false),
+                                            new RadioOption<>("Standard", "Standard", false)), quality, quality::set),
+                                    Checkbox.controlled("Normalize", normalize, normalize::set)))),
+                    TabItem.of(1, "Sharing", () -> Box.create().style(s -> s.paddingBlock(10))
+                            .child(Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                    ToggleSwitch.of("Private link"), TextWidget.of("Password"),
+                                    TextInput.create().passwordMode(true).fixedSize(144, 32),
+                                    ProgressBar.of(0.6f), Spinner.create())))), 0);
+            var actions = Row.create().gap(10).mainAxisAlignment(MainAxisAlignment.END).children(
+                    ActionButton.of("Select all", () -> range.set(new RangeSlider.Range(0, 60))).variant(ControlVariant.PRIMARY),
+                    ActionButton.of("Review clip", review::open).variant(ControlVariant.ACCENT).leadingIcon(StandardIcon.CHECK));
+            var content = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).gap(13)
+                    .children(preview(), selection, RangeSlider.controlled(0, 60, 1, range, range::set),
+                            TextWidget.of("Clip name"), tools, tabs, actions);
+            return Box.create().width(740).child(content).style(s -> s.paddingBlock(14));
+        }), TabItem.of(1, "Library", this::collections), TabItem.of(2, "Session notes", this::editor)),
+                page, page::set);
+        var card = Box.create().width(792).child(sections)
+                .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surface()))
+                        .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())
+                        .rounded(20).paddingInline(26).paddingBlock(24).shadow(Themes.light().metrics().elevationMd()));
+        var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(caption, FlexItem.grow(1).applyTo(Stack.create().alignment(Alignment.CENTER).children(card)));
+        var background = Box.create().child(body)
+                .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().canvas())));
+        return Stack.create().children(background, confirm, review);
+    }
+
+    /// Sortable catalogue, folders and a multi-select grid over the same sample library.
+    private Widget collections() {
+        var clips = Signal.of(IntStream.rangeClosed(1, 5000).boxed().toList());
+        var table = new VirtualTable<>(clips, id -> id, List.of(
+                new TableColumn<Integer>("take", "Take", 190, 80, 300, true, Comparator.naturalOrder(),
+                        (id, index) -> TextWidget.bind(() -> "Recording " + id.get())),
+                new TableColumn<Integer>("duration", "Length", 140, 80, 240, true,
+                        Comparator.comparingInt(id -> id % 60),
+                        (id, index) -> TextWidget.bind(() -> time(id.get() % 60))),
+                new TableColumn<Integer>("tempo", "Tempo", 140, 80, 240, true,
+                        Comparator.comparingInt(id -> id % 90),
+                        (id, index) -> TextWidget.bind(() -> (70 + id.get() % 90) + " BPM"))));
+        var grid = new VirtualGrid<>(clips, id -> id, (id, index) ->
+                Box.create().child(TextWidget.bind(() -> "Take " + id.get())).style(s ->
+                        s.paddingBlock(10).paddingInline(10).rounded(8)
+                                .bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceSubtle()))),
+                110, 46, 10, 10, 0, 0, 48, new SelectionModel<>(SelectionMode.MULTIPLE));
+        return Column.create().gap(16).children(TextWidget.of("5,000 recordings"),
+                Row.create().gap(20).children(new VirtualTree<>(new Folders()).fixedSize(200, 260),
+                        table.fixedSize(500, 260)), TextWidget.of("Select takes"), grid.fixedSize(720, 190));
+    }
+
+    /// Sample folder hierarchy.
+    @NotNullByDefault
+    private static final class Folders implements TreeDataSource<String> {
+        /// Top-level sound categories.
+        @Override public @Unmodifiable List<String> roots() { return List.of("Field", "Studio", "Live"); }
+        /// Folder paths are unique.
+        @Override public String keyOf(String item) { return item; }
+        /// Only categories have children.
+        @Override public boolean hasChildren(String item) { return roots().contains(item); }
+        /// Each category has two takes.
+        @Override public @Unmodifiable List<String> childrenOf(String item) {
+            return List.of(item + " A", item + " B");
+        }
+    }
+
+    /// Editable production notes and an independently selectable reference.
+    private Widget editor() {
+        var editor = new TextEditor(notes).showLineNumbers(true).highlighter((snapshot, index) -> {
+            var line = snapshot.lineText(index);
+            return line.startsWith("#") ? List.of(new HighlightSpan(0, line.length(),
+                    theme.peek().palette().accent(), true, false)) : List.of();
+        });
+        return Column.create().gap(16).children(
+                Row.create().gap(10).children(ActionButton.of("Undo", notes::undo), ActionButton.of("Redo", notes::redo)),
+                editor.fixedSize(720, 320), TextWidget.of("Session reference"),
+                new SelectionRegion(Column.create().gap(6).children(
+                        TextWidget.of("Night train  /  Platform 3"),
+                        TextWidget.of("Stereo    /    48 kHz    /    24 bit"),
+                        TextWidget.of("Select across these lines to copy session details."))));
+    }
+
+    /// Highlights each sample independently as the two slider thumbs move.
+    private Widget preview() {
+        Widget[] bars = new Widget[60];
+        for (int i = 0; i < bars.length; i++) {
+            int second = i;
+            float height = (float) (8 + 46 * Math.abs(Math.sin(i * 0.32) * Math.cos(i * 0.83)));
+            bars[i] = FlexItem.grow(1).applyTo(Box.create().height(height)
+                    .style(s -> s.rounded(3).bind(StyleKey.BACKGROUND, () -> {
+                        var bounds = range.get();
+                        return second >= bounds.lower() && second < bounds.upper() ? SELECTED : DIMMED;
+                    })));
+        }
+        var waveform = Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER).gap(3).children(bars);
+        var heading = TextWidget.bind(() -> title.get().isBlank() ? "Untitled" : title.get()).maxLines(1)
+                .style(s -> s.fontSize(30).foreground(Color.WHITE));
+        var label = TextWidget.of("ORUTO    /    CLIP STUDIO").letterSpacing(2)
+                .style(s -> s.fontSize(11).foreground(Color.argb8(0xffb9dafe)));
+        return Box.create().height(176).clipContent(true)
+                .style(s -> s.bg(Gradient.linearOklab(0, 0, 560, 140,
+                        Color.argb8(0xff15244a), Color.argb8(0xff5d47b8)))
+                        .rounded(15).paddingBlock(20).paddingInline(22))
+                .child(Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .mainAxisAlignment(MainAxisAlignment.SPACE_BETWEEN).children(label, heading, waveform));
+    }
+
+    /// Shows a snapshot of the selection anchored to the action button.
+    private void showPopup(PlatformHost host, WindowHostSession session, Widget owner) {
+        if (!owner.isMounted()) return;
+        dismiss();
+        var bounds = Objects.requireNonNull(owner.layoutGeometry()).snappedLogicalBounds();
+        var anchor = new PopupAnchor(bounds, new Point(0, 6), PopupFlipRule.FLIP_BOTH);
+        var close = Button.of("Done", () -> host.eventLoop().post(this::dismiss));
+        var seconds = (int) (range.peek().upper() - range.peek().lower());
+        var rate = Signal.of(48);
+        var rates = ComboBox.controlled(List.of(24, 48, 96), khz -> khz + " kHz", rate, rate::set);
+        var content = Column.create().gap(12).children(
+                TextWidget.of(rangeLabel()).style(s -> s.fontSize(19).foreground(INK)),
+                TextWidget.of(seconds + " seconds selected").style(s -> s.foreground(MUTED)),
+                rates, TextWidget.bind(() -> (rate.get() * 1000 * seconds) + " samples")
+                        .style(s -> s.foreground(INK)), close);
+        popup = session.openPopup(anchor, new Size(248, 264), Box.create().child(content)
+                .style(s -> s.bg(Color.WHITE).paddingInline(18).paddingBlock(16)
+                        .borderWidth(1).borderColor(Color.argb8(0xffcad5ec))));
+    }
+
+    /// Closes the popup outside the input dispatch that requested dismissal.
+    private void dismiss() {
+        if (popup != null) {
+            popup.close();
+            popup = null;
+        }
+    }
+
+    /// Displays both bounds as timestamps.
+    private String rangeLabel() {
+        var r = range.get();
+        return time((int) r.lower()) + "   -   " + time((int) r.upper());
+    }
+
+    /// Formats times within the one-minute clip.
+    private static String time(int seconds) {
+        return seconds == 60 ? "01:00" : seconds < 10 ? "00:0" + seconds : "00:" + seconds;
+    }
+
+}

@@ -1,0 +1,60 @@
+package cloud.oruto.platform.web;
+
+import cloud.oruto.spi.clipboard.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Per-session cache. Browser permission failures resolve to the last local write.
+@NotNullByDefault
+final class WebClipboard implements ClipboardCapability {
+    /// Sends control messages to this clipboard’s browser peers.
+    private final Consumer<String> send;
+    /// Maximum browser read latency in milliseconds.
+    private final long timeout;
+    /// Outstanding requests indexed by the echoed browser request identifier.
+    private final ConcurrentMap<Long, CompletableFuture<DataTransfer>> pending = new ConcurrentHashMap<>();
+    /// Last local write, used when the browser cannot answer.
+    private DataTransfer cache = DataTransfer.empty();
+    /// Last issued clipboard request identifier.
+    private long sequence;
+
+    /// Binds the clipboard to the configured timeout and session sender.
+    WebClipboard(WebServerConfig config, Consumer<String> send) {
+        timeout = config.clipboardReadTimeoutMillis();
+        this.send = send;
+    }
+
+    /// Caches all formats and forwards plain text and HTML to the browser.
+    @Override public void write(DataTransfer data) {
+        cache = data;
+        send.accept(Wire.message("clipboard_write", 0, "text", data.getText(), "html", data.getHtml()));
+    }
+
+    /// Checks the last local write without requesting browser permissions.
+    @Override public boolean hasFormat(String mime) { return cache.hasMime(mime); }
+
+    /// Requests browser data, falling back to the current snapshot on timeout.
+    @Override public CompletableFuture<DataTransfer> readAsync() {
+        long id = ++sequence;
+        var result = new CompletableFuture<DataTransfer>();
+        pending.put(id, result);
+        result.whenComplete((_, _) -> pending.remove(id));
+        send.accept(Wire.message("clipboard_read", 0, "requestId", id));
+        return result.completeOnTimeout(cache, timeout, TimeUnit.MILLISECONDS);
+    }
+
+    /// Completes only the matching pending read, ignoring late replies.
+    void receive(Wire wire) {
+        @Nullable CompletableFuture<DataTransfer> result = pending.remove(wire.number("requestId", -1).longValue());
+        if (result == null) return;
+        var data = DataTransfer.builder();
+        if (wire.fields().get("text") instanceof String text) data.putText(text);
+        if (wire.fields().get("html") instanceof String html) data.putHtml(html);
+        result.complete(data.build());
+    }
+
+    /// Resolves outstanding reads from the cache during shutdown.
+    void close() { pending.values().forEach(future -> future.complete(cache)); }
+}
