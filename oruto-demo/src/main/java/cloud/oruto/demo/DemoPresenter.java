@@ -9,6 +9,7 @@ import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.surface.FramePacingConfig;
 import cloud.oruto.spi.surface.Surface;
+import cloud.oruto.spi.surface.RemoteGpuCapability;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -20,21 +21,29 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     private final Surface window;
     /// Optional device factory selected by the application.
     private final @Nullable GpuHal hal;
+    /// Negotiated per-surface backend, independent of native provider selection.
+    private final @Nullable RemoteGpuCapability remote;
     /// Software presenter for popups and recovery.
     private final CpuSurfacePresenter cpu;
     /// Optional hardware path.
     private final @Nullable FallbackSurfacePresenter fallback;
     /// Image and outline adapters.
     private final GpuRenderResources resources;
-    /// Lazy GPU handles, owned by the inline presentation thread.
+    /// Lazy GPU handles owned by the presentation thread.
     private @Nullable GpuDevice device;
     /// Batch processor.
     private @Nullable GpuRenderer renderer;
     /// Primary window presentation queue.
-    private @Nullable GpuSwapchain chain;
+    private volatile @Nullable GpuSwapchain chain;
 
     /// Uses sRGB demo images with alpha and the same glyph outlines on both paths.
     public DemoPresenter(Surface window, RenderResources data, @Nullable GpuHal hal) {
+        this(window, data, hal, null);
+    }
+
+    /// Remote devices can be replaced repeatedly as browser capabilities change.
+    DemoPresenter(Surface window, RenderResources data, @Nullable GpuHal hal, @Nullable RemoteGpuCapability remote) {
+        this.remote = remote;
         this.hal = hal;
         this.window = window;
         cpu = new CpuSurfacePresenter(data);
@@ -57,24 +66,63 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Submits the latest physical size or skips a minimized window.
     @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-        if (surface != window || fallback == null) return cpu.present(surface, scene, damage);
+        if (surface != window) return cpu.present(surface, scene, damage);
+        if (remote != null) return browser(remote, scene, damage);
+        if (fallback == null) return cpu.present(surface, scene, damage);
         if (surface.metrics().physicalSize().isEmpty()) return false;
         return fallback.present(surface, scene, damage);
     }
 
+    /// A busy remote swapchain retries after acknowledgement. Only device loss changes backend.
+    private boolean browser(RemoteGpuCapability capability, Scene scene, @Nullable Rect damage) {
+        if (device != null && (device.isLost() || !capability.isRemoteGpuReady())) {
+            close();
+            damage = null;
+            System.out.println("Browser renderer: Raster PNG");
+        }
+        if (capability.isRemoteGpuReady()) {
+            try {
+                if (device == null) {
+                    @Nullable var factory = capability.createRemoteGpuHal();
+                    if (factory == null) return cpu.present(window, scene, null);
+                    open(factory);
+                    damage = null;
+                    System.out.println("Browser renderer: WebGPU");
+                }
+                return submit(scene, damage);
+            } catch (GpuDeviceLostException lost) {
+                System.out.println("Browser renderer: Raster PNG (" + lost.getMessage() + ")");
+                return recover(window, scene, null);
+            }
+        }
+        return cpu.present(window, scene, damage);
+    }
+
+    /// Allocates a new device generation for the latest surface extent.
+    private void open(GpuHal factory) {
+        var size = window.metrics().physicalSize();
+        device = factory.createDevice();
+        renderer = new GpuRenderer(device);
+        chain = device.createSwapchain(window, size.width(), size.height(), FramePacingConfig.DEFAULT);
+    }
+
     /// Creates the adapter and presentation queue on first use.
     private boolean gpu(Surface surface, Scene scene, @Nullable Rect damage) {
-        var size = surface.metrics().physicalSize();
         if (chain == null) {
             try {
-                device = java.util.Objects.requireNonNull(hal).createDevice();
-                renderer = new GpuRenderer(device);
-                chain = device.createSwapchain(window, size.width(), size.height(), FramePacingConfig.DEFAULT);
+                open(java.util.Objects.requireNonNull(hal));
             } catch (IllegalStateException | UnsupportedOperationException unavailable) {
                 System.err.println("GPU backend unavailable: " + unavailable.getMessage());
                 return false;
             }
-        } else if (size.width() != chain.width() || size.height() != chain.height()) {
+        }
+        return submit(scene, damage);
+    }
+
+    /// Resizes between submissions, never while a backbuffer is acquired.
+    private boolean submit(Scene scene, @Nullable Rect damage) {
+        var size = window.metrics().physicalSize();
+        if (size.width() != chain.width() || size.height() != chain.height()) {
             chain.resize(size.width(), size.height());
         }
         return renderer.renderToSwapchain(scene, chain, resources, damage) != null;
@@ -82,7 +130,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Smoke runs require real GPU presentation.
     public boolean usingGpu() {
-        return chain != null && fallback != null && !fallback.isDegraded();
+        return chain != null && (remote != null || fallback != null && !fallback.isDegraded());
     }
 
     /// Releases the entire device generation and software scratch memory.

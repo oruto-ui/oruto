@@ -46,7 +46,7 @@ final class ShaderBundleCodecTest {
                 assertEquals(new VertexAttributeReflection("LANE", i, i, ShaderType.VEC4, i * 16, true),
                         e.vertexInputs().get(i));
             }
-            for (var target : List.of(ShaderTarget.HLSL_SM_5_0, ShaderTarget.SPIRV_1_3)) {
+            for (var target : List.of(ShaderTarget.HLSL_SM_5_0, ShaderTarget.SPIRV_1_3, ShaderTarget.WGSL)) {
                 byte[] bytes = copy.payload(e.name(), target);
                 assertArrayEquals(bundle.payload(e.name(), target), bytes);
                 Arrays.fill(bytes, (byte) 0);

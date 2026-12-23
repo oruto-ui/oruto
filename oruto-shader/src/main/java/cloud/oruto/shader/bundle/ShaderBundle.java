@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/// Immutable compiler output. All stages share a single SM 5 source payload.
+/// Immutable compiler output. All stages share one source payload per text target.
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class ShaderBundle {
@@ -36,12 +36,13 @@ public final class ShaderBundle {
         this.data = Collections.unmodifiableMap(new LinkedHashMap<>(data));
     }
 
-    /// Compiles both open targets once, retaining declaration order for deterministic encoding.
+    /// Compiles the open targets once, retaining declaration order for deterministic encoding.
     public static ShaderBundle compile(String name, ShaderModule module) {
         ShaderValidator.validate(module);
         var entries = new LinkedHashMap<String, ShaderEntryReflection>();
         var data = new LinkedHashMap<Key, byte @Unmodifiable []>();
         data.put(new Key("", ShaderTarget.HLSL_SM_5_0), HlslEmitter.emit(module).getBytes(UTF_8));
+        data.put(new Key("", ShaderTarget.WGSL), WgslEmitter.emit(module).getBytes(UTF_8));
         for (var function : module.functions()) {
             if (function.stage() == null) continue;
             var entry = ShaderEntryReflection.of(module, function);

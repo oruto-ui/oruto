@@ -68,7 +68,8 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
     @Override void join(Connection peer) {
         var size = metrics().logicalSize();
         peer.text(Wire.message("hello", id, "title", title, "width", size.width(), "height", size.height(),
-                "scaleFactor", metrics().scaleFactor(), "maxUploadBytes", host.config.maxUploadBytes()));
+                "scaleFactor", metrics().scaleFactor(), "maxUploadBytes", host.config.maxUploadBytes(),
+                "webgpu", host.config.webGpuEnabled()));
         super.join(peer);
         popups.values().forEach(popup -> popup.join(peer));
         refreshVisibility();

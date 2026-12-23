@@ -24,11 +24,14 @@ public final class OrutoUiShaders {
     /// Canonical, validated shader module.
     public static ShaderModule module() { return Source.MODULE; }
 
-    /// Both targets, compiled once on demand.
+    /// All targets, compiled once on demand.
     public static ShaderBundle compileBundle() { return Compiled.BUNDLE; }
 
     /// Combined SM 5.0 translation unit.
     public static String hlslSource() { return Compiled.HLSL; }
+
+    /// Combined WebGPU translation unit.
+    public static String wgslSource() { return Compiled.WGSL; }
 
     /// Standalone Vulkan 1.1 program with the requested entry name.
     public static byte[] spirvBytes(String entryName) {
@@ -47,6 +50,9 @@ public final class OrutoUiShaders {
     private static final class Compiled {
         /// Immutable payloads shared by all renderers.
         static final ShaderBundle BUNDLE = ShaderBundle.compile("OrutoUI", module());
+        /// Shared WebGPU module with all fourteen stages.
+        static final String WGSL = new String(BUNDLE.payload("vs_sdf_box", ShaderTarget.WGSL),
+                StandardCharsets.UTF_8);
         /// All entries share the same combined HLSL payload.
         static final String HLSL = new String(BUNDLE.payload("vs_sdf_box", ShaderTarget.HLSL_SM_5_0),
                 StandardCharsets.UTF_8);

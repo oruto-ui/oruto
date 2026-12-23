@@ -36,9 +36,11 @@ final class WebServerSecurityTest {
             assertTrue(ok.headers().firstValue("Content-Security-Policy").isPresent());
             assertEquals(200, client.send(HttpRequest.newBuilder(uri)
                     .header("Cookie", cookie.split(";")[0]).build(), body).statusCode());
-            for (var path : new String[]{"/app.js", "/style.css"}) {
+            for (var path : new String[]{"/app.js", "/webgpu.js", "/style.css"}) {
                 var asset = client.send(HttpRequest.newBuilder(uri.resolve(path)).build(), body);
                 assertEquals(200, asset.statusCode());
+                assertEquals((path.endsWith(".js") ? "text/javascript" : "text/css") + "; charset=utf-8",
+                        asset.headers().firstValue("Content-Type").orElseThrow());
                 assertEquals("nosniff", asset.headers().firstValue("X-Content-Type-Options").orElseThrow());
             }
             assertEquals(404, client.send(HttpRequest.newBuilder(uri.resolve("missing")).build(), body).statusCode());

@@ -33,6 +33,11 @@ public final class WebServer implements AutoCloseable {
     private final BiConsumer<Connection, String> message;
     /// One blocking task per accept, read or write loop.
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+    /// On Windows a large first batch can leave a virtual writer parked in the socket poller.
+    /// Only upgraded peers need a platform writer. Reads and HTTP handling remain virtual.
+    private final ExecutorService writers = System.getProperty("os.name", "").startsWith("Windows")
+            ? Executors.newThreadPerTaskExecutor(Thread.ofPlatform().daemon().name("Oruto-WebSocket-", 0).factory())
+            : workers;
     /// Includes connections still reading HTTP headers.
     private final Set<ByteTransport> peers = ConcurrentHashMap.newKeySet();
     /// Prevents acceptance during teardown.
@@ -111,6 +116,7 @@ public final class WebServer implements AutoCloseable {
                 try { peer.close(); } catch (IOException ignored) { /* Already disconnected. */ }
             }
             workers.close();
+            if (writers != workers) writers.close();
         }
     }
 
@@ -198,7 +204,7 @@ public final class WebServer implements AutoCloseable {
             send(peer, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                     + "Sec-WebSocket-Accept: " + acceptKey(key) + "\r\n\r\n");
             var connection = new WebSocketPeer(peer, config.maxWebSocketPayloadBytes());
-            workers.execute(connection::writeLoop);
+            writers.execute(connection::writeLoop);
             try {
                 opened.accept(connection);
                 connection.readLoop(in, message);
@@ -219,7 +225,7 @@ public final class WebServer implements AutoCloseable {
                 route = "/index.html";
                 type = "text/html";
             }
-            case "/app.js" -> type = "text/javascript";
+            case "/app.js", "/webgpu.js" -> type = "text/javascript";
             case "/style.css" -> type = "text/css";
             default -> { error(peer, "404 Not Found"); return; }
         }

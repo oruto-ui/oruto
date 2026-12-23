@@ -29,6 +29,8 @@ public final class WebServerConfig {
     private final int maxWebSocketPayloadBytes;
     /// Maximum combined decoded bytes in a file selection or drop.
     private final int maxUploadBytes;
+    /// Whether viewers may request remote command streams.
+    private final boolean webGpuEnabled;
     /// PNG compression effort.
     private final int pngCompressionLevel;
     /// Clipboard reply deadline.
@@ -47,6 +49,7 @@ public final class WebServerConfig {
         maxHttpHeaderBytes = b.maxHttpHeaderBytes;
         maxWebSocketPayloadBytes = b.maxWebSocketPayloadBytes;
         maxUploadBytes = b.maxUploadBytes;
+        webGpuEnabled = b.webGpuEnabled;
         if (maxUploadBytes < 1) throw new IllegalArgumentException("Invalid upload limit");
         pngCompressionLevel = b.pngCompressionLevel;
         clipboardReadTimeoutMillis = b.clipboardReadTimeoutMillis;
@@ -92,6 +95,9 @@ public final class WebServerConfig {
 
     /// Maximum combined decoded bytes per upload, also subject to WebSocket limits.
     public int maxUploadBytes() { return maxUploadBytes; }
+
+    /// Allows the browser to probe and advertise WebGPU.
+    public boolean webGpuEnabled() { return webGpuEnabled; }
 
     /// PNG compression level.
     public int pngCompressionLevel() { return pngCompressionLevel; }
@@ -164,6 +170,14 @@ public final class WebServerConfig {
 
         /// File selection and drop budget before Base64 encoding.
         private int maxUploadBytes = 4 * 1024 * 1024;
+        /// Negotiation is enabled unless the application forces raster mode.
+        private boolean webGpuEnabled = true;
+
+        /// Disables adapter creation for software-only applications.
+        public Builder webGpuEnabled(boolean value) {
+            webGpuEnabled = value;
+            return this;
+        }
 
         /// Sets the aggregate file byte limit for one upload.
         public Builder maxUploadBytes(int value) {

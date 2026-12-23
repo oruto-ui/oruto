@@ -22,6 +22,8 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     final Set<Connection> viewers = new HashSet<>();
     /// Retained pixels and per-tab delivery state.
     final WebFrames frames;
+    /// Negotiates presentation with every attached viewer.
+    private final WebGpuSession gpu = new WebGpuSession(this);
     /// Surface-local IME and accessibility bridge.
     final WebInput input;
     /// Whether a paint wakeup is already queued.
@@ -94,6 +96,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     /// Offers software presentation, IME and accessibility.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == HibernationCapability.class || type == CursorCapability.class || type == DropTargetCapability.class) return type.cast(this);
+        if (type == RemoteGpuCapability.class) return type.cast(gpu);
         if (type == SoftwarePresentCapability.class) return type.cast(frames);
         if (type == ImeInputCapability.class || type == AccessibilityCapability.class) return type.cast(input);
         return null;
@@ -105,7 +108,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
         long delay = switch (pacing.mode()) {
             case UNCAPPED -> 0;
             case CAPPED -> Math.max(1, 1000 / pacing.maxFps());
-            default -> 16;
+            default -> gpu.streaming() ? 8 : 16;
         };
         CompletableFuture.delayedExecutor(delay, TimeUnit.MILLISECONDS, host.loop::post).execute(() -> {
             scheduled.set(false);
@@ -123,6 +126,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     void join(Connection peer) {
         viewers.add(peer);
         peer.text(cursorMessage());
+        gpu.join(peer);
         frames.attach(peer);
         input.replay(peer);
     }
@@ -131,6 +135,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     void leave(Connection peer) {
         viewers.remove(peer);
         frames.detach(peer);
+        gpu.leave(peer);
         input.detach(peer);
         if (viewers.isEmpty()) suspendStorage();
     }
@@ -143,6 +148,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
         host.loop.check();
         if (closed() || state == SurfaceLifecycleState.HIBERNATED) return;
         state = SurfaceLifecycleState.HIBERNATED;
+        gpu.reset();
         try {
             if (listener != null) listener.onLifecycleChanged(state);
         } finally {
@@ -176,6 +182,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     /// Dispatches acknowledgements and browser input on the host thread.
     void receive(Connection peer, Wire m) {
         if (closed()) return;
+        if (gpu.receive(peer, m)) return;
         if (m.type().equals("drop")) {
             if (dropHandler != null) host.files.drop(m, dropHandler);
             return;
@@ -210,6 +217,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
         if (closed()) return;
         state = SurfaceLifecycleState.CLOSED;
         dropHandler = null;
+        gpu.reset();
         frames.close();
         for (Connection peer : List.copyOf(viewers)) input.detach(peer);
         viewers.clear();

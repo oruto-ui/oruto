@@ -212,8 +212,8 @@ public final class HlslEmitter {
         };
     }
 
-    /// SM 5.0 infix operators.
-    private static String symbol(BinaryOp op) {
+    /// Infix spellings common to SM 5.0 and scalar WGSL.
+    static String symbol(BinaryOp op) {
         return switch (op) {
             case ADD -> "+";
             case SUB -> "-";

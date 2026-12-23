@@ -19,6 +19,8 @@ val demoPath = files(tasks.jar, configurations.runtimeClasspath)
 val shadowJar = tasks.register<ShadowJar>("shadowJar") {
     group = "distribution"
     archiveFileName.set("oruto-demo-all.jar")
+    // A separate output allows verification while Windows has the published JAR open.
+    destinationDirectory.set(layout.buildDirectory.dir(providers.gradleProperty("demoArchiveDir").orElse("libs")))
     from(sourceSets.main.get().output)
     configurations.add(project.configurations.runtimeClasspath)
     exclude("module-info.class", "META-INF/versions/**/module-info.class")

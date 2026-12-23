@@ -6,6 +6,7 @@ import cloud.oruto.base.geometry.Point;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Button;
 import cloud.oruto.core.control.RangeSlider;
@@ -35,6 +36,11 @@ import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Gradient;
 import cloud.oruto.scene.Shadow;
 import cloud.oruto.spi.host.PlatformHost;
+import cloud.oruto.spi.host.RemoteEndpointCapability;
+import cloud.oruto.spi.surface.FramePacingConfig;
+import cloud.oruto.spi.surface.FramePacingMode;
+import cloud.oruto.spi.surface.RemoteGpuCapability;
+import cloud.oruto.spi.surface.SurfaceLifecycleState;
 import cloud.oruto.spi.host.ColorScheme;
 import cloud.oruto.spi.host.SystemAppearance;
 import cloud.oruto.spi.surface.HibernationCapability;
@@ -100,7 +106,7 @@ final class OrutoShowcase {
             "# Night train\n\n00:12   Fade in the platform ambience.\n00:45   End on the last bell.\n");
 
     /// Owns one showcase window, presenter and font lifetime.
-    static void show(PlatformHost host, @Nullable Path preview, String backend, boolean smoke) throws IOException {
+    static void show(PlatformHost host, @Nullable Path preview, String backend, String webMode, boolean smoke) throws IOException {
         var tracker = new ResourceLifecycleTracker();
         var fonts = new DemoFonts(tracker);
         var env = Environment.empty().with(TextWidget.FONTS, fonts.chain());
@@ -110,16 +116,32 @@ final class OrutoShowcase {
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
         var hal = OrutoDemoMain.gpu(preview == null ? backend : "cpu",
                 window.queryCapability(NativeHandleCapability.class) != null);
-        var presenter = new DemoPresenter(window, resources, hal);
+        @Nullable var endpoint = host.queryCapability(RemoteEndpointCapability.class);
+        boolean browser = endpoint != null && preview == null;
+        boolean accelerate = browser && !webMode.equals("raster") && !backend.equals("cpu");
+        @Nullable var remote = accelerate ? window.queryCapability(RemoteGpuCapability.class) : null;
+        var presenter = new DemoPresenter(window, resources, hal, remote);
+        var mode = browser ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
         try (var session = new WindowHostSession(host, window, new UiRuntime(), presenter,
-                tracker, RenderThreadingMode.INLINE); presenter;
+                tracker, mode); presenter;
              var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
+            if (browser) System.out.println("Browser renderer: Raster PNG" +
+                    (remote == null ? "" : " (awaiting WebGPU negotiation)"));
+            if (remote != null) {
+                remote.setRemoteGpuStateListener(() -> {
+                    window.setFramePacing(remote.isRemoteGpuReady()
+                            ? new FramePacingConfig(FramePacingMode.CAPPED, 120, 2) : FramePacingConfig.DEFAULT);
+                    session.runtime().requestCommit(DirtyDomain.PAINT);
+                    window.requestWakeup();
+                });
+            }
             session.setCloseHandler(host.eventLoop()::requestExit);
             session.setBackgroundColor(Color.argb8(0xffedf2fa));
             var app = new OrutoShowcase();
             session.mount(app.view(host, session, window, jobs), env.with(Theme.KEY, Theme.dynamic(app.theme))
                     .with(Environment.HIGH_CONTRAST, false));
             if (smoke) {
+                if (browser) WebDemoProbe.awaitPresentation(session);
                 long first = session.presentedCommitVersion();
                 session.runtime().runEventBatch(() -> app.theme.set(Themes.dark().withDensity(Density.COMPACT)));
                 session.commit();
@@ -136,6 +158,7 @@ final class OrutoShowcase {
                 if (presenter.usingGpu()) throw new IllegalStateException("GPU retained during hibernation");
                 lifecycle.resume();
                 session.commit();
+                if (browser) WebDemoProbe.awaitPresentation(session);
                 if (session.presentedCommitVersion() != session.runtime().commitVersion()) {
                     throw new IllegalStateException("Missing presentation after resume");
                 }
@@ -145,6 +168,10 @@ final class OrutoShowcase {
                 }
                 if (first == 0 || session.presentedCommitVersion() <= first || session.runtime().lastFailure() != null) {
                     throw new IllegalStateException("Showcase did not update", session.runtime().lastFailure());
+                }
+                if (endpoint != null && endpoint.endpointUri() != null) {
+                    runBrowser(session, remote, () ->
+                            WebDemoProbe.run(host, Objects.requireNonNull(endpoint.endpointUri()), accelerate));
                 }
                 return;
             }
@@ -156,7 +183,19 @@ final class OrutoShowcase {
                 return;
             }
             window.setVisible(true);
-            host.eventLoop().runLoop();
+            if (browser) runBrowser(session, remote, host.eventLoop()::runLoop);
+            else host.eventLoop().runLoop();
+        }
+    }
+
+    /// The shared presenter must drain on its owner thread before the demo releases it.
+    private static void runBrowser(WindowHostSession session,
+                                   @Nullable RemoteGpuCapability remote, Runnable loop) {
+        try {
+            loop.run();
+        } finally {
+            if (remote != null) remote.setRemoteGpuStateListener(null);
+            session.onLifecycleChanged(SurfaceLifecycleState.HIBERNATED);
         }
     }
 

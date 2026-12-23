@@ -1,6 +1,9 @@
+import {probeGpu, WebGpuRenderer} from "./webgpu.js";
+
+const rasterOnly = new URLSearchParams(location.search).get("mode") === "raster";
 // Authentication is carried by the host's HttpOnly cookie after the initial navigation.
 history.replaceState(null, "", location.pathname);
-const main = document.querySelector("#oruto-main");
+let main = document.querySelector("#oruto-main");
 const popups = document.querySelector("#oruto-popups");
 const ime = document.querySelector("#oruto-ime");
 const access = document.querySelector("#oruto-access");
@@ -14,6 +17,38 @@ let metricsKey = "";
 function send(type, fields = {}, surfaceId = primary) {
     if (socket.readyState === WebSocket.OPEN && surfaceId != null) {
         socket.send(JSON.stringify({type, surfaceId, ...fields}));
+    }
+}
+
+// Discrete events flush pending samples to preserve click ordering.
+const pending = new Map();
+let scheduled = false;
+function flushInput() {
+    for (const {id, sample} of pending.values()) send("pointer", sample, id);
+    pending.clear();
+}
+
+function pointer(sample, id) {
+    if (sample.action !== "MOVE" && sample.action !== "SCROLL") {
+        flushInput();
+        send("pointer", sample, id);
+        return;
+    }
+    const wheel = sample.action === "SCROLL";
+    const key = id + "/" + (wheel ? "wheel" : sample.pointerId);
+    if (wheel && pending.has(key)) {
+        const last = pending.get(key).sample;
+        sample.scrollDeltaX += last.scrollDeltaX;
+        sample.scrollDeltaY += last.scrollDeltaY;
+    }
+    pending.delete(key);
+    pending.set(key, {id, sample});
+    if (!scheduled) {
+        scheduled = true;
+        requestAnimationFrame(() => {
+            scheduled = false;
+            flushInput();
+        });
     }
 }
 
@@ -96,6 +131,97 @@ function download(m) {
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
+let gpu;
+async function negotiate(ws, id) {
+    try {
+        const candidate = rasterOnly ? null : await probeGpu();
+        if (socket !== ws || ws.readyState !== WebSocket.OPEN || primary !== id) {
+            candidate?.device.destroy();
+            return;
+        }
+        gpu = candidate;
+        if (gpu) {
+            const {device, preferredFormat} = gpu;
+            device.lost.then(info => {
+                if (gpu === candidate) fallback(info.message);
+            });
+            device.addEventListener("uncapturederror", e => {
+                if (gpu === candidate) fallback(e.error);
+            });
+            send("client_caps", {webgpu: true, preferredFormat,
+                maxTextureDimension: device.limits.maxTextureDimension2D}, id);
+        } else send("client_caps", {webgpu: false}, id);
+    } catch (error) {
+        if (socket === ws && primary === id) fallback(error);
+    }
+}
+
+function fallback(error) {
+    console.warn("WebGPU unavailable", error);
+    const previous = gpu;
+    gpu = null;
+    for (const [id, surface] of surfaces) {
+        if (surface.renderer || id === primary) {
+            resetGpu(id);
+            send("client_caps", {webgpu: false}, id);
+        }
+    }
+    previous?.device.destroy();
+}
+
+// A canvas cannot switch context types. Replacement also retires queued PNG decodes.
+function replaceCanvas(id) {
+    const previous = surfaces.get(id).canvas;
+    const canvas = previous.cloneNode(false);
+    delete canvas.dataset.ready;
+    previous.replaceWith(canvas);
+    if (previous === main) {
+        sizes.unobserve(previous);
+        main = canvas;
+        sizes.observe(main);
+    }
+    register(id, canvas);
+    return canvas;
+}
+
+function resetGpu(id) {
+    const surface = surfaces.get(id);
+    if (!surface?.renderer) return;
+    surface.renderer.close();
+    replaceCanvas(id);
+}
+
+function initializeGpu(init) {
+    const id = init.surfaceId;
+    if (!gpu || !surfaces.has(id)) return;
+    try {
+        surfaces.get(id).renderer?.close();
+        const canvas = replaceCanvas(id);
+        const renderer = new WebGpuRenderer(gpu, canvas, init);
+        surfaces.get(id).renderer = renderer;
+    } catch (error) {
+        replaceCanvas(id);
+        fallback(error);
+    }
+}
+
+function batch(view) {
+    const id = Number(view.getBigUint64(1));
+    const fenceId = Number(view.getBigUint64(9));
+    if (!fenceId && view.getUint8(21) === 12) return resetGpu(id);
+    const renderer = surfaces.get(id)?.renderer;
+    if (!renderer) return;
+    try {
+        renderer.batch(view).then(() => {
+            if (surfaces.get(id)?.renderer !== renderer) return;
+            send("gpu_ack", {fenceId}, id);
+            if (id === primary) status.hidden = true;
+        }, error => {
+            if (surfaces.get(id)?.renderer === renderer) fallback(error);
+        });
+    } catch (error) { fallback(error); }
+}
+
 function register(id, canvas) {
     const surface = {canvas, queue: Promise.resolve()};
     surfaces.set(id, surface);
@@ -106,6 +232,7 @@ function register(id, canvas) {
         dragenter: "ENTER", dragover: "OVER", dragleave: "LEAVE", drop: "DROP"
     })) {
         canvas.addEventListener(event, async e => {
+            flushInput();
             e.preventDefault();
             const current = socket;
             const surfaceId = Number(canvas.dataset.surface);
@@ -138,7 +265,7 @@ function register(id, canvas) {
             e.preventDefault();
             const box = canvas.getBoundingClientRect();
             const factor = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.height : 1;
-            send("pointer", {
+            pointer({
                 pointerId: e.pointerId ?? 1, kind: (e.pointerType || "mouse").toUpperCase(),
                 action, x: e.clientX - box.left, y: e.clientY - box.top,
                 scrollDeltaX: (e.deltaX || 0) * factor, scrollDeltaY: (e.deltaY || 0) * factor,
@@ -152,12 +279,13 @@ function register(id, canvas) {
 // Decode in submission order per surface. A retired stream cannot acknowledge a new session.
 function tile(data) {
     const view = new DataView(data);
+    if (view.getUint8(0) === 2) return batch(view);
     if (data.byteLength <= 42 || view.getUint8(0) !== 1) return socket.close(4001);
     const id = Number(view.getBigUint64(1));
     const frameId = Number(view.getBigUint64(9));
     const [width, height, x, y, w, h] = [17, 21, 25, 29, 33, 37].map(i => view.getUint32(i));
     const surface = surfaces.get(id);
-    if (!surface) return;
+    if (!surface || surface.renderer) return;
     const {canvas} = surface;
     const session = socket;
     surface.queue = surface.queue.then(async () => {
@@ -190,6 +318,7 @@ function place(element, bounds) {
 }
 
 function compose(kind, text) {
+    flushInput();
     if (!password) send("ime", {kind, text, selectionStartUtf16: text.length,
         selectionEndUtf16: text.length}, active);
 }
@@ -219,6 +348,7 @@ function setAccessibility(enabled) {
 access.addEventListener("click", () => setAccessibility(!accessible));
 
 function keyboard(e) {
+    flushInput();
     if (e.isComposing || e.keyCode === 229 || composing || e.target === access || aria.contains(e.target)) return;
     // Closing one browser tab should not terminate every mirrored session.
     if (e.altKey && e.shiftKey && e.code === "KeyQ") {
@@ -349,6 +479,8 @@ function message(m) {
             primary = active = id;
             maxUploadBytes = m.maxUploadBytes || 0;
             register(id, main);
+            if (m.webgpu === false) send("client_caps", {webgpu: false}, id);
+            else negotiate(socket, id);
             appearance();
             document.title = m.title || "Oruto";
             metrics();
@@ -356,6 +488,7 @@ function message(m) {
             send("focus", {focused: document.hasFocus()});
             if (accessible) setAccessibility(true);
             break;
+        case "gpu_init": initializeGpu(m); break;
         case "cursor":
             if (surfaces.has(id)) surfaces.get(id).canvas.style.cursor = m.cursor;
             break;
@@ -381,6 +514,7 @@ function message(m) {
             break;
         case "popup_close":
             if (id === active) active = primary;
+            surfaces.get(id)?.renderer?.close();
             surfaces.get(id)?.canvas.remove();
             surfaces.delete(id);
             break;
@@ -431,6 +565,11 @@ function connect() {
         aria.replaceChildren();
         elements.clear();
         popups.replaceChildren();
+        pending.clear();
+        resetGpu(primary);
+        const previous = gpu;
+        gpu = null;
+        previous?.device.destroy();
         surfaces.clear();
         primary = active = null;
         metricsKey = "";
@@ -445,6 +584,7 @@ document.addEventListener("visibilitychange", () => send("visibility", {visible:
 window.addEventListener("focus", () => send("focus", {focused: true}, active));
 window.addEventListener("blur", () => send("focus", {focused: false}, active));
 window.addEventListener("pagehide", () => socket.close(1000));
-new ResizeObserver(metrics).observe(main);
+const sizes = new ResizeObserver(metrics);
+sizes.observe(main);
 watchScale();
 connect();

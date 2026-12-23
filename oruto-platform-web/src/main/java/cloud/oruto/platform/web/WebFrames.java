@@ -35,6 +35,10 @@ final class WebFrames implements SoftwarePresentCapability {
     private byte[] writable = new byte[0];
     /// Packed rows for subrectangle encoding.
     private byte[] scratch = new byte[0];
+    /// At most one encoder per surface, even with several slow viewers.
+    private boolean encoding;
+    /// Suppresses raster replay until the first complete software repaint.
+    private boolean gpu;
     /// Next lease sequence.
     private long sequence;
     /// Latest accepted frame.
@@ -70,7 +74,7 @@ final class WebFrames implements SoftwarePresentCapability {
 
     /// Acquires the sole writer without blocking on a pending client acknowledgment.
     @Override public synchronized @Nullable SoftwareFrame acquireFrame(int width, int height) {
-        if (closed || suspended || leased || !valid(width, height)) return null;
+        if (closed || gpu || suspended || leased || !valid(width, height)) return null;
         var bounds = new IntRect(0, 0, width, height);
         if (!bounds.equals(full) || writable.length != retained.length) {
             writable = bounds.equals(full) ? retained.clone() : new byte[width * height * 4];
@@ -122,7 +126,7 @@ final class WebFrames implements SoftwarePresentCapability {
         @Override public void present(@Nullable IntRect damage) {
             synchronized (WebFrames.this) {
                 if (released || submitted || closed) throw new IllegalStateException("Inactive frame");
-                if (suspended || id != sequence) return;
+                if (gpu || suspended || id != sequence) return;
                 boolean resized = !bounds.equals(full);
                 boolean reset = resized || damage == null;
                 IntRect tile = reset ? bounds : bounds.intersect(damage);
@@ -139,7 +143,7 @@ final class WebFrames implements SoftwarePresentCapability {
                     var stream = entry.getValue();
                     stream.pending = stream.pending.union(tile);
                     stream.reset |= reset;
-                    send(entry.getKey(), stream);
+                    schedule(stream);
                 }
             }
         }
@@ -160,7 +164,7 @@ final class WebFrames implements SoftwarePresentCapability {
         var stream = new Stream();
         viewers.put(peer, stream);
         stream.reset = true;
-        send(peer, stream);
+        schedule(stream);
     }
 
     /// Releases the tab's pending rectangle.
@@ -171,44 +175,100 @@ final class WebFrames implements SoftwarePresentCapability {
         @Nullable var stream = viewers.get(peer);
         if (stream == null || id == 0 || id != stream.outstanding) return;
         stream.outstanding = 0;
-        send(peer, stream);
+        schedule(stream);
     }
 
-    /// Encodes one rectangle from the latest committed backing.
-    private void send(Connection peer, Stream stream) {
-        if (stream.outstanding != 0 || full.isEmpty()) return;
-        var tile = stream.reset ? full : stream.pending;
-        if (tile.isEmpty()) return;
-        peer.binary(packet(tile, stream.reset));
-        stream.outstanding = version;
-        stream.pending = IntRect.EMPTY;
-        stream.reset = false;
+    /// Schedules a bounded drain. Additional publications only expand pending damage.
+    private void schedule(Stream stream) {
+        if (encoding || stream.outstanding != 0 || full.isEmpty() || gpu || suspended || closed) return;
+        if (!stream.reset && stream.pending.isEmpty()) return;
+        encoding = true;
+        Thread.startVirtualThread(this::drain);
+    }
+
+    /// The worker owns the packed rows until compression completes.
+    @NotNullByDefault
+    private record Snapshot(Connection peer, Stream stream, long id, IntRect size, IntRect tile,
+                            boolean reset, byte[] rows) {}
+
+    /// Copies only damaged rows under the publication lock.
+    private synchronized @Nullable Snapshot take() {
+        if (closed || suspended || gpu || full.isEmpty()) return null;
+        for (var entry : viewers.entrySet()) {
+            var stream = entry.getValue();
+            if (stream.outstanding != 0) continue;
+            var tile = stream.reset ? full : stream.pending;
+            if (tile.isEmpty()) continue;
+            int stride = tile.width() * 4;
+            int length = stride * tile.height();
+            if (scratch.length < length) scratch = new byte[length];
+            for (int row = 0; row < tile.height(); row++) {
+                int at = ((row + tile.y()) * full.width() + tile.x()) * 4;
+                System.arraycopy(retained, at, scratch, row * stride, stride);
+            }
+            var snapshot = new Snapshot(entry.getKey(), stream, version, full, tile, stream.reset, scratch);
+            stream.pending = IntRect.EMPTY;
+            stream.reset = false;
+            stream.outstanding = version;
+            return snapshot;
+        }
+        return null;
+    }
+
+    /// Compresses outside the lock. Only the nonblocking queue handoff races a mode switch.
+    private void drain() {
+        try {
+            for (@Nullable Snapshot frame; (frame = take()) != null;) {
+                var bytes = packet(frame);
+                synchronized (this) {
+                    if (viewers.get(frame.peer) == frame.stream && frame.stream.outstanding == frame.id) {
+                        frame.peer.binary(bytes);
+                    }
+                }
+            }
+        } finally {
+            synchronized (this) {
+                encoding = false;
+                for (var stream : viewers.values()) schedule(stream);
+            }
+        }
     }
 
     /// Encodes top-down rows after the fixed big-endian header.
-    private byte @Unmodifiable [] packet(IntRect tile, boolean reset) {
-        int stride = tile.width() * 4;
-        int length = stride * tile.height();
-        if (scratch.length < length) scratch = new byte[length];
-        for (int row = 0; row < tile.height(); row++) {
-            int at = ((row + tile.y()) * full.width() + tile.x()) * 4;
-            System.arraycopy(retained, at, scratch, row * stride, stride);
-        }
-        try (var pixels = PixelBuffer.wrapBorrowed(MemorySegment.ofArray(scratch), tile.width(), tile.height(),
-                stride, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
+    private byte @Unmodifiable [] packet(Snapshot frame) {
+        var tile = frame.tile;
+        try (var pixels = PixelBuffer.wrapBorrowed(MemorySegment.ofArray(frame.rows), tile.width(), tile.height(),
+                tile.width() * 4, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
             var png = CODECS.encodeToBytes(ImageFormat.PNG, pixels, options);
-            return ByteBuffer.allocate(HEADER + png.length).put((byte) 1).putLong(surfaceId).putLong(version)
-                    .putInt(full.width()).putInt(full.height()).putInt(tile.x()).putInt(tile.y())
-                    .putInt(tile.width()).putInt(tile.height()).put((byte) (reset ? 1 : 0)).put(png).array();
+            return ByteBuffer.allocate(HEADER + png.length).put((byte) 1).putLong(surfaceId).putLong(frame.id)
+                    .putInt(frame.size.width()).putInt(frame.size.height()).putInt(tile.x()).putInt(tile.y())
+                    .putInt(tile.width()).putInt(tile.height()).put((byte) (frame.reset ? 1 : 0)).put(png).array();
+        }
+    }
+
+    /// Invalidates queued PNGs on either side of a device transition.
+    synchronized void gpuActive(boolean active) {
+        if (gpu == active) return;
+        gpu = active;
+        invalidate();
+    }
+
+    /// Abandons all baselines and acknowledgements without retaining viewer pixels.
+    private void invalidate() {
+        ++sequence;
+        full = IntRect.EMPTY;
+        retained = writable = scratch = new byte[0];
+        for (var stream : viewers.values()) {
+            stream.outstanding = 0;
+            stream.pending = IntRect.EMPTY;
+            stream.reset = true;
         }
     }
 
     /// Drops all retained pixels and invalidates any outstanding writer.
     synchronized void hibernate() {
         suspended = true;
-        ++sequence;
-        full = IntRect.EMPTY;
-        retained = writable = scratch = new byte[0];
+        invalidate();
     }
 
     /// Allows lazy allocation on the first resumed presentation.

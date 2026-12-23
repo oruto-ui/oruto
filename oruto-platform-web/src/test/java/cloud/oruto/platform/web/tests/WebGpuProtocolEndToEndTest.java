@@ -1,0 +1,191 @@
+package cloud.oruto.platform.web.tests;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.host.*;
+import cloud.oruto.core.widgets.Box;
+import cloud.oruto.core.widgets.Column;
+import cloud.oruto.platform.web.WebPlatformHost;
+import cloud.oruto.platform.web.internal.protocol.JsonCodec;
+import cloud.oruto.render.cpu.CpuSurfacePresenter;
+import cloud.oruto.render.gpu.*;
+import cloud.oruto.scene.Gradient;
+import cloud.oruto.scene.tree.Scene;
+import cloud.oruto.spi.gpu.*;
+import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import cloud.oruto.spi.surface.*;
+import cloud.oruto.widgets.ActionButton;
+import java.net.http.*;
+import java.nio.ByteBuffer;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+import org.junit.jupiter.api.Test;
+import static cloud.oruto.platform.web.tests.WebProbe.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Exercises the wire independently of a browser's GPU adapter.
+@NotNullByDefault
+final class WebGpuProtocolEndToEndTest {
+    /// Decoded submission facts.
+    @NotNullByDefault
+    private record Batch(long fence, int size, @Unmodifiable Set<Integer> commands) {}
+
+    /// Walks every command and rejects unaccounted payload bytes.
+    private static Batch batch(WebProbe client, long surface) {
+        var b = ByteBuffer.wrap(client.tile());
+        assertEquals(2, b.get());
+        assertEquals(surface, b.getLong());
+        long fence = b.getLong();
+        int count = b.getInt();
+        var ops = new HashSet<Integer>();
+        for (int i = 0; i < count; i++) {
+            int op = b.get();
+            ops.add(op);
+            int length = switch (op) {
+                case 1 -> 12;
+                case 2 -> 12 + b.getInt(b.position() + 8);
+                case 3, 6 -> 4;
+                case 4 -> 17;
+                case 5 -> 24 + b.getInt(b.position() + 20);
+                case 7 -> 37;
+                case 8, 11 -> 16;
+                case 9 -> 40;
+                case 10, 12 -> 0;
+                default -> throw new AssertionError("Unknown GPU opcode " + op);
+            };
+            b.position(b.position() + length);
+        }
+        assertFalse(b.hasRemaining());
+        return new Batch(fence, b.capacity(), Set.copyOf(ops));
+    }
+
+    /// Session-scoped rendering path for the loopback browser.
+    @NotNullByDefault
+    private record Stream(GpuDevice device, GpuRenderer renderer, GpuSwapchain chain) implements AutoCloseable {
+        /// Submits a full frame.
+        boolean present(Scene scene) {
+            return renderer.renderToSwapchain(scene, chain, GpuRenderResources.EMPTY, null) != null;
+        }
+
+        /// Tears down in reverse dependency order.
+        @Override public void close() {
+            chain.close();
+            renderer.close();
+            device.close();
+        }
+    }
+
+    /// Holds the live device until a viewer renegotiates.
+    @NotNullByDefault
+    private static final class Viewer {
+        /// Currently selected rendering path.
+        private @Nullable Stream stream;
+        /// Software recovery.
+        private final CpuSurfacePresenter cpu = new CpuSurfacePresenter();
+
+        /// Installs the selected backend before the next frame.
+        void refresh(WindowSurface window, RemoteGpuCapability capability) {
+            if (stream != null && stream.device.isLost()) {
+                stream.close();
+                stream = null;
+            }
+            if (stream == null && capability.isRemoteGpuReady()) {
+                var device = Objects.requireNonNull(capability.createRemoteGpuHal()).createDevice();
+                stream = new Stream(device, new GpuRenderer(device),
+                        device.createSwapchain(window, 640, 360, FramePacingConfig.DEFAULT));
+            }
+        }
+    }
+
+    /// The same window switches between PNG and GPU without remounting.
+    @Test void interactiveStream() throws Exception {
+        try (var host = new WebPlatformHost();
+             var window = host.createWindow(new WindowDescriptor("GPU", new Size(640, 360), true, true));
+             var http = HttpClient.newHttpClient()) {
+            var url = Objects.requireNonNull(host.baseUri()).resolve("/webgpu.js");
+            var response = http.send(HttpRequest.newBuilder(url).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, response.statusCode());
+            assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("text/javascript"));
+            var cap = Objects.requireNonNull(window.queryCapability(RemoteGpuCapability.class));
+            assertNull(cap.createRemoteGpuHal());
+            var viewer = new Viewer();
+            var ui = new UiRuntime();
+            try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
+                    viewer.stream == null ? viewer.cpu.present(surface, scene, null) : viewer.stream.present(scene),
+                    new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                cap.setRemoteGpuStateListener(() -> {
+                    viewer.refresh(window, cap);
+                    ui.requestCommit(cloud.oruto.core.DirtyDomain.PAINT);
+                    window.requestWakeup();
+                });
+                var clicks = new AtomicInteger();
+                var button = ActionButton.of("Run", clicks::incrementAndGet);
+                session.mount(Column.create().children(button, Box.create().height(32)
+                        .style(s -> s.bg(Gradient.linearOklab(0, 0, 100, 0, Color.BLACK, Color.WHITE)))));
+                var box = Objects.requireNonNull(button.layoutGeometry()).logicalBounds();
+                long id = window.surfaceId();
+                run(host, () -> {
+                    try (var tab = new WebProbe(host)) {
+                        assertEquals(1, tab.tile()[0]);
+                        tab.send("""
+                                {"type":"client_caps","webgpu":true,"preferredFormat":"bgra8unorm"}
+                                """);
+                        var init = (Map<?, ?>) JsonCodec.parse(tab.await("gpu_init"));
+                        assertEquals(14, ((List<?>) init.get("entryNames")).size());
+                        assertEquals(6, ((List<?>) init.get("bindings")).size());
+                        for (var name : (List<?>) init.get("entryNames")) {
+                            assertTrue(init.get("wgsl").toString().contains("fn " + name + "("));
+                        }
+                        var device = call(host, () -> Objects.requireNonNull(viewer.stream).device);
+                        assertTrue(cap.isRemoteGpuReady());
+                        var first = batch(tab, id);
+                        assertTrue(first.commands.containsAll(Set.of(1, 2, 4, 5, 7, 8, 9, 10, 11)));
+                        tab.send("""
+                                {"type":"gpu_ack","surfaceId":%d,"fenceId":%d}
+                                """.formatted(id, first.fence));
+                        until(host, () -> device.completedFence() == first.fence);
+                        for (String action : List.of("DOWN", "UP")) {
+                            tab.send("""
+                                    {"type":"pointer","action":"%s","pointerId":1,"button":1,"x":%s,"y":%s}
+                                    """.formatted(action, box.centerX(), box.centerY()));
+                        }
+                        until(host, () -> clicks.get() == 1);
+                        var second = batch(tab, id);
+                        assertTrue(second.fence > first.fence);
+                        assertTrue(second.size < 16384);
+                        assertFalse(second.commands.contains(5));
+                        try (var other = new WebProbe(host)) {
+                            other.send("""
+                                    {"type":"client_caps","webgpu":false}
+                                    """);
+                            assertEquals(1, other.tile()[0]);
+                            assertFalse(cap.isRemoteGpuReady());
+                            assertTrue(device.isLost());
+                            while (true) {
+                                var reset = batch(tab, id);
+                                if (reset.commands.contains(12)) break;
+                            }
+                            assertEquals(1, tab.tile()[0]);
+                        }
+                        tab.await("gpu_init");
+                        var replacement = call(host, () -> Objects.requireNonNull(viewer.stream).device);
+                        assertNotSame(device, replacement);
+                        assertTrue(batch(tab, id).commands.contains(4));
+                        host.eventLoop().post(() -> Objects.requireNonNull(
+                                window.queryCapability(HibernationCapability.class)).hibernate());
+                        assertTrue(batch(tab, id).commands.contains(12));
+                        assertTrue(replacement.isLost());
+                    }
+                    until(host, () -> host.connectedClientCount() == 0);
+                });
+            } finally {
+                if (viewer.stream != null) viewer.stream.close();
+            }
+        }
+    }
+}
