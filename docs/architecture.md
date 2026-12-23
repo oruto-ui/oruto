@@ -47,7 +47,7 @@ Tailored to standard Java 25 (modern GC and JIT/AOT, no custom `javac` compiler 
 ## 3. Module Topology and Portability
 
 ### 3.1 Layered Architecture
-`oruto-scene` acts as the clean seam separating upper-level state, widgets, layout, and media parsing from lower-level rasterization, GPU drivers, windowing shells, and network transport:
+`oruto-scene` acts as the clean seam separating upper-level state, widgets, layout, typography, and image decoding from lower-level rasterization, GPU drivers, windowing shells, and network transport:
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -59,10 +59,10 @@ Tailored to standard Java 25 (modern GC and JIT/AOT, no custom `javac` compiler 
 │  Thin Widget base & sparse storage, constraint layout, event routing,   │
 │  FocusScope navigation, animations, versioned commit scheduler          │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  Pure Java Media Stack (oruto-media)                                    │
-│  Zero-copy OpenType/TrueType parsing, text shaping & TextLayoutResult,  │
-│  pluggable ImageCodec SPI (minimal built-in PNG/QOI + external e.g.     │
-│  jwebp), optional color / SVG / HDR extensions                          │
+│  Pure Java Typography & Images (oruto-font, oruto-text, oruto-image)    │
+│  oruto-font: zero-copy OpenType/TrueType tables, outlines, & fsType     │
+│  oruto-text: Unicode tries, shaping, fallback, & TextLayoutResult       │
+│  oruto-image: pluggable ImageCodec SPI (built-in PNG/QOI + e.g. jwebp)  │
 ├═══════════════════[ Versioned Scene & Input Seam ]══════════════════════┤
 │  Retained Scene & DisplayLists (oruto-scene)                            │
 │  Spatial layers/clips/transforms, resource refs, DisplayList fragments  │
@@ -85,13 +85,16 @@ To prevent circular dependencies—and to keep `core`, `render-gpu`, and thin re
 
 ```text
 [host / surface / gpu-hal / resource / session contracts]  ──►  base
-media, scene  ──►  base, [resource-contracts]
-core          ──►  base, media, scene, [host-contracts]
+font          ──►  base, [resource-contracts]
+text          ──►  base, font, [resource-contracts]
+image         ──►  base, [resource-contracts]
+scene         ──►  base, [resource-contracts]
+core          ──►  base, font, text, image, scene, [host-contracts]
 widgets       ──►  core
 render-cpu    ──►  scene, [resource-contracts], [surface-contracts]
 render-gpu    ──►  scene, [resource-contracts], [surface-contracts], [gpu-hal-contracts]
 gpu-*         ──►  [gpu-hal-contracts], [surface-contracts]
-print         ──►  scene, media, [resource-contracts]
+print         ──►  scene, font, [resource-contracts]
 remote-codec  ──►  scene, [resource-contracts], [session-contracts]
 platform-*    ──►  [host-contracts], [surface-contracts]
 test          ──►  core, render-cpu
@@ -100,13 +103,13 @@ webview       ──►  core, [surface-contracts]
 tui           ──►  core, widgets
 ```
 
-- **Closed Typography & Pagination Seams**: `scene` and `render-*` consume only positioned **`GlyphRun`s + `FontResourceId`s** (resolving glyph outlines/rasters via `[resource-contracts]`)—never depending on `TextLayoutResult` or rich-text editing models, which `core` (or `media`'s headless `TextPainter`) lowers into `GlyphRun`s. Likewise, `oruto-print` stays 100% widget-free: upper layers (`core` / `widgets`) implement a `PageableDocument` source that lays out non-virtualized page slices (all 10,000 rows of a table) and streams **per-page `Scene`s** into `PdfSceneBackend`.
+- **Closed Font, Typography, Image, & Pagination Seams**: `oruto-font`, `oruto-text`, and `oruto-image` enforce strict compile-time separation: `oruto-font` parses OpenType/TrueType tables zero-copy (exposing raw `CBDT`/`CBLC`/`sbix` bitmap slices for `oruto-image` decoder callbacks and stateless `COLRv1` paint visitors without depending on `oruto-image` or `oruto-scene`), `oruto-text` layers Unicode tries, shaping, font fallback, and `TextLayoutResult` on top of `oruto-font`, and `oruto-image` hosts the pluggable `ImageCodecRegistry` SPI. `scene` and `render-*` consume only positioned **`GlyphRun`s + `FontResourceId`s** (defined in `[resource-contracts]`, resolving glyph outlines/rasters via `[resource-contracts]` backed by `oruto-font` or remote glyph atlases)—never depending on `oruto-text` (`TextLayoutResult` or rich-text editing models), which `core` or headless callers lower directly into `GlyphRun`s. Likewise, `oruto-print` depends only on `scene` and `font` (staying 100% `oruto-text`-free and widget-free): upper layers (`core` / `widgets`) implement a `PageableDocument` source that lays out non-virtualized page slices (all 10,000 rows of a table) and streams **per-page `Scene`s** into `PdfSceneBackend`.
 
-- **Zero `java.lang.foreign` Leakage & Minimal `P0` SPIs**: `base`, `media`, `scene`, `core`, `widgets`, `render-cpu`, `render-gpu` (batching, Vello Sparse Strips, LRU atlases, `PictureCache`), and all `[*-contracts]` never import `MemorySegment`, `Arena`, or `Linker`. Low-level interop escape hatches (native window handles, external GPU devices) and all `P2`/`P3` domain extensions (HDR bypass, hardware video underlays, `Spout2`/`Syphon` export, E-Ink waveform hints, external-caret IME positioning) live behind type-safe **opaque capability queries (`queryCapability(Class<C>)`)** so `P0` core contracts stay lean and never bloat prematurely.
+- **Zero `java.lang.foreign` Leakage & Minimal `P0` SPIs**: `base`, `font`, `text`, `image`, `scene`, `core`, `widgets`, `render-cpu`, `render-gpu` (batching, Vello Sparse Strips, LRU atlases, `PictureCache`), and all `[*-contracts]` never import `MemorySegment`, `Arena`, or `Linker`. Low-level interop escape hatches (native window handles, external GPU devices) and all `P2`/`P3` domain extensions (HDR bypass, hardware video underlays, `Spout2`/`Syphon` export, E-Ink waveform hints, external-caret IME positioning) live behind type-safe **opaque capability queries (`queryCapability(Class<C>)`)** so `P0` core contracts stay lean and never bloat prematurely.
 - **Orthogonal `PlatformHost` × `GpuHal` Pluggability**: Windowing/OS integration (`PlatformHost`), GPU driver submission (`GpuHal`), and optional providers (`ImageDecoder`, `WebViewProvider`, `SystemFontProvider`) swap independently at **coarse frame/batch boundaries** (incurring zero per-widget or per-pixel virtual-call overhead). Explicit builder wiring (`OrutoApp.builder().platform(...).gpuHal(...)`) enables full GraalVM `native-image` dead-code elimination of unused backends, falling back to `ServiceLoader` discovery when omitted.
 
 ### 3.3 Target Portability and Runtime Adapters
-Oruto prioritizes **Java 25 JVM** as its unambiguous primary baseline. Core modules (`base`, `media`, `scene`, `core`, `widgets`, `render-cpu`) compile directly against **Java 25** (`java.base`)—using `ScopedValue`, Virtual Threads, `Float.float16ToFloat`, and modern language features natively without downgrading bytecode or maintaining Multi-Release JAR splits for legacy Android ART or WasmGC toolchains. Only a minimal set of runtime seams stays swappable for non-JVM or constrained hosts:
+Oruto prioritizes **Java 25 JVM** as its unambiguous primary baseline. Core modules (`base`, `font`, `text`, `image`, `scene`, `core`, `widgets`, `render-cpu`) compile directly against **Java 25** (`java.base`)—using `ScopedValue`, Virtual Threads, `Float.float16ToFloat`, and modern language features natively without downgrading bytecode or maintaining Multi-Release JAR splits for legacy Android ART or WasmGC toolchains. Only a minimal set of runtime seams stays swappable for non-JVM or constrained hosts:
 - **`ByteSlice`**: Backed by `MemorySegment` / `FileChannel.map` (`mmap`) on desktop JVMs via a tiny FFM-free abstraction, while also accepting heap `byte[]` / `ByteBuffer` slices for in-memory, remote, or Tier-3 targets.
 - **`AsyncWorkExecutor`**: Defaults to Java 25 virtual threads on JVM, swappable for bounded worker pools or cooperative task queues on constrained runtimes.
 - **`SimdRasterKernel`**: Discovered via runtime capability probing so scalar code loads cleanly on JDK 25 even when `--add-modules jdk.incubator.vector` is absent, with separate benchmarking across C2 JIT and `native-image`.
@@ -255,9 +258,9 @@ Controls separate headless state machines (`Behavior` / `SelectionModel`) from r
 
 ## 7. Typography, Rich Text Editing, IME, and Data Transfer
 
-### 7.1 Zero-Copy Fonts, `TextLayoutResult`, Pluggable Image Codecs, and Script Standards
-- **Zero-Copy Fonts, Staged Format Coverage, & Unicode Tries**: Font tables parse over read-only `ByteSlice` views (`mmap` on desktop). Precompiled bit-packed tries for **UAX #9 (Bidi)**, **UAX #14 (Line Breaking)**, **UAX #29 (Graphemes)**, and **UAX #50 (Vertical Orientation)** reside in static lookup tables (and the read-only `native-image` heap when AOT-compiled). Format support is staged explicitly so `oruto-media` never blocks early milestones: **TrueType (`glyf`) + core OpenType `GSUB`/`GPOS`** in `P0`, **OpenType `CFF`/`CFF2` cubic outlines & Color Fonts (`COLRv0`/`COLRv1`, `CBDT`/`CBLC`, `sbix`) for native color emoji** in `P1`, and **Variable Fonts (`fvar`/`gvar`/`HVAR`)** in `P2`.
-- **Pluggable Image Codec SPI (`ImageDecoder` / `ImageCodecRegistry`)**: Rather than embedding every heavy format inside `oruto-media`, image decoding is exposed as a clean, pure-Java SPI supporting magic-byte probing, header-only metadata queries (`ImageHeader`: dimensions, alpha, CICP/ICC tags), target-size sub-sampling hints (`DecodeOptions`), cooperative cancellation, and animated frame streams. The core media module ships only minimal, zero-dependency built-in codecs (**`PNG`**, **`QOI`**, and optional baseline **`JPEG`**), while heavier or specialized formats—such as **`WebP` provided externally via `jwebp`**, `GIF`, `SVG`, or full `ICC v4` / `HDR Gain Map` pipelines—plug in as optional modules via explicit registration or `ServiceLoader`.
+### 7.1 Zero-Copy Fonts (`oruto-font`), Typography (`oruto-text`), Image Codecs (`oruto-image`), and Script Standards
+- **Zero-Copy Fonts (`oruto-font`), Staged Format Coverage, & Unicode Tries (`oruto-text`)**: `oruto-font` parses OpenType/TrueType tables over read-only `ByteSlice` views (`mmap` on desktop) and handles glyph outlines, metrics, `GSUB`/`GPOS` table reads, and `OS/2.fsType` licensing checks—exposing raw embedded bitmap slices (`CBDT`/`CBLC`/`sbix`) for decoder callbacks and stateless `COLRv1` paint visitors without depending on `oruto-image` or `oruto-scene`. `oruto-text` builds on top of `oruto-font` with precompiled bit-packed tries for **UAX #9 (Bidi)**, **UAX #14 (Line Breaking)**, **UAX #29 (Graphemes)**, and **UAX #50 (Vertical Orientation)** stored in static lookup tables (and the read-only `native-image` heap when AOT-compiled). Format support is staged explicitly so `oruto-font` and `oruto-text` never block early milestones: **TrueType (`glyf`) + core OpenType `GSUB`/`GPOS`** in `P0`, **OpenType `CFF`/`CFF2` cubic outlines & Color Fonts (`COLRv0`/`COLRv1`, `CBDT`/`CBLC`, `sbix`) for native color emoji** in `P1`, and **Variable Fonts (`fvar`/`gvar`/`HVAR`)** in `P2`.
+- **Pluggable Image Codec SPI (`oruto-image`: `ImageDecoder` / `ImageCodecRegistry`)**: Rather than embedding every heavy format inside `oruto-image`, image decoding is exposed as a clean, pure-Java SPI supporting magic-byte probing, header-only metadata queries (`ImageHeader`: dimensions, alpha, CICP/ICC tags), target-size sub-sampling hints (`DecodeOptions`), cooperative cancellation, and animated frame streams. `oruto-image` ships only minimal, zero-dependency built-in codecs (**`PNG`**, **`QOI`**, and optional baseline **`JPEG`**), while heavier or specialized formats—such as **`WebP` provided externally via `jwebp`**, `GIF`, `SVG`, or full `ICC v4` / `HDR Gain Map` pipelines—plug in as optional modules via explicit registration or `ServiceLoader`.
 - **Shared `TextLayoutResult` & Code/Long-Line Fast Paths**: Because `ffi` ligatures, multi-codepoint emoji, and Bidi split carets cannot be reconstructed from `glyphId[]` alone, paragraph shaping produces an immutable, versioned **`TextLayoutResult`** (clusters, caret stops, baselines, inline embeds, visual run order) driving rendering, `hitTest`, selection boxes, IME anchors, and screen-reader bounds. Paragraphs resolve UAX #9 levels, shape with font fallback (including OpenType `tnum` tabular figures for jitter-free live metrics), break lines (re-shaping split ligatures/joins at line edges), and reorder visually per line. Pure-ASCII monospace runs take a direct **monospace grid fast-path** (falling back seamlessly on lines with ligatures, CJK, or Bidi), while pathological multi-megabyte single lines (e.g., minified JSON/JS) use **bounded horizontal chunking** so layout never stalls.
 - **Exact Script & OpenType Rules**:
   - **UAX #50 Vertical Orientation**: Both `Tu` and `Tr` (e.g., `U+30FC` `ー`) check the font's `GSUB` `vert` alternate **first**, falling back to upright (`0°`) or engine `90°` CW rotation only when absent. Engine-rotated runs never enable `vrt2`, preventing double `180°` rotation.
@@ -281,7 +284,7 @@ Controls separate headless state machines (`Behavior` / `SelectionModel`) from r
 ## 8. 2D Graphics Engine, Scene Graph, Animations, and Color / HDR
 
 ### 8.1 Scene / `DisplayList` / Remote Separation and Resource Lifecycle
-The lower graphics stack (`base` geometry/brushes + `media` + `scene` + `render-cpu` / `render-gpu` / `print`) is **completely decoupled from `Widget` and windowing concepts** (usable headlessly to replace `Graphics2D` / `BufferedImage`), and cleanly separates leaf drawing commands, retained spatial composition, and network encoding:
+The lower graphics stack (`base` geometry/brushes + `font`/`text`/`image` + `scene` + `render-cpu` / `render-gpu` / `print`) is **completely decoupled from `Widget` and windowing concepts** (usable headlessly to replace `Graphics2D` / `BufferedImage`), and cleanly separates leaf drawing commands, retained spatial composition, and network encoding:
 
 ```text
 Widget Tree (oruto-core: Layout, Hit-Test Snapshot, Focus, Semantics)
@@ -303,7 +306,7 @@ DisplayList card = DisplayList.record(canvas -> {
     canvas.fillRoundedRect(box, Gradient.linearOklab(0, 0, 240, 120, c1, c2));
     canvas.withClip(box, c -> {
         c.strokePath(wavePath, Stroke.width(2f).capRound(), Brush.solid(Color.WHITE));
-        TextPainter.draw(c, titleLayout, 16, 20, Brush.solid(Color.WHITE)); // lowers to c.drawGlyphRun(...)
+        c.drawGlyphRuns(titleLayout.glyphRuns(), 16, 20, Brush.solid(Color.WHITE));
     });
 });
 ```
@@ -411,7 +414,7 @@ While architectural seams accommodate specialized domains from day one so core c
 
 | Priority | Scope of Full Feature Delivery |
 | :--- | :--- |
-| **`P0` — Architecture Foundation** | Signals, build-once component lifecycle & dynamic props, merged-thread phase-guarded commits, layout & exact `RelayoutBoundary`, events, `Retained Scene` & `DisplayList`, TrueType `glyf` & `TextLayoutResult` contract, `ImageCodecRegistry` SPI (+ minimal PNG/QOI), focus, unified semantics, lean `P0` SPIs (`queryCapability` isolation), `render-cpu` SDF + Sparse Strips rasterizer, and `oruto-test` headless harness |
+| **`P0` — Architecture Foundation** | Signals, build-once component lifecycle & dynamic props, merged-thread phase-guarded commits, layout & exact `RelayoutBoundary`, events, `Retained Scene` & `DisplayList`, `oruto-font` TrueType `glyf` + `oruto-text` `TextLayoutResult` contract, `oruto-image` `ImageCodecRegistry` SPI (+ minimal PNG/QOI), focus, unified semantics, lean `P0` SPIs (`queryCapability` isolation), `render-cpu` SDF + Sparse Strips rasterizer, and `oruto-test` headless harness |
 | **`P1` — Usable Desktop Framework (Tier 1 JVM)** | Windows / Linux / macOS Java 25 JVM backends (including occlusion gating & click-through overlays), native IME sessions, native accessibility bridges, OpenType `CFF` + Color Fonts (emoji), stem-darkened & procedural-terminal typography, core lookless controls, virtualized lists/tables/trees, **Slang offline shader pipeline + `render-gpu` + `GpuHal` (`vk`/`d3d11`/`mtl`)**, and multi-monitor fractional HiDPI |
 | **`P2` — Extended Capabilities & Tier-2 AOT** | Full **GraalVM `native-image` (Tier 2)** polish & BSD/ARM64 desktop support, zero-VRAM `HIBERNATED` background trim, `TriangleMeshPrimitive` & mask layers, Variable Fonts (`fvar`/`gvar`) & complex script deepening, external image codec ecosystem (e.g., `jwebp` for WebP, SVG, ICC), cross-platform `MediaSessionHost`, Remote UI (`platform-remote`), vector PDF printing (`oruto-print`), DCEVM DevTools (`oruto-devtools`), and system WebView (`oruto-webview`) |
 | **`P3` — Specialized, Pro, & Tier-3+ Targets** | Mobile / Android (`platform-android` via embedded HotSpot or ART, including non-`Activity` `ViewGroup`/`InputMethodService` hosting), Browser WasmGC (`platform-wasm`), `NEVER_ACTIVATE` / external-caret / Wayland `input-method-v2` IME host overlays, HDR & `EXACT_BYPASS` reference color, hardware video underlays (`NV12`/`P010`), external GPU compute interop & `SharedRenderTarget` export (`Spout2`/`Syphon`), `CustomShaderEffect`, Terminal UI (`oruto-tui`), game/3D engine integration, E-Paper / Projection media, and spatial XR panels |
