@@ -13,6 +13,44 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Covers raw atlas and transfer paths independently of scene lowering.
 @NotNullByDefault
 class D3D11TransferTest {
+    /// Alternating instance offsets and single-pixel scissors must survive scratch reuse across draws and passes.
+    @Test void manyDrawsPerFrame() {
+        Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        int uploads = GpuTextureUsage.COPY_DST.mask() | GpuTextureUsage.SAMPLED.mask();
+        int attachment = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask();
+        try (var device = D3D11GpuHal.createWarp();
+             var mask = device.createTexture(new GpuTextureDescriptor(1, 1, GpuTextureFormat.R8_UNORM, uploads, "Opaque"));
+             var target = device.createTexture(new GpuTextureDescriptor(16, 16, GpuTextureFormat.RGBA8_UNORM, attachment, "Grid"));
+             var buffer = device.createBuffer(new GpuBufferDescriptor(128, GpuBufferUsage.INSTANCE.mask(), true, "Colors"))) {
+            mask.uploadRegion(0, 0, 1, 1, MemorySegment.ofArray(new byte[] {-1}), 1);
+            var instances = MemorySegment.ofArray(new float[] {
+                    0, 0, 16, 16, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0,
+                    0, 0, 16, 16, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 0, 0});
+            buffer.upload(instances, 0, 0, instances.byteSize());
+            try (var frame = device.beginFrame()) {
+                for (int pass = 0; pass < 2; pass++) {
+                    frame.beginRenderPass(target, GpuLoadOp.clear(Color.BLACK), new GpuViewport(0, 0, 16, 16));
+                    for (int pixel = 0; pixel < 256; pixel++) {
+                        frame.setScissor(pixel % 16, pixel / 16, 1, 1);
+                        int color = (pixel + pass) % 2;
+                        frame.drawInstanced(GpuPipelineKind.GLYPH_QUAD, GpuBlendState.SRC_OVER_PREMULTIPLIED,
+                                buffer, color * 64, 1, 64, mask, GpuFilterMode.NEAREST, null, GpuFilterMode.LINEAR,
+                                0, 0, 0, 0);
+                    }
+                    frame.endRenderPass();
+                }
+                device.submit(frame);
+            }
+            var output = new byte[256 * 4];
+            Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))
+                    .readback(target, MemorySegment.ofArray(output), 64);
+            for (int pixel = 0; pixel < 256; pixel++) {
+                assertEquals(255, output[pixel * 4 + (pixel + 1) % 2] & 255);
+                assertEquals(0, output[pixel * 4 + pixel % 2] & 255);
+            }
+        }
+    }
+
     /// Stages a subrect with row padding, draws tinted glyph coverage and reads padded BGRA.
     @Test void glyphCoverageAndPaddedRows() {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));

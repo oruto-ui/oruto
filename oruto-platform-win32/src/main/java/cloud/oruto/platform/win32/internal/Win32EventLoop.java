@@ -31,6 +31,10 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private static final AtomicLong CLASS_IDS = new AtomicLong();
     /// Private mailbox message in the WM_APP range.
     private static final int WAKEUP = 0x8001;
+    /// Last system message below WM_USER, excluding application mailboxes.
+    private static final int SYSTEM_LAST = 0x03ff;
+    /// Limits native input bursts between tasks without imposing an idle timer.
+    private static final int SYSTEM_BURST = 16;
     /// The only thread allowed to enter native window lifecycle operations.
     private final Thread owner = Thread.currentThread();
     /// Class metadata and callback lifetime.
@@ -51,7 +55,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private final ConcurrentLinkedQueue<Runnable> tasks = new ConcurrentLinkedQueue<>();
     /// Callback failure observer.
     private Consumer<Throwable> uncaught = Throwable::printStackTrace;
-    /// Indicates a pump awaiting WM_QUIT.
+    /// Guards against recursive pump entry.
     private boolean running;
     /// Nesting level of synchronous native entries.
     private int callbackDepth;
@@ -244,8 +248,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                 report(failure);
             }
         }
-        if (exitRequested) {
-            exitRequested = false;
+        if (exitRequested && callbackDepth > 1) {
+            // A nested native modal loop cannot observe the Java exit flag.
             Call.quit();
         }
     }
@@ -261,7 +265,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         return Thread.currentThread() == owner;
     }
 
-    /// Enqueues one task with one wakeup so posted work cannot starve other messages.
+    /// Enqueues one task with one wakeup.
     @Override
     public synchronized void post(Runnable task) {
         if (closed) throw new IllegalStateException("Closed host");
@@ -282,6 +286,20 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         wakeUp();
     }
 
+    /// Services pending system messages between mailbox turns. User32 normally prioritizes
+    /// posted work over hardware input, paint and timers, even across GetMessage calls.
+    private void serviceSystemMessages(MemorySegment msg) {
+        for (int n = 0; n < SYSTEM_BURST && !exitRequested; n++) {
+            if (PeekMessageW.number(msg, NULL, 0, SYSTEM_LAST, 1) == 0) return;
+            if (msg.get(JAVA_INT, 8) == 0x0012) { // WM_QUIT bypasses the filter.
+                exitRequested = true;
+                return;
+            }
+            TranslateMessage.number(msg);
+            DispatchMessageW.result(msg);
+        }
+    }
+
     /// Waits without polling, including while windows are hidden.
     @Override
     public void runLoop() {
@@ -290,15 +308,18 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         running = true;
         try (var temp = Arena.ofConfined()) {
             var msg = temp.allocate(48, 8);
-            while (true) {
+            while (!exitRequested) {
                 int status = GetMessageW.number(msg, NULL, 0, 0);
                 if (status < 0) throw new IllegalStateException("GetMessageW failed");
                 if (status == 0) break;
+                boolean task = msg.get(JAVA_INT, 8) == WAKEUP && msg.get(ADDRESS, 0).address() == mailbox.address();
                 TranslateMessage.number(msg);
                 DispatchMessageW.result(msg);
+                if (task) serviceSystemMessages(msg);
             }
         } finally {
             running = false;
+            exitRequested = false;
             if (closeRequested) close();
         }
     }

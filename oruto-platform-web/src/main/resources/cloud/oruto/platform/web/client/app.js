@@ -11,6 +11,7 @@ const aria = document.querySelector("#oruto-a11y");
 const status = document.querySelector("#oruto-status");
 const surfaces = new Map();
 let socket, primary, active, composing = false, password = false, accessible = false;
+let inputSurface = null;
 let retry = 300;
 let metricsKey = "";
 
@@ -74,8 +75,39 @@ function modifiers(e) {
     return +e.shiftKey | (+e.ctrlKey << 1) | (+e.altKey << 2) | (+e.metaKey << 3);
 }
 
-function focusInput() {
-    ime.focus({preventScroll: true});
+function releaseInput(id) {
+    if (inputSurface !== id) return;
+    inputSurface = null;
+    composing = password = false;
+    ime.value = "";
+    ime.readOnly = true;
+    ime.inputMode = "none";
+    ime.blur();
+}
+
+function updateInput(m) {
+    const id = m.surfaceId;
+    if (!m.active) return releaseInput(id);
+    const surface = surfaces.get(id);
+    if (!surface) return;
+
+    // Only the host knows whether a canvas hit actually focused an editor.
+    // Caret updates must not reopen a dismissed keyboard or steal screen reader focus.
+    const entering = inputSurface !== id;
+    if (entering && inputSurface != null) releaseInput(inputSurface);
+    inputSurface = active = id;
+    password = m.mode === "PASSWORD";
+    ime.readOnly = false;
+    ime.inputMode = password ? "none" : m.mode.toLowerCase();
+    ime.style.webkitTextSecurity = password ? "disc" : "none";
+    if (m.caret) {
+        const box = surface.canvas.getBoundingClientRect();
+        place(ime, {...m.caret, x: m.caret.x + box.left, y: m.caret.y + box.top});
+        ime.style.writingMode = m.orientation.toLowerCase().replace("_", "-");
+    }
+    if (entering && document.hasFocus() && !aria.contains(document.activeElement)) {
+        ime.focus({preventScroll: true});
+    }
 }
 
 const preferences = ["prefers-color-scheme: dark", "prefers-contrast: more", "forced-colors: active",
@@ -258,9 +290,12 @@ function register(id, canvas) {
         canvas.addEventListener(event, e => {
             const surfaceId = Number(canvas.dataset.surface);
             if (action === "DOWN") {
+                if (active !== surfaceId) releaseInput(active);
                 active = surfaceId;
                 canvas.setPointerCapture(e.pointerId);
-                focusInput();
+                if (document.activeElement === access || aria.contains(document.activeElement)) {
+                    document.activeElement.blur();
+                }
             }
             e.preventDefault();
             const box = canvas.getBoundingClientRect();
@@ -319,12 +354,12 @@ function place(element, bounds) {
 
 function compose(kind, text) {
     flushInput();
-    if (!password) send("ime", {kind, text, selectionStartUtf16: text.length,
-        selectionEndUtf16: text.length}, active);
+    if (inputSurface != null && !password) send("ime", {kind, text, selectionStartUtf16: text.length,
+        selectionEndUtf16: text.length}, inputSurface);
 }
 
 ime.addEventListener("compositionstart", () => {
-    composing = !password;
+    composing = inputSurface != null && !password;
     compose("START_COMPOSITION", "");
 });
 ime.addEventListener("compositionupdate", e => {
@@ -513,33 +548,14 @@ function message(m) {
             if (surfaces.has(id)) place(surfaces.get(id).canvas, m);
             break;
         case "popup_close":
+            releaseInput(id);
             if (id === active) active = primary;
             surfaces.get(id)?.renderer?.close();
             surfaces.get(id)?.canvas.remove();
             surfaces.delete(id);
             break;
-        case "ime_state": {
-            if (!m.active) {
-                if (id === active) ime.blur();
-                break;
-            }
-            active = id;
-            password = m.mode === "PASSWORD";
-            ime.inputMode = password ? "none" : m.mode.toLowerCase();
-            ime.style.webkitTextSecurity = password ? "disc" : "none";
-            if (m.caret) {
-                const box = surfaces.get(id).canvas.getBoundingClientRect();
-                place(ime, {...m.caret, x: m.caret.x + box.left, y: m.caret.y + box.top});
-                ime.style.writingMode = m.orientation.toLowerCase().replace("_", "-");
-            }
-            if (document.hasFocus()) focusInput();
-            break;
-        }
-        case "ime_cancel":
-            composing = false;
-            ime.value = "";
-            ime.blur();
-            break;
+        case "ime_state": updateInput(m); break;
+        case "ime_cancel": releaseInput(id); break;
         case "clipboard_read":
         case "clipboard_write":
             clipboard(m);
@@ -571,10 +587,9 @@ function connect() {
         gpu = null;
         previous?.device.destroy();
         surfaces.clear();
+        releaseInput(inputSurface);
         primary = active = null;
         metricsKey = "";
-        composing = password = false;
-        ime.value = "";
         setTimeout(connect, retry);
         retry = Math.min(10000, retry * 2);
     };

@@ -57,7 +57,8 @@ export class WebGpuRenderer {
         this.context = canvas.getContext("webgpu");
         if (!this.context) throw new Error("WebGPU canvas unavailable");
         this.context.configure({device, format: preferredFormat, viewFormats: [preferredFormat + "-srgb"],
-            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC, alphaMode: "opaque"});
+            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
+            alphaMode: "opaque"});
     }
 
     pipeline(kind, blend, format) {
@@ -109,7 +110,7 @@ export class WebGpuRenderer {
         this.data = new Float32Array(size / 4);
     }
 
-    // Backbuffers are transient and cannot be sampled directly.
+    // The configured canvas view is sampleable for the lifetime of this submission.
     batch(view) {
         const reader = new Reader(view);
         const count = reader.uint();
@@ -117,6 +118,7 @@ export class WebGpuRenderer {
         const queue = device.queue;
         const commands = device.createCommandEncoder();
         const retired = [];
+        const snapshots = new Map();
         let screen, target, pass, viewport, scissor, offset = 0;
         this.reserve(count);
 
@@ -137,11 +139,18 @@ export class WebGpuRenderer {
         };
         const snapshot = source => {
             const size = [source.texture.width, source.texture.height];
-            const texture = device.createTexture({size, format: source.format,
-                usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
-            retired.push(texture);
-            commands.copyTextureToTexture({texture: source.texture}, {texture}, size);
-            return texture.createView();
+            const key = source.format + "/" + size.join("/");
+            let copy = snapshots.get(key);
+            if (!copy) {
+                const texture = device.createTexture({size, format: source.format,
+                    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
+                copy = {texture, view: texture.createView()};
+                snapshots.set(key, copy);
+                retired.push(texture);
+            }
+            // The preceding pass has ended, so its reads precede this overwrite on the same queue.
+            commands.copyTextureToTexture({texture: source.texture}, {texture: copy.texture}, size);
+            return copy.view;
         };
         const draw = () => {
             const kind = reader.byte(), blend = reader.byte();
@@ -149,12 +158,15 @@ export class WebGpuRenderer {
             const tex0 = reader.uint(), filter0 = reader.byte(), tex1 = reader.uint(), filter1 = reader.byte();
             const params = reader.vec();
             const advanced = params[2] > 0;
-            const copy = id => id === 0xffffffff || (id !== 0 && textures.get(id) === target);
-            const suspend = advanced || copy(tex0) || copy(tex1);
+            // Clip masks often sample the canvas from a different attachment. Only feedback
+            // against the current write target needs a copy, shared by all three bindings.
+            const resolve = id => id === 0xffffffff ? backbuffer() : id === 0 ? null : textures.get(id);
+            const source = resolve(tex0), auxiliary = resolve(tex1);
+            const suspend = advanced || source === target || auxiliary === target;
             if (suspend) pass.end();
-            const sample = id => id === 0 ? this.empty : copy(id) ?
-                snapshot(id === 0xffffffff ? backbuffer() : target) : textures.get(id).view;
-            const views = [sample(tex0), sample(tex1), advanced ? snapshot(target) : this.empty,
+            const feedback = suspend ? snapshot(target) : null;
+            const sample = image => image === target ? feedback : image === null ? this.empty : image.view;
+            const views = [sample(source), sample(auxiliary), advanced ? feedback : this.empty,
                 this.samplers[filter0], this.samplers[filter1]];
             if (suspend) start("load");
             this.data.set([...params, viewport[2], viewport[3], 0, 0], offset / 4);

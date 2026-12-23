@@ -43,13 +43,6 @@ final class Com implements AutoCloseable {
         }
     }
 
-    /// Packs a native array of borrowed pointers.
-    static MemorySegment pointers(Arena arena, MemorySegment... items) {
-        var data = arena.allocate(ADDRESS, items.length);
-        for (int i = 0; i < items.length; i++) data.setAtIndex(ADDRESS, i, items[i]);
-        return data;
-    }
-
     /// Packs consecutive Win32 UINT fields.
     static MemorySegment ints(Arena arena, int... fields) {
         return arena.allocateFrom(JAVA_INT, fields);

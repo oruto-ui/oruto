@@ -54,6 +54,39 @@ class Win32HostLifecycleTest {
         }
     }
 
+    /// An animation must yield to input even when the next frame was already posted.
+    @Test
+    void animatedWindowYieldsToInputAndExit() {
+        try (var host = new Win32PlatformHost()) {
+            var window = host.createWindow(new WindowDescriptor("Animation", new Size(120, 60), false, false));
+            long hwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
+            var order = new ArrayList<String>();
+            window.setEventListener(new SurfaceEventListener() {
+                /// Simulate continuous animation, with an upper limit in case of starvation.
+                @Override
+                public void onPaintRequested() {
+                    order.add("frame");
+                    if (order.size() == 8) {
+                        host.eventLoop().requestExit();
+                        return;
+                    }
+                    window.requestWakeup();
+                    if (order.size() == 1) host.postMessage(hwnd, 0x100, 0x24, 1);
+                }
+
+                /// Stop the animation without dispatching another queued frame.
+                @Override
+                public void onKeyEvent(HostKeyEvent event) {
+                    order.add("key");
+                    host.eventLoop().requestExit();
+                }
+            });
+            window.requestWakeup();
+            host.eventLoop().runLoop();
+            assertEquals(java.util.List.of("frame", "key"), order);
+        }
+    }
+
     /// Even a throwing observer must not unwind a WNDPROC upcall.
     @Test
     void callbackBarrier() {

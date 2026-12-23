@@ -24,7 +24,8 @@ final class WebGpuSwapchain implements GpuSwapchain {
     /// Describes the browser-owned presentation texture.
     private WebGpuTexture canvas(int width, int height) {
         return new WebGpuTexture(device, 0, new GpuTextureDescriptor(width, height, device.format,
-                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask(), "Canvas"));
+                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask()
+                        | GpuTextureUsage.SAMPLED.mask(), "Canvas"));
     }
 
     /// Physical width.

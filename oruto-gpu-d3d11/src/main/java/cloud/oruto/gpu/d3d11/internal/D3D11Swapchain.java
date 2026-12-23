@@ -25,6 +25,8 @@ final class D3D11Swapchain implements GpuSwapchain {
     private final int interval;
     /// Backbuffer view between resizes.
     private @Nullable D3D11Texture back;
+    /// Flip buffer when the driver requires a separate sampleable sRGB attachment.
+    private @Nullable Com output;
     /// Acquisition state.
     private boolean acquired;
 
@@ -38,6 +40,7 @@ final class D3D11Swapchain implements GpuSwapchain {
         validate(width, height);
         try (var arena = Arena.ofConfined();
              var factory = create(CreateDXGIFactory1, ints(arena, 0x50c83a1c, 0x4c48e072, 0x3036b087, 0xd0a636fa))) {
+            // DXGI_USAGE_SHADER_INPUT | DXGI_USAGE_RENDER_TARGET_OUTPUT permits direct backdrop reads.
             var desc = ints(arena, width, height, 87, 0, 1, 0, 0x30, 2, 0, 4, 3, 0);
             chain = create(CreateSwapChainForHwnd, factory.ptr(), device.ptr(),
                     MemorySegment.ofAddress(handle.nativeHandle()), desc, NULL, NULL);
@@ -61,8 +64,22 @@ final class D3D11Swapchain implements GpuSwapchain {
         try (var arena = Arena.ofConfined()) {
             var iid = ints(arena, 0x6f15aaf2, 0x4e89d208, 0x9548b49a, 0x9c4fd335);
             var desc = new GpuTextureDescriptor(w, h, format(), GpuTextureUsage.COPY_SRC.mask()
-                    | GpuTextureUsage.RENDER_TARGET.mask(), "Backbuffer");
-            back = new D3D11Texture(device, desc, create(GetBuffer, chain.ptr(), 0, iid));
+                    | GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask(), "Backbuffer");
+            var flip = create(GetBuffer, chain.ptr(), 0, iid);
+            try {
+                // A null output validates the sRGB view without retaining it. Typed DXGI
+                // buffers can reject it, so use one typeless attachment for all clip passes.
+                var view = ints(arena, 91, 4, 0, 1, 0, 0);
+                if (CreateShaderResourceView.result(device.ptr(), flip.ptr(), view, NULL) == 0x80070057) {
+                    back = new D3D11Texture(device, desc, null);
+                    output = flip;
+                } else {
+                    back = new D3D11Texture(device, desc, flip);
+                }
+            } catch (RuntimeException | Error failure) {
+                flip.close();
+                throw failure;
+            }
         }
     }
 
@@ -100,6 +117,7 @@ final class D3D11Swapchain implements GpuSwapchain {
         if (!acquired) throw new IllegalStateException("No acquired backbuffer");
         acquired = false;
         try (var arena = Arena.ofConfined()) {
+            if (output != null) CopyResource.run(device.context(), output.ptr(), Objects.requireNonNull(back).handle.ptr());
             Present1.check(chain.ptr(), interval, 0, arena.allocate(32, 8));
             return new PresentationFeedback(surface.surfaceGeneration(), commitVersion, System.nanoTime(), 0, 0);
         } catch (GpuDeviceLostException lost) {
@@ -114,6 +132,10 @@ final class D3D11Swapchain implements GpuSwapchain {
         ClearState.run(device.context());
         back.close();
         back = null;
+        if (output != null) {
+            output.close();
+            output = null;
+        }
     }
 
     /// Closes the queue without destroying the HWND.
