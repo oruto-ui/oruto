@@ -1,0 +1,8 @@
+/// Direct3D 11 device provider for Windows.
+@SuppressWarnings("module")
+module cloud.oruto.gpu.d3d11 {
+    requires static org.jetbrains.annotations;
+    requires transitive cloud.oruto.spi;
+
+    exports cloud.oruto.gpu.d3d11;
+}

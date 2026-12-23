@@ -17,7 +17,6 @@ import cloud.oruto.core.widgets.Row;
 import cloud.oruto.platform.win32.Win32PlatformHost;
 import cloud.oruto.render.cpu.CpuAlphaMode;
 import cloud.oruto.render.cpu.CpuPixelFormat;
-import cloud.oruto.render.cpu.CpuSurfacePresenter;
 import cloud.oruto.render.cpu.GlyphOutlineResolver;
 import cloud.oruto.render.cpu.ImageView;
 import cloud.oruto.render.cpu.RenderResources;
@@ -34,6 +33,8 @@ import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -54,23 +55,26 @@ public final class Win32SmokeDemo {
     /// Aborts on any native callback failure or rendering mismatch.
     public static void main(String @Unmodifiable [] args) throws IOException, InterruptedException {
         long start = System.nanoTime();
-        if (args.length == 0) {
-            DesktopShowcase.run(null);
+        var options = new ArrayList<>(List.of(args));
+        boolean d3d11 = options.remove("--backend=d3d11");
+        if (options.isEmpty()) {
+            DesktopShowcase.run(null, d3d11);
             return;
         }
-        if (args.length == 1 && args[0].startsWith("--preview=") && args[0].length() > "--preview=".length()) {
-            DesktopShowcase.run(Path.of(args[0].substring("--preview=".length())));
+        if (!d3d11 && options.size() == 1 && options.getFirst().startsWith("--preview=")
+                && options.getFirst().length() > "--preview=".length()) {
+            DesktopShowcase.run(Path.of(options.getFirst().substring("--preview=".length())), false);
             return;
         }
-        if (args.length != 1 || !"--smoke".equals(args[0])) {
-            throw new IllegalArgumentException("Expected no arguments, --smoke or --preview=file.png");
+        if (!options.equals(List.of("--smoke"))) {
+            throw new IllegalArgumentException("Expected [--smoke] [--backend=d3d11] or --preview=file.png");
         }
-        smoke();
+        smoke(d3d11);
         System.out.println("Win32 smoke OK in " + (System.nanoTime() - start) / 1_000_000 + " ms");
     }
 
     /// Drives a hidden window through native message dispatch and a final in-flight frame.
-    private static void smoke() throws InterruptedException {
+    private static void smoke(boolean d3d11) throws InterruptedException {
         var callbacks = new AtomicReference<@Nullable Throwable>();
         var tracker = new ResourceLifecycleTracker();
         var id = new ImageResourceId(1);
@@ -78,18 +82,20 @@ public final class Win32SmokeDemo {
         tracker.registerBorrowed(ResourceKey.of(id), releases::incrementAndGet);
         var image = new ImageView(MemorySegment.ofArray(new byte[] {0, 0, 0, -1}), 1, 1, 4,
                 CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
-        var cpu = new CpuSurfacePresenter(new RenderResources(key -> key.equals(id) ? image : null,
-                GlyphOutlineResolver.EMPTY));
+        var resources = new RenderResources(key -> key.equals(id) ? image : null, GlyphOutlineResolver.EMPTY);
         var completed = new LinkedBlockingQueue<Long>();
         try (var host = new Win32PlatformHost()) {
             host.setUncaughtUpcallHandler(error -> callbacks.compareAndSet(null, error));
             var window = host.createWindow(new WindowDescriptor("Oruto smoke", new Size(200, 100), false, false));
             var runtime = new UiRuntime();
+            var presenter = new DemoPresenter(window, resources, d3d11);
+            // DXGI may synchronously send messages to the owner thread during presentation.
+            var mode = d3d11 ? RenderThreadingMode.INLINE : RenderThreadingMode.DEDICATED_RENDER_THREAD;
             try (var session = new WindowHostSession(host, window, runtime, (surface, scene, damage) -> {
-                if (!cpu.present(surface, scene, damage)) return false;
+                if (!presenter.present(surface, scene, damage)) return false;
                 if (surface == window) completed.add(scene.commitVersion());
                 return true;
-            }, tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
+            }, tracker, mode); presenter) {
                 var clicks = new AtomicInteger();
                 var button = Button.of("Advance", clicks::incrementAndGet);
                 var root = Row.create().children(
@@ -106,7 +112,7 @@ public final class Win32SmokeDemo {
                     session.commit();
                     await(completed, runtime.commitVersion());
                 }
-                checkPixels(window);
+                if (!d3d11) checkPixels(window);
                 var anchor = new PopupAnchor(new Rect(4, 4, 16, 8), Point.ZERO, PopupFlipRule.FLIP_BOTH);
                 try (var popup = session.openPopup(anchor, new Size(48, 24), Box.create())) {
                     popup.surface().reposition(anchor, new Size(56, 28));
@@ -122,6 +128,7 @@ public final class Win32SmokeDemo {
                 host.eventLoop().post(host.eventLoop()::requestExit);
                 host.eventLoop().runLoop();
                 session.commit();
+                if (d3d11 && !presenter.usingGpu()) throw new AssertionError("DXGI did not present");
                 if (clicks.get() != 1 || runtime.commitVersion() <= version || releases.get() != 0) {
                     throw new AssertionError("Mouse activation or resource lifetime failed");
                 }

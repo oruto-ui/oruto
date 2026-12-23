@@ -18,15 +18,20 @@ dependencies {
     testImplementation(project(":oruto-image"))
     testImplementation(project(":oruto-test"))
     testImplementation(files(demoJar))
+    testImplementation(project(":oruto-render-gpu"))
+    testImplementation(project(":oruto-gpu-d3d11"))
 
     // The desktop application composes the backend and renderer outside the published module.
     add(demo.compileOnlyConfigurationName, libs.jetbrains.annotations)
     add(demo.implementationConfigurationName, files(tasks.jar))
     add(demo.implementationConfigurationName, project(":oruto-core"))
     add(demo.implementationConfigurationName, project(":oruto-render-cpu"))
+    add(demo.implementationConfigurationName, project(":oruto-render-gpu"))
+    add(demo.implementationConfigurationName, project(":oruto-gpu-d3d11"))
 }
 
 val nativeAccess = "--enable-native-access=cloud.oruto.platform.win32"
+val demoNativeAccess = "$nativeAccess,cloud.oruto.gpu.d3d11"
 val demoModule = "cloud.oruto.demo.win32"
 val demoClass = "cloud.oruto.demo.win32.Win32SmokeDemo"
 val demoRuntime = configurations.named(demo.runtimeClasspathConfigurationName)
@@ -43,7 +48,18 @@ tasks.register<JavaExec>("runWin32Demo") {
     classpath = demoPath
     mainModule.set(demoModule)
     mainClass.set(demoClass)
-    jvmArgs("--illegal-native-access=deny", nativeAccess)
+    jvmArgs("--illegal-native-access=deny", demoNativeAccess)
+}
+
+val d3d11Smoke = tasks.register<JavaExec>("d3d11Smoke") {
+    group = "verification"
+    description = "Present the hidden demo through Direct3D 11."
+    onlyIf("Requires Windows") { System.getProperty("os.name").startsWith("Windows") }
+    classpath = demoPath
+    mainModule.set(demoModule)
+    mainClass.set(demoClass)
+    jvmArgs("--illegal-native-access=deny", demoNativeAccess)
+    args("--smoke", "--backend=d3d11")
 }
 
 val shadowJar = tasks.register<ShadowJar>("shadowJar") {
@@ -67,7 +83,7 @@ val shadowJarSmoke = tasks.register<JavaExec>("shadowJarSmoke") {
 }
 
 tasks.check {
-    dependsOn(shadowJarSmoke)
+    dependsOn(shadowJarSmoke, d3d11Smoke)
 }
 
 val windows = System.getProperty("os.name").startsWith("Windows")
@@ -92,7 +108,7 @@ val buildSmokeImage = tasks.register<Exec>("buildSmokeImage") {
         inputs.file(nativeImage)
         workingDir(imageDir)
         executable(nativeImage)
-        args("--no-fallback", "-Ob", nativeAccess, "-o", "oruto-smoke", "-m", "$demoModule/$demoClass")
+        args("--no-fallback", "-Ob", demoNativeAccess, "-o", "oruto-smoke", "-m", "$demoModule/$demoClass")
         argumentProviders.add(objects.newInstance<ImageModules>().apply { modules.from(demoPath) })
     }
 }

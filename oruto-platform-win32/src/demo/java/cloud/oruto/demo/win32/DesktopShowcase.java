@@ -36,7 +36,6 @@ import cloud.oruto.image.ImageFormat;
 import cloud.oruto.image.PixelBuffer;
 import cloud.oruto.image.PixelFormat;
 import cloud.oruto.platform.win32.Win32PlatformHost;
-import cloud.oruto.render.cpu.CpuSurfacePresenter;
 import cloud.oruto.render.cpu.ImageResourceResolver;
 import cloud.oruto.render.cpu.RenderResources;
 import cloud.oruto.scene.Brush;
@@ -85,7 +84,7 @@ final class DesktopShowcase {
     private DesktopShowcase() {}
 
     /// Uses the system UI font. A preview path keeps the window hidden.
-    static void run(@Nullable Path preview) throws IOException {
+    static void run(@Nullable Path preview, boolean d3d11) throws IOException {
         var path = Path.of(System.getenv("SystemRoot"), "Fonts", "segoeui.ttf");
         var face = FontFace.parse(MemorySegment.ofArray(Files.readAllBytes(path)));
         var id = new FontResourceId(1);
@@ -96,11 +95,11 @@ final class DesktopShowcase {
         var scratch = new GlyphOutlineScratch();
         var resources = new RenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) ->
                 face.emitOutline(glyph, size, true, new Outline(sink), scratch));
-        var cpu = new CpuSurfacePresenter(resources);
         try (var host = new Win32PlatformHost()) {
             var window = host.createWindow(new WindowDescriptor("Oruto  /  Clip studio", new Size(736, 540), true, true));
-            try (var session = new WindowHostSession(host, window, new UiRuntime(), cpu::present,
-                    tracker, RenderThreadingMode.INLINE)) {
+            var presenter = new DemoPresenter(window, resources, d3d11);
+            try (var session = new WindowHostSession(host, window, new UiRuntime(), presenter,
+                    tracker, RenderThreadingMode.INLINE); presenter) {
                 session.setCloseHandler(host.eventLoop()::requestExit);
                 session.setBackgroundColor(Color.argb8(0xffedf2fa));
                 session.mount(new DesktopShowcase().view(host, session), env);

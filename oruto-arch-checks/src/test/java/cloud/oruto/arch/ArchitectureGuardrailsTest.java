@@ -65,17 +65,26 @@ class ArchitectureGuardrailsTest {
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 
-    /// Only the Win32 backend may use restricted FFM symbols.
+    /// Native drivers may use FFM but remain desktop-free and reflection-free.
     @Test
-    void checksWin32Backend() throws IOException {
-        var root = Path.of(System.getProperty("oruto.win32"));
-        try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
-            assertEquals("cloud.oruto.platform.win32", ModuleDescriptor.read(input).name());
+    void checksNativeBackends() throws IOException {
+        var modules = new HashSet<String>();
+        for (String path : System.getProperty("oruto.backends").split(File.pathSeparator)) {
+            var root = Path.of(path);
+            try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
+                assertTrue(modules.add(ModuleDescriptor.read(input).name()), path);
+            }
+            checkBackend(root);
         }
+        assertEquals(Set.of("cloud.oruto.platform.win32", "cloud.oruto.gpu.d3d11"), modules);
+    }
+
+    /// Checks every class in a native module.
+    private static void checkBackend(Path root) throws IOException {
         var failures = new TreeSet<String>();
         try (var files = Files.walk(root)) {
             var classes = files.filter(path -> path.toString().endsWith(".class")).toList();
-            assertTrue(classes.size() > 1, "Missing Win32 implementation");
+            assertTrue(classes.size() > 1, "Missing backend implementation in " + root);
             for (var path : classes) {
                 for (var violation : violations(Files.readAllBytes(path))) {
                     if (!violation.startsWith("FFM: ")) failures.add(path + " -> " + violation);

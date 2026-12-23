@@ -18,7 +18,9 @@ val platformClasses = configurations.create("platformClasses") {
 }
 
 dependencies {
-    platformClasses(project(path = ":oruto-platform-win32", configuration = "architectureClasses"))
+    for (module in listOf("platform-win32", "gpu-d3d11")) {
+        platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
+    }
     for (module in listOf("base", "spi", "font", "text", "image", "scene", "render-cpu", "render-gpu", "core", "test")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
@@ -33,14 +35,14 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
     abstract val directories: ConfigurableFileCollection
 
     @get:Classpath
-    abstract val win32: ConfigurableFileCollection
+    abstract val backends: ConfigurableFileCollection
 
-    override fun asArguments() = listOf("-Doruto.classes=${directories.asPath}", "-Doruto.win32=${win32.singleFile}")
+    override fun asArguments() = listOf("-Doruto.classes=${directories.asPath}", "-Doruto.backends=${backends.asPath}")
 }
 
 val classPaths = objects.newInstance<CoreClassPaths>()
 classPaths.directories.from(coreClasses)
-classPaths.win32.from(platformClasses)
+classPaths.backends.from(platformClasses)
 
 tasks.test {
     useJUnitPlatform()

@@ -5,6 +5,8 @@ module cloud.oruto.demo.win32 {
     requires cloud.oruto.platform.win32;
     requires cloud.oruto.core;
     requires cloud.oruto.render.cpu;
+    requires cloud.oruto.render.gpu;
+    requires cloud.oruto.gpu.d3d11;
 
     exports cloud.oruto.demo.win32;
 }

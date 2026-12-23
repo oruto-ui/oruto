@@ -464,6 +464,8 @@ final class SceneBatcher extends SceneTraversal {
         emit(first, WHITE);
         scope.mask = target;
         attachment();
+        // Clips preserve the backdrop for destination-dependent blends inside the mask.
+        composite(scope.parent, null, scope.x, scope.y, 1, 0, GpuBlendState.SRC);
     }
 
     /// Uses scissors for integral aligned edges and coverage masks elsewhere.
@@ -512,6 +514,11 @@ final class SceneBatcher extends SceneTraversal {
             ox = s.x;
             oy = s.y;
             stream.begin(target, GpuLoadOp.load(), ox, oy);
+            if (s.mask != null) {
+                // Replace only covered pixels, including when the original backdrop is translucent.
+                composite(s.mask, null, stream.left, stream.top, 1, 0, GpuBlendState.DST_OUT);
+                s.blend = GpuBlendState.PLUS;
+            }
             composite(src, s.mask, stream.left, stream.top, s.opacity, 0, s.blend);
             s.parent = s.mask = null;
         }

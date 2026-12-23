@@ -1,0 +1,157 @@
+package cloud.oruto.gpu.d3d11.internal;
+
+import cloud.oruto.spi.gpu.*;
+import java.io.*;
+import java.lang.foreign.*;
+import java.util.*;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+import static cloud.oruto.gpu.d3d11.internal.Call.*;
+import static cloud.oruto.gpu.d3d11.internal.Com.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static java.lang.foreign.ValueLayout.*;
+
+/// Immutable shader pairs, input layout and fixed function state for a single D3D11 device.
+@SuppressWarnings("exports")
+@NotNullByDefault
+final class Pipelines implements AutoCloseable {
+    /// Created references in ownership order.
+    private final ArrayList<Com> states = new ArrayList<>();
+    /// Vertex programs by portable pipeline.
+    final MemorySegment @Unmodifiable [] vs = new MemorySegment[GpuPipelineKind.values().length];
+    /// Pixel programs by portable pipeline.
+    final MemorySegment @Unmodifiable [] ps = new MemorySegment[vs.length];
+    /// Blend states.
+    final MemorySegment @Unmodifiable [] blends = new MemorySegment[GpuBlendState.values().length];
+    /// Clamp samplers.
+    final MemorySegment @Unmodifiable [] samplers = new MemorySegment[GpuFilterMode.values().length];
+    /// Instance elements.
+    final MemorySegment layout;
+    /// Scissored triangle strips.
+    final MemorySegment raster;
+    /// Shared constant buffer.
+    final MemorySegment uniforms;
+    /// Device pointer.
+    private final MemorySegment device;
+    /// Process-wide shader cache independent of device generations.
+    private static final Map<String, MemorySegment> CACHE = new HashMap<>();
+
+    /// Compiles missing DXBC entries with strict warnings before accepting a device.
+    Pipelines(MemorySegment device) {
+        this.device = device;
+        try (var arena = Arena.ofConfined()) {
+            var source = resource("oruto_ui.hlsl");
+            MemorySegment input = NULL;
+            for (var pipeline : GpuPipelineKind.values()) {
+                int i = pipeline.ordinal();
+                String name = pipeline.name().toLowerCase(Locale.ROOT);
+                var vertex = compiled("vs_" + name, "vs_5_0", source);
+                var pixel = compiled("ps_" + name, "ps_5_0", source);
+                vs[i] = keep(create(CreateVertexShader, device, vertex, vertex.byteSize(), NULL));
+                ps[i] = keep(create(CreatePixelShader, device, pixel, pixel.byteSize(), NULL));
+                if (i == 0) input = inputLayout(arena, vertex);
+            }
+            layout = input;
+            uniforms = keep(create(CreateBuffer, device, ints(arena, 32, 0, 4, 0, 0, 0), NULL));
+            raster = keep(create(CreateRasterizerState, device, ints(arena, 3, 1, 0, 0, 0, 0, 1, 1, 0, 0)));
+            for (var filter : GpuFilterMode.values()) {
+                var desc = ints(arena, filter == GpuFilterMode.NEAREST ? 0 : 0x15, 3, 3, 3, 0, 1, 1, 0, 0, 0, 0, 0, 0);
+                samplers[filter.ordinal()] = keep(create(CreateSamplerState, device, desc));
+            }
+            for (var mode : GpuBlendState.values()) blends[mode.ordinal()] = blend(arena, mode);
+        } catch (RuntimeException | Error failure) {
+            close();
+            throw failure;
+        }
+    }
+
+    /// Retains a reference until device shutdown.
+    private MemorySegment keep(Com com) {
+        states.add(com);
+        return com.ptr();
+    }
+
+    /// Four R32G32B32A32_FLOAT per-instance elements with step rate one.
+    private MemorySegment inputLayout(Arena arena, MemorySegment vertex) {
+        var elements = arena.allocate(128, 8);
+        var semantic = arena.allocateFrom("LANE");
+        for (int i = 0; i < 4; i++) {
+            elements.set(ADDRESS, i * 32L, semantic);
+            MemorySegment.copy(ints(arena, i, 2, 0, i * 16, 1, 1), 0, elements, i * 32L + 8, 24);
+        }
+        return keep(create(CreateInputLayout, device, elements, 4, vertex, vertex.byteSize()));
+    }
+
+    /// D3D11_BLEND factors for associated linear color. Complex layer blends run in the pixel shader.
+    private MemorySegment blend(Arena arena, GpuBlendState mode) {
+        int zero = 1, one = 2, sa = 5, invSa = 6, da = 7, invDa = 8;
+        int src = one, dst = invSa;
+        switch (mode) {
+            case SRC, MULTIPLY, OVERLAY, DARKEN, LIGHTEN -> dst = zero;
+            case CLEAR -> { src = zero; dst = zero; }
+            case DST_OVER -> { src = invDa; dst = one; }
+            case SRC_IN -> { src = da; dst = zero; }
+            case DST_IN -> { src = zero; dst = sa; }
+            case SRC_OUT -> { src = invDa; dst = zero; }
+            case DST_OUT -> src = zero;
+            case SRC_ATOP -> src = da;
+            case PLUS -> dst = one;
+            case SCREEN -> dst = 4;
+            case SRC_OVER_PREMULTIPLIED, DUAL_SOURCE_LCD -> { }
+        }
+        var desc = arena.allocate(264, 4);
+        MemorySegment.copy(ints(arena, 1, src, dst, 1, src, dst == 4 ? invSa : dst, 1, 15), 0, desc, 8, 32);
+        return keep(create(CreateBlendState, device, desc));
+    }
+
+    /// Loads checked-in source or optional precompiled bytecode.
+    static byte @Unmodifiable [] resource(String name) {
+        try (var in = Pipelines.class.getResourceAsStream("/cloud/oruto/gpu/d3d11/shaders/" + name)) {
+            if (in != null) return in.readAllBytes();
+            if (name.endsWith(".dxbc")) return new byte[0];
+            throw new IllegalStateException("Missing shader " + name);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    /// Caches only completed compilations. Flags enable strict syntax and warnings as errors.
+    private static synchronized MemorySegment compiled(String name, String profile, byte @Unmodifiable [] source) {
+        @Nullable MemorySegment hit = CACHE.get(name);
+        if (hit != null) return hit;
+        byte[] code = resource(name + ".dxbc");
+        if (code.length == 0) {
+            try (var arena = Arena.ofConfined()) {
+                var output = arena.allocate(ADDRESS);
+                var errors = arena.allocate(ADDRESS);
+                int hr = D3DCompile.result(arena.allocateFrom(JAVA_BYTE, source), (long) source.length, NULL, NULL,
+                        NULL, arena.allocateFrom(name), arena.allocateFrom(profile), 0x40800, 0, output, errors);
+                try (@Nullable Com diagnostics = reference(errors); @Nullable Com binary = reference(output)) {
+                    if (hr < 0 || binary == null || diagnostics != null) {
+                        throw new IllegalStateException(name + ": " + (diagnostics == null ? Integer.toHexString(hr)
+                                : Call.blob(diagnostics.ptr()).getString(0)));
+                    }
+                    code = Call.blob(binary.ptr()).toArray(JAVA_BYTE);
+                }
+            }
+        }
+        if (code.length < 4 || MemorySegment.ofArray(code).get(JAVA_INT_UNALIGNED, 0) != 0x43425844) {
+            throw new IllegalStateException("Invalid DXBC for " + name);
+        }
+        var result = Arena.ofAuto().allocateFrom(JAVA_BYTE, code).asReadOnly();
+        CACHE.put(name, result);
+        return result;
+    }
+
+    /// Takes an optional compiler output.
+    private static @Nullable Com reference(MemorySegment slot) {
+        var ptr = slot.get(ADDRESS, 0);
+        return ptr.address() == 0 ? null : new Com(ptr);
+    }
+
+    /// Releases all shaders and state objects.
+    @Override public void close() {
+        while (!states.isEmpty()) states.removeLast().close();
+    }
+}
