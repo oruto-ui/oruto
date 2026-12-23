@@ -1,5 +1,7 @@
 package cloud.oruto.image;
 
+import cloud.oruto.image.internal.png.PngImageDecoder;
+import cloud.oruto.image.internal.png.PngImageEncoder;
 import cloud.oruto.image.internal.qoi.QoiImageDecoder;
 import cloud.oruto.image.internal.qoi.QoiImageEncoder;
 import cloud.oruto.image.spi.*;
@@ -37,9 +39,10 @@ public final class ImageCodecRegistry {
         public Builder() {
         }
 
-        /// Registers QOI reading and writing.
+        /// Registers QOI and static PNG reading and writing.
         public Builder registerBuiltins() {
-            return register(new QoiImageDecoder()).register(new QoiImageEncoder());
+            return register(new QoiImageDecoder()).register(new QoiImageEncoder())
+                    .register(new PngImageDecoder()).register(new PngImageEncoder());
         }
 
         /// Replaces any reader with the same format ID.
@@ -202,6 +205,7 @@ public final class ImageCodecRegistry {
                 throw new IllegalStateException("Session closed");
             }
             if (options.cancellationToken().isCancelled()) {
+                close();
                 throw new ImageDecodeCancelledException("Decode cancelled");
             }
         }

@@ -10,9 +10,11 @@ public enum PixelFormat {
     RGBA8_UNORM(4),
     /// Four unsigned normalized bytes in BGRA order.
     BGRA8_UNORM(4),
-    /// Four unsigned normalized 16-bit RGBA channels.
+    /// Four unsigned normalized 16-bit channels in `ByteOrder.nativeOrder()` for
+    /// GPU uploads and `ValueLayout.JAVA_SHORT_UNALIGNED`. PNG converts to and from big-endian samples.
     RGBA16_UNORM(8),
-    /// Four binary16 RGBA channels.
+    /// Four binary16 channels in `ByteOrder.nativeOrder()` for GPU uploads and
+    /// `ValueLayout.JAVA_SHORT_UNALIGNED`. PNG uses big-endian integer samples and cannot store binary16.
     RGBA16_FLOAT(8),
     /// One unsigned normalized red byte.
     R8_UNORM(1);
