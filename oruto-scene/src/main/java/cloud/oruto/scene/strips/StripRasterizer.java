@@ -1,6 +1,8 @@
-package cloud.oruto.render.cpu.internal.strips;
+package cloud.oruto.scene.strips;
 
 import cloud.oruto.scene.FillRule;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -17,6 +19,29 @@ public final class StripRasterizer {
     private byte[] alphas = new byte[1024];
     /// Live descriptors and sample count.
     private int count, used;
+
+    /// Creates reusable strip storage.
+    public StripRasterizer() {}
+
+    /// First sample byte relative to the start of the current frame.
+    public int alphaOffset(int stripIndex) {
+        return offset[java.util.Objects.checkIndex(stripIndex, count)];
+    }
+
+    /// Bytes per scanline, one for a repeated column or four for a boundary block.
+    public int alphaPitch(int stripIndex) {
+        return pitch[java.util.Objects.checkIndex(stripIndex, count)];
+    }
+
+    /// Number of live coverage bytes.
+    public int alphaByteCount() {
+        return used;
+    }
+
+    /// Copies the packed sample prefix without exposing mutable storage.
+    public void copyAlphasTo(MemorySegment destination, long dstOffset) {
+        MemorySegment.copy(alphas, 0, destination, ValueLayout.JAVA_BYTE, dstOffset, used);
+    }
 
     /// Discards the preceding frame.
     public void reset() {

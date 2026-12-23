@@ -1,43 +1,31 @@
 package cloud.oruto.render.cpu.internal.tile;
 
 import cloud.oruto.base.color.Color;
-import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.resource.GlyphOrientation;
 import cloud.oruto.base.resource.GlyphRun;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.render.cpu.CpuRenderTarget;
 import cloud.oruto.render.cpu.ImageView;
 import cloud.oruto.render.cpu.RenderResources;
-import cloud.oruto.render.cpu.internal.strips.LineBuffer;
-import cloud.oruto.render.cpu.internal.strips.StripRasterizer;
+import cloud.oruto.scene.strips.LineBuffer;
+import cloud.oruto.scene.strips.StripRasterizer;
 import cloud.oruto.scene.BlendMode;
 import cloud.oruto.scene.Brush;
-import cloud.oruto.scene.DisplayList;
-import cloud.oruto.scene.DisplayListSink;
 import cloud.oruto.scene.FillRule;
 import cloud.oruto.scene.ImageSampling;
 import cloud.oruto.scene.Path;
-import cloud.oruto.scene.PathClip;
-import cloud.oruto.scene.RectClip;
-import cloud.oruto.scene.RoundedRectClip;
 import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.geometry.PathFlattener;
 import cloud.oruto.scene.geometry.StrokeExpander;
-import cloud.oruto.scene.tree.*;
 import java.util.Arrays;
-import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Flattens a scene into ordered device-space commands and shared strip ranges.
 @NotNullByDefault
-final class Commands extends CommandTable implements DisplayListSink {
+final class Commands extends CommandTable {
     /// Device target dimensions and maximum backdrop dependency.
     int width, height, halo;
-    /// Current transform stack, six doubles per level.
-    private double[] matrix = new double[96];
-    /// Stack pointer.
-    private int m;
     /// Current frame services.
     private RenderResources resources = RenderResources.EMPTY;
     /// Flattening destination.
@@ -55,93 +43,15 @@ final class Commands extends CommandTable implements DisplayListSink {
         this.resources = resources;
         width = target.width();
         height = target.height();
-        count = halo = m = 0;
+        count = halo = 0;
         strips.reset();
-        matrix[0] = matrix[4] = factor;
+        resetTransform(factor);
     }
 
     /// Drops borrowed frame resources.
     void release() {
         resources = RenderResources.EMPTY;
         Arrays.fill(image, 0, count, null);
-    }
-
-    /// Pushes in double precision, including large scrolling and glyph offsets.
-    private void push(double u, double v, double tx, double p, double q, double ty) {
-        if (m + 12 > matrix.length) matrix = Arrays.copyOf(matrix, matrix.length * 2);
-        for (int i = m; i <= m + 3; i += 3) {
-            matrix[i+6] = matrix[i]*u + matrix[i+1]*p;
-            matrix[i+7] = matrix[i]*v + matrix[i+1]*q;
-            matrix[i+8] = matrix[i]*tx + matrix[i+1]*ty + matrix[i+2];
-        }
-        m += 6;
-    }
-
-    /// Traverses paint order without iterators.
-    void visit(SceneNode node) {
-        switch (node) {
-            case GroupNode group -> {
-                var children = group.children();
-                for (int i = 0; i < children.size(); i++) visit(children.get(i));
-            }
-            case TransformNode n -> {
-                var t = n.transform();
-                pushTransform(t.m00(), t.m01(), t.m02(), t.m10(), t.m11(), t.m12());
-                visit(n.child());
-                popTransform();
-            }
-            case ClipNode n -> {
-                switch (n.clip()) {
-                    case RectClip rect -> clip(rect.rect());
-                    case RoundedRectClip round -> {
-                        var box = round.roundedRect();
-                        var rect = box.bounds();
-                        var r = box.radii();
-                        double maxX = Math.max((double) r.topLeft()+r.topRight(), (double) r.bottomLeft()+r.bottomRight());
-                        double maxY = Math.max((double) r.topLeft()+r.bottomLeft(), (double) r.topRight()+r.bottomRight());
-                        double ratio = r.isZero() ? 1 : Math.min(1, Math.min(rect.width()/maxX, rect.height()/maxY));
-                        pushRoundedRectClip(rect.x(), rect.y(), rect.width(), rect.height(),
-                                (float)(r.topLeft()*ratio), (float)(r.topRight()*ratio),
-                                (float)(r.bottomRight()*ratio), (float)(r.bottomLeft()*ratio));
-                    }
-                    case PathClip path -> pushPathClip(path.path(), path.fillRule());
-                }
-                visit(n.child());
-                popClip();
-            }
-            case LayerNode n -> {
-                var spec = n.spec();
-                var rect = Objects.requireNonNullElse(spec.bounds(), Rect.EMPTY);
-                pushLayer(spec.opacity(), spec.blendMode(), spec.bounds() != null, rect.x(), rect.y(),
-                        rect.width(), rect.height(), spec.backdropBlurRadius());
-                visit(n.child());
-                popLayer();
-            }
-            case ScrollNode n -> {
-                var rect = n.viewport();
-                clip(rect);
-                push(1, 0, rect.x() - n.scrollX(), 0, 1, rect.y() - n.scrollY());
-                visit(n.child());
-                popTransform();
-                popClip();
-            }
-            case DisplayListNode n -> {
-                push(1, 0, n.offset().x(), 0, 1, n.offset().y());
-                n.displayList().replayFlattened(this);
-                popTransform();
-            }
-        }
-    }
-
-    /// Uses a local rectangular clip.
-    private void clip(Rect box) {
-        pushRectClip(box.x(), box.y(), box.width(), box.height());
-    }
-
-    /// Upper bound on the largest singular value.
-    private double stretch() {
-        return Math.sqrt(matrix[m]*matrix[m] + matrix[m+1]*matrix[m+1]
-                + matrix[m+3]*matrix[m+3] + matrix[m+4]*matrix[m+4]);
     }
 
     /// Stores the inverse local mapping for paint and image sampling.
@@ -185,30 +95,9 @@ final class Commands extends CommandTable implements DisplayListSink {
         }
     }
 
-    /// Sends a rounded contour directly to the curve flattener.
+    /// Appends one edge of a rounded shape.
     private void contour(int i, float pad) {
-        float l = x[i]-pad, t = y[i]-pad, r = x[i]+w[i]+pad, bottomEdge = y[i]+h[i]+pad;
-        if (r <= l || bottomEdge <= t) return;
-        float k = 0.55228475f;
-        float u = Math.max(0, tl[i]+pad), v = Math.max(0, tr[i]+pad);
-        float s = Math.max(0, br[i]+pad), z = Math.max(0, bl[i]+pad);
-        if (pad < 0 && u+v+s+z > 0) {
-            float factor = Math.min(1, Math.min((r-l)/Math.max(u+v, s+z), (bottomEdge-t)/Math.max(u+z, v+s)));
-            u *= factor;
-            v *= factor;
-            s *= factor;
-            z *= factor;
-        }
-        flat.moveTo(l+u, t);
-        flat.lineTo(r-v, t);
-        if (v > 0) flat.cubicTo(r-v+k*v, t, r, t+v-k*v, r, t+v);
-        flat.lineTo(r, bottomEdge-s);
-        if (s > 0) flat.cubicTo(r, bottomEdge-s+k*s, r-s+k*s, bottomEdge, r-s, bottomEdge);
-        flat.lineTo(l+z, bottomEdge);
-        if (z > 0) flat.cubicTo(l+z-k*z, bottomEdge, l, bottomEdge-z+k*z, l, bottomEdge-z);
-        flat.lineTo(l, t+u);
-        if (u > 0) flat.cubicTo(l, t+u-k*u, l+u-k*u, t, l+u, t);
-        flat.closePath();
+        contour(flat, x[i], y[i], w[i], h[i], tl[i], tr[i], br[i], bl[i], pad);
     }
 
     /// Prepares the analytic box or its transformed contour fallback.
@@ -252,18 +141,6 @@ final class Commands extends CommandTable implements DisplayListSink {
             }
         }
         return i;
-    }
-
-    /// Concatenates a local transform.
-    @Override
-    public void pushTransform(float m00, float m01, float m02, float m10, float m11, float m12) {
-        push(m00, m01, m02, m10, m11, m12);
-    }
-
-    /// Restores the enclosing transform.
-    @Override
-    public void popTransform() {
-        m -= 6;
     }
 
     /// Intersects the current clip with a rectangle.
@@ -416,11 +293,5 @@ final class Commands extends CommandTable implements DisplayListSink {
                 count--;
             }
         }
-    }
-
-    /// References an immutable child fragment.
-    @Override
-    public void drawDisplayList(DisplayList child) {
-        child.replayFlattened(this);
     }
 }

@@ -4,7 +4,7 @@ import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.image.*;
-import cloud.oruto.render.cpu.internal.strips.*;
+import cloud.oruto.scene.strips.*;
 import cloud.oruto.scene.FillRule;
 import cloud.oruto.scene.Path;
 import cloud.oruto.scene.Stroke;

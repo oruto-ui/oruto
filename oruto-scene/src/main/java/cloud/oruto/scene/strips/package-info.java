@@ -1,5 +1,5 @@
 /// Directed edge binning and analytic coverage strips.
 @NotNullByDefault
-package cloud.oruto.render.cpu.internal.strips;
+package cloud.oruto.scene.strips;
 
 import org.jetbrains.annotations.NotNullByDefault;

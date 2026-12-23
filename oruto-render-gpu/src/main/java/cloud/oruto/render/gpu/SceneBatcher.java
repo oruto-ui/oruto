@@ -1,0 +1,561 @@
+package cloud.oruto.render.gpu;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.resource.*;
+import cloud.oruto.scene.*;
+import cloud.oruto.scene.geometry.*;
+import cloud.oruto.scene.strips.*;
+import cloud.oruto.scene.tree.*;
+import cloud.oruto.spi.gpu.*;
+import java.util.Arrays;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import static cloud.oruto.spi.gpu.GpuBlendState.SRC_OVER_PREMULTIPLIED;
+import static cloud.oruto.spi.gpu.GpuFilterMode.*;
+import static cloud.oruto.spi.gpu.GpuPipelineKind.*;
+
+/// Lowers shared traversal into hardware instances and ordered attachment passes.
+@SuppressWarnings("exports")
+@NotNullByDefault
+final class SceneBatcher extends SceneTraversal {
+    /// Transparent attachment initialization.
+    private static final GpuLoadOp CLEAR = GpuLoadOp.clear(Color.TRANSPARENT);
+    /// Coverage brush for isolation masks.
+    private static final Brush WHITE = Brush.solid(Color.WHITE);
+    /// Maps explicitly so changes in either enumeration cannot silently change blending.
+    private static GpuBlendState blend(BlendMode mode) {
+        return switch (mode) {
+            case SRC_OVER -> SRC_OVER_PREMULTIPLIED;
+            case SRC -> GpuBlendState.SRC;
+            case CLEAR -> GpuBlendState.CLEAR;
+            case DST_OVER -> GpuBlendState.DST_OVER;
+            case SRC_IN -> GpuBlendState.SRC_IN;
+            case DST_IN -> GpuBlendState.DST_IN;
+            case SRC_OUT -> GpuBlendState.SRC_OUT;
+            case DST_OUT -> GpuBlendState.DST_OUT;
+            case SRC_ATOP -> GpuBlendState.SRC_ATOP;
+            case PLUS -> GpuBlendState.PLUS;
+            case MULTIPLY -> GpuBlendState.MULTIPLY;
+            case SCREEN -> GpuBlendState.SCREEN;
+            case OVERLAY -> GpuBlendState.OVERLAY;
+            case DARKEN -> GpuBlendState.DARKEN;
+            case LIGHTEN -> GpuBlendState.LIGHTEN;
+        };
+    }
+    /// Submission state.
+    final BatchStream stream;
+    /// Frame paint cache.
+    final PaintAtlas paint;
+    /// Image pages shared across surfaces.
+    final PagedAtlasCache atlas;
+    /// Isolated layer attachments.
+    final OffscreenLayerPool pool;
+    /// Borrowed frame callbacks.
+    private GpuRenderResources resources = GpuRenderResources.EMPTY;
+    /// Shared geometry workspaces.
+    private final LineBuffer lines = new LineBuffer();
+    /// All frame coverage in one upload.
+    private final StripRasterizer strips = new StripRasterizer();
+    /// Reusable Wang subdivision.
+    private final PathFlattener flat = new PathFlattener();
+    /// Stroke workspace.
+    private final StrokeExpander strokes = new StrokeExpander();
+    /// Current attachment and origin.
+    private @Nullable GpuTexture target;
+    /// Attachment origin and full frame bounds.
+    private int ox, oy, width, height;
+    /// Cached full repaint operation.
+    private GpuLoadOp background = CLEAR;
+    /// Nested clip and layer state.
+    private @Nullable Scope[] scopes = new Scope[16];
+    /// Current stack depth.
+    private int depth;
+    /// Unbounded retained layers and cached conservative child bounds.
+    private @Nullable LayerNode[] layers = new LayerNode[16];
+    /// Bounds for corresponding retained layers.
+    private @Nullable Rect[] bounds = new Rect[16];
+    /// Retained bounds cursor.
+    private int layerCount;
+
+    /// One saved scissor with optional isolated target.
+    @NotNullByDefault
+    private static final class Scope {
+        /// Parent scissor and origin.
+        int left, top, right, bottom, x, y;
+        /// Parent attachment when isolated.
+        @Nullable GpuTexture parent;
+        /// Optional mask attachment.
+        @Nullable GpuTexture mask;
+        /// Group opacity.
+        float opacity;
+        /// Composition operator.
+        GpuBlendState blend = SRC_OVER_PREMULTIPLIED;
+    }
+
+    /// Allocates frame workspaces without creating GPU storage.
+    SceneBatcher(PagedAtlasCache atlas) {
+        this.atlas = atlas;
+        stream = new BatchStream(atlas.device, atlas.tracker);
+        paint = new PaintAtlas(atlas.device);
+        pool = new OffscreenLayerPool(atlas.device, atlas.tracker);
+    }
+
+    /// Records the scene in device coordinates, preserving pixels outside partial damage.
+    long render(Scene scene, GpuTexture destination, GpuRenderResources services, @Nullable Rect damage) {
+        resources = services;
+        target = destination;
+        width = destination.width();
+        height = destination.height();
+        ox = oy = depth = layerCount = 0;
+        strips.reset();
+        paint.reset();
+        resetTransform(scene.scaleFactor());
+        stream.left = stream.top = 0;
+        stream.right = width;
+        stream.bottom = height;
+        if (damage != null) {
+            if (damage.isEmpty()) return stream.fence;
+            intersect(damage.x(), damage.y(), damage.width(), damage.height());
+            if (empty()) return stream.fence;
+            stream.begin(target, GpuLoadOp.load(), 0, 0);
+            int i = stream.add(SDF_BOX, GpuBlendState.SRC, null, NEAREST, null);
+            stream.put(i, 0, 0, width, height);
+            color(i + 8, scene.backgroundColor());
+        } else {
+            if (background.clearColor() != scene.backgroundColor()) background = GpuLoadOp.clear(scene.backgroundColor());
+            stream.begin(target, background, 0, 0);
+        }
+        visit(scene.root());
+        return stream.submit(strips);
+    }
+
+    /// Drops references to borrowed targets and ends scratch reservations.
+    void release() {
+        target = null;
+        resources = GpuRenderResources.EMPTY;
+        for (int i = 0; i < depth; i++) scopes[i].parent = scopes[i].mask = null;
+        stream.reset();
+        pool.endFrame(stream.fence);
+    }
+
+    /// Defers all GPU storage reclamation behind the latest successful submission.
+    void purge() {
+        pool.purgeAll();
+        paint.purge(stream.tracker, stream.fence);
+        stream.purge();
+        Arrays.fill(layers, null);
+        Arrays.fill(bounds, null);
+    }
+
+    /// Projects a local point after double precision accumulation.
+    private float x(float x, float y) {
+        return (float) (matrix[m] * x + matrix[m + 1] * y + matrix[m + 2]);
+    }
+
+    /// Projects the vertical coordinate.
+    private float y(float x, float y) {
+        return (float) (matrix[m + 3] * x + matrix[m + 4] * y + matrix[m + 5]);
+    }
+
+    /// Physical distance scale for isotropic effects.
+    private float scale() {
+        return (float) Math.sqrt(Math.abs(matrix[m] * matrix[m + 4] - matrix[m + 1] * matrix[m + 3]));
+    }
+
+    /// Whether axes are unmixed and forward.
+    private boolean direct() {
+        return matrix[m + 1] == 0 && matrix[m + 3] == 0 && matrix[m] > 0 && matrix[m + 4] > 0;
+    }
+
+    /// Whether the current clip has no visible pixels.
+    private boolean empty() {
+        return stream.left >= stream.right || stream.top >= stream.bottom;
+    }
+
+    /// Intersects a transformed local bounding box with the current scissor.
+    private void intersect(float x, float y, float w, float h) {
+        double cx = x + w * 0.5, cy = y + h * 0.5;
+        double px = matrix[m] * cx + matrix[m + 1] * cy + matrix[m + 2];
+        double py = matrix[m + 3] * cx + matrix[m + 4] * cy + matrix[m + 5];
+        double dx = (Math.abs(matrix[m]) * w + Math.abs(matrix[m + 1]) * h) * 0.5;
+        double dy = (Math.abs(matrix[m + 3]) * w + Math.abs(matrix[m + 4]) * h) * 0.5;
+        stream.left = Math.max(stream.left, (int) Math.floor(px - dx));
+        stream.top = Math.max(stream.top, (int) Math.floor(py - dy));
+        stream.right = Math.min(stream.right, (int) Math.ceil(px + dx));
+        stream.bottom = Math.min(stream.bottom, (int) Math.ceil(py + dy));
+        if (w <= 0 || h <= 0) stream.right = stream.left;
+    }
+
+    /// Saves scissor and attachment coordinates.
+    private Scope save() {
+        if (depth == scopes.length) scopes = Arrays.copyOf(scopes, depth * 2);
+        if (scopes[depth] == null) scopes[depth] = new Scope();
+        Scope s = scopes[depth++];
+        s.x = ox;
+        s.y = oy;
+        s.left = stream.left;
+        s.top = stream.top;
+        s.right = stream.right;
+        s.bottom = stream.bottom;
+        return s;
+    }
+
+    /// Starts a vector primitive in the full device grid.
+    private void start() {
+        lines.reset(0, 0, width, height);
+        flat.begin(matrix[m], matrix[m+1], matrix[m+2], matrix[m+3], matrix[m+4], matrix[m+5],
+                0.003f, true, lines);
+    }
+
+    /// Appends the current winding coverage.
+    private int finish(FillRule rule) {
+        flat.finish();
+        int first = strips.size();
+        strips.append(lines, rule);
+        return first;
+    }
+
+    /// Writes linear premultiplied color.
+    private void color(int i, Color c) {
+        Color rgb = paint.linear(c);
+        float a = c.alpha();
+        stream.put(i, rgb.c0() * a, rgb.c1() * a, rgb.c2() * a, a);
+    }
+
+    /// Writes a paint operand and returns its ABI flags.
+    private int brush(int i, Brush brush) {
+        GradientSpread spread;
+        int flags;
+        if (brush instanceof SolidBrush solid) {
+            color(i, solid.color());
+            return 0;
+        } else if (brush instanceof LinearGradient g) {
+            float ax = g.start().x(), ay = g.start().y(), bx = g.end().x(), by = g.end().y();
+            // A gradient normal transforms by inverse transpose under nonuniform scaling.
+            double dx = bx - (double) ax, dy = by - (double) ay;
+            double nx = matrix[m + 4] * dx - matrix[m + 3] * dy;
+            double ny = matrix[m] * dy - matrix[m + 1] * dx;
+            double det = matrix[m] * matrix[m + 4] - matrix[m + 1] * matrix[m + 3];
+            double k = nx == 0 && ny == 0 ? 0 : det * (dx * dx + dy * dy) / (nx * nx + ny * ny);
+            float px = x(ax, ay), py = y(ax, ay);
+            stream.put(i, px, py, (float) (px + nx * k), (float) (py + ny * k));
+            spread = g.spread();
+            flags = GpuInstanceLayout.LINEAR;
+        } else {
+            RadialGradient g = (RadialGradient) brush;
+            float cx = g.center().x(), cy = g.center().y();
+            stream.put(i, x(cx, cy), y(cx, cy), g.radius() * (float) Math.hypot(matrix[m], matrix[m+1]),
+                    g.radius() * (float) Math.hypot(matrix[m+3], matrix[m+4]));
+            spread = g.spread();
+            flags = GpuInstanceLayout.RADIAL;
+        }
+        return flags | switch (spread) {
+            case CLAMP -> 0;
+            case REPEAT -> GpuInstanceLayout.REPEAT;
+            case REFLECT -> GpuInstanceLayout.REFLECT;
+        };
+    }
+
+    /// Streams sparse coverage rectangles sharing a paint operand.
+    private void emit(int first, Brush brush) {
+        if (first == strips.size() || empty()) return;
+        emit(first, brush, SRC_OVER_PREMULTIPLIED);
+    }
+
+    /// Uses a custom operator when subtracting an outline from a transformed shadow.
+    private void emit(int first, Brush brush, GpuBlendState mode) {
+        paint.prepare(brush);
+        int source = -1;
+        for (int j = first; j < strips.size(); j++) {
+            int i = stream.add(SPARSE_STRIP, mode, null, NEAREST, paint.texture);
+            stream.put(i, strips.left(j), strips.top(j), strips.right(j), strips.top(j) + 4);
+            if (source < 0) {
+                source = i;
+                stream.data[i + 7] = brush(i + 8, brush);
+                stream.data[i + 12] = paint.v;
+            } else System.arraycopy(stream.data, source + 7, stream.data, i + 7, 6);
+            stream.data[i + 4] = strips.alphaOffset(j);
+            stream.data[i + 5] = strips.alphaPitch(j);
+            stream.data[i + 6] = stream.pitch;
+        }
+    }
+
+    /// Fills an arbitrary outline.
+    @Override
+    public void fillPath(Path path, FillRule rule, Brush brush) {
+        if (empty()) return;
+        start();
+        path.forEach(flat);
+        emit(finish(rule), brush);
+    }
+
+    /// Expands in local space before device-space subdivision.
+    @Override
+    public void strokePath(Path path, Stroke stroke, Brush brush) {
+        if (empty()) return;
+        start();
+        strokes.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
+        emit(finish(FillRule.NON_ZERO), brush);
+    }
+
+    /// Streams glyph outlines with the requested per-run orientation.
+    @Override
+    public void drawGlyphRun(GlyphRun run, float x, float y, Brush brush) {
+        if (empty()) return;
+        for (int j = 0; j < run.glyphCount(); j++) {
+            double px = (double) x + run.xOffset(j), py = (double) y + run.yOffset(j);
+            if (run.orientation() == GlyphOrientation.HORIZONTAL_0) push(1, 0, px, 0, 1, py);
+            else push(0, -1, px, 1, 0, py);
+            start();
+            boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), flat);
+            popTransform();
+            if (found) emit(finish(FillRule.NON_ZERO), brush);
+            else flat.finish();
+        }
+    }
+
+    /// Packs a parallelogram and source texel edges. Bicubic requests use linear filtering.
+    @Override
+    public void drawImage(ImageResourceId id, float x, float y, float w, float h, boolean source,
+                          float sx, float sy, float sw, float sh, ImageSampling sampling, float opacity) {
+        if (empty() || w <= 0 || h <= 0 || (source && (sw <= 0 || sh <= 0))) return;
+        @Nullable PagedAtlasCache.Region region = atlas.lookup(id);
+        if (region == null) {
+            @Nullable GpuImageData data = resources.images().resolve(id);
+            if (data == null) return;
+            region = atlas.put(id, data);
+        }
+        GpuTexture page = region.texture();
+        float u = region.x() + (source ? sx : 0), v = region.y() + (source ? sy : 0);
+        int i = stream.add(IMAGE_QUAD, SRC_OVER_PREMULTIPLIED, page,
+                sampling == ImageSampling.NEAREST ? NEAREST : LINEAR, null);
+        stream.put(i, x(x, y), y(x, y), (float) (matrix[m] * w), (float) (matrix[m + 4] * h));
+        stream.put(i + 4, u / page.width(), v / page.height(), (u + (source ? sw : region.width())) / page.width(),
+                (v + (source ? sh : region.height())) / page.height());
+        stream.put(i + 8, 1, 1, 1, 1);
+        stream.put(i + 12, opacity, region.premultiplied() ? 0 : GpuInstanceLayout.STRAIGHT_ALPHA,
+                (float) (matrix[m + 1] * h), (float) (matrix[m + 3] * w));
+    }
+
+    /// Projects an axis-aligned box and its radii.
+    private void box(int i, float x, float y, float w, float h, float tl, float tr, float br, float bl) {
+        stream.put(i, x(x, y), y(x, y), (float) (matrix[m] * w), (float) (matrix[m + 4] * h));
+        float s = scale();
+        stream.put(i + 4, tl * s, tr * s, br * s, bl * s);
+    }
+
+    /// Fills a square-cornered box.
+    @Override
+    public void fillRect(float x, float y, float w, float h, Brush brush) {
+        fillRoundedRect(x, y, w, h, 0, 0, 0, 0, brush);
+    }
+
+    /// Fills a rounded box.
+    @Override
+    public void fillRoundedRect(float x, float y, float w, float h, float tl, float tr, float br, float bl, Brush brush) {
+        strokeRoundedRect(x, y, w, h, tl, tr, br, bl, 0, brush);
+    }
+
+    /// Encodes centered borders or walks both transformed contours.
+    @Override
+    public void strokeRoundedRect(float x, float y, float w, float h, float tl, float tr, float br, float bl,
+                                  float stroke, Brush brush) {
+        if (empty()) return;
+        if (!direct()) {
+            start();
+            contour(flat, x, y, w, h, tl, tr, br, bl, stroke / 2);
+            if (stroke > 0) contour(flat, x, y, w, h, tl, tr, br, bl, -stroke / 2);
+            emit(finish(FillRule.EVEN_ODD), brush);
+            return;
+        }
+        paint.prepare(brush);
+        int i = stream.add(SDF_BOX, SRC_OVER_PREMULTIPLIED, null, NEAREST, paint.texture);
+        box(i, x, y, w, h, tl, tr, br, bl);
+        int flags = brush(i + 8, brush);
+        stream.put(i + 12, stroke * scale(), paint.v, flags | (stroke > 0 ? GpuInstanceLayout.STROKE : 0), 0);
+    }
+
+    /// Uses analytic erf shadows on the direct path and isolated coverage for transformed shadows.
+    @Override
+    public void drawShadow(float x, float y, float w, float h, float tl, float tr, float br, float bl,
+                           float dx, float dy, float blur, float spread, Color color, boolean inset) {
+        if (empty()) return;
+        if (!direct()) {
+            transformedShadow(x, y, w, h, tl, tr, br, bl, dx, dy, blur, spread, color, inset);
+            return;
+        }
+        int i = stream.add(SDF_SHADOW, SRC_OVER_PREMULTIPLIED, null, NEAREST, null);
+        box(i, x, y, w, h, tl, tr, br, bl);
+        float s = scale();
+        stream.put(i + 8, (float) (dx * matrix[m]), (float) (dy * matrix[m+4]),
+                Math.copySign(blur * s, inset ? -1 : 1), spread * s);
+        color(i + 12, color);
+    }
+
+    /// Blurs transformed coverage, then subtracts the original silhouette or its inverse.
+    private void transformedShadow(float x, float y, float w, float h, float tl, float tr, float br, float bl,
+                                   float dx, float dy, float blur, float spread, Color tint, boolean inset) {
+        Scope scope = save();
+        float pad = inset ? 0 : Math.max(0, spread) + 3 * blur;
+        intersect(inset ? x : x + dx - pad, inset ? y : y + dy - pad, w + pad * 2, h + pad * 2);
+        if (!empty()) {
+            isolate(scope, 1, SRC_OVER_PREMULTIPLIED);
+            start();
+            contour(flat, x + dx, y + dy, w, h, tl, tr, br, bl, inset ? -spread : spread);
+            emit(finish(FillRule.NON_ZERO), WHITE);
+            if (blur > 0) {
+                GpuTexture src = target;
+                attachment();
+                composite(src, null, ox, oy, 1, blur * scale() / 2, GpuBlendState.SRC);
+            }
+            GpuTexture blurred = target;
+            attachment();
+            if (inset) {
+                start();
+                contour(flat, x, y, w, h, tl, tr, br, bl, 0);
+                emit(finish(FillRule.NON_ZERO), WHITE);
+                composite(blurred, null, ox, oy, 1, 0, GpuBlendState.DST_OUT);
+            } else {
+                composite(blurred, null, ox, oy, 1, 0, GpuBlendState.SRC);
+                start();
+                contour(flat, x, y, w, h, tl, tr, br, bl, 0);
+                emit(finish(FillRule.NON_ZERO), WHITE, GpuBlendState.DST_OUT);
+            }
+            int i = stream.add(SDF_BOX, GpuBlendState.SRC_IN, null, NEAREST, null);
+            stream.put(i, ox, oy, stream.right - ox, stream.bottom - oy);
+            color(i + 8, tint);
+        }
+        popClip();
+    }
+
+    /// Allocates only the current clipped region.
+    private void attachment() {
+        ox = stream.left;
+        oy = stream.top;
+        target = pool.acquire(stream.right - ox, stream.bottom - oy);
+        stream.begin(target, CLEAR, ox, oy);
+    }
+
+    /// Starts a group with an independent color attachment.
+    private void isolate(Scope s, float opacity, GpuBlendState blend) {
+        s.parent = target;
+        s.opacity = opacity;
+        s.blend = blend;
+        attachment();
+    }
+
+    /// Samples a previously completed attachment in its own coordinate system.
+    private void composite(GpuTexture src, @Nullable GpuTexture mask, int x, int y, float opacity,
+                           float blur, GpuBlendState mode) {
+        int i = stream.add(blur > 0 ? KAWASE_BLUR : LAYER_COMPOSITE, mode, src, LINEAR, mask);
+        stream.put(i, stream.left, stream.top, stream.right - stream.left, stream.bottom - stream.top);
+        stream.put(i + 4, (float) (stream.left - x) / src.width(), (float) (stream.top - y) / src.height(),
+                (float) (stream.right - x) / src.width(), (float) (stream.bottom - y) / src.height());
+        stream.put(i + 8, opacity, blur / src.width(), blur / src.height(), mask == null ? 0 : GpuInstanceLayout.MASKED);
+    }
+
+    /// Starts a masked group. The mask and color attachment use identical buckets.
+    private void mask(Scope scope, int first) {
+        if (first == strips.size()) stream.right = stream.left;
+        if (empty()) return;
+        isolate(scope, 1, SRC_OVER_PREMULTIPLIED);
+        emit(first, WHITE);
+        scope.mask = target;
+        attachment();
+    }
+
+    /// Uses scissors for integral aligned edges and coverage masks elsewhere.
+    @Override
+    public void pushRectClip(float x, float y, float w, float h) {
+        pushRoundedRectClip(x, y, w, h, 0, 0, 0, 0);
+    }
+
+    /// Clips to a normalized rounded shape.
+    @Override
+    public void pushRoundedRectClip(float x, float y, float w, float h, float tl, float tr, float br, float bl) {
+        Scope scope = save();
+        intersect(x, y, w, h);
+        if (empty()) return;
+        if (direct() && tl + tr + br + bl == 0 && integral(x(x, y)) && integral(y(x, y))
+                && integral(x(x, y) + matrix[m] * w) && integral(y(x, y) + matrix[m+4] * h)) return;
+        start();
+        contour(flat, x, y, w, h, tl, tr, br, bl, 0);
+        mask(scope, finish(FillRule.NON_ZERO));
+    }
+
+    /// Treats floating-point noise at snapped edges as integral.
+    private static boolean integral(double value) {
+        return Math.abs(value - Math.rint(value)) < 0.0001;
+    }
+
+    /// Clips all child content with the path's analytic coverage.
+    @Override
+    public void pushPathClip(Path path, FillRule rule) {
+        Scope scope = save();
+        Rect rect = path.controlBounds();
+        intersect(rect.x(), rect.y(), rect.width(), rect.height());
+        if (empty()) return;
+        start();
+        path.forEach(flat);
+        mask(scope, finish(rule));
+    }
+
+    /// Restores the enclosing attachment and scissor.
+    @Override
+    public void popClip() {
+        Scope s = scopes[--depth];
+        if (s.parent != null) {
+            GpuTexture src = target;
+            target = s.parent;
+            ox = s.x;
+            oy = s.y;
+            stream.begin(target, GpuLoadOp.load(), ox, oy);
+            composite(src, s.mask, stream.left, stream.top, s.opacity, 0, s.blend);
+            s.parent = s.mask = null;
+        }
+        stream.left = s.left;
+        stream.top = s.top;
+        stream.right = s.right;
+        stream.bottom = s.bottom;
+    }
+
+    /// Caches implicit retained layer bounds across repeated submissions.
+    @Override
+    protected void beginLayer(LayerNode node) {
+        if (node.spec().bounds() != null) {
+            super.beginLayer(node);
+            return;
+        }
+        if (layerCount == layers.length) {
+            layers = Arrays.copyOf(layers, layerCount * 2);
+            bounds = Arrays.copyOf(bounds, layerCount * 2);
+        }
+        int i = layerCount++;
+        if (layers[i] != node) {
+            bounds[i] = node.localBounds();
+            layers[i] = node;
+        }
+        Rect r = bounds[i];
+        pushLayer(node.spec().opacity(), node.spec().blendMode(), true, r.x(), r.y(), r.width(), r.height(),
+                node.spec().backdropBlurRadius());
+    }
+
+    /// Reads the completed backdrop before recording layer content.
+    @Override
+    public void pushLayer(float opacity, BlendMode mode, boolean bounded, float x, float y, float w, float h,
+                          float blur) {
+        Scope scope = save();
+        if (bounded) intersect(x, y, w, h);
+        if (empty()) return;
+        isolate(scope, opacity, blend(mode));
+        if (blur > 0) composite(scope.parent, null, scope.x, scope.y, 1, blur * scale() * 0.5f, GpuBlendState.SRC);
+    }
+
+    /// Composites the completed layer.
+    @Override
+    public void popLayer() {
+        popClip();
+    }
+}

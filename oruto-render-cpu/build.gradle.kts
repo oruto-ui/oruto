@@ -7,7 +7,7 @@ dependencies {
     testImplementation(project(":oruto-image"))
 }
 
-val stripTests = "cloud.oruto.render.cpu/cloud.oruto.render.cpu.internal.strips=cloud.oruto.render.cpu.tests"
+val stripTests = "cloud.oruto.scene/cloud.oruto.scene.strips=cloud.oruto.render.cpu.tests"
 
 tasks.compileTestJava {
     options.compilerArgs.addAll(listOf("--add-exports", stripTests))

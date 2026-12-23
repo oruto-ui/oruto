@@ -1,4 +1,4 @@
-package cloud.oruto.render.cpu.internal.strips;
+package cloud.oruto.scene.strips;
 
 import cloud.oruto.scene.geometry.LineSegmentSink;
 import java.util.Arrays;
@@ -7,6 +7,9 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Vertically clipped edges, retaining winding contributions left of the viewport.
 @NotNullByDefault
 public final class LineBuffer implements LineSegmentSink {
+    /// Creates an empty buffer. Call reset before collecting edges.
+    public LineBuffer() {}
+
     /// Directed segment endpoints.
     float[] x0 = new float[64], y0 = new float[64], x1 = new float[64], y1 = new float[64];
     /// Active edges and clip bounds.

@@ -4,13 +4,14 @@ import cloud.oruto.render.cpu.ImageView;
 import cloud.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import cloud.oruto.scene.BlendMode;
 import cloud.oruto.scene.ImageSampling;
+import cloud.oruto.scene.strips.SceneTraversal;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Columnar draw operands with stable storage across frames.
 @NotNullByDefault
-class CommandTable {
+abstract class CommandTable extends SceneTraversal {
     /// Operation tags. Clip commands include their geometry.
     static final int BOX = 1, VECTOR = 2, SHADOW = 3, IMAGE = 4, CLIP = 5, UNCLIP = 6, LAYER = 7, END = 8;
     /// Live commands.

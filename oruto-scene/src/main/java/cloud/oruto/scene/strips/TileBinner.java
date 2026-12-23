@@ -1,4 +1,4 @@
-package cloud.oruto.render.cpu.internal.strips;
+package cloud.oruto.scene.strips;
 
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;

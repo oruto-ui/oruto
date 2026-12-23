@@ -1,3 +1,5 @@
+// The downstream renderers are absent from the scene compilation path.
+@SuppressWarnings("module")
 module cloud.oruto.scene {
     requires static org.jetbrains.annotations;
     requires transitive cloud.oruto.base;
@@ -7,4 +9,5 @@ module cloud.oruto.scene {
     exports cloud.oruto.scene.geometry;
     exports cloud.oruto.scene.tree;
     exports cloud.oruto.scene.sync;
+    exports cloud.oruto.scene.strips to cloud.oruto.render.cpu, cloud.oruto.render.gpu;
 }

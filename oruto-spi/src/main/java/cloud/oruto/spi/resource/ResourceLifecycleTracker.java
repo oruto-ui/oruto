@@ -80,8 +80,27 @@ public final class ResourceLifecycleTracker {
     private final Map<FrameId, Frame> frames = new HashMap<>();
     /// Recent outcomes in completion order.
     private final LinkedHashMap<FrameId, FrameExecutionState> history = new LinkedHashMap<>();
+    /// Monotonic device progress kept without boxing each signal.
+    @NotNullByDefault
+    private static final class Progress {
+        /// Last completed submission.
+        long value;
+        /// Device generation was invalidated.
+        boolean invalid;
+        /// Some registered frames may still require this queue.
+        boolean pending;
+    }
+
+    /// Unpinned internal allocations need only their final queue fence.
+    @NotNullByDefault
+    private record Retirement(Progress progress, long fence, Runnable release) {}
+
+    /// Driver allocations awaiting their final use.
+    private final List<Retirement> retired = new ArrayList<>();
+    /// Changes that may have made a registration collectible.
+    private boolean changed;
     /// Completion may arrive before a submission is reported.
-    private final Map<QueueKey, Long> completed = new HashMap<>();
+    private final Map<QueueKey, Progress> completed = new HashMap<>();
     /// Generations that can never block reclamation again.
     private final Set<Long> invalid = new HashSet<>();
     /// Total lifetimes reclaimed, including reused keys.
@@ -107,6 +126,7 @@ public final class ResourceLifecycleTracker {
         if (resources.containsKey(key)) throw new IllegalStateException("Duplicate resource " + key);
         resources.put(key, new Resource(ownership, action));
         reclaimed.remove(key);
+        changed = true;
     }
 
     /// Requires a live registration.
@@ -126,6 +146,7 @@ public final class ResourceLifecycleTracker {
         Resource resource = live(key);
         if (resource.pins == 0) throw new IllegalStateException("No pin for " + key);
         resource.pins--;
+        changed = true;
     }
 
     /// Atomically transfers one scene's pins. Invalid inputs leave all counts unchanged.
@@ -139,6 +160,7 @@ public final class ResourceLifecycleTracker {
             for (ResourceKey key : after) live(key);
             for (ResourceKey key : after) live(key).pins++;
             for (ResourceKey key : before) live(key).pins--;
+            changed = true;
         }
     }
 
@@ -173,6 +195,7 @@ public final class ResourceLifecycleTracker {
     private void finish(FrameId id, Frame frame, FrameExecutionState outcome) {
         for (Resource resource : frame.resources) resource.leases--;
         history.put(id, outcome);
+        changed = true;
         if (history.size() > HISTORY_LIMIT) history.pollFirstEntry();
     }
 
@@ -189,7 +212,9 @@ public final class ResourceLifecycleTracker {
         Objects.requireNonNull(queue);
         if (fenceValue < 0) throw new IllegalArgumentException("Negative fence");
         Frame frame = requireFrame(new FrameId(consumer, frameId), FrameExecutionState.APPLIED);
-        if (!invalid.contains(queue.deviceGeneration()) && fenceValue > completed.getOrDefault(queue, 0L)) {
+        Progress progress = progress(queue);
+        if (!progress.invalid && fenceValue > progress.value) {
+            progress.pending = true;
             for (Resource resource : frame.resources) resource.fences.merge(queue, fenceValue, Math::max);
         }
         frame.state = FrameExecutionState.SUBMITTED;
@@ -224,14 +249,40 @@ public final class ResourceLifecycleTracker {
         }
     }
 
+    /// Looks up a stable counter, including late signals from retired generations.
+    private Progress progress(QueueKey queue) {
+        @Nullable Progress result = completed.get(queue);
+        if (result == null) {
+            result = new Progress();
+            result.invalid = invalid.contains(queue.deviceGeneration());
+            completed.put(queue, result);
+        }
+        return result;
+    }
+
+    /// Transfers an internal allocation with no remaining pins or consumer leases to the collector.
+    /// Cleanup runs exactly once after the last submission completes or its generation is invalidated.
+    public synchronized void retireOwned(QueueKey queue, long lastFence, Runnable release) {
+        if (lastFence < 0) throw new IllegalArgumentException("Negative fence");
+        retired.add(new Retirement(progress(Objects.requireNonNull(queue)), lastFence, Objects.requireNonNull(release)));
+    }
+
     /// Advances a queue monotonically. Late notifications for retired devices are ignored.
     public synchronized void signalQueueFence(QueueKey queue, long completedFence) {
         if (completedFence < 0) throw new IllegalArgumentException("Negative fence");
-        if (invalid.contains(queue.deviceGeneration()) || completedFence <= completed.getOrDefault(queue, 0L)) return;
-        completed.put(queue, completedFence);
+        Progress progress = progress(queue);
+        if (progress.invalid || completedFence <= progress.value) return;
+        progress.value = completedFence;
+        if (!progress.pending) return;
+        progress.pending = false;
         for (Resource resource : resources.values()) {
             @Nullable Long required = resource.fences.get(queue);
-            if (required != null && required <= completedFence) resource.fences.remove(queue);
+            if (required == null) continue;
+            if (required > completedFence) progress.pending = true;
+            else {
+                resource.fences.remove(queue);
+                changed = true;
+            }
         }
     }
 
@@ -239,7 +290,10 @@ public final class ResourceLifecycleTracker {
     public synchronized void invalidateDevice(long deviceGeneration) {
         if (deviceGeneration <= 0) throw new IllegalArgumentException("Invalid device generation");
         if (!invalid.add(deviceGeneration)) return;
-        completed.keySet().removeIf(queue -> queue.deviceGeneration() == deviceGeneration);
+        completed.forEach((queue, progress) -> {
+            if (queue.deviceGeneration() == deviceGeneration) progress.invalid = true;
+        });
+        changed = true;
         for (Resource resource : resources.values()) {
             resource.fences.keySet().removeIf(queue -> queue.deviceGeneration() == deviceGeneration);
         }
@@ -248,20 +302,34 @@ public final class ResourceLifecycleTracker {
     /// Claims eligible lifetimes atomically and runs cleanup outside the lock.
     /// Rethrows the first failure after attempting all callbacks. Failed callbacks are never retried.
     public int collectReclaimable() {
-        var actions = new ArrayList<Runnable>();
+        @Nullable List<Runnable> actions = null;
         synchronized (this) {
-            var iterator = resources.entrySet().iterator();
-            while (iterator.hasNext()) {
-                var entry = iterator.next();
-                Resource resource = entry.getValue();
-                if (resource.state() == ResourceLivenessState.RECLAIMABLE) {
-                    actions.add(resource.release);
-                    reclaimed.put(entry.getKey(), resource.ownership);
-                    iterator.remove();
-                    total++;
+            for (int i = retired.size() - 1; i >= 0; i--) {
+                Retirement item = retired.get(i);
+                if (!item.progress.invalid && item.progress.value < item.fence) continue;
+                if (actions == null) actions = new ArrayList<>();
+                actions.add(item.release);
+                Retirement tail = retired.removeLast();
+                if (i < retired.size()) retired.set(i, tail);
+                total++;
+            }
+            if (changed) {
+                changed = false;
+                var iterator = resources.entrySet().iterator();
+                while (iterator.hasNext()) {
+                    var entry = iterator.next();
+                    Resource resource = entry.getValue();
+                    if (resource.state() == ResourceLivenessState.RECLAIMABLE) {
+                        if (actions == null) actions = new ArrayList<>();
+                        actions.add(resource.release);
+                        reclaimed.put(entry.getKey(), resource.ownership);
+                        iterator.remove();
+                        total++;
+                    }
                 }
             }
         }
+        if (actions == null) return 0;
         @Nullable Throwable failure = null;
         for (Runnable action : actions) {
             try {
@@ -296,12 +364,15 @@ public final class ResourceLifecycleTracker {
 
     /// Number of registrations not yet reclaimed.
     public synchronized int activeResourceCount() {
-        return resources.size();
+        return resources.size() + retired.size();
     }
 
     /// Number of unpinned resources blocked by consumers or device work.
     public synchronized int pendingReclamationCount() {
         int count = 0;
+        for (Retirement item : retired) {
+            if (!item.progress.invalid && item.progress.value < item.fence) count++;
+        }
         for (Resource resource : resources.values()) {
             if (resource.state() == ResourceLivenessState.PENDING_RECLAMATION) count++;
         }

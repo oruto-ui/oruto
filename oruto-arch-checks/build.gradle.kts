@@ -19,7 +19,7 @@ val platformClasses = configurations.create("platformClasses") {
 
 dependencies {
     platformClasses(project(path = ":oruto-platform-win32", configuration = "architectureClasses"))
-    for (module in listOf("base", "spi", "font", "text", "image", "scene", "render-cpu", "core", "test")) {
+    for (module in listOf("base", "spi", "font", "text", "image", "scene", "render-cpu", "render-gpu", "core", "test")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     testCompileOnly(libs.jetbrains.annotations)
