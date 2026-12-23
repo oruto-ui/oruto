@@ -30,6 +30,12 @@ class Win32DesktopCapabilitiesTest {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         try (var host = new Win32PlatformHost()) {
             var window = host.createWindow(new WindowDescriptor("Desktop", new Size(64, 64), true, true));
+            var material = Objects.requireNonNull(window.queryCapability(WindowBackdropCapability.class));
+            for (var value : WindowBackdrop.values()) {
+                boolean accepted = material.setBackdrop(value);
+                assertEquals(accepted ? value : WindowBackdrop.NONE, material.backdrop());
+                assertTrue(material.setBackdrop(WindowBackdrop.NONE));
+            }
             var handle = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
             var cursor = assertInstanceOf(WindowDesktop.class, window.queryCapability(CursorCapability.class));
             for (var shape : CursorShape.values()) {

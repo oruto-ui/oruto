@@ -175,6 +175,26 @@ final class RecordingCanvas implements Canvas {
         tape.ref(brush);
     }
 
+    /// Draws indexed triangles in index order.
+    @Override public void drawTriangleMesh(TriangleMesh mesh) {
+        check();
+        include(mesh.bounds());
+        if (mesh.textureId() != null) tape.images.add(mesh.textureId());
+        tape.emit(MESH);
+        tape.ref(mesh);
+    }
+
+    /// Refracts previously painted content inside a rounded box.
+    @Override public void drawOpticalGlass(cloud.oruto.base.geometry.RoundedRect bounds, OpticalGlassSpec spec) {
+        check();
+        var footprint = bounds.bounds().outset(spec.halo(), spec.halo());
+        include(footprint);
+        tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(footprint));
+        tape.emit(GLASS);
+        tape.ref(RoundedRect.of(bounds.bounds(), bounds.normalizedRadii()));
+        tape.ref(spec);
+    }
+
     /// Accounts for offset, spread and blur before transformation.
     @Override
     public void drawShadow(RoundedRect box, Shadow shadow) {
@@ -254,6 +274,8 @@ final class RecordingCanvas implements Canvas {
         check();
         if (!child.isEmpty()) {
             include(child.bounds());
+            if (!child.lensArea().isEmpty())
+                tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(child.lensArea()));
             tape.emit(DRAW_DISPLAY_LIST);
             tape.ref(child);
             tape.images.addAll(child.imageDependencies());

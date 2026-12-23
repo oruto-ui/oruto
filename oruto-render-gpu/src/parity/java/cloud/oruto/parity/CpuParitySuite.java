@@ -105,6 +105,29 @@ public abstract class CpuParitySuite {
         return new DisplayListNode(id, Point.ZERO, DisplayList.record(body));
     }
 
+    /// Shared diagonal, straight-alpha image and interpolated premultiplied colors.
+    @Test protected void triangleMesh() {
+        compare("Mesh", draw(1, c -> {
+            int[] indices = {0,1,2,0,2,3};
+            c.drawTriangleMesh(TriangleMesh.of(new float[]{8,8,120,8,120,120,8,120}, null,
+                    new int[]{0xff2244ff,0xff55ff33,0xffff5544,0x8066ffcc}, indices,
+                    null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 0.85f));
+            c.drawTriangleMesh(TriangleMesh.of(new float[]{130,12,242,12,242,124,130,124},
+                    new float[]{0,0,1,0,1,1,0,1}, null, indices, new ImageResourceId(1),
+                    ImageSampling.LINEAR, BlendMode.SRC_OVER, 1));
+        }), 3, 0.3);
+    }
+
+    /// A contrasting background crosses the refractive rim.
+    @Test protected void opticalGlass() {
+        compare("Glass", draw(1, c -> {
+            c.fillRect(new Rect(10,8,116,144), Brush.solid(RED));
+            c.fillRect(new Rect(126,8,120,144), Brush.solid(BLUE));
+            c.drawOpticalGlass(RoundedRect.of(36,24,184,106,34),
+                    OpticalGlassSpec.liquid(8,9,1.5f,0.32f,Color.argb8(0x28ffffff)));
+        }), 3, 0.3);
+    }
+
     /// Independent radii, fractional edges and a centered border.
     @Test protected void boxes() {
         compare("Boxes", draw(1, c -> {

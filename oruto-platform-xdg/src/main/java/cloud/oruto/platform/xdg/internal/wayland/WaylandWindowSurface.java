@@ -15,7 +15,39 @@ import static java.lang.foreign.ValueLayout.*;
 /// Desktop shell toplevel.
 @SuppressWarnings("restricted")
 @NotNullByDefault
-final class WaylandWindowSurface extends WaylandSurface implements WindowSurface {
+final class WaylandWindowSurface extends WaylandSurface implements WindowSurface, WindowBackdropCapability {
+    /// Current material.
+    private WindowBackdrop material = WindowBackdrop.NONE;
+
+    /// Current accepted material.
+    @Override public WindowBackdrop backdrop() { return material; }
+
+    /// Compositor availability.
+    @Override public boolean isBackdropSupported(WindowBackdrop value) {
+        return value == WindowBackdrop.NONE || host.blurAvailable;
+    }
+
+    /// Background-effect proxy owned by the window.
+    private MemorySegment effect = NULL;
+
+    /// All materials map to the compositor's blur region.
+    @Override public boolean setBackdrop(WindowBackdrop value) {
+        if (!isBackdropSupported(value)) return false;
+        if (material == value) return true;
+        if (effect.address() == 0) effect = host.create(host.global("ext_background_effect_manager_v1"), 1,
+                "ext_background_effect_surface_v1", surface);
+        MemorySegment region = NULL;
+        if (value != WindowBackdrop.NONE) {
+            region = host.create(host.global("wl_compositor"), 1, "wl_region");
+            host.request(region, 1, 0, 0, Integer.MAX_VALUE, Integer.MAX_VALUE);
+        }
+        host.request(effect, 1, region);
+        host.destroy(region, 0);
+        host.request(surface, 6);
+        material = value;
+        return true;
+    }
+
     /// Optional decoration negotiation.
     private MemorySegment decoration = NULL;
     /// Latest advertised maximization.
@@ -103,6 +135,7 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
         for (var s : List.copyOf(host.surfaces.values()).reversed()) {
             if (s instanceof WaylandPopupSurface popup && popup.owner == this) popup.close();
         }
+        host.destroy(effect, 0);
         host.destroy(decoration, 0);
         super.destroy();
     }

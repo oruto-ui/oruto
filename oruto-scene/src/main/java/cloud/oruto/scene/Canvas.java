@@ -43,6 +43,12 @@ public interface Canvas {
     /// Centers a finite, positive-width border on the outline.
     void strokeRoundedRect(RoundedRect rect, float width, Brush brush);
 
+    /// Draws indexed triangles in index order.
+    void drawTriangleMesh(TriangleMesh mesh);
+
+    /// Refracts previously painted content inside a rounded box.
+    void drawOpticalGlass(cloud.oruto.base.geometry.RoundedRect bounds, OpticalGlassSpec spec);
+
     /// Draws an inset or outer box shadow.
     void drawShadow(RoundedRect box, Shadow shadow);
 

@@ -116,7 +116,7 @@ public final class PagedAtlasCache implements AutoCloseable {
         }
         @Nullable Region hit = lookup(key);
         if (hit != null) return hit;
-        Page page = allocate(data);
+        Page page = allocate(data, false);
         if (data.width() > page.texture.width() - page.x) {
             page.x = 0;
             page.y += page.row;
@@ -131,13 +131,25 @@ public final class PagedAtlasCache implements AutoCloseable {
         return region;
     }
 
+    /// Uses an exact texture for arbitrary normalized UVs and clamp-to-edge filtering.
+    synchronized Region mesh(ImageResourceId key, GpuImageData data) {
+        Page page = allocate(data, true);
+        page.texture.uploadRegion(0, 0, data.width(), data.height(), data.pixels(), data.strideBytes());
+        var region = new Region(page.texture, 0, 0, data.width(), data.height(), data.premultiplied());
+        page.y = data.height();
+        page.stamp = ++stamp;
+        entries.put(key, new Entry(page, region));
+        return region;
+    }
+
     /// Chooses a compatible shelf or evicts whole cold pages.
-    private Page allocate(GpuImageData data) {
-        for (Page page : pages) if (page.fits(data)) return page;
+    private Page allocate(GpuImageData data, boolean exact) {
+        if (!exact)
+            for (Page page : pages) if (page.fits(data)) return page;
         int limit = device.capabilities().maxTextureDimension();
         int side = Math.min(pageSize, (int) Math.sqrt(budget / data.format().bytesPerPixel()));
         int w = Math.max(side, data.width()), h = Math.max(side, data.height());
-        if ((long) w * h > budget / data.format().bytesPerPixel()) {
+        if (exact || (long) w * h > budget / data.format().bytesPerPixel()) {
             w = data.width();
             h = data.height();
         }

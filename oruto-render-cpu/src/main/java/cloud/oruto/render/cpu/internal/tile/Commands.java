@@ -36,6 +36,63 @@ final class Commands extends CommandTable {
     /// Stroke workspace.
     private final StrokeExpander expander = new StrokeExpander();
 
+    /// Physical position, UV and premultiplied color per triangle vertex.
+    float[] vertices = new float[0];
+
+    /// Bins individual triangles with device-space bounds.
+    @Override public void drawTriangleMesh(cloud.oruto.scene.TriangleMesh mesh) {
+        @Nullable var source = mesh.textureId() == null ? null : resources.images().resolve(mesh.textureId());
+        if (mesh.textureId() != null && source == null) return;
+        for (int j = 0; j < mesh.triangleCount(); j++) {
+            int i = command(MESH);
+            if (vertices.length < (i+1)*24) vertices = Arrays.copyOf(vertices, kind.length*24);
+            image[i] = source;
+            sampling[i] = mesh.sampling();
+            sx[i] = sy[i] = 0;
+            sw[i] = source == null ? 0 : source.width();
+            sh[i] = source == null ? 0 : source.height();
+            opacity[i] = mesh.opacity();
+            mode[i] = mesh.blendMode();
+            left[i] = width;
+            top[i] = height;
+            right[i] = bottom[i] = 0;
+            for (int k = 0; k < 3; k++) {
+                int id = mesh.index(j*3+k), p = i*24+k*8;
+                float x = mesh.x(id), y = mesh.y(id);
+                float px = (float)(matrix[m]*x + matrix[m+1]*y + matrix[m+2]);
+                float py = (float)(matrix[m+3]*x + matrix[m+4]*y + matrix[m+5]);
+                left[i] = Math.min(left[i], (int)Math.floor(px));
+                top[i] = Math.min(top[i], (int)Math.floor(py));
+                right[i] = Math.max(right[i], (int)Math.ceil(px));
+                bottom[i] = Math.max(bottom[i], (int)Math.ceil(py));
+                vertices[p] = px;
+                vertices[p+1] = py;
+                vertices[p+2] = mesh.u(id);
+                vertices[p+3] = mesh.v(id);
+                int rgba = mesh.rgba8(id);
+                float alpha = (rgba >>> 24)/255f;
+                for (int c = 0; c < 3; c++) vertices[p+4+c] = Color.srgb8ToLinear((rgba >>> (c*8)) & 255)*alpha;
+                vertices[p+7] = alpha;
+            }
+        }
+    }
+
+    /// Reserves neighboring samples for the entire lens footprint.
+    @Override public void drawOpticalGlass(cloud.oruto.base.geometry.RoundedRect bounds, cloud.oruto.scene.OpticalGlassSpec spec) {
+        var r = bounds.bounds();
+        var radii = bounds.normalizedRadii();
+        int i = box(GLASS, r.x(), r.y(), r.width(), r.height(), radii.topLeft(), radii.topRight(),
+                radii.bottomRight(), radii.bottomLeft(), 0, 1);
+        color(i, spec.tint());
+        blur[i] = spec.blurRadius()*scale[i]*0.5f;
+        ox[i] = spec.refractionStrength()*scale[i];
+        oy[i] = spec.dispersion()*scale[i];
+        opacity[i] = spec.rimHighlight();
+        spread[i] = Math.max(6, Math.min(w[i], h[i])*0.25f)*scale[i];
+        halo = Math.min(Math.max(width, height), Math.addExact(halo,
+                (int)Math.min(Math.max(width, height), Math.ceil(spec.halo()*stretch())+2)));
+    }
+
     /// Starts a frame with the root scale.
     void begin(CpuRenderTarget target, float factor, RenderResources resources) {
         if (!(factor > 0) || !Float.isFinite(factor)) throw new IllegalArgumentException("Invalid scale");

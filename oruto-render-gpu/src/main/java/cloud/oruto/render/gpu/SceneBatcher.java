@@ -322,6 +322,63 @@ final class SceneBatcher extends SceneTraversal {
         }
     }
 
+    /// Streams each triangle as a four-vertex strip ending in a degenerate triangle.
+    @Override public void drawTriangleMesh(TriangleMesh mesh) {
+        if (empty()) return;
+        @Nullable var id = mesh.textureId();
+        @Nullable PagedAtlasCache.Region region = null;
+        if (id != null) {
+            region = atlas.lookup(id);
+            if (region == null || region.width() != region.texture().width() || region.height() != region.texture().height()) {
+                @Nullable var data = resources.images().resolve(id);
+                if (data == null) return;
+                region = atlas.mesh(id, data);
+            }
+        }
+        for (int j = 0; j < mesh.triangleCount(); j++) {
+            int a = mesh.index(j*3), b = mesh.index(j*3+1), c = mesh.index(j*3+2);
+            int i = stream.add(TRIANGLE_MESH, blend(mesh.blendMode()), region == null ? null : region.texture(),
+                    mesh.sampling() == ImageSampling.NEAREST ? NEAREST : LINEAR, null);
+            stream.straight[i/16] = region != null && !region.premultiplied();
+            stream.put(i, x(mesh.x(a), mesh.y(a)), y(mesh.x(a), mesh.y(a)),
+                    x(mesh.x(b), mesh.y(b)), y(mesh.x(b), mesh.y(b)));
+            stream.put(i+4, x(mesh.x(c), mesh.y(c)), y(mesh.x(c), mesh.y(c)), mesh.u(c), mesh.v(c));
+            stream.put(i+8, mesh.u(a), mesh.v(a), mesh.u(b), mesh.v(b));
+            stream.put(i+12, Float.intBitsToFloat(mesh.rgba8(a)), Float.intBitsToFloat(mesh.rgba8(b)),
+                    Float.intBitsToFloat(mesh.rgba8(c)), mesh.opacity());
+        }
+    }
+
+    /// Captures a halo around the lens in attachment-relative coordinates.
+    @Override public void drawOpticalGlass(cloud.oruto.base.geometry.RoundedRect bounds, OpticalGlassSpec spec) {
+        if (empty()) return;
+        var r = bounds.bounds();
+        var radii = bounds.normalizedRadii();
+        var parent = target;
+        var snapshot = pool.acquire(parent.width(), parent.height());
+        save();
+        stream.left = ox;
+        stream.top = oy;
+        stream.right = ox + parent.width();
+        stream.bottom = oy + parent.height();
+        float pad = spec.halo() + 2 / Math.max(0.001f, scale());
+        intersect(r.x()-pad, r.y()-pad, r.width()+2*pad, r.height()+2*pad);
+        if (empty()) {
+            popClip();
+            return;
+        }
+        stream.begin(snapshot, CLEAR, ox, oy);
+        composite(parent, null, ox, oy, 1, spec.blurRadius()*scale()*0.5f, GpuBlendState.SRC);
+        popClip();
+        stream.begin(parent, GpuLoadOp.load(), ox, oy);
+        int i = stream.add(OPTICAL_GLASS, SRC_OVER_PREMULTIPLIED, snapshot, LINEAR, null);
+        box(i, r.x(), r.y(), r.width(), r.height(), radii.topLeft(), radii.topRight(),
+                radii.bottomRight(), radii.bottomLeft());
+        color(i+8, spec.tint());
+        stream.put(i+12, spec.refractionStrength()*scale(), spec.dispersion()*scale(), spec.rimHighlight(),
+                Math.max(6*scale(), Math.min(stream.data[i+2], stream.data[i+3])*0.25f));
+    }
+
     /// Packs a parallelogram and source texel edges. Bicubic requests use linear filtering.
     @Override
     public void drawImage(ImageResourceId id, float x, float y, float w, float h, boolean source,

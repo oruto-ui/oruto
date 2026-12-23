@@ -131,7 +131,7 @@ final class Encoder implements GpuCommandEncoder {
             case LIGHTEN -> 4;
             default -> 0;
         };
-        if (advanced != 0 && pipeline != GpuPipelineKind.LAYER_COMPOSITE) {
+        if (advanced != 0 && pipeline != GpuPipelineKind.LAYER_COMPOSITE && pipeline != GpuPipelineKind.TRIANGLE_MESH) {
             throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
         }
         if (pipeline == GpuPipelineKind.LAYER_COMPOSITE && blend == GpuBlendState.CLEAR) {
@@ -141,6 +141,7 @@ final class Encoder implements GpuCommandEncoder {
         }
         @Nullable D3D11Texture source = texture0 == null ? null : device.texture(texture0);
         int sampling = filter0 == GpuFilterMode.LINEAR ? 1 : 0;
+        if (pipeline == GpuPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
         if (source != null && (source.format() == GpuTextureFormat.RGBA16_FLOAT
                 || (source.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0)) sampling += 2;
         if (pipeline == GpuPipelineKind.GLYPH_QUAD && source != null && source.format() == GpuTextureFormat.R8_UNORM) {

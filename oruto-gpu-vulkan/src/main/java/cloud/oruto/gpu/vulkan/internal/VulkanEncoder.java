@@ -137,14 +137,20 @@ final class VulkanEncoder implements GpuCommandEncoder {
             case LIGHTEN -> 4;
             default -> 0;
         };
-        if (advanced != 0 && pipeline != GpuPipelineKind.LAYER_COMPOSITE) {
+        if (advanced != 0 && pipeline != GpuPipelineKind.LAYER_COMPOSITE && pipeline != GpuPipelineKind.TRIANGLE_MESH) {
             throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
         }
         if (pipeline == GpuPipelineKind.LAYER_COMPOSITE && blend == GpuBlendState.CLEAR) {
             advanced = -1;
             blend = GpuBlendState.DST_OUT;
         }
+        // Fixed-function sRGB blending can quantize nearly opaque texels before composition.
+        if (pipeline == GpuPipelineKind.TRIANGLE_MESH && texture0 != null && blend == GpuBlendState.SRC_OVER_PREMULTIPLIED) {
+            advanced = 5;
+            blend = GpuBlendState.SRC;
+        }
         int sampling = filter0 == GpuFilterMode.LINEAR ? 1 : 0;
+        if (pipeline == GpuPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
         var source = texture0 == null ? d.dummy : d.texture(texture0);
         var aux = texture1 == null ? d.dummy : d.texture(texture1);
         var backdrop = d.dummy;

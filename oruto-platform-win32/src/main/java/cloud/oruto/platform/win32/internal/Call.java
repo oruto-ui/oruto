@@ -132,6 +132,10 @@ enum Call {
     ImmNotifyIME(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT),
     /// Enables or removes the default input context.
     ImmAssociateContextEx(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT),
+    /// Reads DWM material availability.
+    DwmGetWindowAttribute(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT),
+    /// Sets the DWM material or appearance.
+    DwmSetWindowAttribute(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT),
     /// Extends the system frame into custom captions.
     DwmExtendFrameIntoClientArea(JAVA_INT, ADDRESS, ADDRESS),
     /// Reads window style bits.

@@ -19,5 +19,9 @@ public enum GpuPipelineKind {
     /// Layer composite.
     LAYER_COMPOSITE,
     /// Kawase blur.
-    KAWASE_BLUR
+    KAWASE_BLUR,
+    /// Indexed barycentric triangle.
+    TRIANGLE_MESH,
+    /// Rounded backdrop lens.
+    OPTICAL_GLASS
 }

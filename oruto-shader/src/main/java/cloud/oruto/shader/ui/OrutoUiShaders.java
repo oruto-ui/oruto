@@ -55,7 +55,7 @@ public final class OrutoUiShaders {
         static final ShaderBundle BUNDLE = ShaderBundle.compile("OrutoUI", module());
         /// Shared Metal module for runtime compilation.
         static final String MSL = new String(BUNDLE.payload("vs_sdf_box", ShaderTarget.MSL_2_1), StandardCharsets.UTF_8);
-        /// Shared WebGPU module with all fourteen stages.
+        /// Shared WebGPU module with all eighteen stages.
         static final String WGSL = new String(BUNDLE.payload("vs_sdf_box", ShaderTarget.WGSL),
                 StandardCharsets.UTF_8);
         /// All entries share the same combined HLSL payload.
@@ -136,9 +136,9 @@ public final class OrutoUiShaders {
     /// Orders helper definitions before entry points.
     private static ShaderModule build() {
         var functions = new ArrayList<>(List.of(evaluatePaint(), boxDistance(), edgeInset(), spanAt(), boxCoverage(),
-                cdf(), blurred(), glyphCoverage(), safeUV(), imageTap(), sampleImage(), imageCoverage(), blurTap()));
+                cdf(), blurred(), glyphCoverage(), safeUV(), imageTap(), sampleImage(), imageCoverage(), blurTap(), meshColor()));
         for (String name : List.of("sdf_box", "sdf_shadow", "sparse_strip", "image_quad", "glyph_quad",
-                "layer_composite", "kawase_blur")) {
+                "layer_composite", "kawase_blur", "triangle_mesh", "optical_glass")) {
             functions.add(vertex(name));
             functions.add(fragment(name));
         }
@@ -190,6 +190,12 @@ public final class OrutoUiShaders {
                 var m = b.let("margin", margin);
                 p = add(sub(origin, m), mul(q, add(zw(box), mul(f(2), m))));
             }
+            case "triangle_mesh" -> {
+                p = choose(eq(id, u(0)), xy(box), choose(eq(id, u(1)), zw(box), xy(shape)));
+                b.add(set(q, choose(eq(id, u(0)), v2(ONE, ZERO),
+                        choose(eq(id, u(1)), v2(ZERO, ONE), v2(ZERO, ZERO)))));
+            }
+            case "optical_glass" -> p = add(sub(xy(box), ONE), mul(q, add(zw(box), f(2))));
             case "sparse_strip" -> p = mix(xy(box), zw(box), q);
             case "image_quad", "glyph_quad" -> {
                 // Snap geometry while preserving the original source texel grid.
@@ -207,7 +213,9 @@ public final class OrutoUiShaders {
                 new Expr.UniformFieldRef(FRAME, VIEWPORT)), v2(f(-1), ONE));
         b.add(new Stmt.StageOutputWrite(outputs.getFirst(), v4(ndc, ZERO, ONE)));
         for (int i = 0; i < LANES.size(); i++) b.add(new Stmt.StageOutputWrite(outputs.get(i + 1), input(inputs, i)));
-        b.add(new Stmt.StageOutputWrite(outputs.getLast(), mix(xy(shape), zw(shape), q)));
+        b.add(new Stmt.StageOutputWrite(outputs.getLast(), name.equals("triangle_mesh") ? q :
+                name.equals("optical_glass") ? div(sub(p, xy(PARAMS)), new Expr.UniformFieldRef(FRAME, VIEWPORT)) :
+                mix(xy(shape), zw(shape), q)));
         b.add(new Stmt.Return(null));
         return new ShaderFunction("vs_" + name, VERTEX, List.of(), null, inputs, outputs, b.body);
     }
@@ -229,6 +237,8 @@ public final class OrutoUiShaders {
             case "image_quad", "glyph_quad" -> image(b, v, name.equals("glyph_quad"));
             case "layer_composite" -> layer(b, v);
             case "kawase_blur" -> kawase(b, v);
+            case "triangle_mesh" -> mesh(b, v);
+            case "optical_glass" -> glass(b, v);
             default -> throw new IllegalArgumentException(name);
         };
         b.add(new Stmt.StageOutputWrite(COLOR, result));
@@ -432,7 +442,7 @@ public final class OrutoUiShaders {
         var b = new Body();
         Expr texel = b.param("texel", IVEC2), straight = b.param("straight", BOOL);
         var c = b.let("c", new Expr.TexLoad(SOURCE, texel));
-        b.guard(ge(w(PARAMS), f(2)), choose(straight, v4(mul(rgb(c), a(c)), a(c)), c));
+        b.guard(has(cast(UINT, w(PARAMS)), 2), choose(straight, v4(mul(rgb(c), a(c)), a(c)), c));
         var color = b.let("rgb", choose(straight, rgb(c), saturate(div(rgb(c), max(a(c), f(1e-8f))))));
         Expr gamma = pow(abs(div(add(color, f(0.055f)), f(1.055f))), f(2.4f));
         var decoded = b.let("decoded", mix(div(color, f(12.92f)), gamma, step(f(0.04045f), color)));
@@ -502,8 +512,15 @@ public final class OrutoUiShaders {
         b.add(finish(eq(mode, f(-1)), v4(ZERO, ZERO, ZERO, x(v.paint))));
         var s = b.let("s", mul(new Expr.TexSampleLod(SOURCE, FILTER, v.uv, ZERO), x(v.paint)));
         b.add(when(has(cast(UINT, w(v.paint)), 1), set(s, mul(s, a(new Expr.TexSampleLod(AUX, AUX_FILTER, v.uv, ZERO))))));
+        return compositeColor(b, v, s);
+    }
+
+    /// Advanced blend colors read the destination before the draw.
+    private static Expr compositeColor(Body b, Fragment v, Expr s) {
+        Expr mode = z(PARAMS);
         b.add(finish(eq(mode, ZERO), s));
         var d = b.let("d", new Expr.TexLoad(BACKDROP, cast(IVEC2, xy(v.position))));
+        b.add(finish(eq(mode, f(5)), add(s, mul(d, sub(ONE, a(s))))));
         var product = b.let("product", mul(rgb(s), rgb(d)));
         var left = b.let("left", mul(rgb(s), a(d)));
         var right = b.let("right", mul(rgb(d), a(s)));
@@ -534,5 +551,59 @@ public final class OrutoUiShaders {
         for (Expr delta : List.of(d, neg(d), e, neg(e)))
             sum = add(sum, call("blurTap", VEC4, v.shape, v.uv, delta, size));
         return mul(sum, div(x(v.paint), f(8)));
+    }
+
+    /// Converts a packed straight sRGB vertex to premultiplied linear light.
+    private static ShaderFunction meshColor() {
+        var b = new Body();
+        var packed = b.let("packedColor", new Expr.Bitcast(UINT, b.param("rawColor", FLOAT)));
+        var c = b.let("channels", div(v3(cast(FLOAT, bits(packed, u(255))),
+                cast(FLOAT, bits(shr(packed, u(8)), u(255))),
+                cast(FLOAT, bits(shr(packed, u(16)), u(255)))), f(255)));
+        var alpha = b.let("opacity", div(cast(FLOAT, shr(packed, u(24))), f(255)));
+        Expr gamma = pow(abs(div(add(c, f(0.055f)), f(1.055f))), f(2.4f));
+        return b.helper("meshColor", v4(mul(mix(div(c, f(12.92f)), gamma, step(f(0.04045f), c)), alpha), alpha));
+    }
+
+    /// Smooth barycentric weights interpolate both color and UV.
+    private static Expr mesh(Body b, Fragment v) {
+        Expr r = x(v.uv), s = y(v.uv);
+        var t = b.let("third", sub(sub(ONE, r), s));
+        var tint = b.let("tint", mul(w(v.extra), add(add(mul(r, call("meshColor", VEC4, x(v.extra))),
+                mul(s, call("meshColor", VEC4, y(v.extra)))), mul(t, call("meshColor", VEC4, z(v.extra))))));
+        Expr flags = cast(UINT, w(PARAMS));
+        Expr uv = add(add(mul(r, xy(v.paint)), mul(s, zw(v.paint))), mul(t, zw(v.shape)));
+        b.add(when(has(flags, 4), set(tint, call("sampleImage", VEC4, v4(ZERO, ZERO, ONE, ONE),
+                uv, tint, v4(ONE, choose(has(flags, 8), ONE, ZERO), ZERO, ZERO)))));
+        return compositeColor(b, v, tint);
+    }
+
+    /// Symmetric half-pixel gradient of the rounded boundary.
+    private static Expr gradient(Fragment v, Expr local, Expr step) {
+        return sub(call("boxDistance", FLOAT, add(local, step), zw(v.box), v.shape),
+                call("boxDistance", FLOAT, sub(local, step), zw(v.box), v.shape));
+    }
+
+    /// Samples a displaced backdrop and adds a directional rim.
+    private static Expr glass(Body b, Fragment v) {
+        var local = b.let("lensPoint", sub(v.pixel(), xy(v.box)));
+        var d = b.let("distanceToEdge", call("boxDistance", FLOAT, local, zw(v.box), v.shape));
+        var alpha = b.let("coverage", call("boxCoverage", FLOAT, local, zw(v.box), v.shape, d));
+        b.add(when(le(alpha, ZERO), new Stmt.Discard()));
+        var grad = b.let("grad", v2(gradient(v, local, v2(HALF, ZERO)), gradient(v, local, v2(ZERO, HALF))));
+        var n = b.let("normalDir", div(grad, max(length(grad), f(1e-5f))));
+        var rim = b.let("rim", saturate(add(ONE, div(d, max(ONE, w(v.extra))))));
+        var size = b.let("texSize", dimensions());
+        var bend = b.let("bend", div(mul(neg(n), mul(rim, rim)), size));
+        var uv = b.let("centerUV", add(div(xy(v.position), size), mul(bend, x(v.extra))));
+        var disp = b.let("disp", mul(bend, y(v.extra)));
+        Expr shape = v4(ZERO, ZERO, ONE, ONE);
+        var mid = b.let("middleTap", call("blurTap", VEC4, shape, uv, v2(ZERO), size));
+        var sample = b.let("refracted", v4(x(call("blurTap", VEC4, shape, uv, disp, size)), y(mid),
+                z(call("blurTap", VEC4, shape, uv, neg(disp), size)), a(mid)));
+        Expr light = add(f(0.55f), mul(f(0.45f), saturate(dot(neg(n), v2(f(0.6f), f(0.8f))))));
+        var edge = b.let("sheen", mul(mul(saturate(sub(ONE, mul(HALF, abs(add(d, ONE))))), z(v.extra)), light));
+        var tinted = b.let("tinted", add(v.paint, mul(sample, sub(ONE, a(v.paint)))));
+        return mul(alpha, v4(add(rgb(tinted), edge), a(tinted)));
     }
 }

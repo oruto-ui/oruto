@@ -35,6 +35,6 @@ final class SpirvOracleTest {
                 Files.deleteIfExists(file);
             }
         }
-        assertEquals(14, count);
+        assertEquals(18, count);
     }
 }

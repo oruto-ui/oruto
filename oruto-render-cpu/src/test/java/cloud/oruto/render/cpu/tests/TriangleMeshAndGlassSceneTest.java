@@ -1,0 +1,47 @@
+package cloud.oruto.render.cpu.tests;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.resource.ImageResourceId;
+import cloud.oruto.scene.*;
+import cloud.oruto.scene.tree.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Validates snapshots, sample dependencies and shared-edge ownership.
+@NotNullByDefault
+class TriangleMeshAndGlassSceneTest {
+    /// Every pixel belongs to exactly one triangle even on the shared diagonal.
+    @Test void quad() {
+        float[] xy = {0,0,96,0,96,96,0,96};
+        int[] ids = {0,1,2,3,2,0};
+        var mesh = TriangleMesh.of(xy, null, null, ids, null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 0.5f);
+        xy[0] = 100;
+        ids[0] = 99;
+        assertEquals(new Rect(0,0,96,96), mesh.bounds());
+        assertThrows(IllegalArgumentException.class, () -> TriangleMesh.of(xy, null, null, ids, null,
+                ImageSampling.LINEAR, BlendMode.SRC_OVER, 1));
+        var pixels = RenderFixtures.render(DisplayList.record(c -> c.drawTriangleMesh(mesh)));
+        for (int i = 3; i < pixels.length; i += 4) assertEquals(128, pixels[i]&255);
+    }
+
+    /// Records the texture and all pixels needed by a displaced sample.
+    @Test void dependencies() {
+        var id = new ImageResourceId(42);
+        var list = DisplayList.record(c -> c.drawTriangleMesh(TriangleMesh.of(new float[]{0,0,40,0,0,40},
+                new float[]{0,0,1,0,0,1}, null, new int[]{0,1,2}, id, ImageSampling.LINEAR, BlendMode.SRC_OVER, 1)));
+        assertTrue(list.imageDependencies().contains(id));
+        var lens = DisplayList.record(c -> c.drawOpticalGlass(RoundedRect.of(20,20,40,40,5),
+                OpticalGlassSpec.liquid(4,5,1,0.5f,Color.TRANSPARENT)));
+        var empty = Scene.of(1,new Size(96,96),1,Color.BLACK,new DisplayListNode(1,Point.ZERO,DisplayList.record(c -> {})));
+        var scene = Scene.of(2,new Size(96,96),1,Color.BLACK,new DisplayListNode(1,Point.ZERO,lens));
+        assertEquals(new Rect(10,10,60,60), SceneDamage.computeDamage(empty,scene));
+        var background = new DisplayListNode(2, Point.ZERO, DisplayList.record(c ->
+                c.fillRect(new Rect(14,32,3,4), Brush.solid(Color.WHITE))));
+        var before = Scene.of(3,new Size(96,96),1,Color.BLACK,new GroupNode(3,java.util.List.of(scene.root())));
+        var after = Scene.of(4,new Size(96,96),1,Color.BLACK,new GroupNode(3,java.util.List.of(background,scene.root())));
+        assertEquals(new Rect(10,10,60,60), SceneDamage.computeDamage(before,after));
+        assertThrows(IllegalArgumentException.class, () -> OpticalGlassSpec.frosted(Float.NaN,Color.WHITE));
+    }
+}

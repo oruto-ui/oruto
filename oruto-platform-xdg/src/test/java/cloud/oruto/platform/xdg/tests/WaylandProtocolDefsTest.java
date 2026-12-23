@@ -26,6 +26,10 @@ final class WaylandProtocolDefsTest {
         try (var arena = Arena.ofConfined()) {
             var defs = new WaylandProtocolDefs(arena);
             var input = defs.address("zwp_text_input_v3");
+            var manager = defs.address("ext_background_effect_manager_v1");
+            assertEquals(2, manager.get(JAVA_INT, 12));
+            assertEquals(1, manager.get(JAVA_INT, 24));
+            assertEquals(2, defs.address("ext_background_effect_surface_v1").get(JAVA_INT, 12));
             assertEquals(8, input.get(JAVA_INT, 12));
             assertEquals(6, input.get(JAVA_INT, 24));
             assertEquals(2, defs.address("zwp_text_input_manager_v3").get(JAVA_INT, 12));

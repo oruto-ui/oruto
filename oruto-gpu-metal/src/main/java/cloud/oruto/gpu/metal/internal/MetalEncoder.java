@@ -155,6 +155,7 @@ final class MetalEncoder implements GpuCommandEncoder {
         var source = texture0 == null ? device.dummy : device.texture(texture0);
         var aux = texture1 == null ? device.dummy : device.texture(texture1);
         int sampling = filter0 == GpuFilterMode.LINEAR ? 1 : 0;
+        if (kind == GpuPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
         if (source.format() == GpuTextureFormat.RGBA16_FLOAT || source.has(GpuTextureUsage.RENDER_TARGET)) sampling += 2;
         if (kind == GpuPipelineKind.GLYPH_QUAD && source.format() == GpuTextureFormat.R8_UNORM) sampling += 4;
         var backdrop = device.dummy;

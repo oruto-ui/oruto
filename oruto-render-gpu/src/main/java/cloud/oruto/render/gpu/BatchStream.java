@@ -52,6 +52,8 @@ final class BatchStream {
     private @Nullable GpuBlendState[] blend = new GpuBlendState[256];
     /// Ordered sampled resources.
     private @Nullable GpuTexture[] tex = new GpuTexture[256], ramp = new GpuTexture[256];
+    /// Mesh texture alpha convention.
+    boolean[] straight = new boolean[256];
     /// First sampler.
     private @Nullable GpuFilterMode[] filter = new GpuFilterMode[256];
     /// ABI lanes before optional independent shadow grouping.
@@ -103,6 +105,7 @@ final class BatchStream {
             tex = Arrays.copyOf(tex, n);
             ramp = Arrays.copyOf(ramp, n);
             filter = Arrays.copyOf(filter, n);
+            straight = Arrays.copyOf(straight, n);
             l = Arrays.copyOf(l, n);
             t = Arrays.copyOf(t, n);
             r = Arrays.copyOf(r, n);
@@ -114,6 +117,7 @@ final class BatchStream {
         }
         int i = count++;
         kind[i] = pipeline;
+        straight[i] = false;
         blend[i] = mode;
         tex[i] = image;
         filter[i] = sampling;
@@ -137,6 +141,11 @@ final class BatchStream {
 
     /// Compares every state that must be constant across an instanced draw.
     private boolean compatible(int i, int j) {
+        if (kind[i] == GpuPipelineKind.TRIANGLE_MESH && (straight[i] != straight[j]
+                || tex[i] != null && blend[i] == GpuBlendState.SRC_OVER_PREMULTIPLIED
+                && device.capabilities().backendKind() == GpuBackendKind.VULKAN
+                || blend[i] == GpuBlendState.MULTIPLY || blend[i] == GpuBlendState.OVERLAY
+                || blend[i] == GpuBlendState.DARKEN || blend[i] == GpuBlendState.LIGHTEN)) return false;
         return kind[i] == kind[j] && blend[i] == blend[j] && tex[i] == tex[j] && ramp[i] == ramp[j]
                 && filter[i] == filter[j] && l[i] == l[j] && t[i] == t[j] && r[i] == r[j] && b[i] == b[j];
     }
@@ -231,7 +240,7 @@ final class BatchStream {
                 encoder.drawInstanced(kind[i], blend[i], buffer, first * GpuInstanceLayout.STRIDE_BYTES,
                         next - first, GpuInstanceLayout.STRIDE_BYTES,
                         kind[i] == GpuPipelineKind.SPARSE_STRIP ? coverage : tex[i], filter[i],
-                        ramp[i], GpuFilterMode.LINEAR, pass.x, pass.y, 0, 0);
+                        ramp[i], GpuFilterMode.LINEAR, pass.x, pass.y, 0, straight[i] ? 8 : 0);
             }
             first = next;
         }

@@ -3,7 +3,10 @@ package cloud.oruto.render.cpu.tests;
 import cloud.oruto.render.cpu.CpuRenderTarget;
 import cloud.oruto.render.cpu.CpuRenderer;
 import cloud.oruto.render.cpu.RenderResources;
-import cloud.oruto.scene.tree.Scene;
+import cloud.oruto.scene.*;
+import cloud.oruto.scene.tree.*;
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.color.Color;
 import com.sun.management.ThreadMXBean;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -28,6 +31,14 @@ class ZeroAllocationRenderTest {
         var resources = CpuRendererSceneTest.resources();
         int size = 192*96*4;
         measure(bean, renderer, scene, resources, target(MemorySegment.ofArray(new byte[size]), 192, 96));
+        var effects = DisplayList.record(c -> {
+            c.drawTriangleMesh(TriangleMesh.of(new float[]{1,1,60,4,20,48}, null,
+                    new int[]{0xff0066ff,0xff33ff00,0xffff3300},new int[]{0,1,2},
+                    null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 1));
+            c.drawOpticalGlass(RoundedRect.of(4,8,42,28,10), OpticalGlassSpec.liquid(3,2,1,0.2f,Color.WHITE));
+        });
+        var lens = Scene.of(2, new Size(192,96), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, effects));
+        measure(bean, renderer, lens, resources, target(MemorySegment.ofArray(new byte[size]), 192, 96));
         try (var arena = Arena.ofShared()) {
             measure(bean, renderer, scene, resources, target(arena.allocate(size), 192, 96));
         }

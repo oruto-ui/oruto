@@ -26,6 +26,8 @@ public final class Scene {
     private final SceneNode root;
     /// Reachable image resources.
     private final @Unmodifiable Set<ImageResourceId> imageDependencies;
+    /// Enables dependency propagation only for scenes containing lenses.
+    final boolean hasGlass;
     /// Reachable font faces.
     private final @Unmodifiable Set<FontResourceId> fontDependencies;
 
@@ -41,18 +43,20 @@ public final class Scene {
         this.root = Objects.requireNonNull(root);
         var images = new HashSet<ImageResourceId>();
         var fonts = new HashSet<FontResourceId>();
-        collect(root, images, fonts);
+        hasGlass = collect(root, images, fonts);
         imageDependencies = Set.copyOf(images);
         fontDependencies = Set.copyOf(fonts);
     }
 
     /// Visits references without expanding the command tapes.
-    private static void collect(SceneNode node, Set<ImageResourceId> images, Set<FontResourceId> fonts) {
-        switch (node) {
+    private static boolean collect(SceneNode node, Set<ImageResourceId> images, Set<FontResourceId> fonts) {
+        return switch (node) {
             case GroupNode group -> {
+                boolean found = false;
                 for (var child : group.children()) {
-                    collect(child, images, fonts);
+                    found |= collect(child, images, fonts);
                 }
+                yield found;
             }
             case TransformNode n -> collect(n.child(), images, fonts);
             case ClipNode n -> collect(n.child(), images, fonts);
@@ -61,8 +65,9 @@ public final class Scene {
             case DisplayListNode leaf -> {
                 images.addAll(leaf.displayList().imageDependencies());
                 fonts.addAll(leaf.displayList().fontDependencies());
+                yield !leaf.displayList().lensArea().isEmpty();
             }
-        }
+        };
     }
 
     /// Creates a snapshot with a positive finite scale and a nonnegative version.

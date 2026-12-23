@@ -24,7 +24,7 @@ public final class MetalBlendMapper {
             case CLEAR -> kind == GpuPipelineKind.LAYER_COMPOSITE ? -1 : 0;
             default -> 0;
         };
-        if (code > 0 && kind != GpuPipelineKind.LAYER_COMPOSITE) {
+        if (code > 0 && kind != GpuPipelineKind.LAYER_COMPOSITE && kind != GpuPipelineKind.TRIANGLE_MESH) {
             throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
         }
         return code;

@@ -13,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 abstract class CommandTable extends SceneTraversal {
     /// Operation tags. Clip commands include their geometry.
-    static final int BOX = 1, VECTOR = 2, SHADOW = 3, IMAGE = 4, CLIP = 5, UNCLIP = 6, LAYER = 7, END = 8;
+    static final int BOX = 1, VECTOR = 2, SHADOW = 3, IMAGE = 4, MESH = 5, GLASS = 6, CLIP = 7, UNCLIP = 8, LAYER = 9, END = 10;
     /// Live commands.
     int count;
     /// Operation tags.

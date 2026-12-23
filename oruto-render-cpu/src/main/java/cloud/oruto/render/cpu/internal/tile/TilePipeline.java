@@ -219,6 +219,92 @@ public final class TilePipeline {
         }
     }
 
+    /// Reusable per-pixel source for layer operators.
+    private float[] source = new float[0];
+
+    /// Oriented edge function in device coordinates.
+    private static double edge(float[] v, int a, int b, double x, double y) {
+        return ((double)v[b]-v[a])*(y-v[a+1]) - ((double)v[b+1]-v[a+1])*(x-v[a]);
+    }
+
+    /// Shared edges belong to the top or left triangle only.
+    private static boolean inside(float[] v, int a, int b, double e) {
+        return e > 0 || e == 0 && (v[b+1] < v[a+1] || v[b+1] == v[a+1] && v[b] > v[a]);
+    }
+
+    /// Interpolates straight UVs and linear premultiplied colors.
+    private void triangle(int i, int l, int top, int r, int bottom, float[] mask) {
+        float[] v = t.vertices;
+        int a = i*24, b = a+8, c = a+16;
+        double area = edge(v, a, b, v[c], v[c+1]);
+        if (area == 0) return;
+        if (area < 0) {
+            int tmp = c;
+            c = b;
+            b = tmp;
+            area = -area;
+        }
+        if (source.length < pixels*4) source = new float[pixels*4];
+        boolean textured = t.image[i] != null;
+        if (textured) sampler.bind(t, i);
+        for (int y = top; y < bottom; y++) for (int x = l; x < r; x++) {
+            int p = (y-y0)*width+x-x0;
+            if (mask[p] == 0) continue;
+            double u = edge(v,b,c,x+0.5,y+0.5), w = edge(v,c,a,x+0.5,y+0.5);
+            if (!inside(v,b,c,u) || !inside(v,c,a,w) || !inside(v,a,b,edge(v,a,b,x+0.5,y+0.5))) continue;
+            float f = (float)(u/area), g = (float)(w/area), h = 1-f-g;
+            if (textured) sampler.sample((f*v[a+2]+g*v[b+2]+h*v[c+2])*t.sw[i],
+                    (f*v[a+3]+g*v[b+3]+h*v[c+3])*t.sh[i]);
+            for (int j = 0; j < 4; j++)
+                source[4*p+j] = (f*v[a+4+j]+g*v[b+4+j]+h*v[c+4+j])*(textured ? sampler.result[j] : 1);
+            Blender.layer(layers[layer], source, 4*p, t.opacity[i], t.mode[i], mask[p]);
+        }
+    }
+
+    /// Bilinear channel sample with edge extension.
+    private float tap(float[] data, float x, float y, int channel) {
+        x = Math.clamp(x, 0f, width-1f);
+        y = Math.clamp(y, 0f, height-1f);
+        int p = ((int)y*width+(int)x)*4+channel;
+        int dx = (int)x == width-1 ? 0 : 4, dy = (int)y == height-1 ? 0 : width*4;
+        float fx = x-(int)x, fy = y-(int)y;
+        return (data[p]*(1-fx)+data[p+dx]*fx)*(1-fy)+(data[p+dy]*(1-fx)+data[p+dy+dx]*fx)*fy;
+    }
+
+    /// Five-tap Kawase snapshot before any lens pixels are written.
+    private void snapshot(float radius) {
+        if (scratch.length < pixels*4) scratch = new float[pixels*4];
+        float[] data = layers[layer];
+        for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) for (int k = 0; k < 4; k++) {
+            int p = (y*width+x)*4+k;
+            scratch[p] = (4*data[p]+tap(data,x-radius,y-radius,k)+tap(data,x+radius,y-radius,k)
+                    +tap(data,x-radius,y+radius,k)+tap(data,x+radius,y+radius,k))*0.125f;
+        }
+    }
+
+    /// Signed distance in physical pixels.
+    private float distance(int i, double x, double y) {
+        return (float)Sdf.distance(x, y, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i])*t.scale[i];
+    }
+
+    /// Refracts channels independently across the curved rim.
+    private void lens(int i, int p, double u, double v, float coverage) {
+        double h = 0.5/t.scale[i];
+        float d = distance(i,u,v);
+        float nx = distance(i,u+h,v)-distance(i,u-h,v), ny = distance(i,u,v+h)-distance(i,u,v-h);
+        float length = Math.max(1e-5f, (float)Math.sqrt(nx*nx+ny*ny));
+        nx /= length;
+        ny /= length;
+        float rim = Sdf.cover(1+d/Math.max(1,t.spread[i]));
+        float sheen = Sdf.cover(1-Math.abs(d+1)*0.5f)*t.opacity[i]*(0.55f+0.45f*Sdf.cover(-nx*0.6f-ny*0.8f));
+        float[] tint = t.paint[i].samples, result = sampler.result;
+        for (int k = 0; k < 4; k++) {
+            float bend = rim*rim*(t.ox[i]+(k == 0 ? t.oy[i] : k == 2 ? -t.oy[i] : 0));
+            result[k] = tint[k]+(1-tint[3])*tap(scratch,p%width-nx*bend,p/width-ny*bend,k)+(k == 3 ? 0 : sheen);
+        }
+        Blender.over(layers[layer], p*4, result, 0, coverage);
+    }
+
     /// Evaluates one command only over its intersection with the active clip.
     private void draw(int i) {
         int tag = t.kind[i], k = clip*4;
@@ -236,6 +322,11 @@ public final class TilePipeline {
             Arrays.fill(masks[clip], 0, pixels, 0);
         }
         if (l >= r || a >= b || t.scale[i] == 0) return;
+        if (tag == MESH) {
+            triangle(i, l, a, r, b, mask);
+            return;
+        }
+        if (tag == GLASS) snapshot(t.blur[i]);
         boolean vector = t.first[i] >= 0;
         if (!vector && (tag == BOX || tag == SHADOW && !t.inset[i]) && interior(i, l, a, r, b)) {
             if (tag == BOX && t.border[i] == 0) fill(i, l, a, r, b, mask);
@@ -266,6 +357,8 @@ public final class TilePipeline {
                 if (cov <= 0) continue;
                 if (clipping) {
                     masks[clip][p] = cov;
+                } else if (tag == GLASS) {
+                    lens(i, p, u, v, cov);
                 } else if (tag == IMAGE) {
                     sampler.sample(t.sx[i]+u*t.sw[i]/t.w[i], t.sy[i]+v*t.sh[i]/t.h[i]);
                     Blender.over(dst, p*4, sampler.result, 0, cov*t.opacity[i]);

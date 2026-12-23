@@ -39,6 +39,9 @@ public final class StyleKey<T> {
     /// A transparent shadow by default.
     public static final StyleKey<Shadow> SHADOW = new StyleKey<>(Shadow.outer(0, 0, 0, Color.TRANSPARENT),
             DirtyDomain.PAINT, null);
+    /// Optional backdrop lens applied before the fill.
+    public static final StyleKey<java.util.Optional<cloud.oruto.scene.OpticalGlassSpec>> OPTICAL_GLASS =
+            new StyleKey<>(java.util.Optional.empty(), DirtyDomain.PAINT, null);
     /// Inset along the inline axis.
     public static final StyleKey<Float> PADDING_INLINE = length(0f);
     /// Inset along the block axis.
@@ -104,6 +107,7 @@ public final class StyleKey<T> {
         if (this == CORNER_RADII) return "CORNER_RADII";
         if (this == BORDER_WIDTH) return "BORDER_WIDTH";
         if (this == BORDER_COLOR) return "BORDER_COLOR";
+        if (this == OPTICAL_GLASS) return "OPTICAL_GLASS";
         if (this == SHADOW) return "SHADOW";
         if (this == PADDING_INLINE) return "PADDING_INLINE";
         if (this == PADDING_BLOCK) return "PADDING_BLOCK";

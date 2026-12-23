@@ -27,7 +27,30 @@ public final class SceneDamage {
             return Rect.EMPTY;
         }
         var world = new Space(1, 0, 0, 0, 1, 0, viewport);
-        return compare(previous.root(), current.root(), world).intersect(viewport);
+        Rect damage = compare(previous.root(), current.root(), world);
+        if (current.hasGlass && !damage.isEmpty()) damage = lenses(current.root(), world, damage);
+        return damage.intersect(viewport);
+    }
+
+    /// An unchanged lens still depends on earlier siblings. Propagate in paint order.
+    private static Rect lenses(SceneNode node, Space space, Rect damage) {
+        return switch (node) {
+            case GroupNode group -> {
+                for (var child : group.children()) damage = lenses(child, space, damage);
+                yield damage;
+            }
+            case TransformNode n -> lenses(n.child(), space.transform(n.transform()), damage);
+            case ClipNode n -> lenses(n.child(), space, damage);
+            case LayerNode n -> lenses(n.child(), space, damage);
+            case ScrollNode n -> lenses(n.child(), space.translate(n.viewport().x()-n.scrollX(),
+                    n.viewport().y()-n.scrollY()), damage);
+            case DisplayListNode n -> {
+                var area = n.displayList().lensArea();
+                if (area.isEmpty()) yield damage;
+                var projected = space.translate(n.offset().x(), n.offset().y()).project(area);
+                yield damage.intersect(projected).isEmpty() ? damage : damage.union(projected);
+            }
+        };
     }
 
     /// Descends through unchanged spatial state so a leaf edit does not dirty its siblings.

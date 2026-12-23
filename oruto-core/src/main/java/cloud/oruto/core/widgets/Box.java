@@ -22,6 +22,22 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Box extends ContainerWidget {
+    /// Explicit lens override, independent of the local style sheet.
+    private @Nullable cloud.oruto.scene.OpticalGlassSpec glass;
+
+    /// Sets a backdrop lens or returns to the styled value.
+    public Box opticalGlass(@Nullable cloud.oruto.scene.OpticalGlassSpec spec) {
+        checkMutation();
+        glass = spec;
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Effective backdrop lens.
+    public @Nullable cloud.oruto.scene.OpticalGlassSpec opticalGlass() {
+        return glass != null ? glass : presented(StyleKey.OPTICAL_GLASS).orElse(null);
+    }
+
     /// Preferred logical width or NaN for content sizing.
     private float width = Float.NaN;
     /// Preferred logical height or NaN for content sizing.

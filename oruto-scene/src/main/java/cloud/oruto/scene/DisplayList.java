@@ -29,6 +29,8 @@ public final class DisplayList {
     private final Object @Unmodifiable [] refs;
     /// Conservative local extent of recorded draws.
     private final Rect bounds;
+    /// Source area sampled by optical glass in this fragment.
+    private final Rect lensArea;
     /// Referenced images including child fragments.
     private final @Unmodifiable Set<ImageResourceId> images;
     /// Referenced font faces including child fragments.
@@ -40,6 +42,7 @@ public final class DisplayList {
         floats = Arrays.copyOf(tape.floats, tape.scalars);
         refs = Arrays.copyOf(tape.refs, tape.references);
         bounds = tape.bounds;
+        lensArea = tape.lensArea;
         images = Set.copyOf(tape.images);
         fonts = Set.copyOf(tape.fonts);
     }
@@ -65,6 +68,9 @@ public final class DisplayList {
     public Rect bounds() {
         return bounds;
     }
+
+    /// Conservative backdrop dependencies, including nested fragments.
+    public Rect lensArea() { return lensArea; }
 
     /// All referenced image handles.
     public @Unmodifiable Set<ImageResourceId> imageDependencies() {
@@ -109,6 +115,8 @@ public final class DisplayList {
                 case STROKE_ROUNDED_RECT -> sink.strokeRoundedRect(floats[f++], floats[f++], floats[f++],
                         floats[f++], floats[f++], floats[f++], floats[f++], floats[f++], floats[f++],
                         (Brush) refs[r++]);
+                case MESH -> sink.drawTriangleMesh((TriangleMesh) refs[r++]);
+                case GLASS -> sink.drawOpticalGlass((cloud.oruto.base.geometry.RoundedRect) refs[r++], (OpticalGlassSpec) refs[r++]);
                 case DRAW_SHADOW -> sink.drawShadow(floats[f++], floats[f++], floats[f++], floats[f++],
                         floats[f++], floats[f++], floats[f++], floats[f++], floats[f++], floats[f++], floats[f++],
                         floats[f++], (Color) refs[r++], (op & FLAG) != 0);

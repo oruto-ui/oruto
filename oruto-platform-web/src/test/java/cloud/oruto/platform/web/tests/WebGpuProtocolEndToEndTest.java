@@ -10,7 +10,8 @@ import cloud.oruto.platform.web.WebPlatformHost;
 import cloud.oruto.platform.web.internal.protocol.JsonCodec;
 import cloud.oruto.render.cpu.CpuSurfacePresenter;
 import cloud.oruto.render.gpu.*;
-import cloud.oruto.scene.Gradient;
+import cloud.oruto.scene.*;
+import cloud.oruto.core.widgets.MeshWidget;
 import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.host.WindowDescriptor;
@@ -33,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class WebGpuProtocolEndToEndTest {
     /// Decoded submission facts.
     @NotNullByDefault
-    private record Batch(long fence, int size, @Unmodifiable Set<Integer> commands) {}
+    private record Batch(long fence, int size, @Unmodifiable Set<Integer> commands, @Unmodifiable Set<Integer> pipelines) {}
 
     /// Walks every command and rejects unaccounted payload bytes.
     private static Batch batch(WebProbe client, long surface) {
@@ -43,9 +44,11 @@ final class WebGpuProtocolEndToEndTest {
         long fence = b.getLong();
         int count = b.getInt();
         var ops = new HashSet<Integer>();
+        var kinds = new HashSet<Integer>();
         for (int i = 0; i < count; i++) {
             int op = b.get();
             ops.add(op);
+            if (op == 9) kinds.add((int)b.get(b.position()));
             int length = switch (op) {
                 case 1 -> 12;
                 case 2 -> 12 + b.getInt(b.position() + 8);
@@ -61,7 +64,7 @@ final class WebGpuProtocolEndToEndTest {
             b.position(b.position() + length);
         }
         assertFalse(b.hasRemaining());
-        return new Batch(fence, b.capacity(), Set.copyOf(ops));
+        return new Batch(fence, b.capacity(), Set.copyOf(ops), Set.copyOf(kinds));
     }
 
     /// Session-scoped rendering path for the loopback browser.
@@ -126,7 +129,10 @@ final class WebGpuProtocolEndToEndTest {
                 var clicks = new AtomicInteger();
                 var button = ActionButton.of("Run", clicks::incrementAndGet);
                 session.mount(Column.create().children(button, Box.create().height(32)
-                        .style(s -> s.bg(Gradient.linearOklab(0, 0, 100, 0, Color.BLACK, Color.WHITE)))));
+                        .style(s -> s.bg(Gradient.linearOklab(0, 0, 100, 0, Color.BLACK, Color.WHITE))),
+                        new MeshWidget(TriangleMesh.of(new float[]{0,0,48,0,24,20}, null, null, new int[]{0,1,2},
+                                null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 1)),
+                        Box.create().size(48, 16).opticalGlass(OpticalGlassSpec.frosted(2, Color.WHITE))));
                 var box = Objects.requireNonNull(button.layoutGeometry()).logicalBounds();
                 long id = window.surfaceId();
                 run(host, () -> {
@@ -136,7 +142,7 @@ final class WebGpuProtocolEndToEndTest {
                                 {"type":"client_caps","webgpu":true,"preferredFormat":"bgra8unorm"}
                                 """);
                         var init = (Map<?, ?>) JsonCodec.parse(tab.await("gpu_init"));
-                        assertEquals(14, ((List<?>) init.get("entryNames")).size());
+                        assertEquals(18, ((List<?>) init.get("entryNames")).size());
                         assertEquals(6, ((List<?>) init.get("bindings")).size());
                         for (var name : (List<?>) init.get("entryNames")) {
                             assertTrue(init.get("wgsl").toString().contains("fn " + name + "("));
@@ -144,6 +150,8 @@ final class WebGpuProtocolEndToEndTest {
                         var device = call(host, () -> Objects.requireNonNull(viewer.stream).device);
                         assertTrue(cap.isRemoteGpuReady());
                         var first = batch(tab, id);
+                        assertTrue(first.pipelines.contains(GpuPipelineKind.TRIANGLE_MESH.ordinal()));
+                        assertTrue(first.pipelines.contains(GpuPipelineKind.OPTICAL_GLASS.ordinal()));
                         assertTrue(first.commands.containsAll(Set.of(1, 2, 4, 5, 7, 8, 9, 10, 11)));
                         tab.send("""
                                 {"type":"gpu_ack","surfaceId":%d,"fenceId":%d}

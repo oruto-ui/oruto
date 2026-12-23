@@ -37,6 +37,10 @@ import cloud.oruto.render.cpu.ImageResourceResolver;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Gradient;
 import cloud.oruto.scene.Shadow;
+import cloud.oruto.scene.TriangleMesh;
+import cloud.oruto.scene.OpticalGlassSpec;
+import cloud.oruto.spi.surface.WindowBackdrop;
+import cloud.oruto.spi.surface.WindowBackdropCapability;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.host.RemoteEndpointCapability;
 import cloud.oruto.spi.surface.FramePacingConfig;
@@ -187,7 +191,7 @@ final class OrutoShowcase {
                 }
                 session.runtime().runEventBatch(() -> app.theme.set(Themes.dark().withDensity(Density.COMPACT)));
                 session.commit();
-                for (int tab : List.of(1, 2, 0)) {
+                for (int tab : List.of(1, 2, 3, 0)) {
                     session.runtime().runEventBatch(() -> app.page.set(tab));
                     session.commit();
                     if (session.runtime().lastFailure() != null) {
@@ -350,7 +354,8 @@ final class OrutoShowcase {
                             selection, RangeSlider.controlled(0, 60, 1, range, range::set),
                             TextWidget.of("Clip name"), tools, tabs, actions);
             return Box.create().width(740).child(content).style(s -> s.paddingBlock(14));
-        }), TabItem.of(1, "Library", this::collections), TabItem.of(2, "Session notes", () -> editor(files))),
+        }), TabItem.of(1, "Library", this::collections), TabItem.of(2, "Session notes", () -> editor(files)),
+                TabItem.of(3, "Visual Effects", () -> effects(window))),
                 page, page::set);
         var card = Box.create().width(792).child(sections)
                 .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surface()))
@@ -361,6 +366,98 @@ final class OrutoShowcase {
         var background = Box.create().child(body)
                 .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().canvas())));
         return Stack.create().children(background, confirm, review);
+    }
+
+    /// A bounded lattice whose outer edges stay pinned while the interior moves.
+    private static TriangleMesh fluid(double phase) {
+        int cols = 9, rows = 5;
+        float[] xy = new float[cols*rows*2];
+        int[] rgba = new int[cols*rows], indices = new int[(cols-1)*(rows-1)*6];
+        int next = 0;
+        for (int y = 0; y < rows; y++) for (int x = 0; x < cols; x++) {
+            int p = y*cols+x;
+            double angle = x*1.2+y*1.7;
+            xy[p*2] = x*80 + (x == 0 || x == cols-1 ? 0 : (float)Math.sin(phase+angle)*26);
+            xy[p*2+1] = y*60 + (y == 0 || y == rows-1 ? 0 : (float)Math.cos(phase-angle)*18);
+            rgba[p] = switch ((x+2*y)%6) {
+                case 0 -> 0xff802518;
+                case 1 -> 0xffee5015;
+                case 2 -> 0xffeed72a;
+                case 3 -> 0xfff054b9;
+                case 4 -> 0xff6c55ff;
+                default -> 0xff3ea8ff;
+            };
+            if (x == 0 || y == 0) continue;
+            indices[next++] = p-cols-1;
+            indices[next++] = p-cols;
+            indices[next++] = p;
+            indices[next++] = p-cols-1;
+            indices[next++] = p;
+            indices[next++] = p-1;
+        }
+        return TriangleMesh.of(xy, null, rgba, indices, null, cloud.oruto.scene.ImageSampling.LINEAR,
+                cloud.oruto.scene.BlendMode.SRC_OVER, 1);
+    }
+
+    /// Requests animation frames only while mounted and enabled.
+    @NotNullByDefault
+    private static final class Fluid extends cloud.oruto.core.widgets.MeshWidget implements cloud.oruto.core.FrameTicker {
+        /// Off by default for deterministic previews.
+        private boolean active;
+        /// Snapshot published by the ticker without mutating the mounted widget tree.
+        private TriangleMesh current = fluid(0);
+        /// Initial still.
+        Fluid() { super(fluid(0)); }
+        /// Attaches the tick source to this mount.
+        @Override protected void onMount() { runtime().addTicker(mountScope(), this); }
+        /// Idle while disabled.
+        @Override public boolean isActive() { return active; }
+        /// Updates the moving vertices.
+        @Override public void tick(long nanos) { if (active) current = fluid(nanos*1.5e-9); }
+        /// Records this frame's geometry during projection.
+        @Override public void paintOverlay(cloud.oruto.scene.Canvas canvas, cloud.oruto.base.geometry.Rect area) {
+            canvas.drawTriangleMesh(current);
+        }
+    }
+
+    /// Live glass parameters and an independent native material selector.
+    private Widget effects(WindowSurface window) {
+        var mesh = new Fluid();
+        var blur = Signal.of(8f);
+        var bend = Signal.of(14f);
+        var dispersion = Signal.of(2f);
+        var glass = Box.create().size(392, 80).style(s -> s
+                .set(StyleKey.CORNER_RADII, cloud.oruto.base.geometry.CornerRadii.all(40))
+                .bind(StyleKey.OPTICAL_GLASS, () -> java.util.Optional.of(OpticalGlassSpec.liquid(
+                        blur.get(), bend.get(), dispersion.get(), 0.7f, Color.argb8(0x38ffffff)))))
+                .child(Stack.create().alignment(Alignment.CENTER).children(TextWidget.of("Optical Glass")
+                        .style(s -> s.fontSize(24).foreground(Color.WHITE))));
+        var canvas = Stack.create().alignment(Alignment.CENTER).children(mesh,
+                TextWidget.of("ORUTO   /   FLUID").style(s -> s.fontSize(66).foreground(Color.argb8(0x99ffffff))), glass);
+        @Nullable var backdrop = window.queryCapability(WindowBackdropCapability.class);
+        var status = Signal.of(backdrop == null ? "Window backdrop unavailable" : "Window backdrop");
+        var selector = ComboBox.of(List.of(WindowBackdrop.values()), value -> switch (value) {
+            case NONE -> "None";
+            case MICA -> "Mica";
+            case MICA_ALT -> "Mica Alt";
+            case ACRYLIC -> "Acrylic";
+            case LIQUID_GLASS -> "Liquid Glass";
+        }, backdrop == null ? WindowBackdrop.NONE : backdrop.backdrop()).onChange(value ->
+                status.set(backdrop != null && backdrop.setBackdrop(value) ? "Window backdrop" : "Material unavailable"));
+        selector.disabled(backdrop == null || !backdrop.isBackdropSupported(WindowBackdrop.ACRYLIC));
+        return Column.create().gap(12).children(canvas,
+                Row.create().gap(16).children(ToggleSwitch.of("Animate Mesh").onChange(enabled -> {
+                    mesh.active = enabled;
+                    mesh.markDirty(DirtyDomain.PAINT);
+                }), TextWidget.bind(status::get), selector),
+                parameter("Blur", blur, 32), parameter("Refraction", bend, 40), parameter("Dispersion", dispersion, 10));
+    }
+
+    /// The highlighted interval sets the strength of an optical parameter.
+    private static Widget parameter(String name, Signal<Float> value, int max) {
+        return Row.create().gap(12).children(Box.create().width(160).child(TextWidget.bind(() -> name+"  "+value.get())),
+                FlexItem.grow(1).applyTo(RangeSlider.of(0, max, 0.5, 0, value.peek())
+                        .onChange(range -> value.set((float)(range.upper()-range.lower())))));
     }
 
     /// Sortable catalogue, folders and a multi-select grid over the same sample library.

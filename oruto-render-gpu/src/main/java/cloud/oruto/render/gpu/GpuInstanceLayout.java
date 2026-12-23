@@ -13,6 +13,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Gradients sample texture 1 at ramp V. Repeat and reflect apply before ramp sampling.
 /// Image and glyph lanes hold xywh, UV endpoints, tint and (opacity, flags, shearX, shearY).
 /// Image edge vectors are (w, shearY) and (shearX, h). Clamp bilinear taps to the source texels.
+/// Triangle lanes hold (p0,p1), (p2,uv2), (uv0,uv1), and three raw packed RGBA words plus opacity.
+/// Glass lanes hold xywh, radii, premultiplied tint, and (refraction, dispersion, highlight, rim width).
 /// Layer and blur lanes hold xywh, UV endpoints, (opacity, dx, dy, flags), and four zeros.
 /// Layer mask alpha comes from texture 1 at the same UV as texture 0.
 @SuppressWarnings("exports")

@@ -111,6 +111,10 @@ public final class WaylandProtocolDefs {
                         + "set_content_type:uu set_cursor_rectangle:iiii commit:",
                 "enter:o:wl_surface leave:o:wl_surface preedit_string:?sii commit_string:?s "
                         + "delete_surrounding_text:uu done:u");
+        define("ext_background_effect_manager_v1", 1,
+                "destroy: get_background_effect:no:ext_background_effect_surface_v1:wl_surface",
+                "capabilities:u");
+        define("ext_background_effect_surface_v1", 1, "destroy: set_blur_region:?o:wl_region", "");
         define("wp_viewporter", 1,
                 "destroy: get_viewport:no:wp_viewport:wl_surface",
                 "");

@@ -26,7 +26,7 @@ final class ShaderBundleCodecTest {
         var copy = ShaderBundleCodec.decode(MemorySegment.ofArray(data));
         assertEquals(bundle.bundleName(), copy.bundleName());
         assertEquals(bundle.entries(), copy.entries());
-        assertEquals(14, copy.entries().size());
+        assertEquals(18, copy.entries().size());
         assertArrayEquals(bundle.sourceDigestSha256(), copy.sourceDigestSha256());
         assertArrayEquals(data, ShaderBundleCodec.encode(copy));
         assertArrayEquals(data, ShaderBundleCodec.encode(ShaderBundle.compile(bundle.bundleName(), OrutoUiShaders.module())));

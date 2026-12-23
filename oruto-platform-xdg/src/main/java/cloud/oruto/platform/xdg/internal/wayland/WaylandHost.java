@@ -22,6 +22,8 @@ import static java.lang.foreign.ValueLayout.*;
 @SuppressWarnings("restricted")
 @NotNullByDefault
 public final class WaylandHost implements XdgDisplay {
+    /// Current blur capability advertised by the background effect manager.
+    boolean blurAvailable;
     /// Event payload borrowed until the callback returns.
     @NotNullByDefault
     interface Listener {
@@ -127,7 +129,7 @@ public final class WaylandHost implements XdgDisplay {
             case "wl_seat" -> 7;
             case "xdg_wm_base", "wl_data_device_manager" -> 3;
             case "wl_output" -> 2;
-            case "wl_shm", "wp_fractional_scale_manager_v1", "wp_viewporter",
+            case "ext_background_effect_manager_v1", "wl_shm", "wp_fractional_scale_manager_v1", "wp_viewporter",
                     "zwp_text_input_manager_v3", "wp_cursor_shape_manager_v1", "zxdg_decoration_manager_v1" -> 1;
             default -> 0;
         };
@@ -144,6 +146,8 @@ public final class WaylandHost implements XdgDisplay {
             });
         } else {
             globals.put(name, proxy);
+            if (name.equals("ext_background_effect_manager_v1"))
+                listen(proxy, (op, a) -> blurAvailable = (number(a, 0) & 1) != 0);
             if (name.equals("xdg_wm_base")) listen(proxy, (op, a) -> request(proxy, 3, number(a, 0)));
         }
     }

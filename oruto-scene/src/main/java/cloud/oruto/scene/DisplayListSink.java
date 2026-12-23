@@ -47,6 +47,12 @@ public interface DisplayListSink {
     void strokeRoundedRect(float x, float y, float width, float height, float tl, float tr, float br,
             float bl, float strokeWidth, Brush brush);
 
+    /// Draws indexed triangles in index order.
+    default void drawTriangleMesh(TriangleMesh mesh) { throw new UnsupportedOperationException(); }
+
+    /// Refracts previously painted content inside a rounded box.
+    default void drawOpticalGlass(cloud.oruto.base.geometry.RoundedRect bounds, OpticalGlassSpec spec) { throw new UnsupportedOperationException(); }
+
     /// Draws a box shadow.
     void drawShadow(float x, float y, float width, float height, float tl, float tr, float br,
             float bl, float offsetX, float offsetY, float blurRadius, float spreadRadius,

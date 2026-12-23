@@ -8,7 +8,18 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /// ICCCM top level.
 @NotNullByDefault
-final class XcbWindowSurface extends XcbSurface implements WindowSurface {
+final class XcbWindowSurface extends XcbSurface implements WindowSurface, WindowBackdropCapability {
+    /// Current accepted material.
+    @Override public WindowBackdrop backdrop() { return WindowBackdrop.NONE; }
+
+    /// Compositor availability.
+    @Override public boolean isBackdropSupported(WindowBackdrop value) {
+        return value == WindowBackdrop.NONE;
+    }
+
+    /// No portable X11 blur protocol.
+    @Override public boolean setBackdrop(WindowBackdrop value) { return isBackdropSupported(value); }
+
     /// Sets properties before the first map.
     XcbWindowSurface(XcbHost host, WindowDescriptor descriptor) {
         super(host, descriptor.initialLogicalSize(), false);

@@ -18,7 +18,7 @@ final class WgslEmitterTest {
         var source = OrutoUiShaders.wgslSource();
         assertEquals(source, WgslEmitter.emit(OrutoUiShaders.module()));
         var entries = OrutoUiShaders.compileBundle().entries();
-        assertEquals(14, entries.size());
+        assertEquals(18, entries.size());
         for (var entry : entries.values()) {
             String prefix = entry.stage() == ShaderStage.VERTEX ? "@vertex fn " : "@fragment fn ";
             assertTrue(source.contains(prefix + entry.name() + "("));

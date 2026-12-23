@@ -11,7 +11,52 @@ import static cloud.oruto.platform.macos.internal.MacosObjc.*;
 /// AppKit top-level window.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MacosWindowSurface extends MacosSurface implements WindowSurface {
+final class MacosWindowSurface extends MacosSurface implements WindowSurface, WindowBackdropCapability {
+    /// Effective material.
+    private WindowBackdrop material = WindowBackdrop.NONE;
+
+    /// AppKit visual effect fallback is available on all supported systems.
+    @Override public boolean isBackdropSupported(WindowBackdrop value) {
+        return value == WindowBackdrop.NONE || cls("NSVisualEffectView").address() != 0;
+    }
+
+    /// Current material.
+    @Override public WindowBackdrop backdrop() { return material; }
+
+    /// The window retains the wrapper while the surface keeps ownership of its original view.
+    @Override public boolean setBackdrop(WindowBackdrop value) {
+        if (!isBackdropSupported(value)) return false;
+        if (material == value) return true;
+        try (var scope = pool(); var arena = java.lang.foreign.Arena.ofConfined()) {
+            var frame = msg("R", view, "bounds", arena);
+            boolean clear = value == WindowBackdrop.NONE;
+            if (material != WindowBackdrop.NONE) send(view, "removeFromSuperview");
+            if (clear) send(window, "setContentView:", view);
+            else {
+                var glass = value == WindowBackdrop.LIQUID_GLASS ? cls("NSGlassEffectView") : NULL;
+                var type = glass.address() == 0 ? cls("NSVisualEffectView") : glass;
+                var wrapper = (java.lang.foreign.MemorySegment)msg("pR", ptr(cls("NSView"), "alloc"), "initWithFrame:", frame);
+                var effect = (java.lang.foreign.MemorySegment)msg("pR", ptr(type, "alloc"), "initWithFrame:", frame);
+                if (glass.address() == 0) {
+                    msg("vl", effect, "setBlendingMode:", 0L);
+                    msg("vl", effect, "setMaterial:", cloud.oruto.platform.macos.internal.MacosBackdropMapper.material(value));
+                }
+                msg("vl", effect, "setAutoresizingMask:", 18L);
+                msg("vl", view, "setAutoresizingMask:", 18L);
+                send(wrapper, "addSubview:", effect);
+                send(wrapper, "addSubview:", view);
+                send(window, "setContentView:", wrapper);
+                send(effect, "release");
+                send(wrapper, "release");
+            }
+            set(window, "setOpaque:", clear);
+            send(window, "setBackgroundColor:", ptr(cls("NSColor"), clear ? "windowBackgroundColor" : "clearColor"));
+            msg("bp", window, "makeFirstResponder:", view);
+            material = value;
+            return true;
+        }
+    }
+
     /// Creates a hidden, centered window.
     MacosWindowSurface(MacosPlatformHost host, WindowDescriptor d) {
         super(host,d.initialLogicalSize(),d.decorated() ? (d.resizable()?15L:7L) : 0L,false);

@@ -189,7 +189,7 @@ public final class SceneProjector {
         return switch (widget) {
             case Control<?, ?> control -> new SkinDrawing(control, area, scale);
             case Box box -> new Decoration(RoundedRect.of(area, box.presented(CORNER_RADII)),
-                    box.presented(SHADOW), box.presented(BACKGROUND), box.borderWidth().toLogical(scale),
+                    box.opticalGlass(), box.presented(SHADOW), box.presented(BACKGROUND), box.borderWidth().toLogical(scale),
                     box.presented(BORDER_COLOR));
             case TextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult(), "Missing text layout"),
                     text.presented(FOREGROUND));
@@ -211,13 +211,14 @@ public final class SceneProjector {
 
     /// Rounded decoration with a border entirely inside the snapped outer bounds.
     @NotNullByDefault
-    private record Decoration(RoundedRect shape, Shadow shadow, Brush background, float width, Color border)
+    private record Decoration(RoundedRect shape, @Nullable cloud.oruto.scene.OpticalGlassSpec glass, Shadow shadow, Brush background, float width, Color border)
             implements Consumer<Canvas> {
         /// Keeps inset shadows above the background and outside shadows below it.
         @Override
         public void accept(Canvas canvas) {
             if (shape.bounds().isEmpty()) return;
             if (!shadow.inset() && shadow.color().alpha() > 0) canvas.drawShadow(shape, shadow);
+            if (glass != null) canvas.drawOpticalGlass(shape, glass);
             if (!(background instanceof SolidBrush solid) || solid.color().alpha() > 0) {
                 canvas.fillRoundedRect(shape, background);
             }

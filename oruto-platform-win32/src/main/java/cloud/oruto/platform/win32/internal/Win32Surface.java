@@ -132,6 +132,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             }
             case 0x001A, 0x031A -> {
                 loop.refreshAppearance();
+                frame.refreshAppearance();
                 return false;
             }
             case 0x0233 -> desktop.drop(MemorySegment.ofAddress(wParam), input.modifiers());
@@ -308,7 +309,8 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         }
         if (capabilityType == ImeInputCapability.class) return capabilityType.cast(ime);
         if (capabilityType == AccessibilityCapability.class) return capabilityType.cast(uia);
-        if (capabilityType == OverlayCapability.class
+        if (capabilityType == WindowBackdropCapability.class && this instanceof WindowSurface
+                || capabilityType == OverlayCapability.class
                 || (capabilityType == TitlebarCapability.class && this instanceof WindowSurface)) {
             return capabilityType.cast(frame);
         }

@@ -12,6 +12,14 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Hardware codes and system preferences.
 @NotNullByDefault
 class MacosKeymapAndCursorTest {
+    /// Native material constants and the older-system fallback.
+    @Test void materials() {
+        assertEquals(12, MacosBackdropMapper.material(WindowBackdrop.MICA));
+        assertEquals(21, MacosBackdropMapper.material(WindowBackdrop.MICA_ALT));
+        assertEquals(13, MacosBackdropMapper.material(WindowBackdrop.ACRYLIC));
+        assertEquals(13, MacosBackdropMapper.material(WindowBackdrop.LIQUID_GLASS));
+    }
+
     /// Checks every alphanumeric and function key.
     @Test void keys() {
         int[] letters={0,11,8,2,14,3,5,4,34,38,40,37,46,45,31,35,12,15,1,17,32,9,13,7,16,6};

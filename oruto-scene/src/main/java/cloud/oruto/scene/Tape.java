@@ -49,6 +49,10 @@ final class Tape {
     static final int DRAW_GLYPH_RUN = 15;
     /// References an immutable child fragment.
     static final int DRAW_DISPLAY_LIST = 16;
+    /// Indexed triangles.
+    static final int MESH = 17;
+    /// Backdrop lens.
+    static final int GLASS = 18;
 
     /// Mutable command stream.
     int[] ops = new int[16];
@@ -64,6 +68,8 @@ final class Tape {
     @Nullable Rect clip;
     /// Union of visible drawing extents.
     Rect bounds = Rect.EMPTY;
+    /// Local source area read by backdrop lenses.
+    Rect lensArea = Rect.EMPTY;
     /// Transitive image handles.
     final Set<ImageResourceId> images = new HashSet<>();
     /// Transitive font faces.

@@ -17,9 +17,53 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Non-client geometry and transparent input regions for one HWND.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class WindowFrame implements TitlebarCapability, OverlayCapability {
+public final class WindowFrame implements TitlebarCapability, OverlayCapability, WindowBackdropCapability {
     /// Window owning the native frame.
     private final Win32Surface window;
+    /// Most recently accepted compositor policy.
+    private WindowBackdrop material = WindowBackdrop.NONE;
+
+    /// Queries attribute support without changing the window.
+    @Override public boolean isBackdropSupported(WindowBackdrop value) {
+        window.requireLive();
+        if (value == WindowBackdrop.NONE) return true;
+        try (var arena = Arena.ofConfined()) {
+            return DwmGetWindowAttribute.number(window.hwnd, 38, arena.allocate(JAVA_INT), 4) == 0;
+        }
+    }
+
+    /// Current DWM material.
+    @Override public WindowBackdrop backdrop() { return material; }
+
+    /// Updates client margins only after DWM has accepted the requested material.
+    @Override public boolean setBackdrop(WindowBackdrop value) {
+        window.requireLive();
+        if (material == value) return true;
+        int type = switch (value) {
+            case NONE -> 1;
+            case MICA -> 2;
+            case ACRYLIC, LIQUID_GLASS -> 3;
+            case MICA_ALT -> 4;
+        };
+        try (var arena = Arena.ofConfined()) {
+            if (DwmSetWindowAttribute.number(window.hwnd, 38, arena.allocateFrom(JAVA_INT, type), 4) != 0)
+                return false;
+            material = value;
+            refreshAppearance();
+            margins();
+            return true;
+        }
+    }
+
+    /// Follows the current system color scheme.
+    void refreshAppearance() {
+        if (material == WindowBackdrop.NONE) return;
+        try (var arena = Arena.ofConfined()) {
+            boolean dark = window.loop.appearance().currentAppearance().colorScheme() == cloud.oruto.spi.host.ColorScheme.DARK;
+            DwmSetWindowAttribute.number(window.hwnd, 20, arena.allocateFrom(JAVA_INT, dark ? 1 : 0), 4);
+        }
+    }
+
     /// Controls whether the system draws the caption.
     private TitlebarMode mode = TitlebarMode.SYSTEM;
     /// Optional logical caption layout.
@@ -40,12 +84,18 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability 
         window.requireLive();
         if (this.mode == mode) return;
         this.mode = Objects.requireNonNull(mode);
+        margins();
+        SetWindowPos.check(window.hwnd, NULL, 0, 0, 0, 0, 0x37);
+    }
+
+    /// Restores the merged caption inset when disabling a material.
+    private void margins() {
         try (var arena = Arena.ofConfined()) {
             var margins = arena.allocate(16, 4);
-            if (mode == TitlebarMode.MERGED) margins.set(JAVA_INT, 8, 1);
+            if (material != WindowBackdrop.NONE) margins.fill((byte)-1);
+            else if (mode == TitlebarMode.MERGED) margins.set(JAVA_INT, 8, 1);
             DwmExtendFrameIntoClientArea.number(window.hwnd, margins);
         }
-        SetWindowPos.check(window.hwnd, NULL, 0, 0, 0, 0, 0x37);
     }
 
     /// Current caption policy.
