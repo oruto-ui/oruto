@@ -40,6 +40,9 @@ public interface TextInputClient {
     /// Applies an atomic replacement or rejects a stale operation.
     EditApplyResult applyTextEdit(TextEditTransaction transaction);
 
+    /// Publishes optional context for platform-side replacement operations.
+    default void supplySurroundingText(cloud.oruto.spi.ime.ImeInputCapability ime) {}
+
     /// Reports insertion and target clause bounds in window coordinates.
     ImeAnchor imeAnchor();
 }

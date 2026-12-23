@@ -212,6 +212,11 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 Math.max(thickness, metrics.end().y() - metrics.start().y()));
     }
 
+    /// Supplies the committed selection only for ordinary text.
+    @Override public void supplySurroundingText(cloud.oruto.spi.ime.ImeInputCapability ime) {
+        if (!password) ime.updateSurroundingText(document, 0, start, end);
+    }
+
     /// Committed value, without preedit.
     public String text() {
         return document;

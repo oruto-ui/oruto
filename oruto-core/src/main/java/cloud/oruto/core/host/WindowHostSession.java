@@ -256,7 +256,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             syncCursor();
             if (ime != null) {
                 syncEditor();
-                if (editor != null) ime.updateAnchor(editor.imeAnchor());
+                if (editor != null) {
+                    if (!editor.isPassword() && ime.needsSurroundingText()) editor.supplySurroundingText(ime);
+                    ime.updateAnchor(editor.imeAnchor());
+                }
             }
         }
         if (active && ui.hasPendingWork()) surface.requestWakeup();

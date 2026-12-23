@@ -315,6 +315,19 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     @Override
     public EditApplyResult applyTextEdit(TextEditTransaction tx) { return session.apply(tx); }
 
+    /// Limits IME context extraction independently of document length.
+    @Override public void supplySurroundingText(cloud.oruto.spi.ime.ImeInputCapability ime) {
+        int first = selectionStartUtf16(), last = selectionEndUtf16();
+        if (last - first > 4000) {
+            ime.updateSurroundingText("", first, 0, 0);
+            return;
+        }
+        var snapshot = document.snapshot();
+        int base = Math.max(0, first - 4001);
+        int limit = last + Math.min(4001, snapshot.length() - last);
+        ime.updateSurroundingText(snapshot.substring(base, limit), base, first - base, last - base);
+    }
+
     /// Routes native composition without adding provisional text to the history.
     @Override
     public void applyImeEvent(ImeEvent event) {

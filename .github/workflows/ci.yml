@@ -1,0 +1,63 @@
+name: Desktop verification
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew.bat check --configuration-cache
+
+  linux-x64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare headless desktops and Lavapipe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y weston xvfb xauth dbus libwayland-client0 libxcb1 \
+            libxkbcommon0 mesa-vulkan-drivers fonts-dejavu-core
+          chmod +x gradlew
+          echo "XDG_RUNTIME_DIR=$(mktemp -d)" >> "$GITHUB_ENV"
+          driver=$(find /usr/share/vulkan/icd.d -name 'lvp*.json' -print -quit)
+          test -f "$driver"
+          echo "VK_DRIVER_FILES=$driver" >> "$GITHUB_ENV"
+      - name: Full checks with X11 and D-Bus
+        run: dbus-run-session -- xvfb-run -a ./gradlew check --configuration-cache
+      - name: Wayland and Vulkan under Weston
+        run: |
+          export WAYLAND_DISPLAY=wayland-oruto
+          weston --backend=headless-backend.so --socket=wayland-oruto --idle-time=0 &
+          compositor=$!
+          trap 'kill "$compositor" || true; wait "$compositor" || true' EXIT
+          for attempt in {1..100}; do
+            test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" && break
+            kill -0 "$compositor"
+            sleep 0.1
+          done
+          test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+          dbus-run-session -- ./gradlew :oruto-platform-xdg:test :oruto-demo:xdgDemoSmoke --rerun-tasks

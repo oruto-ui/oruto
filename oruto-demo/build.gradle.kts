@@ -9,7 +9,7 @@ dependencies {
     for (module in listOf("core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {
         implementation(project(":oruto-$module"))
     }
-    for (backend in listOf("platform-web", "platform-linux", "platform-win32", "gpu-d3d11", "gpu-vulkan")) {
+    for (backend in listOf("platform-web", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan")) {
         runtimeOnly(project(":oruto-$backend"))
     }
 }
@@ -34,8 +34,8 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
     tasks.register<JavaExec>(name) {
         val smoke = name.endsWith("Smoke")
         group = if (smoke) "verification" else "application"
-        if (platform == "linux") onlyIf("Requires Linux graphical session") {
-            System.getProperty("os.name").equals("Linux", ignoreCase = true) &&
+        if (platform == "xdg") onlyIf("Requires XDG graphical session") {
+            System.getProperty("os.name").lowercase() in setOf("linux", "freebsd", "openbsd", "netbsd") &&
                 listOf("WAYLAND_DISPLAY", "DISPLAY").any { !System.getenv(it).isNullOrBlank() }
         }
         if (platform == "win32") onlyIf("Requires Windows") { System.getProperty("os.name").startsWith("Windows") }
@@ -47,7 +47,7 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
             mainModule.set("cloud.oruto.demo")
             mainClass.set(demoClass)
             if (platform != "web") {
-                jvmArgs("--enable-native-access=cloud.oruto.platform.linux,cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan")
+                jvmArgs("--enable-native-access=cloud.oruto.platform.xdg,cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan")
             }
         }
         args("--platform=$platform", "--backend=$backend")
@@ -63,9 +63,9 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
 launch("runDemo", "auto")
 launch("runWebDemo", "web")
 val smokeChecks = listOf(
-    launch("linuxDemoSmoke", "linux", "cpu"),
-    launch("linuxVulkanDemoSmoke", "linux", "vulkan"),
-    launch("shadowJarLinuxSmoke", "linux", bundled = true),
+    launch("xdgDemoSmoke", "xdg", "cpu"),
+    launch("xdgVulkanDemoSmoke", "xdg", "vulkan"),
+    launch("shadowJarXdgSmoke", "xdg", bundled = true),
     launch("webDemoSmoke", "web"),
     launch("shadowJarWebSmoke", "web", bundled = true),
     launch("win32DemoSmoke", "win32", "cpu"),

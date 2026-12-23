@@ -1,0 +1,128 @@
+package cloud.oruto.platform.xdg;
+
+import cloud.oruto.platform.xdg.internal.*;
+import cloud.oruto.platform.xdg.internal.wayland.WaylandHost;
+import cloud.oruto.platform.xdg.internal.xcb.XcbHost;
+import cloud.oruto.platform.xdg.internal.dbus.DbusConnection;
+import cloud.oruto.platform.xdg.internal.portal.PortalAppearance;
+import cloud.oruto.platform.xdg.internal.portal.PortalFileDialog;
+import cloud.oruto.spi.dialog.FileDialogCapability;
+import java.io.IOException;
+import cloud.oruto.spi.clipboard.ClipboardCapability;
+import cloud.oruto.spi.host.*;
+import cloud.oruto.spi.surface.WindowSurface;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Platform-thread owner of one native XDG display connection.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class XdgPlatformHost implements PlatformHost {
+    /// Shared queue and file descriptor monitor.
+    private final XdgEventLoop loop;
+    /// Selected native transport.
+    private final XdgDisplay display;
+    /// Optional desktop session shared by the portal clients.
+    private final @Nullable DbusConnection bus;
+    /// User preference subscription.
+    private final PortalAppearance appearance;
+    /// Asynchronous file chooser.
+    private final PortalFileDialog dialogs;
+    /// Guards repeated closure.
+    private boolean closed;
+
+    /// Prefers Wayland, then X11.
+    public XdgPlatformHost() { this(XdgDisplayBackend.AUTO); }
+
+    /// Explicit protocols never fall back to a different window system.
+    public XdgPlatformHost(XdgDisplayBackend backend) {
+        Objects.requireNonNull(backend);
+        if (!new XdgPlatformHostProvider().isAvailable()) {
+            throw new UnsupportedOperationException("Requires 64-bit XDG and WAYLAND_DISPLAY or DISPLAY");
+        }
+        loop = new XdgEventLoop();
+        try {
+            display = connect(backend);
+            loop.attach(display);
+            bus = session();
+            appearance = new PortalAppearance(bus, loop::post);
+            dialogs = new PortalFileDialog(bus);
+        } catch (RuntimeException | Error failure) {
+            loop.close();
+            throw failure;
+        }
+    }
+
+    /// Minimal desktops need neither a session bus nor a portal service.
+    private static @Nullable DbusConnection session() {
+        @Nullable String address = System.getenv("DBUS_SESSION_BUS_ADDRESS");
+        if (address == null || address.isBlank()) return null;
+        try {
+            return DbusConnection.connect(address);
+        } catch (IOException | RuntimeException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    /// Preserves both startup failures when a dual session is unavailable.
+    private XdgDisplay connect(XdgDisplayBackend backend) {
+        if (backend == XdgDisplayBackend.X11) return new XcbHost(loop);
+        if (backend == XdgDisplayBackend.WAYLAND) return new WaylandHost(loop);
+        if (System.getenv().getOrDefault("WAYLAND_DISPLAY", "").isBlank()) return new XcbHost(loop);
+        try {
+            return new WaylandHost(loop);
+        } catch (RuntimeException | LinkageError wayland) {
+            if (System.getenv().getOrDefault("DISPLAY", "").isBlank()) throw wayland;
+            try {
+                return new XcbHost(loop);
+            } catch (RuntimeException | LinkageError x11) {
+                x11.addSuppressed(wayland);
+                throw x11;
+            }
+        }
+    }
+
+    /// The connected protocol, never AUTO.
+    public XdgDisplayBackend activeBackend() {
+        return display instanceof WaylandHost ? XdgDisplayBackend.WAYLAND : XdgDisplayBackend.X11;
+    }
+
+    /// Includes the selected window system.
+    @Override public String name() { return display instanceof WaylandHost ? "xdg-wayland" : "xdg-x11"; }
+    /// Monotonic clock.
+    @Override public long nanoTime() { return System.nanoTime(); }
+    /// Platform loop.
+    @Override public HostEventLoop eventLoop() { return loop; }
+    /// Creates a hidden window on the platform thread.
+    @Override public WindowSurface createWindow(WindowDescriptor descriptor) {
+        loop.check();
+        if (closed) throw new IllegalStateException("Display closed");
+        return display.createWindow(descriptor);
+    }
+
+    /// Replaces the observer for failures caught at the callback boundary.
+    public void setUncaughtUpcallHandler(@Nullable Consumer<Throwable> handler) {
+        loop.check();
+        loop.handler(handler);
+    }
+
+    /// Exposes protocol clipboard services and shared desktop portals.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == FileDialogCapability.class) return type.cast(dialogs);
+        if (type == SystemAppearanceCapability.class) return type.cast(appearance);
+        return type == ClipboardCapability.class ? type.cast(display) : null;
+    }
+
+    /// Disconnects the display and releases the poll descriptor.
+    @Override public void close() {
+        loop.check();
+        if (closed) return;
+        closed = true;
+        try { display.close(); } finally {
+            if (bus != null) bus.close();
+            loop.close();
+        }
+    }
+}
