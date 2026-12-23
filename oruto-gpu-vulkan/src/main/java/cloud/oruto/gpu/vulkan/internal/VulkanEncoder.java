@@ -1,0 +1,220 @@
+package cloud.oruto.gpu.vulkan.internal;
+
+import cloud.oruto.spi.gpu.*;
+import java.lang.foreign.*;
+import org.jetbrains.annotations.NotNullByDefault;
+
+import java.util.IdentityHashMap;
+import org.jetbrains.annotations.Nullable;
+
+import static cloud.oruto.gpu.vulkan.internal.VkCall.*;
+import static cloud.oruto.gpu.vulkan.internal.VkUtil.*;
+import static java.lang.foreign.ValueLayout.*;
+
+/// Records ordered UI passes with frame-private input data and descriptors.
+@NotNullByDefault
+final class VulkanEncoder implements GpuCommandEncoder {
+    /// Device owning all bound objects.
+    private final VulkanDevice d;
+    /// Command storage and deferred lifetimes.
+    final VulkanFrameSlot slot;
+    /// Submission transfers slot ownership to the queue.
+    boolean submitted;
+    /// Protects against use after close.
+    private boolean closed;
+    /// Layouts to restore when abandoning unsubmitted commands.
+    private final IdentityHashMap<VulkanTexture, Integer> original = new IdentityHashMap<>();
+    /// Attachment for the open pass.
+    private @Nullable VulkanTexture target;
+    /// Pixel viewport retained across suspensions.
+    private @Nullable GpuViewport viewport;
+    /// Clipped render bounds retained across suspensions.
+    private int left, top, width, height;
+
+    /// Borrows an already recording slot.
+    VulkanEncoder(VulkanDevice d, VulkanFrameSlot slot) {
+        this.d = d;
+        this.slot = slot;
+    }
+
+    /// Whether a pending barrier already describes the image.
+    boolean references(VulkanTexture image) { return original.containsKey(image); }
+
+    /// Rejects overlapping passes and reused encoders.
+    void finish() {
+        if (closed || submitted || target != null) throw new IllegalStateException("Invalid encoder state");
+    }
+
+    /// Binds a color attachment and initializes dynamic raster state.
+    @Override public void beginRenderPass(GpuTexture destination, GpuLoadOp load, GpuViewport vp) {
+        finish();
+        var t = d.texture(destination);
+        if ((t.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0
+                || vp.x() + vp.width() > t.width() || vp.y() + vp.height() > t.height()) {
+            throw new IllegalArgumentException("Invalid render attachment or viewport");
+        }
+        target = t;
+        viewport = vp;
+        left = vp.x();
+        top = vp.y();
+        width = vp.width();
+        height = vp.height();
+        start(load);
+    }
+
+    /// Begins or resumes rendering with a top-left, negative-height viewport.
+    private void start(GpuLoadOp load) {
+        original.putIfAbsent(target, target.layout);
+        target.transition(slot.cmd, 2);
+        long pass = d.pipelines.pass(target.format, load.action());
+        try (var a = Arena.ofConfined()) {
+            var begin = struct(a, 64, 43);
+            put(begin, 16, pass);
+            put(begin, 24, target.framebuffer(pass));
+            i(begin, 40, target.width());
+            i(begin, 44, target.height());
+            if (load.action() == GpuLoadAction.CLEAR) {
+                var c = load.clearColor().toLinearSrgb();
+                float alpha = c.alpha();
+                i(begin, 48, 1);
+                ptr(begin, 56, a.allocateFrom(JAVA_FLOAT, c.c0() * alpha, c.c1() * alpha, c.c2() * alpha, alpha));
+            }
+            d.vk.call(CMD_BEGIN_RENDER_PASS, slot.cmd, begin, 0);
+            var vp = a.allocateFrom(JAVA_FLOAT, viewport.x(), viewport.y() + viewport.height(),
+                    viewport.width(), -viewport.height(), 0, 1);
+            d.vk.call(CMD_SET_VIEWPORT, slot.cmd, 0, 1, vp);
+            scissor(a);
+        }
+    }
+
+    /// Crops to the valid target bounds with overflow-safe right and bottom edges.
+    @Override public void setScissor(int x, int y, int w, int h) {
+        if (closed || target == null) throw new IllegalStateException("No active pass");
+        left = Math.clamp(x, 0, target.width());
+        top = Math.clamp(y, 0, target.height());
+        width = Math.clamp((long) x + w, left, target.width()) - left;
+        height = Math.clamp((long) y + h, top, target.height()) - top;
+        try (var a = Arena.ofConfined()) {
+            scissor(a);
+        }
+    }
+
+    /// Restores the current dynamic scissor.
+    private void scissor(Arena a) {
+        d.vk.call(CMD_SET_SCISSOR, slot.cmd, 0, 1, a.allocateFrom(JAVA_INT, left, top, width, height));
+    }
+
+    /// Detects feedback loops and images requiring a barrier or sampled copy.
+    private boolean needsBarrier(VulkanTexture t) {
+        return t == target || t.layout != 5 || (t.usageMask() & GpuTextureUsage.SAMPLED.mask()) == 0;
+    }
+
+    /// Resolves a safe sampled image outside the render pass.
+    private VulkanTexture sampled(VulkanTexture t) {
+        if (t == target || (t.usageMask() & GpuTextureUsage.SAMPLED.mask()) == 0) return t.snapshot(slot);
+        if (t.layout != 5) {
+            original.putIfAbsent(t, t.layout);
+            t.transition(slot.cmd, 5);
+        }
+        return t;
+    }
+
+    /// Captures the instance span and issues one triangle strip per instance.
+    @Override public void drawInstanced(GpuPipelineKind pipeline, GpuBlendState blend, GpuBuffer instances,
+            int offset, int count, int stride, @Nullable GpuTexture texture0, GpuFilterMode filter0,
+            @Nullable GpuTexture texture1, GpuFilterMode filter1, float u0, float u1, float u2, float u3) {
+        if (closed || target == null) throw new IllegalStateException("No active pass");
+        long size = (long) count * stride;
+        if (!(instances instanceof VulkanBuffer data) || data.device != d || data.closed || stride != 64
+                || offset < 0 || count < 0 || offset + size > data.byteSize()) {
+            throw new IllegalArgumentException("Invalid instance span");
+        }
+        if (count == 0 || width == 0 || height == 0) return;
+        int advanced = switch (blend) {
+            case MULTIPLY -> 1;
+            case OVERLAY -> 2;
+            case DARKEN -> 3;
+            case LIGHTEN -> 4;
+            default -> 0;
+        };
+        if (advanced != 0 && pipeline != GpuPipelineKind.LAYER_COMPOSITE) {
+            throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
+        }
+        if (pipeline == GpuPipelineKind.LAYER_COMPOSITE && blend == GpuBlendState.CLEAR) {
+            advanced = -1;
+            blend = GpuBlendState.DST_OUT;
+        }
+        int sampling = filter0 == GpuFilterMode.LINEAR ? 1 : 0;
+        var source = texture0 == null ? d.dummy : d.texture(texture0);
+        var aux = texture1 == null ? d.dummy : d.texture(texture1);
+        var backdrop = d.dummy;
+        if (source.format() == GpuTextureFormat.RGBA16_FLOAT
+                || (source.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0) sampling += 2;
+        if (pipeline == GpuPipelineKind.GLYPH_QUAD && source.format() == GpuTextureFormat.R8_UNORM) sampling += 4;
+        if (advanced > 0 || needsBarrier(source) || needsBarrier(aux)) {
+            d.vk.call(CMD_END_RENDER_PASS, slot.cmd);
+            source = sampled(source);
+            aux = sampled(aux);
+            if (advanced > 0) backdrop = target.snapshot(slot);
+            start(GpuLoadOp.load());
+        }
+        var uniforms = slot.uniforms.reserve(32);
+        var bytes = uniforms.pixels.asSlice(slot.uniforms.offset, 32);
+        f(bytes, 0, u0);
+        f(bytes, 4, u1);
+        f(bytes, 8, advanced);
+        f(bytes, 12, sampling);
+        f(bytes, 16, viewport.width());
+        f(bytes, 20, viewport.height());
+        put(bytes, 24, 0);
+        var vertices = slot.instances.reserve(size);
+        MemorySegment.copy(data.shadow, offset, vertices.pixels, slot.instances.offset, size);
+        var p = d.pipelines;
+        try (var a = Arena.ofConfined()) {
+            long set = slot.descriptor(a);
+            var writes = a.allocate(6 * 64, 8);
+            write(writes, set, 0, 8, a.allocateFrom(JAVA_LONG, uniforms.handle, 0, 32));
+            write(writes, set, 1, 2, a.allocateFrom(JAVA_LONG, 0, source.view, 5));
+            write(writes, set, 2, 2, a.allocateFrom(JAVA_LONG, 0, aux.view, 5));
+            write(writes, set, 3, 2, a.allocateFrom(JAVA_LONG, 0, backdrop.view, 5));
+            write(writes, set, 4, 0, a.allocateFrom(JAVA_LONG, p.sampler(filter0), 0, 0));
+            write(writes, set, 5, 0, a.allocateFrom(JAVA_LONG, p.sampler(filter1), 0, 0));
+            d.vk.call(UPDATE_DESCRIPTOR_SETS, d.handle, 6, writes, 0, 0L);
+            d.vk.call(CMD_BIND_PIPELINE, slot.cmd, 0, p.pipeline(pipeline, blend, target.format));
+            d.vk.call(CMD_BIND_DESCRIPTOR_SETS, slot.cmd, 0, p.layout, 0, 1, a.allocateFrom(JAVA_LONG, set),
+                    1, a.allocateFrom(JAVA_INT, Math.toIntExact(slot.uniforms.offset)));
+            d.vk.call(CMD_BIND_VERTEX_BUFFERS, slot.cmd, 0, 1, a.allocateFrom(JAVA_LONG, vertices.handle),
+                    a.allocateFrom(JAVA_LONG, slot.instances.offset));
+            d.vk.call(CMD_DRAW, slot.cmd, 4, count, 0, 0);
+        }
+    }
+
+    /// Writes a single buffer, image or sampler descriptor into the frame set.
+    private static void write(MemorySegment writes, long set, int binding, int type, MemorySegment info) {
+        var entry = writes.asSlice(binding * 64L, 64);
+        i(entry, 0, 35);
+        put(entry, 16, set);
+        i(entry, 24, binding);
+        i(entry, 32, 1);
+        i(entry, 36, type);
+        ptr(entry, type == 8 ? 48 : 40, info);
+    }
+
+    /// Ends the current pass without changing its attachment layout.
+    @Override public void endRenderPass() {
+        if (closed || target == null) throw new IllegalStateException("No active pass");
+        d.vk.call(CMD_END_RENDER_PASS, slot.cmd);
+        target = null;
+        viewport = null;
+    }
+
+    /// Abandoned recordings have no effect on queue-visible layout state.
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        if (!submitted) {
+            original.forEach((texture, layout) -> texture.layout = layout);
+            d.abort(this);
+        }
+    }
+}

@@ -79,6 +79,14 @@ public final class OrutoDemoMain {
             else if (arg.equals("--smoke")) smoke = true;
             else if (!arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
         }
+        if (smoke && backend.equals("vulkan") && Boolean.getBoolean("oruto.demo.optionalVulkan")) {
+            var driver = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
+                    .filter(p -> p.id().equals("vulkan")).findFirst().orElseThrow();
+            if (!driver.isAvailable()) {
+                System.out.println("Skipping Vulkan smoke: no available Vulkan device.");
+                return;
+            }
+        }
         var provider = selectPlatform(platform, ServiceLoader.load(PlatformHostProvider.class).stream()
                 .map(ServiceLoader.Provider::get).toList());
         var options = webOptions(args);

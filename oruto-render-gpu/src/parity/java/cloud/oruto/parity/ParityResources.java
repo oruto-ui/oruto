@@ -1,4 +1,4 @@
-package cloud.oruto.gpu.d3d11.tests;
+package cloud.oruto.parity;
 
 import cloud.oruto.base.resource.FontResourceId;
 import cloud.oruto.font.*;

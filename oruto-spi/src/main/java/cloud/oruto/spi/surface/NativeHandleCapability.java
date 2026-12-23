@@ -8,4 +8,14 @@ import org.jetbrains.annotations.NotNullByDefault;
 public interface NativeHandleCapability {
     /// Returns the opaque native handle without transferring ownership.
     long nativeHandle();
+
+    /// Identifies the platform window-system handle family.
+    default NativeSurfaceKind nativeSurfaceKind() {
+        return NativeSurfaceKind.UNKNOWN;
+    }
+
+    /// Optional connection or display paired with the window, or zero if absent.
+    default long nativeDisplayHandle() {
+        return 0L;
+    }
 }

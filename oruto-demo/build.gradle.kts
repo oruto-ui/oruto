@@ -9,7 +9,7 @@ dependencies {
     for (module in listOf("core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {
         implementation(project(":oruto-$module"))
     }
-    for (backend in listOf("platform-web", "platform-win32", "gpu-d3d11")) {
+    for (backend in listOf("platform-web", "platform-win32", "gpu-d3d11", "gpu-vulkan")) {
         runtimeOnly(project(":oruto-$backend"))
     }
 }
@@ -40,12 +40,13 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
             classpath = demoPath
             mainModule.set("cloud.oruto.demo")
             mainClass.set(demoClass)
-            if (platform != "web" && System.getProperty("os.name").startsWith("Windows")) {
-                jvmArgs("--enable-native-access=cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11")
+            if (platform != "web") {
+                jvmArgs("--enable-native-access=cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan")
             }
         }
         args("--platform=$platform", "--backend=$backend")
         if (smoke) args("--smoke")
+        if (smoke && backend == "vulkan") systemProperty("oruto.demo.optionalVulkan", "true")
         if (name == "runWebDemo") {
             args("--web-port=8080")
             // Gradle's --args replaces the default arguments. Keep this launch web-only.
@@ -60,6 +61,8 @@ val smokeChecks = listOf(
     launch("shadowJarWebSmoke", "web", bundled = true),
     launch("win32DemoSmoke", "win32", "cpu"),
     launch("d3d11DemoSmoke", "win32", "d3d11"),
+    launch("vulkanDemoSmoke", "win32", "vulkan"),
+    launch("shadowJarVulkanSmoke", "win32", "vulkan", bundled = true),
     launch("shadowJarWin32Smoke", "win32", bundled = true)
 )
 tasks.check { dependsOn(smokeChecks) }

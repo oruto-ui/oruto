@@ -1,0 +1,256 @@
+package cloud.oruto.gpu.vulkan.internal;
+
+import cloud.oruto.spi.gpu.*;
+import java.lang.foreign.*;
+import org.jetbrains.annotations.NotNullByDefault;
+import static java.lang.foreign.ValueLayout.*;
+import static cloud.oruto.gpu.vulkan.internal.VkCall.*;
+import static cloud.oruto.gpu.vulkan.internal.VkUtil.*;
+
+/// Optimal color image or borrowed swapchain image with a single subresource.
+@NotNullByDefault
+final class VulkanTexture implements GpuTexture {
+    /// Dispatch owner.
+    final VulkanDevice d;
+    /// Physical size and permitted operations.
+    private final GpuTextureDescriptor desc;
+    /// Native pixel encoding.
+    final int format;
+    /// Image object.
+    long image;
+    /// Attachment or sampling view.
+    long view;
+    /// Exclusive allocation, zero for borrowed images.
+    private long memory;
+    /// Compatible with all passes of this format.
+    private long framebuffer;
+    /// Last ordered image layout.
+    int layout;
+    /// Prevents future recordings.
+    boolean closed;
+
+    /// Maps color targets to hardware-encoded sRGB, retaining linear atlas data.
+    private static int encoding(GpuTextureDescriptor desc) {
+        boolean target = (desc.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0;
+        return switch (desc.format()) {
+            case RGBA8_UNORM -> target ? 43 : 37;
+            case BGRA8_UNORM -> target ? 50 : 44;
+            case R8_UNORM -> 9;
+            case RGBA16_FLOAT -> 97;
+        };
+    }
+
+    /// Allocates an owned texture.
+    VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc) {
+        this(d, desc, 0, encoding(desc));
+    }
+
+    /// Wraps a presentation image with a borrowed allocation.
+    VulkanTexture(VulkanDevice d, long image, int width, int height, GpuTextureFormat format) {
+        this(d, new GpuTextureDescriptor(width, height, format,
+                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask(), "Backbuffer"),
+                image, format == GpuTextureFormat.BGRA8_UNORM ? 50 : 43);
+    }
+
+    /// Creates views only for sampleable or renderable images.
+    private VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc, long borrowed, int format) {
+        this.d = d;
+        this.desc = desc;
+        this.format = format;
+        image = borrowed;
+        int usage = 3;
+        if ((usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0) usage |= 4;
+        if ((usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0) usage |= 16;
+        try (var a = Arena.ofConfined()) {
+            var out = a.allocate(JAVA_LONG);
+            if (borrowed == 0) {
+                var info = struct(a, 88, 14);
+                i(info, 20, 1);
+                i(info, 24, format);
+                i(info, 28, width());
+                i(info, 32, height());
+                for (int n = 36; n <= 48; n += 4) i(info, n, 1);
+                i(info, 56, usage);
+                d.check(d.vk.call(CREATE_IMAGE, d.handle, info, 0L, out));
+                image = out.get(JAVA_LONG, 0);
+                var req = a.allocate(24, 8);
+                d.vk.call(IMAGE_REQUIREMENTS, d.handle, image, req);
+                var alloc = struct(a, 32, 5);
+                put(alloc, 16, req.get(JAVA_LONG, 0));
+                i(alloc, 24, d.memoryType(req.get(JAVA_INT, 16), 1));
+                d.check(d.vk.call(ALLOCATE_MEMORY, d.handle, alloc, 0L, out));
+                memory = out.get(JAVA_LONG, 0);
+                d.check(d.vk.call(BIND_IMAGE, d.handle, image, memory, 0L));
+            }
+            if (usage != 3) {
+                var info = struct(a, 80, 15);
+                put(info, 24, image);
+                i(info, 32, 1);
+                i(info, 36, format);
+                range(info, 56);
+                d.check(d.vk.call(CREATE_VIEW, d.handle, info, 0L, out));
+                view = out.get(JAVA_LONG, 0);
+            }
+        } catch (RuntimeException | Error failure) {
+            destroy(borrowed == 0);
+            throw failure;
+        }
+    }
+
+    /// Physical width.
+    @Override public int width() { return desc.width(); }
+
+    /// Physical height.
+    @Override public int height() { return desc.height(); }
+
+    /// Logical format before attachment encoding.
+    @Override public GpuTextureFormat format() { return desc.format(); }
+
+    /// Requested usage flags.
+    @Override public int usageMask() { return desc.usageMask(); }
+
+    /// Lazily creates the single color attachment.
+    long framebuffer(long pass) {
+        if (framebuffer != 0) return framebuffer;
+        try (var a = Arena.ofConfined()) {
+            var info = struct(a, 64, 37);
+            put(info, 24, pass);
+            i(info, 32, 1);
+            ptr(info, 40, a.allocateFrom(JAVA_LONG, view));
+            i(info, 48, width());
+            i(info, 52, height());
+            i(info, 56, 1);
+            var out = a.allocate(JAVA_LONG);
+            d.check(d.vk.call(CREATE_FRAMEBUFFER, d.handle, info, 0L, out));
+            return framebuffer = out.get(JAVA_LONG, 0);
+        }
+    }
+
+    /// Single color aspect, mip and layer.
+    private static void range(MemorySegment data, int offset) {
+        i(data, offset, 1);
+        i(data, offset + 8, 1);
+        i(data, offset + 16, 1);
+    }
+
+    /// Color attachment, shader read and transfer access scopes.
+    private static int access(int layout) {
+        return switch (layout) {
+            case 2 -> 0x180;
+            case 5 -> 0x20;
+            case 6 -> 0x800;
+            case 7 -> 0x1000;
+            default -> 0;
+        };
+    }
+
+    /// Orders preceding writes, including between successive load passes.
+    void transition(long cmd, int next) {
+        if (layout == next && next == 5) return;
+        try (var a = Arena.ofConfined()) {
+            var barrier = struct(a, 72, 45);
+            i(barrier, 16, access(layout));
+            i(barrier, 20, access(next));
+            i(barrier, 24, layout);
+            i(barrier, 28, next);
+            i(barrier, 32, -1);
+            i(barrier, 36, -1);
+            put(barrier, 40, image);
+            range(barrier, 48);
+            d.vk.call(BARRIER, cmd, 0x10000, 0x10000, 0, 0, 0L, 0, 0L, 1, barrier);
+            layout = next;
+        }
+    }
+
+    /// Captures a sampleable backdrop without aliasing the attachment.
+    VulkanTexture snapshot(VulkanFrameSlot slot) {
+        if (layout == 0) throw new IllegalStateException("Undefined image");
+        var copy = new VulkanTexture(d, new GpuTextureDescriptor(width(), height(), format(),
+                GpuTextureUsage.SAMPLED.mask(), "Pass snapshot"), 0, format);
+        slot.defer(() -> copy.destroy(true));
+        try (var a = Arena.ofConfined()) {
+            int old = layout;
+            transition(slot.cmd, 6);
+            copy.transition(slot.cmd, 7);
+            var region = a.allocate(68, 4);
+            for (int field : new int[]{0, 12, 28, 40, 64}) i(region, field, 1);
+            i(region, 56, width());
+            i(region, 60, height());
+            d.vk.call(COPY, slot.cmd, image, 6, copy.image, 7, 1, region);
+            copy.transition(slot.cmd, 5);
+            transition(slot.cmd, old);
+            return copy;
+        }
+    }
+
+    /// Validates row geometry before exposing any data to native commands.
+    private int validate(int x, int y, int w, int h, MemorySegment bytes, int stride) {
+        d.texture(this);
+        long row = (long) w * format().bytesPerPixel();
+        if (x < 0 || y < 0 || w <= 0 || h <= 0 || x > width() - w || y > height() - h
+                || stride < row || bytes.byteSize() < (h - 1L) * stride + row)
+            throw new IllegalArgumentException("Invalid texture region or stride");
+        return (int) row;
+    }
+
+    /// Describes tightly packed staging rows.
+    private static MemorySegment region(Arena a, int x, int y, int w, int h) {
+        var r = a.allocate(56, 8);
+        i(r, 16, 1);
+        i(r, 28, 1);
+        i(r, 32, x);
+        i(r, 36, y);
+        i(r, 44, w);
+        i(r, 48, h);
+        i(r, 52, 1);
+        return r;
+    }
+
+    /// Completes a queue-ordered subrectangle upload.
+    @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment bytes, int stride) {
+        int row = validate(x, y, w, h, bytes, stride);
+        if (memory == 0) throw new IllegalArgumentException("Borrowed image");
+        d.requireTransferable(this);
+        try (var a = Arena.ofConfined(); var staging = new MappedBuffer(d, (long) row * h, 1)) {
+            for (long n = 0; n < h; n++) MemorySegment.copy(bytes, n * stride, staging.pixels, n * row, row);
+            d.transfer(cmd -> {
+                transition(cmd, 7);
+                d.vk.call(UPLOAD, cmd, staging.handle, image, 7, 1, region(a, x, y, w, h));
+                if ((usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0) transition(cmd, 5);
+            });
+        }
+    }
+
+    /// Restores the preceding layout after staging a full image.
+    void read(MemorySegment bytes, int stride) {
+        int row = validate(0, 0, width(), height(), bytes, stride);
+        if (memory == 0) throw new IllegalArgumentException("Presentation images require WSI synchronization");
+        d.requireTransferable(this);
+        if (layout == 0) throw new IllegalStateException("Undefined image");
+        try (var a = Arena.ofConfined(); var staging = new MappedBuffer(d, (long) row * height(), 2)) {
+            int old = layout;
+            d.transfer(cmd -> {
+                transition(cmd, 6);
+                d.vk.call(READ, cmd, image, 6, staging.handle, 1, region(a, 0, 0, width(), height()));
+                transition(cmd, old);
+            });
+            for (long n = 0; n < height(); n++) MemorySegment.copy(staging.pixels, n * row, bytes, n * stride, row);
+        }
+    }
+
+    /// Defers destruction until prior recordings are retired.
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        d.releaseResource(this);
+        d.dispose(() -> destroy(memory != 0));
+    }
+
+    /// Releases dependents first and never frees a presentation image.
+    private void destroy(boolean owned) {
+        if (framebuffer != 0) d.vk.call(DESTROY_FRAMEBUFFER, d.handle, framebuffer, 0L);
+        if (view != 0) d.vk.call(DESTROY_VIEW, d.handle, view, 0L);
+        if (owned && image != 0) d.vk.call(DESTROY_IMAGE, d.handle, image, 0L);
+        if (memory != 0) d.vk.call(FREE_MEMORY, d.handle, memory, 0L);
+    }
+}

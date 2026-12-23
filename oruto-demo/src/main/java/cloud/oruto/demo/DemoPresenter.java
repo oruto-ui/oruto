@@ -12,7 +12,7 @@ import cloud.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Routes the primary window to DXGI on request and keeps popups on the software surface.
+/// Routes the primary window to a GPU on request and keeps popups on the software surface.
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
@@ -70,8 +70,8 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                 device = java.util.Objects.requireNonNull(hal).createDevice();
                 renderer = new GpuRenderer(device);
                 chain = device.createSwapchain(window, size.width(), size.height(), FramePacingConfig.DEFAULT);
-            } catch (IllegalStateException unavailable) {
-                System.err.println("Direct3D unavailable: " + unavailable.getMessage());
+            } catch (IllegalStateException | UnsupportedOperationException unavailable) {
+                System.err.println("GPU backend unavailable: " + unavailable.getMessage());
                 return false;
             }
         } else if (size.width() != chain.width() || size.height() != chain.height()) {
@@ -80,7 +80,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         return renderer.renderToSwapchain(scene, chain, resources, damage) != null;
     }
 
-    /// Smoke runs require real DXGI presentation.
+    /// Smoke runs require real GPU presentation.
     public boolean usingGpu() {
         return chain != null && fallback != null && !fallback.isDegraded();
     }

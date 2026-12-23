@@ -202,6 +202,12 @@ abstract class Win32Surface implements Surface, NativeHandleCapability {
         return 1;
     }
 
+    /// Identifies both top-level and popup windows as HWNDs.
+    @Override
+    public final NativeSurfaceKind nativeSurfaceKind() {
+        return NativeSurfaceKind.WIN32_HWND;
+    }
+
     /// Win64 HWND, or zero after close.
     @Override
     public final long nativeHandle() {

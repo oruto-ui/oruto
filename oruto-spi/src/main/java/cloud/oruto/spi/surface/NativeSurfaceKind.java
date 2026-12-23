@@ -1,0 +1,19 @@
+package cloud.oruto.spi.surface;
+
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Window-system families for borrowed surface handles.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public enum NativeSurfaceKind {
+    /// Legacy or unspecified handle.
+    UNKNOWN,
+    /// Windows HWND.
+    WIN32_HWND,
+    /// Wayland surface paired with a display.
+    WAYLAND_SURFACE,
+    /// XCB window ID paired with a connection.
+    XCB_WINDOW,
+    /// Metal presentation layer.
+    MACOS_METAL_LAYER
+}

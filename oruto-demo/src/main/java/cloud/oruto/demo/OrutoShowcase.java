@@ -121,7 +121,9 @@ final class OrutoShowcase {
                         throw new IllegalStateException("Cannot open tab " + tab, session.runtime().lastFailure());
                     }
                 }
-                if (backend.equals("d3d11") && !presenter.usingGpu()) throw new IllegalStateException("Showcase fell back to CPU");
+                if (hal != null && !backend.equals("auto") && !presenter.usingGpu()) {
+                    throw new IllegalStateException("Showcase fell back to CPU");
+                }
                 if (first == 0 || session.presentedCommitVersion() <= first || session.runtime().lastFailure() != null) {
                     throw new IllegalStateException("Showcase did not update", session.runtime().lastFailure());
                 }
