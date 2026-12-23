@@ -1,0 +1,46 @@
+package cloud.oruto.image;
+
+import java.util.List;
+import java.util.Locale;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Image format identified solely by its normalized ID.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public record ImageFormat(String id, String mimeType, @Unmodifiable List<String> extensions) {
+    /// QOI format.
+    public static final ImageFormat QOI = new ImageFormat("qoi", "image/qoi", List.of("qoi"));
+    /// PNG format.
+    public static final ImageFormat PNG = new ImageFormat("png", "image/png", List.of("png"));
+    /// JPEG format.
+    public static final ImageFormat JPEG = new ImageFormat("jpeg", "image/jpeg", List.of("jpeg", "jpg"));
+    /// WEBP format.
+    public static final ImageFormat WEBP = new ImageFormat("webp", "image/webp", List.of("webp"));
+    /// GIF format.
+    public static final ImageFormat GIF = new ImageFormat("gif", "image/gif", List.of("gif"));
+    /// ICO format.
+    public static final ImageFormat ICO = new ImageFormat("ico", "image/vnd.microsoft.icon", List.of("ico"));
+
+    /// Normalizes the ID and snapshots extensions.
+    public ImageFormat {
+        id = id.strip().toLowerCase(Locale.ROOT);
+        if (id.isEmpty() || mimeType.isBlank()) {
+            throw new IllegalArgumentException("Missing format ID or MIME type");
+        }
+        extensions = List.copyOf(extensions);
+    }
+
+    /// Compares normalized IDs.
+    @Override
+    public boolean equals(@Nullable Object other) {
+        return other instanceof ImageFormat format && id.equals(format.id);
+    }
+
+    /// Hashes the normalized ID.
+    @Override
+    public int hashCode() {
+        return id.hashCode();
+    }
+}

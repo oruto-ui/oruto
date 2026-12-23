@@ -1,0 +1,64 @@
+package cloud.oruto.base.tests;
+
+import cloud.oruto.base.color.*;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Transfer curves, color matrices and packing.
+@NotNullByDefault
+class ColorTest {
+    /// All unsigned byte values round-trip exactly.
+    @Test
+    void transfer() {
+        assertEquals(0.21404114, Color.srgbToLinear(0.5f), 1e-7);
+        assertEquals(0.73535698, Color.linearToSrgb(0.5f), 1e-7);
+        assertEquals(0.04 / 12.92, Color.srgbToLinear(0.04f), 1e-9);
+        assertEquals(-0.002 * 12.92, Color.linearToSrgb(-0.002f), 1e-8);
+        for (int i = 0; i < 256; i++) {
+            float c = i / 255f;
+            assertEquals(Color.srgbToLinear(c), Color.srgb8ToLinear(i));
+            assertEquals(i, Color.linearToSrgb8(Color.srgb8ToLinear(i)));
+            assertEquals(-c, Color.linearToSrgb(Color.srgbToLinear(-c)), 1e-6);
+        }
+    }
+
+    /// Red matches the published OKLab coordinates.
+    @Test
+    void perceptual() {
+        var red = Color.srgb(1, 0, 0);
+        var lab = red.toOklab();
+        assertEquals(0.62795536, lab.l(), 1e-6);
+        assertEquals(0.22486306, lab.a(), 1e-6);
+        assertEquals(0.1258463, lab.b(), 1e-6);
+        assertEquals(29.2339, red.toOklch().hueDegrees(), 1e-3);
+        for (var color : new Color[]{red, Color.WHITE, Color.srgb(0, 1, 0), Color.srgb(0.3f, 0.2f, 0.9f)}) {
+            var a = color.toOklab();
+            var b = color.toOklch();
+            for (var result : new Color[]{Color.oklab(a.l(), a.a(), a.b(), 1),
+                    Color.oklch(b.l(), b.c(), b.hueDegrees(), 1)}) {
+                assertEquals(color.c0(), result.toSrgb().c0(), 4e-6);
+                assertEquals(color.c1(), result.toSrgb().c1(), 4e-6);
+                assertEquals(color.c2(), result.toSrgb().c2(), 4e-6);
+            }
+        }
+        assertEquals(0.5, Color.BLACK.lerpOklab(Color.WHITE, 0.5f).toOklab().l(), 1e-6);
+    }
+
+    /// Conversion leaves out-of-gamut values unclipped until packing.
+    @Test
+    void spacesAndPacking() {
+        assertThrows(IllegalArgumentException.class, () -> new Cicp(256, 1, 0, true));
+        assertEquals(Cicp.REC2100_PQ, ColorSpace.REC2100_PQ.cicp());
+        assertEquals(1.22494018, Color.of(ColorSpace.DISPLAY_P3, 1, 0, 0, 1).toLinearSrgb().c0(), 1e-6);
+        assertEquals(-0.12455048, Color.of(ColorSpace.REC2020, 1, 0, 0, 1).toLinearSrgb().c1(), 1e-6);
+        assertTrue(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, -1, 0, 0, 1).toSrgb().c0() < 0);
+        assertThrows(UnsupportedOperationException.class, () -> Color.of(ColorSpace.REC2100_PQ, 0, 0, 0, 1).toSrgb());
+        var color = Color.srgb8(255, 128, 0, 128);
+        assertEquals(0xff800080, color.toRgba8());
+        assertEquals(0x80ff8000, color.toArgb8());
+        assertEquals(0x80400080, color.toPremultipliedRgba8());
+        assertEquals(color, Color.argb8(color.toArgb8()));
+        assertEquals(color, Color.rgba8(color.toRgba8()));
+    }
+}

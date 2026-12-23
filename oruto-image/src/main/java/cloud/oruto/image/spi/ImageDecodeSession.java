@@ -1,0 +1,41 @@
+package cloud.oruto.image.spi;
+
+import cloud.oruto.image.AuxiliaryItemDescriptor;
+import cloud.oruto.image.ImageFrame;
+import cloud.oruto.image.ImageHeader;
+import java.lang.foreign.MemorySegment;
+import java.util.List;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Single-consumer cursor. Returned frames outlive this session.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public interface ImageDecodeSession extends AutoCloseable {
+    /// Returns encoded metadata.
+    ImageHeader header();
+
+    /// Transfers the next frame to the caller or returns null at the end.
+    @Nullable ImageFrame decodeNextFrame();
+
+    /// Decodes a frame by zero-based index.
+    ImageFrame decodeFrame(int index);
+
+    /// Restarts sequential decoding.
+    void reset();
+
+    /// Lists secondary payloads.
+    default @Unmodifiable List<AuxiliaryItemDescriptor> auxiliaryItems() {
+        return header().auxiliaryItems();
+    }
+
+    /// Opens a borrowed read-only payload when supported.
+    default MemorySegment openAuxiliaryData(AuxiliaryItemDescriptor item) {
+        throw new UnsupportedOperationException("No auxiliary data");
+    }
+
+    /// Releases cursor resources.
+    @Override
+    void close();
+}
