@@ -1,5 +1,8 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+
 plugins {
     id("oruto.java-library")
+    alias(libs.plugins.shadow) apply false
 }
 
 val demo = sourceSets.create("demo")
@@ -26,7 +29,8 @@ dependencies {
 val nativeAccess = "--enable-native-access=cloud.oruto.platform.win32"
 val demoModule = "cloud.oruto.demo.win32"
 val demoClass = "cloud.oruto.demo.win32.Win32SmokeDemo"
-val demoPath = files(demoJar, configurations.named(demo.runtimeClasspathConfigurationName))
+val demoRuntime = configurations.named(demo.runtimeClasspathConfigurationName)
+val demoPath = files(demoJar, demoRuntime)
 
 tasks.test {
     // Keep deny for all other modules, including the black-box tests.
@@ -40,6 +44,30 @@ tasks.register<JavaExec>("runWin32Demo") {
     mainModule.set(demoModule)
     mainClass.set(demoClass)
     jvmArgs("--illegal-native-access=deny", nativeAccess)
+}
+
+val shadowJar = tasks.register<ShadowJar>("shadowJar") {
+    group = "distribution"
+    description = "Package the Win32 demo and its runtime dependencies in one executable JAR."
+    archiveBaseName.set("oruto-win32-demo")
+    archiveClassifier.set("all")
+    from(demo.output)
+    configurations.add(demoRuntime)
+    exclude("module-info.class", "META-INF/versions/**/module-info.class")
+    manifest.attributes("Main-Class" to demoClass, "Enable-Native-Access" to "ALL-UNNAMED")
+}
+
+val shadowJarSmoke = tasks.register<JavaExec>("shadowJarSmoke") {
+    group = "verification"
+    description = "Run the standalone demo JAR with hidden windows."
+    onlyIf("Requires Windows") { System.getProperty("os.name").startsWith("Windows") }
+    classpath = files(shadowJar)
+    jvmArgs("--illegal-native-access=deny")
+    args("--smoke")
+}
+
+tasks.check {
+    dependsOn(shadowJarSmoke)
 }
 
 val windows = System.getProperty("os.name").startsWith("Windows")
