@@ -45,6 +45,8 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     private final B behavior;
     /// Active presentation.
     private ControlSkin<C> skin;
+    /// Local presentation overrides take priority over inherited skins.
+    private boolean explicitSkin;
     /// Overrides application-provided fonts for this control.
     private @Nullable FontFallbackChain fonts;
     /// Independent interaction flags indexed by part identity.
@@ -73,13 +75,19 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
 
     /// Current presentation.
     public final ControlSkin<C> skin() {
-        return skin;
+        return explicitSkin ? skin : resolveSkin(skin);
+    }
+
+    /// Allows theme-aware subclasses to substitute a default presentation.
+    protected ControlSkin<C> resolveSkin(ControlSkin<C> fallback) {
+        return fallback;
     }
 
     /// Replaces presentation while preserving the control and its state.
     public final C skin(ControlSkin<C> value) {
         checkMutation();
         skin = Objects.requireNonNull(value);
+        explicitSkin = true;
         markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
         return self();
@@ -100,12 +108,17 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
 
     /// Shapes one unwrapped line in the requested writing mode.
     protected final @Nullable TextLayoutResult shape(String text, long revision, WritingMode mode) {
+        return shape(text, revision, mode, presented(StyleKey.FONT_SIZE));
+    }
+
+    /// Shapes a line at a size resolved from the active density.
+    protected final @Nullable TextLayoutResult shape(String text, long revision, WritingMode mode, float fontSize) {
         @Nullable FontFallbackChain chain = fonts;
         if (chain == null) {
             if (!environment().containsLocal(TextWidget.FONTS)) return null;
             chain = environment().get(TextWidget.FONTS);
         }
-        var style = TextStyle.builder(chain, presented(StyleKey.FONT_SIZE)).build();
+        var style = TextStyle.builder(chain, fontSize).build();
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, mode,
                 environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64);
         return new TextLayoutEngine().layout(TextParagraph.of(text, style), limits);
@@ -139,24 +152,24 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         @Nullable LayoutGeometry geometry = layoutGeometry();
         if (geometry == null) return List.of();
         var box = geometry.snappedLogicalBounds();
-        return List.copyOf(skin.subParts(self(), new Rect(0, 0, box.width(), box.height())));
+        return List.copyOf(skin().subParts(self(), new Rect(0, 0, box.width(), box.height())));
     }
 
     /// Delegates final measurement to the skin.
     @Override
     public final LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
-        return skin.measure(self(), cx, constraints);
+        return skin().measure(self(), cx, constraints);
     }
 
     /// Delegates natural extents to the skin.
     @Override
     public final float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
-        return skin.intrinsic(self(), kind, crossExtent);
+        return skin().intrinsic(self(), kind, crossExtent);
     }
 
     /// Records local drawing commands for the current presentation.
     public final void paint(Canvas canvas, Rect localBounds, float scale) {
-        skin.paint(self(), canvas, localBounds, scale);
+        skin().paint(self(), canvas, localBounds, scale);
     }
 
     /// Performs the uncancelled pointer action.

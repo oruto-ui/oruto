@@ -249,6 +249,15 @@ public final class InputDispatcher {
             return false;
         }
         if (active == null && !presented(event, frame, index)) return false;
+        if (active == null && event.action() == PointerAction.DOWN) {
+            @Nullable Widget target = index < 0 ? null : frame.entries().get(index).widget();
+            for (var overlay : frame.overlays()) {
+                if (!overlay.isMounted() || frame.isBlocked(overlay, null)) continue;
+                @Nullable Widget owner = target;
+                while (owner != null && owner != overlay) owner = owner.parent();
+                if (owner == null) overlay.onOutsidePress();
+            }
+        }
         if (event.kind() != PointerKind.TOUCH) {
             boolean leave = event.action() == PointerAction.LEAVE || event.action() == PointerAction.CANCEL;
             hover(!leave && index >= 0 ? frame.entries().get(index) : null);

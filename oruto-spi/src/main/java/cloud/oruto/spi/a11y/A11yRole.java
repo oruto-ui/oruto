@@ -27,5 +27,27 @@ public enum A11yRole {
     /// Dialog surface.
     DIALOG,
     /// Content announced on change.
-    LIVE_REGION
+    LIVE_REGION,
+    /// Binary or mixed selection.
+    CHECKBOX,
+    /// Binary setting.
+    SWITCH,
+    /// Mutually exclusive choice.
+    RADIO,
+    /// Set of mutually exclusive choices.
+    RADIO_GROUP,
+    /// Determinate or indeterminate completion.
+    PROGRESS_BAR,
+    /// Collection of page selectors.
+    TAB_LIST,
+    /// Selects a page.
+    TAB,
+    /// Content of the selected page.
+    TAB_PANEL,
+    /// Trigger for a list of choices.
+    COMBO_BOX,
+    /// Group of commands.
+    MENU,
+    /// A command within a menu.
+    MENU_ITEM
 }

@@ -160,7 +160,7 @@ public final class FocusManager {
         var result = new ArrayList<FocusTarget>();
         for (var e : snapshot.entries()) {
             Widget w = e.widget();
-            if (scope != null && !within(w, scope) || sequential && w.focusScope().tabIndex() < 0) continue;
+            if (scope != null && !within(w, scope) || sequential && (w.focusScope().tabIndex() < 0 || !w.isTabStop(e.partId()))) continue;
             if (enabled(w, e.partId()) && !snapshot.isBlocked(w, e.partId())
                     && e.worldBounds().intersects(e.clipBounds())) {
                 result.add(new FocusTarget(w, e.partId()));

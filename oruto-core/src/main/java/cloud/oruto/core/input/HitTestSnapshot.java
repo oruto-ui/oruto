@@ -3,6 +3,7 @@ package cloud.oruto.core.input;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.core.MountId;
+import cloud.oruto.core.internal.PaintOrder;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Control;
 import cloud.oruto.core.control.PartId;
@@ -80,6 +81,14 @@ public final class HitTestSnapshot {
         this(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, null);
     }
 
+    /// Open overlays interested in outside presses.
+    private final @Unmodifiable List<Widget> overlays;
+
+    /// Open overlays at publication.
+    @Unmodifiable List<Widget> overlays() {
+        return overlays;
+    }
+
     /// Compares offsets against the last accepted geometry without retaining the previous frame.
     public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
                            float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous) {
@@ -90,10 +99,13 @@ public final class HitTestSnapshot {
         var list = new ArrayList<HitTestEntry>();
         var descriptors = new IdentityHashMap<Widget, @Unmodifiable List<SubPart>>();
         var index = new IdentityHashMap<Widget, Position>();
+        var order = new PaintOrder();
         if (root != null) {
+            order.index(root);
             collect(root, 0, 0, new Rect(0, 0, viewportSize.width(), viewportSize.height()), false, null,
-                    list, descriptors, index);
+                    list, descriptors, index, order);
         }
+        overlays = order.overlays();
         parts = Collections.unmodifiableMap(descriptors);
         long priorEpoch = previous == null ? 0 : previous.scrollEpoch;
         boolean moved = false;
@@ -118,7 +130,8 @@ public final class HitTestSnapshot {
     /// Applies exactly one translation at each scroll-space boundary.
     private static void collect(Widget widget, double dx, double dy, Rect clip, boolean disabled,
                                 @Nullable ScrollContext context, List<HitTestEntry> out,
-                                Map<Widget, @Unmodifiable List<SubPart>> descriptors, Map<Widget, Position> index) {
+                                Map<Widget, @Unmodifiable List<SubPart>> descriptors, Map<Widget, Position> index,
+                                PaintOrder order) {
         var box = Objects.requireNonNull(widget.layoutGeometry()).snappedLogicalBounds();
         double x = dx + box.x(), y = dy + box.y();
         var world = new Rect((float) x, (float) y, box.width(), box.height());
@@ -149,15 +162,15 @@ public final class HitTestSnapshot {
                     var b = part.localBounds();
                     var bounds = new Rect((float) (x + b.x()), (float) (y + b.y()), b.width(), b.height());
                     out.add(new HitTestEntry(widget, widget.mountId(), part.id(), bounds, clip, policy,
-                            disabled, part.touchSlopEnabled()));
+                            disabled || widget.isPartDisabled(part.id()), part.touchSlopEnabled()));
                 }
             } catch (RuntimeException failure) {
                 throw new PartFailure(widget, failure);
             }
         }
         if (widget.isViewportClipBoundary() || widget instanceof Box b && b.clipContent()) clip = clip.intersect(world);
-        for (var child : widget.children()) {
-            collect(child, dx, dy, clip, disabled, context, out, descriptors, index);
+        for (var child : order.children(widget)) {
+            collect(child, dx, dy, clip, disabled, context, out, descriptors, index, order);
         }
     }
 

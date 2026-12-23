@@ -8,6 +8,7 @@ import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.internal.PaintOrder;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Control;
 import cloud.oruto.core.widgets.Box;
@@ -87,7 +88,9 @@ public final class SceneProjector {
         staged.clear();
         failure = null;
         try {
-            var node = root == null ? new GroupNode(0, List.of()) : visit(root, scale);
+            var order = new PaintOrder();
+            if (root != null) order.index(root);
+            var node = root == null ? new GroupNode(0, List.of()) : visit(root, scale, order);
             return Scene.of(version, viewport, scale, background, node);
         } catch (RuntimeException | Error ex) {
             staged.clear();
@@ -112,9 +115,9 @@ public final class SceneProjector {
     }
 
     /// Preserves the innermost failing mount while unwinding ancestors.
-    private SceneNode visit(Widget widget, float scale) {
+    private SceneNode visit(Widget widget, float scale, PaintOrder order) {
         try {
-            return compose(widget, scale);
+            return compose(widget, scale, order);
         } catch (RuntimeException ex) {
             if (failure == null) failure = widget;
             throw ex;
@@ -122,7 +125,7 @@ public final class SceneProjector {
     }
 
     /// Combines a widget's local decoration with its spatial descendants in paint order.
-    private SceneNode compose(Widget widget, float scale) {
+    private SceneNode compose(Widget widget, float scale, PaintOrder order) {
         var bounds = Objects.requireNonNull(widget.layoutGeometry(), "Missing layout").snappedLogicalBounds();
         @Nullable Entry prior = retained.get(widget);
         if (prior != null && widget.isRepaintBoundary() && !widget.subtreePaintDirty()
@@ -145,7 +148,7 @@ public final class SceneProjector {
             result = new DisplayListNode(id, new Point(bounds.x(), bounds.y()), tape);
         } else {
             var children = new ArrayList<SceneNode>(widget.children().size());
-            for (var child : widget.children()) children.add(visit(child, scale));
+            for (var child : order.children(widget)) children.add(visit(child, scale, order));
             SceneNode content = new GroupNode(id, children);
             if (widget instanceof ScrollView scroll) {
                 content = new ScrollNode(id, bounds, scroll.scrollX(), scroll.scrollY(), content);

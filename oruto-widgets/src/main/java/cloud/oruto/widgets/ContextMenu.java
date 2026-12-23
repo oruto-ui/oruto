@@ -1,0 +1,44 @@
+package cloud.oruto.widgets;
+
+import cloud.oruto.base.geometry.Point;
+import cloud.oruto.core.component.*;
+import cloud.oruto.core.input.EventPhase;
+import cloud.oruto.core.input.PointerAction;
+import cloud.oruto.core.widgets.Stack;
+import java.util.List;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Attaches a secondary-click command menu to a widget subtree.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class ContextMenu extends Component {
+    /// Contextual trigger region.
+    private final Stack stack;
+    /// Popup with replaceable command presentation.
+    private final Menu menu;
+
+    /// Wraps a subtree with a context command list.
+    public ContextMenu(Widget content, List<MenuItem> items) {
+        menu = Menu.of("Context menu", items);
+        menu.fixedSize(0, 0);
+        menu.touchSlopEnabled(false);
+        stack = Stack.create().children(content, menu);
+        stack.onPointer(EventPhase.CAPTURING, event -> {
+            if (event.target() == menu || event.event().action() != PointerAction.DOWN || event.event().button() != 2) return;
+            var box = Objects.requireNonNull(Objects.requireNonNull(runtime().lastHitTestSnapshot()).entry(menu, null))
+                    .worldBounds();
+            event.preventDefault();
+            event.stopPropagation();
+            menu.showAt(new Point(event.event().x() - box.x(), event.event().y() - box.y()));
+        });
+    }
+
+    /// Exposes the command controller.
+    public Menu menu() { return menu; }
+
+    /// Secondary press anchors commands at the current logical point.
+    @Override protected Widget build(BuildContext cx) {
+        return stack;
+    }
+}

@@ -1,0 +1,119 @@
+package cloud.oruto.widgets;
+
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.reactive.*;
+import cloud.oruto.core.control.*;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.layout.*;
+import cloud.oruto.core.semantics.*;
+import cloud.oruto.scene.*;
+import cloud.oruto.widgets.theme.*;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Determinate or animated inline progress track.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class ProgressBar extends Indicator<ProgressBar> {
+    /// Application-owned or local fraction.
+    private final ReadableFloatSignal source;
+    /// Writable only for local progress.
+    private final @Nullable FloatSignal local;
+
+    /// Creates a progress track with a fixed ownership policy.
+    private ProgressBar(float initial, @Nullable ReadableFloatSignal source, boolean cycles) {
+        super(new Skin(), cycles);
+        local = source == null ? Signal.ofFloat(validate(initial)) : null;
+        this.source = source == null ? Objects.requireNonNull(local) : source;
+    }
+
+    /// Rejects values outside the unit interval.
+    private static float validate(float value) {
+        if (!(value >= 0 && value <= 1)) throw new IllegalArgumentException("Expected progress in [0, 1]");
+        return value;
+    }
+
+    /// Creates determinate progress.
+    public static ProgressBar of(float value) {
+        return new ProgressBar(value, null, false);
+    }
+
+    /// Observes external progress without writing to it.
+    public static ProgressBar controlled(ReadableFloatSignal source) {
+        return new ProgressBar(0, Objects.requireNonNull(source), false);
+    }
+
+    /// Creates an indefinitely moving indicator.
+    public static ProgressBar indeterminate() {
+        return new ProgressBar(0, null, true);
+    }
+
+    /// Tracks progress while attached.
+    @Override protected void onMount() {
+        super.onMount();
+        if (!cycles) watchLayout(() -> validate(source.get()));
+    }
+
+    /// Changes locally owned determinate progress.
+    public void setValue(float value) {
+        checkMutation();
+        if (local == null || cycles) throw new IllegalStateException("No local progress value");
+        local.set(validate(value));
+    }
+
+    /// Current fraction, or zero for an indeterminate indicator.
+    public float value() {
+        return validate(source.peek());
+    }
+
+    /// Distinguishes indefinite progress from zero completion.
+    public boolean isIndeterminate() {
+        return cycles;
+    }
+
+    /// Lower endpoint.
+    @Override public @Nullable Double semanticValueMin() {
+        return cycles ? null : 0d;
+    }
+
+    /// Upper endpoint.
+    @Override public @Nullable Double semanticValueMax() {
+        return cycles ? null : 1d;
+    }
+
+    /// Excludes the internal animation phase from accessibility output.
+    @Override public @Nullable Double semanticValueNow() {
+        return cycles ? null : (double) value();
+    }
+
+    /// Compact pill track aligned with the inline axis.
+    @NotNullByDefault
+    private static final class Skin implements ControlSkin<ProgressBar> {
+        /// Reserves one standard inline span.
+        @Override public LayoutMetrics measure(ProgressBar c, LayoutContext cx, BoxConstraints limits) {
+            float h = c.theme().height(ControlSize.M) / 2;
+            var size = limits.constrain(c.environment().get(Environment.WRITING_MODE).isVertical()
+                    ? new Size(h, 160) : new Size(160, h));
+            return LayoutMetrics.of(size.width(), size.height());
+        }
+
+        /// Paints a moving segment or an exact fraction.
+        @Override public void paint(ProgressBar c, Canvas canvas, Rect box, float scale) {
+            if (box.isEmpty()) return;
+            var p = c.theme().palette();
+            boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
+            float h = Math.min(6, vertical ? box.width() : box.height());
+            float span = vertical ? box.height() : box.width();
+            float offset = c.cycles ? (float) (span * .33 * (1 - Math.cos(2 * Math.PI * c.phase()))) : 0;
+            float end = span * (c.cycles ? .34f : c.value());
+            float x = box.centerX() - h / 2;
+            float y = box.centerY() - h / 2;
+            canvas.fillRoundedRect(vertical ? RoundedRect.of(x, box.y(), h, span, h / 2)
+                    : RoundedRect.of(box.x(), y, span, h, h / 2), Brush.solid(p.surfaceActive()));
+            if (end > 0) canvas.fillRoundedRect(vertical ? RoundedRect.of(x, box.y() + offset, h, end, h / 2)
+                    : RoundedRect.of(box.x() + offset, y, end, h, h / 2),
+                    Brush.solid(c.isDisabled() ? p.textDisabled() : p.accent()));
+        }
+    }
+}

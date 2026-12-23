@@ -1,0 +1,174 @@
+package cloud.oruto.widgets;
+
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.core.component.BuildContext;
+import cloud.oruto.core.component.Component;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.core.widgets.Box;
+import cloud.oruto.core.widgets.CrossAxisAlignment;
+import cloud.oruto.core.widgets.FlexItem;
+import cloud.oruto.core.widgets.Row;
+import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.spi.surface.NonClientHitRegion;
+import cloud.oruto.spi.surface.TitlebarCapability;
+import cloud.oruto.spi.surface.TitlebarMode;
+import cloud.oruto.widgets.icon.StandardIcon;
+import cloud.oruto.widgets.theme.ControlStyle;
+import cloud.oruto.widgets.theme.PlatformEtiquette;
+import cloud.oruto.widgets.theme.Theme;
+import java.util.ArrayList;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Merged window caption with optional client-owned slots. Configure before mounting.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class Titlebar extends Component {
+    /// Window title.
+    private final String title;
+    /// Native frame adapter.
+    private @Nullable TitlebarCapability capability;
+    /// Prefix content.
+    private @Nullable Widget leading;
+    /// Suffix content.
+    private @Nullable Widget trailing;
+    /// Minimize action for keyboard and semantic activation.
+    private Runnable minimize = () -> {};
+    /// Maximize or restore action.
+    private Runnable maximize = () -> {};
+    /// Window close request.
+    private Runnable close = () -> {};
+    /// Whether the maximize command should show its restore glyph.
+    private boolean maximized;
+    /// Interactive minimize bounds.
+    private @Nullable Widget minimizeButton;
+    /// Interactive maximize bounds.
+    private @Nullable Widget maximizeButton;
+    /// Interactive close bounds.
+    private @Nullable Widget closeButton;
+
+    /// Creates an unbound caption.
+    private Titlebar(String title) {
+        this.title = title;
+    }
+
+    /// Creates a caption with native button placement selected by the environment.
+    public static Titlebar of(String title) {
+        return new Titlebar(title);
+    }
+
+    /// Enables merging while mounted if supported by the surface.
+    public Titlebar bind(@Nullable TitlebarCapability capability) {
+        this.capability = capability;
+        return this;
+    }
+
+    /// Sets an interactive prefix.
+    public Titlebar leading(Widget widget) {
+        leading = widget;
+        return this;
+    }
+
+    /// Sets an interactive suffix.
+    public Titlebar trailing(Widget widget) {
+        trailing = widget;
+        return this;
+    }
+
+    /// Chooses the restore glyph when maximized.
+    public Titlebar maximized(boolean value) {
+        maximized = value;
+        return this;
+    }
+
+    /// Registers the minimize command.
+    public Titlebar onMinimize(Runnable action) {
+        minimize = action;
+        return this;
+    }
+
+    /// Registers the maximize or restore command.
+    public Titlebar onMaximize(Runnable action) {
+        maximize = action;
+        return this;
+    }
+
+    /// Registers the close command.
+    public Titlebar onClose(Runnable action) {
+        close = action;
+        return this;
+    }
+
+    /// Uses published hit geometry so failed or pending layouts never alter native hit regions.
+    private boolean contains(@Nullable Widget widget, float x, float y) {
+        if (widget == null || !isMounted()) return false;
+        @Nullable var hits = runtime().lastHitTestSnapshot();
+        @Nullable var entry = hits == null ? null : hits.entry(widget, null);
+        return entry != null && entry.worldBounds().contains(x, y) && entry.clipBounds().contains(x, y)
+                && !hits.isBlocked(widget, null);
+    }
+
+    /// Maps window client coordinates to native caption semantics.
+    public NonClientHitRegion hitTest(float logicalX, float logicalY) {
+        if (!contains(this, logicalX, logicalY) || contains(leading, logicalX, logicalY)
+                || contains(trailing, logicalX, logicalY)) return NonClientHitRegion.CLIENT;
+        if (contains(minimizeButton, logicalX, logicalY)) return NonClientHitRegion.MINIMIZE_BUTTON;
+        if (contains(maximizeButton, logicalX, logicalY)) return NonClientHitRegion.MAXIMIZE_BUTTON;
+        if (contains(closeButton, logicalX, logicalY)) return NonClientHitRegion.CLOSE_BUTTON;
+        return NonClientHitRegion.DRAG_AREA;
+    }
+
+    /// Makes the native button independently keyboard accessible.
+    private static Widget button(StandardIcon icon, String name, Runnable action, float width, float height) {
+        return ActionButton.of("", action).leadingIcon(icon).controlStyle(ControlStyle.QUIET)
+                .semanticName(name).fixedSize(width, height);
+    }
+
+    /// Binds only after the initial geometry is committed.
+    @Override
+    protected Widget build(BuildContext cx) {
+        var env = cx.environment();
+        @Nullable var adapter = capability;
+        var reserved = adapter == null ? Rect.EMPTY : adapter.captionControlsInset();
+        if (adapter != null) {
+            cx.runtime().scheduleAfterCommit(() -> {
+                adapter.setHitTestHandler(this::hitTest);
+                adapter.setTitlebarMode(TitlebarMode.MERGED);
+                cx.scope().onDispose(() -> {
+                    try {
+                        adapter.setHitTestHandler(null);
+                        adapter.setTitlebarMode(TitlebarMode.SYSTEM);
+                    } catch (IllegalStateException retired) {
+                        // A native close can retire the surface before the UI tree.
+                    }
+                });
+            });
+        }
+        float w = Math.max(44, reserved.width() / 3);
+        float h = Math.max(40, reserved.height());
+        minimizeButton = button(StandardIcon.WINDOW_MINIMIZE, "Minimize", () -> minimize.run(), w, h);
+        maximizeButton = button(maximized ? StandardIcon.WINDOW_RESTORE : StandardIcon.WINDOW_MAXIMIZE,
+                maximized ? "Restore" : "Maximize", () -> maximize.run(), w, h);
+        closeButton = button(StandardIcon.WINDOW_CLOSE, "Close", () -> close.run(), w, h);
+        boolean right = env.get(PlatformEtiquette.KEY).windowControlsOnRight();
+        var buttons = right ? Row.create().children(minimizeButton, maximizeButton, closeButton)
+                : Row.create().children(closeButton, minimizeButton, maximizeButton);
+        var content = new ArrayList<Widget>();
+        if (!right) content.add(buttons);
+        if (leading != null) content.add(new ContentSlot(leading));
+        var caption = Box.create().style(s -> s.paddingInline(12).foreground(Theme.from(env).palette().textPrimary()));
+        if (env.containsLocal(TextWidget.FONTS)) {
+            caption.child(TextWidget.of(title).style(s ->
+                    s.bind(StyleKey.FOREGROUND, () -> Theme.from(env).palette().textPrimary())));
+        }
+        content.add(FlexItem.grow(1).applyTo(caption));
+        if (trailing != null) content.add(new ContentSlot(trailing));
+        if (right) content.add(buttons);
+        return Box.create().style(s -> s.bind(StyleKey.BACKGROUND,
+                        () -> Brush.solid(Theme.from(env).palette().surface())))
+                .child(Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(content.toArray(Widget[]::new)));
+    }
+}

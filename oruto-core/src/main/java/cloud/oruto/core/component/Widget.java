@@ -7,6 +7,8 @@ import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.MountGuard;
 import cloud.oruto.core.MountId;
+import cloud.oruto.core.control.PartId;
+import cloud.oruto.core.semantics.SemanticRole;
 import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.focus.FocusScopeConfig;
@@ -94,6 +96,46 @@ public abstract class Widget implements LayoutParticipant {
 
     /// Starts detached.
     protected Widget() {}
+
+    /// Optional earlier part that groups this part in the accessibility tree.
+    public @Nullable PartId semanticParentPart(PartId part) {
+        return null;
+    }
+
+    /// Explicit accessibility role, or null for automatic projection.
+    public @Nullable SemanticRole semanticRole() {
+        return null;
+    }
+
+    /// Additional selection and disclosure flags for the widget or a named part.
+    public int semanticFlags(@Nullable PartId part) {
+        return 0;
+    }
+
+    /// Lower limit of an optional accessible range.
+    public @Nullable Double semanticValueMin() {
+        return null;
+    }
+
+    /// Upper limit of an optional accessible range.
+    public @Nullable Double semanticValueMax() {
+        return null;
+    }
+
+    /// Current accessible range value, absent for indeterminate progress.
+    public @Nullable Double semanticValueNow() {
+        return null;
+    }
+
+    /// Whether this focusable target participates in sequential navigation.
+    public boolean isTabStop(@Nullable PartId part) {
+        return true;
+    }
+
+    /// Whether a specific part blocks activation independently of its owner.
+    public boolean isPartDisabled(PartId part) {
+        return false;
+    }
 
     /// Stable node identity.
     public final long nodeId() {
@@ -469,6 +511,14 @@ public abstract class Widget implements LayoutParticipant {
     public final Widget repaintBoundary(boolean enabled) {
         return setProperty(REPAINT, enabled ? Boolean.TRUE : null);
     }
+
+    /// Whether this subtree paints above ordinary siblings within ancestor clips.
+    public boolean isOverlay() {
+        return false;
+    }
+
+    /// Receives a press outside an open overlay before normal pointer dispatch.
+    public void onOutsidePress() {}
 
     /// Whether scene projection can cache this subtree.
     public final boolean isRepaintBoundary() {

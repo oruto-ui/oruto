@@ -477,7 +477,9 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             if (box.isEmpty()) return;
             var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 5);
             boolean focus = (c.pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-            canvas.fillRoundedRect(shape, Brush.solid(Color.WHITE));
+            var background = c.presented(StyleKey.BACKGROUND);
+            canvas.fillRoundedRect(shape, background == StyleKey.BACKGROUND.defaultValue()
+                    ? Brush.solid(Color.WHITE) : background);
             canvas.strokeRoundedRect(shape, focus ? 2 : 1, Brush.solid(focus ? Color.srgb(0.1f, 0.4f, 0.9f)
                     : Color.srgb(0.5f, 0.5f, 0.5f)));
             @Nullable TextLayoutResult layout = c.layout;

@@ -19,7 +19,15 @@ public enum SemanticFlag {
     /// Blocks input to underlying targets.
     MODAL,
     /// Value cannot be changed.
-    READ_ONLY;
+    READ_ONLY,
+    /// Checked option.
+    CHECKED,
+    /// Partially checked option.
+    MIXED,
+    /// Selected collection member.
+    SELECTED,
+    /// Associated popup is visible.
+    EXPANDED;
 
     /// Bit in a node's flags.
     public int mask() {

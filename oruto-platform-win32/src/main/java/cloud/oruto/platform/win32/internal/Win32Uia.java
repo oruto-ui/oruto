@@ -54,7 +54,7 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
             if (root) add(FRAGMENT_ROOT);
             if (key.row >= 0) add(VIRTUAL);
             switch (role) {
-                case BUTTON -> add(UiaInterface.BUTTON);
+                case BUTTON, CHECKBOX, SWITCH, RADIO, TAB, COMBO_BOX, MENU_ITEM -> add(UiaInterface.BUTTON);
                 case TEXT_FIELD -> add(EDIT);
                 case SLIDER -> add(RANGE);
                 case LIST -> add(ITEMS);
@@ -413,8 +413,24 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
                 case SLIDER -> 50015;
                 case TEXT, LIVE_REGION -> 50020;
                 case REGION -> 50033;
-                case GROUP -> 50026;
+                case GROUP, RADIO_GROUP -> 50026;
+                case CHECKBOX, SWITCH -> 50002;
+                case RADIO -> 50013;
+                case PROGRESS_BAR -> 50012;
+                case TAB_LIST -> 50018;
+                case TAB -> 50019;
+                case TAB_PANEL -> 50033;
+                case COMBO_BOX -> 50003;
+                case MENU -> 50009;
+                case MENU_ITEM -> 50011;
             });
+        } else if (id == 30086 && (node.role() == A11yRole.CHECKBOX || node.role() == A11yRole.SWITCH)) {
+            out.set(JAVA_SHORT, 0, (short) 3);
+            out.set(JAVA_INT, 8, (node.flags() & A11yFlag.MIXED.mask()) != 0 ? 2
+                    : (node.flags() & A11yFlag.CHECKED.mask()) != 0 ? 1 : 0);
+        } else if (id == 30070 && (node.role() == A11yRole.COMBO_BOX || node.role() == A11yRole.MENU)) {
+            out.set(JAVA_SHORT, 0, (short) 3);
+            out.set(JAVA_INT, 8, (node.flags() & A11yFlag.EXPANDED.mask()) != 0 ? 1 : 0);
         } else if (id == 30005) {
             out.set(ADDRESS, 8, string(arena, node.name()));
             out.set(JAVA_SHORT, 0, (short) 8);
@@ -424,6 +440,7 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
                 case 30009 -> A11yFlag.FOCUSABLE;
                 case 30010 -> A11yFlag.ENABLED;
                 case 30019 -> A11yFlag.PASSWORD;
+                case 30079 -> node.role() == A11yRole.RADIO ? A11yFlag.CHECKED : A11yFlag.SELECTED;
                 default -> null;
             };
             if (flag != null) {

@@ -19,7 +19,15 @@ public enum A11yFlag {
     /// Blocks underlying elements.
     MODAL,
     /// Does not accept value edits.
-    READ_ONLY;
+    READ_ONLY,
+    /// Checked option.
+    CHECKED,
+    /// Partially checked option.
+    MIXED,
+    /// Selected collection member.
+    SELECTED,
+    /// Associated popup is visible.
+    EXPANDED;
 
     /// Bit in the snapshot flags.
     public int mask() {

@@ -1,0 +1,23 @@
+package cloud.oruto.widgets;
+
+import cloud.oruto.core.component.BuildContext;
+import cloud.oruto.core.component.Component;
+import cloud.oruto.core.component.Widget;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Temporarily parents caller-owned content for one mount of a composite skin.
+@NotNullByDefault
+final class ContentSlot extends Component {
+    /// Externally supplied subtree.
+    private final Widget child;
+
+    /// Borrows a detached widget.
+    ContentSlot(Widget child) {
+        this.child = child;
+    }
+
+    /// The component releases this child on detach so the next skin can adopt it.
+    @Override protected Widget build(BuildContext cx) {
+        return child;
+    }
+}

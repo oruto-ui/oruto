@@ -1,0 +1,172 @@
+package cloud.oruto.widgets;
+
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.reactive.*;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.FrameTicker;
+import cloud.oruto.core.control.*;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.layout.*;
+import cloud.oruto.core.semantics.*;
+import cloud.oruto.core.style.PseudoState;
+import cloud.oruto.scene.*;
+import cloud.oruto.text.TextLayoutResult;
+import cloud.oruto.widgets.theme.*;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Binary setting with a reversible thumb transition.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class ToggleSwitch extends FormControl<ToggleSwitch> implements FrameTicker {
+    /// Visible label.
+    private final String label;
+    /// Authoritative value, local or application-owned.
+    private final ReadableBooleanSignal source;
+    /// Writable only in uncontrolled mode.
+    private final @Nullable BooleanSignal local;
+    /// Change request sent after user interaction.
+    private Consumer<Boolean> change = ignored -> {};
+
+    /// Current thumb position.
+    private float position;
+    /// Presented value when the target last changed.
+    private float from;
+    /// End of the current transition.
+    private float target;
+    /// Timestamp of the first frame.
+    private long start;
+
+    /// Creates a locally owned choice.
+    public ToggleSwitch(String label, boolean initial) {
+        super(new Skin());
+        this.label = Objects.requireNonNull(label);
+        local = Signal.ofBoolean(initial);
+        source = local;
+        semanticName(label);
+    }
+
+    /// Binds the source without writing to it.
+    private ToggleSwitch(String label, ReadableBooleanSignal source, Consumer<Boolean> listener) {
+        super(new Skin());
+        this.label = Objects.requireNonNull(label);
+        this.source = Objects.requireNonNull(source);
+        local = null;
+        change = Objects.requireNonNull(listener);
+        semanticName(label);
+    }
+
+    /// Creates an initially unchecked choice.
+    public static ToggleSwitch of(String label) {
+        return of(label, false);
+    }
+
+    /// Creates a locally owned choice.
+    public static ToggleSwitch of(String label, boolean initial) {
+        return new ToggleSwitch(label, initial);
+    }
+
+    /// Reports requested changes while the application retains ownership.
+    public static ToggleSwitch controlled(String label, ReadableBooleanSignal source, Consumer<Boolean> listener) {
+        return new ToggleSwitch(label, source, listener);
+    }
+
+    /// Installs the change callback.
+    public ToggleSwitch onChange(Consumer<Boolean> listener) {
+        checkMutation();
+        change = Objects.requireNonNull(listener);
+        return this;
+    }
+
+    /// Current authoritative selection.
+    public boolean checked() {
+        return source.peek();
+    }
+
+    /// Visible option text.
+    public String label() {
+        return label;
+    }
+
+    /// Publishes the control type.
+    @Override public SemanticRole semanticRole() {
+        return SemanticRole.SWITCH;
+    }
+
+    /// Exposes the authoritative selection.
+    @Override public int semanticFlags(@Nullable PartId part) {
+        return checked() ? SemanticFlag.CHECKED.mask() : 0;
+    }
+
+    /// Tracks the model for this mount.
+    @Override protected void onMount() {
+        super.onMount();
+        position = target = checked() ? 1 : 0;
+        watchLayout(() -> {
+            float next = source.get() ? 1 : 0;
+            if (next != target) {
+                from = position;
+                target = next;
+                start = Long.MIN_VALUE;
+                if (environment().get(Environment.REDUCED_MOTION)) position = target;
+            }
+        });
+        runtime().addTicker(mountScope(), this);
+    }
+
+    /// Normalized thumb position available to replacement skins.
+    public float thumbPosition() {
+        return position;
+    }
+
+    /// Stops requesting frames once the target is reached.
+    @Override public boolean isActive() {
+        return position != target;
+    }
+
+    /// Retargets from the presented position without jumping.
+    @Override public void tick(long time) {
+        if (start == Long.MIN_VALUE) start = time;
+        var tween = theme().motion().tween();
+        float t = tween.durationNanos() == 0 ? 1 : Math.clamp((time - start) / (float) tween.durationNanos(), 0, 1);
+        position = t == 1 ? target : from + (target - from) * tween.easing().apply(t);
+        runtime().scheduleAfterCommit(() -> markDirty(DirtyDomain.PAINT));
+    }
+
+    /// Proposes one state transition.
+    @Override void activate(@Nullable PartId part) {
+        boolean next = !checked();
+        if (local != null) local.set(next);
+        change.accept(next);
+    }
+
+    /// Inline indicator and label.
+    @NotNullByDefault
+    private static final class Skin implements ControlSkin<ToggleSwitch> {
+        /// Shaped label for the active font chain.
+        private @Nullable TextLayoutResult text;
+
+        /// Aligns the indicator and label along the writing axis.
+        @Override public LayoutMetrics measure(ToggleSwitch c, LayoutContext cx, BoxConstraints limits) {
+            text = c.labelLayout(c.label, ControlSize.M);
+            return c.preferred(limits, 32 + (c.label.isEmpty() ? 0 : 8 + c.advance(text)), c.theme().height(ControlSize.M));
+        }
+
+        /// Highlights the indicator independently of the caption.
+        @Override public void paint(ToggleSwitch c, Canvas canvas, Rect box, float scale) {
+            if (box.isEmpty()) return;
+            var p = c.theme().palette();
+            var active = c.isDisabled() ? p.textDisabled() : c.state(PseudoState.PRESSED) ? p.accentActive()
+                    : c.state(PseudoState.HOVERED) ? p.accentHover() : p.accent();
+            var slot = c.slot(box, 0, 32, 18);
+            var track = RoundedRect.of(slot.x(), slot.y(), slot.width(), slot.height(), 9);
+            canvas.fillRoundedRect(track, Brush.solid(c.checked() ? active : p.borderStrong()));
+            var center = c.slot(box, 2 + 14 * c.position, 14, 14);
+            canvas.fillCircle(center.centerX(), center.centerY(), 7, Brush.solid(c.checked() ? p.onAccent() : p.surface()));
+            canvas.withClip(box, clip -> c.text(clip, box, 40, text, c.isDisabled() ? p.textDisabled() : p.textPrimary()));
+            c.ring(canvas, slot, 9, null);
+        }
+    }
+}

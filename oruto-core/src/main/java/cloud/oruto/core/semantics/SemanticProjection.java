@@ -60,6 +60,7 @@ final class SemanticProjection {
         var links = new LinkedHashMap<Long, Target>();
         var children = new HashMap<Long, List<Long>>();
         var scrolling = new HashSet<Long>();
+        var parts = new HashMap<Target, Long>();
         long root = 0;
         for (var hit : hits.entries()) {
             var widget = hit.widget();
@@ -71,10 +72,17 @@ final class SemanticProjection {
             if (hit.partId() != null) {
                 @Nullable SemanticNode old = previous == null ? null : previous.byTarget.get(target);
                 id = old == null ? nextPart-- : old.semanticId();
+                parts.put(target, id);
                 parent = widget;
             }
             if (parent == null) root = id;
-            else children.computeIfAbsent(parent.nodeId(), key -> new ArrayList<>()).add(id);
+            else {
+                @Nullable PartId group = hit.partId() == null ? null : widget.semanticParentPart(hit.partId());
+                long parentId = group == null ? parent.nodeId()
+                        : Objects.requireNonNull(parts.get(new Target(widget, group)), "Missing semantic parent part");
+                if (id == parentId) throw new IllegalArgumentException("Self-parenting semantic part");
+                children.computeIfAbsent(parentId, key -> new ArrayList<>()).add(id);
+            }
             links.put(id, target);
         }
         this.nextPart = nextPart;
@@ -121,7 +129,8 @@ final class SemanticProjection {
         var actions = EnumSet.noneOf(SemanticAction.class);
         boolean password = widget instanceof TextInput input && input.passwordMode();
         boolean sensitive = widget.isSensitive();
-        int flags = hit.disabled() ? 0 : SemanticFlag.ENABLED.mask();
+        int flags = widget.semanticFlags(hit.partId()) & ~SemanticFlag.ENABLED.mask();
+        if (!hit.disabled()) flags |= SemanticFlag.ENABLED.mask();
         if (password) flags |= SemanticFlag.PASSWORD.mask();
         if (sensitive) flags |= SemanticFlag.SENSITIVE.mask();
         if (hit.policy() == HitTestPolicy.MODAL_BARRIER) flags |= SemanticFlag.MODAL.mask();
@@ -146,6 +155,9 @@ final class SemanticProjection {
                 actions.add(SemanticAction.SET_VALUE);
                 if (part.valueNow() != null) value = part.valueNow().toString();
             }
+        } else if (widget.semanticRole() != null) {
+            role = Objects.requireNonNull(widget.semanticRole());
+            if (widget.semanticValueNow() != null) value = widget.semanticValueNow().toString();
         } else if (widget instanceof Button button) {
             role = SemanticRole.BUTTON;
             if (name.isEmpty() && !sensitive) name = button.label();
@@ -167,9 +179,16 @@ final class SemanticProjection {
         } else if (widget.parent() instanceof VirtualList<?>) role = SemanticRole.LIST_ITEM;
         else if (hit.policy() == HitTestPolicy.MODAL_BARRIER) role = SemanticRole.DIALOG;
         else role = widget.parent() == null ? SemanticRole.WINDOW : SemanticRole.GROUP;
+        if (widget instanceof Control<?, ?>) {
+            switch (role) {
+                case BUTTON, CHECKBOX, RADIO, SWITCH, TAB, MENU, MENU_ITEM, COMBO_BOX, LIST_ITEM ->
+                        actions.add(SemanticAction.CLICK);
+                default -> {}
+            }
+        }
         return new SemanticNode(id, widget.nodeId(), hit.mountId(), hit.partId(), role, name,
                 part == null ? widget.testTag() : null, value, hit.worldBounds(), flags, actions, children,
-                part == null ? null : part.valueMin(), part == null ? null : part.valueMax(),
-                part == null ? null : part.valueNow());
+                part == null ? widget.semanticValueMin() : part.valueMin(), part == null ? widget.semanticValueMax() : part.valueMax(),
+                part == null ? widget.semanticValueNow() : part.valueNow());
     }
 }

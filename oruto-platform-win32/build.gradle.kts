@@ -14,6 +14,7 @@ val demoJar = tasks.register<Jar>("demoJar") {
 dependencies {
     api(project(":oruto-spi"))
     testImplementation(project(":oruto-core"))
+    testImplementation(project(":oruto-widgets"))
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-image"))
     testImplementation(project(":oruto-test"))
@@ -25,6 +26,7 @@ dependencies {
     add(demo.compileOnlyConfigurationName, libs.jetbrains.annotations)
     add(demo.implementationConfigurationName, files(tasks.jar))
     add(demo.implementationConfigurationName, project(":oruto-core"))
+    add(demo.implementationConfigurationName, project(":oruto-widgets"))
     add(demo.implementationConfigurationName, project(":oruto-render-cpu"))
     add(demo.implementationConfigurationName, project(":oruto-render-gpu"))
     add(demo.implementationConfigurationName, project(":oruto-gpu-d3d11"))

@@ -72,6 +72,7 @@ public final class Win32SmokeDemo {
             throw new IllegalArgumentException("Expected [--smoke] [--backend=d3d11] or --preview=file.png");
         }
         smoke(d3d11);
+        DesktopShowcase.smoke(d3d11);
         System.out.println("Win32 smoke OK in " + (System.nanoTime() - start) / 1_000_000 + " ms");
     }
 
