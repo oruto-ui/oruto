@@ -1,5 +1,11 @@
 package cloud.oruto.core.widgets;
 
+import cloud.oruto.text.FontSlant;
+import cloud.oruto.text.FontSynthesis;
+import cloud.oruto.text.TextDecoration;
+import cloud.oruto.text.TextOverflow;
+import java.util.List;
+import org.jetbrains.annotations.Unmodifiable;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.Widget;
@@ -27,10 +33,23 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// A retained plain-text paragraph. Supply fonts directly or through FONTS.
+/// A retained plain-text paragraph using a direct chain, font manager or inherited FONTS.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextWidget extends Widget {
+    /// Reused for intrinsic and final measurements of this widget.
+    private final TextLayoutEngine engine = new TextLayoutEngine();
+    /// Optional local preferences take precedence over inherited style.
+    private @Nullable @Unmodifiable List<String> families;
+    /// Optional local slant.
+    private @Nullable FontSlant slant;
+    /// Optional local synthesis policy.
+    private @Nullable FontSynthesis synthesis;
+    /// Optional local decorations.
+    private @Nullable TextDecoration decoration;
+    /// Behavior when the last visible line is truncated.
+    private TextOverflow overflow = TextOverflow.CLIP;
+
     /// Inherited application fonts. No system font discovery is performed.
     public static final EnvironmentKey<FontFallbackChain> FONTS = EnvironmentKey.of(() -> {
         throw new IllegalStateException("TextWidget requires a font fallback chain");
@@ -40,7 +59,8 @@ public final class TextWidget extends Widget {
     @NotNullByDefault
     private record Input(String text, float minInline, float maxInline, WritingMode mode, TextDirection direction,
                          Locale locale, FontFallbackChain fonts, float size, float weight, Color ink,
-                         TextAlign align, float lineHeight, float spacing, int maxLines) {}
+                         TextAlign align, float lineHeight, float spacing, int maxLines,
+                         TextOverflow overflow, TextDecoration decoration, boolean managed) {}
 
     /// Optional live binding, evaluated only by the mount effect.
     private final @Nullable Supplier<String> supplier;
@@ -149,7 +169,53 @@ public final class TextWidget extends Widget {
         return this;
     }
 
-    /// Truncates at a complete visual line, without adding an ellipsis.
+    /// Selects an ordered stack of named and generic families.
+    public TextWidget fontFamily(String... names) { return fontFamilies(List.of(names)); }
+
+    /// Copies the preferred family names.
+    public TextWidget fontFamilies(List<String> names) {
+        checkMutation();
+        families = List.copyOf(names);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Requests an italic design.
+    public TextWidget italic() { return slant(FontSlant.ITALIC); }
+
+    /// Selects the preferred slant.
+    public TextWidget slant(FontSlant value) {
+        checkMutation();
+        slant = Objects.requireNonNull(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Chooses which missing designs may be synthesized.
+    public TextWidget fontSynthesis(FontSynthesis value) {
+        checkMutation();
+        synthesis = Objects.requireNonNull(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Controls how the last visible line ends.
+    public TextWidget overflow(TextOverflow value) {
+        checkMutation();
+        overflow = Objects.requireNonNull(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Applies local, metric-based text marks.
+    public TextWidget decoration(TextDecoration value) {
+        checkMutation();
+        decoration = Objects.requireNonNull(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Limits the number of visible lines using the current overflow policy.
     public TextWidget maxLines(int value) {
         checkMutation();
         if (value < 1) throw new IllegalArgumentException("Nonpositive line count");
@@ -181,25 +247,32 @@ public final class TextWidget extends Widget {
     /// Captures the local writing axes and resolved presentation.
     private Input input(float minInline, float maxInline) {
         var env = environment();
+        @Nullable var manager = fonts == null ? env.get(Environment.FONT_MANAGER) : null;
+        float weight = presented(StyleKey.FONT_WEIGHT);
+        var locale = env.get(Environment.LOCALE);
+        var chain = manager != null ? manager.resolveChain(
+                families == null ? presented(StyleKey.FONT_FAMILY) : families, weight,
+                slant == null ? presented(StyleKey.FONT_SLANT) : slant,
+                synthesis == null ? presented(StyleKey.FONT_SYNTHESIS) : synthesis, locale)
+                : fonts == null ? env.get(FONTS) : fonts;
         return new Input(text, minInline, maxInline, env.get(Environment.WRITING_MODE),
-                env.get(Environment.TEXT_DIRECTION), env.get(Environment.LOCALE),
-                fonts == null ? env.get(FONTS) : fonts, presented(StyleKey.FONT_SIZE),
-                presented(StyleKey.FONT_WEIGHT), presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines);
+                env.get(Environment.TEXT_DIRECTION), locale, chain, presented(StyleKey.FONT_SIZE),
+                weight, presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines, overflow,
+                decoration == null ? presented(StyleKey.TEXT_DECORATION) : decoration, manager != null);
     }
 
     /// Intrinsic requests never replace the final renderable result.
     private TextLayoutResult shape(Input in) {
         if (in.equals(key)) return Objects.requireNonNull(result);
         var style = TextStyle.builder(in.fonts, in.size).color(in.ink).language(language(in.locale))
-                .lineHeightMultiplier(in.lineHeight).letterSpacing(in.spacing).build();
-        if (in.weight != 400f || in.fonts.entries().getFirst().face().isVariable()) style = style.withWeight(in.weight);
-        var limits = new TextLayoutConstraints(in.maxInline, in.mode, in.direction, in.align, revision, 64);
-        var engine = new TextLayoutEngine();
-        var layout = engine.layout(TextParagraph.of(in.text, style), limits);
-        if (layout.lines().size() > in.maxLines) {
-            int end = layout.lines().get(in.maxLines - 1).endUtf16();
-            layout = engine.layout(TextParagraph.of(in.text.substring(0, end), style), limits);
+                .lineHeightMultiplier(in.lineHeight).letterSpacing(in.spacing).decoration(in.decoration).build();
+        if (!in.managed && (in.weight != 400f || in.fonts.entries().getFirst().face().isVariable())) {
+            style = style.withWeight(in.weight);
         }
+        var limits = new TextLayoutConstraints(in.maxInline, in.mode, in.direction, in.align, revision, 64,
+                in.maxLines, in.overflow);
+        var paragraph = TextParagraph.of(in.text, style);
+        var layout = engine.layout(paragraph, limits);
         // Shrink loose inline boxes to the widest shaped line, then re-align inside that box when needed.
         if (Float.isFinite(in.maxInline) && in.minInline < in.maxInline) {
             boolean vertical = in.mode.isVertical();
@@ -212,10 +285,9 @@ public final class TextWidget extends Widget {
             }
             float chosenInline = Math.clamp(contentInline, in.minInline, in.maxInline);
             if (chosenInline < in.maxInline && shifted) {
-                var alignedLimits = new TextLayoutConstraints(chosenInline, in.mode, in.direction, in.align, revision, 64);
-                var sourceText = layout.lines().size() == in.maxLines && in.maxLines < Integer.MAX_VALUE
-                        ? in.text.substring(0, layout.lines().getLast().endUtf16()) : in.text;
-                layout = engine.layout(TextParagraph.of(sourceText, style), alignedLimits);
+                var alignedLimits = new TextLayoutConstraints(chosenInline, in.mode, in.direction, in.align,
+                        revision, 64, in.maxLines, in.overflow);
+                layout = engine.layout(paragraph, alignedLimits);
             }
         }
         return layout;

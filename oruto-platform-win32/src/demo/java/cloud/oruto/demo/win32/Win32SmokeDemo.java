@@ -96,11 +96,11 @@ public final class Win32SmokeDemo {
             var presenter = new DemoPresenter(window, resources, d3d11 ? D3D11GpuHal::createDefault : null);
             // DXGI may synchronously send messages to the owner thread during presentation.
             var mode = d3d11 ? RenderThreadingMode.INLINE : RenderThreadingMode.DEDICATED_RENDER_THREAD;
-            try (var session = new WindowHostSession(host, window, runtime, (surface, scene, damage) -> {
+            try (fonts; presenter; var session = new WindowHostSession(host, window, runtime, (surface, scene, damage) -> {
                 if (!presenter.present(surface, scene, damage)) return false;
                 if (surface == window) completed.add(scene.commitVersion());
                 return true;
-            }, tracker, mode); presenter) {
+            }, tracker, mode)) {
                 var clicks = new AtomicInteger();
                 var button = Button.of("Advance", clicks::incrementAndGet);
                 var root = Row.create().children(
@@ -109,7 +109,7 @@ public final class Win32SmokeDemo {
                         button, ImageWidget.of(id, new Size(8, 8)),
                         TextWidget.of("A\u591c\uD83D\uDE03"));
                 session.mount(root, Environment.empty()
-                        .with(TextWidget.FONTS, fonts.chain()));
+                        .with(Environment.FONT_MANAGER, fonts.manager()).with(TextWidget.FONTS, fonts.chain()));
                 await(completed, runtime.commitVersion());
 
                 // Exercise fractional DPI independently of the monitor hosting the test.

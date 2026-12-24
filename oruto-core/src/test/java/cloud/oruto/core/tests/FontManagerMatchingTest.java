@@ -1,0 +1,192 @@
+package cloud.oruto.core.tests;
+
+import cloud.oruto.core.font.FontManager;
+import cloud.oruto.font.FontFace;
+import cloud.oruto.font.TableTag;
+import cloud.oruto.spi.font.SystemFontCatalog;
+import cloud.oruto.spi.font.SystemFontDescriptor;
+import cloud.oruto.text.FontEntry;
+import cloud.oruto.text.FontSlant;
+import cloud.oruto.text.FontSynthesis;
+import java.io.IOException;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static cloud.oruto.text.FontSlant.*;
+import static java.util.Locale.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Style selection and mapping lifetimes without dependencies on installed fonts.
+@NotNullByDefault
+final class FontManagerMatchingTest {
+    /// Repackages the common test outlines with a Han glyph, requested OS/2 style and optional weight axis.
+    private static byte[] fixture(int weight, FontSlant slant, boolean variable) {
+        var tables = new TreeMap<String, byte[]>();
+        for (String tag : List.of("head", "maxp", "hhea", "hmtx", "glyf", "loca")) {
+            var data = Objects.requireNonNull(TestFonts.face().tableData(TableTag.of(tag)));
+            tables.put(tag, data.toArray(ValueLayout.JAVA_BYTE));
+        }
+        tables.put("cmap", ByteBuffer.allocate(40).putInt(1).putInt(0x3000a).putInt(12)
+                .putInt(12 << 16).putInt(28).putInt(0).putInt(1).putInt(0x4e2d).putInt(0x4e2e).putInt(65).array());
+        int selection = switch (slant) { case NORMAL -> 0; case ITALIC -> 1; case OBLIQUE -> 512; };
+        tables.put("OS/2", ByteBuffer.allocate(96).putShort(0, (short) 4).putShort(4, (short) weight)
+                .putShort(6, (short) 5).putShort(62, (short) selection).array());
+        if (variable) {
+            tables.put("fvar", ByteBuffer.allocate(36).putInt(0x10000).putInt(0x100002)
+                    .putInt(0x10014).putInt(8).putInt(TableTag.of("wght").value())
+                    .putInt(100 << 16).putInt(400 << 16).putInt(900 << 16).putInt(256).array());
+        }
+        int offset = 12 + 16 * tables.size();
+        int size = offset;
+        for (var data : tables.values()) size += (data.length + 3) & ~3;
+        var file = ByteBuffer.allocate(size).putInt(0x10000).putShort((short) tables.size()).position(12);
+        for (var table : tables.entrySet()) {
+            var bytes = table.getValue();
+            file.putInt(TableTag.of(table.getKey()).value()).putInt(0).putInt(offset).putInt(bytes.length);
+            file.put(offset, bytes);
+            offset += (bytes.length + 3) & ~3;
+        }
+        return file.array();
+    }
+
+    /// A static face with explicit style fields.
+    private static FontFace face(int weight, FontSlant slant) {
+        return FontFace.parse(MemorySegment.ofArray(fixture(weight, slant, false)));
+    }
+
+    /// Selects a single application family.
+    private static FontEntry select(FontManager manager, int weight, FontSlant slant) {
+        return manager.resolveChain(List.of("Demo"), weight, slant, FontSynthesis.ALL, US).entries().getFirst();
+    }
+
+    /// A private catalog prevents accidental use of machine-specific faces.
+    private static FontManager empty() { return new FontManager(new SystemFontCatalog(List.of(), Map.of())); }
+
+    /// CSS searches toward 500 first only for requests inside the 400–500 interval.
+    @Test void weightOrder() {
+        try (var manager = empty()) {
+            var light = manager.registerFace("Demo", face(300, NORMAL));
+            var regular = manager.registerFace("Demo", face(400, NORMAL));
+            var heavy = manager.registerFace("Demo", face(700, NORMAL));
+            assertEquals(light, select(manager, 399, NORMAL).id());
+            assertEquals(regular, select(manager, 500, NORMAL).id());
+            assertEquals(heavy, select(manager, 501, NORMAL).id());
+            var medium = manager.registerFace("Demo", face(500, NORMAL));
+            assertEquals(medium, select(manager, 401, NORMAL).id());
+            assertEquals(regular, select(manager, 400, NORMAL).id());
+        }
+    }
+
+    /// Exact slant outranks closer weights and alternate real slants outrank synthesis.
+    @Test void slantOrder() {
+        try (var manager = empty()) {
+            manager.registerFace("Demo", face(400, NORMAL));
+            var oblique = manager.registerFace("Demo", face(700, OBLIQUE));
+            assertEquals(oblique, select(manager, 400, ITALIC).id());
+            var italic = manager.registerFace("Demo", face(300, ITALIC));
+            assertEquals(italic, select(manager, 700, ITALIC).id());
+            assertEquals(oblique, select(manager, 300, OBLIQUE).id());
+        }
+    }
+
+    /// The matching variable design wins a tie with a static face.
+    @Test void variableAxis() {
+        try (var manager = empty()) {
+            var variable = manager.registerFace("Demo", FontFace.parse(MemorySegment.ofArray(fixture(400, NORMAL, true))));
+            manager.registerFace("Demo", face(650, NORMAL));
+            var entry = select(manager, 650, NORMAL);
+            assertEquals(variable, entry.id());
+            assertEquals(8192, entry.face().variations().coordF2Dot14(0));
+            assertFalse(entry.syntheticBold());
+        }
+    }
+
+    /// A CJK fallback preserves requested weight and uses the locale's glyph variant.
+    @Test void regionalHan() {
+        try (var manager = empty()) {
+            manager.registerFace("Latin", TestFonts.face());
+            var cjk = face(700, NORMAL);
+            var sc = manager.registerFace("Microsoft YaHei UI", cjk);
+            manager.registerFace("Microsoft YaHei UI", face(400, NORMAL));
+            var tc = manager.registerFace("Microsoft JhengHei UI", cjk);
+            var jp = manager.registerFace("Meiryo", cjk);
+            var kr = manager.registerFace("Malgun Gothic", cjk);
+            Map.of(CHINA, sc, TAIWAN, tc, JAPAN, jp, KOREA, kr).forEach((locale, expected) -> {
+                var chain = manager.resolveChain(List.of("Latin", "system-ui"), 700, NORMAL, FontSynthesis.ALL, locale);
+                var actual = chain.resolve(0x4e2d);
+                assertEquals(expected, actual.id());
+                assertFalse(actual.syntheticBold());
+            });
+        }
+    }
+
+    /// Synthetic styles are opt-out even for faces lacking both axes.
+    @Test void synthesis() {
+        try (var manager = empty()) {
+            manager.registerFace("Demo", TestFonts.face());
+            var enabled = select(manager, 700, ITALIC);
+            assertTrue(enabled.syntheticBold());
+            assertNotEquals(0f, enabled.syntheticObliqueSkew());
+            var disabled = manager.resolveChain(List.of("Demo"), 700, ITALIC, FontSynthesis.NONE, US).entries().getFirst();
+            assertFalse(disabled.syntheticBold());
+            assertEquals(0f, disabled.syntheticObliqueSkew());
+        }
+    }
+
+    /// An untouched family stays unopened, repeated lookups share the mapping and close invalidates it.
+    @Test void lazyMapping(@TempDir Path dir) throws IOException {
+        var file = Files.write(dir.resolve("test.ttf"), fixture(400, NORMAL, false));
+        var unused = Files.copy(file, dir.resolve("unused.ttf"));
+        var provider = new SystemFontCatalog(List.of(new SystemFontDescriptor("Demo", 400, false, false, file, 0),
+                new SystemFontDescriptor("Unused", 400, false, false, unused, 0)), Map.of());
+        MemorySegment table;
+        try (var manager = new FontManager(provider)) {
+            assertEquals(0, manager.loadedFaceCount());
+            var first = select(manager, 400, NORMAL);
+            assertEquals(first.id(), select(manager, 500, NORMAL).id());
+            assertEquals(1, manager.loadedFaceCount());
+            table = Objects.requireNonNull(first.face().tableData(TableTag.HEAD));
+            assertTrue(table.isMapped());
+            assertTrue(table.scope().isAlive());
+        }
+        assertFalse(table.scope().isAlive());
+        assertThrows(IllegalStateException.class, () -> table.get(ValueLayout.JAVA_BYTE, 0));
+        Files.delete(file);
+    }
+
+    /// Distinct characters discovered in a single face must remain one shaping run.
+    @Test void discoveredDesignIsShared(@TempDir Path dir) throws IOException {
+        var path = Files.write(dir.resolve("han.ttf"), fixture(700, NORMAL, false));
+        var latinOnly = Files.copy(path, dir.resolve("latin.ttf"));
+        var provider = new SystemFontCatalog(List.of(
+                new SystemFontDescriptor("Latin only", 700, false, false, latinOnly, 0, 1L, 0, 0,
+                        false, false, false, List.of()),
+                new SystemFontDescriptor("Han", 700, false, false, path, 0, 1L << 59, 0, 0,
+                        false, false, false, List.of("Localized"))), Map.of("Alias", List.of("Localized")));
+        try (var manager = new FontManager(provider)) {
+            manager.registerFace("Demo", TestFonts.face());
+            var chain = manager.resolveChain(List.of("Demo"), 700, NORMAL, FontSynthesis.ALL, US);
+            assertSame(chain, manager.resolveChain(List.of("Demo"), 700.1f, NORMAL, FontSynthesis.ALL, US));
+            assertEquals(1, manager.loadedFaceCount());
+            var han = chain.resolve(0x4e2d);
+            assertSame(han, chain.resolve(0x4e2e));
+            assertFalse(han.syntheticBold());
+            assertEquals(2, manager.loadedFaceCount());
+            assertEquals(han.id(), manager.resolveChain(List.of("alias"), 700, NORMAL, FontSynthesis.ALL, US)
+                    .entries().getFirst().id());
+            assertEquals(List.of(han.id()), manager.registerFontFile(path));
+            assertEquals(List.of(han.id()), manager.registerFontFile(path));
+            assertEquals(2, manager.loadedFaceCount());
+        }
+    }
+}

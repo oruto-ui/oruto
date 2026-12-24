@@ -28,7 +28,7 @@ final class TextShaper {
         input.reset(end - start);
         var face = font.face();
         boolean vertical = mode.isVertical();
-        if (!rtl && !vertical && GlyphMapper.grid(text, start, end, face, style)) {
+        if (!font.syntheticBold() && !rtl && !vertical && GlyphMapper.grid(text, start, end, face, style)) {
             GlyphMapper.mapGrid(input, text, start, end, face, style);
             return input;
         }
@@ -48,7 +48,7 @@ final class TextShaper {
                 output = old;
             }
         }
-        positioner.position(input, face, style, script, plan, vertical, rtl);
+        positioner.position(input, font, style, script, plan, vertical, rtl);
         return input;
     }
 

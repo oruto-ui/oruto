@@ -85,6 +85,28 @@ final class TestFontBuilder {
         tables.put("GPOS", positioning());
     }
 
+    /// Adds common text and emoji presentations, optionally as color layers.
+    TestFontBuilder presentation(boolean color) {
+        var ranges = ints(0xa9, 0xa9, 170, 0x2026, 0x2026, 171, 0x2122, 0x2122, 172,
+                0x2705, 0x2705, 173, 0x2764, 0x2764, 174, 0x1f600, 0x1f600, 175,
+                0x1f680, 0x1f680, 176);
+        var full = cat(words(12, 0), ints(16 + ranges.length, 0, ranges.length / 12), ranges);
+        tables.put("cmap", cat(words(0, 2, 3, 1), ints(20), words(3, 10), ints(52), asciiMap(), full));
+        if (color) {
+            tables.put("COLR", cat(words(0, 7), ints(14, 56), words(1, 170, 0, 1, 171, 0, 1, 172, 0, 1,
+                    173, 0, 1, 174, 0, 1, 175, 0, 1, 176, 0, 1, 180, 0)));
+            tables.put("CPAL", cat(words(0, 1, 1, 1), ints(14), words(0), ints(0x123456ff)));
+        }
+        return this;
+    }
+
+    /// Adds distinct post and OS/2 decoration metrics.
+    TestFontBuilder decorations() {
+        tables.put("post", ByteBuffer.allocate(32).putInt(0x30000).put(8, words(-100, 50)).array());
+        tables.put("OS/2", ByteBuffer.allocate(78).put(4, words(400, 5)).put(26, words(75, 300)).array());
+        return this;
+    }
+
     /// Removes modern positioning to test fallback kerning.
     TestFontBuilder legacy() {
         tables.remove("GPOS");

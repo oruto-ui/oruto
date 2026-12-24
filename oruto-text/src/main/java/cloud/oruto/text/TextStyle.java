@@ -32,6 +32,22 @@ public final class TextStyle {
     /// Foreground color.
     private final Color color;
 
+    /// Decoration applied to this span.
+    private final TextDecoration decoration;
+
+    /// Line decorations of this span.
+    public TextDecoration decoration() { return decoration; }
+
+    /// Preserves all shaping attributes when replacing decorations.
+    public TextStyle withDecoration(TextDecoration value) { return copy().decoration(value).build(); }
+
+    /// Starts a builder with the current style.
+    private Builder copy() {
+        return builder(fonts, fontSize).color(color).styleTag(styleTag).features(features).language(language)
+                .letterSpacing(letterSpacing).lineHeightMultiplier(lineHeightMultiplier).variations(variations)
+                .decoration(decoration);
+    }
+
     /// User coordinates in declaration order.
     private final @Unmodifiable List<VariationSetting> variations;
 
@@ -40,8 +56,7 @@ public final class TextStyle {
 
     /// Replaces design settings, preserving shaping and painting attributes.
     public TextStyle withVariations(List<VariationSetting> values) {
-        return builder(fonts, fontSize).color(color).styleTag(styleTag).features(features).language(language)
-                .letterSpacing(letterSpacing).lineHeightMultiplier(lineHeightMultiplier).variations(values).build();
+        return copy().variations(values).build();
     }
 
     /// Replaces all axis settings.
@@ -59,7 +74,7 @@ public final class TextStyle {
     FontEntry resolve(FontEntry entry) {
         if (variations.isEmpty()) return entry;
         var face = entry.face().withVariations(variations);
-        return face == entry.face() ? entry : new FontEntry(entry.id(), face);
+        return face == entry.face() ? entry : new FontEntry(entry.id(), face, entry.syntheticBold(), entry.syntheticObliqueSkew());
     }
 
     /// Freezes all feature overrides.
@@ -77,6 +92,7 @@ public final class TextStyle {
         variations = b.variations;
         styleTag = b.styleTag;
         color = b.color;
+        decoration = b.decoration;
     }
 
     /// Starts with black text and a 1.2 line-height multiplier.
@@ -143,6 +159,15 @@ public final class TextStyle {
         private int styleTag = 0;
         /// Foreground color.
         private Color color = Color.BLACK;
+
+        /// Requested decorations.
+        private TextDecoration decoration = TextDecoration.NONE;
+
+        /// Replaces all line decorations.
+        public Builder decoration(TextDecoration value) {
+            decoration = Objects.requireNonNull(value);
+            return this;
+        }
 
         /// Requested axis settings.
         private @Unmodifiable List<VariationSetting> variations = List.of();

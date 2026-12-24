@@ -32,8 +32,9 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
     }
 
     /// Computes nonnegative inline advances and physical placement deltas in local units.
-    void position(ShapingBuffer b, FontFace face, TextStyle style, TableTag script, ShapingPlan plan,
+    void position(ShapingBuffer b, FontEntry font, TextStyle style, TableTag script, ShapingPlan plan,
                   boolean isVertical, boolean rtl) {
+        var face = font.face();
         scale = style.fontSize() / face.unitsPerEm();
         vertical = isVertical;
         @Nullable GdefTable gdef = face.gdef();
@@ -58,6 +59,7 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
         if ((gpos == null || !plan.hasKern) && kernEnabled(style) && face.hasTable(TableTag.KERN)) {
             legacyKern(b, face, rtl);
         }
+        float bold = font.syntheticBold() ? Math.max(0.5f, style.fontSize() * 0.03f) : 0;
         float pen = 0, cross = 0;
         int clusterEnd = 0, spacingTarget = -1;
         for (int i = 0; i < b.size; i++) {
@@ -73,7 +75,8 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
                 clusterEnd = end;
                 spacingTarget = target;
             }
-            float step = Math.max(0, b.advances[i] + (i == spacingTarget ? style.letterSpacing() : 0));
+            float step = Math.max(0, b.advances[i] + (b.advances[i] > 0 ? bold : 0)
+                    + (i == spacingTarget ? style.letterSpacing() : 0));
             b.advances[i] = step;
             float origin = rtl ? -pen - step : pen;
             pen += step;

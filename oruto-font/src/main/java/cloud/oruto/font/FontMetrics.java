@@ -9,6 +9,9 @@ import org.jetbrains.annotations.NotNullByDefault;
 public record FontMetrics(int unitsPerEm, int ascent, int descent, int lineGap, int capHeight, int xHeight,
                           int underlinePosition, int underlineThickness, int strikeoutPosition,
                           int strikeoutSize, Rect boundingBox) {
+    /// Thickness of the strikeout stroke in design units.
+    public int strikeoutThickness() { return strikeoutSize; }
+
     /// Scales all distances to a finite positive size.
     public ScaledMetrics scale(float fontSize) {
         float k = factor(fontSize);

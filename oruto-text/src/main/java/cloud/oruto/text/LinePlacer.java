@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Lowers logical lines to render-ready glyph arrays and physical caret stops.
 @NotNullByDefault
@@ -27,6 +28,8 @@ final class LinePlacer {
     private final List<TextLine> lines = new ArrayList<>();
     /// Render spans in visual order within each line.
     private final List<PositionedGlyphRun> runs = new ArrayList<>();
+    /// Decorations emitted per visual span.
+    private final List<DecorationSegment> decorations = new ArrayList<>();
     /// Atomic objects in visual order.
     private final List<PlacedInlineEmbed> embeds = new ArrayList<>();
     /// Physical inline edges of each logical grapheme.
@@ -76,15 +79,27 @@ final class LinePlacer {
                 }
                 pen -= hanging;
             }
+            @Nullable var marker = row == layout.rows.getLast() ? layout.marker : null;
+            if (marker != null && base == TextDirection.RTL) placeMarker(marker, true);
             var visual = layout.bidi.visualRuns(row.start(), row.end());
             if (visual.size() > 1) layout.flags[row.start()] |= ParagraphLayout.AMBIGUOUS;
             for (var run : visual) placeRun(run);
+            if (marker != null && base == TextDirection.LTR) placeMarker(marker, false);
             block += height;
         }
         float inline = Math.max(measure, layout.inlineExtent);
         Size size = vertical ? new Size(block, inline) : new Size(inline, block);
         return new TextLayoutResult(layout.constraints.revision(), mode, direction, size,
-                lines, runs, embeds, layout.flags, leading, trailing);
+                lines, runs, embeds, layout.flags, leading, trailing, layout.truncated, decorations);
+    }
+
+    /// Synthetic marker glyphs map to the last visible insertion point.
+    private void placeMarker(ParagraphLayout.Marker marker, boolean rtl) {
+        var buffer = layout.shapeMarker(marker, rtl);
+        for (int i = 0; i < buffer.size; i++) {
+            buffer.clusters[i] = buffer.clusterEnds[i] = lines.getLast().endUtf16();
+        }
+        if (buffer.size > 0) glyphs(marker.item(), buffer, 0, buffer.size, rtl);
     }
 
     /// A level transition inside an indivisible cluster belongs to its first scalar.
@@ -186,7 +201,35 @@ final class LinePlacer {
                         maxX + box.maxY() * scale, maxY + box.maxX() * scale)
                 : Rect.ofLTRB(minX + box.minX() * scale, minY - box.maxY() * scale,
                         maxX + box.maxX() * scale, maxY - box.minY() * scale);
-        var run = GlyphRun.of(font.id(), style.fontSize(), orientation, ids, x, y, bounds, font.face().variations());
+        if (font.syntheticBold() || font.syntheticObliqueSkew() != 0) {
+            float radius = font.syntheticBold() ? Math.max(0.5f, style.fontSize() * 0.03f) : 0;
+            float shear = Math.abs(font.syntheticObliqueSkew()) * Math.max(Math.abs(box.minY()), Math.abs(box.maxY())) * scale;
+            float dx = radius + (rotated ? 0 : shear);
+            float dy = radius + (rotated ? shear : 0);
+            bounds = Rect.ofLTRB(bounds.minX() - dx, bounds.minY() - dy, bounds.maxX() + dx, bounds.maxY() + dy);
+        }
+        var run = GlyphRun.of(font.id(), style.fontSize(), orientation, ids, x, y, bounds, font.face().variations(),
+                font.syntheticBold(), font.syntheticObliqueSkew());
+        var decoration = style.decoration();
+        if (pen > origin && !decoration.lines().isEmpty()) {
+            for (var line : decoration.lines()) {
+                float offset = switch (line) {
+                    case UNDERLINE -> metrics.underlinePosition();
+                    case STRIKETHROUGH -> metrics.strikeoutPosition();
+                    case OVERLINE -> metrics.ascent();
+                };
+                float stroke = line == TextDecorationLine.STRIKETHROUGH
+                        ? metrics.strikeoutSize() : metrics.underlineThickness();
+                if (stroke == 0 && offset == 0) {
+                    offset = line == TextDecorationLine.STRIKETHROUGH ? metrics.ascent() * .375f : metrics.descent() / 2f;
+                }
+                float thickness = (stroke > 0 ? stroke * scale : Math.max(1, style.fontSize() / 16))
+                        * decoration.thicknessScale();
+                float cross = baseline - offset * scale;
+                decorations.add(new DecorationSegment(line, decoration.style(), vertical ? cross : origin,
+                        vertical ? origin : cross, pen - origin, thickness, decoration.color()));
+            }
+        }
         runs.add(new PositionedGlyphRun(run, vertical ? baseline : origin, vertical ? origin : baseline,
                 style, clusters, ends, components));
     }

@@ -1,5 +1,6 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.spi.font.SystemFontProvider;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.base.geometry.CornerRadii;
@@ -116,8 +117,17 @@ final class OrutoShowcase {
     static void show(PlatformHost host, @Nullable Path preview, String backend, String webMode,
                      boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig) throws IOException {
         var tracker = new ResourceLifecycleTracker();
-        var fonts = new DemoFonts(tracker);
-        var env = Environment.empty().with(TextWidget.FONTS, fonts.chain());
+        try (var fonts = new DemoFonts(tracker, host.queryCapability(SystemFontProvider.class))) {
+            showWindow(host, preview, backend, webMode, smoke, devtools, mirrorConfig, tracker, fonts);
+        }
+    }
+
+    /// Keeps mapped fonts available until all asynchronous presenters have stopped.
+    private static void showWindow(PlatformHost host, @Nullable Path preview, String backend, String webMode,
+                                   boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig,
+                                   ResourceLifecycleTracker tracker, DemoFonts fonts) throws IOException {
+        var env = Environment.empty().with(TextWidget.FONTS, fonts.chain())
+                .with(Environment.FONT_MANAGER, fonts.manager()).with(Environment.LOCALE, java.util.Locale.getDefault());
         var window = host.createWindow(new WindowDescriptor("Oruto Studio", new Size(1180, 780), true, true));
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);

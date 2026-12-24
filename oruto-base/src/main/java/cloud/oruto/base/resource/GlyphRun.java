@@ -26,6 +26,17 @@ public final class GlyphRun {
     /// Conservative local bounds.
     private final Rect bounds;
 
+    /// Whether the rasterizer must embolden outlines.
+    private final boolean syntheticBold;
+    /// Horizontal displacement per unit of ascent.
+    private final float syntheticObliqueSkew;
+
+    /// Whether the rasterizer must embolden outlines.
+    public boolean syntheticBold() { return syntheticBold; }
+
+    /// Horizontal displacement per unit of ascent.
+    public float syntheticObliqueSkew() { return syntheticObliqueSkew; }
+
     /// Normalized design position.
     private final VariationCoordinates variations;
 
@@ -34,7 +45,11 @@ public final class GlyphRun {
 
     /// Snapshots caller-owned arrays and validates all positions.
     private GlyphRun(FontResourceId fontId, float fontSize, GlyphOrientation orientation,
-                     int[] glyphIds, float[] xOffsets, float[] yOffsets, Rect bounds, VariationCoordinates variations) {
+                     int[] glyphIds, float[] xOffsets, float[] yOffsets, Rect bounds, VariationCoordinates variations,
+                     boolean syntheticBold, float syntheticObliqueSkew) {
+        if (!Float.isFinite(syntheticObliqueSkew)) throw new IllegalArgumentException("Invalid synthetic skew");
+        this.syntheticBold = syntheticBold;
+        this.syntheticObliqueSkew = syntheticObliqueSkew;
         this.variations = Objects.requireNonNull(variations);
         if (!Float.isFinite(fontSize) || fontSize <= 0) {
             throw new IllegalArgumentException("Invalid font size");
@@ -66,7 +81,15 @@ public final class GlyphRun {
     public static GlyphRun of(FontResourceId fontId, float fontSize, GlyphOrientation orientation,
                               int[] glyphIds, float[] xOffsets, float[] yOffsets, Rect bounds,
                               VariationCoordinates variations) {
-        return new GlyphRun(fontId, fontSize, orientation, glyphIds, xOffsets, yOffsets, bounds, variations);
+        return of(fontId, fontSize, orientation, glyphIds, xOffsets, yOffsets, bounds, variations, false, 0);
+    }
+
+    /// Copies positioned glyphs with the requested synthetic styling.
+    public static GlyphRun of(FontResourceId fontId, float fontSize, GlyphOrientation orientation,
+                              int[] glyphIds, float[] xOffsets, float[] yOffsets, Rect bounds,
+                              VariationCoordinates variations, boolean syntheticBold, float syntheticObliqueSkew) {
+        return new GlyphRun(fontId, fontSize, orientation, glyphIds, xOffsets, yOffsets, bounds, variations,
+                syntheticBold, syntheticObliqueSkew);
     }
 
     /// Creates a horizontal run.
@@ -124,6 +147,7 @@ public final class GlyphRun {
     @Override
     public boolean equals(@Nullable Object other) {
         return this == other || other instanceof GlyphRun run && fontId.equals(run.fontId)
+                && syntheticBold == run.syntheticBold && Float.compare(syntheticObliqueSkew, run.syntheticObliqueSkew) == 0
                 && variations.equals(run.variations) && fontSize == run.fontSize && orientation == run.orientation && bounds.equals(run.bounds)
                 && Arrays.equals(glyphIds, run.glyphIds) && Arrays.equals(xOffsets, run.xOffsets)
                 && Arrays.equals(yOffsets, run.yOffsets);
@@ -132,7 +156,7 @@ public final class GlyphRun {
     /// Hashes the same values used by equality.
     @Override
     public int hashCode() {
-        int hash = Objects.hash(fontId, fontSize, orientation, bounds, variations);
+        int hash = Objects.hash(fontId, fontSize, orientation, bounds, variations, syntheticBold, syntheticObliqueSkew);
         hash = 31 * hash + Arrays.hashCode(glyphIds);
         hash = 31 * hash + Arrays.hashCode(xOffsets);
         return 31 * hash + Arrays.hashCode(yOffsets);

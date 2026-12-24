@@ -49,6 +49,15 @@ final class ParagraphLayout {
     /// Widest shaped line.
     float inlineExtent;
 
+    /// True if text continues past the visible end.
+    boolean truncated;
+    /// A marker belongs to the visual edge, independently of the last bidi run.
+    @Nullable Marker marker;
+
+    /// Shaped overflow text has no source characters of its own.
+    @NotNullByDefault
+    record Marker(String text, Item item, float width) {}
+
     /// A contiguous run with one font and embedding level, or one atomic embed.
     @NotNullByDefault
     record Item(int start, int end, @Nullable TextStyle style, @Nullable FontEntry font,
@@ -127,7 +136,8 @@ final class ParagraphLayout {
                 int start = p;
                 int level = bidi.levelAt(start);
                 boolean rtl = (level & 1) != 0;
-                var font = style.fonts().cluster(text, p, next(p), rtl);
+                var font = (flags[start] & HARD) != 0 ? style.fonts().entries().getFirst()
+                        : style.fonts().cluster(text, p, next(p), rtl);
                 var current = UnicodeProperties.openTypeScriptTag(text.codePointAt(p));
                 if (!current.equals(DEFAULT)) script = current;
                 p = next(p);
@@ -147,13 +157,40 @@ final class ParagraphLayout {
                         if (!tag.equals(DEFAULT) && !tag.equals(script)) break;
                         int q = next(p);
                         if (!UnicodeProperties.isDefaultIgnorable(text.codePointAt(p))
-                                && style.fonts().cluster(text, p, q, rtl) != font) break;
+                                && style.fonts().cluster(text, p, q, rtl) != font) {
+                            q = bridgeNeutrals(p, span.end(), level, font, style.fonts());
+                            if (q == p) break;
+                        }
                         p = q;
                     }
                 }
                 items.add(new Item(start, p, style, style.resolve(font), script, null));
             }
         }
+    }
+
+    /// Keeps neutral punctuation in a covering fallback run bounded by the same face and bidi level.
+    private int bridgeNeutrals(int start, int end, int level, FontEntry font, FontFallbackChain fonts) {
+        if (font == fonts.entries().getFirst()) return start;
+        boolean rtl = (level & 1) != 0;
+        int p = start;
+        while (p < end && (flags[p] & HARD) == 0 && bidi.levelAt(p) == level) {
+            int cp = text.codePointAt(p);
+            boolean neutral = switch (Character.getType(cp)) {
+                case Character.SPACE_SEPARATOR, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION,
+                     Character.END_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION,
+                     Character.FINAL_QUOTE_PUNCTUATION, Character.OTHER_PUNCTUATION -> true;
+                default -> false;
+            };
+            int q = next(p);
+            if (!neutral || q != p + Character.charCount(cp)) {
+                return p > start && fonts.cluster(text, p, q, rtl) == font ? p : start;
+            }
+            if (font.face().glyphId(rtl ? UnicodeProperties.bidiMirror(cp) : cp) == 0 || q - start >= CHUNK)
+                return start;
+            p = q;
+        }
+        return start;
     }
 
     /// Locates a containing run without scanning earlier lines.
@@ -217,7 +254,9 @@ final class ParagraphLayout {
             }
             pen += w;
             p = next(p);
-            if ((flags[p] & SOFT) != 0) legal = p;
+            // The last ellipsized row may retain a partial word, but never a partial grapheme.
+            if ((flags[p] & SOFT) != 0 && (constraints.overflow() != TextOverflow.ELLIPSIS
+                    || rows.size() + 1 != constraints.maxLines())) legal = p;
         }
         return p;
     }
@@ -268,6 +307,15 @@ final class ParagraphLayout {
                 if (shorter == end) break;
                 end = shorter;
             }
+            if (rows.size() + 1 == constraints.maxLines()) {
+                boolean oversized = p < end && widths[p] > constraints.maxInlineExtent();
+                if (end < text.length() || oversized) {
+                    truncated = true;
+                    if (constraints.overflow() == TextOverflow.ELLIPSIS) end = ellipsize(p, end);
+                    addRow(p, end);
+                    return;
+                }
+            }
             addRow(p, end);
             p = end;
             if (p < text.length() && (flags[p] & HARD) != 0) {
@@ -276,6 +324,45 @@ final class ParagraphLayout {
             }
         }
         if (text.isEmpty()) addRow(0, 0);
+    }
+
+    /// Shapes the marker independently so mixed-direction content cannot reorder it.
+    ShapingBuffer shapeMarker(Marker suffix, boolean rtl) {
+        var item = suffix.item();
+        return shaper.shape(suffix.text(), 0, suffix.text().length(), Objects.requireNonNull(item.style()),
+                Objects.requireNonNull(item.font()), DEFAULT, rtl, constraints.writingMode());
+    }
+
+    /// Reserves measured marker width and reshapes the last retained run after a cut.
+    private int ellipsize(int start, int end) {
+        var last = items.get(indexAt(Math.max(start, end - 1)));
+        @Nullable var style = last.style() == null ? source.defaultStyle : last.style();
+        if (style == null) return end;
+        var face = style.fonts().resolve(0x2026);
+        boolean available = face.face().glyphId(0x2026) != 0;
+        String suffix = available ? "…" : "...";
+        if (!available) face = style.fonts().resolve('.');
+        var item = new Item(end, end, style, style.resolve(face), DEFAULT, null);
+        var shaped = shapeMarker(new Marker(suffix, item, 0), bidi.baseDirectionAt(start) == TextDirection.RTL);
+        float reserved = 0;
+        for (int i = 0; i < shaped.size; i++) reserved += shaped.advances[i];
+        marker = new Marker(suffix, item, reserved);
+        float availableWidth = constraints.maxInlineExtent() - reserved;
+        while (end > start) {
+            float width = 0;
+            int cut = start;
+            while (cut < end && width + widths[cut] <= availableWidth) {
+                width += widths[cut];
+                cut = next(cut);
+            }
+            while (cut > start && isHangingSpace(text.codePointAt(previous(cut)))) cut = previous(cut);
+            if (cut == end || cut == start) return cut;
+            end = cut;
+            var tail = items.get(indexAt(end - 1));
+            if (tail.end() == end) return end;
+            measure(tail, Math.max(start, tail.start()), end);
+        }
+        return end;
     }
 
     /// Combines alphabetic metrics or central column metrics with object baselines.
@@ -310,6 +397,7 @@ final class ParagraphLayout {
             index++;
         } while (index < items.size() && items.get(index).start < end);
         if (constraints.writingMode().isVertical()) before = after = Math.max(before, after);
+        if (marker != null) width += marker.width();
         rows.add(new Row(start, end, width, before, after));
         inlineExtent = Math.max(inlineExtent, width);
         blockExtent += before + after;

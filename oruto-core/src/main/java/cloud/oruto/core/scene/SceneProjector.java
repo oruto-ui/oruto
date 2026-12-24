@@ -1,5 +1,10 @@
 package cloud.oruto.core.scene;
 
+import cloud.oruto.base.geometry.Affine;
+import cloud.oruto.base.resource.GlyphRun;
+import cloud.oruto.scene.Path;
+import cloud.oruto.scene.Stroke;
+import cloud.oruto.text.DecorationSegment;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.geometry.Point;
@@ -294,7 +299,58 @@ public final class SceneProjector {
         @Override
         public void accept(Canvas canvas) {
             var brush = Brush.solid(foreground);
-            for (var span : layout.positionedGlyphRuns()) canvas.drawGlyphRun(span.glyphRun(), 0, 0, brush);
+            for (var span : layout.positionedGlyphRuns()) {
+                var run = span.glyphRun();
+                float skew = run.syntheticObliqueSkew();
+                if (skew == 0) draw(canvas, run, brush);
+                else {
+                    // Positive Y points down. Keep the baseline fixed and move ascenders right.
+                    canvas.withTransform(new Affine(1, -skew, skew * span.y(), 0, 1, 0), c -> draw(c, run, brush));
+                }
+            }
+            for (var mark : layout.decorations()) {
+                if (mark.width() <= 0 || mark.thickness() <= 0) continue;
+                var ink = mark.color() == null ? brush : Brush.solid(mark.color());
+                if (layout.writingMode().isVertical()) {
+                    canvas.withTransform(new Affine(0, 1, mark.x(), 1, 0, mark.y()),
+                            c -> decorate(c, mark, 0, 0, ink));
+                } else decorate(canvas, mark, mark.x(), mark.y(), ink);
+            }
+        }
+
+        /// Synthetic weight uses the same outline on every renderer.
+        private static void draw(Canvas canvas, GlyphRun run, Brush brush) {
+            canvas.drawGlyphRun(run, 0, 0, brush);
+            if (run.syntheticBold()) canvas.drawGlyphRun(run, Math.max(.5f, run.fontSize() * .035f), 0, brush);
+        }
+
+        /// Draws each mark around its metric center, limiting the final pattern to the run advance.
+        private static void decorate(Canvas canvas, DecorationSegment mark, float x, float y, Brush ink) {
+            float t = mark.thickness(), width = mark.width(), top = y - t * .5f;
+            switch (mark.style()) {
+                case SOLID -> canvas.fillRect(new Rect(x, top, width, t), ink);
+                case DOTTED, DASHED -> {
+                    boolean dotted = mark.style() == cloud.oruto.text.TextDecorationStyle.DOTTED;
+                    float length = dotted ? t : 3 * t;
+                    float step = Math.max(.5f, length + t);
+                    for (float start = 0; start < width; start += step) {
+                        float w = Math.min(length, width - start);
+                        if (dotted) canvas.fillCircle(x + start + w / 2, y, w / 2, ink);
+                        else canvas.fillRect(new Rect(x + start, top, w, t), ink);
+                    }
+                }
+                case WAVY -> {
+                    var path = Path.builder();
+                    path.moveTo(x, y);
+                    float step = Math.max(2, 3 * t), amplitude = 2 * t;
+                    for (float start = 0; start < width; start += step) {
+                        float end = Math.min(width, start + step);
+                        path.quadTo(x + (start + end) / 2, y + amplitude * ((end - start) / step), x + end, y);
+                        amplitude = -amplitude;
+                    }
+                    canvas.strokePath(path.build(), Stroke.width(t), ink);
+                }
+            }
         }
     }
 

@@ -32,6 +32,17 @@ public final class TextLayoutResult {
     private final @Unmodifiable List<GlyphRun> glyphRuns;
     /// Visual placements of inline objects.
     private final @Unmodifiable List<PlacedInlineEmbed> inlineEmbeds;
+    /// Whether the source continues beyond the visible text.
+    private final boolean truncated;
+    /// Physical line decoration segments.
+    private final @Unmodifiable List<DecorationSegment> decorations;
+
+    /// Whether the source continues beyond the visible text.
+    public boolean truncated() { return truncated; }
+
+    /// Physical line decorations in visual order.
+    public @Unmodifiable List<DecorationSegment> decorations() { return decorations; }
+
     /// Grapheme stops and direction flags.
     private final byte @Unmodifiable [] flags;
     /// Physical inline edges indexed by grapheme start.
@@ -40,7 +51,10 @@ public final class TextLayoutResult {
     /// Takes ownership of geometry after placement.
     TextLayoutResult(long revision, WritingMode mode, TextDirection direction, Size extent,
                      List<TextLine> lines, List<PositionedGlyphRun> runs, List<PlacedInlineEmbed> embeds,
-                     byte[] flags, float[] leading, float[] trailing) {
+                     byte[] flags, float[] leading, float[] trailing, boolean truncated,
+                     List<DecorationSegment> decorations) {
+        this.truncated = truncated;
+        this.decorations = List.copyOf(decorations);
         this.revision = revision;
         writingMode = mode;
         resolvedBaseDirection = direction;
@@ -167,6 +181,7 @@ public final class TextLayoutResult {
     /// Exposes both visual locations at a bidi transition, with affinity choosing the primary.
     public CaretMetrics caretFor(TextPosition position) {
         int p = Objects.checkIndex(position.utf16Offset(), flags.length);
+        if (truncated) p = Math.min(p, lines.getLast().endUtf16());
         boolean up = position.affinity() == CaretAffinity.UPSTREAM;
         if ((flags[p] & STOP) == 0) p = up ? previousGraphemeOffset(p) : nextGraphemeOffset(p);
         int index = lineAt(p, up);

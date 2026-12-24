@@ -1,74 +1,98 @@
 package cloud.oruto.core.host;
 
-import cloud.oruto.font.FontDirectoryScanner;
-import cloud.oruto.spi.font.*;
+import cloud.oruto.core.font.FontconfigParser;
+import cloud.oruto.font.FontIndexCache;
+import cloud.oruto.spi.font.SystemFontCatalog;
+import cloud.oruto.spi.font.SystemFontDescriptor;
+import cloud.oruto.spi.font.SystemFontProvider;
 import java.nio.file.Path;
-import java.text.Normalizer;
 import java.util.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Adapts a detached font index to the host discovery SPI.
+/// Recursively indexes directory fonts without retaining native handles.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class DirectorySystemFontProvider implements SystemFontProvider {
-    /// Immutable directory snapshot.
-    private final @Unmodifiable List<SystemFontDescriptor> fonts;
+    /// Immutable face and alias snapshot.
+    private final SystemFontCatalog catalog;
 
-    /// Faces indexed by normalized family.
-    private final @Unmodifiable Map<String, @Unmodifiable List<SystemFontDescriptor>> families;
-
-    /// Scans once, retaining only metadata.
+    /// Indexes caller-supplied roots without persistent state.
     public DirectorySystemFontProvider(Path... paths) {
-        fonts = FontDirectoryScanner.scan(paths).stream().map(e -> new SystemFontDescriptor(
-                e.familyName(), Math.clamp(e.style().weightClass(), 1, 1000), e.style().italic(),
-                e.style().monospace(), e.filePath(), e.faceIndex())).toList();
-        var index = new LinkedHashMap<String, List<SystemFontDescriptor>>();
-        for (var font : fonts) index.computeIfAbsent(key(font.familyName()), k -> new ArrayList<>()).add(font);
-        index.replaceAll((k, group) -> List.copyOf(group));
-        families = Collections.unmodifiableMap(index);
+        this(new FontIndexCache(null), paths);
+    }
+
+    /// Reuses the caller's cache, retaining only detached metadata.
+    public DirectorySystemFontProvider(FontIndexCache cache, Path... paths) {
+        this(cache, Map.of(), paths);
+    }
+
+    /// Excludes the last-resort diagnostic glyphs offered by macOS.
+    private DirectorySystemFontProvider(FontIndexCache cache, Map<String, List<String>> links, Path... paths) {
+        var fonts = cache.scan(paths).stream()
+                .filter(e -> !e.familyName().replace(" ", "").equalsIgnoreCase("LastResort"))
+                .map(e -> new SystemFontDescriptor(e.familyName(), Math.clamp(e.style().weightClass(), 1, 1000),
+                        e.style().italic() || e.style().oblique(), e.style().monospace(), e.filePath(), e.faceIndex(),
+                        e.unicodeRangeLo(), e.unicodeRangeHi(), e.codePageRange(), e.variable(), e.colorOutlines(),
+                        e.colorBitmaps(), e.localizedFamilies())).toList();
+        catalog = new SystemFontCatalog(fonts, links);
+    }
+
+    /// Discovers machine and user fonts with the default persistent index.
+    public static DirectorySystemFontProvider systemDefault() {
+        var cache = FontIndexCache.systemDefault();
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (os.startsWith("windows")) {
+            return new DirectorySystemFontProvider(cache, SystemFontCatalog.windowsDirectories().toArray(Path[]::new));
+        }
+        @Nullable String home = System.getProperty("user.home");
+        var roots = new ArrayList<Path>();
+        var config = new ArrayList<Path>();
+        if (os.startsWith("mac")) {
+            roots.add(Path.of("/System/Library/Fonts"));
+            roots.add(Path.of("/Library/Fonts"));
+            if (home != null) roots.add(Path.of(home, "Library", "Fonts"));
+        } else {
+            roots.add(Path.of("/usr/share/fonts"));
+            roots.add(Path.of("/usr/local/share/fonts"));
+            config.add(Path.of("/etc/fonts/fonts.conf"));
+            config.add(Path.of("/etc/fonts/conf.d"));
+            if (home != null) {
+                roots.add(Path.of(home, ".local/share/fonts"));
+                roots.add(Path.of(home, ".fonts"));
+                config.add(Path.of(home, ".config/fontconfig/fonts.conf"));
+            }
+        }
+        return new DirectorySystemFontProvider(cache, FontconfigParser.parse(config.toArray(Path[]::new)),
+                roots.toArray(Path[]::new));
+    }
+
+    /// Built-in preferences usable without a host or a filesystem scan.
+    public static @Unmodifiable List<String> genericFamilies(String genericFamily, Locale locale) {
+        return SystemFontCatalog.genericFamilies(genericFamily, locale);
     }
 
     /// All discovered faces.
-    public @Unmodifiable List<SystemFontDescriptor> availableFonts() { return fonts; }
+    @Override public @Unmodifiable List<SystemFontDescriptor> availableFonts() { return catalog.availableFonts(); }
 
-    /// Locale-independent normalized family key.
-    private static String key(String name) {
-        return Normalizer.normalize(name.strip(), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+    /// Finds canonical and localized family names.
+    @Override public @Nullable SystemFontDescriptor match(String family, int weight, boolean italic) {
+        return catalog.match(family, weight, italic);
     }
 
-    /// Finds a face of the same family, favoring the requested slant.
-    public @Nullable SystemFontDescriptor match(String family, int weight, boolean italic) {
-        String target = key(family);
-        return families.getOrDefault(target, List.of()).stream()
-                .min(Comparator.comparingInt((SystemFontDescriptor f) -> f.italic() == italic ? 0 : 1)
-                        .thenComparingLong(f -> Math.abs((long) f.weight() - weight))).orElse(null);
+    /// Regional CJK preferences precede other CJK variants.
+    @Override public @Unmodifiable List<SystemFontDescriptor> defaultFallbackChain(Locale locale) {
+        return catalog.defaultFallbackChain(locale);
     }
 
-    /// Regional CJK preferences precede other CJK variants. Emoji follow text families.
-    public @Unmodifiable List<SystemFontDescriptor> defaultFallbackChain(Locale locale) {
-        String region = switch (locale.getLanguage()) {
-            case "ja" -> "jp";
-            case "ko" -> "kr";
-            case "zh" -> locale.getScript().equals("Hant") || locale.getScript().isEmpty() &&
-                    Set.of("TW", "HK", "MO").contains(locale.getCountry()) ? "tc" : "sc";
-            default -> "latin";
-        };
-        return families.keySet().stream().map(f -> Objects.requireNonNull(match(f, 400, false)))
-                .sorted(Comparator.comparingInt(f -> rank(key(f.familyName()), region))).toList();
+    /// Ordered preferences collected from fontconfig aliases.
+    @Override public @Unmodifiable Map<String, @Unmodifiable List<String>> familyFallbackLinks() {
+        return catalog.familyFallbackLinks();
     }
 
-    /// Maps common Windows, Apple and Noto family names to script groups.
-    private static int rank(String name, String region) {
-        if (name.contains("emoji")) return 5;
-        String script;
-        if (name.contains("yahei") || name.contains("simsun") || name.contains(" sc")) script = "sc";
-        else if (name.contains("jhenghei") || name.contains("mingliu") || name.contains(" tc")) script = "tc";
-        else if (name.contains("meiryo") || name.contains("yu gothic") || name.contains(" jp")) script = "jp";
-        else if (name.contains("malgun") || name.contains(" kr")) script = "kr";
-        else if (name.equals("segoe ui") || name.equals("arial") || name.equals("noto sans")) script = "latin";
-        else return 4;
-        return script.equals(region) ? 0 : script.equals("latin") ? 1 : 2;
+    /// Local alias preferences followed by built-in defaults.
+    @Override public @Unmodifiable List<String> genericFamilyFallbacks(String genericFamily, Locale locale) {
+        return catalog.genericFamilyFallbacks(genericFamily, locale);
     }
 }

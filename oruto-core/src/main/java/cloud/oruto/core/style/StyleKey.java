@@ -1,5 +1,10 @@
 package cloud.oruto.core.style;
 
+import cloud.oruto.text.FontSlant;
+import cloud.oruto.text.FontSynthesis;
+import cloud.oruto.text.TextDecoration;
+import java.util.List;
+import org.jetbrains.annotations.Unmodifiable;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.CornerRadii;
@@ -48,6 +53,19 @@ public final class StyleKey<T> {
     public static final StyleKey<Float> PADDING_BLOCK = length(0f);
     /// Space between neighboring elements.
     public static final StyleKey<Float> GAP = length(0f);
+    /// Ordered family names and CSS generics.
+    public static final StyleKey<@Unmodifiable List<String>> FONT_FAMILY =
+            new StyleKey<>(List.of("system-ui"), DirtyDomain.LAYOUT, null, true);
+    /// Preferred upright, italic or oblique design.
+    public static final StyleKey<FontSlant> FONT_SLANT =
+            new StyleKey<>(FontSlant.NORMAL, DirtyDomain.LAYOUT, null, true);
+    /// Allowed substitutes for missing weight or slant designs.
+    public static final StyleKey<FontSynthesis> FONT_SYNTHESIS =
+            new StyleKey<>(FontSynthesis.ALL, DirtyDomain.LAYOUT, null, true);
+    /// Local text marks use the metrics of each shaped run.
+    public static final StyleKey<TextDecoration> TEXT_DECORATION =
+            new StyleKey<>(TextDecoration.NONE, DirtyDomain.LAYOUT, null);
+
     /// Inherited variable-font weight in CSS weight units.
     public static final StyleKey<Float> FONT_WEIGHT = new StyleKey<>(400f, DirtyDomain.LAYOUT,
             (a, b, t) -> Math.clamp(ValueInterpolator.FLOAT.interpolate(a, b, t), 1f, 1000f), true);
@@ -112,6 +130,10 @@ public final class StyleKey<T> {
         if (this == PADDING_INLINE) return "PADDING_INLINE";
         if (this == PADDING_BLOCK) return "PADDING_BLOCK";
         if (this == GAP) return "GAP";
+        if (this == FONT_FAMILY) return "FONT_FAMILY";
+        if (this == FONT_SLANT) return "FONT_SLANT";
+        if (this == FONT_SYNTHESIS) return "FONT_SYNTHESIS";
+        if (this == TEXT_DECORATION) return "TEXT_DECORATION";
         if (this == FONT_WEIGHT) return "FONT_WEIGHT";
         if (this == FONT_SIZE) return "FONT_SIZE";
         return super.toString();

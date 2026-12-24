@@ -1,7 +1,9 @@
 package cloud.oruto.platform.win32;
 
 import cloud.oruto.platform.win32.internal.Win32EventLoop;
+import cloud.oruto.platform.win32.internal.Win32SystemFonts;
 import cloud.oruto.spi.clipboard.ClipboardCapability;
+import cloud.oruto.spi.font.SystemFontProvider;
 import cloud.oruto.spi.host.SystemAppearanceCapability;
 import cloud.oruto.spi.dialog.FileDialogCapability;
 import cloud.oruto.spi.host.HostEventLoop;
@@ -23,6 +25,9 @@ public final class Win32PlatformHost implements PlatformHost {
     /// Owns the native class, callback and message-only window.
     private final Win32EventLoop loop;
 
+    /// Font discovery incurs no cost until requested.
+    private @Nullable SystemFontProvider fonts;
+
     /// Requires a 64-bit Windows platform thread and native access for this module.
     public Win32PlatformHost() {
         if (!System.getProperty("os.name").startsWith("Windows")) {
@@ -42,6 +47,10 @@ public final class Win32PlatformHost implements PlatformHost {
     /// Returns optional desktop services on the platform thread.
     @Override
     public <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (capabilityType == SystemFontProvider.class) {
+            if (fonts == null) fonts = Win32SystemFonts.discover();
+            return capabilityType.cast(fonts);
+        }
         if (capabilityType == cloud.oruto.spi.tray.TrayCapability.class) return capabilityType.cast(loop.tray());
         if (capabilityType == cloud.oruto.spi.shortcut.GlobalShortcutCapability.class) return capabilityType.cast(loop.shortcuts());
         if (capabilityType == cloud.oruto.spi.host.DisplayTopologyCapability.class) return capabilityType.cast(loop.displays());

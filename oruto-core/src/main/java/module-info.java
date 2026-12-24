@@ -6,6 +6,7 @@ module cloud.oruto.core {
     requires transitive cloud.oruto.text;
     requires transitive cloud.oruto.image;
     requires transitive cloud.oruto.scene;
+    requires transitive cloud.oruto.render.cpu;
 
     uses cloud.oruto.spi.controller.ControllerProvider;
     exports cloud.oruto.core;
@@ -19,6 +20,7 @@ module cloud.oruto.core {
     exports cloud.oruto.core.scene;
     exports cloud.oruto.core.input;
     exports cloud.oruto.core.focus;
+    exports cloud.oruto.core.font;
     exports cloud.oruto.core.control;
     exports cloud.oruto.core.semantics;
 }

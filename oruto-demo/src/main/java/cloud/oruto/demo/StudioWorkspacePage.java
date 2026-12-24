@@ -1,5 +1,7 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.text.TextDecoration;
+import cloud.oruto.text.TextOverflow;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Point;
 import cloud.oruto.base.geometry.Rect;
@@ -91,7 +93,34 @@ final class StudioWorkspacePage {
                         FlexItem.grow(1).applyTo(outputInspectorCard(state)));
 
         return Column.create().gap(16).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(hero, transport, inspector);
+                .children(hero, transport, inspector, typography(state));
+    }
+
+    /// Previews the clip title, fallback faces and constrained captions with the current weight controls.
+    private static Widget typography(StudioState state) {
+        var title = TextWidget.bind(state.title::get).fontFamily("Segoe UI Variable", "Inter Variable", "system-ui").italic()
+                .overflow(TextOverflow.ELLIPSIS).maxLines(1);
+        title.style(s -> s.fontSize(20).bind(StyleKey.FONT_WEIGHT, () -> (float) state.weights.get().upper()));
+        var bold = TextWidget.of("Night train  \u591c\u73ed\u5217\u8f66").fontFamily("Arial", "sans-serif");
+        bold.style(s -> s.fontWeight(700).fontSize(17));
+        var symbols = TextWidget.of("\ud83d\ude00   \ud83d\ude80   \u2705      \u00a9   \u2122      \u2764\ufe0e   \u2764\ufe0f");
+        symbols.style(s -> s.fontSize(19));
+        var single = TextWidget.of("Take 04   /   Platform ambience, distant footsteps and an overnight train arriving in the rain")
+                .maxLines(1).overflow(TextOverflow.ELLIPSIS);
+        var caption = TextWidget.of("A station after midnight. Rain taps the glass as the last train pulls away. "
+                + "The announcements fade and a low, steady rhythm returns to the empty platform.")
+                .maxLines(2).overflow(TextOverflow.ELLIPSIS);
+        var marks = Row.create().gap(18).children(
+                TextWidget.of("Transcript").decoration(TextDecoration.UNDERLINE),
+                TextWidget.of("Outtake").decoration(TextDecoration.STRIKETHROUGH),
+                TextWidget.of("Review").decoration(TextDecoration.WAVY_UNDERLINE.withColor(Color.argb8(0xffd94b43))));
+        var faces = Column.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(title, bold, symbols);
+        var captions = Column.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(single, caption, marks);
+        return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                StudioComponents.sectionHeader("Typography", "Adjust the upper weight to preview the clip title", null),
+                Row.create().gap(24).crossAxisAlignment(CrossAxisAlignment.START)
+                        .children(FlexItem.grow(1).applyTo(faces), FlexItem.grow(1).applyTo(captions))));
     }
 
     /// Toggles waveform playback and updates the status line.

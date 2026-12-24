@@ -3,6 +3,7 @@
 module cloud.oruto.platform.win32 {
     requires static org.jetbrains.annotations;
     requires transitive cloud.oruto.spi;
+    requires cloud.oruto.font;
     requires cloud.oruto.image;
 
     exports cloud.oruto.platform.win32;

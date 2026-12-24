@@ -1,0 +1,134 @@
+package cloud.oruto.core.font;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.base.resource.ImageResourceId;
+import cloud.oruto.base.resource.VariationCoordinates;
+import cloud.oruto.core.scene.ColorGlyphArtwork;
+import cloud.oruto.core.scene.OutlineAdapter;
+import cloud.oruto.font.*;
+import cloud.oruto.font.color.GlyphBitmap;
+import cloud.oruto.font.color.GlyphBitmapFormat;
+import cloud.oruto.image.*;
+import cloud.oruto.render.cpu.*;
+import cloud.oruto.scene.DisplayList;
+import cloud.oruto.scene.PathSink;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+/// Font resources shared by CPU, GPU and remote render workers.
+@NotNullByDefault
+final class FontArtwork implements GlyphOutlineResolver, AutoCloseable {
+    /// One scratch area per independent rendering thread.
+    @NotNullByDefault
+    private static final class State {
+        /// Reused path extraction workspace.
+        final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
+        /// Most recent design and variation instance.
+        @Nullable FontFace source, instance;
+    }
+
+    /// Vector artwork can depend on the foreground, unlike decoded strikes.
+    @NotNullByDefault
+    private record Vector(FontResourceId font, int glyph, float size, Color foreground) {}
+
+    /// Sharing by native strike avoids re-decoding at every requested point size.
+    @NotNullByDefault
+    private record Strike(FontResourceId font, int glyph, int ppem) {}
+
+    /// Immutable heap pixels remain usable by outstanding frame views after LRU eviction.
+    private static final DecodeOptions OPTIONS = DecodeOptions.builder().preferredPixelFormat(PixelFormat.RGBA8_UNORM)
+            .preferredAlphaMode(AlphaMode.STRAIGHT).maxDimension(4096).maxPixelBytes(16L << 20).build();
+    /// Opened font resources.
+    private final Map<FontResourceId, FontFace> faces = new ConcurrentHashMap<>();
+    /// Thread-confined path extraction state.
+    private final ThreadLocal<State> outlines = ThreadLocal.withInitial(State::new);
+    /// Frequently used COLR fragments.
+    private final LinkedHashMap<Vector, DisplayList> vectors = new LinkedHashMap<>(64, .75f, true);
+    /// Lightweight identities survive pixel eviction and keep cached display lists valid.
+    private final Map<Strike, ImageResourceId> ids = new HashMap<>();
+    /// Original borrowed PNGs can be decoded again when revisiting an evicted image.
+    private final Map<ImageResourceId, GlyphBitmap> sources = new HashMap<>();
+    /// Only decoded image storage is retained in the LRU.
+    private final LinkedHashMap<ImageResourceId, ImageView> images = new LinkedHashMap<>(64, .75f, true);
+    /// Built-in codecs require no desktop toolkit.
+    private final ImageCodecRegistry codecs = ImageCodecRegistry.withBuiltins();
+
+    /// Publishes a design before exposing its id to layout.
+    void add(FontResourceId id, FontFace face) { faces.put(id, face); }
+
+    /// Number of loaded base designs.
+    int count() { return faces.size(); }
+
+    /// Live identities owned by the catalog.
+    @UnmodifiableView Set<FontResourceId> ids() { return Collections.unmodifiableSet(faces.keySet()); }
+
+    /// Uses the default design.
+    @Override public boolean emitOutline(FontResourceId id, int gid, float size, PathSink sink) {
+        return emitOutline(id, gid, size, VariationCoordinates.DEFAULT, sink);
+    }
+
+    /// Emits the same variation instance used for layout.
+    @Override public boolean emitOutline(FontResourceId id, int gid, float size,
+                                         VariationCoordinates coords, PathSink sink) {
+        @Nullable var base = faces.get(id);
+        if (base == null || !base.hasTrueTypeOutlines() && !base.hasCffOutlines()) return false;
+        var state = outlines.get();
+        if (state.source != base || state.instance == null || !state.instance.variations().equals(coords)) {
+            state.source = base;
+            state.instance = base.withVariations(coords);
+        }
+        return state.instance.emitOutline(gid, size, true, new OutlineAdapter(sink), state.scratch);
+    }
+
+    /// Prefers COLR when a specific glyph has both kinds of artwork.
+    synchronized @Nullable DisplayList color(FontResourceId id, int gid, float size, Color foreground) {
+        @Nullable var face = faces.get(id);
+        if (face == null) return null;
+        if (face.hasColorOutlines() && face.hasColorGlyph(gid)) {
+            var key = new Vector(id, gid, size, foreground);
+            @Nullable var vector = vectors.computeIfAbsent(key,
+                    ignored -> ColorGlyphArtwork.vector(face, gid, size, 0, foreground));
+            if (vectors.size() > 256) vectors.pollFirstEntry();
+            if (vector != null) return vector;
+        }
+        if (!face.hasBitmapStrikes()) return null;
+        @Nullable var bitmap = face.findBitmapGlyph(gid, size);
+        if (bitmap == null || bitmap.format() != GlyphBitmapFormat.PNG) return null;
+        var strike = new Strike(id, gid, bitmap.ppem());
+        var imageId = ids.computeIfAbsent(strike, ignored -> new ImageResourceId(FontManager.NEXT_ID.getAndIncrement()));
+        sources.putIfAbsent(imageId, bitmap);
+        if (image(imageId) == null) return null;
+        @Nullable var sbix = face.tableData(TableTag.SBIX);
+        boolean apple = sbix != null && sbix.asOverlappingSlice(bitmap.data()).isPresent();
+        return ColorGlyphArtwork.bitmap(bitmap, imageId, size, apple);
+    }
+
+    /// Decodes on first access and bounds retained image storage.
+    synchronized @Nullable ImageView image(ImageResourceId id) {
+        @Nullable var cached = images.get(id);
+        if (cached != null) return cached;
+        @Nullable var source = sources.get(id);
+        if (source == null) return null;
+        try (var pixels = codecs.decode(source.data(), OPTIONS)) {
+            var view = new ImageView(pixels.segment(), pixels.width(), pixels.height(), pixels.strideBytes(),
+                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, pixels.colorSpace());
+            if (images.size() >= 512) images.pollFirstEntry();
+            images.put(id, view);
+            return view;
+        } catch (ImageException damaged) {
+            return null;
+        }
+    }
+
+    /// Drops all borrowed data before the file mapping lifetime ends.
+    @Override public synchronized void close() {
+        outlines.remove();
+        faces.clear();
+        vectors.clear();
+        ids.clear();
+        sources.clear();
+        images.clear();
+    }
+}

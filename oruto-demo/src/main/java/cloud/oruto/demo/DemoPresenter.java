@@ -1,5 +1,8 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.base.resource.VariationCoordinates;
+import cloud.oruto.scene.PathSink;
 import cloud.oruto.core.host.WindowHostSession;
 import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.color.ColorSpace;
@@ -89,7 +92,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                     ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.BGRA8_UNORM;
             return new GpuImageData(image.segment(), image.width(), image.height(), image.strideBytes(),
                     format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
-        }, data.glyphs() instanceof GpuGlyphOutlineResolver shared ? shared : data.glyphs()::emitOutline,
+        }, new GpuOutlines(data.glyphs()),
                 data.colors(), this::externalTexture);
         fallback = hal != null ? new FallbackSurfacePresenter(this::gpu, this::recover) : null;
     }
@@ -188,6 +191,21 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             chain = null;
             renderer = null;
             device = null;
+        }
+    }
+
+    /// Keeps the normalized variation instance identical on the CPU and GPU.
+    @NotNullByDefault
+    private record GpuOutlines(GlyphOutlineResolver source) implements GpuGlyphOutlineResolver {
+        /// Emits a default design.
+        @Override public boolean emitOutline(FontResourceId id, int glyph, float size, PathSink sink) {
+            return source.emitOutline(id, glyph, size, sink);
+        }
+
+        /// Emits the design selected during shaping.
+        @Override public boolean emitOutline(FontResourceId id, int glyph, float size,
+                                             VariationCoordinates coordinates, PathSink sink) {
+            return source.emitOutline(id, glyph, size, coordinates, sink);
         }
     }
 }

@@ -1,5 +1,8 @@
 package cloud.oruto.core.style;
 
+import cloud.oruto.text.FontSlant;
+import cloud.oruto.text.FontSynthesis;
+import cloud.oruto.text.TextDecoration;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.CornerRadii;
@@ -159,6 +162,20 @@ public final class StyleBuilder {
     public StyleBuilder gap(float value) {
         return set(StyleKey.GAP, value);
     }
+
+    /// Selects inherited family preferences in descending priority.
+    public StyleBuilder fontFamily(String... names) {
+        return set(StyleKey.FONT_FAMILY, java.util.List.of(names));
+    }
+
+    /// Sets the inherited font slant.
+    public StyleBuilder fontSlant(FontSlant value) { return set(StyleKey.FONT_SLANT, value); }
+
+    /// Sets the inherited synthetic face policy.
+    public StyleBuilder fontSynthesis(FontSynthesis value) { return set(StyleKey.FONT_SYNTHESIS, value); }
+
+    /// Decorates this widget's text.
+    public StyleBuilder textDecoration(TextDecoration value) { return set(StyleKey.TEXT_DECORATION, value); }
 
     /// Sets an inherited weight, clamped to the typographic range.
     public StyleBuilder fontWeight(float value) {

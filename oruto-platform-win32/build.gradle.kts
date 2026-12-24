@@ -10,6 +10,7 @@ val demoJar = tasks.register<Jar>("demoJar") {
 
 dependencies {
     api(project(":oruto-spi"))
+    implementation(project(":oruto-font"))
     implementation(project(":oruto-image"))
     testImplementation(project(":oruto-core"))
     testImplementation(project(":oruto-widgets"))

@@ -1,5 +1,6 @@
 package cloud.oruto.core.environment;
 
+import cloud.oruto.core.font.FontManager;
 import cloud.oruto.core.input.InputModality;
 import cloud.oruto.spi.controller.ControllerGlyphStyle;
 import cloud.oruto.spi.host.DesktopLaunchCapability;
@@ -45,6 +46,9 @@ public final class Environment {
     });
     /// Marshals background completions onto the UI thread. Headless inline callbacks must run on that thread.
     public static final EnvironmentKey<Executor> UI_EXECUTOR = EnvironmentKey.of(() -> Runnable::run);
+    /// Resolves inherited family and style preferences for text widgets.
+    public static final EnvironmentKey<@Nullable FontManager> FONT_MANAGER = EnvironmentKey.of(() -> null);
+
     /// Language and regional formatting.
     public static final EnvironmentKey<Locale> LOCALE = EnvironmentKey.of(() -> Locale.ROOT);
     /// Physical writing axes.

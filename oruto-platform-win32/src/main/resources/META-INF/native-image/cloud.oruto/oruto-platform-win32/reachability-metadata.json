@@ -55,6 +55,8 @@
       {"returnType": "int", "parameterTypes": ["void*", "int", "int", "int", "void*", "void*"]},
       {"returnType": "void*", "parameterTypes": ["long long"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*", "void*", "int", "void*", "void*", "void*"]},
+      {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "int", "void*"]},
+      {"returnType": "int", "parameterTypes": ["void*", "int", "void*", "void*", "void*", "void*", "void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["int", "int", "void*", "int"]},
       {"returnType": "void", "parameterTypes": ["void*", "int"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "void*", "void*"]},

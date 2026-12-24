@@ -96,7 +96,6 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         this.tracker=tracker;
         this.interactive=interactive;
         displays=host.queryCapability(DisplayTopologyCapability.class);
-        for (var font:fonts.chain().entries()) tracker.pin(ResourceKey.of(font.id()));
     }
 
     /// Listens once per host, independent of tab mount state.
@@ -477,7 +476,6 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
                     closePin();
                 } finally {
                     if (current != null) tracker.unpin(ResourceKey.of(current.id()));
-                    for (var font : fonts.chain().entries()) tracker.unpin(ResourceKey.of(font.id()));
                     tracker.collectReclaimable();
                 }
             }

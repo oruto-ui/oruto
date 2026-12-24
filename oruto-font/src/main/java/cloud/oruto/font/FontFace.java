@@ -9,6 +9,7 @@ import cloud.oruto.font.table.GsubTable;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.List;
 import org.jetbrains.annotations.Unmodifiable;
@@ -33,6 +34,8 @@ public final class FontFace {
     private final FontMetrics metrics;
     /// Classification.
     private final FontStyle style;
+    /// OS/2 coverage hints shared by all instances of the face.
+    private final long unicodeRangeLo, unicodeRangeHi, codePageRange;
     /// Embedding rights.
     private final FontEmbeddingLicense license;
     /// Selected character maps.
@@ -91,17 +94,19 @@ public final class FontFace {
         vCount = vertical == null ? 0 : metricCount(required(VHEA), vertical);
         @Nullable MemorySegment os = tableData(OS2);
         @Nullable MemorySegment post = tableData(POST);
-        int selection = os == null ? 0 : u16(os, 62);
-        boolean typo = (selection & 128) != 0;
-        boolean heights = os != null && u16(os, 0) >= 2;
+        unicodeRangeLo = rangePair(os, 42);
+        unicodeRangeHi = rangePair(os, 50);
+        codePageRange = codePageRange(os);
+        boolean typo = os != null && os.byteSize() >= 74 && (u16(os, 62) & 128) != 0;
+        boolean heights = os != null && os.byteSize() >= 90 && u16(os, 0) >= 2;
         metrics = new FontMetrics(units, typo ? s16(os, 68) : s16(hhea, 4),
                 typo ? s16(os, 70) : s16(hhea, 6), typo ? s16(os, 72) : s16(hhea, 8),
                 heights ? s16(os, 88) : 0, heights ? s16(os, 86) : 0,
-                post == null ? 0 : s16(post, 8), post == null ? 0 : s16(post, 10),
-                os == null ? 0 : s16(os, 28), os == null ? 0 : s16(os, 26),
+                decorationMetric(post, 8, -units / 10), decorationMetric(post, 10, Math.max(1, units / 20)),
+                decorationMetric(os, 28, units * 3 / 10), decorationMetric(os, 26, Math.max(1, units / 20)),
                 Rect.ofLTRB(left, bottom, right, top));
         style = style(mac, os, post);
-        license = new FontEmbeddingLicense(os == null ? 0 : u16(os, 8));
+        license = new FontEmbeddingLicense(os == null || os.byteSize() < 10 ? 0 : u16(os, 8));
         cmap = new CharacterMap(tableData(CMAP));
         kern = tableData(KERN);
         require(hasTable(GLYF) == hasTable(LOCA));
@@ -125,6 +130,9 @@ public final class FontFace {
         faceIndex = source.faceIndex;
         glyphCount = source.glyphCount;
         style = source.style;
+        unicodeRangeLo = source.unicodeRangeLo;
+        unicodeRangeHi = source.unicodeRangeHi;
+        codePageRange = source.codePageRange;
         license = source.license;
         cmap = source.cmap;
         horizontal = source.horizontal;
@@ -204,11 +212,36 @@ public final class FontFace {
 
     /// Reads classification without touching layout tables or outline offsets.
     static FontStyle style(int mac, @Nullable MemorySegment os, @Nullable MemorySegment post) {
-        int selection = os == null ? 0 : u16(os, 62);
-        return new FontStyle(os == null ? ((mac & 1) != 0 ? 700 : 400) : u16(os, 4),
-                os == null ? 5 : u16(os, 6), (selection & 1) != 0 || (mac & 2) != 0,
-                (selection & 512) != 0, post != null && word(post, 12) != 0);
+        int selection = os == null || os.byteSize() < 64 ? 0 : u16(os, 62);
+        return new FontStyle(os == null || os.byteSize() < 6 ? ((mac & 1) != 0 ? 700 : 400) : u16(os, 4),
+                os == null || os.byteSize() < 8 ? 5 : u16(os, 6), (selection & 1) != 0 || (mac & 2) != 0,
+                (selection & 512) != 0, post != null && post.byteSize() >= 16 && word(post, 12) != 0);
     }
+
+    /// Missing and zero metrics use em-relative defaults. Thickness must be positive.
+    private static int decorationMetric(@Nullable MemorySegment table, int offset, int fallback) {
+        int value = table == null || table.byteSize() < offset + 2 ? 0 : s16(table, offset);
+        return value == 0 || value < 0 && (offset == 10 || offset == 26) ? fallback : value;
+    }
+
+    /// OS/2 stores the lower-numbered flags in the first big-endian word.
+    static long rangePair(@Nullable MemorySegment os, int offset) {
+        return os == null || os.byteSize() < offset + 8 ? 0L : u32(os, offset) | u32(os, offset + 4) << 32;
+    }
+
+    /// Version zero has no code page flags.
+    static long codePageRange(@Nullable MemorySegment os) {
+        return os == null || os.byteSize() < 86 || u16(os, 0) < 1 ? 0L : rangePair(os, 78);
+    }
+
+    /// Unicode range bits 0 through 63.
+    public long unicodeRangeLo() { return unicodeRangeLo; }
+
+    /// Unicode range bits 64 through 127.
+    public long unicodeRangeHi() { return unicodeRangeHi; }
+
+    /// Code page range bits 0 through 63.
+    public long codePageRange() { return codePageRange; }
 
     /// Finds a directory record without requiring sorted tags.
     private static long record(MemorySegment data, long directory, TableTag tag) {
@@ -315,14 +348,42 @@ public final class FontFace {
 
     /// Typographic family, falling back to the legacy family.
     public @Nullable String familyName() {
-        @Nullable String value = name(16);
-        return value == null ? name(1) : value;
+        return familyName(tableData(NAME));
+    }
+
+    /// Both scanners and full faces prefer the typographic family.
+    static @Nullable String familyName(@Nullable MemorySegment names) {
+        @Nullable String value = name(names, 16);
+        return value == null || value.isBlank() ? name(names, 1) : value;
+    }
+
+    /// Distinct typographic and legacy family names in name-table order.
+    public @Unmodifiable List<String> localizedFamilies() {
+        return localizedFamilies(tableData(NAME));
+    }
+
+    /// Malformed alternate records do not disqualify an otherwise usable family.
+    static @Unmodifiable List<String> localizedFamilies(@Nullable MemorySegment names) {
+        if (names == null) return List.of();
+        int count = u16(names, 2), storage = u16(names, 4);
+        range(names, 6, 12L * count);
+        var families = new LinkedHashSet<String>();
+        for (int i = 0; i < count; i++) {
+            int p = 6 + i * 12;
+            int id = u16(names, p + 6);
+            if ((id != 1 && id != 16) || nameRank(names, p) == 0) continue;
+            int length = u16(names, p + 8), start = storage + u16(names, p + 10);
+            if ((length & 1) != 0 || start + length > names.byteSize()) continue;
+            var text = decodeName(names, start, length);
+            if (!text.isBlank()) families.add(text);
+        }
+        return List.copyOf(families);
     }
 
     /// Typographic style, falling back to the legacy subfamily.
     public @Nullable String subfamilyName() {
         @Nullable String value = name(17);
-        return value == null ? name(2) : value;
+        return value == null || value.isBlank() ? name(2) : value;
     }
 
     /// Full font name.
@@ -348,8 +409,7 @@ public final class FontFace {
         for (int i = 0; i < count; i++) {
             int p = 6 + i * 12;
             if (u16(names, p + 6) != nameId) continue;
-            int platform = u16(names, p), encoding = u16(names, p + 2);
-            int rank = platform == 3 && (encoding == 1 || encoding == 10) ? 3 : platform == 0 ? 1 : 0;
+            int rank = nameRank(names, p);
             if (rank == 0) continue;
             if (u16(names, p + 4) == 0x409) rank++;
             if (rank > score) {
@@ -360,7 +420,18 @@ public final class FontFace {
         if (best < 0) return null;
         int length = u16(names, best + 8);
         require(length % 2 == 0);
-        var text = slice(names, storage + u16(names, best + 10), length);
+        return decodeName(names, storage + u16(names, best + 10), length);
+    }
+
+    /// Windows Unicode records outrank generic Unicode records.
+    private static int nameRank(MemorySegment names, int p) {
+        int platform = u16(names, p), encoding = u16(names, p + 2);
+        return platform == 3 && (encoding == 1 || encoding == 10) ? 3 : platform == 0 ? 1 : 0;
+    }
+
+    /// Detaches only the selected string from the file mapping.
+    private static String decodeName(MemorySegment names, int start, int length) {
+        var text = slice(names, start, length);
         return new String(text.toArray(ValueLayout.JAVA_BYTE), StandardCharsets.UTF_16BE);
     }
 

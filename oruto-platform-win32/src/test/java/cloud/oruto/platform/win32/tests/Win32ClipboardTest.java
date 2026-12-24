@@ -7,6 +7,7 @@ import cloud.oruto.spi.clipboard.ClipboardCapability;
 import cloud.oruto.spi.clipboard.DataTransfer;
 import java.lang.foreign.*;
 import static java.lang.foreign.ValueLayout.*;
+import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -54,7 +55,20 @@ public final class Win32ClipboardTest {
     /// Never open the interactive clipboard, even briefly.
     @Test
     void privateWindowStation() throws Exception {
-        PrivateWindowStation.run(Win32ClipboardTest.class, "Windows denied clipboard access on the private station");
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java.exe").toString(),
+                "--module-path", System.getProperty("jdk.module.path"),
+                "--enable-native-access=cloud.oruto.platform.win32,cloud.oruto.platform.win32.tests", "--illegal-native-access=deny",
+                "--add-exports", "cloud.oruto.platform.win32/cloud.oruto.platform.win32.internal=cloud.oruto.platform.win32.tests",
+                "--module", "cloud.oruto.platform.win32.tests/" + Win32ClipboardTest.class.getName())
+                .redirectErrorStream(true).start();
+        try {
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS));
+            assumeTrue(process.exitValue() != 77, "Windows denied clipboard access on the private station");
+            assertEquals(0, process.exitValue(), new String(process.getInputStream().readAllBytes(), UTF_8));
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
+        }
     }
 
     /// The isolated station is required before any clipboard write.

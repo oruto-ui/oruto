@@ -279,6 +279,12 @@ enum Call {
     WindowFromPoint(ADDRESS, JAVA_LONG),
     /// Reads a registry value with type constraints.
     RegGetValueW(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// Opens the system font link registry key for enumeration.
+    RegOpenKeyExW(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
+    /// Enumerates font link source families.
+    RegEnumValueW(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
+    /// Releases an opened registry key.
+    RegCloseKey(JAVA_INT, ADDRESS),
     /// Reads accessibility preferences.
     SystemParametersInfoW(JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT),
     /// Enables shell file drops.
