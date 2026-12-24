@@ -26,11 +26,18 @@ final class WebDemoProbe implements WebSocket.Listener {
     private int opcode;
     /// Server sent shader initialization.
     private boolean initialized;
+    /// Optional Studio selection action, absent for mirror clients.
+    private final @Nullable java.util.function.Consumer<String> switcher;
+    /// Explicit switches already requested.
+    private int transitions;
     /// Received a GPU submission.
     private boolean submitted;
 
     /// Runs with or without a remote adapter.
-    private WebDemoProbe(boolean accelerate) { this.accelerate = accelerate; }
+    private WebDemoProbe(boolean accelerate, @Nullable java.util.function.Consumer<String> switcher) {
+        this.accelerate = accelerate;
+        this.switcher = switcher;
+    }
 
     /// Waits only during pre-loop smoke checks, when no UI events are needed.
     static void awaitPresentation(WindowHostSession session) {
@@ -43,7 +50,13 @@ final class WebDemoProbe implements WebSocket.Listener {
 
     /// Pumps the host normally while the JDK client handles all socket callbacks.
     static void run(PlatformHost host, URI uri, boolean accelerate) {
-        var probe = new WebDemoProbe(accelerate);
+        run(host, uri, accelerate, null);
+    }
+
+    /// Verifies explicit raster and GPU requests before simulating loss of the second device.
+    static void run(PlatformHost host, URI uri, boolean accelerate,
+                    @Nullable java.util.function.Consumer<String> switcher) {
+        var probe = new WebDemoProbe(accelerate, switcher);
         try (var client = HttpClient.newHttpClient()) {
             var ws = client.newWebSocketBuilder().header("Origin", "http://" + uri.getRawAuthority())
                     .buildAsync(URI.create("ws://" + uri.getRawAuthority() + "/ws"
@@ -79,10 +92,19 @@ final class WebDemoProbe implements WebSocket.Listener {
         if (last) {
             if (opcode == 2 && !submitted) {
                 if (!initialized || !accelerate) done.completeExceptionally(new AssertionError("Unexpected GPU batch"));
-                submitted = true;
-                socket.sendText("""
-                        {"type":"client_caps","webgpu":false}
-                        """, true);
+                if (switcher != null && transitions == 0) {
+                    transitions++;
+                    switcher.accept("raster");
+                } else if (switcher == null || transitions == 2 && initialized) {
+                    submitted = true;
+                    socket.sendText("""
+                            {"type":"client_caps","webgpu":false}
+                            """, true);
+                }
+            } else if (opcode == 1 && switcher != null && transitions == 1) {
+                initialized = false;
+                transitions++;
+                switcher.accept("webgpu");
             } else if (opcode == 1 && (!accelerate || submitted)) {
                 done.complete(true);
             }

@@ -42,7 +42,7 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
         Math.multiplyExact(width, 4);
         if (bitmap == null || bitmap.width != width || bitmap.height != height) {
             disposeBitmap();
-            bitmap = new Bitmap(window.hwnd, width, height);
+            bitmap = new Bitmap(window.presentationHandle(), width, height);
         }
         acquired = new Frame(bitmap, ++sequence);
         return acquired;
@@ -50,7 +50,7 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
 
     /// Repaints exposed pixels unless a concurrent frame will replace them.
     synchronized void repaint(MemorySegment dc) {
-        if (acquired == null && bitmap != null) bitmap.blit(dc, window.hwnd, 0, 0, bitmap.width, bitmap.height);
+        if (acquired == null && bitmap != null) bitmap.blit(dc, window.presentationHandle(), 0, 0, bitmap.width, bitmap.height);
     }
 
     /// Monotonic count of frames acquired on this surface.
@@ -247,13 +247,13 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
                     w = clamped.width();
                     h = clamped.height();
                 }
-                var dc = GetDC.handle(window.hwnd);
+                var dc = GetDC.handle(window.presentationHandle());
                 try {
-                    buffer.blit(dc, window.hwnd, x, y, w, h);
+                    buffer.blit(dc, window.presentationHandle(), x, y, w, h);
                     lastPresentFull = physicalDamage == null
                             || (x == 0 && y == 0 && w == buffer.width && h == buffer.height);
                 } finally {
-                    ReleaseDC.check(window.hwnd, dc);
+                    ReleaseDC.check(window.presentationHandle(), dc);
                 }
             }
         }

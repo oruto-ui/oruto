@@ -48,4 +48,7 @@ public final class D3D11GpuHal implements GpuHal {
         }
         return new D3D11Device(warp);
     }
+
+    /// Identifies the backend before the first device opens.
+    @Override public String backendId() { return "d3d11"; }
 }

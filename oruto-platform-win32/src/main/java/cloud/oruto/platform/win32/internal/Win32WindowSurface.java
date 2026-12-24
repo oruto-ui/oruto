@@ -1,5 +1,7 @@
 package cloud.oruto.platform.win32.internal;
 
+import org.jetbrains.annotations.Nullable;
+import java.util.concurrent.FutureTask;
 import cloud.oruto.spi.nativeview.*;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.spi.host.WindowDescriptor;
@@ -16,7 +18,7 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /// Top-level client surface with explicitly owned popup lifetimes.
 @NotNullByDefault
-final class Win32WindowSurface extends Win32Surface implements WindowSurface, WindowPlacementCapability, NativeViewHostCapability {
+final class Win32WindowSurface extends Win32Surface implements WindowSurface, WindowPlacementCapability, NativeViewHostCapability, PresentationSurfaceResetCapability {
     /// Outer frame relative to the owning monitor.
     @Override public Rect screenBounds() {
         requireLive();
@@ -107,6 +109,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
     /// Closes owned HWNDs while their owner is still valid.
     @Override
     void detachOwned() {
+        destroyChild();
         for (var slot : java.util.List.copyOf(slots)) slot.close();
         for (var popup : popups.toArray(Win32PopupSurface[]::new)) popup.close();
     }
@@ -169,5 +172,82 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         @Override protected void focus() { SetFocus.pointer(child); }
         /// Destroys the child HWND.
         @Override protected void destroySlot() { DestroyWindow.number(child); }
+    }
+
+    /// Allocated only on the first API handoff.
+    private volatile @Nullable MemorySegment renderHwnd;
+    /// A render worker may need the waiting platform thread to replace its child.
+    private volatile @Nullable FutureTask<Boolean> pendingReset;
+
+    @Override MemorySegment presentationHandle() {
+        var child = renderHwnd;
+        return child == null ? hwnd : child;
+    }
+
+    /// Dispatches sent messages required by DXGI without consuming posted input or paint.
+    @Override public void servicePresentationRequests() {
+        loop.checkOwner();
+        var request = pendingReset;
+        if (request != null) request.run();
+        try (var arena = Arena.ofConfined()) {
+            PeekMessageW.exactInt(arena.allocate(48, 8), NULL, 0, 0, 0);
+        }
+    }
+
+    @Override public boolean resetPresentationSurface() {
+        if (loop.isPlatformThread()) return replaceChild();
+        var task = new FutureTask<>(this::replaceChild);
+        pendingReset = task;
+        boolean interrupted = false;
+        try {
+            loop.post(task);
+            while (true) {
+                try {
+                    return task.get();
+                } catch (InterruptedException ignored) {
+                    interrupted = true;
+                } catch (java.util.concurrent.ExecutionException failure) {
+                    throw new IllegalStateException("Cannot replace presentation window", failure.getCause());
+                }
+            }
+        } finally {
+            pendingReset = null;
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+    }
+
+    /// Places the target behind native controls and preserves the parent input route.
+    private boolean replaceChild() {
+        requireLive();
+        presenter.hibernate();
+        var size = metrics().physicalSize();
+        var child = loop.createHandle(0, 0x54000000, "", 0, 0, size.width(), size.height(), hwnd);
+        try {
+            SetWindowPos.check(child, MemorySegment.ofAddress(1), 0, 0, 0, 0, 0x13);
+            destroyChild();
+        } catch (Throwable failure) {
+            DestroyWindow.number(child);
+            throw failure;
+        }
+        renderHwnd = child;
+        loop.renderChildren.put(child.address(), this);
+        return true;
+    }
+
+    /// Tracks the actual client extent after DPI and size changes.
+    void resizeChild() {
+        var child = renderHwnd;
+        if (child == null) return;
+        var size = metrics().physicalSize();
+        SetWindowPos.check(child, NULL, 0, 0, size.width(), size.height(), 0x14);
+    }
+
+    /// Detaches the child before releasing the owning HWND.
+    private void destroyChild() {
+        var child = renderHwnd;
+        if (child == null) return;
+        loop.renderChildren.remove(child.address());
+        renderHwnd = null;
+        DestroyWindow.check(child);
     }
 }

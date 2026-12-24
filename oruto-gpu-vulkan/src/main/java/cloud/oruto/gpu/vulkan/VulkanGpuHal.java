@@ -31,4 +31,7 @@ public final class VulkanGpuHal implements GpuHal {
         if (deviceIndex < 0) throw new IllegalArgumentException("Negative adapter index");
         return VulkanDevice.open(deviceIndex);
     }
+
+    /// Identifies the backend before the first device opens.
+    @Override public String backendId() { return "vulkan"; }
 }

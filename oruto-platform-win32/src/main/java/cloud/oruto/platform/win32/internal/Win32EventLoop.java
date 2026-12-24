@@ -110,6 +110,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private @Nullable Win32Clipboard clipboard;
     /// Preferences are queried only when requested by the host application.
     private @Nullable Win32Appearance appearance;
+    /// Input-transparent presentation children, independent of application window lifetime.
+    final HashMap<Long, Win32Surface> renderChildren = new HashMap<>();
     /// Live user and owned windows.
     private final HashMap<Long, Win32Surface> windows = new HashMap<>();
     /// UI-thread animation continuations, one at most per surface.
@@ -184,12 +186,12 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
 
     /// Tracks a fully created window.
     void attach(Win32Surface surface) {
-        windows.put(surface.nativeHandle(), surface);
+        windows.put(surface.hwnd.address(), surface);
     }
 
     /// Retires a destroyed handle and exits when the final top-level window closes.
     void detach(Win32Surface surface) {
-        windows.remove(surface.nativeHandle());
+        windows.remove(surface.hwnd.address());
         if (running && !closed && windows.isEmpty()) requestExit();
     }
 
@@ -256,7 +258,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     /// Dispatches a scalar message and returns its native result.
     public long sendMessage(long hwnd, int message, long wParam, long lParam) {
         checkOwner();
-        if (!windows.containsKey(hwnd)) throw new IllegalArgumentException("Unknown window");
+        if (!windows.containsKey(hwnd) && !renderChildren.containsKey(hwnd)) throw new IllegalArgumentException("Unknown window");
         switch (message) {
             case 0x001A, 0x0020, 0x031A, 0x003D, 0x0084, 0x0100, 0x0101, 0x0102, 0x0104, 0x0105,
                  0x010D, 0x010E, 0x010F, 0x0207, 0x0208, 0x020B, 0x020C -> {}
@@ -296,6 +298,17 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                 }
             }
             if (clipboard != null && hwnd.address() == mailbox.address() && clipboard.dispatch(message, wParam)) return 0;
+            if (!renderChildren.isEmpty()) {
+                @Nullable var owner = renderChildren.get(hwnd.address());
+                if (owner != null) {
+                    if (message == 0x0084) return -1; // HTTRANSPARENT
+                    if (message == 0x0014) return 1;
+                    if (message == 0x000F) {
+                        owner.paint(hwnd);
+                        return 0;
+                    }
+                }
+            }
             @Nullable Win32Surface window = windows.get(hwnd.address());
             if (window != null) {
                 long result = window.intercept(message, wParam, lParam);
@@ -485,6 +498,18 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         if (!enabled && !displayRequested && monitorWindow.address() != 0) {
             DestroyWindow.check(monitorWindow);
             monitorWindow = NULL;
+        }
+    }
+
+    /// Reads the actual client extent of an owned presentation target.
+    public cloud.oruto.base.geometry.IntSize presentationSize(long handle) {
+        checkOwner();
+        if (!renderChildren.containsKey(handle)) throw new IllegalArgumentException("Unknown presentation child");
+        try (var arena = Arena.ofConfined()) {
+            var rect = arena.allocate(16, 4);
+            GetClientRect.exactCheck(MemorySegment.ofAddress(handle), rect);
+            return new cloud.oruto.base.geometry.IntSize(rect.get(java.lang.foreign.ValueLayout.JAVA_INT, 8),
+                    rect.get(java.lang.foreign.ValueLayout.JAVA_INT, 12));
         }
     }
 }

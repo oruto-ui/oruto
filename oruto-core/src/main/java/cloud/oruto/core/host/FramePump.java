@@ -1,5 +1,7 @@
 package cloud.oruto.core.host;
 
+import cloud.oruto.spi.surface.PresentationSurfaceResetCapability;
+import java.util.concurrent.FutureTask;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.scene.sync.SceneDeltaEngine;
 import cloud.oruto.scene.sync.SlowConsumerChannel;
@@ -23,6 +25,9 @@ import org.jetbrains.annotations.Unmodifiable;
 /// One surface's synchronous queue or asynchronous single-slot mailbox.
 @NotNullByDefault
 final class FramePump implements AutoCloseable {
+    /// One outstanding synchronous mutation, submitted by the platform thread.
+    private volatile @Nullable FutureTask<Void> barrier;
+
     /// Independent queue namespaces for windows and their owned popups.
     private static final AtomicLong NEXT_ID = new AtomicLong();
     /// Local software consumer.
@@ -164,6 +169,16 @@ final class FramePump implements AutoCloseable {
                         render(base);
                         continue;
                     }
+                    var task = barrier;
+                    if (task != null) {
+                        if (mailbox.hasPending()) continue;
+                        task.run();
+                        synchronized (this) {
+                            barrier = null;
+                            notifyAll();
+                        }
+                        continue;
+                    }
                     if (trimming) {
                         if (mailbox.hasPending()) continue;
                         trim();
@@ -199,13 +214,8 @@ final class FramePump implements AutoCloseable {
         boolean success = false;
         try {
             @Nullable Rect damage = previous == null ? null : SceneDamage.computeDamage(previous, scene);
-            if (worker == null) {
+            synchronized (presenter) {
                 success = presenter.present(surface, scene, damage);
-            } else {
-                // Owned popups may share a stateful renderer with their parent.
-                synchronized (presenter) {
-                    success = presenter.present(surface, scene, damage);
-                }
             }
         } finally {
             previous = success ? scene : null;
@@ -219,25 +229,50 @@ final class FramePump implements AutoCloseable {
         }
     }
 
-    /// Drains published work and trims resources on the presenter thread.
-    synchronized void hibernate() {
+    /// Drains published frames before mutating presenter state on its owning thread.
+    synchronized void runBarrier(Runnable action) {
         checkFailure();
+        if (stopping || barrier != null || Thread.holdsLock(presenter)) {
+            throw new IllegalStateException("Presenter is busy or closed");
+        }
         if (worker == null) {
-            trim();
+            synchronized (presenter) {
+                previous = null;
+                action.run();
+            }
             return;
         }
-        trimming = true;
+        var task = new FutureTask<Void>(() -> {
+            synchronized (presenter) {
+                previous = null;
+                action.run();
+            }
+        }, null);
+        @Nullable var reset = surface.queryCapability(PresentationSurfaceResetCapability.class);
+        barrier = task;
         LockSupport.unpark(worker);
         boolean interrupted = false;
-        while (trimming && failure == null) {
+        while (barrier != null && failure == null) {
             try {
-                wait();
+                if (reset != null) reset.servicePresentationRequests();
+                wait(reset == null ? 0 : 2);
             } catch (InterruptedException ignored) {
                 interrupted = true;
             }
         }
         if (interrupted) Thread.currentThread().interrupt();
         checkFailure();
+        if (task.state() == java.util.concurrent.Future.State.FAILED) {
+            Throwable cause = task.exceptionNow();
+            if (cause instanceof RuntimeException runtime) throw runtime;
+            if (cause instanceof Error error) throw error;
+            throw new IllegalStateException(cause);
+        }
+    }
+
+    /// Drains published work and trims resources on the presenter thread.
+    void hibernate() {
+        runBarrier(presenter::hibernate);
     }
 
     /// Forces the next submission to repaint the full surface rather than reusing prior damage.
@@ -276,9 +311,11 @@ final class FramePump implements AutoCloseable {
             stopping = true;
             LockSupport.unpark(worker);
             boolean interrupted = false;
+            @Nullable var reset = surface.queryCapability(PresentationSurfaceResetCapability.class);
             while (worker.isAlive()) {
                 try {
-                    worker.join();
+                    if (reset != null) reset.servicePresentationRequests();
+                    worker.join(reset == null ? 0 : 2);
                 } catch (InterruptedException ignored) {
                     interrupted = true;
                 }

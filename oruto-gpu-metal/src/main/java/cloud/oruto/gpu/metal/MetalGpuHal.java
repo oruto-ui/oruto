@@ -24,4 +24,7 @@ public final class MetalGpuHal implements GpuHal {
     public static GpuDevice createDefault(Path archiveFile) {
         return new MetalDevice(archiveFile.toAbsolutePath());
     }
+
+    /// Identifies the backend before the first device opens.
+    @Override public String backendId() { return "metal"; }
 }

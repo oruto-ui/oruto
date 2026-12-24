@@ -424,6 +424,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
             for (var owner : new ArrayList<>(live)) owner.close();
             dummy.close();
             pipelines.close();
+            assert live.isEmpty() : "Vulkan handles retained after teardown: " + live.size();
         } catch (Exception failure) {
             throw new IllegalStateException(failure);
         } finally {

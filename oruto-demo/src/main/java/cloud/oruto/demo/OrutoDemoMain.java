@@ -1,5 +1,6 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.spi.surface.RemoteGpuCapability;
 import cloud.oruto.spi.gpu.GpuHal;
 import cloud.oruto.spi.gpu.GpuHalProvider;
 import cloud.oruto.spi.host.PlatformHostKind;
@@ -58,6 +59,21 @@ public final class OrutoDemoMain {
         return Map.copyOf(options);
     }
 
+    /// Lists compatible providers in automatic selection order without opening devices.
+    public static @Unmodifiable List<BackendOption> availableBackends(boolean nativeSurface,
+                                                                     @Nullable RemoteGpuCapability remote) {
+        if (remote != null) return List.of(BackendOption.of("webgpu"), BackendOption.of("raster"));
+        var options = new java.util.ArrayList<BackendOption>();
+        if (nativeSurface) {
+            ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
+                    .filter(GpuHalProvider::isAvailable)
+                    .sorted(Comparator.comparingInt(GpuHalProvider::priority).reversed())
+                    .forEach(provider -> options.add(BackendOption.of(provider.id())));
+        }
+        options.add(BackendOption.of("cpu"));
+        return List.copyOf(options);
+    }
+
     /// Finds a driver only when a native swapchain can be created.
     static @Nullable GpuHal gpu(String backend, boolean nativeSurface) {
         if (backend.equals("cpu")) return null;
@@ -96,6 +112,12 @@ public final class OrutoDemoMain {
             else if (arg.equals("--smoke")) smoke = true;
             else if (arg.equals("--devtools")) devtools = true;
             else if (!arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
+        }
+        if (smoke && platform.equals("headless") && Boolean.getBoolean("oruto.switchSmoke")) {
+            try (var host = new cloud.oruto.core.host.VirtualOutputHost()) {
+                OrutoShowcase.show(host, null, "cpu", webMode, true, false, null);
+            }
+            return;
         }
         if (smoke && backend.equals("vulkan") && Boolean.getBoolean("oruto.demo.optionalVulkan")) {
             var driver = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)

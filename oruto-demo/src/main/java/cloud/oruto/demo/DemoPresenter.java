@@ -1,5 +1,8 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.spi.surface.NativeHandleCapability;
+import cloud.oruto.spi.surface.PresentationSurfaceResetCapability;
+import java.util.function.Consumer;
 import cloud.oruto.base.resource.FontResourceId;
 import cloud.oruto.base.resource.VariationCoordinates;
 import cloud.oruto.scene.PathSink;
@@ -51,7 +54,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Primary surface, shared with the UI session.
     private final Surface window;
     /// Optional device factory selected by the application.
-    private final @Nullable GpuHal hal;
+    private @Nullable GpuHal hal;
     /// Negotiated per-surface backend, independent of native provider selection.
     private final @Nullable RemoteGpuCapability remote;
     /// Thread-local software presenters so concurrent popup/window render threads never share scratch buffers.
@@ -59,7 +62,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Per-thread software presenter lookup.
     private final ThreadLocal<CpuSurfacePresenter> cpu;
     /// Optional hardware path.
-    private final @Nullable FallbackSurfacePresenter fallback;
+    private @Nullable FallbackSurfacePresenter fallback;
     /// Image and outline adapters.
     private final GpuRenderResources resources;
     /// Lazy GPU handles owned by the presentation thread.
@@ -77,6 +80,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Remote devices can be replaced repeatedly as browser capabilities change.
     DemoPresenter(Surface window, RenderResources data, @Nullable GpuHal hal, @Nullable RemoteGpuCapability remote) {
         this.remote = remote;
+        active = BackendOption.of(remote != null ? "raster" : hal == null ? "cpu" : hal.backendId());
         this.hal = hal;
         this.window = window;
         cpu = ThreadLocal.withInitial(() -> {
@@ -97,10 +101,122 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         fallback = hal != null ? new FallbackSurfacePresenter(this::gpu, this::recover) : null;
     }
 
+    /// Last effective backend, also readable from the UI thread.
+    private volatile BackendOption active;
+    /// Retains an explicit raster choice across browser renegotiations.
+    private boolean preferRemoteGpu = true;
+    /// Invoked on the presenter thread when the effective selection changes.
+    private volatile @Nullable Consumer<BackendOption> backendChangeListener;
+
+    /// Returns the backend selected for the next presentation.
+    public String activeBackendId() { return active.id(); }
+
+    /// Returns a consistent snapshot of the badge and selection.
+    public BackendOption activeBackendOption() { return active; }
+
+    /// Observes both requested transitions and automatic recovery.
+    public void setBackendChangeListener(@Nullable Consumer<BackendOption> listener) {
+        backendChangeListener = listener;
+    }
+
+    /// Publishes only changes in the effective backend.
+    private void activate(String id) {
+        if (active.id().equals(id)) return;
+        active = BackendOption.of(id);
+        var listener = backendChangeListener;
+        if (listener != null) listener.accept(active);
+    }
+
+    /// Starts a fresh fallback policy for each successful generation.
+    private void selectNative(@Nullable GpuHal factory) {
+        hal = factory;
+        fallback = factory == null ? null : new FallbackSurfacePresenter(this::gpu, this::recover);
+        activate(factory == null ? "cpu" : factory.backendId());
+    }
+
+    /// Retires the native binding before opening a new device.
+    private void resetSurface() {
+        @Nullable var reset = window.queryCapability(PresentationSurfaceResetCapability.class);
+        if (reset != null) reset.resetPresentationSurface();
+    }
+
+    /// Switches on the presenter thread inside a session barrier. Invalid choices leave the device intact.
+    public synchronized BackendSwitchResult switchBackend(String target) {
+        if (target.equals(active.id()) && remote == null) return new BackendSwitchResult(false, active, null);
+        if (remote != null) {
+            if (!target.equals("raster") && !target.equals("webgpu") && !target.equals("auto")) {
+                return unavailable(target);
+            }
+            boolean automatic = target.equals("auto");
+            boolean ready = remote.isRemoteGpuReady();
+            if (target.equals("webgpu") && !ready) return unavailable(target);
+            preferRemoteGpu = !target.equals("raster");
+            String id = preferRemoteGpu && ready ? "webgpu" : "raster";
+            if (id.equals(active.id())) return new BackendSwitchResult(false, active, null);
+            hibernate();
+            if (id.equals("webgpu")) {
+                try {
+                    @Nullable var factory = remote.createRemoteGpuHal();
+                    if (factory == null) {
+                        preferRemoteGpu = automatic;
+                        return unavailable(target);
+                    }
+                    open(factory);
+                } catch (RuntimeException failure) {
+                    close();
+                    preferRemoteGpu = automatic;
+                    return new BackendSwitchResult(false, active, "WebGPU unavailable: " + failure.getMessage());
+                }
+            }
+            activate(id);
+            return new BackendSwitchResult(true, active, "Switched to " + active.label());
+        }
+
+        @Nullable GpuHal next;
+        try {
+            next = OrutoDemoMain.gpu(target, window.queryCapability(NativeHandleCapability.class) != null);
+        } catch (RuntimeException unavailable) {
+            return unavailable(target);
+        }
+        if (active.id().equals(next == null ? "cpu" : next.backendId())) {
+            return new BackendSwitchResult(false, active, null);
+        }
+        var previous = hal;
+        try {
+            hibernate();
+            resetSurface();
+            if (next != null) open(next);
+        } catch (RuntimeException failure) {
+            try {
+                close();
+                resetSurface();
+                if (previous != null) open(previous);
+                selectNative(previous);
+            } catch (RuntimeException recovery) {
+                close();
+                selectNative(null);
+            }
+            return new BackendSwitchResult(false, active, "Failed to switch to " + target + ": " + failure.getMessage());
+        }
+        selectNative(next);
+        return new BackendSwitchResult(true, active, "Switched to " + active.label());
+    }
+
+    /// Reports rejected selections without altering native resources.
+    private BackendSwitchResult unavailable(String target) {
+        return new BackendSwitchResult(false, active, "Backend unavailable: " + target);
+    }
+
     /// Releases the flip chain before painting the replacement DIB.
     private boolean recover(Surface surface, Scene scene, @Nullable Rect damage) {
         close();
-        return cpu.get().present(surface, scene, damage);
+        if (remote == null) {
+            selectNative(null);
+            resetSurface();
+        } else {
+            activate("raster");
+        }
+        return cpu.get().present(surface, scene, null);
     }
 
     /// Submits the latest physical size or skips a minimized window.
@@ -114,17 +230,20 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
 
     /// A busy remote swapchain retries after acknowledgement. Only device loss changes backend.
     private boolean browser(RemoteGpuCapability capability, Scene scene, @Nullable Rect damage) {
+        if (device == null && !capability.isRemoteGpuReady()) activate("raster");
         if (device != null && (device.isLost() || !capability.isRemoteGpuReady())) {
             close();
             damage = null;
+            activate("raster");
             System.out.println("Browser renderer: Raster PNG");
         }
-        if (capability.isRemoteGpuReady()) {
+        if (preferRemoteGpu && capability.isRemoteGpuReady()) {
             try {
                 if (device == null) {
                     @Nullable var factory = capability.createRemoteGpuHal();
                     if (factory == null) return cpu.get().present(window, scene, null);
                     open(factory);
+                    activate("webgpu");
                     damage = null;
                     System.out.println("Browser renderer: WebGPU");
                 }
@@ -194,6 +313,13 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             chain = null;
             renderer = null;
             device = null;
+            if (batches != null) {
+                try {
+                    batches.collectCompleted();
+                } catch (GpuDeviceLostException ignored) {
+                    // Device loss already invalidated the pending generation.
+                }
+            }
         }
     }
 

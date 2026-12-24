@@ -258,6 +258,21 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         return ui;
     }
 
+    /// Runs between presentations and requests a full repaint even after a failed mutation.
+    public void runOnPresentBarrier(Runnable action) {
+        requireOpen();
+        if (ui.currentPhase() != CommitPhase.IDLE || popups.stream().anyMatch(
+                popup -> popup.runtime().currentPhase() != CommitPhase.IDLE)) {
+            throw new IllegalStateException("Presentation changes require an idle UI");
+        }
+        try {
+            pump.runBarrier(Objects.requireNonNull(action));
+        } finally {
+            ui.requestCommit(DirtyDomain.PAINT);
+            if (active) surface.requestWakeup();
+        }
+    }
+
     /// Last successfully presented version, readable from any thread.
     public long presentedCommitVersion() {
         return pump.presented();

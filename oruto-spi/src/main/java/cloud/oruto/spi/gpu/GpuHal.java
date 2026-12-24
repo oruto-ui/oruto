@@ -9,4 +9,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 public interface GpuHal {
     /// Opens a caller-owned device generation.
     GpuDevice createDevice();
+
+    /// Stable provider identifier when the factory represents a known backend.
+    default String backendId() { return "gpu"; }
 }

@@ -237,6 +237,7 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
         Flush.run(context());
         try {
             for (var handle : new ArrayList<>(live)) handle.close();
+            assert live.isEmpty() : "D3D11 handles retained after teardown: " + live.size();
         } catch (Exception failure) {
             throw new IllegalStateException("D3D11 cleanup failed", failure);
         } finally {

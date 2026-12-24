@@ -120,6 +120,9 @@ final class StudioState {
     final Signal<String> statusMessage = Signal.of("Ready  ·  Press F12 to toggle DevTools");
     /// Live mirroring connection indicator shown in the header when enabled.
     final Signal<String> mirrorStatus = Signal.of("");
+    /// Effective selection, including device-loss and browser negotiation changes.
+    final Signal<String> backendId = Signal.of("cpu");
+
     /// Active rendering pipeline badge shown in the navigation rail footer.
     final Signal<String> rendererBadge = Signal.of("Software CPU");
     /// Whether the header reserves space for the remote mirror indicator.

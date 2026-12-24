@@ -35,7 +35,7 @@ record Win32Dialogs(Win32EventLoop loop) implements FileDialogCapability {
                 throw new IllegalArgumentException("Foreign dialog owner");
             }
             window.requireLive();
-            handle = window.nativeHandle();
+            handle = window.parentNativeHandle();
         }
         var hwnd = MemorySegment.ofAddress(handle);
         var future = new CompletableFuture<@Unmodifiable List<Path>>();

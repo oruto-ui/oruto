@@ -32,7 +32,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     /// Native handle for the life of this surface.
     final MemorySegment hwnd;
     /// Sole owner of GDI resources.
-    private final DibPresenter presenter = new DibPresenter(this);
+    final DibPresenter presenter = new DibPresenter(this);
     /// Coalesces wakeups posted concurrently.
     private final AtomicBoolean wakeup = new AtomicBoolean();
     /// Input tracking state, including in-flight character pairs.
@@ -135,6 +135,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
                     if (state != SurfaceLifecycleState.HIBERNATED) transition(SurfaceLifecycleState.OCCLUDED);
                 } else {
                     refreshMetrics();
+                    if (this instanceof Win32WindowSurface window) window.resizeChild();
                     if (state != SurfaceLifecycleState.HIBERNATED) {
                         transition(SurfaceLifecycleState.ACTIVE);
                         if (listener != null) listener.onPaintRequested();
@@ -148,7 +149,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             }
             case 0x0233 -> desktop.drop(MemorySegment.ofAddress(wParam), input.modifiers());
             case 0x02E0 -> resizeForDpi(lParam);
-            case 0x000F -> paint();
+            case 0x000F -> paint(hwnd);
             case 0x0113 -> { // WM_TIMER
                 if (wParam != TIMER) return false;
                 if (timerPending) {
@@ -262,16 +263,17 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     }
 
     /// Validates the update region even if a client callback fails.
-    private void paint() {
+    final void paint(MemorySegment target) {
         try (var temp = Arena.ofConfined()) {
             var paint = temp.allocate(72, 8);
-            var dc = BeginPaint.handle(hwnd, paint);
+            var dc = BeginPaint.handle(target, paint);
             try {
+                if (target.address() != presentationHandle().address()) return;
                 long before = presenter.sequence();
                 if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onPaintRequested();
                 if (presenter.sequence() == before || !presenter.lastPresentFull()) presenter.repaint(dc);
             } finally {
-                EndPaint.number(hwnd, paint);
+                EndPaint.number(target, paint);
             }
         }
     }
@@ -347,7 +349,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     /// Win64 HWND, or zero after close.
     @Override
     public final long nativeHandle() {
-        return state == SurfaceLifecycleState.CLOSED ? 0 : hwnd.address();
+        return state == SurfaceLifecycleState.CLOSED ? 0 : presentationHandle().address();
     }
 
     /// Current availability.
@@ -426,6 +428,8 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         }
         if (capabilityType == cloud.oruto.spi.nativeview.NativeViewHostCapability.class && this instanceof WindowSurface)
             return capabilityType.cast(this);
+        if (capabilityType == PresentationSurfaceResetCapability.class && this instanceof Win32WindowSurface)
+            return capabilityType.cast(this);
         if (capabilityType == NativeHandleCapability.class) return capabilityType.cast(this);
         if (capabilityType == SoftwarePresentCapability.class) return capabilityType.cast(presenter);
         return null;
@@ -464,4 +468,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             }
         }
     }
+
+    /// Destination for both swapchains and software blits.
+    MemorySegment presentationHandle() { return hwnd; }
 }

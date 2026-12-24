@@ -1,5 +1,8 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.core.focus.FocusOrigin;
+import cloud.oruto.core.focus.FocusTarget;
+import org.jetbrains.annotations.Unmodifiable;
 import cloud.oruto.spi.font.SystemFontProvider;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.color.ColorSpace;
@@ -108,8 +111,62 @@ final class OrutoShowcase {
     /// Active anchored details popup, replaced on subsequent invocations.
     private @Nullable PopupSession popup;
 
+    /// Device owner shared with the session.
+    private final DemoPresenter presenter;
+    /// Available choices remain stable across hot remounts.
+    private final @Unmodifiable List<BackendOption> options;
+
+    /// Keeps the status label and controlled selection in agreement.
+    private void reflectBackend(BackendOption option) {
+        state.backendId.set(option.id());
+        state.rendererBadge.set(option.label());
+    }
+
+    /// Defers the handoff until the selection popup and its event batch have closed.
+    private Widget backendControl(PlatformHost host, WindowHostSession session) {
+        if (options.size() == 1) {
+            return StudioComponents.badge(state.rendererBadge::get, StudioComponents.BadgeTone.INFORMATIVE);
+        }
+        var selected = Signal.computed(() -> {
+            String id = state.backendId.get();
+            for (var option : options) if (option.id().equals(id)) return option;
+            return options.getLast();
+        });
+        var previous = new AtomicReference<@Nullable FocusTarget>();
+        var control = ComboBox.controlled(options, BackendOption::label, selected, option -> {
+            var focus = session.runtime().focusManager();
+            var trigger = focus.currentFocus();
+            var restore = previous.getAndSet(null);
+            host.eventLoop().post(() -> {
+                if (session.runtime().isClosed()) return;
+                var result = switchTo(session, option.id());
+                session.runtime().runEventBatch(() -> {
+                    reflectBackend(result.active());
+                    if (result.message() != null) state.statusMessage.set(result.message());
+                    if (restore != null && restore.widget().isMounted() && Objects.equals(trigger, focus.currentFocus())) {
+                        focus.requestFocus(restore, FocusOrigin.PROGRAMMATIC);
+                    }
+                });
+            });
+        });
+        control.onFocus(event -> {
+            if (event.origin() == FocusOrigin.POINTER) previous.set(event.relatedTarget());
+        });
+        control.onBlur(event -> previous.set(null));
+        return control;
+    }
+
+    /// Changes only the presenter generation, retaining the live widget tree.
+    private BackendSwitchResult switchTo(WindowHostSession session, String id) {
+        var result = new AtomicReference<BackendSwitchResult>();
+        session.runOnPresentBarrier(() -> result.set(presenter.switchBackend(id)));
+        return result.get();
+    }
+
     /// Constructs the shell over a caller-owned desktop utility instance.
-    private OrutoShowcase(CaptureUtility utility) {
+    private OrutoShowcase(CaptureUtility utility, DemoPresenter presenter, @Unmodifiable List<BackendOption> options) {
+        this.presenter = presenter;
+        this.options = options;
         this.utility = utility;
     }
 
@@ -141,7 +198,10 @@ final class OrutoShowcase {
         var presenter = new DemoPresenter(window, fonts.resources(utility), hal, remote);
         var mode = browser ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
         var runtime = new UiRuntime();
-        var app = new OrutoShowcase(utility);
+        var app = new OrutoShowcase(utility, presenter, browser && remote == null
+                ? List.of(BackendOption.of("raster"))
+                : OrutoDemoMain.availableBackends(preview == null &&
+                        window.queryCapability(NativeHandleCapability.class) != null, remote));
         var owner = new AtomicReference<@Nullable WindowHostSession>();
         var toolsRef = new AtomicReference<@Nullable DevToolsSession>();
         var jobs = Executors.newVirtualThreadPerTaskExecutor();
@@ -151,7 +211,7 @@ final class OrutoShowcase {
         toolsRef.set(tools);
         var primary = tools == null ? presenter : tools.presenter();
         app.state.mirroring = mirrorConfig != null;
-        app.state.rendererBadge.set(hal != null ? "GPU (" + backend + ")" : browser ? "Browser Raster" : "Software CPU");
+        app.reflectBackend(browser ? BackendOption.of("raster") : presenter.activeBackendOption());
         try (presenter; jobs; tools; utility;
              @Nullable var mirror = mirrorConfig == null ? null : new NativeMirror(mirrorConfig, host, window, primary,
                      tracker, fonts, utility, text -> runtime.runEventBatch(() -> app.state.mirrorStatus.set(text)));
@@ -167,16 +227,21 @@ final class OrutoShowcase {
             }
             if (remote != null) {
                 remote.setRemoteGpuStateListener(() -> {
-                    boolean ready = remote.isRemoteGpuReady();
-                    app.state.rendererBadge.set(ready ? "WebGPU" : "Browser Raster");
-                    window.setFramePacing(ready
-                            ? new FramePacingConfig(FramePacingMode.CAPPED, 120, 2) : FramePacingConfig.DEFAULT);
                     session.runtime().requestCommit(DirtyDomain.PAINT);
                     window.requestWakeup();
                 });
             }
             session.setCloseHandler(host.eventLoop()::requestExit);
             var root = tools == null ? app.view(host, session, window, jobs, null) : tools.rootWidget();
+            presenter.setBackendChangeListener(option -> host.eventLoop().post(() -> {
+                if (root.isMounted() && presenter.activeBackendOption().equals(option)) {
+                    if (remote != null) {
+                        window.setFramePacing(option.gpu()
+                                ? new FramePacingConfig(FramePacingMode.CAPPED, 120, 2) : FramePacingConfig.DEFAULT);
+                    }
+                    runtime.runEventBatch(() -> app.reflectBackend(option));
+                }
+            }));
             session.setBackgroundColor(app.state.theme.peek().palette().canvas());
             if (tools != null) {
                 tools.setHibernateAction(() -> host.eventLoop().post(() -> {
@@ -200,6 +265,10 @@ final class OrutoShowcase {
             });
             if (tools != null) {
                 app.state.registerReloadState(tools.reload().registry(), root.mountScope());
+            }
+            if (smoke && Boolean.getBoolean("oruto.switchSmoke")) {
+                app.checkSwitching(host, session);
+                return;
             }
             if (smoke && Boolean.getBoolean("oruto.profilePlayback")) {
                 profilePlayback(host, session, presenter, app.state);
@@ -275,9 +344,75 @@ final class OrutoShowcase {
         if (mirror != null) mirror.smoke(host, Objects.requireNonNull(mirrorConfig).webGpuEnabled());
         if (endpoint != null && endpoint.endpointUri() != null) {
             runBrowser(session, remote, () ->
-                    WebDemoProbe.run(host, Objects.requireNonNull(endpoint.endpointUri()), accelerate));
+                    WebDemoProbe.run(host, Objects.requireNonNull(endpoint.endpointUri()), accelerate,
+                            id -> host.eventLoop().post(() -> {
+                                var result = app.switchTo(session, id);
+                                if (!result.switched()) throw new AssertionError(result);
+                            })));
         }
         if (!browser && tools == null) app.checkPlayback(host, session);
+    }
+
+    /// Exercises the mounted workspace with a deterministic playback clock across device generations.
+    private void checkSwitching(PlatformHost host, WindowHostSession session) {
+        var ui = session.runtime();
+        var clock = new java.util.concurrent.atomic.AtomicLong(host.nanoTime());
+        ui.setFrameClock(ignored -> clock.addAndGet(16_666_667L));
+        ui.runEventBatch(() -> state.title.set("Edited clip"));
+        session.commit();
+        clickPlayback(host, session);
+        var scroll = Objects.requireNonNull(ui.lastHitTestSnapshot()).entries().stream()
+                .map(e -> e.widget()).filter(w -> w instanceof ScrollView).map(w -> (ScrollView) w)
+                .findFirst().orElseThrow();
+        scroll.scrollBy(0, 12);
+        session.commit();
+        var focus = Objects.requireNonNull(ui.focusManager().currentFocus());
+        double offset = scroll.scrollY();
+        boolean nativeGpu = options.stream().anyMatch(o -> o.id().equals("d3d11"));
+        if (nativeGpu && !presenter.usingGpu()) throw new AssertionError("Missing initial D3D11 frame");
+        var choices = new java.util.ArrayList<>(List.of("unknown", "cpu"));
+        if (nativeGpu) {
+            choices.add("d3d11");
+            if (options.stream().anyMatch(o -> o.id().equals("vulkan"))) {
+                choices.addAll(List.of("vulkan", "cpu", "d3d11", "vulkan"));
+            }
+        }
+        choices.add("unknown");
+        for (var id : choices) {
+            long version = session.presentedCommitVersion();
+            float playhead = state.playhead.peek();
+            String previous = presenter.activeBackendId();
+            String expected = id.equals("unknown") ? previous : id;
+            var result = switchTo(session, id);
+            if (!expected.equals(result.active().id()) || result.switched() == previous.equals(expected)
+                    || id.equals("unknown") && result.message() == null) throw new AssertionError(result);
+            session.commit();
+            if (session.presentedCommitVersion() <= version || presenter.usingGpu() != result.active().gpu()
+                    || !state.title.peek().equals("Edited clip") || !state.playing.peek()
+                    || state.playhead.peek() <= playhead || state.page.peek() != StudioState.PAGE_STUDIO
+                    || !focus.equals(ui.focusManager().currentFocus()) || offset != scroll.scrollY()) {
+                throw new AssertionError("Workspace changed during " + result);
+            }
+            System.out.println("Verified backend " + expected);
+        }
+        ui.runEventBatch(() -> {
+            state.playing.set(false);
+            state.notes.insert(0, "Unsaved draft");
+        });
+        var draft = state.notes.snapshot();
+        for (int page : List.of(StudioState.PAGE_NOTES, StudioState.PAGE_GRAPHICS)) {
+            ui.runEventBatch(() -> state.page.set(page));
+            session.commit();
+            long before = session.presentedCommitVersion();
+            String id = nativeGpu && page == StudioState.PAGE_GRAPHICS ? "d3d11" : "cpu";
+            var result = switchTo(session, id);
+            session.commit();
+            if (!id.equals(presenter.activeBackendId()) || state.page.peek() != page
+                    || state.notes.snapshot() != draft || session.presentedCommitVersion() <= before
+                    || ui.lastFailure() != null) {
+                throw new AssertionError("Page handoff failed: " + result, ui.lastFailure());
+            }
+        }
     }
 
     /// Drives the hidden studio through two complete presses with animation frames between them.
@@ -373,7 +508,7 @@ final class OrutoShowcase {
         var exportDialog = Dialog.of("Export clip summary", exportSummary).actions("Done", "Back");
 
         var header = buildHeader(host, session, window, tools);
-        var rail = buildRail();
+        var rail = buildRail(host, session);
 
         var pageContent = Switch.of(state.page, current -> switch (current) {
             case StudioState.PAGE_CONTROLS -> ControlsGalleryPage.build(state);
@@ -482,7 +617,7 @@ final class OrutoShowcase {
     }
 
     /// Builds the left navigation rail with brand emblem, six pages, and runtime status badge.
-    private Widget buildRail() {
+    private Widget buildRail(PlatformHost host, WindowHostSession session) {
         var nav = Column.create().gap(4).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 navButton(StudioState.PAGE_STUDIO, "Clip Studio"),
                 navButton(StudioState.PAGE_CONTROLS, "Controls"),
@@ -500,7 +635,7 @@ final class OrutoShowcase {
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(footerHint.environment()).palette().textSecondary()));
         var footer = Column.create().gap(6).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 StudioComponents.divider(false),
-                StudioComponents.badge(state.rendererBadge::get, StudioComponents.BadgeTone.INFORMATIVE),
+                backendControl(host, session),
                 footerHint);
 
         var rail = Box.create().width(200).child(Column.create().gap(10)
