@@ -18,7 +18,7 @@ import static cloud.oruto.platform.macos.internal.MacosObjc.*;
 /// Main-thread pasteboard, appearance and asynchronous panel services.
 @NotNullByDefault
 @SuppressWarnings({"try","restricted"})
-final class MacosDesktop implements ClipboardCapability, SystemAppearanceCapability, FileDialogCapability {
+final class MacosDesktop implements DesktopLaunchCapability, ClipboardCapability, SystemAppearanceCapability, FileDialogCapability {
     /// Main application.
     private final MacosPlatformHost host;
     /// Last known preference snapshot.
@@ -49,7 +49,7 @@ final class MacosDesktop implements ClipboardCapability, SystemAppearanceCapabil
         return NULL;
     });
     /// Captures the startup appearance.
-    MacosDesktop(MacosPlatformHost host) { this.host = host; refresh(); }
+    MacosDesktop(MacosPlatformHost host) { this.host = host; power = new MacosPower(host); refresh(); }
     /// Refreshes on workspace or view appearance notifications.
     void refresh() {
         var workspace = ptr(cls("NSWorkspace"),"sharedWorkspace");
@@ -79,6 +79,7 @@ final class MacosDesktop implements ClipboardCapability, SystemAppearanceCapabil
             }
             if (data.getText()!=null) msg("bpp",pb,"setString:forType:",str(data.getText()),str("public.utf8-plain-text"));
             if (data.getHtml()!=null) msg("bpp",pb,"setString:forType:",str(data.getHtml()),str("public.html"));
+            checkClipboard();
         }
     }
     /// Reads all supported representations, including file lists during drag operations.
@@ -163,6 +164,8 @@ final class MacosDesktop implements ClipboardCapability, SystemAppearanceCapabil
     }
     /// Cancels panels before host disposal.
     void close() {
+        setChangeListener(null);
+        power.setListener(null);
         listener = null;
         try (var scope = pool()) {
             for (long id : List.copyOf(PENDING.keySet())) {
@@ -175,5 +178,79 @@ final class MacosDesktop implements ClipboardCapability, SystemAppearanceCapabil
                 }
             }
         }
+    }
+
+    /// Separate callback type from appearance preferences.
+    final MacosPower power;
+    /// Active clipboard observer.
+    private @Nullable Runnable changeListener;
+    /// Run-loop timer retained only for the subscription.
+    private MemorySegment timer = NULL;
+    /// Last notified pasteboard generation.
+    private long changeCount;
+
+    /// Watch changes while active and refresh immediately on application activation.
+    @Override public void setChangeListener(@Nullable Runnable next) {
+        if ((changeListener == null) != (next == null)) {
+            var center = ptr(cls("NSNotificationCenter"), "defaultCenter");
+            var name = notificationName("NSApplicationDidBecomeActiveNotification");
+            if (next != null) {
+                changeCount = number(board(), "changeCount");
+                var action = sel("clipboardChanged:");
+                timer = ptr((MemorySegment) msg("pdpppb", cls("NSTimer"),
+                        "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:",
+                        0.5, host.screenObserver, action, NULL, (byte) 1), "retain");
+                send(center, "addObserver:selector:name:object:", host.screenObserver, action, name, NULL);
+            } else {
+                send(timer, "invalidate");
+                send(timer, "release");
+                timer = NULL;
+                send(center, "removeObserver:name:object:", host.screenObserver, name, NULL);
+            }
+        }
+        changeListener = next;
+    }
+
+    /// Coalesces local writes and external generation changes.
+    void checkClipboard() {
+        if (changeListener == null) return;
+        long next = number(board(), "changeCount");
+        if (next == changeCount) return;
+        changeCount = next;
+        changeListener.run();
+    }
+
+    /// Dispatches workspace calls on the AppKit thread.
+    private CompletableFuture<Boolean> launch(String value, boolean file, boolean reveal) {
+        var result = new CompletableFuture<Boolean>();
+        Runnable task = () -> {
+            try (var scope = pool()) {
+                var url = ptr(cls("NSURL"), file ? "fileURLWithPath:" : "URLWithString:", str(value));
+                var workspace = ptr(cls("NSWorkspace"), "sharedWorkspace");
+                if (url.address() == 0) result.complete(false);
+                else if (!reveal) result.complete((byte) msg("bp", workspace, "openURL:", url) != 0);
+                else {
+                    send(workspace, "activateFileViewerSelectingURLs:", ptr(cls("NSArray"), "arrayWithObject:", url));
+                    result.complete(true);
+                }
+            } catch (RuntimeException error) { result.completeExceptionally(error); }
+        };
+        if (host.loop.isPlatformThread()) task.run();
+        else host.loop.post(task);
+        return result;
+    }
+
+    /// Handles safe external URIs.
+    @Override public CompletableFuture<Boolean> openUri(java.net.URI uri) {
+        return launch(DesktopLaunchCapability.validateExternalUri(uri).toASCIIString(), false, false);
+    }
+    /// Opens local files.
+    @Override public CompletableFuture<Boolean> openPath(Path path) { return local(path, false); }
+    /// Selects items in Finder.
+    @Override public CompletableFuture<Boolean> revealInFileManager(Path path) { return local(path, true); }
+    /// Avoids launching Finder for missing items.
+    private CompletableFuture<Boolean> local(Path path, boolean reveal) {
+        var p = DesktopLaunchCapability.validateLocalPath(path);
+        return java.nio.file.Files.exists(p) ? launch(p.toString(), true, reveal) : CompletableFuture.completedFuture(false);
     }
 }

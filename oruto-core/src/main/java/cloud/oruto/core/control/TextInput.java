@@ -1,5 +1,7 @@
 package cloud.oruto.core.control;
 
+import cloud.oruto.spi.ime.ImeInputMode;
+import cloud.oruto.spi.ime.ImeInputOptions;
 import cloud.oruto.core.style.StyleSheet;
 import cloud.oruto.core.style.StyleBuilder;
 import cloud.oruto.spi.surface.CursorShape;
@@ -124,7 +126,16 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Suppresses disclosure through glyphs and accessible values.
     public TextInput passwordMode(boolean enabled) {
-        checkMutation();
+        return inputMode(enabled ? ImeInputMode.PASSWORD : ImeInputMode.TEXT);
+    }
+
+    /// Current keyboard configuration.
+    private ImeInputOptions options = ImeInputOptions.of(ImeInputMode.TEXT);
+
+    /// Changes input purpose and resets editing hints to that purpose's defaults.
+    public TextInput inputMode(ImeInputMode mode) {
+        setOptions(ImeInputOptions.of(mode));
+        boolean enabled = mode == ImeInputMode.PASSWORD;
         if (password != enabled) {
             password = enabled;
             if (enabled && hasPreedit()) {
@@ -512,4 +523,23 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             });
         }
     }
+
+    /// Updates the active platform connection on the next commit.
+    private TextInput setOptions(ImeInputOptions next) {
+        checkMutation();
+        if (!options.equals(next)) {
+            options = next;
+            markDirty(DirtyDomain.SEMANTICS);
+        }
+        return this;
+    }
+
+    /// Requests spelling correction for ordinary input.
+    public TextInput autocorrect(boolean enabled) { return setOptions(options.withAutocorrect(enabled)); }
+
+    /// Requests automatic capitalization for ordinary input.
+    public TextInput autocapitalize(boolean enabled) { return setOptions(options.withAutocapitalize(enabled)); }
+
+    /// Current editing hints.
+    @Override public ImeInputOptions imeInputOptions() { return options; }
 }

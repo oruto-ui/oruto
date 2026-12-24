@@ -57,6 +57,7 @@ final class XcbSelection implements ClipboardCapability {
         data = snapshot;
         api.request("set_selection_owner", window, clipboard, 0);
         api.request("flush");
+        if (change != null) change.run();
     }
 
     /// Queries the selection owner without transferring text.
@@ -126,7 +127,11 @@ final class XcbSelection implements ClipboardCapability {
     /// Processes selection requests, transfers and ownership changes.
     void event(int type, MemorySegment e) {
         if (type == 29) {
-            if (e.get(JAVA_INT, 12) == clipboard) data = DataTransfer.empty();
+            if (e.get(JAVA_INT, 12) == clipboard) {
+                data = DataTransfer.empty();
+                // With XFIXES the same transition also generates SelectionNotify.
+                if (change != null && firstEvent == 0) change.run();
+            }
         } else if (type == 30) {
             if (e.get(JAVA_INT, 8) == window && e.get(JAVA_INT, 16) == clipboard) serve(e);
         } else {
@@ -194,5 +199,58 @@ final class XcbSelection implements ClipboardCapability {
     }
 
     /// Releases pending readers on disconnect.
-    void close() { if (pending != null) pending.complete(DataTransfer.empty()); }
+    void close() { setChangeListener(null); if (pending != null) pending.complete(DataTransfer.empty()); }
+
+    /// Optional platform callback.
+    private @Nullable Runnable change;
+    /// XCB extension descriptor, retained by the connection arena.
+    private MemorySegment fixes = MemorySegment.NULL;
+    /// Event base, or zero on servers without XFIXES.
+    private int firstEvent;
+
+    /// Probe only on first use. QueryVersion replies are discarded by libxcb.
+    @Override @SuppressWarnings("restricted")
+    public void setChangeListener(@Nullable Runnable next) {
+        if ((change == null) != (next == null)) {
+            if (next != null && fixes.address() == 0) {
+                fixes = api.arena.allocate(16, 8);
+                fixes.set(ADDRESS, 0, api.arena.allocateFrom("XFIXES"));
+                var ext = api.x.p("xcb_get_extension_data", api.connection, fixes);
+                if (ext.address() != 0 && ext.reinterpret(32).get(JAVA_BYTE, 8) != 0) {
+                    firstEvent = Byte.toUnsignedInt(ext.reinterpret(32).get(JAVA_BYTE, 10));
+                    requestFixes(0, 5, 0);
+                }
+            }
+            if (firstEvent != 0) {
+                requestFixes(2, window, clipboard, next == null ? 0 : 1);
+                api.request("flush");
+            }
+        }
+        change = next;
+    }
+
+    /// Encodes QueryVersion and SelectSelectionInput with libxcb's reserved iovec prefix.
+    private void requestFixes(int opcode, int... words) {
+        try (var arena = Arena.ofConfined()) {
+            var bytes = arena.allocate(4L + words.length * 4L, 4);
+            for (int i = 0; i < words.length; i++) bytes.setAtIndex(JAVA_INT, i + 1, words[i]);
+            var request = arena.allocate(24, 8);
+            request.set(JAVA_LONG, 0, 1);
+            request.set(ADDRESS, 8, fixes);
+            request.set(JAVA_BYTE, 16, (byte) opcode);
+            request.set(JAVA_BYTE, 17, (byte) (opcode == 0 ? 0 : 1));
+            var iov = arena.allocate(48, 8).asSlice(32);
+            iov.set(ADDRESS, 0, bytes);
+            iov.set(JAVA_LONG, 8, bytes.byteSize());
+            api.request("send_request", opcode == 0 ? 4 : 0, iov, request);
+        }
+    }
+
+    /// Ignore the echo of our local write and unrelated selections.
+    boolean notification(int type, MemorySegment event) {
+        if (firstEvent == 0 || type != firstEvent) return false;
+        if (change != null && event.get(JAVA_INT, 4) == window && event.get(JAVA_INT, 12) == clipboard
+                && event.get(JAVA_INT, 8) != window) change.run();
+        return true;
+    }
 }

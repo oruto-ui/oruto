@@ -52,7 +52,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     /// Current desktop topology.
     public cloud.oruto.spi.host.DisplayTopologyCapability displays() {
         requireOpen();
-        if (monitorWindow.address() == 0) monitorWindow = createHandle(0x80,0x80000000,"",0,0,0,0,NULL);
+        monitorPower(true);
+        displayRequested = true;
         return displays;
     }
 
@@ -251,6 +252,10 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private long procedure(MemorySegment hwnd, int message, long wParam, long lParam) {
         callbackDepth++;
         try {
+            if (message == 0x0218 && hwnd.address() == monitorWindow.address() && (wParam == 10 || wParam == 0x8013)) {
+                power.refresh();
+                return 1;
+            }
             if (message == 0x007e && hwnd.address() == monitorWindow.address()) displays.refresh();
             if (message == WAKEUP && mailbox != null && hwnd.address() == mailbox.address()) {
                 if (!closed) drainTasks();
@@ -397,6 +402,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             closed = true;
         }
         tasks.clear();
+        power.setListener(null);
+        if (clipboard != null) clipboard.setChangeListener(null);
         displays.setListener(null);
         if (appearance != null) appearance.setListener(null);
         for (var window : windows.values().toArray(Win32Surface[]::new)) window.close();
@@ -413,5 +420,20 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         if (clipboard != null) clipboard.close();
         UnregisterClassW.check(className, instance);
         arena.close();
+    }
+
+    /// Display topology clients also require the broadcast window.
+    private boolean displayRequested;
+    /// Inactive until observed.
+    private final Win32Power power = new Win32Power(this);
+    /// Host power service.
+    public cloud.oruto.spi.host.SystemPowerCapability power() { requireOpen(); return power; }
+    /// Acquires the top-level broadcast window or releases a power-only window.
+    void monitorPower(boolean enabled) {
+        if (enabled && monitorWindow.address() == 0) monitorWindow = createHandle(0x80, 0x80000000, "", 0, 0, 0, 0, NULL);
+        if (!enabled && !displayRequested && monitorWindow.address() != 0) {
+            DestroyWindow.check(monitorWindow);
+            monitorWindow = NULL;
+        }
     }
 }

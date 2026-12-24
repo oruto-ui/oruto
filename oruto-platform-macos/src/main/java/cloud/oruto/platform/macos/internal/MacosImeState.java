@@ -26,6 +26,16 @@ public final class MacosImeState implements ImeInputCapability {
 
     /// Configures the focused editor.
     @Override public void setActive(boolean active, ImeInputMode mode) {
+        setActive(active, ImeInputOptions.of(mode));
+    }
+
+    /// Current platform editing hints.
+    private ImeInputOptions options = ImeInputOptions.of(ImeInputMode.TEXT);
+
+    /// Password input bypasses marked text.
+    @Override public void setActive(boolean active, ImeInputOptions options) {
+        this.options = options;
+        var mode = options.mode();
         enabled = active && mode != ImeInputMode.PASSWORD;
         if (!enabled) { cancelComposition(); start = end = 0; }
     }
@@ -70,4 +80,7 @@ public final class MacosImeState implements ImeInputCapability {
         marked = "";
         emit(ImeEventKind.CANCEL,"",-1,0,0,0);
     }
+
+    /// Hints associated with the current editor.
+    public ImeInputOptions options() { return options; }
 }

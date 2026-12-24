@@ -21,7 +21,9 @@ const rasterOnly = new URLSearchParams(location.search).get("mode") === "raster"
 history.replaceState(null, "", location.pathname + (role ? "?role=" + role : ""));
 let main = document.querySelector("#oruto-main");
 const popups = document.querySelector("#oruto-popups");
-const ime = document.querySelector("#oruto-ime");
+const singleLine = document.querySelector("#oruto-ime");
+const multiLine = document.querySelector("#oruto-multiline");
+let ime = singleLine;
 const access = document.querySelector("#oruto-access");
 const aria = document.querySelector("#oruto-a11y");
 const status = document.querySelector("#oruto-status");
@@ -113,12 +115,21 @@ function updateInput(m) {
 
     // Only the host knows whether a canvas hit actually focused an editor.
     // Caret updates must not reopen a dismissed keyboard or steal screen reader focus.
-    const entering = inputSurface !== id;
+    const next = m.multiline && m.mode !== "PASSWORD" ? multiLine : singleLine;
+    const entering = inputSurface !== id || ime !== next;
     if (entering && inputSurface != null) releaseInput(inputSurface);
+    ime = next;
     inputSurface = active = id;
     password = m.mode === "PASSWORD";
     ime.readOnly = false;
-    ime.inputMode = password ? "none" : m.mode.toLowerCase();
+    if (ime === singleLine) {
+        const type = ["PASSWORD", "EMAIL", "URL", "SEARCH"].includes(m.mode) ? m.mode.toLowerCase() : "text";
+        if (ime.type !== type) ime.type = type;
+    }
+    ime.inputMode = m.mode === "NUMERIC" ? "decimal" : password ? "text" : m.mode.toLowerCase();
+    ime.spellcheck = !password && !!m.autocorrect;
+    ime.autocorrect = !password && !!m.autocorrect;
+    ime.autocapitalize = !password && m.autocapitalize ? "sentences" : "off";
     ime.style.webkitTextSecurity = password ? "disc" : "none";
     if (m.caret) {
         const box = surface.canvas.getBoundingClientRect();
@@ -381,21 +392,27 @@ function compose(kind, text) {
         selectionEndUtf16: text.length}, inputSurface);
 }
 
-ime.addEventListener("compositionstart", () => {
-    composing = inputSurface != null && !password;
-    compose("START_COMPOSITION", "");
-});
-ime.addEventListener("compositionupdate", e => {
-    if (composing) compose("UPDATE_PREEDIT", e.data);
-});
-ime.addEventListener("compositionend", e => {
-    if (composing) compose(e.data ? "COMMIT" : "CANCEL", e.data);
-    composing = false;
-    ime.value = "";
-});
-ime.addEventListener("input", () => {
-    if (!composing) ime.value = "";
-});
+for (const field of [singleLine, multiLine]) {
+    field.addEventListener("compositionstart", () => {
+        if (field !== ime) return;
+        composing = inputSurface != null && !password;
+        compose("START_COMPOSITION", "");
+    });
+    field.addEventListener("compositionupdate", e => {
+        if (field !== ime) return;
+        if (composing) compose("UPDATE_PREEDIT", e.data);
+    });
+    field.addEventListener("compositionend", e => {
+        if (field !== ime) return;
+        if (composing) compose(e.data ? "COMMIT" : "CANCEL", e.data);
+        composing = false;
+        ime.value = "";
+    });
+    field.addEventListener("input", () => {
+        if (field !== ime) return;
+        if (!composing) ime.value = "";
+    });
+}
 
 function setAccessibility(enabled) {
     accessible = enabled;
@@ -510,6 +527,17 @@ function tree(message) {
     }
 }
 
+function clipboardChanged() {
+    send("clipboard_changed");
+}
+
+function watchClipboard(enabled) {
+    for (const type of ["copy", "cut"]) {
+        if (enabled) document.addEventListener(type, clipboardChanged);
+        else document.removeEventListener(type, clipboardChanged);
+    }
+}
+
 async function clipboard(m) {
     const current = socket;
     try {
@@ -610,6 +638,12 @@ function message(m) {
             break;
         case "ime_state": updateInput(m); break;
         case "ime_cancel": releaseInput(id); break;
+        case "open_uri":
+            if (interactive && /^(?:https?:|mailto:)/i.test(m.uri)) window.open(m.uri, "_blank", "noopener,noreferrer");
+            break;
+        case "clipboard_watch":
+            watchClipboard(interactive && m.enabled);
+            break;
         case "clipboard_read":
         case "clipboard_write":
             clipboard(m);
@@ -630,6 +664,7 @@ function connect() {
         retry = 300;
     };
     ws.onclose = () => {
+        watchClipboard(false);
         status.textContent = "Disconnected · Reconnecting…";
         status.hidden = false;
         aria.replaceChildren();

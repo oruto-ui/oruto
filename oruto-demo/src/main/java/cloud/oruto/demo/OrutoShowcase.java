@@ -337,7 +337,8 @@ final class OrutoShowcase {
             details.onClick(() -> host.eventLoop().post(() -> showPopup(host, session, details)));
             var reset = ActionButton.of("Reset", confirm::open).variant(ControlVariant.NEGATIVE)
                     .controlStyle(ControlStyle.QUIET);
-            var input = TextInput.controlled(title, title::set).onSubmit(() ->
+            var input = TextInput.controlled(title, title::set)
+                    .inputMode(cloud.oruto.spi.ime.ImeInputMode.SEARCH).autocorrect(false).onSubmit(() ->
                     host.eventLoop().post(() -> showPopup(host, session, details)));
             input.testTag("clip.title");
             input.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceSubtle()))

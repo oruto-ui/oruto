@@ -97,6 +97,29 @@ final class XdgWaylandAndXcbSmokeTest {
             host.setUncaughtUpcallHandler(errors::add);
             assertEquals(backend, host.activeBackend());
             assertNotNull(host.queryCapability(ClipboardCapability.class));
+            var power = Objects.requireNonNull(host.queryCapability(cloud.oruto.spi.host.SystemPowerCapability.class));
+            assertNotNull(power.currentPowerState());
+            power.setListener(value -> assertNotNull(value));
+            power.setListener(null);
+            var shell = Objects.requireNonNull(host.queryCapability(cloud.oruto.spi.host.DesktopLaunchCapability.class));
+            assertThrows(IllegalArgumentException.class, () -> shell.openUri(java.net.URI.create("javascript:a")));
+            var missing = java.nio.file.Path.of("missing-" + System.nanoTime());
+            assertFalse(shell.openPath(missing).join());
+            assertFalse(shell.revealInFileManager(missing).join());
+            var clipboard = Objects.requireNonNull(host.queryCapability(cloud.oruto.spi.clipboard.ClipboardCapability.class));
+            var changes = new java.util.concurrent.atomic.AtomicInteger();
+            clipboard.setChangeListener(changes::incrementAndGet);
+            // Only disposable CI desktops may have their selection replaced.
+            boolean disposable = "true".equals(System.getenv("CI"));
+            if (disposable) {
+                clipboard.write(cloud.oruto.spi.clipboard.DataTransfer.ofText("Oruto"));
+                assertEquals(1, changes.get());
+            }
+            clipboard.setChangeListener(null);
+            if (disposable) {
+                clipboard.write(cloud.oruto.spi.clipboard.DataTransfer.ofText("Done"));
+                assertEquals(1, changes.get());
+            }
             try (var window = host.createWindow(WINDOW)) {
                 window.setVisible(true);
                 handles(window, backend);

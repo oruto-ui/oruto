@@ -16,6 +16,10 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Win32PlatformHost implements PlatformHost {
+    /// Stateless shell adapter.
+    private final cloud.oruto.platform.win32.internal.Win32DesktopLaunch desktop =
+            new cloud.oruto.platform.win32.internal.Win32DesktopLaunch();
+
     /// Owns the native class, callback and message-only window.
     private final Win32EventLoop loop;
 
@@ -42,6 +46,8 @@ public final class Win32PlatformHost implements PlatformHost {
         if (capabilityType == cloud.oruto.spi.shortcut.GlobalShortcutCapability.class) return capabilityType.cast(loop.shortcuts());
         if (capabilityType == cloud.oruto.spi.host.DisplayTopologyCapability.class) return capabilityType.cast(loop.displays());
         if (capabilityType == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return capabilityType.cast(loop.capture());
+        if (capabilityType == cloud.oruto.spi.host.DesktopLaunchCapability.class) return capabilityType.cast(desktop);
+        if (capabilityType == cloud.oruto.spi.host.SystemPowerCapability.class) return capabilityType.cast(loop.power());
         if (capabilityType == SystemAppearanceCapability.class) return capabilityType.cast(loop.appearance());
         if (capabilityType == FileDialogCapability.class) return capabilityType.cast(loop.dialogs());
         return capabilityType == ClipboardCapability.class ? capabilityType.cast(loop.clipboard()) : null;

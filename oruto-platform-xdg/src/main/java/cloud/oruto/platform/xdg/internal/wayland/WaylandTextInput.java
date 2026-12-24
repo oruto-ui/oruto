@@ -23,6 +23,8 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
     private boolean active, entered, enabled;
     /// Current input purpose.
     private ImeInputMode mode = ImeInputMode.TEXT;
+    /// Editing hints committed when the seat enters the surface.
+    private ImeInputOptions options = ImeInputOptions.of(mode);
     /// Last transmitted document state.
     private @Nullable WaylandTextInputState.Context context;
     /// Last known caret geometry.
@@ -97,7 +99,7 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
         deferred = false;
         enabled = true;
         host.request(proxy, 1);
-        host.request(proxy, 5, WaylandTextInputState.hints(mode), WaylandTextInputState.purpose(mode));
+        host.request(proxy, 5, WaylandTextInputState.hints(options), WaylandTextInputState.purpose(mode));
         sendContext();
         sendAnchor();
         commit();
@@ -115,12 +117,18 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
 
     /// Clears previous editor context before negotiating a new purpose.
     @Override public void setActive(boolean value, ImeInputMode next) {
-        if (active == value && next == mode) return;
+        setActive(value, ImeInputOptions.of(next));
+    }
+
+    /// Reconfigure the seat when hints change without a focus change.
+    @Override public void setActive(boolean value, ImeInputOptions next) {
+        if (active == value && next.equals(options)) return;
         disable();
         context = null;
         anchor = null;
         active = value;
-        mode = next;
+        options = next;
+        mode = next.mode();
         enable();
     }
 

@@ -1,5 +1,7 @@
 package cloud.oruto.platform.xdg;
 
+import cloud.oruto.platform.xdg.internal.XdgPower;
+import cloud.oruto.platform.xdg.internal.portal.PortalDesktopLaunch;
 import cloud.oruto.platform.xdg.internal.*;
 import cloud.oruto.platform.xdg.internal.wayland.WaylandHost;
 import cloud.oruto.platform.xdg.internal.xcb.XcbHost;
@@ -34,6 +36,10 @@ public final class XdgPlatformHost implements PlatformHost {
     private final @Nullable DbusConnection bus;
     /// User preference subscription.
     private final PortalAppearance appearance;
+    /// Desktop shell actions.
+    private final PortalDesktopLaunch desktop;
+    /// Event-driven power snapshots.
+    private final XdgPower power;
     /// Asynchronous file chooser.
     private final PortalFileDialog dialogs;
     /// Guards repeated closure.
@@ -53,6 +59,8 @@ public final class XdgPlatformHost implements PlatformHost {
             display = connect(backend);
             loop.attach(display);
             bus = session();
+            desktop = new PortalDesktopLaunch(bus);
+            power = new XdgPower(loop::post);
             appearance = new PortalAppearance(bus, loop::post);
             dialogs = new PortalFileDialog(bus);
             capture = display instanceof WaylandHost ?
@@ -132,6 +140,8 @@ public final class XdgPlatformHost implements PlatformHost {
         }
         if (type == cloud.oruto.spi.host.DisplayTopologyCapability.class) return type.cast(display.topology());
         if (type == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return type.cast(capture);
+        if (type == cloud.oruto.spi.host.DesktopLaunchCapability.class) return type.cast(desktop);
+        if (type == cloud.oruto.spi.host.SystemPowerCapability.class) return type.cast(power);
         if (type == FileDialogCapability.class) return type.cast(dialogs);
         if (type == SystemAppearanceCapability.class) return type.cast(appearance);
         return type == ClipboardCapability.class ? type.cast(display) : null;
@@ -142,6 +152,7 @@ public final class XdgPlatformHost implements PlatformHost {
         loop.check();
         if (closed) return;
         closed = true;
+        power.setListener(null);
         if (tray!=null) tray.close();
         if (shortcuts!=null) shortcuts.close();
         display.topology().setListener(null);

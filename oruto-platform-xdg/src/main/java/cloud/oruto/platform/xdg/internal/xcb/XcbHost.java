@@ -229,6 +229,7 @@ public final class XcbHost implements XdgDisplay, GlobalShortcutCapability {
             if (grab!=null) grab.action.run();
             return;
         }
+        if (selection.notification(type, event)) return;
         if (type == 28) selection.propertyChanged(event);
         if (type == 34) { keymap.clear(); return; }
         if (type >= 29 && type <= 31) { selection.event(type, event); return; }
@@ -257,4 +258,7 @@ public final class XcbHost implements XdgDisplay, GlobalShortcutCapability {
             selection.close();
         } finally { api.close(); }
     }
+
+    /// Observes changes from the native selection owner.
+    @Override public void setChangeListener(@Nullable Runnable listener) { selection.setChangeListener(listener); }
 }

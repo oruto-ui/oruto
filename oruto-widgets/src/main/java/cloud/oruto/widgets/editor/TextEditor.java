@@ -1,5 +1,7 @@
 package cloud.oruto.widgets.editor;
 
+import cloud.oruto.spi.ime.ImeInputMode;
+import cloud.oruto.spi.ime.ImeInputOptions;
 import cloud.oruto.core.style.StyleSheet;
 import cloud.oruto.core.style.StyleBuilder;
 import cloud.oruto.spi.surface.CursorShape;
@@ -58,6 +60,12 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEditor>> implements TextInputClient {
+    /// Multiline keyboard configuration.
+    private static final ImeInputOptions OPTIONS = ImeInputOptions.of(ImeInputMode.TEXT).withMultiline(true);
+
+    /// Requests composition across lines.
+    @Override public ImeInputOptions imeInputOptions() { return OPTIONS; }
+
     /// Default pointer feedback for this control.
     private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.TEXT).build();
 

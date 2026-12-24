@@ -242,6 +242,13 @@ public final class Win32Clipboard implements ClipboardCapability {
     /// WM_RENDERFORMAT arrives with the clipboard already open by the reader.
     boolean dispatch(int message, long wParam) {
         switch (message) {
+            case 0x031d -> {
+                try {
+                    if (changeListener != null) changeListener.run();
+                } catch (Throwable failure) {
+                    loop.report(failure);
+                }
+            }
             case 0x0305 -> {
                 if (GetClipboardOwner.pointer().address() == mailbox.address()) render((int) wParam);
             }
@@ -288,5 +295,21 @@ public final class Win32Clipboard implements ClipboardCapability {
         reset();
         for (var future : pending) future.completeExceptionally(new IllegalStateException("Closed clipboard"));
         pending.clear();
+    }
+
+    /// Delivers a clipboard notification through the native mailbox without changing any data.
+    public void notifyChange() {
+        check();
+        SendMessageW.result(mailbox, 0x031d, 0L, 0L);
+    }
+
+    /// Active mailbox subscription.
+    private @Nullable Runnable changeListener;
+    /// Registers only across null-to-live transitions.
+    @Override public void setChangeListener(@Nullable Runnable listener) {
+        check();
+        if (changeListener == null && listener != null) AddClipboardFormatListener.check(mailbox);
+        if (changeListener != null && listener == null) RemoveClipboardFormatListener.check(mailbox);
+        changeListener = listener;
     }
 }

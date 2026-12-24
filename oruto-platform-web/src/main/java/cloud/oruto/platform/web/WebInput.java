@@ -23,7 +23,7 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
     /// Whether an editor currently accepts input.
     private boolean active;
     /// Requested browser input mode.
-    private ImeInputMode mode = ImeInputMode.TEXT;
+    private ImeInputOptions options = ImeInputOptions.of(ImeInputMode.TEXT);
     /// Last known caret and target clause geometry.
     private @Nullable ImeAnchor anchor;
     /// Latest reported semantic commit version.
@@ -37,8 +37,13 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
 
     /// Announces the active editor and input mode to connected peers.
     @Override public void setActive(boolean active, ImeInputMode mode) {
+        setActive(active, ImeInputOptions.of(mode));
+    }
+
+    /// Keeps the full configuration for peer replay.
+    @Override public void setActive(boolean active, ImeInputOptions options) {
         this.active = active;
-        this.mode = mode;
+        this.options = options;
         broadcastEdit(state());
     }
 
@@ -56,7 +61,8 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
 
     /// Caret geometry excludes editor contents.
     private String state() {
-        return Wire.message("ime_state", surface.id, "active", active, "mode", mode.name(),
+        return Wire.message("ime_state", surface.id, "active", active, "mode", options.mode().name(),
+                "multiline", options.multiline(), "autocorrect", options.autocorrect(), "autocapitalize", options.autocapitalize(),
                 "orientation", anchor == null ? "HORIZONTAL" : anchor.orientation().name(),
                 "caret", anchor == null ? null : Wire.rect(anchor.caretLogical()),
                 "targetClause", anchor == null ? null : Wire.rect(anchor.targetClauseLogical()));
@@ -72,7 +78,7 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
 
     /// Delivers composition updates only for active non-password editors.
     private void edit(Wire m) {
-        if (!active || listener == null || mode == ImeInputMode.PASSWORD) return;
+        if (!active || listener == null || options.mode() == ImeInputMode.PASSWORD) return;
         String text = m.text("text", "");
         var clauses = new ArrayList<ImeCompositionClause>();
         if (m.fields().get("clauses") instanceof List<?> list) {

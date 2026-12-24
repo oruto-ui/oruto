@@ -70,5 +70,12 @@ final class WaylandTextInputStateTest {
         assertEquals(0xc0, WaylandTextInputState.hints(ImeInputMode.PASSWORD));
         assertEquals(8, WaylandTextInputState.purpose(ImeInputMode.PASSWORD));
         assertEquals(0, WaylandTextInputState.hints(ImeInputMode.TEXT));
+        var text = cloud.oruto.spi.ime.ImeInputOptions.of(ImeInputMode.TEXT);
+        assertEquals(0x206, WaylandTextInputState.hints(text.withMultiline(true)));
+        assertEquals(2, WaylandTextInputState.hints(text.withAutocapitalize(false)));
+        assertEquals(4, WaylandTextInputState.hints(text.withAutocorrect(false)));
+        for (var mode : java.util.List.of(ImeInputMode.URL, ImeInputMode.EMAIL))
+            assertEquals(0x100, WaylandTextInputState.hints(cloud.oruto.spi.ime.ImeInputOptions.of(mode)));
+        assertEquals(0xc0, WaylandTextInputState.hints(cloud.oruto.spi.ime.ImeInputOptions.of(ImeInputMode.PASSWORD).withMultiline(true)));
     }
 }

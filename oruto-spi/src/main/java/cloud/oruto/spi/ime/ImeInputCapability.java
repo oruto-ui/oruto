@@ -25,4 +25,9 @@ public interface ImeInputCapability {
 
     /// Replaces the platform event sink.
     void setListener(@Nullable Consumer<ImeEvent> listener);
+
+    /// Applies editing hints when supported by the platform.
+    default void setActive(boolean active, ImeInputOptions options) {
+        setActive(active, options.mode());
+    }
 }

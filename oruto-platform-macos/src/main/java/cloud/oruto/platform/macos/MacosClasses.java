@@ -53,10 +53,14 @@ final class MacosClasses {
                         if (tray != null) tray.dispatch((MemorySegment)args[2]);
                         return NULL;
                     }
-                    if (name.equals("screensChanged:")) {
+                    if (name.equals("screensChanged:") || name.equals("clipboardChanged:") || name.equals("powerChanged:")) {
                         @Nullable var host = SCREEN_OBSERVERS.get(receiver);
                         if (host != null) {
-                            try { host.displays.refresh(); }
+                            try {
+                                if (name.equals("screensChanged:")) host.displays.refresh();
+                                else if (name.equals("clipboardChanged:")) host.desktop.checkClipboard();
+                                else host.loop.post(host.desktop.power::refresh);
+                            }
                             catch (Throwable error) { host.report(error); }
                         }
                         return NULL;
@@ -90,7 +94,7 @@ final class MacosClasses {
     static synchronized void install() {
         if (installed) return;
         var observer = subclass("NSObject","OrutoScreenObserver");
-        methods(observer,"vppp","screensChanged: trayAction:");
+        methods(observer,"vppp","screensChanged: clipboardChanged: powerChanged: trayAction:");
         call("objc_registerClassPair",observer);
         var view = subclass("NSView","OrutoContentView");
         call("class_addProtocol",view,lookup("objc_getProtocol","NSTextInputClient"));

@@ -1,5 +1,6 @@
 package cloud.oruto.spi.clipboard;
 
+import org.jetbrains.annotations.Nullable;
 import java.util.concurrent.CompletableFuture;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -15,4 +16,7 @@ public interface ClipboardCapability {
 
     /// Checks availability without requesting any delayed data.
     boolean hasFormat(String mimeType);
+
+    /// Observes clipboard changes on the platform thread. Null detaches the native listener.
+    default void setChangeListener(@Nullable Runnable listener) {}
 }

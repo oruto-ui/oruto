@@ -1,5 +1,7 @@
 package cloud.oruto.core.environment;
 
+import cloud.oruto.spi.host.DesktopLaunchCapability;
+import cloud.oruto.spi.host.SystemPowerState;
 import cloud.oruto.spi.clipboard.ClipboardCapability;
 import cloud.oruto.spi.dialog.FileDialogCapability;
 import cloud.oruto.spi.host.SystemAppearance;
@@ -17,6 +19,11 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Environment {
+    /// Host shell actions, if available.
+    public static final EnvironmentKey<@Nullable DesktopLaunchCapability> DESKTOP_LAUNCH = EnvironmentKey.of(() -> null);
+    /// Current system energy preferences.
+    public static final EnvironmentKey<SystemPowerState> SYSTEM_POWER = EnvironmentKey.of(() -> SystemPowerState.UNKNOWN);
+
     /// Optional asynchronous file picker.
     public static final EnvironmentKey<@Nullable FileDialogCapability> FILE_DIALOG = EnvironmentKey.of(() -> null);
     /// Current host preferences before application overrides.

@@ -1,5 +1,7 @@
 package cloud.oruto.core.control;
 
+import cloud.oruto.spi.ime.ImeInputMode;
+import cloud.oruto.spi.ime.ImeInputOptions;
 import cloud.oruto.core.input.KeyEvent;
 import cloud.oruto.core.input.RoutedEventContext;
 import cloud.oruto.spi.ime.ImeAnchor;
@@ -45,4 +47,9 @@ public interface TextInputClient {
 
     /// Reports insertion and target clause bounds in window coordinates.
     ImeAnchor imeAnchor();
+
+    /// Keyboard purpose and editing hints for the focused session.
+    default ImeInputOptions imeInputOptions() {
+        return ImeInputOptions.of(isPassword() ? ImeInputMode.PASSWORD : ImeInputMode.TEXT);
+    }
 }

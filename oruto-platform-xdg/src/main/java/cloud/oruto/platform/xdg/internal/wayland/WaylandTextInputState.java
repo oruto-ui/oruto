@@ -147,4 +147,12 @@ public final class WaylandTextInputState {
             default -> 0;
         };
     }
+
+    /// Wire content hints. Secure input suppresses all learning and layout hints.
+    public static int hints(ImeInputOptions options) {
+        if (options.mode() == ImeInputMode.PASSWORD) return 0xc0;
+        return (options.autocorrect() ? 2 : 0) | (options.autocapitalize() ? 4 : 0)
+                | (options.multiline() ? 0x200 : 0)
+                | (options.mode() == ImeInputMode.URL || options.mode() == ImeInputMode.EMAIL ? 0x100 : 0);
+    }
 }

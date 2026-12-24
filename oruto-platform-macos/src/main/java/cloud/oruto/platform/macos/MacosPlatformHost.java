@@ -24,7 +24,7 @@ public final class MacosPlatformHost implements PlatformHost {
     /// AppKit screen coordinates.
     final MacosDisplays displays = new MacosDisplays();
     /// Independent of window lifetimes.
-    private final MemorySegment screenObserver;
+    final MemorySegment screenObserver;
     /// Live windows and panels.
     final Set<MacosSurface> surfaces = new LinkedHashSet<>();
     /// Covers calls made between initialization and entering the native loop.
@@ -97,6 +97,7 @@ public final class MacosPlatformHost implements PlatformHost {
         }
         if (type == DisplayTopologyCapability.class) return type.cast(displays);
         if (type == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return type.cast(new MacosScreenCapture(displays));
+        if (type == SystemPowerCapability.class) return type.cast(desktop.power);
         return type.isInstance(desktop) ? type.cast(desktop) : null;
     }
     /// Closes panels before owner resources.
@@ -105,13 +106,13 @@ public final class MacosPlatformHost implements PlatformHost {
         closed = true;
         try {
             for (var surface : List.copyOf(surfaces).reversed()) surface.close();
+            desktop.close();
             send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"removeObserver:",screenObserver);
             MacosClasses.SCREEN_OBSERVERS.remove(screenObserver.address());
             send(screenObserver,"release");
             displays.setListener(null);
             if (tray != null) tray.close();
             if (shortcuts != null) shortcuts.close();
-            desktop.close();
             loop.requestExit();
         } finally {
             outer.close();

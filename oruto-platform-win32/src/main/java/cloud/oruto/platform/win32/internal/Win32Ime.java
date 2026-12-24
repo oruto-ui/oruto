@@ -187,4 +187,21 @@ public final class Win32Ime implements ImeInputCapability {
     private void send(ImeEventKind kind, String text, List<ImeCompositionClause> clauses, int cursor) {
         if (listener != null) listener.accept(new ImeEvent(kind, text, -1, -1, clauses, cursor, cursor));
     }
+
+    /// Preserve sentence flags while requesting alphanumeric entry.
+    @Override public void setActive(boolean active, ImeInputOptions options) {
+        var mode = options.mode();
+        setActive(active, mode);
+        if (!active || (mode != ImeInputMode.EMAIL && mode != ImeInputMode.URL && mode != ImeInputMode.NUMERIC)) return;
+        var context = ImmGetContext.pointer(window.hwnd);
+        if (context.address() == 0) return;
+        try (var arena = Arena.ofConfined()) {
+            var conversion = arena.allocate(JAVA_INT);
+            var sentence = arena.allocate(JAVA_INT);
+            if (ImmGetConversionStatus.number(context, conversion, sentence) != 0)
+                ImmSetConversionStatus.number(context, conversion.get(JAVA_INT, 0) & ~1, sentence.get(JAVA_INT, 0));
+        } finally {
+            ImmReleaseContext.number(window.hwnd, context);
+        }
+    }
 }

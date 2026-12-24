@@ -1,5 +1,9 @@
 package cloud.oruto.core.host;
 
+import cloud.oruto.spi.host.DesktopLaunchCapability;
+import cloud.oruto.spi.host.SystemPowerCapability;
+import cloud.oruto.spi.host.SystemPowerState;
+import cloud.oruto.spi.ime.ImeInputOptions;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.core.CommitPhase;
@@ -112,7 +116,17 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Field owning the native composition session.
     private @Nullable TextInputClient editor;
     /// Mode used to associate the current context.
-    private boolean password;
+    private @Nullable ImeInputOptions imeOptions;
+    /// Optional host shell service.
+    private final @Nullable DesktopLaunchCapability desktop;
+    /// Detaches the host subscription.
+    private final Runnable unsubscribePower;
+    /// Last delivered snapshot.
+    private SystemPowerState powerState;
+    /// Optional application callback.
+    private @Nullable Consumer<SystemPowerState> powerListener;
+    /// Outstanding clipboard subscriptions owned by this session.
+    private final List<Runnable> clipboardRemovals = new ArrayList<>();
     /// Live owned sessions.
     private final List<PopupSession> popups = new ArrayList<>();
     /// Host preferences and the application's optional observer.
@@ -164,6 +178,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         active = surface.lifecycleState() == SurfaceLifecycleState.ACTIVE;
         ui.bindSurfaceGeneration(surface.surfaceGeneration());
         configure(surface.metrics());
+        desktop = host.queryCapability(DesktopLaunchCapability.class);
+        @Nullable var power = host.queryCapability(SystemPowerCapability.class);
+        powerState = power == null ? SystemPowerState.UNKNOWN : power.currentPowerState();
         appearance = host.queryCapability(SystemAppearanceCapability.class);
         clipboard = host.queryCapability(ClipboardCapability.class);
         ime = surface.queryCapability(ImeInputCapability.class);
@@ -176,11 +193,23 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 ui.focusManager().setFocusListener(this::syncEditor);
                 ime.setActive(false, ImeInputMode.TEXT);
             }
-            unsubscribe = appearance == null ? () -> {} : AppearanceSubscriptions.observe(appearance, value ->
-                    input(() -> {
-                        if (ui.root() != null) ui.updateEnvironment(withAppearance(value));
-                        if (appearanceListener != null) appearanceListener.accept(value);
-                    }));
+            unsubscribePower = power == null ? () -> {} : PowerSubscriptions.observe(power, value -> input(() -> {
+                if (value.equals(powerState)) return;
+                powerState = value;
+                environment = environment.with(Environment.SYSTEM_POWER, value);
+                if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+                if (powerListener != null) powerListener.accept(value);
+            }));
+            try {
+                unsubscribe = appearance == null ? () -> {} : AppearanceSubscriptions.observe(appearance, value ->
+                        input(() -> {
+                            if (ui.root() != null) ui.updateEnvironment(withAppearance(value));
+                            if (appearanceListener != null) appearanceListener.accept(value);
+                        }));
+            } catch (RuntimeException | Error failure) {
+                unsubscribePower.run();
+                throw failure;
+            }
         } catch (RuntimeException | Error ex) {
             pump.close();
             throw ex;
@@ -282,6 +311,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public void mount(Widget root, Environment env) {
         requireOpen();
         environment = env.with(Environment.RENDER_SCALE, surface.metrics().scaleFactor());
+        if (desktop != null) environment = environment.with(Environment.DESKTOP_LAUNCH, desktop);
+        environment = environment.with(Environment.SYSTEM_POWER, powerState);
         if (clipboard != null) environment = environment.with(Environment.CLIPBOARD, clipboard);
         environment = environment.with(Environment.UI_EXECUTOR, task -> host.eventLoop().post(() -> input(task)));
         @Nullable var dialogs = host.queryCapability(FileDialogCapability.class);
@@ -302,7 +333,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             if (ime != null || remoteIme != null) {
                 syncEditor();
                 if (editor != null) {
-                    if (ime != null && !editor.isPassword() && ime.needsSurroundingText()) editor.supplySurroundingText(ime);
+                    if (ime != null && imeOptions != null && imeOptions.mode() != ImeInputMode.PASSWORD
+                            && !editor.isPassword() && ime.needsSurroundingText()) {
+                        editor.supplySurroundingText(ime);
+                    }
                     if (ime != null) ime.updateAnchor(editor.imeAnchor());
                     if (remoteIme != null) remoteIme.updateAnchor(editor.imeAnchor());
                 }
@@ -421,14 +455,16 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private void syncEditor() {
         if (ime == null && remoteIme == null) return;
         @Nullable TextInputClient next = closed ? null : focusedEditor();
-        if (editor == next && (next == null || next.isPassword() == password && next.sessionId() == imeSession)) return;
+        @Nullable var options = next == null ? null : next.imeInputOptions();
+        if (editor == next && (next == null || Objects.equals(options, imeOptions) && next.sessionId() == imeSession)) return;
         if (editor != null) {
             if (ime != null) disconnectEditor(ime);
             if (remoteIme != null) disconnectEditor(remoteIme);
         }
         editor = next;
+        imeOptions = options;
         if (next == null) return;
-        password = next.isPassword();
+
         long connection = next.sessionId();
         imeSession = connection;
         if (ime != null) connectEditor(ime, next, connection);
@@ -447,7 +483,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         adapter.setListener(event -> input(() -> {
             if (next == focusedEditor() && next.sessionId() == connection) next.applyImeEvent(event);
         }));
-        adapter.setActive(true, password ? ImeInputMode.PASSWORD : ImeInputMode.TEXT);
+        adapter.setActive(true, Objects.requireNonNull(imeOptions));
     }
 
     /// Retains the source selection until the platform accepts the copy.
@@ -618,7 +654,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         closed = true;
         if (registration != null) registration.detach();
         try (surface; Cleanup release = pump::releasePins; ui; Cleanup detach = this::detachObserver; pump; Cleanup children = this::closeChildren;
-             accessibility; Cleanup preferences = unsubscribe::run) {
+             accessibility; Cleanup preferences = unsubscribe::run; Cleanup energy = unsubscribePower::run;
+             Cleanup changes = this::detachClipboard) {
             if (dropTarget != null && surface.lifecycleState() != SurfaceLifecycleState.CLOSED) {
                 dropTarget.setDropHandler(null);
             }
@@ -629,5 +666,33 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             }
             if (surface.lifecycleState() != SurfaceLifecycleState.CLOSED) surface.setEventListener(null);
         }
+    }
+
+    /// Latest snapshot delivered by the host.
+    public SystemPowerState systemPowerState() { return powerState; }
+
+    /// Replaces the application callback without affecting environment propagation.
+    public void setPowerStateListener(@Nullable Consumer<SystemPowerState> listener) {
+        requireOpen();
+        powerListener = listener;
+    }
+
+    /// Subscribes until the returned removal action runs or this session closes.
+    public Runnable observeClipboardChanges(Runnable listener) {
+        requireOpen();
+        Objects.requireNonNull(listener);
+        if (clipboard == null) return () -> {};
+        var remove = ClipboardSubscriptions.observe(clipboard, () -> input(listener));
+        clipboardRemovals.add(remove);
+        return () -> {
+            if (clipboardRemovals.remove(remove)) remove.run();
+        };
+    }
+
+    /// Releases outstanding registrations on session teardown.
+    private void detachClipboard() {
+        powerListener = null;
+        clipboardRemovals.forEach(Runnable::run);
+        clipboardRemovals.clear();
     }
 }

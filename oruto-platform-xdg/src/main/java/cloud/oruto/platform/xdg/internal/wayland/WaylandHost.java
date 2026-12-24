@@ -312,6 +312,7 @@ public final class WaylandHost implements XdgDisplay {
 
     /// Stops transfers before releasing protocol memory.
     @Override public void close() {
+        data.setChangeListener(null);
         closing = true;
         try (arena) {
             try {
@@ -323,4 +324,7 @@ public final class WaylandHost implements XdgDisplay {
             }
         }
     }
+
+    /// Observes changes from the native selection owner.
+    @Override public void setChangeListener(@Nullable Runnable listener) { data.setChangeListener(listener); }
 }

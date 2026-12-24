@@ -26,6 +26,24 @@ enum Call {
     EmptyClipboard(JAVA_INT),
     /// Checks the current clipboard owner.
     GetClipboardOwner(ADDRESS),
+    /// Registers a clipboard update recipient.
+    AddClipboardFormatListener(JAVA_INT, ADDRESS),
+    /// Removes a clipboard update recipient.
+    RemoveClipboardFormatListener(JAVA_INT, ADDRESS),
+    /// Reads SYSTEM_POWER_STATUS.
+    GetSystemPowerStatus(JAVA_INT, ADDRESS),
+    /// Requests a shell verb.
+    ShellExecuteW(ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT),
+    /// Allocates an absolute shell item identifier.
+    ILCreateFromPathW(ADDRESS, ADDRESS),
+    /// Selects an absolute item in Explorer.
+    SHOpenFolderAndSelectItems(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT),
+    /// Releases a shell item identifier.
+    ILFree(null, ADDRESS),
+    /// Reads conversion and sentence flags.
+    ImmGetConversionStatus(JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// Applies conversion and sentence flags.
+    ImmSetConversionStatus(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT),
     /// Publishes movable memory or a delayed promise.
     SetClipboardData(ADDRESS, JAVA_INT, ADDRESS),
     /// Requests a format from the current owner.

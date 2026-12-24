@@ -37,6 +37,7 @@ final class PieceTableAndEditorTest {
     void compositionAndHistory() {
         try (var h = host()) {
             var e = TextEditor.of("").fonts(TestFonts.chain());
+            assertTrue(e.imeInputOptions().multiline());
             h.mount(e);
             h.click(12, 10);
             h.pressKey(PhysicalKey.H, 0, "hello");

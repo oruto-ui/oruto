@@ -91,6 +91,9 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     void attach(WindowHostSession session,Executor jobs,Runnable selectTab) {
         this.selectTab=selectTab;
         this.owner=session;
+        power.set(describePower(session.systemPowerState()));
+        session.setPowerStateListener(value -> power.set(describePower(value)));
+        session.observeClipboardChanges(clipboardCount::inc);
         this.jobs=jobs;
         if (displays!=null) {
             updateMonitors();
@@ -131,7 +134,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
                         ActionButton.of("Pin Floating Snapshot",this::pin))),
                 Row.create().gap(12).children(ActionButton.of("Tray & Hide (Hibernate)",this::hide),
                         ActionButton.of("Toggle Ctrl + Alt + F9",this::toggleShortcut)),
-                TextWidget.bind(status::get).maxLines(2));
+                TextWidget.bind(status::get).maxLines(2), desktopServices());
     }
 
     /// A new widget records each annotation state as a vector overlay.
@@ -416,5 +419,46 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
             canvas.drawImage(id,new Rect(0,0,320,200));
             if (marked) canvas.strokeRoundedRect(RoundedRect.of(56,42,208,116,0),2,Brush.solid(Color.argb8(0xffffb200)));
         }
+    }
+
+    /// Power readout shared across tab remounts.
+    private final Signal<String> power = Signal.of("Unknown");
+    /// Number of platform notifications during this session.
+    private final cloud.oruto.base.reactive.IntSignal clipboardCount = Signal.ofInt(0);
+
+    /// Human-readable energy status.
+    private static String describePower(SystemPowerState state) {
+        String source = switch (state.powerSource()) {
+            case AC_LINE -> "AC Power";
+            case BATTERY -> "Battery";
+            case NO_BATTERY -> "No battery";
+            case UNKNOWN -> "Unknown";
+        };
+        return source + (state.batteryPercent() < 0 ? "" : " " + state.batteryPercent() + "%")
+                + (state.charging() ? " · Charging" : "") + (state.powerSaver() ? " · Power Saver" : "");
+    }
+
+    /// External handlers run only in response to an explicit button action.
+    private Widget desktopServices() {
+        @Nullable var service = host.queryCapability(DesktopLaunchCapability.class);
+        var docs = ActionButton.of("Open Oruto Docs", () -> {
+            if (service != null) launched(service.openUri(java.net.URI.create("https://github.com/oruto-ui/oruto/tree/main/docs")));
+        });
+        var reveal = ActionButton.of("Reveal Working Dir", () -> {
+            if (service != null) launched(service.revealInFileManager(java.nio.file.Path.of(".")));
+        });
+        docs.disabled(service == null);
+        reveal.disabled(service == null);
+        return Column.create().gap(6).children(
+                TextWidget.of("Desktop Services").style(s -> s.fontSize(17)),
+                TextWidget.bind(() -> power.get() + "    Clipboard changes: " + clipboardCount.get()),
+                Row.create().gap(8).children(docs, reveal));
+    }
+
+    /// Reports failures after asynchronous desktop requests.
+    private void launched(CompletableFuture<Boolean> result) {
+        result.whenComplete((ok, error) -> {
+            if (error != null || !Boolean.TRUE.equals(ok)) post(() -> status.set("Desktop action unavailable."));
+        });
     }
 }

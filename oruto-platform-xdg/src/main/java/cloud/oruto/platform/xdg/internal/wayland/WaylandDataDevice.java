@@ -80,6 +80,7 @@ final class WaylandDataDevice implements ClipboardCapability {
                 release(selection);
                 selection = object(args, 0);
                 local = null;
+                if (change != null) change.run();
             }
         }
     }
@@ -212,7 +213,10 @@ final class WaylandDataDevice implements ClipboardCapability {
     /// Publishes a source backed by the immutable transfer.
     @Override public void write(DataTransfer value) {
         local = value;
-        if (device.address() == 0 || host.seat.serial == 0) return;
+        if (device.address() == 0 || host.seat.serial == 0) {
+            if (change != null) change.run();
+            return;
+        }
         var source = host.create(host.global("wl_data_device_manager"), 0, "wl_data_source");
         host.listen(source, (op, a) -> {
             if (op == 2) host.destroy(source, 1);
@@ -225,6 +229,7 @@ final class WaylandDataDevice implements ClipboardCapability {
         for (String type : value.mimeTypes()) host.request(source, 0, type);
         if (value.hasMime(DataTransfer.TEXT_PLAIN)) host.request(source, 0, UTF8);
         host.request(device, 1, source, host.seat.serial);
+        if (change != null) change.run();
     }
 
     /// Writes at most PIPE_BUF bytes per readiness check.
@@ -249,4 +254,9 @@ final class WaylandDataDevice implements ClipboardCapability {
             host.libc.i("close", fd);
         }
     }
+
+    /// Existing selection callbacks require no additional protocol requests.
+    private @Nullable Runnable change;
+    /// Replaces the optional observer.
+    @Override public void setChangeListener(@Nullable Runnable listener) { change = listener; }
 }

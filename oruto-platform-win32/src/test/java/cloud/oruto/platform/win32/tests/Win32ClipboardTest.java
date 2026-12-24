@@ -5,6 +5,8 @@ import cloud.oruto.platform.win32.internal.CfHtmlCodec;
 import cloud.oruto.platform.win32.internal.Win32Clipboard;
 import cloud.oruto.spi.clipboard.ClipboardCapability;
 import cloud.oruto.spi.clipboard.DataTransfer;
+import java.lang.foreign.*;
+import static java.lang.foreign.ValueLayout.*;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -34,18 +36,35 @@ public final class Win32ClipboardTest {
         assertThrows(IllegalArgumentException.class, () -> CfHtmlCodec.decode(new byte[0]));
     }
 
+    /// Exercises registration, dispatch and removal even on machines denying clipboard writes.
+    @Test
+    void mailboxNotification() {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        try (var host = new Win32PlatformHost()) {
+            var clipboard = (Win32Clipboard) requireNonNull(host.queryCapability(ClipboardCapability.class));
+            var updates = new AtomicInteger();
+            clipboard.setChangeListener(updates::incrementAndGet);
+            clipboard.notifyChange();
+            assertEquals(1, updates.get());
+            clipboard.setChangeListener(null);
+            clipboard.notifyChange();
+            assertEquals(1, updates.get());
+        }
+    }
+
     /// Never open the interactive clipboard, even briefly.
     @Test
     void privateWindowStation() throws Exception {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java.exe").toString(),
                 "--module-path", System.getProperty("jdk.module.path"),
-                "--enable-native-access=cloud.oruto.platform.win32", "--illegal-native-access=deny",
+                "--enable-native-access=cloud.oruto.platform.win32,cloud.oruto.platform.win32.tests", "--illegal-native-access=deny",
                 "--add-exports", "cloud.oruto.platform.win32/cloud.oruto.platform.win32.internal=cloud.oruto.platform.win32.tests",
                 "--module", "cloud.oruto.platform.win32.tests/" + Win32ClipboardTest.class.getName())
                 .redirectErrorStream(true).start();
         try {
             assertTrue(process.waitFor(30, TimeUnit.SECONDS));
+            assumeTrue(process.exitValue() != 77, "Windows denied clipboard access on the private station");
             assertEquals(0, process.exitValue(), new String(process.getInputStream().readAllBytes(), UTF_8));
         } finally {
             if (process.isAlive()) process.destroyForcibly();
@@ -53,11 +72,18 @@ public final class Win32ClipboardTest {
     }
 
     /// The isolated station is required before any clipboard write.
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Throwable {
         Win32Clipboard.isolateProcess();
+        if (accessDenied()) System.exit(77);
         var onShutdown = new AtomicInteger();
         try (var host = new Win32PlatformHost()) {
             var clipboard = requireNonNull(host.queryCapability(ClipboardCapability.class));
+            var updates = new AtomicInteger();
+            var notified = new java.util.concurrent.CompletableFuture<Void>();
+            clipboard.setChangeListener(() -> {
+                updates.incrementAndGet();
+                notified.complete(null);
+            });
             var images = new AtomicInteger();
             var calls = new AtomicInteger();
             String mime = "application/x-oruto-test-lazy";
@@ -79,8 +105,12 @@ public final class Win32ClipboardTest {
             assertEquals(1, images.get());
             assertEquals(0, calls.get());
             var result = clipboard.readAsync();
-            result.whenComplete((ignored, error) -> host.eventLoop().requestExit());
+            java.util.concurrent.CompletableFuture.allOf(result, notified).orTimeout(5, TimeUnit.SECONDS)
+                    .whenComplete((ignored, error) -> host.eventLoop().requestExit());
             host.eventLoop().runLoop();
+            int observed = updates.get();
+            assertTrue(observed > 0, "Expected WM_CLIPBOARDUPDATE");
+            clipboard.setChangeListener(null);
             var data = result.join();
             assertArrayEquals(CfDibCodecTest.png(), data.getBytes(DataTransfer.IMAGE_PNG));
             assertEquals(1, images.get());
@@ -95,8 +125,31 @@ public final class Win32ClipboardTest {
                 onShutdown.incrementAndGet();
                 return new byte[]{5};
             }).build());
+            host.eventLoop().post(host.eventLoop()::requestExit);
+            host.eventLoop().runLoop();
+            assertEquals(observed, updates.get());
             assertEquals(0, onShutdown.get());
         }
         assertEquals(1, onShutdown.get());
+    }
+
+    /// Only ERROR_ACCESS_DENIED on the private station indicates an unavailable test prerequisite.
+    @SuppressWarnings("restricted")
+    private static boolean accessDenied() throws Throwable {
+        try (var arena = Arena.ofConfined()) {
+            var library = SymbolLookup.libraryLookup("user32.dll", arena);
+            var linker = Linker.nativeLinker();
+            var open = linker.downcallHandle(library.find("OpenClipboard").orElseThrow(),
+                    FunctionDescriptor.of(JAVA_INT, ADDRESS), Linker.Option.captureCallState("GetLastError"));
+            var state = arena.allocate(Linker.Option.captureStateLayout());
+            if ((int) open.invokeExact(state, MemorySegment.NULL) == 0) {
+                return state.get(JAVA_INT, Linker.Option.captureStateLayout()
+                        .byteOffset(MemoryLayout.PathElement.groupElement("GetLastError"))) == 5;
+            }
+            var close = linker.downcallHandle(library.find("CloseClipboard").orElseThrow(),
+                    FunctionDescriptor.of(JAVA_INT));
+            assertNotEquals(0, (int) close.invokeExact());
+            return false;
+        }
     }
 }

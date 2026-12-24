@@ -1,5 +1,7 @@
 package cloud.oruto.platform.web;
 
+import cloud.oruto.spi.host.DesktopLaunchCapability;
+import java.util.concurrent.CompletableFuture;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.platform.web.internal.net.Connection;
 import cloud.oruto.platform.web.internal.net.WebServer;
@@ -19,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
 /// Browser host. Construct and run the event loop on the same thread.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapability, SystemAppearanceCapability {
+public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapability, RemoteEndpointCapability, SystemAppearanceCapability {
     /// Host-scoped staging area and pending dialogs.
     final WebFiles files;
     /// Latest browser preferences.
@@ -214,6 +216,7 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
     /// Exposes endpoint discovery and the current session clipboard.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == FileDialogCapability.class || type == FileDownloadCapability.class) return type.cast(files);
+        if (type == DesktopLaunchCapability.class) return type.cast(this);
         if (type == SystemAppearanceCapability.class || type == RemoteEndpointCapability.class) return type.cast(this);
         if (type == ClipboardCapability.class) return type.cast(current == null ? shared : current);
         return null;
@@ -252,6 +255,8 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
                 tab.scope = handler.onSessionOpened(this, window);
             } else if (primary != null && !primary.closed()) connect(peer, tab, primary);
             else peer.text(Wire.message("hello", 0, "title", "Oruto"));
+            if (handler == null && tab.clipboard.observing() && peer.role() == WebMirrorRole.INTERACTIVE)
+                peer.text(Wire.message("clipboard_watch", 0, "enabled", true));
             if (peer.role() == WebMirrorRole.INTERACTIVE) controllers++;
             connected = tabs.size();
             if (viewerListener != null) viewerListener.run();
@@ -269,6 +274,7 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
             if (wire.type().equals("pointer") || wire.type().equals("key") || wire.flag("focused")) active = peer;
             if (wire.type().equals("appearance")) appearance(wire);
             else if (wire.type().equals("file_dialog_result")) files.result(peer, wire);
+            else if (wire.type().equals("clipboard_changed")) tab.clipboard.changed();
             else if (wire.type().equals("clipboard_data")) tab.clipboard.receive(wire);
             else if (tab.window != null) tab.window.route(peer, wire);
         } catch (IllegalArgumentException malformed) {
@@ -325,4 +331,22 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
         }
         if (failure != null) throw failure;
     }
+
+    /// Notifies the active interactive tab. Browser popup policy remains authoritative.
+    @Override public CompletableFuture<Boolean> openUri(URI uri) {
+        String value = DesktopLaunchCapability.validateExternalUri(uri).toASCIIString();
+        @Nullable var tab = viewer(null);
+        if (tab == null || tab.role() != WebMirrorRole.INTERACTIVE) return CompletableFuture.completedFuture(false);
+        tab.text(Wire.message("open_uri", 0, "uri", value));
+        return CompletableFuture.completedFuture(true);
+    }
+
+    /// Local paths never cross the browser connection.
+    @Override public CompletableFuture<Boolean> openPath(Path path) {
+        DesktopLaunchCapability.validateLocalPath(path);
+        return CompletableFuture.completedFuture(false);
+    }
+
+    /// Browsers cannot reveal server-side files.
+    @Override public CompletableFuture<Boolean> revealInFileManager(Path path) { return openPath(path); }
 }

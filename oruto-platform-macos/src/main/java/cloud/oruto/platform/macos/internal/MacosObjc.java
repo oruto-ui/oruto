@@ -33,10 +33,11 @@ public final class MacosObjc {
             Map.entry("CGBitmapContextCreate","ppllllpi"), Map.entry("CGContextDrawImage","vpRp"),
             Map.entry("CGContextRelease","vp"),
             Map.entry("CGImageCreate","plllllpippbi"), Map.entry("CGImageRelease","vp"),
-            Map.entry("NSAccessibilityPostNotification","vpp"));
+            Map.entry("IOPSCopyPowerSourcesInfo","p"), Map.entry("IOPSCopyPowerSourcesList","pp"),
+            Map.entry("IOPSGetPowerSourceDescription","ppp"), Map.entry("NSAccessibilityPostNotification","vpp"));
     /// Objective-C signatures omit self and _cmd.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
-            "p","pp","ppp","pppp","ppl","pl","pd","pR","pRllb","plppb","plPldlpsll",
+            "p","pp","ppp","pppp","ppl","pl","pd","pR","pRllb","plppb","pdpppb","plPldlpsll",
             "l","ll","s","d","b","bp","bpp","v","vp","vpp","vppp","vpppp","vl","vd","vb","vpb",
             "vpl","vRb","P","PP","PPp","R","RR","RRp","bl","pRlpp","ppP");
     /// Callback signatures include implicit parameters.
@@ -114,7 +115,7 @@ public final class MacosObjc {
         static {
             var linker = Linker.nativeLinker();
             var symbols = linker.defaultLookup().or(SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global()));
-            for (var name : List.of("Foundation","CoreGraphics","CoreFoundation","QuartzCore","AppKit","Carbon"))
+            for (var name : List.of("Foundation","CoreGraphics","CoreFoundation","QuartzCore","AppKit","Carbon","IOKit"))
                 symbols = symbols.or(SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name
                         + ".framework/" + name, Arena.global()));
             SYMBOLS = symbols;
@@ -212,5 +213,11 @@ public final class MacosObjc {
                     .asCollector(Object[].class, signature.length()-1).asType(fd.toMethodType());
             return Linker.nativeLinker().upcallStub(handle,fd,Arena.global());
         } catch (NoSuchMethodException | IllegalAccessException e) { throw new AssertionError(e); }
+    }
+
+    /// Reads the framework's exported NSString rather than assuming its value matches the symbol.
+    public static MemorySegment notificationName(String name) {
+        return Native.SYMBOLS.find(name).map(address -> address.reinterpret(ADDRESS.byteSize()).get(ADDRESS, 0))
+                .orElseGet(() -> str(name));
     }
 }

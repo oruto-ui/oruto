@@ -32,6 +32,7 @@
       {"returnType": "void*", "parameterTypes": ["void*", "void*", "struct(struct(double, double), struct(double, double))", "long long", "long long", "char"]},
       {"returnType": "void*", "parameterTypes": ["void*", "void*", "struct(struct(double, double), struct(double, double))", "long long", "void*", "void*"]},
       {"returnType": "void*", "parameterTypes": ["void*", "void*", "double"]},
+      {"returnType": "void*", "parameterTypes": ["void*", "void*", "double", "void*", "void*", "void*", "char"]},
       {"returnType": "void*", "parameterTypes": ["void*", "void*", "long long"]},
       {"returnType": "void*", "parameterTypes": ["void*", "void*", "long long", "struct(double, double)", "long long", "double", "long long", "void*", "short", "long long", "long long"]},
       {"returnType": "void*", "parameterTypes": ["void*", "void*", "long long", "void*", "void*", "char"]},

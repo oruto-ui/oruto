@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 /// Per-session cache. Browser permission failures resolve to the last local write.
 @NotNullByDefault
 final class WebClipboard implements ClipboardCapability {
-    /// Sends control messages to this clipboard’s browser peers.
+    /// Sends control messages to this clipboard鈥檚 browser peers.
     private final Consumer<String> send;
     /// Maximum browser read latency in milliseconds.
     private final long timeout;
@@ -32,6 +32,7 @@ final class WebClipboard implements ClipboardCapability {
     /// Caches all formats and forwards text, HTML and bounded PNG data to the browser.
     @Override public void write(DataTransfer data) {
         cache = data;
+        changed();
         byte @Nullable [] png = data.getBytes(DataTransfer.IMAGE_PNG);
         if (png != null && png.length > limit && data.getText() == null && data.getHtml() == null) return;
         send.accept(Wire.message("clipboard_write", 0, "text", data.getText(), "html", data.getHtml(),
@@ -70,5 +71,21 @@ final class WebClipboard implements ClipboardCapability {
     }
 
     /// Resolves outstanding reads from the cache during shutdown.
-    void close() { pending.values().forEach(future -> future.complete(cache)); }
+    void close() { change = null; pending.values().forEach(future -> future.complete(cache)); }
+
+    /// Optional browser event subscription.
+    private @Nullable Runnable change;
+
+    /// Adds document event handlers only while a subscriber exists.
+    @Override public void setChangeListener(@Nullable Runnable next) {
+        boolean transition = (change == null) != (next == null);
+        change = next;
+        if (transition) send.accept(Wire.message("clipboard_watch", 0, "enabled", next != null));
+    }
+
+    /// Used when restoring shared tabs.
+    boolean observing() { return change != null; }
+
+    /// Delivers local and peer notifications.
+    void changed() { if (change != null) change.run(); }
 }
