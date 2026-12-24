@@ -313,7 +313,9 @@ public final class SceneProjector {
                 float skew = run.syntheticObliqueSkew();
                 float sx = span.horizontalScale();
                 if (skew == 0 && sx == 1) draw(canvas, run, brush);
-                else {
+                else if (run.orientation() == cloud.oruto.base.resource.GlyphOrientation.ROTATED_90_CW) {
+                    canvas.withTransform(new Affine(1, 0, 0, skew, 1, -skew * run.xOffset(0)), c -> draw(c, run, brush));
+                } else {
                     // Positive Y points down. Keep the baseline fixed and move ascenders right.
                     canvas.withTransform(new Affine(sx, -skew, (1 - sx) * span.x() + skew * span.y(), 0, 1, 0), c -> draw(c, run, brush));
                 }
@@ -331,7 +333,11 @@ public final class SceneProjector {
         /// Synthetic weight uses the same outline on every renderer.
         private static void draw(Canvas canvas, GlyphRun run, Brush brush) {
             canvas.drawGlyphRun(run, 0, 0, brush);
-            if (run.syntheticBold()) canvas.drawGlyphRun(run, Math.max(.5f, run.fontSize() * .035f), 0, brush);
+            if (run.syntheticBold()) {
+                float offset = Math.max(.5f, run.fontSize() * .035f);
+                boolean rotated = run.orientation() == cloud.oruto.base.resource.GlyphOrientation.ROTATED_90_CW;
+                canvas.drawGlyphRun(run, rotated ? 0 : offset, rotated ? offset : 0, brush);
+            }
         }
 
         /// Draws each mark around its metric center, limiting the final pattern to the run advance.

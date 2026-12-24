@@ -1,4 +1,5 @@
 package cloud.oruto.core.tests;
+import cloud.oruto.text.WritingMode;
 
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Size;
@@ -35,6 +36,12 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
     /// Borrows the rendered RGBA pixels while the surface and its font are live.
     private static void render(String text, TextOverflow overflow, TextDecoration decoration,
                                BiConsumer<TextLayoutResult, MemorySegment> check) {
+        render(text, overflow, decoration, WritingMode.HORIZONTAL_TB, check);
+    }
+
+    /// Renders one line in the requested writing mode.
+    private static void render(String text, TextOverflow overflow, TextDecoration decoration, WritingMode mode,
+                               BiConsumer<TextLayoutResult, MemorySegment> check) {
         var size = new Size(WIDTH, HEIGHT);
         try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
              var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
@@ -46,7 +53,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
                     .decoration(decoration);
             label.style(s -> s.fontSize(20).foreground(Color.BLACK));
             ui.configureViewport(size, 1, Color.WHITE);
-            ui.mount(label, Environment.empty().with(Environment.FONT_MANAGER, fonts));
+            ui.mount(label, Environment.empty().with(Environment.FONT_MANAGER, fonts).with(Environment.WRITING_MODE, mode));
             ui.commitFrame(0);
             var layout = Objects.requireNonNull(label.lastLayoutResult());
             assertEquals(font, layout.glyphRuns().getFirst().fontId());
@@ -99,4 +106,28 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
             });
         }
     }
+
+    /// A colored decoration follows the column rather than crossing it horizontally.
+    @Test void verticalDecorationPixels() {
+        for (var mode : List.of(WritingMode.VERTICAL_LR, WritingMode.VERTICAL_RL)) {
+            for (var preset : List.of(TextDecoration.UNDERLINE, TextDecoration.STRIKETHROUGH,
+                    TextDecoration.WAVY_UNDERLINE)) {
+                var red = preset.withColor(Color.srgb(1, 0, 0)).withThicknessScale(1.5f);
+                render("AA", TextOverflow.CLIP, red, mode, (layout, pixels) -> {
+                    var mark = layout.decorations().getFirst();
+                    int rows = 0;
+                    for (int y = 0; y < HEIGHT; y++) {
+                        for (int x = 0; x < WIDTH; x++) {
+                            if (channel(pixels, x, y, 0) - channel(pixels, x, y, 1) < 25) continue;
+                            assertEquals(mark.x(), x + .5f, 2 * mark.thickness() + 1);
+                            rows++;
+                            break;
+                        }
+                    }
+                    assertTrue(rows >= 12, mode + " " + preset);
+                });
+            }
+        }
+    }
+
 }

@@ -247,6 +247,17 @@ final class LinePlacer {
                 float thickness = (stroke > 0 ? stroke * scale : Math.max(1, style.fontSize() / 16))
                         * decoration.thicknessScale();
                 float cross = baseline - offset * scale;
+                if (rotated) {
+                    cross = baseline + (offset - (metrics.ascent() + metrics.descent()) * .5f) * scale;
+                } else if (vertical) {
+                    float side = mode == WritingMode.VERTICAL_RL ? -1 : 1;
+                    float edge = style.fontSize() * .5f + thickness;
+                    cross = baseline + switch (line) {
+                        case UNDERLINE -> side * edge;
+                        case STRIKETHROUGH -> 0;
+                        case OVERLINE -> -side * edge;
+                    };
+                }
                 var mark = new DecorationSegment(line, decoration.style(), vertical ? cross : origin,
                         vertical ? origin : cross, pen - origin, thickness, decoration.color());
                 if (line == TextDecorationLine.UNDERLINE && decoration.skipInk() && !vertical) {

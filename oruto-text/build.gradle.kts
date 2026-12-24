@@ -25,3 +25,9 @@ tasks.register<JavaExec>("checkUcd") {
     mainClass.set("cloud.oruto.text.tests.UnicodeConformance")
     jvmArgs("--illegal-native-access=deny")
 }
+
+tasks.test {
+    inputs.file(rootProject.layout.projectDirectory.file(
+        "oruto-demo/src/main/resources/cloud/oruto/demo/fonts/NotoSansMongolian-Regular.ttf"
+    )).withPathSensitivity(PathSensitivity.RELATIVE)
+}

@@ -1,4 +1,5 @@
 package cloud.oruto.widgets.editor;
+import cloud.oruto.text.WritingMode;
 
 import cloud.oruto.spi.ime.ImeInputMode;
 import cloud.oruto.spi.ime.ImeInputOptions;
@@ -60,7 +61,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Single-caret, unwrapped editor. Only viewport lines and one guard line on each side are shaped.
+/// Single-caret editor with virtualized horizontal lines or wrapped vertical columns.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEditor>> implements TextInputClient {
@@ -82,8 +83,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     private final TextInputSession session = new TextInputSession(this, this::apply);
     /// Selection in committed UTF-16 offsets, preserving the moving end.
     private int anchor, caret;
-    /// Desired horizontal position for vertical navigation.
-    private float preferredColumnX = Float.NaN;
+    /// Preferred inline coordinate when moving between lines or columns.
+    private float preferredInline = Float.NaN;
     /// Native composition cursor and active clause.
     private int cursor, clauseStart, clauseEnd;
     /// Active selection pointer.
@@ -94,8 +95,12 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     private float lineHeight = 20, gutter = 6, height, width;
     /// Unsnapped content origin.
     private double scrollY;
-    /// Horizontal offset for unwrapped lines.
+    /// Horizontal offset for long lines or overflowing columns.
     private float scrollX;
+    /// Wrapped visual columns, shared by hit testing, editing and painting.
+    private @Nullable TextLayoutResult columns;
+    /// Visual side of a soft wrap at the insertion offset.
+    private CaretAffinity affinity = CaretAffinity.DOWNSTREAM;
     /// Maximum horizontal scroll offset computed from laid-out visible lines.
     private float maxScrollX;
     /// Enables line numbers.
@@ -239,6 +244,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     protected void onUnmount() {
         super.onUnmount();
         session.restart();
+        columns = null;
         invalidateColors();
         rows.clear();
         drag = -1;
@@ -330,9 +336,13 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         }
         anchor = start;
         caret = end;
-        preferredColumnX = Float.NaN;
+        preferredInline = Float.NaN;
+        affinity = CaretAffinity.DOWNSTREAM;
         reveal = true;
-        markDirty(DirtyDomain.LAYOUT);
+        if (columns != null && columns.revision() == editRevision() && !hasPreedit()) {
+            revealColumn(columns);
+            markDirty(DirtyDomain.PAINT);
+        } else markDirty(DirtyDomain.LAYOUT);
     }
 
     /// Cancels pending native edits on loss of focus.
@@ -534,6 +544,19 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     @Override
     public ImeAnchor imeAnchor() {
         var bounds = hitEntry().worldBounds();
+        if (columns != null) {
+            var insertion = insertion(columns, bounds.x(), bounds.y());
+            Rect target = Rect.EMPTY;
+            if (hasPreedit() && clauseEnd > clauseStart) {
+                int start = document.preeditStart();
+                for (var r : columns.selectionRects(start + clauseStart, start + clauseEnd)) {
+                    target = target.union(new Rect(bounds.x() + columnOrigin() + r.x(),
+                            bounds.y() + TEXT_INSET + r.y(), r.width(), r.height()));
+                }
+            }
+            return new ImeAnchor(target.isEmpty() ? insertion : target, insertion,
+                    ImeTextOrientation.valueOf(columns.writingMode().name()));
+        }
         var pos = position();
         float x = bounds.x() + gutter + TEXT_INSET - scrollX, y = bounds.y() + yAt(pos.line());
         var insertion = new Rect(x + caretX(pos), y, 1, lineHeight);
@@ -549,11 +572,11 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     /// Preserves the desired advance across short rows.
     private void vertical(int delta, boolean extend) {
         var p = position();
-        float target = Float.isNaN(preferredColumnX) ? caretX(p) : preferredColumnX;
+        float target = Float.isNaN(preferredInline) ? caretX(p) : preferredInline;
         int line = Math.clamp(p.line() + delta, 0, document.snapshot().lineCount() - 1);
         int offset = hit(line, target);
         select(extend ? anchor : offset, offset);
-        preferredColumnX = target;
+        preferredInline = target;
     }
 
     /// Finds the preceding word boundary offset in committed text.
@@ -604,6 +627,16 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         int mods = event.modifiersMask();
         int primary = environment().get(PlatformEtiquette.KEY).primaryModifierMask();
         boolean altGr = (mods & (KeyEvent.CTRL | KeyEvent.ALT)) == (KeyEvent.CTRL | KeyEvent.ALT);
+        if (environment().get(Environment.WRITING_MODE).isVertical() && !altGr) {
+            if (columns != null && columnKey(columns, key, shift, mods)) return true;
+            key = switch (key) {
+                case DOWN -> PhysicalKey.RIGHT;
+                case UP -> PhysicalKey.LEFT;
+                case LEFT -> PhysicalKey.UP;
+                case RIGHT -> PhysicalKey.DOWN;
+                default -> key;
+            };
+        }
         boolean mac = primary == KeyEvent.META;
         boolean wordMod = !altGr && ((mods & primary) != 0 && !mac
                 || mac && (mods & KeyEvent.ALT) != 0 && (mods & primary) == 0);
@@ -753,6 +786,18 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             var bounds = c.hitEntry().worldBounds();
             switch (e.action()) {
                 case SCROLL -> {
+                    if (c.columns != null) {
+                        float delta = e.scrollDeltaX() != 0 ? e.scrollDeltaX() : e.scrollDeltaY();
+                        if (c.columns.writingMode() == WritingMode.VERTICAL_RL && e.scrollDeltaX() == 0) delta = -delta;
+                        float next = Math.clamp(c.scrollX + delta, 0, c.maxScrollX);
+                        if (next == c.scrollX) return;
+                        c.scrollX = next;
+                        c.reveal = false;
+                        c.markDirty(DirtyDomain.PAINT);
+                        cx.preventDefault();
+                        cx.stopPropagation();
+                        return;
+                    }
                     double maxY = Math.max(0d, c.document.snapshot().lineCount() * (double) c.lineHeight - c.height);
                     float nextX = Math.clamp(c.scrollX + e.scrollDeltaX(), 0f, c.maxScrollX);
                     double nextY = Math.clamp(c.scrollY + e.scrollDeltaY(), 0d, maxY);
@@ -781,7 +826,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             }
             int line = Math.clamp((int) Math.floor((e.y() - bounds.y() + c.scrollY) / c.lineHeight),
                     0, c.document.snapshot().lineCount() - 1);
-            int hit = c.hit(line, e.x() - bounds.x() - c.gutter - TEXT_INSET + c.scrollX);
+            int hit = c.columns != null ? c.boundary(c.columns.hitTest(e.x() - bounds.x() - c.columnOrigin(),
+                    e.y() - bounds.y() - TEXT_INSET).utf16Offset()) : c.hit(line, e.x() - bounds.x() - c.gutter - TEXT_INSET + c.scrollX);
             boolean extend = e.action() != PointerAction.DOWN || (e.modifiersMask() & KeyEvent.SHIFT) != 0;
             c.select(extend ? c.anchor : hit, hit);
         }
@@ -801,6 +847,24 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         height = size.height();
         width = size.width();
         lineHeight = presented(StyleKey.FONT_SIZE) * 1.5f;
+        var mode = environment().get(Environment.WRITING_MODE);
+        if (mode.isVertical()) {
+            rows.clear();
+            gutter = 0;
+            scrollY = 0;
+            String value = hasPreedit() ? s.substring(0, document.preeditStart()) + document.preeditText()
+                    + s.substring(document.preeditEnd(), s.length()) : s.fullText();
+            boolean first = columns == null || columns.writingMode() != mode;
+            columns = shape(value, editRevision(), mode, presented(StyleKey.FONT_SIZE), Math.max(1, height - 2 * TEXT_INSET));
+            if (columns != null) {
+                maxScrollX = Math.max(0, columns.extent().width() + 2 * TEXT_INSET - width);
+                if (first) scrollX = mode == WritingMode.VERTICAL_RL ? maxScrollX : 0;
+                if (reveal) revealColumn(columns);
+                scrollX = Math.clamp(scrollX, 0, maxScrollX);
+                return;
+            }
+        }
+        columns = null;
         gutter = numbers ? 12 + Integer.toString(s.lineCount()).length() * advance() : 6;
         var p = position();
         if (reveal) {
@@ -851,6 +915,10 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             var outer = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 6);
             canvas.fillRoundedRect(outer, Brush.solid(palette.surface()));
             canvas.withClip(outer, clip -> {
+                if (c.columns != null) {
+                    c.paintColumns(clip, c.columns, focused);
+                    return;
+                }
                 if (c.numbers) {
                     clip.fillRect(new Rect(0, 0, c.gutter, box.height()), Brush.solid(palette.surfaceSubtle()));
                     clip.fillRect(new Rect(c.gutter - 1, 0, 1, box.height()), Brush.solid(palette.borderSubtle()));
@@ -968,4 +1036,89 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                     Brush.solid(palette.textPrimary()));
         }
     }
+
+    /// Physical horizontal offset from the left edge of the document.
+    public float scrollX() { return scrollX; }
+
+    /// Keeps short right-to-left documents pinned to the right edge.
+    private float columnOrigin() {
+        float left = columns != null && columns.writingMode() == WritingMode.VERTICAL_RL
+                ? Math.max(0, width - 2 * TEXT_INSET - columns.extent().width()) : 0;
+        return TEXT_INSET + left - scrollX;
+    }
+
+    /// Uses the same composition cursor as the IME anchor.
+    private Rect insertion(TextLayoutResult layout, float x, float y) {
+        int offset = hasPreedit() ? document.preeditStart() + cursor : caret;
+        var bar = layout.caretFor(new TextPosition(offset, affinity));
+        return new Rect(x + columnOrigin() + bar.start().x(), y + TEXT_INSET + bar.start().y(),
+                Math.max(1, bar.end().x() - bar.start().x()), 1);
+    }
+
+    /// Navigates visual columns, preserving the preferred inline position across short lines.
+    private boolean columnKey(TextLayoutResult layout, PhysicalKey key, boolean shift, int mods) {
+        if (layout.lines().isEmpty()) return false;
+        boolean primary = (mods & (KeyEvent.CTRL | KeyEvent.META)) != 0;
+        var bar = layout.caretFor(new TextPosition(caret, affinity));
+        int index = bar.lineIndex();
+        var line = layout.lines().get(index);
+        int target;
+        float goal = Float.NaN;
+        switch (key) {
+            case HOME -> target = primary ? 0 : line.startUtf16();
+            case END -> target = primary ? document.snapshot().length() : line.endUtf16();
+            case UP, DOWN -> {
+                if (!primary) return false;
+                target = key == PhysicalKey.UP ? wordLeft(document.snapshot(), caret) : wordRight(document.snapshot(), caret);
+            }
+            case LEFT, RIGHT, PAGE_UP, PAGE_DOWN -> {
+                int page = Math.max(1, (int) (width / Math.max(1, line.bounds().width())));
+                int step = key == PhysicalKey.PAGE_DOWN ? page : key == PhysicalKey.PAGE_UP ? -page
+                        : (key == PhysicalKey.RIGHT) == (layout.writingMode() == WritingMode.VERTICAL_LR) ? 1 : -1;
+                line = layout.lines().get(Math.clamp(index + step, 0, layout.lines().size() - 1));
+                goal = Float.isNaN(preferredInline) ? bar.start().y() : preferredInline;
+                target = layout.hitTest(line.bounds().centerX(), goal).utf16Offset();
+            }
+            default -> { return false; }
+        }
+        select(shift ? anchor : target, target);
+        if (target == line.endUtf16() && target > line.startUtf16()) {
+            affinity = CaretAffinity.UPSTREAM;
+            revealColumn(layout);
+        }
+        preferredInline = goal;
+        return true;
+    }
+
+    /// Projects selection, composition and caret using the layout's physical geometry.
+    private void paintColumns(Canvas canvas, TextLayoutResult layout, boolean focused) {
+        var palette = Theme.from(environment()).palette();
+        float x = columnOrigin();
+        if (!hasPreedit() && anchor != caret) {
+            for (var r : layout.selectionRects(selectionStartUtf16(), selectionEndUtf16())) {
+                canvas.fillRect(new Rect(x + r.x(), TEXT_INSET + r.y(), r.width(), r.height()),
+                        Brush.solid(palette.selectionFill()));
+            }
+        }
+        var ink = Brush.solid(palette.textPrimary());
+        canvas.drawGlyphRuns(layout.glyphRuns(), x, TEXT_INSET, ink);
+        if (hasPreedit()) {
+            int start = document.preeditStart();
+            for (var r : layout.selectionRects(start, start + document.preeditText().length())) {
+                float edge = layout.writingMode() == WritingMode.VERTICAL_LR ? r.maxX() - 1.5f : r.x();
+                canvas.fillRect(new Rect(x + edge, TEXT_INSET + r.y(), 1.5f, r.height()), Brush.solid(palette.accent()));
+            }
+        }
+        if (focused) canvas.fillRect(insertion(layout, 0, 0), ink);
+    }
+
+
+    /// Keeps caret movement independent of document shaping.
+    private void revealColumn(TextLayoutResult layout) {
+        var bar = insertion(layout, 0, 0);
+        float change = Math.min(bar.x() - TEXT_INSET, Math.max(0, bar.maxX() + TEXT_INSET - width));
+        scrollX = Math.clamp(scrollX + change, 0, maxScrollX);
+        reveal = false;
+    }
+
 }

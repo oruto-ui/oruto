@@ -36,7 +36,7 @@ final class NavigationAndOverlayControlsTest {
 
     /// Automatic activation follows the inline axis. Manual mode keeps the page until confirmation.
     @Test void pages() {
-        for (var mode : List.of(WritingMode.HORIZONTAL_TB, WritingMode.VERTICAL_LR)) {
+        for (var mode : List.of(WritingMode.HORIZONTAL_TB, WritingMode.VERTICAL_LR, WritingMode.VERTICAL_RL)) {
             try (var app = host()) {
                 var retained = Box.create();
                 var tabs = Tabs.of(List.of(TabItem.of(1, "One", () -> retained),
@@ -302,4 +302,50 @@ final class NavigationAndOverlayControlsTest {
             assertNotNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "Item 12"));
         }
     }
+
+    /// Inline controls stack labels while radio choices occupy separate columns.
+    @Test void verticalControls() {
+        for (var mode : List.of(WritingMode.VERTICAL_LR, WritingMode.VERTICAL_RL)) {
+            var env = Environment.empty().with(Environment.WRITING_MODE, mode)
+                    .with(cloud.oruto.core.widgets.TextWidget.FONTS, TestFonts.chain());
+            try (var app = host()) {
+                var radios = RadioGroup.of(List.of(new RadioOption<>(1, "First", false),
+                        new RadioOption<>(2, "Next", false)), 1);
+                var queue = new ToastController();
+                var button = ActionButton.of("Action", () -> {});
+                var body = Row.create().children(Tooltip.of(button, "Hint").openDelayMillis(0),
+                        Checkbox.of("Check"), ToggleSwitch.of("Switch"), radios,
+                        Disclosure.of("Open", Box.create()));
+                app.mount(ToastHost.of(queue, body), env);
+                var a = requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "First")).bounds();
+                var b = requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "Next")).bounds();
+                assertFalse(a.isEmpty());
+                assertEquals(mode == WritingMode.VERTICAL_LR, a.x() < b.x());
+                assertEquals(a.y(), b.y());
+                queue.show(ToastRequest.info("Saved"));
+                app.commit();
+                var card = requireNonNull(app.findByRoleAndName(SemanticRole.STATUS, "Saved")).bounds();
+                assertTrue(card.height() > card.width());
+                var bounds = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Action")).bounds();
+                app.movePointer(bounds.centerX(), bounds.centerY(), PointerKind.MOUSE);
+                app.commit();
+                try (var pixels = app.renderPixels(cloud.oruto.render.cpu.RenderResources.EMPTY)) {
+                    assertTrue(pixels.width() > 0);
+                }
+            }
+            try (var app = host()) {
+                var editor = cloud.oruto.widgets.editor.TextEditor.of("column ".repeat(500));
+                app.mount(editor, env);
+                var ui = app.runtime();
+                float before = editor.scrollX();
+                ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.SCROLL,
+                    50, 50, 0, 0, 120, false, 0, 0, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+                app.commit();
+                assertEquals(mode == WritingMode.VERTICAL_LR, editor.scrollX() > before);
+                assertNotEquals(before, editor.scrollX());
+            }
+        }
+    }
+
 }

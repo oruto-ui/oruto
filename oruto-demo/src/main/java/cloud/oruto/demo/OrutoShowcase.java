@@ -1123,10 +1123,12 @@ final class OrutoShowcase {
                         bounds.centerX(), bounds.centerY(), 0, 48, 0, 0, 0, System.nanoTime()));
                 session.commit();
                 if (scroll.scrollX() <= 0 || scroll.scrollY() != 0) throw new AssertionError("Vertical wheel mapping");
+                checkMongolianLabels(session);
                 for (int i = 1; i < StudioState.PAGE_COUNT; i++) {
                     int index = i;
                     ui.runEventBatch(() -> state.page.set(index));
                     session.commit();
+                    checkMongolianLabels(session);
                     if (ui.lastFailure() != null) throw new AssertionError("Page " + i, ui.lastFailure());
                 }
                 ui.runEventBatch(() -> state.page.set(page));
@@ -1169,6 +1171,22 @@ final class OrutoShowcase {
         session.onFocusChanged(true);
         session.commit();
         session.commit();
+    }
+
+
+    /// Rejects missing glyphs in visible localized labels during the language smoke test.
+    private static void checkMongolianLabels(WindowHostSession session) {
+        var snapshot = Objects.requireNonNull(session.runtime().lastHitTestSnapshot());
+        for (var entry : snapshot.entries()) {
+            if (!(entry.widget() instanceof TextWidget label) || entry.worldBounds().intersect(entry.clipBounds()).isEmpty()) continue;
+            var layout = label.lastLayoutResult();
+            if (layout == null) continue;
+            for (var run : layout.glyphRuns()) {
+                for (int i = 0; i < run.glyphCount(); i++) {
+                    if (run.glyphId(i) == 0) throw new AssertionError("Missing glyph in " + label.text());
+                }
+            }
+        }
     }
 
 }

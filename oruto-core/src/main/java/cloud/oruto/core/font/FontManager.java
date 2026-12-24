@@ -441,6 +441,10 @@ public final class FontManager implements AutoCloseable {
                                                        int cp, boolean emoji) {
         ensureOpen();
         var order = new HashMap<String, Integer>();
+        if (cp >= 0x1800 && cp <= 0x18af || request.locale.getScript().equals("Mong")) {
+            order.put(key("Mongolian Baiti"), 0);
+            order.put(key("Noto Sans Mongolian"), 1);
+        }
         for (String name : generic("system-ui", request.locale)) order.putIfAbsent(key(name), order.size());
         var candidates = new ArrayList<Candidate>();
         for (var c : catalog) if (UnicodeRangeBits.mayCover(c.low, c.high, cp)) candidates.add(c);

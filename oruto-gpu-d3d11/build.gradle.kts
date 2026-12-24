@@ -40,3 +40,9 @@ val precompileDxbc by tasks.registering(JavaExec::class) {
     outputs.dir(dxbcDirectory)
 }
 sourceSets.main { resources.srcDir(precompileDxbc) }
+
+tasks.test {
+    inputs.file(rootProject.layout.projectDirectory.file(
+        "oruto-demo/src/main/resources/cloud/oruto/demo/fonts/NotoSansMongolian-Regular.ttf"
+    )).withPathSensitivity(PathSensitivity.RELATIVE)
+}

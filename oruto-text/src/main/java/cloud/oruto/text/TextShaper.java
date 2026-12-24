@@ -52,14 +52,16 @@ final class TextShaper implements ContextMatcher.Action {
             classes = face.gdef();
             matcher.reset(input.size);
             plan.select(gsub.layout(), script, style, vertical);
-            for (int stage = 0; stage <= (complex ? LAST : 0); stage++) {
+            boolean cursive = ShapingPlan.cursive(script);
+            for (int stage = 0; stage <= (complex ? LAST : cursive ? 5 : 0); stage++) {
                 if (stage == REORDER) IndicShaper.finish(input, text);
-                substitute(gsub, complex ? stage : -1);
+                substitute(gsub, complex || cursive ? stage : -1);
             }
             directory = null;
             classes = null;
         } else if (complex) IndicShaper.finish(input, text);
         positioner.position(input, font, style, script, plan, vertical, rtl);
+        if (GlyphMapper.MONGOLIAN.equals(script)) input.hideControls();
         return input;
     }
 

@@ -81,11 +81,17 @@ public final class ToastHost extends ContainerWidget {
         @Override protected void onMount() { watchLayout(index::get); }
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float w = limits.maxWidth(), h = limits.maxHeight();
-            var metrics = cx.layout(card, BoxConstraints.loose(new Size(Math.max(0, w - 24), 52)), false);
+            boolean vertical = environment().get(Environment.WRITING_MODE).isVertical();
+            var limit = vertical ? new Size(52, Math.max(0, h - 24)) : new Size(Math.max(0, w - 24), 52);
+            var metrics = cx.layout(card, BoxConstraints.loose(limit), false);
             boolean center = position == ToastPosition.TOP_CENTER || position == ToastPosition.BOTTOM_CENTER;
             boolean top = position == ToastPosition.TOP_CENTER || position == ToastPosition.TOP_END;
             float inset = 12 + 60 * index.peek();
-            cx.place(card, center ? (w - metrics.width()) / 2 : Math.max(0, w - metrics.width() - 12),
+            if (vertical) {
+                boolean left = top == (environment().get(Environment.WRITING_MODE) == cloud.oruto.text.WritingMode.VERTICAL_LR);
+                cx.place(card, left ? inset : w - inset - metrics.width(),
+                        center ? (h - metrics.height()) / 2 : Math.max(0, h - metrics.height() - 12));
+            } else cx.place(card, center ? (w - metrics.width()) / 2 : Math.max(0, w - metrics.width() - 12),
                     top ? inset : h - inset - metrics.height());
             return LayoutMetrics.of(w, h);
         }
@@ -141,7 +147,7 @@ public final class ToastHost extends ContainerWidget {
                 Objects.requireNonNull(request.onAction()).run();
             }));
             if (request.dismissible()) parts.add(ActionButton.of("×", () -> controller.dismiss(entry.id())).controlStyle(ControlStyle.QUIET));
-            children(Box.create().child(Row.create().gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER).children(parts.toArray(Widget[]::new)))
+            children(Box.create().child(Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER).children(parts.toArray(Widget[]::new)))
                     .style(s -> s.rounded(8).paddingInline(6).paddingBlock(4)
                             .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))));
             onFocusIn(e -> pause(hover, true));

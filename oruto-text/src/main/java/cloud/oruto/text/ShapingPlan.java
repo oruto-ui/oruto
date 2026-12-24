@@ -10,6 +10,8 @@ import org.jetbrains.annotations.Nullable;
 /// Feature masks indexed by lookup number, shared by GSUB and GPOS.
 @NotNullByDefault
 final class ShapingPlan {
+    /// Controls visible to layout lookups but excluded from final ink.
+    static final int FVS = 1 << 28, MVS = 1 << 29;
     /// Features enabled independently of joining form.
     static final int COMMON = 1;
     /// Mutually exclusive joining forms.
@@ -28,7 +30,7 @@ final class ShapingPlan {
     /// Standard substitution features.
     private static final int CCMP = TableTag.of("ccmp").value(), LOCL = TableTag.of("locl").value(),
             LIGA = TableTag.of("liga").value(), CLIG = TableTag.of("clig").value(),
-            RLIG = TableTag.of("rlig").value(), CALT = TableTag.of("calt").value();
+            RLIG = TableTag.of("rlig").value(), RCLT = TableTag.of("rclt").value(), CALT = TableTag.of("calt").value();
     /// Standard positioning features.
     private static final int KERN = TableTag.of("kern").value(), VKRN = TableTag.of("vkrn").value(),
             CURS = TableTag.of("curs").value(), MARK_TAG = TableTag.of("mark").value(), MKMK = TableTag.of("mkmk").value();
@@ -52,10 +54,10 @@ final class ShapingPlan {
             if (feature.tag().value() == tag) return feature.value();
         }
         return stage(tag) < LAST || scriptMask(tag) != COMMON || tag == 0x6162766d || tag == 0x626c776d || tag == 0x64697374
-                || tag == CCMP || tag == LOCL || tag == LIGA || tag == CLIG || tag == RLIG || tag == CALT
+                || tag == CCMP || tag == LOCL || tag == LIGA || tag == CLIG || tag == RLIG || tag == CALT || tag == RCLT
                 || tag == CURS || tag == MARK_TAG || tag == MKMK || tag == KERN || vertical && tag == VKRN
                 || tag == ISOL_TAG || tag == INIT_TAG || tag == MEDI_TAG || tag == FINA_TAG
-                || vertical && tag == VERT_TAG ? 1 : 0;
+                || vertical && (tag == VERT_TAG || tag == VRT2_TAG) ? 1 : 0;
     }
 
     /// Whether legacy kerning is enabled by the caller.
@@ -81,6 +83,7 @@ final class ShapingPlan {
             int feature = i < 0 ? layout.requiredFeatureIndex(language) : layout.featureIndex(language, i);
             if (feature < 0) continue;
             int tag = layout.featureTag(feature);
+            int phase = cursive(script) ? cursiveStage(tag) : stage(tag);
             int choice = value(style, tag, vertical);
             if (choice == 0 && i >= 0) continue;
             if (tag == KERN) hasKern = true;
@@ -90,7 +93,7 @@ final class ShapingPlan {
             int length = layout.collectLookups(feature, indices, 0);
             for (int j = 0; j < length; j++) {
                 int lookup = indices[j];
-                stages[lookup] = masks[lookup] == 0 ? stage(tag) : Math.min(stages[lookup], stage(tag));
+                stages[lookup] = masks[lookup] == 0 ? phase : Math.min(stages[lookup], phase);
                 masks[lookup] |= mask;
                 choices[lookup] = Math.max(choices[lookup], Math.max(1, choice));
             }
@@ -189,6 +192,21 @@ final class ShapingPlan {
             case 0x70737466 -> IndicShaper.POST; // pstf
             default -> COMMON;
         };
+    }
+
+
+    /// Arabic and Mongolian require contextual alternates after positional forms.
+    static boolean cursive(TableTag script) {
+        return GlyphMapper.MONGOLIAN.equals(script) || GlyphMapper.ARABIC.equals(script);
+    }
+
+    /// Groups features that must share lookup order.
+    private static int cursiveStage(int tag) {
+        if (tag == LOCL || tag == CCMP) return 0;
+        if (tag == ISOL_TAG || tag == INIT_TAG || tag == MEDI_TAG || tag == FINA_TAG) return 1;
+        if (tag == RLIG) return 2;
+        if (tag == RCLT || tag == CALT) return 3;
+        return tag == VERT_TAG || tag == VRT2_TAG ? 5 : 4;
     }
 
 }

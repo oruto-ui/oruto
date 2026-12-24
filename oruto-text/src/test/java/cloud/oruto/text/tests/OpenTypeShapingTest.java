@@ -160,9 +160,9 @@ final class OpenTypeShapingTest {
         assertEquals(19, face.glyphId(0x180e)); // A visible control glyph must never reach the display list.
         glyphs(shape("\u1820\u1821\u1822"), 460, 561, 662);
         glyphs(shape("\u1820\u180b\u1821"), 560, 661);
-        glyphs(shape("\u1820\u180e\u1821"), 360, 661);
-        glyphs(shape("\u1820\u202f\u1821"), 360, 32, 661);
-        glyphs(shape("\u1820\u180e\u1821\u1822"), 360, 561, 662);
+        glyphs(shape("\u1820\u180e\u1821"), 360, 361);
+        glyphs(shape("\u1820\u202f\u1821"), 360, 32, 361);
+        glyphs(shape("\u1820\u180e\u1821\u1822"), 360, 461, 662);
     }
 
     /// The fixture advertises vrt2 even without vert to expose double rotation.
@@ -196,5 +196,49 @@ final class OpenTypeShapingTest {
         assertEquals(2, spans.get(1).cluster(0));
         assertEquals(4, spans.get(1).clusterEnd(0));
         assertEquals(4, spans.get(2).cluster(0));
+    }
+
+    /// Compares contextual shaping with the reference font's HarfBuzz glyph sequence.
+    @Test void notoMongolian() throws java.io.IOException {
+        var font = FontFace.parse(java.lang.foreign.MemorySegment.ofArray(java.nio.file.Files.readAllBytes(java.nio.file.Path.of(
+                "../oruto-demo/src/main/resources/cloud/oruto/demo/fonts/NotoSansMongolian-Regular.ttf"))));
+        for (var mode : WritingMode.values()) {
+            glyphs(layout("ᠪᠣᠷᠣᠭ᠎ᠠ", style(font), mode), 1305, 1725, 1202, 1548, 1160);
+            glyphs(layout("ᠠᠵᠢᠯ ᠤᠨ", style(font), mode), 1156, 1709, 1194, 1660, 1137, 1135, 1209, 1243);
+            glyphs(layout("ᠠᠵᠢᠯ ᠶᠢᠨ", style(font), mode), 1156, 1709, 1194, 1660, 1137, 1135, 1713, 1194, 1243);
+            glyphs(layout("ᠠᠵᠢᠯ ᠳᠤ", style(font), mode), 1156, 1709, 1194, 1660, 1137, 1135, 1690, 1211);
+            glyphs(layout("ᠠᠵᠢᠯ ᠲᠤ", style(font), mode), 1156, 1709, 1194, 1660, 1137, 1135, 1685, 1211);
+            glyphs(layout("ᠠᠵᠢᠯ ᠢ", style(font), mode), 1156, 1709, 1194, 1660, 1137, 1135, 1193);
+            glyphs(layout("ᠠᠵᠢᠯ ᠶᠢ", style(font), mode), 1156, 1709, 1194, 1660, 1137, 1135, 1713, 1191);
+            glyphs(layout("ᠠᠵᠢᠯ ᠪᠠᠷ", style(font), mode), 1156, 1709, 1194, 1660, 1137, 1135, 1292, 1722);
+            glyphs(layout("ᠠᠵᠢᠯ ᠡᠴᠡ", style(font), mode), 1156, 1709, 1194, 1660, 1137, 1135, 1179, 1701, 1178);
+            glyphs(layout("ᠠᠦ᠋ᠲ᠋ᠣ᠋", style(font), mode), 1156, 1232, 1687, 1201);
+            glyphs(layout("ᠵᠢᠭ᠌ᠰᠠᠭᠠᠯᠲᠠ", style(font), mode), 1705, 1194, 1544, 1671, 1155, 1551, 1155, 1663, 1683, 1152);
+            glyphs(layout("ᠨᠡᠷ᠎ᠡ", style(font), mode), 1249, 1181, 1722, 1184);
+            for (char selector : new char[]{0x180b, 0x180c, 0x180d, 0x180f}) {
+                var run = layout("ᠠ" + selector, style(font), mode).glyphRuns().getFirst();
+                assertEquals(1, run.glyphCount());
+                assertNotEquals(0, run.glyphId(0));
+            }
+            if (mode.isVertical()) {
+                for (var decoration : List.of(cloud.oruto.text.TextDecoration.UNDERLINE, cloud.oruto.text.TextDecoration.WAVY_UNDERLINE,
+                        cloud.oruto.text.TextDecoration.STRIKETHROUGH, cloud.oruto.text.TextDecoration.OVERLINE)) {
+                    var decorated = layout("ᠮᠣᠩᠭᠣᠯ", style(font).withDecoration(decoration), mode);
+                    var mark = decorated.decorations().getFirst();
+                    var metrics = font.metrics();
+                    float offset = switch (mark.line()) {
+                        case UNDERLINE -> metrics.underlinePosition();
+                        case OVERLINE -> metrics.ascent();
+                        case STRIKETHROUGH -> metrics.strikeoutPosition();
+                    };
+                    assertEquals(decorated.glyphRuns().getFirst().xOffset(0) + offset * 20f / metrics.unitsPerEm(), mark.x(), .001);
+                }
+            }
+            var wrapped = engine.layout(TextParagraph.of("ᠠᠵᠢᠯ ᠤᠨ᠂ᠨᠡᠷ᠎ᠡ᠃", style(font)),
+                    new TextLayoutConstraints(12, mode, TextDirection.AUTO, TextAlign.START, 0, 64));
+            assertEquals(2, wrapped.lines().size());
+            for (var line : wrapped.lines()) assertFalse(cloud.oruto.text.unicode.LineBreaker.protectedBoundary(
+                    "ᠠᠵᠢᠯ ᠤᠨ᠂ᠨᠡᠷ᠎ᠡ᠃", line.startUtf16()));
+        }
     }
 }

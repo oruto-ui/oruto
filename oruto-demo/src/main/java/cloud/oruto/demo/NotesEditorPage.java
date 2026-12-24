@@ -1,8 +1,6 @@
 package cloud.oruto.demo;
 
-import cloud.oruto.core.component.EnvironmentProvider;
 import cloud.oruto.core.component.Widget;
-import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.Column;
 import cloud.oruto.core.widgets.CrossAxisAlignment;
@@ -10,7 +8,6 @@ import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.i18n.LocaleFormatter;
-import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.editor.HighlightSpan;
 import cloud.oruto.widgets.editor.SelectionRegion;
@@ -83,8 +80,7 @@ final class NotesEditorPage {
                                 StudioComponents.badge(() -> m.pgRevisionLabel(state.notesRevision.get()),
                                         StudioComponents.BadgeTone.NEUTRAL)),
                         toolbar,
-                        Box.create().height(264).child(new EnvironmentProvider(
-                                Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), editor)))),
+                        Box.create().height(264).child(editor))),
                 stats,
                 StudioComponents.card(Column.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         StudioComponents.sectionHeader(m.pgSummary(),

@@ -16,12 +16,12 @@ import static cloud.oruto.text.ShapingPlan.*;
 @NotNullByDefault
 final class GlyphMapper {
     /// Scripts using positional forms.
-    private static final TableTag ARABIC = TableTag.of("arab"), MONGOLIAN = TableTag.of("mong");
+    static final TableTag ARABIC = TableTag.of("arab"), MONGOLIAN = TableTag.of("mong");
     /// Reusable boundary state for a linear pass through regional indicators.
     private final GraphemeBreaker.State graphemes = new GraphemeBreaker.State();
     /// Index of the preceding glyph capable of joining forward.
     private int pending;
-    /// Whether a leading joiner or a separated suffix forces a connecting form.
+    /// Whether a leading joiner forces a connecting form.
     private boolean forced;
 
     /// Returns whether the input can use a direct horizontal monospace grid.
@@ -58,10 +58,9 @@ final class GlyphMapper {
     void map(ShapingBuffer b, String text, int start, int end, FontFace face, TableTag script,
              boolean rtl, boolean vertical) {
         boolean mongolian = MONGOLIAN.equals(script);
-        boolean cursive = mongolian || ARABIC.equals(script);
+        boolean cursive = ShapingPlan.cursive(script);
         pending = -1;
-        // A wrapped suffix retains the separator's effect even when it starts a new run.
-        forced = mongolian && start > 0 && suffixSeparator(text.codePointBefore(start));
+        forced = false;
         int barrier = 0;
         graphemes.reset();
         if (start < end) graphemes.accept(text.codePointAt(start));
@@ -100,19 +99,29 @@ final class GlyphMapper {
                 int mask = COMMON | verticalForms;
                 if (cursive) mask |= joining(b, cp, mongolian);
                 var cls = UnicodeProperties.graphemeBreakClass(cp);
-                if (cp == 0x200c || cp == 0x180e) barrier = BARRIER;
-                if (hidden(cp, cls, cursive)) continue;
+                if (cp == 0x200c) barrier = BARRIER;
+                if (mongolian && cp == 0x180e) {
+                    if (face.glyphId(cp) == 0) continue;
+                    mask |= MVS;
+                } else if (hidden(cp, cls, cursive)) continue;
                 if (cls == GraphemeBreakClass.EXTEND) mask |= MARK;
                 int mapped = rtl ? UnicodeProperties.bidiMirror(cp) : cp;
                 int base = face.glyphId(mapped), id = base;
                 while (p < next && selector(text.codePointAt(p))) {
                     int vs = text.codePointAt(p);
                     int variant = face.glyphId(mapped, vs);
-                    if (variant != base) id = variant;
+                    if (variant != 0 && variant != base) id = variant;
+                    else if (mongolian && vs >= 0x180b && vs <= 0x180f) break;
                     p += Character.charCount(vs);
                 }
                 if (id == 0 && (cp == 0x200d || cp >= 0x1f3fb && cp <= 0x1f3ff || cp == 0x20e3)) continue;
                 b.add(id, cluster, next, 1, mask | barrier, orientation);
+                while (p < next && selector(text.codePointAt(p))) {
+                    int vs = text.codePointAt(p);
+                    int gid = face.glyphId(vs);
+                    if (gid != 0) b.add(gid, cluster, next, 1, mask | FVS, orientation);
+                    p += Character.charCount(vs);
+                }
                 // All marks in a grapheme share its original UTF-16 interval.
                 int ccc = cp < 0x300 ? 0 : UnicodeProperties.combiningClass(cp);
                 int i = b.size - 1;
@@ -155,7 +164,7 @@ final class GlyphMapper {
     private int joining(ShapingBuffer b, int cp, boolean mongolian) {
         if (mongolian && suffixSeparator(cp)) {
             pending = -1;
-            forced = true;
+            forced = false;
             return 0;
         }
         JoiningType type = UnicodeProperties.joiningType(cp);
@@ -163,8 +172,10 @@ final class GlyphMapper {
         boolean joinsBack = type == JoiningType.D || type == JoiningType.R || type == JoiningType.C;
         boolean connected = joinsBack && (pending >= 0 || forced);
         if (connected && pending >= 0) {
-            int mask = b.featureMasks[pending];
-            b.featureMasks[pending] = mask & ~(ISOL | FINA) | ((mask & FINA) != 0 ? MEDI : INIT);
+            for (int i = pending; i < b.size && (i == pending || (b.featureMasks[i] & FVS) != 0); i++) {
+                int mask = b.featureMasks[i];
+                b.featureMasks[i] = mask & ~(ISOL | FINA) | ((mask & FINA) != 0 ? MEDI : INIT);
+            }
         }
         forced = type == JoiningType.C;
         pending = type == JoiningType.L || type == JoiningType.D ? b.size : -1;

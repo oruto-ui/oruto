@@ -160,4 +160,41 @@ final class PieceTableAndEditorTest {
             assertEquals("one three", e.document().snapshot().fullText());
         }
     }
+
+    /// Both column progressions share inline navigation and physical IME geometry.
+    @Test void verticalEditing() {
+        for (var mode : java.util.List.of(cloud.oruto.text.WritingMode.VERTICAL_LR, cloud.oruto.text.WritingMode.VERTICAL_RL)) {
+            var env = Environment.empty().with(Environment.WRITING_MODE, mode);
+            try (var h = host()) {
+                var e = TextEditor.of("abcd\nxyz\n123").fonts(TestFonts.chain());
+                h.mount(e, env);
+                h.click(18, 12);
+                e.select(0, 0);
+                h.pressKey(PhysicalKey.DOWN, 0, null);
+                assertEquals(1, e.selectionEndUtf16());
+                var bar = e.imeAnchor();
+                assertEquals(mode.name(), bar.orientation().name());
+                assertTrue(bar.caretLogical().width() > bar.caretLogical().height());
+                h.pressKey(mode == cloud.oruto.text.WritingMode.VERTICAL_LR ? PhysicalKey.RIGHT : PhysicalKey.LEFT, 0, null);
+                assertEquals(6, e.selectionEndUtf16());
+                h.pressKey(PhysicalKey.HOME, 0, null);
+                assertEquals(5, e.selectionEndUtf16());
+                h.pressKey(PhysicalKey.END, KeyEvent.SHIFT, null);
+                assertEquals(8, e.selectionEndUtf16());
+                assertEquals(5, e.selectionStartUtf16());
+            }
+            try (var h = host()) {
+                var input = cloud.oruto.core.control.TextInput.of("a\u0301bc").fonts(TestFonts.chain());
+                h.mount(input, env);
+                h.click(150, 10);
+                input.select(0, 0);
+                h.pressKey(PhysicalKey.DOWN, 0, null);
+                assertEquals(2, input.selectionEndUtf16());
+                assertEquals(mode.name(), input.imeAnchor().orientation().name());
+                h.pressKey(PhysicalKey.UP, 0, null);
+                assertEquals(0, input.selectionEndUtf16());
+            }
+        }
+    }
+
 }

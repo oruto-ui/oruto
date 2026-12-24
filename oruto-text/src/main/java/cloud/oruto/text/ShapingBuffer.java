@@ -110,4 +110,34 @@ final class ShapingBuffer {
         System.arraycopy(replacement.ligatureComponentCount, 0, ligatureComponentCount, start, replacement.size);
         size = dest + n;
     }
+
+    /// Retains the positioned separator advance while omitting Mongolian control ink.
+    void hideControls() {
+        int out = 0;
+        for (int i = 0; i < size; i++) {
+            if ((featureMasks[i] & (ShapingPlan.MVS | ShapingPlan.FVS)) != 0) {
+                if (out > 0 && (featureMasks[i] & ShapingPlan.MVS) != 0) {
+                    advances[out - 1] += advances[i];
+                    clusterEnds[out - 1] = clusterEnds[i];
+                }
+                continue;
+            }
+            cursiveParent[i] = out;
+            if (i != out) {
+                glyphIds[out] = glyphIds[i];
+                clusters[out] = clusters[i];
+                clusterEnds[out] = clusterEnds[i];
+                orientations[out] = orientations[i];
+                advances[out] = advances[i];
+                xOffset[out] = xOffset[i];
+                yOffset[out] = yOffset[i];
+                featureMasks[out] = featureMasks[i];
+                ligatureComponentCount[out] = ligatureComponentCount[i];
+                attachment[out] = attachment[i] < 0 ? -1 : cursiveParent[attachment[i]];
+            }
+            out++;
+        }
+        size = out;
+    }
+
 }

@@ -27,7 +27,7 @@ public final class LineBreaker {
                 if (b == CM || b == ZWJ) b = AL;
                 if (p > 0 && (state & GraphemeBreaker.BREAK) != 0) {
                     if (hard(a)) sink.accept(p, BreakOpportunity.MANDATORY);
-                    else if (!hard(b) && b != SP && b != ZW && (nonSpace == ZW || !joiner
+                    else if (!protectedBoundary(text, p) && !hard(b) && b != SP && b != ZW && (nonSpace == ZW || !joiner
                             && allowed(text, provider, p, next, prior, left, cp, prev, a, b, nonSpace,
                                     openingQuote, numeric || numericClose, ri))) {
                         sink.accept(p, BreakOpportunity.ALLOWED);
@@ -150,4 +150,12 @@ public final class LineBreaker {
         if (a == RI && b == RI && (ri & 1) != 0) return false;
         return b != EM || !(a == EB || isUnassigned(left) && isExtendedPictographic(left));
     }
+
+    /// Excludes separator boundaries and hanging Mongolian punctuation from emergency wraps.
+    public static boolean protectedBoundary(CharSequence text, int offset) {
+        if (offset <= 0 || offset >= text.length()) return false;
+        char a = text.charAt(offset - 1), b = text.charAt(offset);
+        return a == 0x202f || b == 0x202f || a == 0x180e || b == 0x180e || b >= 0x1802 && b <= 0x1805;
+    }
+
 }

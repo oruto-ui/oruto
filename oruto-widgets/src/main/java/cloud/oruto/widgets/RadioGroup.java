@@ -121,8 +121,8 @@ public final class RadioGroup<T> extends FormControl<RadioGroup<T>> {
 
     /// Wraps in either direction, reversing Left/Right in horizontal RTL, and skips unavailable options.
     @Override boolean navigate(PhysicalKey key, @Nullable PartId part) {
-        boolean rtl = !vertical()
-                && environment().get(cloud.oruto.core.environment.Environment.TEXT_DIRECTION)
+        boolean rtl = vertical() ? environment().get(cloud.oruto.core.environment.Environment.WRITING_MODE)
+                == cloud.oruto.text.WritingMode.VERTICAL_RL : environment().get(cloud.oruto.core.environment.Environment.TEXT_DIRECTION)
                 == cloud.oruto.text.TextDirection.RTL;
         int step = switch (key) {
             case LEFT -> rtl ? 1 : -1;
@@ -167,11 +167,19 @@ public final class RadioGroup<T> extends FormControl<RadioGroup<T>> {
                 labels.add(label);
                 width = Math.max(width, c.advance(label));
             }
+            if (c.vertical()) return c.preferred(limits, width + 40, c.theme().height(ControlSize.M) * labels.size());
             return c.preferred(limits, (width + 40) * labels.size(), c.theme().height(ControlSize.M));
         }
 
         /// Uses the same boundaries for projection and interaction.
         private Rect cell(RadioGroup<T> c, Rect box, int index) {
+            if (c.vertical()) {
+                float width = box.width() / c.parts.size();
+                boolean reverse = c.environment().get(cloud.oruto.core.environment.Environment.WRITING_MODE)
+                        == cloud.oruto.text.WritingMode.VERTICAL_RL;
+                float x = box.x() + width * (reverse ? c.parts.size() - 1 - index : index);
+                return new Rect(x, box.y(), width, box.height());
+            }
             float length = c.length(box) / c.parts.size();
             return c.slot(box, index * length, length, c.vertical() ? box.width() : box.height());
         }

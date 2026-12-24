@@ -107,6 +107,22 @@ final class ParagraphLayout {
                 flags[span.end()] |= STOP | SOFT;
             }
         }
+        for (int i = 1; i < text.length(); i++) {
+            if (LineBreaker.protectedBoundary(text, i) && ((flags[i] | flags[i - 1]) & HARD) == 0) {
+                flags[i] = (byte) (flags[i] & ~SOFT | JOIN);
+            }
+        }
+        // Even emergency wrapping must move a separated suffix with its Mongolian stem.
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c != 0x180e && c != 0x202f) continue;
+            int start = i, end = i + 1;
+            while (start > 0 && mongolianLetter(text.charAt(start - 1))) start--;
+            while (end < text.length() && mongolianLetter(text.charAt(end))) end++;
+            if (start < i && end > i + 1) {
+                for (int j = start + 1; j < end; j++) flags[j] |= JOIN;
+            }
+        }
         itemize();
         if (dictionary == cloud.oruto.text.unicode.BuiltInComplexLineBreakProvider.INSTANCE) {
             for (int p = 1; p < text.length(); p++) {
@@ -522,4 +538,10 @@ final class ParagraphLayout {
         return new Group(base, reading, combine, advance, before + (leading ? block : 0),
                 after + (leading ? 0 : block), leading ? -before - block : after);
     }
+
+    /// Letters and selectors belonging to a Mongolian word.
+    private static boolean mongolianLetter(char c) {
+        return c >= 0x1820 && c <= 0x18aa || c >= 0x180b && c <= 0x180d || c == 0x180f;
+    }
+
 }

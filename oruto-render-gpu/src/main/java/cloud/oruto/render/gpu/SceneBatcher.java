@@ -354,8 +354,9 @@ final class SceneBatcher extends SceneTraversal {
         for (int j = 0; j < run.glyphCount(); j++) {
             double px = (double) x + run.xOffset(j), py = (double) y + run.yOffset(j);
             if (paintGlyph(resources.colors(), run, j, brush, px, py)) continue;
+            boolean eligible = uniformDirect() && run.syntheticObliqueSkew() == 0;
             pushGlyph(run, px, py);
-            if (brush instanceof SolidBrush solid && uniformDirect() && glyphSize(run) <= 128
+            if (brush instanceof SolidBrush solid && eligible && glyphSize(run) <= 128
                     && cachedGlyph(run, j, solid)) {
                 popTransform();
                 continue;
@@ -749,7 +750,8 @@ final class SceneBatcher extends SceneTraversal {
         double x = matrix[m + 2], y = matrix[m + 5];
         float size = Math.round(glyphSize(run) * 4) * 0.25f;
         if (size <= 0) return false;
-        int phase = (int) ((x - Math.floor(x)) * 4);
+        double inline = run.orientation() == cloud.oruto.base.resource.GlyphOrientation.HORIZONTAL_0 ? x : y;
+        int phase = (int) ((inline - Math.floor(inline)) * 4);
         boolean upright = run.orientation() == cloud.oruto.base.resource.GlyphOrientation.HORIZONTAL_0;
         boolean hinted = upright && hinting.active(displayScale, size);
         boolean lcd = upright && !run.verticalLayout() && displayScale < 1.5f && order != SubpixelLayout.NONE && size <= 32
@@ -758,15 +760,16 @@ final class SceneBatcher extends SceneTraversal {
         int index = ((run.glyphId(j) * 31 + (int) (size * 4)) * 4 + phase) & 4095;
         var key = keys[index];
         if (key == null || !key.fontId().equals(run.fontId()) || key.glyphId() != run.glyphId(j)
-                || key.layout() != layout || key.hinted() != hinted || key.pixelSize() != size || key.subpixelPhase() != phase || !key.variations().equals(run.variations())) {
-            keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase, run.variations(), layout, hinted);
+                || key.orientation() != run.orientation() || key.layout() != layout || key.hinted() != hinted || key.pixelSize() != size || key.subpixelPhase() != phase || !key.variations().equals(run.variations())) {
+            keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase, run.variations(), layout, hinted, run.orientation());
         }
         var region = atlas.lookup(key);
         if (region == null) {
             lines.reset(0, 0, 512, 512);
             if (hinted) resources.glyphs().beginHinting(run.fontId(), size, 256, lines);
             float scale = size / run.fontSize();
-            flat.begin(scale, 0, 256 + phase * 0.25f, 0, scale, 256, 0.003f, true, lines);
+            if (upright) flat.begin(scale, 0, 256 + phase * 0.25f, 0, scale, 256, 0.003f, true, lines);
+            else flat.begin(0, -scale, 256, scale, 0, 256 + phase * 0.25f, 0.003f, true, lines);
             boolean found = resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
             flat.finish();
             lines.finishGlyph(lcd);
@@ -797,7 +800,8 @@ final class SceneBatcher extends SceneTraversal {
                     true), l - 257, t - 257);
         }
         if (region.width() == 1) return true;
-        float left = (float) Math.floor(x) + region.offsetX(), top = Math.round(y) + region.offsetY();
+        float left = (upright ? (float) Math.floor(x) : Math.round(x)) + region.offsetX();
+        float top = (upright ? Math.round(y) : (float) Math.floor(y)) + region.offsetY();
         if (left >= stream.right || top >= stream.bottom || left + region.width() <= stream.left
                 || top + region.height() <= stream.top) return true;
         corners(left, top, left + region.width(), top + region.height());

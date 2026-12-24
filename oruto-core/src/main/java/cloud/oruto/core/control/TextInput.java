@@ -84,8 +84,8 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     private int start, end;
     /// Fixed endpoint while dragging or extending selection with Shift.
     private int selectionAnchor;
-    /// Horizontal viewport scroll offset in logical units.
-    private float scrollX;
+    /// Inline viewport scroll offset in logical units.
+    private float inlineScroll;
     /// Active drag pointer ID, or -1 when idle.
     private int dragPointer = -1;
     /// Timestamp and click count for double/triple-click selection.
@@ -239,8 +239,8 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                     : new Rect(box.x() + Skin.INSET, box.y(), 1, box.height());
             return new ImeAnchor(caret, caret, orientation);
         }
-        float x = box.x() + Skin.INSET - scrollX;
-        float y = box.centerY() - layout.extent().height() / 2;
+        float x = mode.isVertical() ? box.centerX() - layout.extent().width() / 2 : box.x() + Skin.INSET - inlineScroll;
+        float y = mode.isVertical() ? box.y() + Skin.INSET - inlineScroll : box.centerY() - layout.extent().height() / 2;
         var caret = caretRect(layout, x, y, Math.max(1f, 1 / environment().get(Environment.RENDER_SCALE)));
         Rect target = Rect.EMPTY;
         if (hasPreedit() && !password && clauseStart < clauseEnd) {
@@ -452,23 +452,25 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         return p;
     }
 
-    /// Keeps the active caret within the visible horizontal viewport.
-    private void ensureCaretVisible(float boxWidth) {
+    /// Keeps the active caret within the visible inline viewport.
+    private void ensureCaretVisible(float boxExtent) {
         @Nullable TextLayoutResult current = layout;
-        if (current == null || boxWidth <= 2 * Skin.INSET) {
-            scrollX = 0;
+        if (current == null || boxExtent <= 2 * Skin.INSET) {
+            inlineScroll = 0;
             return;
         }
-        float visible = boxWidth - 2 * Skin.INSET;
-        float textWidth = current.extent().width();
+        float visible = boxExtent - 2 * Skin.INSET;
+        boolean vertical = current.writingMode().isVertical();
+        float textExtent = vertical ? current.extent().height() : current.extent().width();
         int caret = hasPreedit() ? anchor + cursor : activeCaret();
         if (password) caret = clusters(composedText(), caret);
         int maxOffset = current.lines().isEmpty() ? 0 : current.lines().getLast().endUtf16();
-        float caretX = current.caretFor(new TextPosition(Math.clamp(caret, 0, maxOffset),
-                CaretAffinity.DOWNSTREAM)).start().x();
-        if (caretX < scrollX) scrollX = caretX;
-        else if (caretX > scrollX + visible - 2) scrollX = caretX - visible + 2;
-        scrollX = Math.clamp(scrollX, 0f, Math.max(0f, textWidth - visible + 2));
+        var point = current.caretFor(new TextPosition(Math.clamp(caret, 0, maxOffset),
+                CaretAffinity.DOWNSTREAM)).start();
+        float caretInline = vertical ? point.y() : point.x();
+        if (caretInline < inlineScroll) inlineScroll = caretInline;
+        else if (caretInline > inlineScroll + visible - 2) inlineScroll = caretInline - visible + 2;
+        inlineScroll = Math.clamp(inlineScroll, 0f, Math.max(0f, textExtent - visible + 2));
     }
 
     /// Snaps a projected selection to a complete cluster after normalization or replacement.
@@ -627,8 +629,9 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         private static int hitOffset(TextInput c, PointerEvent event) {
             var box = c.hitEntry().worldBounds();
             var layout = Objects.requireNonNull(c.layout);
-            int hit = layout.hitTest(event.x() - box.x() - Skin.INSET + c.scrollX,
-                    event.y() - box.centerY() + layout.extent().height() / 2).utf16Offset();
+            boolean vertical = layout.writingMode().isVertical();
+            int hit = layout.hitTest(vertical ? event.x() - box.centerX() + layout.extent().width() / 2 : event.x() - box.x() - Skin.INSET + c.inlineScroll,
+                    vertical ? event.y() - box.y() - Skin.INSET + c.inlineScroll : event.y() - box.centerY() + layout.extent().height() / 2).utf16Offset();
             return c.unmask(hit);
         }
 
@@ -660,12 +663,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 }
                 c.dragPointer = event.pointerId();
                 dispatcher.setPointerCapture(c.dragPointer, c, null);
-                c.ensureCaretVisible(c.hitEntry().worldBounds().width());
+                c.ensureCaretVisible(c.inlineExtent(c.hitEntry().worldBounds()));
             } else if (c.dragPointer == event.pointerId()) {
                 if (action == PointerAction.MOVE || action == PointerAction.UP) {
                     if (c.layout != null && !c.hasPreedit() && c.clickCount == 1) {
                         c.selectDirectional(c.selectionAnchor, hitOffset(c, event));
-                        c.ensureCaretVisible(c.hitEntry().worldBounds().width());
+                        c.ensureCaretVisible(c.inlineExtent(c.hitEntry().worldBounds()));
                     }
                 }
                 if (action == PointerAction.UP || action == PointerAction.CANCEL) {
@@ -681,6 +684,14 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             var event = cx.event();
             if (event.action() == KeyAction.UP) return;
             var key = event.physicalKey();
+            if (c.environment().get(Environment.WRITING_MODE).isVertical()) {
+                key = switch (key) {
+                    case DOWN -> PhysicalKey.RIGHT;
+                    case UP -> PhysicalKey.LEFT;
+                    case LEFT, RIGHT -> PhysicalKey.UP;
+                    default -> key;
+                };
+            }
             if (c.hasPreedit()) {
                 if (key == PhysicalKey.SPACE || key == PhysicalKey.ENTER || key == PhysicalKey.ESCAPE) {
                     cx.preventDefault();
@@ -699,6 +710,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 int a = c.start, b = c.end;
                 switch (key) {
                     case A -> c.select(0, c.document.length());
+                    case HOME, END -> {
+                        int target = key == PhysicalKey.HOME ? 0 : c.document.length();
+                        c.selectDirectional(shift ? c.selectionAnchor : target, target);
+                    }
                     case LEFT -> {
                         int focus = c.selectionAnchor == a ? b : a;
                         int next = c.wordLeft(focus);
@@ -783,7 +798,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         }
     }
 
-    /// Minimal field with clipped text, horizontal scroll, selection highlight, IME styling and focus border.
+    /// Minimal field with clipped text, inline scroll, selection highlight, IME styling and focus border.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<TextInput> {
         /// Horizontal padding shared by hit testing and drawing.
@@ -800,6 +815,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         @Override
         public LayoutMetrics measure(TextInput c, LayoutContext cx, BoxConstraints limits) {
             c.layout = c.shape(c.displayText(), c.revision, c.environment().get(Environment.WRITING_MODE));
+            if (c.environment().get(Environment.WRITING_MODE).isVertical()) {
+                float line = c.layout == null ? c.presented(StyleKey.FONT_SIZE) : c.layout.extent().width();
+                var size = limits.constrain(new Size(Math.max(32, line + 12), 180));
+                c.ensureCaretVisible(size.height());
+                return LayoutMetrics.of(size.width(), size.height());
+            }
             float line = c.layout == null ? c.presented(StyleKey.FONT_SIZE) : c.layout.extent().height();
             var size = limits.constrain(new Size(180, Math.max(32, line + 12)));
             c.ensureCaretVisible(size.width());
@@ -830,11 +851,14 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                     : Color.srgb(0.14f, 0.44f, 0.90f);
             @Nullable TextLayoutResult layout = c.layout;
             if (layout != null) {
-                c.ensureCaretVisible(box.width());
-                float top = (box.height() - layout.extent().height()) / 2;
-                float textX = INSET - c.scrollX;
+                boolean vertical = layout.writingMode().isVertical();
+                c.ensureCaretVisible(c.inlineExtent(box));
+                float top = vertical ? INSET - c.inlineScroll : (box.height() - layout.extent().height()) / 2;
+                float textX = vertical ? (box.width() - layout.extent().width()) / 2 : INSET - c.inlineScroll;
                 var ink = Brush.solid(disabled ? Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f) : fg);
-                var inner = new Rect(box.x() + INSET, box.y() + 2,
+                var inner = vertical ? new Rect(box.x() + 2, box.y() + INSET,
+                        Math.max(0, box.width() - 4), Math.max(0, box.height() - 2 * INSET))
+                        : new Rect(box.x() + INSET, box.y() + 2,
                         Math.max(0, box.width() - 2 * INSET), Math.max(0, box.height() - 4));
                 canvas.withClip(inner, clip -> {
                     if (!c.hasPreedit() && c.start < c.end) {
@@ -851,12 +875,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                     if (c.hasPreedit() && !c.password) {
                         var preBrush = Brush.solid(Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.7f));
                         for (var r : clampedSelectionRects(layout, c.anchor, c.anchor + c.preedit.length())) {
-                            clip.fillRect(new Rect(textX + r.x(), top + r.maxY() - 1.5f, r.width(), 1f), preBrush);
+                            clip.fillRect(underline(layout, r, textX, top, 1), preBrush);
                         }
                         if (c.clauseStart < c.clauseEnd) {
                             var clauseBrush = Brush.solid(accent);
                             for (var r : clampedSelectionRects(layout, c.anchor + c.clauseStart, c.anchor + c.clauseEnd)) {
-                                clip.fillRect(new Rect(textX + r.x(), top + r.maxY() - 2f, r.width(), 2f), clauseBrush);
+                                clip.fillRect(underline(layout, r, textX, top, 2), clauseBrush);
                             }
                         }
                     }
@@ -895,4 +919,19 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Current editing hints.
     @Override public ImeInputOptions imeInputOptions() { return options; }
+
+    /// Returns the visible length along the caret's movement axis.
+    private float inlineExtent(Rect box) {
+        return environment().get(Environment.WRITING_MODE).isVertical() ? box.height() : box.width();
+    }
+
+    /// Places composition feedback on the line-under edge.
+    private static Rect underline(TextLayoutResult layout, Rect r, float x, float y, float thickness) {
+        return switch (layout.writingMode()) {
+            case VERTICAL_LR -> new Rect(x + r.maxX() - thickness, y + r.y(), thickness, r.height());
+            case VERTICAL_RL -> new Rect(x + r.x(), y + r.y(), thickness, r.height());
+            case HORIZONTAL_TB -> new Rect(x + r.x(), y + r.maxY() - thickness, r.width(), thickness);
+        };
+    }
+
 }

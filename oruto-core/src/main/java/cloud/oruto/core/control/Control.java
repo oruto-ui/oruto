@@ -115,6 +115,12 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
 
     /// Shapes a line at a size resolved from the active density.
     protected final @Nullable TextLayoutResult shape(String text, long revision, WritingMode mode, float fontSize) {
+        return shape(text, revision, mode, fontSize, Float.POSITIVE_INFINITY);
+    }
+
+    /// Wraps text along the writing mode's inline axis.
+    protected final @Nullable TextLayoutResult shape(String text, long revision, WritingMode mode, float fontSize,
+                                                      float inlineExtent) {
         @Nullable FontFallbackChain chain = fonts;
         if (chain == null) {
             if (!environment().containsLocal(TextWidget.FONTS)) return null;
@@ -124,7 +130,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
                 .language(language(environment().get(Environment.LOCALE))).build();
         float weight = presented(StyleKey.FONT_WEIGHT);
         if (weight != 400f || chain.entries().getFirst().face().isVariable()) style = style.withWeight(weight);
-        var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, mode,
+        var limits = new TextLayoutConstraints(inlineExtent, mode,
                 environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64);
         return new TextLayoutEngine().layout(TextParagraph.of(text, style), limits);
     }

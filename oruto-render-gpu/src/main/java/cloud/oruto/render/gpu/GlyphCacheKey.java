@@ -1,4 +1,5 @@
 package cloud.oruto.render.gpu;
+import cloud.oruto.base.resource.GlyphOrientation;
 
 import cloud.oruto.scene.SubpixelLayout;
 import cloud.oruto.scene.GlyphHintingMode;
@@ -12,7 +13,14 @@ import org.jetbrains.annotations.NotNullByDefault;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public record GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
-                            VariationCoordinates variations, SubpixelLayout layout, boolean hinted) {
+                            VariationCoordinates variations, SubpixelLayout layout, boolean hinted,
+                            GlyphOrientation orientation) {
+    /// Horizontal coverage key for existing atlas clients.
+    public GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
+                         VariationCoordinates variations, SubpixelLayout layout, boolean hinted) {
+        this(fontId, glyphId, pixelSize, subpixelPhase, variations, layout, hinted, GlyphOrientation.HORIZONTAL_0);
+    }
+
     public GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
                          VariationCoordinates variations) {
         this(fontId, glyphId, pixelSize, subpixelPhase, variations, SubpixelLayout.NONE, false);
@@ -24,6 +32,7 @@ public record GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize,
     /// Requires a positive size and a nonnegative glyph index.
     public GlyphCacheKey {
         Objects.requireNonNull(layout);
+        Objects.requireNonNull(orientation);
         Objects.requireNonNull(fontId);
         Objects.requireNonNull(variations);
         if (glyphId < 0 || !(pixelSize > 0) || !Float.isFinite(pixelSize)) {

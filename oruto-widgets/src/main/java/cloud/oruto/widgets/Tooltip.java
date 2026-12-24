@@ -57,7 +57,7 @@ public final class Tooltip extends ContainerWidget implements FrameTicker, Hover
             if (!environment().containsLocal(TextWidget.FONTS) && environment().get(Environment.FONT_MANAGER) == null)
                 return Box.create().size(text.get().length() * 8 + 20, 28);
             var colors = Theme.from(environment()).palette();
-            var row = Row.create().gap(12);
+            var row = Flex.create(FlexDirection.INLINE).gap(12);
             var label = TextWidget.bind(text);
             if (shortcut == null) row.children(label);
             else row.children(label, TextWidget.of(shortcut).style(s -> s.foreground(colors.borderStrong())));
