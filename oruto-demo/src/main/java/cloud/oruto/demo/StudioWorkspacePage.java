@@ -1,5 +1,10 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.core.widgets.RichTextWidget;
+import cloud.oruto.core.widgets.TextSpan;
+import cloud.oruto.text.FontFeature;
+import cloud.oruto.text.FontSlant;
+import cloud.oruto.font.TableTag;
 import cloud.oruto.scene.DisplayList;
 import cloud.oruto.text.TextDecoration;
 import cloud.oruto.text.TextOverflow;
@@ -97,7 +102,7 @@ final class StudioWorkspacePage {
                 .children(hero, transport, inspector, typography(state));
     }
 
-    /// Previews the clip title, fallback faces and constrained captions with the current weight controls.
+    /// Previews weight, truncation, inline styles and OpenType feature switches.
     private static Widget typography(StudioState state) {
         var title = TextWidget.bind(state.title::get).fontFamily("Segoe UI Variable", "Inter Variable", "system-ui").italic()
                 .overflow(TextOverflow.ELLIPSIS).maxLines(1);
@@ -115,13 +120,38 @@ final class StudioWorkspacePage {
                 TextWidget.of("Transcript").decoration(TextDecoration.UNDERLINE),
                 TextWidget.of("Outtake").decoration(TextDecoration.STRIKETHROUGH),
                 TextWidget.of("Review").decoration(TextDecoration.WAVY_UNDERLINE.withColor(Color.argb8(0xffd94b43))));
+        var calt = Signal.ofBoolean(true);
+        var liga = Signal.ofBoolean(true);
+        var tnum = Signal.ofBoolean(false);
+        var switches = Row.create().gap(16).children(
+                ToggleSwitch.controlled("calt", calt, calt::set),
+                ToggleSwitch.controlled("liga", liga, liga::set),
+                ToggleSwitch.controlled("tnum", tnum, tnum::set));
+        var preview = RichTextWidget.bind(() -> List.of(
+                TextSpan.builder("A night in transit   ").fontSize(22).fontWeight(700).build(),
+                TextSpan.builder("Take 04").fontSlant(FontSlant.ITALIC).fontSize(13)
+                        .background(Color.argb8(0xffdceafe)).foreground(Color.argb8(0xff14345a))
+                        .onClick(() -> state.statusMessage.set("Take 04 selected")).build(),
+                TextSpan.of("   \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66   \ud83d\udc4d\ud83c\udffd   1\ufe0f\u20e3\n"),
+                TextSpan.builder("a -> b  =>  !==  <=  >=    0123456789    office\n")
+                        .fontFamily("Cascadia Code", "JetBrains Mono", "Fira Code", "monospace")
+                        .fontFeatures(feature("calt", calt.get()), feature("liga", liga.get()), feature("tnum", tnum.get())).build(),
+                TextSpan.builder("Sphinx of black quartz, judge my vow \u2014 gjpqy").decoration(TextDecoration.UNDERLINE).build(),
+                TextSpan.of("   The station lights drift across the glass as the night train crosses the river. "
+                        + "A quiet rhythm carries us through the sleeping city."))).textAlign(TextAlign.JUSTIFY);
         var faces = Column.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(title, bold, symbols);
         var captions = Column.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(single, caption, marks);
         return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Typography", "Adjust the upper weight to preview the clip title", null),
+                StudioComponents.sectionHeader("Typography & Rich Text", "Adjust the upper weight to preview the clip title", null),
                 Row.create().gap(24).crossAxisAlignment(CrossAxisAlignment.START)
-                        .children(FlexItem.grow(1).applyTo(faces), FlexItem.grow(1).applyTo(captions))));
+                        .children(FlexItem.grow(1).applyTo(faces), FlexItem.grow(1).applyTo(captions)),
+                switches, preview));
+    }
+
+    /// Materializes a feature switch for the live paragraph.
+    private static FontFeature feature(String tag, boolean enabled) {
+        return new FontFeature(TableTag.of(tag), enabled ? 1 : 0);
     }
 
     /// Toggles waveform playback and updates the status line.

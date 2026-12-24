@@ -1,5 +1,6 @@
 package cloud.oruto.core.font;
 
+import cloud.oruto.scene.GlyphColorResolver;
 import org.jetbrains.annotations.*;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.resource.FontResourceId;
@@ -18,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /// Font resources shared by CPU, GPU and remote render workers.
 @NotNullByDefault
-final class FontArtwork implements GlyphOutlineResolver, AutoCloseable {
+final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, AutoCloseable {
     /// One scratch area per independent rendering thread.
     @NotNullByDefault
     private static final class State implements GlyphOutlineSink {
@@ -44,7 +45,7 @@ final class FontArtwork implements GlyphOutlineResolver, AutoCloseable {
 
     /// Vector artwork can depend on the foreground, unlike decoded strikes.
     @NotNullByDefault
-    private record Vector(FontResourceId font, int glyph, float size, Color foreground) {}
+    private record Vector(FontResourceId font, int glyph, float size, Color foreground, VariationCoordinates coords) {}
 
     /// Sharing by native strike avoids re-decoding at every requested point size.
     @NotNullByDefault
@@ -101,13 +102,19 @@ final class FontArtwork implements GlyphOutlineResolver, AutoCloseable {
     }
 
     /// Prefers COLR when a specific glyph has both kinds of artwork.
-    synchronized @Nullable DisplayList color(FontResourceId id, int gid, float size, Color foreground) {
+    @Override public @Nullable DisplayList resolve(FontResourceId id, int gid, float size, Color foreground) {
+        return resolve(id, gid, size, foreground, VariationCoordinates.DEFAULT);
+    }
+
+    @Override public synchronized @Nullable DisplayList resolve(FontResourceId id, int gid, float size,
+                                                               Color foreground, VariationCoordinates coords) {
         @Nullable var face = faces.get(id);
         if (face == null) return null;
         if (face.hasColorOutlines() && face.hasColorGlyph(gid)) {
-            var key = new Vector(id, gid, size, foreground);
+            var key = new Vector(id, gid, size, foreground, coords);
             @Nullable var vector = vectors.computeIfAbsent(key,
-                    ignored -> ColorGlyphArtwork.vector(face, gid, size, 0, foreground));
+                    ignored -> ColorGlyphArtwork.vector(face.withVariations(coords), gid, size, face.selectColorPalette(
+                            .2126f * foreground.c0() + .7152f * foreground.c1() + .0722f * foreground.c2() > .5f), foreground));
             if (vectors.size() > 256) vectors.pollFirstEntry();
             if (vector != null) return vector;
         }

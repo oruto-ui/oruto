@@ -93,7 +93,7 @@ public final class FontFallbackChain {
                 break;
             }
             if (cp == 0xfe0f) selector = cp;
-            if (cp == 0xfe0f || cp == 0x200d || cp == 0x20e3) emoji = true;
+            if (cp == 0xfe0f || cp == 0x200d || cp == 0x20e3 || cp >= 0x1f3fb && cp <= 0x1f3ff) emoji = true;
             p += Character.charCount(cp);
         }
         if (rtl) first = UnicodeProperties.bidiMirror(first);
@@ -109,7 +109,8 @@ public final class FontFallbackChain {
                 if (!UnicodeProperties.isDefaultIgnorable(cp)
                         && font.face().glyphId(rtl ? UnicodeProperties.bidiMirror(cp) : cp) == 0) continue fonts;
             }
-            if (color(font, gid) == emoji) return font;
+            if (emoji && (font.face().hasColorOutlines() || font.face().hasBitmapStrikes())
+                    || color(font, gid) == emoji) return font;
             if (covering == null) covering = font;
         }
         return covering == null ? resolve(first, emoji) : covering;

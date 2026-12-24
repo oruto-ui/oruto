@@ -11,7 +11,7 @@ import cloud.oruto.core.input.HitTestPolicy;
 import cloud.oruto.core.input.HitTestSnapshot;
 import cloud.oruto.core.style.PseudoState;
 import cloud.oruto.core.widgets.ScrollView;
-import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.core.widgets.TextBlock;
 import cloud.oruto.core.widgets.VirtualList;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -166,7 +166,7 @@ final class SemanticProjection {
             role = SemanticRole.TEXT_FIELD;
             if (!sensitive && !password) value = input.text();
             actions.add(SemanticAction.SET_TEXT);
-        } else if (widget instanceof TextWidget text) {
+        } else if (widget instanceof TextBlock text) {
             role = SemanticRole.TEXT;
             if (!sensitive) {
                 value = text.text();

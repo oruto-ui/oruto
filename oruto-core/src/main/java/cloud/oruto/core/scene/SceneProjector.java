@@ -1,5 +1,6 @@
 package cloud.oruto.core.scene;
 
+import cloud.oruto.core.widgets.RichTextWidget;
 import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.resource.GlyphRun;
 import cloud.oruto.scene.Path;
@@ -229,7 +230,9 @@ public final class SceneProjector {
                     box.children().isEmpty() ? box.borderWidth().toLogical(scale) : 0f,
                     box.presented(BORDER_COLOR), box.children().isEmpty());
             case TextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult(), "Missing text layout"),
-                    text.presented(FOREGROUND));
+                    text.presented(FOREGROUND), null);
+            case RichTextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult()),
+                    text.presented(FOREGROUND), text.highlights());
             case ImageWidget image -> new Image(area, image.imageId(), image.intrinsicSize(),
                     image.fit(), image.sampling());
             default -> null;
@@ -295,12 +298,17 @@ public final class SceneProjector {
 
     /// Text layout offsets already include each span's origin.
     @NotNullByDefault
-    private record Text(TextLayoutResult layout, Color foreground) implements Consumer<Canvas> {
+    private record Text(TextLayoutResult layout, Color foreground,
+                        java.util.@Nullable @org.jetbrains.annotations.Unmodifiable List<RichTextWidget.Highlight> highlights) implements Consumer<Canvas> {
         /// Samples the live foreground even if the layout itself was reused.
         @Override
         public void accept(Canvas canvas) {
-            var brush = Brush.solid(foreground);
+            if (highlights != null) {
+                for (var h : highlights) canvas.fillRect(h.bounds(), Brush.solid(h.color()));
+            }
+            var fallback = Brush.solid(foreground);
             for (var span : layout.positionedGlyphRuns()) {
+                var brush = highlights == null ? fallback : Brush.solid(span.color());
                 var run = span.glyphRun();
                 float skew = run.syntheticObliqueSkew();
                 if (skew == 0) draw(canvas, run, brush);
@@ -311,7 +319,7 @@ public final class SceneProjector {
             }
             for (var mark : layout.decorations()) {
                 if (mark.width() <= 0 || mark.thickness() <= 0) continue;
-                var ink = mark.color() == null ? brush : Brush.solid(mark.color());
+                var ink = mark.color() == null ? fallback : Brush.solid(mark.color());
                 if (layout.writingMode().isVertical()) {
                     canvas.withTransform(new Affine(0, 1, mark.x(), 1, 0, mark.y()),
                             c -> decorate(c, mark, 0, 0, ink));

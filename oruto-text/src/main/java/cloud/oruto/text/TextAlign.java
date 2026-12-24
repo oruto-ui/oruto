@@ -15,5 +15,7 @@ public enum TextAlign {
     /// Physical left or top.
     LEFT,
     /// Physical right or bottom.
-    RIGHT
+    RIGHT,
+    /// Distributes free space over eligible gaps on wrapped lines.
+    JUSTIFY
 }

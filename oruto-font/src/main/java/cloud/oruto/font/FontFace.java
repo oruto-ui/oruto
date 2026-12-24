@@ -52,6 +52,8 @@ public final class FontFace {
     private final @Nullable TrueType outlines;
     /// Glyph properties.
     private final @Nullable GdefTable gdef;
+    /// Shared GDEF bytes for allocation-free VariationIndex resolution.
+    private final @Nullable MemorySegment definition;
     /// Substitution view.
     private final @Nullable GsubTable gsub;
     /// Positioning view.
@@ -112,7 +114,8 @@ public final class FontFace {
         require(hasTable(GLYF) == hasTable(LOCA));
         outlines = hasTable(GLYF) ? new TrueType(required(GLYF), required(LOCA), s16(head, 50), glyphCount) : null;
         cff = hasTable(CFF2) ? required(CFF2) : tableData(CFF);
-        gdef = hasTable(GDEF) ? new GdefTable(required(GDEF)) : null;
+        definition = tableData(GDEF);
+        gdef = definition == null ? null : new GdefTable(definition);
         gsub = hasTable(GSUB) ? new GsubTable(required(GSUB)) : null;
         gpos = hasTable(GPOS) ? new GposTable(required(GPOS)) : null;
         design = hasTable(FVAR) ? new Variations(this,required(FVAR)) : null;
@@ -141,9 +144,10 @@ public final class FontFace {
         hCount = source.hCount;
         vCount = source.vCount;
         cff = source.cff;
+        definition = source.definition;
         gdef = source.gdef;
         gsub = source.gsub;
-        gpos = source.gpos;
+        gpos = source.gpos == null ? null : new GposTable(required(GPOS), this);
         metrics = design.global == null ? source.metrics : VariationStore.metrics(design.global,source.metrics,coords);
         outlines = source.outlines == null || design.outlines == null ? source.outlines
                 : new TrueType(source.outlines,design.outlines,coords);
@@ -534,7 +538,7 @@ public final class FontFace {
     public boolean paintColorGlyph(int glyphId, int paletteIndex, Color foreground, ColrPainter painter) {
         Objects.checkIndex(glyphId, glyphCount);
         @Nullable MemorySegment table = tableData(COLR);
-        return table != null && new Colr(table, glyphCount, colorPalette(), paletteIndex, foreground, painter).glyph(glyphId, 0);
+        return table != null && new Colr(table, coords, glyphCount, colorPalette(), paletteIndex, foreground, painter).glyph(glyphId, 0);
     }
 
     /// Prefers downsampling for CBDT and the closest strike for sbix.
@@ -561,5 +565,32 @@ public final class FontFace {
             return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords);
         }
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
+    }
+
+    /// Evaluates a GPOS variation index at this face's normalized coordinates.
+    public int gdefVariationDelta(int outerIndex, int innerIndex) {
+        if (coords.isDefault() || definition == null) return 0;
+        var data = definition;
+        if (u16(data, 2) < 3) return 0;
+        long store = u32(data, 14);
+        return store == 0 ? 0 : VariationStore.delta(data, store, outerIndex, innerIndex, coords);
+    }
+
+    /// Selects the first suitable CPAL palette or the default palette.
+    public int selectColorPalette(boolean darkBackground) {
+        @Nullable var palette = colorPalette();
+        if (palette != null) {
+            for (int i = 0; i < palette.paletteCount(); i++) {
+                if (darkBackground ? palette.isUsableWithDarkBackground(i)
+                        : palette.isUsableWithLightBackground(i)) return i;
+            }
+        }
+        return 0;
+    }
+
+    /// Tests an unscaled Y-up ink band. Unknown bounds conservatively return true.
+    public boolean mayIntersectBand(int glyph, float bottom, float top) {
+        Objects.checkIndex(glyph, glyphCount);
+        return outlines == null || outlines.intersects(glyph, bottom, top);
     }
 }

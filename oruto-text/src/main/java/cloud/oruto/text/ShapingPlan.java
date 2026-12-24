@@ -31,7 +31,7 @@ final class ShapingPlan {
             RLIG = TableTag.of("rlig").value(), CALT = TableTag.of("calt").value();
     /// Standard positioning features.
     private static final int KERN = TableTag.of("kern").value(), VKRN = TableTag.of("vkrn").value(),
-            MARK_TAG = TableTag.of("mark").value(), MKMK = TableTag.of("mkmk").value();
+            CURS = TableTag.of("curs").value(), MARK_TAG = TableTag.of("mark").value(), MKMK = TableTag.of("mkmk").value();
 
     /// Feature lookup indices, counted with a uint16 in OpenType.
     private int[] indices = new int[0];
@@ -42,7 +42,7 @@ final class ShapingPlan {
     /// Whether the selected language supplies a kerning feature.
     boolean hasKern;
     /// Lookup flags and filtering set for the current pass.
-    private int flags, markSet;
+    int flags, markSet, type, count;
 
     /// Explicit feature values override defaults, with the last declaration winning.
     private static int value(TextStyle style, int tag, boolean vertical) {
@@ -52,7 +52,7 @@ final class ShapingPlan {
             if (feature.tag().value() == tag) return feature.value();
         }
         return tag == CCMP || tag == LOCL || tag == LIGA || tag == CLIG || tag == RLIG || tag == CALT
-                || tag == MARK_TAG || tag == MKMK || tag == KERN || vertical && tag == VKRN
+                || tag == CURS || tag == MARK_TAG || tag == MKMK || tag == KERN || vertical && tag == VKRN
                 || tag == ISOL_TAG || tag == INIT_TAG || tag == MEDI_TAG || tag == FINA_TAG
                 || vertical && tag == VERT_TAG ? 1 : 0;
     }
@@ -96,6 +96,8 @@ final class ShapingPlan {
 
     /// Activates lookup-specific filtering.
     void begin(OpenTypeLayout layout, int lookup) {
+        type = layout.lookupType(lookup);
+        count = layout.subtableCount(lookup);
         flags = layout.lookupFlag(lookup);
         markSet = layout.markFilteringSet(lookup);
     }
@@ -126,6 +128,15 @@ final class ShapingPlan {
         while (++i < b.size) {
             if ((b.featureMasks[i] & BARRIER) != 0 || b.orientations[i - 1] != b.orientations[i]) break;
             if (!ignored(b, i, gdef)) return i;
+        }
+        return -1;
+    }
+
+    /// Walks the filtered buffer backwards without crossing a joining barrier.
+    int previous(ShapingBuffer b, int i, @Nullable GdefTable gdef) {
+        while (i > 0) {
+            if ((b.featureMasks[i] & BARRIER) != 0 || b.orientations[i - 1] != b.orientations[i]) break;
+            if (!ignored(b, --i, gdef)) return i;
         }
         return -1;
     }

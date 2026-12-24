@@ -260,6 +260,7 @@ public abstract class Widget implements LayoutParticipant {
         @Nullable var style = property(RESOLVER);
         if (style != null && style.overridesDefault(StyleKey.CURSOR)) return shape;
         if (disabled) return CursorShape.NOT_ALLOWED;
+        shape = pointerCursor(shape);
         return captured && shape == CursorShape.GRAB ? CursorShape.GRABBING : shape;
     }
 
@@ -777,4 +778,7 @@ public abstract class Widget implements LayoutParticipant {
     public final Widget onFocusOut(Consumer<FocusEvent> listener) {
         return listenFocus(FocusEventKind.FOCUS_OUT, listener);
     }
+
+    /// Allows inline targets to refine the default cursor.
+    protected CursorShape pointerCursor(CursorShape fallback) { return fallback; }
 }

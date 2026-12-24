@@ -1,5 +1,6 @@
 package cloud.oruto.core.widgets;
 
+import cloud.oruto.text.FontFeature;
 import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
 import cloud.oruto.text.TextDecoration;
@@ -8,7 +9,6 @@ import java.util.List;
 import org.jetbrains.annotations.Unmodifiable;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.core.DirtyDomain;
-import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.environment.EnvironmentKey;
 import cloud.oruto.core.layout.BoxConstraints;
@@ -36,13 +36,15 @@ import org.jetbrains.annotations.Nullable;
 /// A retained plain-text paragraph using a direct chain, font manager or inherited FONTS.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class TextWidget extends Widget {
+public final class TextWidget extends TextBlock {
     /// Reused for intrinsic and final measurements of this widget.
     private final TextLayoutEngine engine = new TextLayoutEngine();
     /// Optional local preferences take precedence over inherited style.
     private @Nullable @Unmodifiable List<String> families;
     /// Optional local slant.
     private @Nullable FontSlant slant;
+    /// Optional explicit feature list.
+    private @Nullable @Unmodifiable List<FontFeature> features;
     /// Optional local synthesis policy.
     private @Nullable FontSynthesis synthesis;
     /// Optional local decorations.
@@ -60,7 +62,7 @@ public final class TextWidget extends Widget {
     private record Input(String text, float minInline, float maxInline, WritingMode mode, TextDirection direction,
                          Locale locale, FontFallbackChain fonts, float size, float weight, Color ink,
                          TextAlign align, float lineHeight, float spacing, int maxLines,
-                         TextOverflow overflow, TextDecoration decoration, boolean managed) {}
+                         TextOverflow overflow, TextDecoration decoration, boolean managed, @Unmodifiable List<FontFeature> features) {}
 
     /// Optional live binding, evaluated only by the mount effect.
     private final @Nullable Supplier<String> supplier;
@@ -230,7 +232,7 @@ public final class TextWidget extends Widget {
     }
 
     /// Maps common locale-specific OpenType language systems. Others use the script default.
-    private static @Nullable TableTag language(Locale locale) {
+    static @Nullable TableTag language(Locale locale) {
         return switch (locale.getLanguage()) {
             case "mn" -> TableTag.of("MNG ");
             case "ja" -> TableTag.of("JAN ");
@@ -253,18 +255,20 @@ public final class TextWidget extends Widget {
         var chain = manager != null ? manager.resolveChain(
                 families == null ? presented(StyleKey.FONT_FAMILY) : families, weight,
                 slant == null ? presented(StyleKey.FONT_SLANT) : slant,
-                synthesis == null ? presented(StyleKey.FONT_SYNTHESIS) : synthesis, locale)
+                synthesis == null ? presented(StyleKey.FONT_SYNTHESIS) : synthesis, locale, presented(StyleKey.FONT_STRETCH),
+                presented(StyleKey.FONT_SIZE), presented(StyleKey.FONT_OPTICAL_SIZING))
                 : fonts == null ? env.get(FONTS) : fonts;
         return new Input(text, minInline, maxInline, env.get(Environment.WRITING_MODE),
                 env.get(Environment.TEXT_DIRECTION), locale, chain, presented(StyleKey.FONT_SIZE),
                 weight, presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines, overflow,
-                decoration == null ? presented(StyleKey.TEXT_DECORATION) : decoration, manager != null);
+                decoration == null ? presented(StyleKey.TEXT_DECORATION) : decoration, manager != null,
+                features == null ? presented(StyleKey.FONT_FEATURES) : features);
     }
 
     /// Intrinsic requests never replace the final renderable result.
     private TextLayoutResult shape(Input in) {
         if (in.equals(key)) return Objects.requireNonNull(result);
-        var style = TextStyle.builder(in.fonts, in.size).color(in.ink).language(language(in.locale))
+        var style = TextStyle.builder(in.fonts, in.size).color(in.ink).features(in.features).language(language(in.locale))
                 .lineHeightMultiplier(in.lineHeight).letterSpacing(in.spacing).decoration(in.decoration).build();
         if (!in.managed && (in.weight != 400f || in.fonts.entries().getFirst().face().isVariable())) {
             style = style.withWeight(in.weight);
@@ -330,5 +334,24 @@ public final class TextWidget extends Widget {
     @Override
     public boolean exportsDynamicBaseline() {
         return true;
+    }
+
+    /// Replaces the local OpenType switches.
+    public TextWidget fontFeatures(List<FontFeature> values) {
+        checkMutation();
+        features = List.copyOf(values);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Sets explicit OpenType switches.
+    public TextWidget fontFeatures(FontFeature... values) { return fontFeatures(List.of(values)); }
+
+    /// Adds one feature, overriding earlier switches for the same tag.
+    public TextWidget fontFeature(String tag, int value) {
+        var list = new java.util.ArrayList<FontFeature>();
+        if (features != null) list.addAll(features);
+        list.add(new FontFeature(cloud.oruto.font.TableTag.of(tag), value));
+        return fontFeatures(list);
     }
 }

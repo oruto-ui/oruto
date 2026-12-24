@@ -14,7 +14,19 @@ import static cloud.oruto.text.ShapingPlan.*;
 
 /// Applies positioning in logical order, with mark origins resolved after all pen adjustments.
 @NotNullByDefault
-final class GlyphPositioner implements GposTable.MarkBaseSink {
+final class GlyphPositioner implements GposTable.MarkBaseSink, ContextMatcher.Action {
+    /// Positioning rule scratch.
+    private final ContextMatcher matcher = new ContextMatcher();
+    /// Current positioning pass.
+    private @Nullable GposTable directory;
+    /// Glyph classes in the active font.
+    private @Nullable GdefTable classes;
+    /// Active lookup selection.
+    private @Nullable ShapingPlan selection;
+    /// Active input buffer.
+    private @Nullable ShapingBuffer buffer;
+    /// Logical progression for cursive attachment.
+    private boolean rightToLeft;
     /// Reusable ValueRecord accumulators.
     private final GlyphPositionAdjustment first = new GlyphPositionAdjustment(), second = new GlyphPositionAdjustment();
     /// Last anchor displacement in design units.
@@ -39,6 +51,8 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
         vertical = isVertical;
         @Nullable GdefTable gdef = face.gdef();
         for (int i = 0; i < b.size; i++) {
+            b.cursiveParent[i] = b.attachment[i] = -1;
+            b.xOffset[i] = b.yOffset[i] = b.xAdvance[i] = b.yAdvance[i] = 0;
             int id = b.glyphIds[i];
             if (id >= face.glyphCount()) throw new CorruptFontException("Invalid substituted glyph");
             boolean upright = vertical && b.orientations[i] == GlyphOrientation.HORIZONTAL_0;
@@ -48,13 +62,21 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
         @Nullable GposTable gpos = face.gpos();
         if (gpos != null) {
             plan.select(gpos.layout(), script, style, vertical);
-            for (int lookup = 0, count = gpos.lookupCount(); lookup < count; lookup++) {
+            matcher.reset(b.size);
+            directory = gpos;
+            classes = gdef;
+            selection = plan;
+            buffer = b;
+            rightToLeft = rtl;
+            for (int lookup = 0; lookup < gpos.lookupCount(); lookup++) {
                 if (plan.masks[lookup] == 0) continue;
-                int type = gpos.lookupType(lookup);
-                if (type != 1 && type != 2 && type != 4) continue;
                 plan.begin(gpos.layout(), lookup);
-                apply(b, gpos, gdef, plan, lookup, type);
+                for (int i = 0; i < b.size;) i = Math.max(i + 1, applyAt(lookup, i, 0));
             }
+            directory = null;
+            classes = null;
+            buffer = null;
+            selection = null;
         }
         if ((gpos == null || !plan.hasKern) && kernEnabled(style) && face.hasTable(TableTag.KERN)) {
             legacyKern(b, face, rtl);
@@ -112,45 +134,62 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
         }
     }
 
-    /// Handles SinglePos, PairPos and MarkBasePos with the lookup's own filtering policy.
-    private void apply(ShapingBuffer b, GposTable table, @Nullable GdefTable gdef, ShapingPlan plan,
-                       int lookup, int type) {
-        int base = -1;
-        int count = table.subtableCount(lookup);
-        for (int i = 0; i < b.size; i++) {
-            if ((b.featureMasks[i] & BARRIER) != 0) base = -1;
-            if ((plan.masks[lookup] & b.featureMasks[i]) == 0 || plan.ignored(b, i, gdef)) continue;
-            int id = b.glyphIds[i];
-            int next = type == 2 ? plan.next(b, i, gdef) : -1;
-            first.clear();
-            second.clear();
-            for (int j = 0; j < count; j++) {
-                int sub = table.subtableOffset(lookup, j);
-                if (type == 1 && table.lookupSinglePos(sub, id, first)) {
-                    adjust(b, i, first);
-                    break;
+    /// Applies one positioning lookup with the lookup's own filtering policy.
+    @Override
+    public int applyAt(int lookup, int i, int depth) {
+        var b = java.util.Objects.requireNonNull(buffer);
+        var table = java.util.Objects.requireNonNull(directory);
+        var plan = java.util.Objects.requireNonNull(selection);
+        if (depth != 0) plan.begin(table.layout(), lookup);
+        if ((depth == 0 && (plan.masks[lookup] & b.featureMasks[i]) == 0) || plan.ignored(b, i, classes)) return -1;
+        int type = plan.type, id = b.glyphIds[i];
+        int next = type == 2 || type == 3 ? plan.next(b, i, classes) : -1;
+        first.clear();
+        second.clear();
+        for (int j = 0; j < plan.count; j++) {
+            int sub = table.subtableOffset(lookup, j);
+            if (type == 1 && table.lookupSinglePos(sub, id, first)) {
+                adjust(b, i, first);
+                return i + 1;
+            }
+            if (type == 2 && next >= 0 && (depth != 0 || (plan.masks[lookup] & b.featureMasks[next]) != 0)
+                    && table.lookupPairPos(sub, id, b.glyphIds[next], first, second)) {
+                adjust(b, i, first);
+                adjust(b, next, second);
+                return table.pairPosHasSecondValue(sub) ? next + 1 : i + 1;
+            }
+            if (type == 3 && next >= 0 && table.cursive(sub, id, b.glyphIds[next], this)) {
+                float dx = anchorX * scale, dy = -anchorY * scale;
+                if (rightToLeft) b.advances[next] = -dx + b.xOffset[next] - b.xOffset[i];
+                else b.advances[i] = dx + b.xOffset[i] - b.xOffset[next];
+                if ((plan.flags & 1) == 0) b.yOffset[next] = b.yOffset[i] + dy;
+                else {
+                    float shift = b.yOffset[next] - dy - b.yOffset[i];
+                    for (int k = i; k >= 0; k = b.cursiveParent[k]) b.yOffset[k] += shift;
                 }
-                if (type == 2 && next >= 0 && (plan.masks[lookup] & b.featureMasks[next]) != 0
-                        && table.lookupPairPos(sub, id, b.glyphIds[next], first, second)) {
-                    adjust(b, i, first);
-                    adjust(b, next, second);
-                    if (table.pairPosHasSecondValue(sub)) i = next;
-                    break;
-                }
-                if (type == 4 && base >= 0 && table.lookupMarkBasePos(sub, b.glyphIds[base], id, this)) {
+                b.cursiveParent[next] = i;
+                return i + 1;
+            }
+            if (type >= 4 && type <= 6) {
+                int base = plan.previous(b, i, classes);
+                while (type != 6 && base >= 0 && glyphClass(b, base, classes) == 3)
+                    base = plan.previous(b, base, classes);
+                if (base >= 0 && table.attachment(sub, b.glyphIds[base], id, type == 5 ? b.component[i] : -1, this)) {
                     b.attachment[i] = base;
-                    b.advances[i] = 0;
-                    b.xOffset[i] = 0;
-                    b.yOffset[i] = 0;
+                    b.advances[i] = b.xOffset[i] = b.yOffset[i] = 0;
                     place(b, i, anchorX, anchorY);
-                    break;
+                    return i + 1;
                 }
             }
-            if (type == 4 && b.attachment[i] < 0 && glyphClass(b, i, gdef) != 3) base = i;
+            if (type == 7 || type == 8) {
+                int end = matcher.match(table.layout(), sub, type == 8, false, b, i, plan, classes, depth, this);
+                if (end >= 0) return end;
+            }
         }
+        return -1;
     }
 
-    /// Rotated text advances along the original horizontal design axis.
+    /// Converts font units to inline and block adjustments.
     private void adjust(ShapingBuffer b, int i, GlyphPositionAdjustment value) {
         place(b, i, value.xPlacement(), value.yPlacement());
         boolean rotated = b.orientations[i] == GlyphOrientation.ROTATED_90_CW;

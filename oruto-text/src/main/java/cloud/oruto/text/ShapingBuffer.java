@@ -15,6 +15,8 @@ final class ShapingBuffer {
     /// Absolute UTF-16 starts and exclusive ends of source clusters.
     int[] clusters = new int[0], clusterEnds = new int[0];
     /// Number of original components represented by each glyph.
+    int[] component = new int[0];
+    /// Number of source components.
     int[] ligatureComponentCount = new int[0];
     /// Eligible OpenType features and fallback classification.
     int[] featureMasks = new int[0];
@@ -27,6 +29,8 @@ final class ShapingBuffer {
     /// Inline pen position used to resolve attachment distances.
     float[] origins = new float[0];
     /// Logical base of each attached mark, or -1.
+    int[] cursiveParent = new int[0];
+    /// Mark attachment parent.
     int[] attachment = new int[0];
     /// Per-run expansion bound for untrusted substitution tables.
     private int limit;
@@ -46,6 +50,7 @@ final class ShapingBuffer {
         glyphIds = Arrays.copyOf(glyphIds, n);
         clusters = Arrays.copyOf(clusters, n);
         clusterEnds = Arrays.copyOf(clusterEnds, n);
+        component = Arrays.copyOf(component, n);
         ligatureComponentCount = Arrays.copyOf(ligatureComponentCount, n);
         featureMasks = Arrays.copyOf(featureMasks, n);
         advances = Arrays.copyOf(advances, n);
@@ -54,6 +59,7 @@ final class ShapingBuffer {
         yAdvance = Arrays.copyOf(yAdvance, n);
         xOffset = Arrays.copyOf(xOffset, n);
         yOffset = Arrays.copyOf(yOffset, n);
+        cursiveParent = Arrays.copyOf(cursiveParent, n);
         attachment = Arrays.copyOf(attachment, n);
         orientations = Arrays.copyOf(orientations, n);
     }
@@ -65,6 +71,7 @@ final class ShapingBuffer {
             start = clusters[size - 1];
             orientation = orientations[size - 1];
         }
+        component[size] = Integer.MAX_VALUE;
         glyphIds[size] = id;
         clusters[size] = start;
         clusterEnds[size] = end;
@@ -80,5 +87,27 @@ final class ShapingBuffer {
     void substitute(ShapingBuffer from, int i, int id, boolean verticalAlternate) {
         add(id, from.clusters[i], from.clusterEnds[i], from.ligatureComponentCount[i],
                 from.featureMasks[i], verticalAlternate ? GlyphOrientation.HORIZONTAL_0 : from.orientations[i]);
+        component[size - 1] = from.component[i];
+    }
+
+    /// Replaces a contiguous logical slice while preserving all unpositioned metadata.
+    void replace(int start, int end, ShapingBuffer replacement) {
+        int n = size - end, dest = start + replacement.size;
+        reserve(dest + n);
+        System.arraycopy(glyphIds, end, glyphIds, dest, n);
+        System.arraycopy(replacement.glyphIds, 0, glyphIds, start, replacement.size);
+        System.arraycopy(clusters, end, clusters, dest, n);
+        System.arraycopy(replacement.clusters, 0, clusters, start, replacement.size);
+        System.arraycopy(clusterEnds, end, clusterEnds, dest, n);
+        System.arraycopy(replacement.clusterEnds, 0, clusterEnds, start, replacement.size);
+        System.arraycopy(featureMasks, end, featureMasks, dest, n);
+        System.arraycopy(replacement.featureMasks, 0, featureMasks, start, replacement.size);
+        System.arraycopy(orientations, end, orientations, dest, n);
+        System.arraycopy(replacement.orientations, 0, orientations, start, replacement.size);
+        System.arraycopy(component, end, component, dest, n);
+        System.arraycopy(replacement.component, 0, component, start, replacement.size);
+        System.arraycopy(ligatureComponentCount, end, ligatureComponentCount, dest, n);
+        System.arraycopy(replacement.ligatureComponentCount, 0, ligatureComponentCount, start, replacement.size);
+        size = dest + n;
     }
 }

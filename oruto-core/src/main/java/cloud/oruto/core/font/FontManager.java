@@ -46,7 +46,7 @@ public final class FontManager implements AutoCloseable {
     /// Rounded CSS matching inputs.
     @NotNullByDefault
     private record Request(@Unmodifiable List<String> families, int weight, FontSlant slant,
-                           FontSynthesis synthesis, Locale locale) {}
+                           FontSynthesis synthesis, Locale locale, float stretch, float opticalSize) {}
 
     /// System rules for the current host.
     private final SystemFontProvider provider;
@@ -206,10 +206,19 @@ public final class FontManager implements AutoCloseable {
     /// Resolves a language-sensitive family stack with independently matched fallback designs.
     public synchronized FontFallbackChain resolveChain(List<String> names, float weight, FontSlant slant,
                                                         FontSynthesis synthesis, Locale locale) {
+        return resolveChain(names, weight, slant, synthesis, locale, 100, 14, false);
+    }
+
+    /// Matches width before slant and weight, optionally binding the design size.
+    public synchronized FontFallbackChain resolveChain(List<String> names, float weight, FontSlant slant,
+            FontSynthesis synthesis, Locale locale, float stretch, float fontSize, boolean opticalSizing) {
         ensureOpen();
+        if (!(stretch >= 50 && stretch <= 200 && fontSize > 0 && Float.isFinite(fontSize)))
+            throw new IllegalArgumentException("Invalid font width or size");
         if (!Float.isFinite(weight)) throw new IllegalArgumentException("Invalid font weight");
         var request = new Request(List.copyOf(names), Math.clamp(Math.round(weight), 1, 1000),
-                Objects.requireNonNull(slant), Objects.requireNonNull(synthesis), Objects.requireNonNull(locale));
+                Objects.requireNonNull(slant), Objects.requireNonNull(synthesis), Objects.requireNonNull(locale),
+                stretch, opticalSizing ? fontSize : 0);
         @Nullable var cached = chains.get(request);
         if (cached != null) return cached;
         var chain = resolve(request);
@@ -274,7 +283,7 @@ public final class FontManager implements AutoCloseable {
         return entry.face().hasColorOutlines() || entry.face().hasBitmapStrikes();
     }
 
-    /// Ranks slant before weight and continues past unreadable candidates.
+    /// Ranks width, slant and weight and continues past unreadable candidates.
     private void addFamily(String name, Request request, Map<FontResourceId, FontEntry> entries) {
         @Nullable var group = families.get(name);
         if (group == null) return;
@@ -308,22 +317,36 @@ public final class FontManager implements AutoCloseable {
         int weight = c.weight;
         var slant = c.italic ? FontSlant.ITALIC : FontSlant.NORMAL;
         boolean variableMatch = false;
-        if (c.variable || c.italic || c.bundled != null) {
-            @Nullable var loaded = open(c);
-            if (loaded == null) return Integer.MAX_VALUE;
-            var face = loaded.face;
-            if (face.style().oblique()) slant = FontSlant.OBLIQUE;
-            for (var axis : face.variationAxes()) {
-                if (axis.tag().equals(VariationAxis.WGHT)) {
-                    weight = Math.round(Math.clamp((float) request.weight, axis.minValue(), axis.maxValue()));
-                    variableMatch = weight == request.weight;
-                } else if (axis.tag().equals(VariationAxis.ITAL) && axis.maxValue() >= 1
-                        && request.slant == FontSlant.ITALIC) slant = FontSlant.ITALIC;
-                else if (axis.tag().equals(VariationAxis.SLNT) && request.slant != FontSlant.NORMAL
-                        && slant != request.slant) slant = FontSlant.OBLIQUE;
-            }
+        @Nullable var loaded = open(c);
+        if (loaded == null) return Integer.MAX_VALUE;
+        var face = loaded.face;
+        float width = switch (face.style().widthClass()) {
+            case 1 -> 50;
+            case 2 -> 62.5f;
+            case 3 -> 75;
+            case 4 -> 87.5f;
+            case 6 -> 112.5f;
+            case 7 -> 125;
+            case 8 -> 150;
+            case 9 -> 200;
+            default -> 100;
+        };
+        if (face.style().oblique()) slant = FontSlant.OBLIQUE;
+        for (var axis : face.variationAxes()) {
+            if (axis.tag().equals(VariationAxis.WDTH))
+                width = Math.clamp(request.stretch, axis.minValue(), axis.maxValue());
+            if (axis.tag().equals(VariationAxis.WGHT)) {
+                weight = Math.round(Math.clamp((float) request.weight, axis.minValue(), axis.maxValue()));
+                variableMatch = weight == request.weight;
+            } else if (axis.tag().equals(VariationAxis.ITAL) && axis.maxValue() >= 1
+                    && request.slant == FontSlant.ITALIC) slant = FontSlant.ITALIC;
+            else if (axis.tag().equals(VariationAxis.SLNT) && request.slant != FontSlant.NORMAL
+                    && slant != request.slant) slant = FontSlant.OBLIQUE;
         }
-        return 10000 * slantRank(slant, request.slant) + 2 * weightRank(weight, request.weight)
+        boolean wrongSide = request.stretch <= 100 ? width > request.stretch : width < request.stretch;
+        int distance = Math.round(Math.abs(width - request.stretch) * 100);
+        return (wrongSide ? 1_000_000_000 : 0) + distance * 40000
+                + 10000 * slantRank(slant, request.slant) + 2 * weightRank(weight, request.weight)
                 + (variableMatch ? 0 : 1);
     }
 
@@ -336,8 +359,14 @@ public final class FontManager implements AutoCloseable {
             ital |= axis.tag().equals(VariationAxis.ITAL);
             slnt |= axis.tag().equals(VariationAxis.SLNT);
         }
-        if (wght || ital || slnt) {
+        if (!face.variationAxes().isEmpty()) {
             var settings = new ArrayList<VariationSetting>(3);
+            for (var axis : face.variationAxes()) {
+                if (axis.tag().equals(VariationAxis.WDTH) && request.stretch != 100)
+                    settings.add(VariationSetting.width(Math.clamp(request.stretch, axis.minValue(), axis.maxValue())));
+                if (axis.tag().equals(VariationAxis.OPSZ) && request.opticalSize > 0)
+                    settings.add(VariationSetting.opticalSize(Math.clamp(request.opticalSize, axis.minValue(), axis.maxValue())));
+            }
             if (wght) settings.add(VariationSetting.weight(request.weight));
             boolean italic = ital && (request.slant == FontSlant.ITALIC || !slnt && request.slant == FontSlant.OBLIQUE);
             if (ital) settings.add(new VariationSetting(VariationAxis.ITAL, italic ? 1 : 0));
@@ -379,7 +408,7 @@ public final class FontManager implements AutoCloseable {
     public GlyphOutlineResolver outlineResolver() { return artwork; }
 
     /// Supplies baseline-relative COLR and bitmap display lists.
-    public GlyphColorResolver colorResolver() { return artwork::color; }
+    public GlyphColorResolver colorResolver() { return artwork; }
 
     /// Resolves embedded bitmap glyphs.
     public ImageResourceResolver imageResolver() { return artwork::image; }

@@ -19,7 +19,7 @@ import cloud.oruto.core.input.RoutedEventContext;
 import cloud.oruto.core.scene.OverlayPainter;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.ScrollView;
-import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.core.widgets.TextBlock;
 import cloud.oruto.core.widgets.VirtualList;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.SolidBrush;
@@ -51,11 +51,11 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
 
     /// Stable endpoint across layout and scroll changes.
     @NotNullByDefault
-    private record Stop(TextWidget text, int offset) {}
+    private record Stop(TextBlock text, int offset) {}
 
     /// Local geometry and visible text of one paragraph.
     @NotNullByDefault
-    private record Paragraph(TextWidget text, TextLayoutResult layout, Rect bounds, Rect clip) {
+    private record Paragraph(TextBlock text, TextLayoutResult layout, Rect bounds, Rect clip) {
         /// Restricts selection to rendered text when a line limit is present.
         int length() {
             return layout.lines().isEmpty() ? 0 : layout.lines().getLast().endUtf16();
@@ -80,7 +80,7 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
         focusable(true);
         onPointer(EventPhase.AT_TARGET, this::pointer);
         onPointer(EventPhase.BUBBLING, cx -> {
-            if (cx.target() instanceof TextWidget && !cx.isDefaultPrevented()) pointer(cx);
+            if (cx.target() instanceof TextBlock && !cx.isDefaultPrevented()) pointer(cx);
         });
         onKey(EventPhase.AT_TARGET, this::key);
     }
@@ -104,7 +104,7 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
         var box = Objects.requireNonNull(child.layoutGeometry()).snappedLogicalBounds();
         double x = dx + box.x(), y = dy + box.y();
         var bounds = new Rect((float) x, (float) y, box.width(), box.height());
-        if (child instanceof TextWidget text && text.isSelectable() && text.lastLayoutResult() != null) {
+        if (child instanceof TextBlock text && text.isSelectable() && text.lastLayoutResult() != null) {
             out.add(new Paragraph(text, Objects.requireNonNull(text.lastLayoutResult()), bounds, clip));
         }
         if (child.isViewportClipBoundary()) {

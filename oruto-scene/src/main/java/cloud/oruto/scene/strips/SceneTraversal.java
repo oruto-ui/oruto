@@ -170,7 +170,7 @@ public abstract class SceneTraversal implements DisplayListSink {
         if (resolver == GlyphColorResolver.EMPTY) return false;
         var color = brush instanceof SolidBrush solid ? solid.color() : Color.BLACK;
         @Nullable DisplayList list =
-                resolver.resolve(run.fontId(), run.glyphId(index), run.fontSize(), color);
+                resolver.resolve(run.fontId(), run.glyphId(index), run.fontSize(), color, run.variations());
         if (list == null) return false;
         if (artworkDepth >= 32) throw new IllegalStateException("Recursive glyph artwork");
         pushGlyph(run, px, py);

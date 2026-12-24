@@ -31,21 +31,21 @@ final class TestFontBuilder {
     }
 
     /// Packs 16-bit fields in font byte order.
-    private static byte[] words(int... values) {
+    static byte[] words(int... values) {
         var bytes = ByteBuffer.allocate(2 * values.length);
         for (int value : values) bytes.putShort((short) value);
         return bytes.array();
     }
 
     /// Packs 32-bit fields in font byte order.
-    private static byte[] ints(int... values) {
+    static byte[] ints(int... values) {
         var bytes = ByteBuffer.allocate(4 * values.length);
         for (int value : values) bytes.putInt(value);
         return bytes.array();
     }
 
     /// Assembles parent-relative table payloads.
-    private static byte[] cat(byte[]... parts) {
+    static byte[] cat(byte[]... parts) {
         int size = 0;
         for (var part : parts) size += part.length;
         var bytes = ByteBuffer.allocate(size);
@@ -135,7 +135,7 @@ final class TestFontBuilder {
 
     /// Adds format 12 ranges and a format 14 Mongolian FVS1 alternate.
     private static byte[] characterMap() {
-        var ranges = ints(0x0300, 0x0301, 1, 0x05b0, 0x05b0, 3, 0x05d0, 0x05ea, 130,
+        var ranges = ints(0x0300, 0x0301, 1, 0x0323, 0x0323, 4, 0x05b0, 0x05b0, 3, 0x05d0, 0x05ea, 130,
                 0x0620, 0x064a, 200, 0x064e, 0x064e, 4, 0x1820, 0x1878, 260,
                 0x202f, 0x202f, 32, 0x3001, 0x3002, 178, 0x30fc, 0x30fc, 170,
                 0x4e2d, 0x4e2d, 180, 0x6587, 0x6587, 181, 0x65e5, 0x65e5, 182,
@@ -148,7 +148,7 @@ final class TestFontBuilder {
     }
 
     /// One subtable with explicit lookup flags.
-    private static byte[] lookup(int type, int flags, byte[] payload) {
+    static byte[] lookup(int type, int flags, byte[] payload) {
         return cat(words(type, flags, 1, 8), payload);
     }
 
@@ -246,5 +246,27 @@ final class TestFontBuilder {
         }
         file.putInt(head + 8, 0xb1b0afba - checksum(file, 0, size));
         return FontFace.parse(MemorySegment.ofArray(file.array()));
+    }
+
+    /// Adds custom binary tables for positioning and contextual lookup tests.
+    TestFontBuilder table(String tag, byte[] data) {
+        tables.put(tag, data);
+        return this;
+    }
+
+    /// Activates only the first lookup so nested dispatch is observable.
+    TestFontBuilder contextual(String tag, byte[] active, byte[] nested) {
+        var features = new TreeMap<String, byte[]>();
+        features.put("calt", active);
+        features.put("ss03", nested);
+        return table(tag, layout(features));
+    }
+
+    /// Shapes a sample at 20 pixels per em.
+    cloud.oruto.text.TextLayoutResult shape(String text) {
+        var style = TextStyle.builder(FontFallbackChain.of(new FontEntry(new FontResourceId(1), build())), 20).build();
+        return new cloud.oruto.text.TextLayoutEngine().layout(cloud.oruto.text.TextParagraph.of(text, style),
+                new cloud.oruto.text.TextLayoutConstraints(1000, cloud.oruto.text.WritingMode.HORIZONTAL_TB,
+                        cloud.oruto.text.TextDirection.LTR, cloud.oruto.text.TextAlign.START, 0, 64));
     }
 }

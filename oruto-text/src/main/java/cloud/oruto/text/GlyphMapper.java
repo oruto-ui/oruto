@@ -76,6 +76,7 @@ final class GlyphMapper {
                     ? GlyphOrientation.ROTATED_90_CW : GlyphOrientation.HORIZONTAL_0;
             int verticalForms = !vertical || vo == VerticalOrientation.R ? 0
                     : vo == VerticalOrientation.U ? VRT2 : VERT;
+            int sequence = b.size;
             for (int p = cluster; p < next;) {
                 int cp = text.codePointAt(p);
                 p += Character.charCount(cp);
@@ -94,8 +95,25 @@ final class GlyphMapper {
                     if (variant != base) id = variant;
                     p += Character.charCount(vs);
                 }
-                if (id == 0 && (cp == 0x180e || cp == 0x200d)) continue;
+                if (id == 0 && (cp == 0x180e || cp == 0x200d || cp >= 0x1f3fb && cp <= 0x1f3ff || cp == 0x20e3)) continue;
                 b.add(id, cluster, next, 1, mask | barrier, orientation);
+                // All marks in a grapheme share its original UTF-16 interval.
+                int ccc = cp < 0x300 ? 0 : UnicodeProperties.combiningClass(cp);
+                int i = b.size - 1;
+                if (ccc == 0) sequence = b.size;
+                else {
+                    int boundary = (b.featureMasks[sequence] | barrier) & BARRIER;
+                    while (i > sequence && b.attachment[i - 1] > ccc) {
+                        b.attachment[i] = b.attachment[i - 1];
+                        b.glyphIds[i] = b.glyphIds[i - 1];
+                        b.featureMasks[i] = b.featureMasks[i - 1] & ~BARRIER;
+                        i--;
+                    }
+                    b.attachment[i] = ccc;
+                    b.glyphIds[i] = id;
+                    b.featureMasks[i] = mask;
+                    b.featureMasks[sequence] |= boundary;
+                }
                 barrier = 0;
             }
         }

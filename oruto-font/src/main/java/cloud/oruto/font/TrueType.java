@@ -249,4 +249,11 @@ final class TrueType {
         } while ((flags & 32) != 0);
         if (instructions) skipInstructions(p, end);
     }
+
+    /// Conservatively tests a font-unit band before decoding the outline.
+    boolean intersects(int glyph, float bottom, float top) {
+        if (gvar != null) return true;
+        long p = location(glyph);
+        return location(glyph + 1) - p >= 10 && s16(glyf, p + 4) <= top && s16(glyf, p + 8) >= bottom;
+    }
 }

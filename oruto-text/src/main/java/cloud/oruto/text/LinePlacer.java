@@ -36,10 +36,15 @@ final class LinePlacer {
     private final float[] leading, trailing;
     /// Current inline pen and physical baseline.
     private float pen, baseline;
+    /// Allocated only for horizontal skip-ink runs.
+    private @Nullable UnderlineInk ink;
+    /// Additional advance at eligible logical cluster boundaries.
+    private final float @Nullable [] gaps;
 
     /// Allocates insertion geometry once for this result.
     LinePlacer(ParagraphLayout layout) {
         this.layout = layout;
+        gaps = layout.constraints.alignment() == TextAlign.JUSTIFY ? new float[layout.flags.length] : null;
         direction = layout.bidi.resolvedBaseDirection();
         mode = layout.constraints.writingMode();
         vertical = mode.isVertical();
@@ -57,16 +62,19 @@ final class LinePlacer {
             float start = mode == WritingMode.VERTICAL_RL ? layout.blockExtent - block - height : block;
             baseline = start + row.before();
             float free = Math.max(0, measure - row.width());
+            float expansion = justify(row, free);
+            free -= expansion;
             TextDirection base = row.start() < layout.text.length()
                     ? layout.bidi.baseDirectionAt(row.start()) : direction;
             pen = switch (layout.constraints.alignment()) {
-                case START -> base == TextDirection.RTL ? free : 0;
+                case START, JUSTIFY -> base == TextDirection.RTL ? free : 0;
                 case END -> base == TextDirection.RTL ? 0 : free;
                 case CENTER -> free / 2;
                 case LEFT -> 0;
                 case RIGHT -> free;
             };
-            Rect box = vertical ? new Rect(start, pen, height, row.width()) : new Rect(pen, start, row.width(), height);
+            Rect box = vertical ? new Rect(start, pen, height, row.width() + expansion)
+                    : new Rect(pen, start, row.width() + expansion, height);
             lines.add(new TextLine(row.start(), row.end(), box, baseline));
             if (base == TextDirection.RTL) {
                 int measuredEnd = row.end();
@@ -122,6 +130,12 @@ final class LinePlacer {
                 embed(item.embed(), a);
             } else {
                 var buffer = layout.shape(item, a, b, rtl);
+                if (gaps != null) {
+                    for (int i = 0; i < buffer.size; i++) {
+                        if (i + 1 == buffer.size || buffer.clusters[i] != buffer.clusters[i + 1])
+                            buffer.advances[i] += gaps[buffer.clusters[i]];
+                    }
+                }
                 layout.distribute(buffer, a, b);
                 for (int i = 0; i < buffer.size;) {
                     int j = i + 1;
@@ -226,11 +240,44 @@ final class LinePlacer {
                 float thickness = (stroke > 0 ? stroke * scale : Math.max(1, style.fontSize() / 16))
                         * decoration.thicknessScale();
                 float cross = baseline - offset * scale;
-                decorations.add(new DecorationSegment(line, decoration.style(), vertical ? cross : origin,
-                        vertical ? origin : cross, pen - origin, thickness, decoration.color()));
+                var mark = new DecorationSegment(line, decoration.style(), vertical ? cross : origin,
+                        vertical ? origin : cross, pen - origin, thickness, decoration.color());
+                if (line == TextDecorationLine.UNDERLINE && decoration.skipInk() && !vertical) {
+                    if (ink == null) ink = new UnderlineInk();
+                    ink.split(decorations, mark, font.face(), style.fontSize(), ids, x, y,
+                            font.syntheticObliqueSkew(), font.syntheticBold());
+                } else decorations.add(mark);
             }
         }
         runs.add(new PositionedGlyphRun(run, vertical ? baseline : origin, vertical ? origin : baseline,
                 style, clusters, ends, components));
+    }
+
+    /// Expands spaces first and falls back to inter-ideograph boundaries.
+    private float justify(Row row, float free) {
+        if (gaps == null || free <= 0 || row == layout.rows.getLast()
+                || !Float.isFinite(layout.constraints.maxInlineExtent())
+                || (layout.flags[row.end()] & ParagraphLayout.HARD) != 0) return 0;
+        int end = row.end();
+        while (end > row.start() && ParagraphLayout.isHangingSpace(layout.text.codePointBefore(end)))
+            end = layout.previous(end);
+        for (int pass = 0; pass < 2; pass++) {
+            int count = 0;
+            for (int i = row.start(); i < end; i = layout.next(i)) {
+                int cp = layout.text.codePointAt(i), next = layout.next(i);
+                if (next >= end) break;
+                if (pass == 0 ? cp == 32 || cp >= 0x2000 && cp <= 0x200a && cp != 0x2007
+                        : Character.isIdeographic(cp) && Character.isIdeographic(layout.text.codePointAt(next))) {
+                    gaps[i] = 1;
+                    count++;
+                }
+            }
+            if (count > 0) {
+                float extra = Math.min(free / count, row.before() + row.after());
+                for (int i = row.start(); i < end; i = layout.next(i)) gaps[i] *= extra;
+                return extra * count;
+            }
+        }
+        return 0;
     }
 }

@@ -37,7 +37,12 @@ final class VariationStore {
     static int metric(MemorySegment data, int glyph, boolean bearing, VariationCoordinates coords) {
         require(word(data,0) == 0x10000);
         long map = u32(data, bearing ? 12 : 8);
-        int outer = 0, inner = glyph;
+        return mappedDelta(data, u32(data, 4), map, glyph, coords);
+    }
+
+    /// Resolves a delta-set index, using the implicit mapping when no map exists.
+    static int mappedDelta(MemorySegment data, long store, long map, long glyph, VariationCoordinates coords) {
+        int outer = (int) (glyph >>> 16), inner = (int) glyph & 65535;
         if (map != 0) {
             int format = u8(data,map), flags = u8(data,map+1);
             require(format <= 1 && flags < 64);
@@ -52,19 +57,20 @@ final class VariationStore {
             outer = packed >>> bits;
             inner = packed & ((1 << bits)-1);
         }
-        return delta(data,u32(data,4),outer,inner,coords);
+        return delta(data, store, outer, inner, coords);
     }
 
     /// Accumulates one mixed-width row before rounding to font units.
-    private static int delta(MemorySegment data, long store, int outer, int inner, VariationCoordinates coords) {
+    static int delta(MemorySegment data, long store, int outer, int inner, VariationCoordinates coords) {
         if (outer == 65535 && inner == 65535) return 0;
         require(store > 0);
         require(u16(data,store) == 1);
-        index(outer,u16(data,store+6));
+        // A missing delta set leaves the base design value unchanged.
+        if (outer < 0 || outer >= u16(data, store + 6)) return 0;
         long off = u32(data,store+8+4L*outer);
         if (off == 0) return 0;
         long item = store + off;
-        index(inner,u16(data,item));
+        if (inner < 0 || inner >= u16(data, item)) return 0;
         int flags = u16(data,item+2), count = u16(data,item+4);
         int wide = flags & 32767, unit = (flags & 32768) == 0 ? 1 : 2;
         require(wide <= count);

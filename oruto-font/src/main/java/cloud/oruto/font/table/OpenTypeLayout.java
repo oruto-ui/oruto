@@ -231,4 +231,16 @@ public final class OpenTypeLayout {
         }
         return (long) s16(t, p + 2L) << 32 | Integer.toUnsignedLong(s16(t, p + 4L));
     }
+
+    /// Reads a checked unsigned word from a contextual rule.
+    public int wordAt(int p) { return u16(data, p); }
+
+    /// Resolves a required table-relative reference.
+    public int reference(int base, int field) { return ref(data, base, field); }
+
+    /// Searches a coverage within this layout table.
+    public int coverage(int p, int glyph) { return coverageIndex(data, p, glyph); }
+
+    /// Searches a class definition within this layout table.
+    public int classify(int p, int glyph) { return glyphClass(data, p, glyph); }
 }

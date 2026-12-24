@@ -31,6 +31,11 @@ import static org.junit.jupiter.api.Assertions.*;
 final class FontManagerMatchingTest {
     /// Repackages the common test outlines with a Han glyph, requested OS/2 style and optional weight axis.
     private static byte[] fixture(int weight, FontSlant slant, boolean variable) {
+        return fixture(weight, slant, variable, 5, false);
+    }
+
+    /// Synthesizes static width classes or a width and optical-size design space.
+    private static byte[] fixture(int weight, FontSlant slant, boolean variable, int width, boolean design) {
         var tables = new TreeMap<String, byte[]>();
         for (String tag : List.of("head", "maxp", "hhea", "hmtx", "glyf", "loca")) {
             var data = Objects.requireNonNull(TestFonts.face().tableData(TableTag.of(tag)));
@@ -40,11 +45,18 @@ final class FontManagerMatchingTest {
                 .putInt(12 << 16).putInt(28).putInt(0).putInt(1).putInt(0x4e2d).putInt(0x4e2e).putInt(65).array());
         int selection = switch (slant) { case NORMAL -> 0; case ITALIC -> 1; case OBLIQUE -> 512; };
         tables.put("OS/2", ByteBuffer.allocate(96).putShort(0, (short) 4).putShort(4, (short) weight)
-                .putShort(6, (short) 5).putShort(62, (short) selection).array());
+                .putShort(6, (short) width).putShort(62, (short) selection).array());
         if (variable) {
             tables.put("fvar", ByteBuffer.allocate(36).putInt(0x10000).putInt(0x100002)
                     .putInt(0x10014).putInt(8).putInt(TableTag.of("wght").value())
                     .putInt(100 << 16).putInt(400 << 16).putInt(900 << 16).putInt(256).array());
+        }
+        if (design) {
+            tables.put("fvar", ByteBuffer.allocate(56).putInt(0x10000).putInt(0x100002)
+                    .putInt(0x20014).putInt(12).putInt(TableTag.of("wdth").value())
+                    .putInt(50 << 16).putInt(100 << 16).putInt(150 << 16).putInt(256)
+                    .putInt(TableTag.of("opsz").value()).putInt(8 << 16).putInt(12 << 16)
+                    .putInt(32 << 16).putInt(257).array());
         }
         int offset = 12 + 16 * tables.size();
         int size = offset;
@@ -187,6 +199,24 @@ final class FontManagerMatchingTest {
             assertEquals(List.of(han.id()), manager.registerFontFile(path));
             assertEquals(List.of(han.id()), manager.registerFontFile(path));
             assertEquals(2, manager.loadedFaceCount());
+        }
+    }
+
+    /// Width wins before slant and weight. Automatic optical size clamps to the axis.
+    @Test void widthAndOpticalSize() {
+        try (var manager = empty()) {
+            manager.registerFace("Demo", face(400, NORMAL));
+            var narrow = manager.registerFace("Demo", FontFace.parse(MemorySegment.ofArray(
+                    fixture(700, ITALIC, false, 3, false))));
+            var match = manager.resolveChain(List.of("Demo"), 400, NORMAL, FontSynthesis.ALL, US, 80, 14, true);
+            assertEquals(narrow, match.entries().getFirst().id());
+            manager.registerFace("Design", FontFace.parse(MemorySegment.ofArray(
+                    fixture(400, NORMAL, false, 5, true))));
+            var automatic = manager.resolveChain(List.of("Design"), 400, NORMAL, FontSynthesis.ALL, US, 75, 50, true);
+            var manual = manager.resolveChain(List.of("Design"), 400, NORMAL, FontSynthesis.ALL, US, 75, 50, false);
+            assertEquals(-.5f, automatic.entries().getFirst().face().variations().coordFloat(0));
+            assertEquals(1f, automatic.entries().getFirst().face().variations().coordFloat(1));
+            assertEquals(0f, manual.entries().getFirst().face().variations().coordFloat(1));
         }
     }
 }

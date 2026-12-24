@@ -1,5 +1,7 @@
 package cloud.oruto.font.table;
 
+import cloud.oruto.font.FontFace;
+import org.jetbrains.annotations.Nullable;
 import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 import static cloud.oruto.font.internal.Bytes.*;
@@ -9,6 +11,40 @@ import static cloud.oruto.font.table.OpenTypeLayout.*;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class GposTable {
+    /// Optional coordinates for VariationIndex device records.
+    private final @Nullable FontFace face;
+
+    /// Reads the variation contribution of a device offset.
+    private int device(int parent, long field) {
+        int d = u16(data, field);
+        if (d == 0 || face == null) return 0;
+        int p = offset(data, parent, d);
+        return u16(data, p + 4L) == 0x8000 ? face.gdefVariationDelta(u16(data, p), u16(data, p + 2L)) : 0;
+    }
+
+    /// Reads an anchor including any variable placement.
+    private long position(int p) {
+        long a = anchor(data, p);
+        if (u16(data, p) != 3) return a;
+        return (long) ((int) (a >> 32) + device(p, p + 6L)) << 32
+                | Integer.toUnsignedLong((int) a + device(p, p + 8L));
+    }
+
+    /// Connects the current exit to the following entry.
+    public boolean cursive(int p, int first, int second, MarkBaseSink sink) {
+        require(u16(data, p) == 1);
+        int coverage = ref(data, p, p + 2L);
+        int a = coverageIndex(data, coverage, first), b = coverageIndex(data, coverage, second);
+        if (a < 0 || b < 0) return false;
+        int count = u16(data, p + 4L);
+        int exit = u16(data, p + 8L + 4L * index(a, count));
+        int entry = u16(data, p + 6L + 4L * index(b, count));
+        if (exit == 0 || entry == 0) return false;
+        long x = position(offset(data, p, exit)), y = position(offset(data, p, entry));
+        sink.accept((int) (x >> 32), (int) x, (int) (y >> 32), (int) y);
+        return true;
+    }
+
     /// Table-relative address space.
     private final MemorySegment data;
     /// Shared layout directories.
@@ -16,6 +52,12 @@ public final class GposTable {
 
     /// Borrows a complete GPOS table.
     public GposTable(MemorySegment table) {
+        this(table, null);
+    }
+
+    /// Opens positioning data at the given variation instance.
+    public GposTable(MemorySegment table, @Nullable FontFace face) {
+        this.face = face;
         data = table.asReadOnly();
         layout = new OpenTypeLayout(data, 9);
     }
@@ -79,8 +121,8 @@ public final class GposTable {
         }
     }
 
-    /// Accumulates signed design values, ignoring device-specific adjustments.
-    private void value(long p, int format, GlyphPositionAdjustment out) {
+    /// Accumulates signed design values, including VariationIndex adjustments.
+    private void value(int parent, long p, int format, GlyphPositionAdjustment out) {
         int x = 0, y = 0, dx = 0, dy = 0;
         if ((format & 1) != 0) {
             x = s16(data, p);
@@ -94,7 +136,11 @@ public final class GposTable {
             dx = s16(data, p);
             p += 2;
         }
-        if ((format & 8) != 0) dy = s16(data, p);
+        if ((format & 8) != 0) { dy = s16(data, p); p += 2; }
+        if ((format & 16) != 0) { x += device(parent, p); p += 2; }
+        if ((format & 32) != 0) { y += device(parent, p); p += 2; }
+        if ((format & 64) != 0) { dx += device(parent, p); p += 2; }
+        if ((format & 128) != 0) dy += device(parent, p);
         out.add(x, y, dx, dy);
     }
 
@@ -113,7 +159,7 @@ public final class GposTable {
             addr = p + 8L + i * width(fields);
         }
         validateValue(p, addr, fields);
-        value(addr, fields, out);
+        value(p, addr, fields, out);
         return true;
     }
 
@@ -162,8 +208,8 @@ public final class GposTable {
         }
         validateValue(parent, addr, a);
         validateValue(parent, addr + width(a), b);
-        value(addr, a, first);
-        value(addr + width(a), b, second);
+        value(parent, addr, a, first);
+        value(parent, addr + width(a), b, second);
         return true;
     }
 
@@ -174,6 +220,11 @@ public final class GposTable {
 
     /// Reports anchors of a covered mark and base sharing the mark class.
     public boolean lookupMarkBasePos(int subtableOffset, int baseGlyph, int markGlyph, MarkBaseSink sink) {
+        return attachment(subtableOffset, baseGlyph, markGlyph, -1, sink);
+    }
+
+    /// Selects a component anchor or a base/mark anchor for a negative component.
+    public boolean attachment(int subtableOffset, int baseGlyph, int markGlyph, int component, MarkBaseSink sink) {
         int p = subtableOffset;
         require(u16(data, p) == 1);
         int mark = coverageIndex(data, ref(data, p, p + 2L), markGlyph);
@@ -184,13 +235,19 @@ public final class GposTable {
         index(mark, u16(data, marks));
         int count = u16(data, bases);
         index(base, count);
+        if (component >= 0) {
+            bases = ref(data, bases, bases + 2L + 2L * base);
+            count = u16(data, bases);
+            if (count == 0) return false;
+            base = Math.min(component, count - 1);
+        }
         range(data, bases + 2L, 2L * count * classes);
         long record = marks + 2L + mark * 4;
         int cls = index(u16(data, record), classes);
         int delta = u16(data, bases + 2L + 2L * ((long) base * classes + cls));
         if (delta == 0) return false;
-        long a = anchor(data, offset(data, bases, delta));
-        long b = anchor(data, ref(data, marks, record + 2));
+        long a = position(offset(data, bases, delta));
+        long b = position(ref(data, marks, record + 2));
         sink.accept((int)(a >> 32), (int)a, (int)(b >> 32), (int)b);
         return true;
     }

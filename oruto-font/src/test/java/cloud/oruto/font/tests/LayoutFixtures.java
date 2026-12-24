@@ -25,13 +25,13 @@ final class LayoutFixtures {
     }
 
     /// Wraps a single subtable, optionally through an extension lookup.
-    private static byte[] lookup(int type, int extension, byte[] sub) {
+    static byte[] lookup(int type, int extension, byte[] sub) {
         if (extension == 0) return cat(words(type, 0, 1, 8), sub);
         return cat(words(extension, 16, 1, 10, 0), words(1, type), ints(8), sub);
     }
 
     /// A DFLT script, default and TRK language systems and one active feature.
-    private static byte[] layout(String feature, byte[]... lookups) {
+    static byte[] layout(String feature, byte[]... lookups) {
         var scripts = cat(words(1), ints(TableTag.of("DFLT").value()), words(8),
                 words(10, 1), ints(TableTag.of("TRK ").value()), words(18),
                 words(0, 65535, 1, 0), words(0, 0, 0));

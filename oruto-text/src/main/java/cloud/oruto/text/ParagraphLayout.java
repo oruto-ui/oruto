@@ -388,6 +388,10 @@ final class ParagraphLayout {
                     var font = item == null ? style.resolve(style.fonts().entries().getFirst()) : Objects.requireNonNull(item.font);
                     var metrics = font.face().metrics();
                     float height = style.fontSize() * style.lineHeightMultiplier();
+                    if (source.spans.size() > 1) {
+                        height = Math.max(height, (metrics.ascent() - metrics.descent())
+                                * style.fontSize() / metrics.unitsPerEm());
+                    }
                     float mid = constraints.writingMode().isVertical() ? 0
                             : (metrics.ascent() + metrics.descent()) * (style.fontSize() / metrics.unitsPerEm()) / 2;
                     before = Math.max(before, Math.max(0f, height / 2 + mid));

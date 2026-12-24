@@ -1,5 +1,6 @@
 package cloud.oruto.core.style;
 
+import cloud.oruto.text.FontFeature;
 import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
 import cloud.oruto.text.TextDecoration;
@@ -192,4 +193,33 @@ public final class StyleBuilder {
     public StyleSheet build() {
         return rules.isEmpty() && transitions.isEmpty() ? StyleSheet.EMPTY : new StyleSheet(rules, transitions);
     }
+
+    /// Replaces the local OpenType switches.
+    public StyleBuilder fontFeatures(List<FontFeature> values) {
+        featureList = List.copyOf(values);
+        return set(StyleKey.FONT_FEATURES, featureList);
+    }
+
+    /// Sets explicit OpenType switches.
+    public StyleBuilder fontFeatures(FontFeature... values) { return fontFeatures(List.of(values)); }
+
+    /// Adds one feature, overriding earlier switches for the same tag.
+    public StyleBuilder fontFeature(String tag, int value) {
+        var list = new java.util.ArrayList<FontFeature>();
+        list.addAll(featureList);
+        list.add(new FontFeature(cloud.oruto.font.TableTag.of(tag), value));
+        return fontFeatures(list);
+    }
+
+    /// Local feature accumulation for chained setters.
+    private @org.jetbrains.annotations.Unmodifiable List<FontFeature> featureList = List.of();
+
+    /// Sets the requested design width in percent.
+    public StyleBuilder fontStretch(float percent) {
+        if (!(percent >= 50 && percent <= 200)) throw new IllegalArgumentException("Invalid stretch");
+        return set(StyleKey.FONT_STRETCH, percent);
+    }
+
+    /// Enables automatic optical size.
+    public StyleBuilder fontOpticalSizing(boolean value) { return set(StyleKey.FONT_OPTICAL_SIZING, value); }
 }

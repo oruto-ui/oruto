@@ -1,5 +1,6 @@
 package cloud.oruto.core.style;
 
+import cloud.oruto.text.FontFeature;
 import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
 import cloud.oruto.text.TextDecoration;
@@ -53,6 +54,14 @@ public final class StyleKey<T> {
     public static final StyleKey<Float> PADDING_BLOCK = length(0f);
     /// Space between neighboring elements.
     public static final StyleKey<Float> GAP = length(0f);
+    /// Inherited OpenType switches.
+    public static final StyleKey<@Unmodifiable List<FontFeature>> FONT_FEATURES =
+            new StyleKey<>(List.of(), DirtyDomain.LAYOUT, null, true);
+    /// Preferred width as a percentage of normal.
+    public static final StyleKey<Float> FONT_STRETCH = new StyleKey<>(100f, DirtyDomain.LAYOUT, null, true);
+    /// Whether variable faces adapt to the requested size.
+    public static final StyleKey<Boolean> FONT_OPTICAL_SIZING = new StyleKey<>(true, DirtyDomain.LAYOUT, null, true);
+
     /// Ordered family names and CSS generics.
     public static final StyleKey<@Unmodifiable List<String>> FONT_FAMILY =
             new StyleKey<>(List.of("system-ui"), DirtyDomain.LAYOUT, null, true);
@@ -130,6 +139,9 @@ public final class StyleKey<T> {
         if (this == PADDING_INLINE) return "PADDING_INLINE";
         if (this == PADDING_BLOCK) return "PADDING_BLOCK";
         if (this == GAP) return "GAP";
+        if (this == FONT_FEATURES) return "FONT_FEATURES";
+        if (this == FONT_STRETCH) return "FONT_STRETCH";
+        if (this == FONT_OPTICAL_SIZING) return "FONT_OPTICAL_SIZING";
         if (this == FONT_FAMILY) return "FONT_FAMILY";
         if (this == FONT_SLANT) return "FONT_SLANT";
         if (this == FONT_SYNTHESIS) return "FONT_SYNTHESIS";

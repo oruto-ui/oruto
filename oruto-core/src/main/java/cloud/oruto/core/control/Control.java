@@ -120,7 +120,8 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
             if (!environment().containsLocal(TextWidget.FONTS)) return null;
             chain = environment().get(TextWidget.FONTS);
         }
-        var style = TextStyle.builder(chain, fontSize).language(language(environment().get(Environment.LOCALE))).build();
+        var style = TextStyle.builder(chain, fontSize).features(presented(StyleKey.FONT_FEATURES))
+                .language(language(environment().get(Environment.LOCALE))).build();
         float weight = presented(StyleKey.FONT_WEIGHT);
         if (weight != 400f || chain.entries().getFirst().face().isVariable()) style = style.withWeight(weight);
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, mode,

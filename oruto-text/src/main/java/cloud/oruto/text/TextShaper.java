@@ -12,9 +12,15 @@ import static cloud.oruto.text.ShapingPlan.*;
 
 /// Single-thread shaping workspace for runs sharing a face, script and direction.
 @NotNullByDefault
-final class TextShaper {
-    /// Input and output swap after each substitution lookup.
-    private ShapingBuffer input = new ShapingBuffer(), output = new ShapingBuffer();
+final class TextShaper implements ContextMatcher.Action {
+    /// Scratch reused across contextual rules.
+    private final ContextMatcher matcher = new ContextMatcher();
+    /// Current substitution directory.
+    private @Nullable GsubTable directory;
+    /// Current glyph classes.
+    private @Nullable GdefTable classes;
+    /// Logical buffer and scratch for length-changing substitutions.
+    private final ShapingBuffer input = new ShapingBuffer(), output = new ShapingBuffer();
     /// Character and joining state.
     private final GlyphMapper mapper = new GlyphMapper();
     /// Reusable feature selection.
@@ -35,70 +41,74 @@ final class TextShaper {
         mapper.map(input, text, start, end, face, script, rtl, vertical);
         @Nullable GsubTable gsub = face.gsub();
         if (gsub != null) {
+            directory = gsub;
+            classes = face.gdef();
+            matcher.reset(input.size);
             plan.select(gsub.layout(), script, style, vertical);
-            for (int lookup = 0, count = gsub.lookupCount(); lookup < count; lookup++) {
+            for (int lookup = 0; lookup < gsub.lookupCount(); lookup++) {
                 if (plan.masks[lookup] == 0) continue;
-                int type = gsub.lookupType(lookup);
-                if (type < 1 || type > 4) continue;
                 plan.begin(gsub.layout(), lookup);
-                output.reset(end - start);
-                substitute(gsub, face.gdef(), lookup, type);
-                ShapingBuffer old = input;
-                input = output;
-                output = old;
+                if (plan.type == 8) {
+                    for (int i = input.size - 1; i >= 0; i--) applyAt(lookup, i, 0);
+                } else {
+                    for (int i = 0; i < input.size;) i = Math.max(i + 1, applyAt(lookup, i, 0));
+                }
             }
+            directory = null;
+            classes = null;
         }
         positioner.position(input, font, style, script, plan, vertical, rtl);
         return input;
     }
 
     /// Tries subtables in order and never reprocesses a newly inserted glyph in the same pass.
-    private void substitute(GsubTable table, @Nullable GdefTable gdef, int lookup, int type) {
-        int count = table.subtableCount(lookup);
-        for (int i = 0; i < input.size; i++) {
-            int mask = plan.masks[lookup] & input.featureMasks[i];
-            int id = input.glyphIds[i];
-            if (mask == 0 || plan.ignored(input, i, gdef)) {
-                output.substitute(input, i, id, false);
-                continue;
-            }
-            int last = -1;
-            for (int j = 0; j < count && last < 0; j++) {
-                int sub = table.subtableOffset(lookup, j);
-                boolean vert = (mask & VERT) != 0;
-                switch (type) {
-                    case 1 -> {
-                        int replacement = table.lookupSingleSubst(sub, id);
-                        if (replacement >= 0) {
-                            output.substitute(input, i, replacement, vert);
-                            last = i;
-                        }
-                    }
-                    case 2 -> {
-                        int n = table.multipleCount(sub, id);
-                        for (int k = 0; k < n; k++) {
-                            output.substitute(input, i, table.multipleGlyph(sub, id, k), vert);
-                            last = i;
-                        }
-                    }
-                    case 3 -> {
-                        int choice = plan.choices[lookup];
-                        if (choice <= table.alternateCount(sub, id)) {
-                            output.substitute(input, i, table.alternateGlyph(sub, id, choice - 1), vert);
-                            last = i;
-                        }
-                    }
-                    case 4 -> last = ligature(table, sub, lookup, i, gdef, vert);
-                    default -> throw new AssertionError(type);
+    @Override
+    public int applyAt(int lookup, int i, int depth) {
+        var table = java.util.Objects.requireNonNull(directory);
+        if (depth != 0) plan.begin(table.layout(), lookup);
+        int mask = depth == 0 ? plan.masks[lookup] & input.featureMasks[i] : COMMON;
+        if (mask == 0 || plan.ignored(input, i, classes)) return -1;
+        int id = input.glyphIds[i], type = plan.type;
+        boolean vert = (mask & VERT) != 0;
+        for (int j = 0, count = plan.count; j < count; j++) {
+            int sub = table.subtableOffset(lookup, j);
+            switch (type) {
+                case 1, 3 -> {
+                    int choice = Math.max(1, plan.choices[lookup]);
+                    int replacement = type == 1 ? table.lookupSingleSubst(sub, id)
+                            : choice <= table.alternateCount(sub, id) ? table.alternateGlyph(sub, id, choice - 1) : -1;
+                    if (replacement < 0) continue;
+                    input.glyphIds[i] = replacement;
+                    if (vert) input.orientations[i] = GlyphOrientation.HORIZONTAL_0;
+                    return i + 1;
+                }
+                case 2 -> {
+                    int n = table.multipleCount(sub, id);
+                    if (n <= 0) continue;
+                    output.reset(n);
+                    for (int k = 0; k < n; k++) output.substitute(input, i, table.multipleGlyph(sub, id, k), vert);
+                    input.replace(i, i + 1, output);
+                    return i + n;
+                }
+                case 4 -> {
+                    output.reset(0);
+                    int last = ligature(table, sub, depth == 0 ? mask : COMMON, i, classes, vert);
+                    if (last < 0) continue;
+                    input.replace(i, last + 1, output);
+                    return i + output.size;
+                }
+                case 5, 6, 8 -> {
+                    int end = matcher.match(table.layout(), sub, type != 5, type == 8,
+                            input, i, plan, classes, depth, this);
+                    if (end >= 0) return end;
                 }
             }
-            if (last < 0) output.substitute(input, i, id, false);
-            else i = last;
         }
+        return -1;
     }
 
-    /// Returns the last consumed index on a match. Ignored marks survive in the merged cluster.
-    private int ligature(GsubTable table, int sub, int lookup, int start, @Nullable GdefTable gdef, boolean vert) {
+    /// Matches a ligature and records the component preceding each skipped mark.
+    private int ligature(GsubTable table, int sub, int mask, int start, @Nullable GdefTable gdef, boolean vert) {
         int first = input.glyphIds[start];
         candidates:
         for (int k = 0, n = table.ligatureCount(sub, first); k < n; k++) {
@@ -109,7 +119,7 @@ final class TextShaper {
             if (count >= input.size - start) continue;
             for (int j = 0; j < count; j++) {
                 last = plan.next(input, last, gdef);
-                if (last < 0 || (plan.masks[lookup] & input.featureMasks[last]) == 0
+                if (last < 0 || (mask & input.featureMasks[last]) == 0
                         || input.glyphIds[last] != table.componentGlyph(lig, j)) continue candidates;
                 components += input.ligatureComponentCount[last];
             }
@@ -126,11 +136,13 @@ final class TextShaper {
             int mergedMask = (sm & ~joinBits) | joinMask;
             output.add(table.ligatureGlyph(lig), begin, end, (int) components, mergedMask,
                     vert ? GlyphOrientation.HORIZONTAL_0 : input.orientations[start]);
+            int component = input.ligatureComponentCount[start] - 1;
             for (int j = start + 1; j < last; j++) {
                 if (plan.ignored(input, j, gdef)) {
                     output.add(input.glyphIds[j], begin, end, input.ligatureComponentCount[j],
                             input.featureMasks[j], input.orientations[j]);
-                }
+                    output.component[output.size - 1] = component;
+                } else component += input.ligatureComponentCount[j];
             }
             return last;
         }

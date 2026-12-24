@@ -11,7 +11,18 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public record TextDecoration(@Unmodifiable Set<TextDecorationLine> lines, TextDecorationStyle style,
-                             @Nullable Color color, float thicknessScale) {
+                             @Nullable Color color, float thicknessScale, boolean skipInk) {
+    /// Underlines avoid descenders by default.
+    public TextDecoration(Set<TextDecorationLine> lines, TextDecorationStyle style, @Nullable Color color,
+                          float thicknessScale) {
+        this(lines, style, color, thicknessScale, true);
+    }
+
+    /// Controls interruption at glyph ink.
+    public TextDecoration withSkipInk(boolean enabled) {
+        return new TextDecoration(lines, style, color, thicknessScale, enabled);
+    }
+
     /// No decoration.
     public static final TextDecoration NONE = new TextDecoration(Set.of(), TextDecorationStyle.SOLID, null, 1);
     /// A solid underline.
@@ -38,16 +49,16 @@ public record TextDecoration(@Unmodifiable Set<TextDecorationLine> lines, TextDe
 
     /// Changes the stroke pattern.
     public TextDecoration withStyle(TextDecorationStyle value) {
-        return new TextDecoration(lines, value, color, thicknessScale);
+        return new TextDecoration(lines, value, color, thicknessScale, skipInk);
     }
 
     /// Overrides the foreground, or restores inheritance with null.
     public TextDecoration withColor(@Nullable Color value) {
-        return new TextDecoration(lines, style, value, thicknessScale);
+        return new TextDecoration(lines, style, value, thicknessScale, skipInk);
     }
 
     /// Multiplies the font's stroke thickness.
     public TextDecoration withThicknessScale(float value) {
-        return new TextDecoration(lines, style, color, value);
+        return new TextDecoration(lines, style, color, value, skipInk);
     }
 }

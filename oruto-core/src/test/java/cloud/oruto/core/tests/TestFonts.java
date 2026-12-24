@@ -56,7 +56,10 @@ final class TestFonts {
     }
 
     /// Builds a minimal TrueType font without system resources.
-    TestFonts() {
+    TestFonts() { this(false); }
+
+    /// A rectangular descender for skip-ink band tests.
+    TestFonts(boolean descenders) {
         tables.put("head", ByteBuffer.allocate(54).putInt(0x10000).putInt(0x10000).putInt(0)
                 .putInt(0x5f0f3cf5).put(words(0, 1000)).position(36)
                 .put(words(0, 0, 500, 700, 0, 8, 2, 0, 0)).array());
@@ -69,6 +72,10 @@ final class TestFonts {
         tables.put("hmtx", cat(words(600), new byte[COUNT * 2]));
         tables.put("vmtx", cat(words(1000), new byte[COUNT * 2]));
         var rectangle = cat(words(1, 0, 0, 500, 700, 3, 0), new byte[]{49, 33, 17, 33}, words(500, -500, 700));
+        if (descenders) {
+            rectangle = cat(words(1, 100, -300, 300, 400, 3, 0), new byte[]{19, 51, 17, 35, 100, -56, -56},
+                    words(-300, 700), new byte[]{0});
+        }
         var points = ByteBuffer.allocate(COUNT * rectangle.length);
         var locations = ByteBuffer.allocate((COUNT + 1) * 2);
         for (int i = 0; i < COUNT; i++) {
