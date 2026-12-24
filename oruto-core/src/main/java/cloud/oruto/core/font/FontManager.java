@@ -68,6 +68,40 @@ public final class FontManager implements AutoCloseable {
     private final LinkedHashMap<Request, FontFallbackChain> chains = new LinkedHashMap<>(32, .75f, true);
     /// Renderer-facing resources for loaded faces.
     private final FontArtwork artwork = new FontArtwork();
+    /// Opened slices never enter unrestricted system fallback.
+    private final Map<String, List<WebFontFaceSource>> web = new LinkedHashMap<>();
+    private final Map<WebFontFaceSource, Loaded> slices = new IdentityHashMap<>();
+    /// Blank line metrics when the catalog contains only CSS slices.
+    private @Nullable FontEntry missing;
+
+    /// Registers metadata only. A matching character opens the source at most once.
+    public synchronized void registerWebFont(WebFontFaceSource source) {
+        ensureOpen();
+        web.computeIfAbsent(key(source.familyName()), ignored -> new ArrayList<>()).addFirst(source);
+        chains.clear();
+    }
+
+    /// Preserves CSS family order when multiple lazy families precede the same installed face.
+    @NotNullByDefault
+    private record Slice(WebFontFaceSource source, int precedingFaces) {}
+
+    /// Checks coverage before opening any source and shares instances across adjacent clusters.
+    private synchronized @Nullable FontEntry slice(List<Slice> sources, List<FontEntry> fixed, Request request,
+            Map<FontResourceId, FontEntry> entries, int cp) {
+        ensureOpen();
+        int checked = 0;
+        for (var slice : sources) {
+            var source = slice.source;
+            var range = source.unicodeRange();
+            if (range != null && !range.contains(cp)) continue;
+            while (checked < slice.precedingFaces)
+                if (fixed.get(checked++).face().glyphId(cp) != 0) return null;
+            var loaded = slices.computeIfAbsent(source, s -> own(FontFace.parse(s.supplier().get(), s.faceIndex())));
+            if (loaded.face.glyphId(cp) != 0)
+                return entries.computeIfAbsent(loaded.id, ignored -> instance(loaded, request));
+        }
+        return null;
+    }
 
     /// Uses the platform's conventional font directories.
     public static FontManager systemDefault() {
@@ -248,7 +282,22 @@ public final class FontManager implements AutoCloseable {
             for (String fallback : generic(key(name), request.locale)) expand(fallback, order);
         }
         var entries = new LinkedHashMap<FontResourceId, FontEntry>();
-        for (String name : order) addFamily(name, request, entries);
+        var preferred = new ArrayList<Slice>();
+        var fallback = new ArrayList<Slice>();
+        var ranked = new LinkedHashMap<String, List<WebFontFaceSource>>();
+        web.forEach((family, group) -> {
+            var sources = new ArrayList<>(group);
+            sources.sort(Comparator.comparingInt(s -> rank(s.style(), request)));
+            ranked.put(family, sources);
+        });
+        for (String name : order) {
+            for (var source : ranked.getOrDefault(name, List.of()))
+                preferred.add(new Slice(source, entries.size()));
+            ranked.remove(name);
+            addFamily(name, request, entries);
+        }
+        for (var group : ranked.values())
+            for (var source : group) fallback.add(new Slice(source, 0));
         if (entries.isEmpty()) {
             for (var d : provider.defaultFallbackChain(request.locale)) {
                 addFamily(key(d.familyName()), request, entries);
@@ -259,7 +308,12 @@ public final class FontManager implements AutoCloseable {
                 addFamily(key(candidate.family), request, entries);
             }
         }
-        if (entries.isEmpty()) throw new IllegalStateException("No usable font found");
+        if (entries.isEmpty()) {
+            if (web.isEmpty()) throw new IllegalStateException("No usable font found");
+            if (missing == null) missing = new FontEntry(new FontResourceId(NEXT_ID.getAndIncrement()),
+                    FontFace.missingGlyphFace());
+            entries.put(missing.id(), missing);
+        }
         for (String name : generic("emoji", request.locale)) {
             addFamily(key(name), request, entries);
             if (entries.values().stream().anyMatch(FontManager::color)) break;
@@ -274,8 +328,11 @@ public final class FontManager implements AutoCloseable {
             }
         }
         // Reuse the same entry for adjacent discoveries so shaping can span the whole run.
-        return new FontFallbackChain(List.copyOf(entries.values()),
-                (cp, emoji) -> discover(request, entries, cp, emoji));
+        var fixed = List.copyOf(entries.values());
+        return new FontFallbackChain(fixed, (cp, emoji) -> {
+            var found = fallback.isEmpty() ? null : slice(fallback, fixed, request, entries, cp);
+            return found != null ? found : discover(request, entries, cp, emoji);
+        }, preferred.isEmpty() ? null : (cp, emoji) -> slice(preferred, fixed, request, entries, cp));
     }
 
     /// A font may contain both vector and bitmap color glyphs.
@@ -320,17 +377,7 @@ public final class FontManager implements AutoCloseable {
         @Nullable var loaded = open(c);
         if (loaded == null) return Integer.MAX_VALUE;
         var face = loaded.face;
-        float width = switch (face.style().widthClass()) {
-            case 1 -> 50;
-            case 2 -> 62.5f;
-            case 3 -> 75;
-            case 4 -> 87.5f;
-            case 6 -> 112.5f;
-            case 7 -> 125;
-            case 8 -> 150;
-            case 9 -> 200;
-            default -> 100;
-        };
+        float width = width(face.style());
         if (face.style().oblique()) slant = FontSlant.OBLIQUE;
         for (var axis : face.variationAxes()) {
             if (axis.tag().equals(VariationAxis.WDTH))
@@ -343,6 +390,15 @@ public final class FontManager implements AutoCloseable {
             else if (axis.tag().equals(VariationAxis.SLNT) && request.slant != FontSlant.NORMAL
                     && slant != request.slant) slant = FontSlant.OBLIQUE;
         }
+        return distance(request, width, slant, weight, variableMatch);
+    }
+
+    private static int rank(FontStyle style, Request request) {
+        return distance(request, width(style), style.oblique() ? FontSlant.OBLIQUE
+                : style.italic() ? FontSlant.ITALIC : FontSlant.NORMAL, style.weightClass(), false);
+    }
+
+    private static int distance(Request request, float width, FontSlant slant, int weight, boolean variableMatch) {
         boolean wrongSide = request.stretch <= 100 ? width > request.stretch : width < request.stretch;
         int distance = Math.round(Math.abs(width - request.stretch) * 100);
         return (wrongSide ? 1_000_000_000 : 0) + distance * 40000
@@ -437,9 +493,25 @@ public final class FontManager implements AutoCloseable {
         artwork.close();
         parsed.clear();
         files.clear();
+        web.clear();
+        slices.clear();
         catalog.clear();
         families.clear();
         chains.clear();
         arena.close();
+    }
+
+    private static float width(FontStyle style) {
+        return switch (style.widthClass()) {
+            case 1 -> 50;
+            case 2 -> 62.5f;
+            case 3 -> 75;
+            case 4 -> 87.5f;
+            case 6 -> 112.5f;
+            case 7 -> 125;
+            case 8 -> 150;
+            case 9 -> 200;
+            default -> 100;
+        };
     }
 }

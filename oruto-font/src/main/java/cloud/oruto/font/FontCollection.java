@@ -53,7 +53,11 @@ public final class FontCollection {
 
     /// Validates container offsets without copying table bytes.
     public static FontCollection parse(MemorySegment data) {
-        return new FontCollection(data);
+        return new FontCollection(switch (word(data, 0)) {
+            case 0x774f4646 -> cloud.oruto.font.internal.Woff1Decoder.decode(data);
+            case 0x774f4632 -> cloud.oruto.font.internal.Woff2Decoder.decode(data);
+            default -> data;
+        });
     }
 
     /// Number of faces in directory order.
@@ -71,4 +75,7 @@ public final class FontCollection {
         Objects.checkIndex(index, count);
         return new FontFace(data, directory(index), index);
     }
+
+    /// Decoded SFNT or TTC storage for directory scans.
+    MemorySegment data() { return data; }
 }

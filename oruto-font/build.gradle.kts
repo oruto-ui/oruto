@@ -9,6 +9,13 @@ dependencies {
     testImplementation(project(":oruto-core"))
 }
 
+val decoderExports = listOf("--add-exports",
+    "cloud.oruto.font/cloud.oruto.font.internal=cloud.oruto.font.tests")
+tasks.compileTestJava {
+    options.compilerArgs.addAll(decoderExports)
+}
 tasks.test {
+    classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
+    jvmArgs(decoderExports)
     systemProperty("java.io.tmpdir", temporaryDir.absolutePath)
 }

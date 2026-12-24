@@ -15,6 +15,8 @@ public final class FontFallbackChain {
     private final @Unmodifiable List<FontEntry> entries;
     /// Fallback outside the fixed chain, when configured.
     private final @Nullable DynamicFontFallback dynamic;
+    /// Range-restricted faces take precedence over ordinary fallback entries.
+    private final @Nullable DynamicFontFallback preferred;
     /// Bounded lazy discoveries, including misses.
     private final LinkedHashMap<Integer, @Nullable FontEntry> cache = new LinkedHashMap<>();
 
@@ -25,6 +27,13 @@ public final class FontFallbackChain {
 
     /// Consults the provider only when no fixed entry covers the character.
     public FontFallbackChain(List<FontEntry> fonts, @Nullable DynamicFontFallback dynamic) {
+        this(fonts, dynamic, null);
+    }
+
+    /// A preferred resolver can supply lazy CSS faces before ordinary fallback.
+    public FontFallbackChain(List<FontEntry> fonts, @Nullable DynamicFontFallback dynamic,
+                             @Nullable DynamicFontFallback preferred) {
+        this.preferred = preferred;
         entries = List.copyOf(fonts);
         if (entries.isEmpty()) throw new IllegalArgumentException("Empty font chain");
         this.dynamic = dynamic;
@@ -47,6 +56,10 @@ public final class FontFallbackChain {
 
     /// Prefers the requested presentation among covering faces.
     public FontEntry resolve(int codepoint, boolean preferColorEmoji) {
+        if (preferred != null) {
+            var match = lookup(codepoint, preferColorEmoji, preferred, true);
+            if (match != null) return match;
+        }
         @Nullable FontEntry first = null;
         for (int i = 0; i < entries.size(); i++) {
             var font = entries.get(i);
@@ -56,20 +69,21 @@ public final class FontFallbackChain {
             if (first == null) first = font;
         }
         if (first != null) return first;
-        return dynamic == null ? entries.getFirst() : discover(codepoint, preferColorEmoji);
+        var match = dynamic == null ? null : lookup(codepoint, preferColorEmoji, dynamic, false);
+        return match == null ? entries.getFirst() : match;
     }
 
     /// A single lookup populates both positive and negative cache entries across layout threads.
-    private synchronized FontEntry discover(int cp, boolean emoji) {
-        int key = emoji ? ~cp : cp;
+    private synchronized @Nullable FontEntry lookup(int cp, boolean emoji, DynamicFontFallback resolver, boolean priority) {
+        int key = (emoji ? ~cp : cp) ^ (priority ? 0x40000000 : 0);
         @Nullable FontEntry found = cache.get(key);
-        if (found == null && !cache.containsKey(key) && dynamic != null) {
-            found = dynamic.resolve(cp, emoji);
+        if (found == null && !cache.containsKey(key)) {
+            found = resolver.resolve(cp, emoji);
             if (found != null && found.face().glyphId(cp) == 0) found = null;
             if (cache.size() >= 1024) cache.pollFirstEntry();
             cache.put(key, found);
         }
-        return found == null ? entries.getFirst() : found;
+        return found;
     }
 
     /// Mixed faces can contain monochrome and color glyphs.
@@ -98,9 +112,10 @@ public final class FontFallbackChain {
         }
         if (rtl) first = UnicodeProperties.bidiMirror(first);
         @Nullable FontEntry covering = null;
+        var lazy = preferred == null ? null : lookup(first, emoji, preferred, true);
         fonts:
-        for (int i = 0; i < entries.size(); i++) {
-            var font = entries.get(i);
+        for (int i = lazy == null ? 0 : -1; i < entries.size(); i++) {
+            var font = i < 0 ? java.util.Objects.requireNonNull(lazy) : entries.get(i);
             int gid = selector == 0 ? font.face().glyphId(first) : font.face().glyphId(first, selector);
             if (gid == 0) continue;
             for (int p = start + Character.charCount(first); p < end;) {

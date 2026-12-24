@@ -63,6 +63,7 @@ public final class FontDirectoryScanner {
                         if (!attrs.isRegularFile()) return FileVisitResult.CONTINUE;
                         String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
                         if (name.endsWith(".ttf") || name.endsWith(".otf") ||
+                                name.endsWith(".woff") || name.endsWith(".woff2") ||
                                 name.endsWith(".ttc") || name.endsWith(".otc")) {
                             try {
                                 files.put(path.toRealPath(), attrs);
@@ -97,6 +98,7 @@ public final class FontDirectoryScanner {
         try (var file = FileChannel.open(path); var arena = Arena.ofConfined()) {
             var data = file.map(FileChannel.MapMode.READ_ONLY, 0, file.size(), arena);
             var fonts = FontCollection.parse(data);
+            data = fonts.data();
             for (int i = 0; i < fonts.faceCount(); i++) {
                 try {
                     long directory = fonts.directory(i);

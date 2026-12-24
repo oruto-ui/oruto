@@ -134,8 +134,11 @@ Planned Optional Modules:
 - **Implemented Baseline**: Lock-free, zero-copy OpenType/TrueType table readers over immutable `MemorySegment` views (`fontations` model; verified against FreeType/HarfBuzz oracles), streaming outlines via stateless `GlyphOutlineSink` and color glyphs via `ColrPainter`. Supports `TTF`/`OTF`/`TTC`/`OTC`, TrueType `glyf`, OpenType `CFF`/`CFF2`, **Variable Fonts** (`fvar`/`avar`/`gvar`+IUP/`HVAR`/`VVAR`/`MVAR`/CFF2 blend), **Color Fonts** (`COLRv0`/`COLRv1`, `CPAL`, `CBDT`/`CBLC`, `sbix`), `OS/2.fsType` licensing checks, and grapheme-cluster `FontFallbackChain`.
 - `FontManager` maps font files on demand and caches directory metadata, including Unicode and code page ranges. System links, locale-sensitive generic families and per-codepoint fallback complement application fonts.
 - Family matching considers width, slant and weight in that order. `FONT_STRETCH` selects a static width class or variable `wdth` coordinate. `FONT_OPTICAL_SIZING` binds `opsz` to the requested size. Explicit text variations take precedence. `FONT_SYNTHESIS` controls faux bold and oblique.
-- **Planned formats**
-  - **Web Formats & Subsetting** Pure-Java **`WOFF`** & **`WOFF2`** decoding (Brotli + transformed `glyf`/`loca`/`hmtx` reconstruction) with CSS **`unicode-range`** lazy slice activation, plus `OS/2.fsType`-compliant **font subsetting** for vector PDF (`oruto-print`) and remote vector streaming.
+- **Web formats and subsetting**
+  - Pure-Java **`WOFF`** & **`WOFF2`** decoding (Brotli + transformed `glyf`/`loca`/`hmtx` reconstruction) with CSS **`unicode-range`** lazy slice activation, plus `OS/2.fsType`-compliant **font subsetting** for vector PDF (`oruto-print`) and remote vector streaming.
+    - Web fonts are limited to 128 MiB of decoded data. The internal RFC 7932 decoder adapts Google Brotli Java 0.1.2 (MIT) and loads the standard dictionary only on its first use.
+    - Register CSS slices with `FontManager.registerWebFont`. Suppliers run on first matching character and must provide storage readable by all layout and render threads.
+    - Subsets target pre-shaped text at default variation coordinates. TrueType supports dense or retained glyph IDs. CFF1 retains glyph slots and replaces unused programs with `endchar`. Subsetting rejects bitmap-only and no-subsetting fonts.
 
 ### 5.2 Shaping, Color Emoji, Inline Layout, and Raster Quality (`oruto-text` & `oruto-render-*`)
 - **Implemented baseline** includes precompiled bit-packed Unicode tries (**UAX #9 Bidi**, **#14 Line Breaking**, **#29 Graphemes**, **#50 Vertical Orientation**), `GSUB` (Types 1–8), `GPOS` (Types 1–9) + `GDEF`, Arabic & **Traditional Mongolian** (`VERTICAL_LR`, `FVS1–4`, `MVS`, `NNBSP`), immutable shared **`TextLayoutResult`**, ASCII monospace fast-path, long-line chunking, `COLRv0`/`COLRv1` vector emoji, piece-table `TextEditor` (IME-isolated undo, async highlighting), `SelectionRegion`, and atomic versioned **`TextInputSession` / `ImeInputOptions`** (exact UTF-8/UTF-16/codepoint offsets per OS).
@@ -231,7 +234,7 @@ Embedded content exposes one `Linker`-free, `java.desktop`-free **`oruto-webview
 | DevTools, headless test harness, architecture guardrails, 3-OS CI, unified demo | **Implemented** | `devtools`, `test`, `arch-checks`, `demo` |
 | Optional JCEF / JBR OSR bridge (`:oruto-webview-jcef`) | **Planned (Next)** | `webview-jcef` |
 | Focus Architecture upgrade (Section 7.2: `FOCUS_WITHIN`, `FocusHandle`, `Alt+Tab`, cross-boundary) | **Planned (Next)** | `spi`, `core`, `widgets`, `platform-*`, `webview*` |
-| Browser-grade typography (Section 5: `FontManager`/`mmap`, `GSUB 5–8`/`GPOS 3–8`, Indic/USE, `WOFF2`, `CBDT`/`sbix`, hinting) | **Phases 1–2 implemented, further work planned** | `font`, `text`, `core`, `render-*`, `platform-*` |
+| Browser-grade typography (Section 5: `FontManager`/`mmap`, `GSUB 5–8`/`GPOS 3–8`, Indic/USE, `WOFF2`, `CBDT`/`sbix`, hinting) | **Phases 1–2, web fonts and static subsetting implemented** | `font`, `text`, `core`, `render-*`, `platform-*` |
 | Vector PDF printing (`oruto-print`), build-time i18n (`oruto-i18n`), Terminal UI (`oruto-tui`) | **Planned** | `print`, `i18n`, `tui` |
 | Full `native-image` CI, HDR / `EXACT_BYPASS` / YUV underlays, `Syphon`/`PipeWire`, `MediaSessionHost`, Tier-3 targets | **Planned / Exploratory** | Optional SPI extensions |
 

@@ -593,4 +593,15 @@ public final class FontFace {
         Objects.checkIndex(glyph, glyphCount);
         return outlines == null || outlines.intersects(glyph, bottom, top);
     }
+
+    /// Supplies blank-line metrics for a family consisting solely of unloaded CSS slices.
+    public static FontFace missingGlyphFace() {
+        var head = java.nio.ByteBuffer.allocate(54).putShort(18, (short)1000);
+        var hhea = java.nio.ByteBuffer.allocate(36).putShort(4, (short)800)
+                .putShort(6, (short)-200).putShort(34, (short)1);
+        var face = new cloud.oruto.font.internal.Sfnt.Face(0x10000, java.util.Map.of(
+                HEAD.value(), head.array(), HHEA.value(), hhea.array(),
+                HMTX.value(), new byte[]{2, 0, 0, 0}, MAXP.value(), new byte[]{0, 1, 0, 0, 0, 1}));
+        return parse(MemorySegment.ofArray(cloud.oruto.font.internal.Sfnt.write(0, java.util.List.of(face))));
+    }
 }

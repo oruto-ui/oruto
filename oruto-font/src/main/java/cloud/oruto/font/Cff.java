@@ -536,4 +536,31 @@ final class Cff {
             default -> throw new CorruptFontException("Invalid Type 2 escape");
         }
     }
+
+    /// Keeps absolute DICT offsets stable, shortening the table only for a terminal INDEX.
+    byte[] subset(byte[] source, int[] keep) {
+        data = MemorySegment.ofArray(source);
+        require(u8(data, 0) == 1);
+        select(boundary(u8(data, 2), 1), 0);
+        dict();
+        require(chars > 0 && count(chars) == keep.length);
+        int width = u8(data, chars + 2);
+        int base = (int)boundary(chars, 0), dst = base;
+        int limit = (int)boundary(chars, keep.length), start = base;
+        for (int i = 0; i < keep.length; i++) {
+            int stop = (int)boundary(chars, i + 1);
+            require(stop > start && stop <= limit);
+            if (keep[i] == 0) source[dst++] = 14;
+            else {
+                System.arraycopy(source, start, source, dst, stop - start);
+                dst += stop - start;
+            }
+            start = stop;
+            int offset = dst - base + 1;
+            for (int j = 0; j < width; j++)
+                source[(int)chars + 3 + (i + 2) * width - 1 - j] = (byte)(offset >>> (8 * j));
+        }
+        java.util.Arrays.fill(source, dst, limit, (byte)0);
+        return limit == source.length ? java.util.Arrays.copyOf(source, dst) : source;
+    }
 }
