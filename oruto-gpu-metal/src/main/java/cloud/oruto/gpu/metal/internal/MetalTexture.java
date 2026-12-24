@@ -94,11 +94,16 @@ final class MetalTexture implements GpuTexture {
 
     /// Copies the full level into a matching texture on the caller's blit encoder.
     void copyTo(MemorySegment blit, Arena arena, MetalTexture result) {
+        copyTo(blit, arena, result.handle);
+    }
+
+    /// Copies into a compatible IOSurface or private image.
+    void copyTo(MemorySegment blit, Arena arena, MemorySegment destination) {
         var origin = words(MetalStructs.origin(arena));
         var size = words(MetalStructs.size(arena, width(), height()));
         send(blit, "copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:"
                 + "toTexture:destinationSlice:destinationLevel:destinationOrigin:",
-                handle, 0L, 0L, origin, size, result.handle, 0L, 0L, origin);
+                handle, 0L, 0L, origin, size, destination, 0L, 0L, origin);
     }
 
     /// Drawable storage can be private even on unified-memory devices.

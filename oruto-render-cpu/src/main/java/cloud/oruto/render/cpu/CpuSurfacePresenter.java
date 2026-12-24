@@ -9,7 +9,7 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Renders directly into an opaque software surface. Use one presenter per render thread.
+/// Renders translucent scenes with premultiplied alpha. Use one presenter per render thread.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class CpuSurfacePresenter {
@@ -43,7 +43,8 @@ public final class CpuSurfacePresenter {
             if (frame == null) return false;
             var format = frame.bgraOrder() ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM;
             var target = CpuRenderTarget.of(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
-                    format, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+                    format, scene.backgroundColor().alpha() == 1f ? CpuAlphaMode.OPAQUE : CpuAlphaMode.PREMULTIPLIED,
+                    ColorSpace.SRGB);
             renderer.render(scene, target, resources, logicalDamage);
             frame.present(renderer.lastRenderedPhysicalDamage());
             return true;

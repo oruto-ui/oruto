@@ -21,7 +21,7 @@ final class VulkanTexture implements GpuTexture {
     /// Attachment or sampling view.
     long view;
     /// Exclusive allocation, zero for borrowed images.
-    private long memory;
+    long memory;
     /// Compatible with all passes of this format.
     private long framebuffer;
     /// Last ordered image layout.
@@ -54,6 +54,11 @@ final class VulkanTexture implements GpuTexture {
 
     /// Creates views only for sampleable or renderable images.
     private VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc, long borrowed, int format) {
+        this(d, desc, borrowed, format, false);
+    }
+
+    /// Export images use linear tiling and dedicated external memory.
+    VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc, long borrowed, int format, boolean export) {
         this.d = d;
         this.desc = desc;
         this.format = format;
@@ -70,12 +75,27 @@ final class VulkanTexture implements GpuTexture {
                 i(info, 28, width());
                 i(info, 32, height());
                 for (int n = 36; n <= 48; n += 4) i(info, n, 1);
+                if (export) {
+                    var external = struct(a, 24, 1000072001);
+                    i(external, 16, 0x200);
+                    ptr(info, 8, external);
+                    i(info, 52, 1);
+                    usage = 6;
+                }
                 i(info, 56, usage);
                 d.check(d.vk.call(CREATE_IMAGE, d.handle, info, 0L, out));
                 image = out.get(JAVA_LONG, 0);
                 var req = a.allocate(24, 8);
                 d.vk.call(IMAGE_REQUIREMENTS, d.handle, image, req);
                 var alloc = struct(a, 32, 5);
+                if (export) {
+                    var dedicated = struct(a, 32, 1000127001);
+                    put(dedicated, 16, image);
+                    var external = struct(a, 24, 1000072002);
+                    i(external, 16, 0x200);
+                    ptr(external, 8, dedicated);
+                    ptr(alloc, 8, external);
+                }
                 put(alloc, 16, req.get(JAVA_LONG, 0));
                 i(alloc, 24, d.memoryType(req.get(JAVA_INT, 16), 1));
                 d.check(d.vk.call(ALLOCATE_MEMORY, d.handle, alloc, 0L, out));
@@ -136,6 +156,7 @@ final class VulkanTexture implements GpuTexture {
     /// Color attachment, shader read and transfer access scopes.
     private static int access(int layout) {
         return switch (layout) {
+            case 1 -> 0x18000;
             case 2 -> 0x180;
             case 5 -> 0x20;
             case 6 -> 0x800;
@@ -153,8 +174,8 @@ final class VulkanTexture implements GpuTexture {
             i(barrier, 20, access(next));
             i(barrier, 24, layout);
             i(barrier, 28, next);
-            i(barrier, 32, -1);
-            i(barrier, 36, -1);
+            i(barrier, 32, next == 1 ? d.family : layout == 1 ? -2 : -1);
+            i(barrier, 36, next == 1 ? -2 : layout == 1 ? d.family : -1);
             put(barrier, 40, image);
             range(barrier, 48);
             d.vk.call(BARRIER, cmd, 0x10000, 0x10000, 0, 0, 0L, 0, 0L, 1, barrier);

@@ -14,6 +14,7 @@ module cloud.oruto.demo {
     requires cloud.oruto.spi;
 
     uses cloud.oruto.spi.host.PlatformHostProvider;
+    uses cloud.oruto.spi.output.SharedTextureOutputProvider;
     uses cloud.oruto.spi.gpu.GpuHalProvider;
     exports cloud.oruto.demo;
 }

@@ -1,5 +1,6 @@
 package cloud.oruto.gpu.d3d11.internal;
 
+import cloud.oruto.spi.output.*;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.resource.QueueKey;
 import cloud.oruto.spi.surface.*;
@@ -20,7 +21,47 @@ import static java.lang.foreign.ValueLayout.*;
 /// One immediate context. Serialize all calls, including destruction, on the rendering thread.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class D3D11Device implements GpuDevice, GpuReadbackCapability {
+public final class D3D11Device implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability {
+    /// Cached adapter probe.
+    private @Nullable Boolean exportable;
+
+    /// Probe the full sharing path once, including IDXGIResource.
+    private boolean probeExport() {
+        if (exportable == null) {
+            var desc = SharedTextureExportCapability.renderDescriptor(1, 1, GpuTextureFormat.BGRA8_UNORM, "Share probe");
+            try (var probe = new D3D11SharedRenderTarget(this, desc)) {
+                exportable = probe.descriptor().handleValue() != 0;
+            } catch (IllegalStateException unavailable) {
+                exportable = false;
+            }
+        }
+        return exportable;
+    }
+
+    /// Imports a legacy shared handle on a second device for interoperability tests.
+    public GpuTexture openSharedTextureForTest(long sharedHandle, int width, int height, GpuTextureFormat format) {
+        var desc = new GpuTextureDescriptor(width, height, format, GpuTextureUsage.COPY_SRC.mask(), "Receiver");
+        D3D11SharedRenderTarget.format(format);
+        if (width > 16384 || height > 16384) throw new IllegalArgumentException("Texture too large");
+        try (var arena = Arena.ofConfined()) {
+            var iid = ints(arena, 0x6f15aaf2, 0x4e89d208, 0x9548b49a, 0x9c4fd335);
+            return new D3D11Texture(this, desc, create(OpenSharedResource, ptr(), MemorySegment.ofAddress(sharedHandle), iid));
+        }
+    }
+
+    /// Reports support for the current adapter.
+    @Override public boolean supportsSharedExport() { return !isLost() && probeExport(); }
+
+    /// Native handle namespace.
+    @Override public SharedTextureHandleKind handleKind() { return SharedTextureHandleKind.DXGI_SHARED_HANDLE; }
+
+    /// Allocates the render and export images together.
+    @Override public SharedRenderTarget createSharedRenderTarget(int width, int height, GpuTextureFormat format, String label) {
+        var desc = SharedTextureExportCapability.renderDescriptor(width, height, format, label);
+        if (!supportsSharedExport()) throw new UnsupportedOperationException("Shared texture export unavailable");
+        return new D3D11SharedRenderTarget(this, desc);
+    }
+
     /// Distinct lifetimes for independent devices.
     private static final AtomicLong GENERATIONS = new AtomicLong();
     /// Device and immediate context.
@@ -79,7 +120,7 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability {
 
     /// Exposes synchronous staging readback.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GpuReadbackCapability.class ? type.cast(this) : null;
+        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class ? type.cast(this) : null;
     }
 
     /// Copies encoded texture bytes in top-down order.

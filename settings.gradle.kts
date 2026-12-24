@@ -16,3 +16,4 @@ include(":oruto-base", ":oruto-spi", ":oruto-font", ":oruto-text", ":oruto-image
 include(":oruto-benchmarks")
 include(":oruto-platform-macos", ":oruto-platform-xdg", ":oruto-platform-win32", ":oruto-gpu-d3d11", ":oruto-gpu-vulkan", ":oruto-gpu-metal")
 include(":oruto-platform-web", ":oruto-demo")
+include(":oruto-output-spout")

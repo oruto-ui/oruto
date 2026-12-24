@@ -58,7 +58,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class CoreEndToEndRenderTest {
     /// Connects the deterministic font fixture to the renderer without a system font service.
-    private static final GlyphOutlineResolver OUTLINES = (id, glyph, size, sink) ->
+    static final GlyphOutlineResolver OUTLINES = (id, glyph, size, sink) ->
             TestFonts.face().emitOutline(glyph, size, true, new Outline(sink));
 
     /// Forwards screen-space contours.

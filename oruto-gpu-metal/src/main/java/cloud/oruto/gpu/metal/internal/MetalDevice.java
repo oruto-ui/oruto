@@ -1,6 +1,7 @@
 package cloud.oruto.gpu.metal.internal;
 
 import cloud.oruto.gpu.metal.MetalGpuHalProvider;
+import cloud.oruto.spi.output.*;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.resource.QueueKey;
 import cloud.oruto.spi.surface.FramePacingConfig;
@@ -16,7 +17,20 @@ import static java.lang.foreign.MemorySegment.NULL;
 /// Single ordered Metal queue. Retained command buffers are the queue's completion fences.
 @NotNullByDefault
 @SuppressWarnings("try")
-public final class MetalDevice implements GpuDevice, GpuReadbackCapability {
+public final class MetalDevice implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability {
+    /// Reports support for the current adapter.
+    @Override public boolean supportsSharedExport() { return !isLost(); }
+
+    /// Native handle namespace.
+    @Override public SharedTextureHandleKind handleKind() { return SharedTextureHandleKind.MACOS_IOSURFACE_ID; }
+
+    /// Allocates the render and export images together.
+    @Override public SharedRenderTarget createSharedRenderTarget(int width, int height, GpuTextureFormat format, String label) {
+        var desc = SharedTextureExportCapability.renderDescriptor(width, height, format, label);
+        if (!supportsSharedExport()) throw new UnsupportedOperationException("Shared texture export unavailable");
+        return new MetalSharedRenderTarget(this, desc);
+    }
+
     /// Device generation allocator.
     private static final AtomicLong NEXT = new AtomicLong();
     /// Primary queue identity.
@@ -86,7 +100,7 @@ public final class MetalDevice implements GpuDevice, GpuReadbackCapability {
 
     /// Exposes synchronous texture transfer.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GpuReadbackCapability.class ? type.cast(this) : null;
+        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class ? type.cast(this) : null;
     }
 
     /// Whether the pipeline cache was restored from an existing file.

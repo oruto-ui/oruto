@@ -11,6 +11,14 @@ import static java.lang.foreign.ValueLayout.*;
 public enum VkCall {
     /// vkGetInstanceProcAddr.
     INSTANCE_PROC("vkGetInstanceProcAddr", "ppp"),
+    /// Linear row layout.
+    GET_IMAGE_SUBRESOURCE_LAYOUT("vkGetImageSubresourceLayout", "vpppp"),
+    /// DMA-BUF export.
+    GET_MEMORY_FD("vkGetMemoryFdKHR", "ippp"),
+    /// External image support.
+    IMAGE_FORMAT_PROPERTIES("vkGetPhysicalDeviceImageFormatProperties2", "ippp"),
+    /// POSIX descriptor release.
+    POSIX_CLOSE("close", "ii"),
     /// vkGetDeviceProcAddr.
     DEVICE_PROC("vkGetDeviceProcAddr", "ppp"),
     /// vkCreateInstance.
@@ -225,7 +233,7 @@ public enum VkCall {
     /// Instance extensions cannot be looked up through the device dispatch table.
     boolean instanceLevel() {
         return switch (this) {
-            case INSTANCE_PROC, DEVICE_PROC, CREATE_INSTANCE, INSTANCE_EXTENSIONS, LAYERS,
+            case INSTANCE_PROC, IMAGE_FORMAT_PROPERTIES, DEVICE_PROC, CREATE_INSTANCE, INSTANCE_EXTENSIONS, LAYERS,
                     DESTROY_INSTANCE, PHYSICAL_DEVICES, PROPERTIES, MEMORY_PROPERTIES, FEATURES,
                     FAMILIES, WIN_PRESENT, DEVICE_EXTENSIONS, CREATE_DEVICE, CREATE_WIN32_SURFACE,
                     CREATE_XCB_SURFACE, CREATE_WAYLAND_SURFACE, CREATE_METAL_SURFACE, DESTROY_SURFACE,

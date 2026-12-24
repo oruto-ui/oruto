@@ -21,6 +21,12 @@ public enum Call {
     CreateDXGIFactory1("dxgi.dll", JAVA_INT, ADDRESS, ADDRESS),
     /// d3dcompiler_47.dll export.
     D3DCompile("d3dcompiler_47.dll", JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS),
+    /// IUnknown interface query.
+    QueryInterface(0, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// IDXGIResource legacy handle.
+    GetSharedHandle(8, JAVA_INT, ADDRESS, ADDRESS),
+    /// ID3D11Device shared resource import.
+    OpenSharedResource(28, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 2.
     Release(2, JAVA_INT, ADDRESS),
     /// COM slot 3.

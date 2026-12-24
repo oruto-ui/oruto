@@ -3,6 +3,7 @@ package cloud.oruto.render.gpu;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.spi.gpu.*;
+import cloud.oruto.spi.output.SharedRenderTarget;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.PresentationFeedback;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -46,6 +47,14 @@ public final class GpuRenderer implements AutoCloseable {
         tracker = atlas.tracker;
         this.privateAtlas = privateAtlas;
         batcher = new SceneBatcher(atlas);
+    }
+
+    /// Submits the affected region and flushes the shared texture. Returns the render queue fence.
+    public long renderToSharedTarget(Scene scene, SharedRenderTarget target,
+                                     GpuRenderResources resources, @Nullable Rect logicalDamage) {
+        long fence = renderToTexture(scene, target.texture(), resources, logicalDamage);
+        target.flushForExport();
+        return fence;
     }
 
     /// Submits the affected region and returns the latest queue fence. Null damage redraws everything.

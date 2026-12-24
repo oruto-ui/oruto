@@ -10,7 +10,7 @@ dependencies {
     for (module in listOf("platform-web", "core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {
         implementation(project(":oruto-$module"))
     }
-    for (backend in listOf("platform-macos", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal")) {
+    for (backend in listOf("platform-macos", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "output-spout")) {
         runtimeOnly(project(":oruto-$backend"))
     }
 }
@@ -37,7 +37,7 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
         group = if (smoke) "verification" else "application"
         val mac = System.getProperty("os.name").lowercase().contains("mac")
         if (platform == "macos") onlyIf("Requires macOS") { mac }
-        if (mac && platform != "web") jvmArgs("-XstartOnFirstThread")
+        if (mac && platform != "web" && platform != "headless") jvmArgs("-XstartOnFirstThread")
         if (platform == "xdg") onlyIf("Requires XDG graphical session") {
             System.getProperty("os.name").lowercase() in setOf("linux", "freebsd", "openbsd", "netbsd") &&
                 listOf("WAYLAND_DISPLAY", "DISPLAY").any { !System.getenv(it).isNullOrBlank() }
@@ -50,8 +50,8 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
             classpath = demoPath
             mainModule.set("cloud.oruto.demo")
             mainClass.set(demoClass)
-            if (platform != "web") {
-                jvmArgs("--enable-native-access=cloud.oruto.platform.macos,cloud.oruto.platform.xdg,cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan,cloud.oruto.gpu.metal")
+            if (platform != "web" && platform != "headless") {
+                jvmArgs("--enable-native-access=cloud.oruto.platform.macos,cloud.oruto.platform.xdg,cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan,cloud.oruto.gpu.metal,cloud.oruto.output.spout")
             }
         }
         args("--platform=$platform", "--backend=$backend")
@@ -67,6 +67,15 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
 launch("runDemo", "auto")
 launch("runWebDemo", "web")
 val smokeChecks = listOf(
+    launch("headlessExportSmoke", "headless", "cpu").also { task ->
+        task.configure {
+            args("--export-frames=" + layout.buildDirectory.dir("headless-export-smoke").get().asFile,
+                "--export-count=3", "--export-size=320x200", "--transparent")
+        }
+    },
+    launch("spout2DemoSmoke", "win32", "d3d11").also { task ->
+        task.configure { args("--spout-sender=OrutoDemoSmoke", "--export-count=3", "--export-size=320x200", "--transparent") }
+    },
     launch("macosDemoSmoke", "macos", "cpu"),
     launch("macosMetalDemoSmoke", "macos", "metal"),
     launch("shadowJarMacosSmoke", "macos", bundled = true),

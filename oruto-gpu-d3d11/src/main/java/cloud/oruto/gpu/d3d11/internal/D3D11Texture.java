@@ -37,7 +37,7 @@ final class D3D11Texture implements GpuTexture {
             case R8_UNORM -> 61;
             case RGBA16_FLOAT -> 10;
         };
-        storage = backbuffer != null ? 87 : view == 29 ? 27 : view == 91 ? 90 : view;
+        storage = backbuffer != null ? D3D11SharedRenderTarget.format(desc.format()) : view == 29 ? 27 : view == 91 ? 90 : view;
         try (var arena = Arena.ofConfined()) {
             handle = backbuffer != null ? backbuffer : allocate(arena, false, (target ? 32 : 0) | (sampled ? 8 : 0));
             try {

@@ -1,5 +1,6 @@
 package cloud.oruto.gpu.vulkan.internal;
 
+import cloud.oruto.spi.output.*;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.resource.QueueKey;
 import cloud.oruto.spi.surface.*;
@@ -15,7 +16,20 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Single-owner logical device with ordered graphics and transfer submissions.
 @NotNullByDefault
-public final class VulkanDevice implements GpuDevice, GpuReadbackCapability {
+public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability {
+    /// Reports support for the current adapter.
+    @Override public boolean supportsSharedExport() { return !isLost() && dmaBufExport && !closed; }
+
+    /// Native handle namespace.
+    @Override public SharedTextureHandleKind handleKind() { return SharedTextureHandleKind.LINUX_DMA_BUF_FD; }
+
+    /// Allocates the render and export images together.
+    @Override public SharedRenderTarget createSharedRenderTarget(int width, int height, GpuTextureFormat format, String label) {
+        var desc = SharedTextureExportCapability.renderDescriptor(width, height, format, label);
+        if (!supportsSharedExport()) throw new UnsupportedOperationException("Shared texture export unavailable");
+        return new VulkanSharedRenderTarget(this, desc);
+    }
+
     /// Distinct from the Direct3D generation range.
     private static final AtomicLong GENERATION = new AtomicLong(1L << 48);
     /// Primary graphics timeline.
@@ -40,6 +54,8 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability {
     private final GpuCapabilities caps;
     /// Whether window presentation was enabled.
     private final boolean presentation;
+    /// Single-plane linear DMA-BUF support.
+    private final boolean dmaBufExport;
     /// Shared pipeline state.
     final VulkanPipelines pipelines;
     /// Transparent descriptor fallback.
@@ -117,6 +133,15 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability {
         var names = new ArrayList<String>();
         presentation = available.contains("VK_KHR_swapchain") && vk.extensions.contains("VK_KHR_surface");
         if (presentation) names.add("VK_KHR_swapchain");
+        String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        dmaBufExport = (os.contains("linux") || os.contains("bsd"))
+                && available.contains("VK_KHR_external_memory_fd") && available.contains("VK_EXT_external_memory_dma_buf")
+                && VulkanSharedRenderTarget.supports(this, 44);
+        if (dmaBufExport) {
+            if (available.contains("VK_KHR_external_memory")) names.add("VK_KHR_external_memory");
+            names.add("VK_KHR_external_memory_fd");
+            names.add("VK_EXT_external_memory_dma_buf");
+        }
         if (available.contains("VK_KHR_portability_subset")) names.add("VK_KHR_portability_subset");
         vk.strings(info, 48, names);
         ptr(info, 64, features);
@@ -183,7 +208,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability {
 
     /// Exposes synchronous staging readback.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GpuReadbackCapability.class ? type.cast(this) : null;
+        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class ? type.cast(this) : null;
     }
 
     /// Allocates caller-owned shadow storage.

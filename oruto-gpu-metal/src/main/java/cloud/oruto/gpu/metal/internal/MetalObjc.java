@@ -15,12 +15,13 @@ public final class MetalObjc {
     /// Function signatures include the return type followed by the native parameters.
     private static final @Unmodifiable Map<String, String> FUNCTIONS = Map.of(
             "objc_getClass", "pp", "sel_registerName", "pp", "objc_autoreleasePoolPush", "p",
-            "objc_autoreleasePoolPop", "vp", "MTLCreateSystemDefaultDevice", "p");
+            "objc_autoreleasePoolPop", "vp", "MTLCreateSystemDefaultDevice", "p",
+            "IOSurfaceCreate", "pp", "IOSurfaceGetID", "ip", "IOSurfaceGetBytesPerRow", "lp", "CFRelease", "vp");
     /// Message signatures omit the implicit receiver and selector.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "p", "pp", "ppp", "pppp", "pl", "pll", "l", "ll", "b", "bp", "bpp",
             "v", "vl", "vp", "vb", "vpl", "vpll", "vll", "vllll", "vS", "vD", "vC",
-            "vV", "vRlpl", "vplRl", "vpllOOpllO", "O");
+            "vV", "vRlpl", "vplRl", "vpllOOpllO", "O", "pppl", "pb", "vpp");
 
     /// Utility class.
     private MetalObjc() {}
@@ -29,6 +30,7 @@ public final class MetalObjc {
     private static MemoryLayout layout(char c) {
         return switch (c) {
             case 'p' -> ADDRESS;
+            case 'i' -> JAVA_INT;
             case 'l' -> JAVA_LONG;
             case 'b' -> JAVA_BYTE;
             case 'O' -> MetalStructs.ORIGIN;
@@ -58,6 +60,7 @@ public final class MetalObjc {
         if (layout instanceof AddressLayout) return "void*";
         if (layout instanceof ValueLayout.OfDouble) return "double";
         if (layout instanceof ValueLayout.OfLong) return "long long";
+        if (layout instanceof ValueLayout.OfInt) return "int";
         if (layout instanceof ValueLayout.OfByte) return "char";
         throw new IllegalArgumentException(layout.toString());
     }
@@ -88,7 +91,7 @@ public final class MetalObjc {
             var linker = Linker.nativeLinker();
             var objc = SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global());
             var lookup = objc;
-            for (String name : List.of("Foundation", "QuartzCore", "Metal")) {
+            for (String name : List.of("Foundation", "QuartzCore", "Metal", "IOSurface", "CoreFoundation")) {
                 lookup = lookup.or(SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name
                         + ".framework/" + name, Arena.global()));
             }
@@ -179,6 +182,15 @@ public final class MetalObjc {
         }
         return call(code.toString(), values);
     }
+
+    /// Creates an owned surface.
+    static MemorySegment ioSurfaceCreate(MemorySegment dict) { return (MemorySegment) call("IOSurfaceCreate", dict); }
+    /// Global surface identifier.
+    static int ioSurfaceGetId(MemorySegment surface) { return (int) call("IOSurfaceGetID", surface); }
+    /// Actual storage stride.
+    static long ioSurfaceGetBytesPerRow(MemorySegment surface) { return (long) call("IOSurfaceGetBytesPerRow", surface); }
+    /// Balances a CoreFoundation create operation.
+    static void cfRelease(MemorySegment ref) { call("CFRelease", ref); }
 
     /// Pointer-valued method.
     static MemorySegment ptr(MemorySegment receiver, String name, Object... args) {

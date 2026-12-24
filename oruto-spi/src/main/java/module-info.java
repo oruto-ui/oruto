@@ -13,6 +13,7 @@ module cloud.oruto.spi {
     exports cloud.oruto.spi.font;
     exports cloud.oruto.spi.gpu;
     exports cloud.oruto.spi.host;
+    exports cloud.oruto.spi.output;
     exports cloud.oruto.spi.surface;
     exports cloud.oruto.spi.resource;
     exports cloud.oruto.spi.session;

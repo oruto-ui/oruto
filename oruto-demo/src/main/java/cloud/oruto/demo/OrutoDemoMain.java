@@ -74,6 +74,7 @@ public final class OrutoDemoMain {
 
     /// Delegates policy to the application, leaving provider discovery side-effect free.
     public static void main(String @Unmodifiable [] args) throws IOException {
+        if (HeadlessOutputRunner.run(args)) return;
         String platform = "auto", backend = "auto", webMode = "auto", xdgBackend = "auto";
         @Nullable Path preview = null;
         boolean smoke = false, devtools = false;
