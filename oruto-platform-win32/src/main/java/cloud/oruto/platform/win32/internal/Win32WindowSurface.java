@@ -1,5 +1,6 @@
 package cloud.oruto.platform.win32.internal;
 
+import cloud.oruto.spi.nativeview.*;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.surface.*;
@@ -15,7 +16,7 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /// Top-level client surface with explicitly owned popup lifetimes.
 @NotNullByDefault
-final class Win32WindowSurface extends Win32Surface implements WindowSurface, WindowPlacementCapability {
+final class Win32WindowSurface extends Win32Surface implements WindowSurface, WindowPlacementCapability, NativeViewHostCapability {
     /// Outer frame relative to the owning monitor.
     @Override public Rect screenBounds() {
         try (var a = Arena.ofConfined()) {
@@ -90,6 +91,67 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
     /// Closes owned HWNDs while their owner is still valid.
     @Override
     void detachOwned() {
+        for (var slot : java.util.List.copyOf(slots)) slot.close();
         for (var popup : popups.toArray(Win32PopupSurface[]::new)) popup.close();
+    }
+
+    /// Children owned by this top-level window.
+    private final java.util.Set<NativeChildSlot> slots = new java.util.HashSet<>();
+
+    /// Platform container type.
+    @Override public NativeViewContainerKind containerKind() { return NativeViewContainerKind.WIN32_HWND; }
+    /// Borrowed parent identifier.
+    @Override public long parentNativeHandle() { return hwnd.address(); }
+    /// Creates a hidden child.
+    @Override public NativeViewHandle createNativeViewSlot(NativeViewSlotConfig config) {
+        loop.checkOwner();
+        var slot = new Win32NativeViewSlot(config);
+        slots.add(slot);
+        return slot;
+    }
+
+    /// Native child and its clipping state.
+    @NotNullByDefault
+    private final class Win32NativeViewSlot extends NativeChildSlot {
+        /// Handle family.
+        @Override public NativeSurfaceKind nativeSurfaceKind() { return NativeSurfaceKind.WIN32_HWND; }
+        /// Child window.
+        private final MemorySegment child;
+        /// Creates the initially hidden child.
+        Win32NativeViewSlot(NativeViewSlotConfig config) {
+            super(slots::remove);
+            int style = GetWindowLongW.number(hwnd, -16);
+            if ((style & 0x02000000) == 0) SetWindowLongW.number(hwnd, -16, style | 0x02000000);
+            child = loop.createHandle(0, 0x46000000, config.label(), 0, 0, 0, 0, hwnd);
+        }
+        /// Borrowed HWND.
+        @Override public long nativeHandle() { return child.address(); }
+        /// Applies a client-relative region before exposing the child.
+        @Override protected void place(NativeViewPlacement p) {
+            var b = p.physicalBounds();
+            var c = b.intersect(p.physicalClip());
+            if (!p.visible() || p.occludedByModal() || c.isEmpty()) {
+                ShowWindow.number(child, 0);
+                return;
+            }
+            SetWindowPos.check(child, NULL, b.x(), b.y(), b.width(), b.height(), 0x14);
+            var region = c.equals(b) ? NULL : CreateRectRgn.pointer(c.x() - b.x(), c.y() - b.y(),
+                    c.right() - b.x(), c.bottom() - b.y());
+            if ((!c.equals(b) && region.address() == 0) || SetWindowRgn.number(child, region, 1) == 0) {
+                if (region.address() != 0) DeleteObject.number(region);
+                ShowWindow.number(child, 0);
+                throw new IllegalStateException("Cannot clip native view");
+            }
+            ShowWindow.number(child, 8);
+        }
+        /// Adds the same modifier snapshot used for ordinary host keyboard events.
+        @Override public boolean preempt(HostKeyEvent event) {
+            return super.preempt(new HostKeyEvent(event.action(), event.virtualKeyCode(), event.scanCode(), event.text(),
+                    event.modifiersMask() | input.modifiers(), event.timestampNanos()));
+        }
+        /// Gives the child focus.
+        @Override protected void focus() { SetFocus.pointer(child); }
+        /// Destroys the child HWND.
+        @Override protected void destroySlot() { DestroyWindow.number(child); }
     }
 }

@@ -39,7 +39,7 @@ public final class MacosObjc {
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "f","p","pp","ppp","pppp","ppl","pl","pd","pR","pRllb","plppb","pdpppb","plPldlpsll",
             "l","ll","s","d","b","bp","bpp","v","vp","vpp","vppp","vpppp","vl","vd","vb","vpb",
-            "vpl","vRb","P","PP","PPp","R","RR","RRp","bl","pRlpp","ppP");
+            "vpl","vR","vRb","P","PP","PPp","R","RR","RRp","bl","pRlpp","ppP");
     /// Callback signatures include implicit parameters.
     private static final @Unmodifiable List<String> CALLBACKS = List.of(
             "bpp","bppp","vpp","vppp","ppp","pppP","pppl","lppp","lppP",

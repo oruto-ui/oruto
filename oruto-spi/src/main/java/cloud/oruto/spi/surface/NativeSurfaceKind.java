@@ -15,5 +15,7 @@ public enum NativeSurfaceKind {
     /// XCB window ID paired with a connection.
     XCB_WINDOW,
     /// Metal presentation layer.
-    MACOS_METAL_LAYER
+    MACOS_METAL_LAYER,
+    /// AppKit child view, not a swapchain layer.
+    MACOS_NSVIEW
 }

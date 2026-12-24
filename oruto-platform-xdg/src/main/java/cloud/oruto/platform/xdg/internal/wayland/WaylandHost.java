@@ -148,6 +148,7 @@ public final class WaylandHost implements XdgDisplay {
     private void bind(MemorySegment registry, int id, String name, int available) {
         int max = switch (name) {
             case "wl_compositor" -> 6;
+            case "wl_subcompositor" -> 1;
             case "wl_seat" -> 7;
             case "xdg_wm_base", "wl_data_device_manager" -> 3;
             case "wl_output" -> 4;

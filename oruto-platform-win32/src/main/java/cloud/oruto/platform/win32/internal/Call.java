@@ -181,6 +181,13 @@ enum Call {
     /// Extends the system frame into custom captions.
     DwmExtendFrameIntoClientArea(JAVA_INT, ADDRESS, ADDRESS),
     /// Reads window style bits.
+    /// Allocates a child clipping region.
+    CreateRectRgn(ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT),
+    /// Transfers a clipping region to the window manager.
+    SetWindowRgn(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT),
+    /// Transfers keyboard focus.
+    SetFocus(ADDRESS, ADDRESS),
+    /// Reads a window style.
     GetWindowLongW(JAVA_INT, ADDRESS, JAVA_INT),
     /// Changes extended style bits.
     SetWindowLongW(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT),

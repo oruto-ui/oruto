@@ -20,4 +20,7 @@ public interface WebViewHostCallbacks {
     void onImeAnchorChanged(cloud.oruto.spi.ime.ImeAnchor anchor);
     /// Resolves registered custom schemes.
     @Nullable WebResourceResponse resolveScheme(WebResourceRequest request);
+
+    /// Schemes known at engine attachment.
+    default java.util.@Unmodifiable Set<String> registeredSchemes() { return java.util.Set.of(); }
 }

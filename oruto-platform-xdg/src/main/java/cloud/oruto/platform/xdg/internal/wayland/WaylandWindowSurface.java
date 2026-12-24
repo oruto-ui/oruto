@@ -1,5 +1,6 @@
 package cloud.oruto.platform.xdg.internal.wayland;
 
+import cloud.oruto.spi.nativeview.*;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.platform.xdg.internal.*;
 import cloud.oruto.spi.host.WindowDescriptor;
@@ -15,7 +16,7 @@ import static java.lang.foreign.ValueLayout.*;
 /// Desktop shell toplevel.
 @SuppressWarnings("restricted")
 @NotNullByDefault
-final class WaylandWindowSurface extends WaylandSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability {
+final class WaylandWindowSurface extends WaylandSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability, NativeViewHostCapability {
     /// Wayland exposes only surface-local bounds.
     @Override public cloud.oruto.base.geometry.Rect screenBounds() {
         var size = metrics().logicalSize();
@@ -141,11 +142,61 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
 
     /// Releases child popups before destroying the parent.
     @Override protected void destroy() {
+        for (var slot : java.util.List.copyOf(slots)) slot.close();
         for (var s : List.copyOf(host.surfaces.values()).reversed()) {
             if (s instanceof WaylandPopupSurface popup && popup.owner == this) popup.close();
         }
         host.destroy(effect, 0);
         host.destroy(decoration, 0);
         super.destroy();
+    }
+
+    /// Children owned by this top-level window.
+    private final java.util.Set<NativeChildSlot> slots = new java.util.HashSet<>();
+
+    /// Platform container type.
+    @Override public NativeViewContainerKind containerKind() { return NativeViewContainerKind.WAYLAND_SUBSURFACE; }
+    /// Borrowed parent identifier.
+    @Override public long parentNativeHandle() { return surface.address(); }
+    /// Creates a hidden child.
+    @Override public NativeViewHandle createNativeViewSlot(NativeViewSlotConfig config) {
+        if (host.global("wl_subcompositor").address() == 0)
+            throw new UnsupportedOperationException("No Wayland subcompositor");
+        var slot = new WaylandNativeViewSlot(config);
+        slots.add(slot);
+        return slot;
+    }
+
+    /// Native child and its clipping state.
+    @NotNullByDefault
+    private final class WaylandNativeViewSlot extends NativeChildSlot {
+        /// Handle family.
+        @Override public NativeSurfaceKind nativeSurfaceKind() { return NativeSurfaceKind.WAYLAND_SURFACE; }
+        /// Owned wl_surface and its subsurface role.
+        private final MemorySegment child, role;
+        /// Creates an independent surface for the external producer.
+        WaylandNativeViewSlot(NativeViewSlotConfig config) {
+            super(slots::remove);
+            child = host.create(host.global("wl_compositor"), 0, "wl_surface");
+            role = host.create(host.global("wl_subcompositor"), 1, "wl_subsurface", child, surface);
+            host.request(role, 5);
+        }
+        /// Borrowed wl_surface.
+        @Override public long nativeHandle() { return child.address(); }
+        /// Shared Wayland display.
+        @Override public long nativeDisplayHandle() { return WaylandWindowSurface.this.nativeDisplayHandle(); }
+        /// Hides clipped content by detaching its buffer.
+        @Override protected void place(NativeViewPlacement p) {
+            var b = p.physicalBounds();
+            if (!p.visible() || p.occludedByModal() || !b.intersects(p.physicalClip())) {
+                host.request(child, 1, NULL, 0, 0);
+                host.request(child, 6);
+            } else host.request(role, 1, Math.round(b.x()/p.scaleFactor()), Math.round(b.y()/p.scaleFactor()));
+            host.request(surface, 6);
+        }
+        /// The compositor assigns focus from seat events.
+        @Override protected void focus() {}
+        /// Retires the role before its surface.
+        @Override protected void destroySlot() { host.destroy(role, 0); host.destroy(child, 0); }
     }
 }

@@ -46,6 +46,7 @@
       {"returnType": "void", "parameterTypes": ["void*"]},
       {"returnType": "void", "parameterTypes": ["void*", "struct(struct(double, double), struct(double, double))", "void*"]},
       {"returnType": "void", "parameterTypes": ["void*", "void*"]},
+      {"returnType": "void", "parameterTypes": ["void*", "void*", "struct(struct(double, double), struct(double, double))"]},
       {"returnType": "void", "parameterTypes": ["void*", "void*", "struct(struct(double, double), struct(double, double))", "char"]},
       {"returnType": "void", "parameterTypes": ["void*", "void*", "char"]},
       {"returnType": "void", "parameterTypes": ["void*", "void*", "double"]},

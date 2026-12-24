@@ -36,7 +36,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     /// Coalesces wakeups posted concurrently.
     private final AtomicBoolean wakeup = new AtomicBoolean();
     /// Input tracking state, including in-flight character pairs.
-    private final WindowInput input = new WindowInput(this);
+    final WindowInput input = new WindowInput(this);
     /// Custom caption and overlay policy.
     private final WindowFrame frame = new WindowFrame(this);
     /// Native composition state.
@@ -318,6 +318,8 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
                 || (capabilityType == TitlebarCapability.class && this instanceof WindowSurface)) {
             return capabilityType.cast(frame);
         }
+        if (capabilityType == cloud.oruto.spi.nativeview.NativeViewHostCapability.class && this instanceof WindowSurface)
+            return capabilityType.cast(this);
         if (capabilityType == NativeHandleCapability.class) return capabilityType.cast(this);
         if (capabilityType == SoftwarePresentCapability.class) return capabilityType.cast(presenter);
         return null;

@@ -51,7 +51,7 @@ final class WsiSurface {
                     put(info, 24, window);
                     yield CREATE_METAL_SURFACE;
                 }
-                case UNKNOWN -> throw new IllegalStateException("Unrecognized native surface");
+                case UNKNOWN, MACOS_NSVIEW -> throw new IllegalStateException("Unrecognized native surface");
             };
             var out = arena.allocate(JAVA_LONG);
             d.check(d.vk.call(create, d.vk.instance, info, 0L, out));

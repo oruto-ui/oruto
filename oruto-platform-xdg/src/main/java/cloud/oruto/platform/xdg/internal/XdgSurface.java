@@ -93,6 +93,8 @@ public abstract class XdgSurface implements Surface, SoftwarePresentCapability, 
     }
     /// Native capabilities implemented by this surface.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == cloud.oruto.spi.nativeview.NativeViewHostCapability.class && this instanceof WindowSurface)
+            return type.cast(this);
         if (type == WindowPlacementCapability.class && this instanceof WindowSurface) return type.cast(this);
         if (type == WindowBackdropCapability.class && this instanceof WindowBackdropCapability material)
             return type.cast(material);

@@ -1,0 +1,281 @@
+package cloud.oruto.webview.system.internal;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.spi.nativeview.*;
+import cloud.oruto.spi.surface.*;
+import cloud.oruto.webview.*;
+import cloud.oruto.webview.spi.*;
+import java.lang.foreign.*;
+import java.lang.invoke.MethodHandles;
+import java.net.URI;
+import java.util.*;
+import java.util.concurrent.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static java.lang.foreign.ValueLayout.*;
+import static cloud.oruto.webview.system.internal.WebViewSystemMetadata.*;
+
+import java.util.concurrent.atomic.AtomicLong;
+
+/// AppKit main-thread WKWebView adapter with an owned native delegate.
+@NotNullByDefault
+@SuppressWarnings("restricted")
+public final class WkWebViewEngine implements NativeHostWebViewEngine {
+    /// System frameworks retained for the lifetime of registered Objective-C classes.
+    private static final SymbolLookup LIB = SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global())
+            .or(framework("Foundation")).or(framework("AppKit")).or(framework("WebKit"))
+            .or(Linker.nativeLinker().defaultLookup());
+    /// Dynamic Objective-C dispatch.
+    private static final MemorySegment SEND = symbol(LIB, "objc_msgSend");
+    /// Delegate to engine routing on the main thread.
+    private static final Map<Long, WkWebViewEngine> LIVE = new HashMap<>();
+    /// Unique block context numbers.
+    private static final AtomicLong IDS = new AtomicLong();
+    /// Shared stack block descriptor.
+    private static final MemorySegment DESCRIPTOR = Arena.global().allocateFrom(JAVA_LONG, 0L, 48L);
+    /// Completion trampoline.
+    private static final MemorySegment COMPLETE = stub("vppp", MethodHandles.lookup(), "completion", Arena.global());
+    /// Delegate class shared by the navigation, resource, message and popup protocols.
+    private static final MemorySegment DELEGATE = register();
+    /// Application configuration.
+    private final WebViewConfig config;
+    /// UI callbacks.
+    private final WebViewHostCallbacks host;
+    /// Owned Cocoa objects.
+    private MemorySegment web = NULL, delegate = NULL, manager = NULL;
+    /// Slot and pending scripts.
+    private @Nullable NativeViewHandle slot;
+    /// Result futures indexed by block context.
+    private final Map<Long, CompletableFuture<String>> scripts = new HashMap<>();
+    /// Lifetime flag.
+    private boolean closed;
+
+    /// Creates an unattached view.
+    public WkWebViewEngine(WebViewConfig config, WebViewHostCallbacks host) {
+        this.config = config;
+        this.host = host;
+    }
+
+    /// Loads a system framework.
+    private static SymbolLookup framework(String name) {
+        return SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name + ".framework/" + name, Arena.global());
+    }
+    /// Resolves a selector or class by name.
+    private static MemorySegment lookup(String function, String name) {
+        try (var a = Arena.ofConfined()) { return (MemorySegment)call("pp", symbol(LIB, function), a.allocateFrom(name)); }
+    }
+    /// Borrows a selector.
+    private static MemorySegment sel(String name) { return lookup("sel_registerName", name); }
+    /// Borrows a class.
+    private static MemorySegment cls(String name) { return lookup("objc_getClass", name); }
+    /// Sends an object-returning message.
+    private static MemorySegment ptr(MemorySegment obj, String name) {
+        return (MemorySegment)call("ppp", SEND, obj, sel(name));
+    }
+    /// Sends an object-returning message with one argument.
+    private static MemorySegment ptr(MemorySegment obj, String name, MemorySegment arg) {
+        return (MemorySegment)call("pppp", SEND, obj, sel(name), arg);
+    }
+    /// Sends a one-object setter.
+    private static void set(MemorySegment obj, String name, MemorySegment arg) {
+        call("vppp", SEND, obj, sel(name), arg);
+    }
+    /// Sends a command.
+    private static void send(MemorySegment obj, String name) { call("vpp", SEND, obj, sel(name)); }
+    /// Reads a Boolean property.
+    private static boolean flag(MemorySegment obj, String name) { return (byte)call("bpp", SEND, obj, sel(name)) != 0; }
+    /// Returns an autoreleased NSString.
+    private static MemorySegment str(String text) {
+        try (var a = Arena.ofConfined()) { return ptr(cls("NSString"), "stringWithUTF8String:", a.allocateFrom(text)); }
+    }
+    /// Copies a borrowed NSString.
+    private static String text(MemorySegment obj) { return utf8(ptr(obj, "UTF8String")); }
+    /// Creates an NSURL.
+    private static MemorySegment url(String value) { return ptr(cls("NSURL"), "URLWithString:", str(value)); }
+    /// Adds one protocol method.
+    private static void method(MemorySegment cls, String name, MemorySegment code, String encoding) {
+        try (var a = Arena.ofConfined()) {
+            if ((byte)call("bpppp", symbol(LIB, "class_addMethod"), cls, sel(name), code, a.allocateFrom(encoding)) == 0)
+                throw new IllegalStateException(name);
+        }
+    }
+    /// Registers the four protocol entry points on one retained delegate.
+    private static MemorySegment register() {
+        try (var a = Arena.ofConfined()) {
+            var cls = (MemorySegment)call("pppl", symbol(LIB, "objc_allocateClassPair"), cls("NSObject"),
+                    a.allocateFrom("OrutoWebKitDelegate"), 0L);
+            if (cls.address() == 0) throw new IllegalStateException("Cannot allocate WebKit delegate");
+            var callback = stub("vpppp", MethodHandles.lookup(), "event", Arena.global());
+            for (String method : List.of("webView:didStartProvisionalNavigation:", "webView:didFinishNavigation:",
+                    "userContentController:didReceiveScriptMessage:", "webView:startURLSchemeTask:", "webView:stopURLSchemeTask:"))
+                method(cls, method, callback, "v@:@@");
+            method(cls, "webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:",
+                    stub("ppppppp", MethodHandles.lookup(), "popup", Arena.global()), "@@:@@@@");
+            call("vp", symbol(LIB, "objc_registerClassPair"), cls);
+            return cls;
+        }
+    }
+    /// Suppresses unmanaged windows and delegates popup policy.
+    private static MemorySegment popup(MemorySegment self, MemorySegment cmd, MemorySegment view,
+                                       MemorySegment config, MemorySegment action, MemorySegment features) {
+        try {
+            var owner = LIVE.get(self.address());
+            if (owner != null) owner.host.onPopupRequested(URI.create(text(ptr(ptr(ptr(action, "request"), "URL"), "absoluteString"))));
+        } catch (Throwable ignored) { }
+        return NULL;
+    }
+    /// Dispatches only to a live main-thread engine.
+    private static void event(MemorySegment self, MemorySegment cmd, MemorySegment sender, MemorySegment arg) {
+        try {
+            var owner = LIVE.get(self.address());
+            if (owner == null) return;
+            if (cmd.equals(sel("webView:startURLSchemeTask:"))) owner.resource(arg);
+            else if (cmd.equals(sel("userContentController:didReceiveScriptMessage:"))) {
+                var msg = WebViewBridgeScripts.decodeMessage(text(ptr(arg, "body")));
+                owner.host.onMessageFromJs(msg.channel(), msg.payload());
+            } else if (!cmd.equals(sel("webView:stopURLSchemeTask:"))) {
+                boolean loading = cmd.equals(sel("webView:didStartProvisionalNavigation:"));
+                owner.host.onStateChanged(new WebViewState(text(ptr(ptr(sender, "URL"), "absoluteString")),
+                        text(ptr(sender, "title")), loading, loading ? 0 : 1, flag(sender, "canGoBack"), flag(sender, "canGoForward")));
+            }
+        } catch (Throwable ignored) { }
+    }
+    /// Completes a scheme task synchronously on the main thread.
+    private void resource(MemorySegment task) {
+        var uri = ptr(ptr(task, "request"), "URL");
+        @Nullable var response = host.resolveScheme(new WebResourceRequest(URI.create(text(ptr(uri, "absoluteString")))));
+        if (response == null) response = new WebResourceResponse(404, "text/plain", new byte[0]);
+        try (var a = Arena.ofConfined()) {
+            var body = response.body();
+            var data = (MemorySegment)call("ppppl", SEND, cls("NSData"), sel("dataWithBytes:length:"),
+                    body.length == 0 ? NULL : a.allocateFrom(JAVA_BYTE, body), (long)body.length);
+            var headers = (MemorySegment)call("ppppp", SEND, cls("NSDictionary"), sel("dictionaryWithObject:forKey:"),
+                    str(response.mimeType()), str("Content-Type"));
+            var result = (MemorySegment)call("pppplpp", SEND, ptr(cls("NSHTTPURLResponse"), "alloc"),
+                    sel("initWithURL:statusCode:HTTPVersion:headerFields:"), uri, (long)response.status(), str("HTTP/1.1"), headers);
+            try {
+                set(task, "didReceiveResponse:", result);
+                set(task, "didReceiveData:", data);
+                send(task, "didFinish");
+            } finally { send(result, "release"); }
+        }
+    }
+
+    /// Constructs the configuration before creating a WKWebView.
+    @Override public void attach(NativeViewHandle value) {
+        if (closed || slot != null) throw new IllegalStateException("Already attached");
+        slot = value;
+        var parent = MemorySegment.ofAddress(Objects.requireNonNull(value.queryCapability(NativeHandleCapability.class)).nativeHandle());
+        var cfg = ptr(cls("WKWebViewConfiguration"), "new");
+        try (var a = Arena.ofConfined()) {
+            delegate = ptr(DELEGATE, "new");
+            LIVE.put(delegate.address(), this);
+            manager = ptr(cls("WKUserContentController"), "new");
+            var script = (MemorySegment)call("pppplb", SEND, ptr(cls("WKUserScript"), "alloc"),
+                    sel("initWithSource:injectionTime:forMainFrameOnly:"), str(WebViewBridgeScripts.WKWEBVIEW_SHIM), 0L, (byte)1);
+            set(manager, "addUserScript:", script);
+            send(script, "release");
+            call("vpppp", SEND, manager, sel("addScriptMessageHandler:name:"), delegate, str("oruto"));
+            set(cfg, "setUserContentController:", manager);
+            if (config.incognito()) set(cfg, "setWebsiteDataStore:", ptr(cls("WKWebsiteDataStore"), "nonPersistentDataStore"));
+            var schemes = new HashSet<>(host.registeredSchemes());
+            schemes.add("oruto");
+            for (var scheme : schemes) {
+                if ((byte)call("bppp", SEND, cls("WKWebView"), sel("handlesURLScheme:"), str(scheme)) == 0)
+                    call("vpppp", SEND, cfg, sel("setURLSchemeHandler:forURLScheme:"), delegate, str(scheme));
+            }
+            web = (MemorySegment)call("pppRp", SEND, ptr(cls("WKWebView"), "alloc"), sel("initWithFrame:configuration:"),
+                    a.allocate(32, 8), cfg);
+            call("vppl", SEND, web, sel("setAutoresizingMask:"), 18L);
+            set(web, "setNavigationDelegate:", delegate);
+            set(web, "setUIDelegate:", delegate);
+            if (config.userAgent() != null) set(web, "setCustomUserAgent:", str(config.userAgent()));
+            if (config.transparentBackground())
+                call("vpppp", SEND, web, sel("setValue:forKey:"), call("pppb", SEND, cls("NSNumber"),
+                        sel("numberWithBool:"), (byte)0), str("drawsBackground"));
+            if (config.devToolsEnabled() && (byte)call("bppp", SEND, web, sel("respondsToSelector:"), sel("setInspectable:")) != 0)
+                call("vppb", SEND, web, sel("setInspectable:"), (byte)1);
+            set(parent, "addSubview:", web);
+            value.setPlacementListener(p -> resize(p.physicalBounds().width()/p.scaleFactor(),
+                    p.physicalBounds().height()/p.scaleFactor(), p.scaleFactor()));
+        } catch (RuntimeException | Error failure) { close(); throw failure; }
+        finally { send(cfg, "release"); }
+    }
+
+    /// Loads a request.
+    @Override public void loadUrl(String value) { ptr(web, "loadRequest:", ptr(cls("NSURLRequest"), "requestWithURL:", url(value))); }
+    /// Loads HTML with a document base.
+    @Override public void loadHtml(String html, @Nullable String base) {
+        call("ppppp", SEND, web, sel("loadHTMLString:baseURL:"), str(html), base == null ? NULL : url(base));
+    }
+    /// Reloads the document.
+    @Override public void reload() { ptr(web, "reload"); }
+    /// Cancels navigation.
+    @Override public void stop() { send(web, "stopLoading"); }
+    /// Navigates back.
+    @Override public void goBack() { ptr(web, "goBack"); }
+    /// Navigates forward.
+    @Override public void goForward() { ptr(web, "goForward"); }
+    /// Releases a pending result even when the browser returns an error.
+    private static void completion(MemorySegment block, MemorySegment result, MemorySegment error) {
+        try {
+            var data = block.reinterpret(48);
+            var owner = LIVE.get(data.get(JAVA_LONG, 32));
+            if (owner == null) return;
+            var future = owner.scripts.remove(data.get(JAVA_LONG, 40));
+            if (future == null) return;
+            if (error.address() != 0) future.completeExceptionally(new IllegalStateException(text(ptr(error, "localizedDescription"))));
+            else future.complete(result.address() == 0 ? "null" : text(ptr(result, "description")));
+        } catch (Throwable ignored) { }
+    }
+    /// Uses a copied block with only numeric captures.
+    @Override public CompletableFuture<String> evaluateJs(String script) {
+        long id = IDS.incrementAndGet();
+        var future = new CompletableFuture<String>();
+        scripts.put(id, future);
+        try (var a = Arena.ofConfined()) {
+            var block = a.allocate(48, 8);
+            block.set(ADDRESS, 0, symbol(LIB, "_NSConcreteStackBlock"));
+            block.set(ADDRESS, 16, COMPLETE);
+            block.set(ADDRESS, 24, DESCRIPTOR);
+            block.set(JAVA_LONG, 32, delegate.address());
+            block.set(JAVA_LONG, 40, id);
+            call("vpppp", SEND, web, sel("evaluateJavaScript:completionHandler:"), str(script), block);
+        }
+        return future;
+    }
+    /// Sends a page message.
+    @Override public void postMessage(String channel, String payload) { evaluateJs(WebViewBridgeScripts.dispatch(channel, payload)); }
+    /// Requests AppKit focus.
+    @Override public void setFocused(boolean value) {
+        if (value) call("bppp", SEND, ptr(web, "window"), sel("makeFirstResponder:"), web);
+    }
+    /// Sizes the browser in logical points.
+    @Override public void resize(float width, float height, float scale) {
+        try (var a = Arena.ofConfined()) {
+            call("vppR", SEND, web, sel("setFrame:"), a.allocateFrom(JAVA_DOUBLE, 0.0, 0.0, width, height));
+        }
+    }
+    /// Disconnects the child.
+    @Override public void detach() { close(); }
+    /// Removes message handlers before releasing the delegate.
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        if (slot != null) slot.setPlacementListener(null);
+        LIVE.remove(delegate.address());
+        for (var future : scripts.values()) future.cancel(false);
+        scripts.clear();
+        if (web.address() != 0) {
+            set(web, "setNavigationDelegate:", NULL);
+            set(web, "setUIDelegate:", NULL);
+            send(web, "stopLoading");
+            send(web, "removeFromSuperview");
+            send(web, "release");
+        }
+        if (manager.address() != 0) {
+            set(manager, "removeScriptMessageHandlerForName:", str("oruto"));
+            send(manager, "release");
+        }
+        if (delegate.address() != 0) send(delegate, "release");
+    }
+}

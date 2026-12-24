@@ -22,7 +22,7 @@ final class XcbApi implements AutoCloseable {
             entry("xcb_connection_has_error", "ip"), entry("xcb_generate_id", "ip"),
             entry("xcb_get_file_descriptor", "ip"), entry("xcb_get_maximum_request_length", "ip"),
             entry("xcb_flush", "ip"), entry("xcb_poll_for_event", "pp"),
-            entry("xcb_create_window", "ipbiissssssiip"), entry("xcb_destroy_window", "ipi"),
+            entry("xcb_create_window", "ipbiissssssiip"), entry("xcb_destroy_window", "ipi"), entry("xcb_set_input_focus", "ipbii"),
             entry("xcb_map_window", "ipi"), entry("xcb_unmap_window", "ipi"),
             entry("xcb_configure_window", "ipisp"), entry("xcb_change_window_attributes", "ipiip"),
             entry("xcb_intern_atom", "ipbsp"), entry("xcb_intern_atom_reply", "ppip"),

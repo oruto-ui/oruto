@@ -1,5 +1,7 @@
 package cloud.oruto.platform.xdg.internal.xcb;
 
+import cloud.oruto.spi.nativeview.*;
+import java.lang.foreign.*;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.surface.*;
@@ -8,7 +10,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /// ICCCM top level.
 @NotNullByDefault
-final class XcbWindowSurface extends XcbSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability {
+final class XcbWindowSurface extends XcbSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability, NativeViewHostCapability {
     /// Resolves the client origin after WM reparenting.
     @Override public Rect screenBounds() {
         int xy = api.translate(id,api.root,0,0);
@@ -74,9 +76,63 @@ final class XcbWindowSurface extends XcbSurface implements WindowSurface, Window
 
     /// Retires dependent popups first.
     @Override protected void destroy() {
+        for (var slot : java.util.List.copyOf(slots)) slot.close();
         for (var w : java.util.List.copyOf(host.windows.values())) {
             if (w instanceof XcbPopupSurface popup && popup.owner == this) popup.close();
         }
         super.destroy();
+    }
+
+    /// Children owned by this top-level window.
+    private final java.util.Set<NativeChildSlot> slots = new java.util.HashSet<>();
+
+    /// Platform container type.
+    @Override public NativeViewContainerKind containerKind() { return NativeViewContainerKind.X11_WINDOW; }
+    /// Borrowed parent identifier.
+    @Override public long parentNativeHandle() { return Integer.toUnsignedLong(id); }
+    /// Creates a hidden child.
+    @Override public NativeViewHandle createNativeViewSlot(NativeViewSlotConfig config) {
+        var slot = new XcbNativeViewSlot(config);
+        slots.add(slot);
+        return slot;
+    }
+
+    /// Native child and its clipping state.
+    @NotNullByDefault
+    private final class XcbNativeViewSlot extends NativeChildSlot {
+        /// Handle family.
+        @Override public NativeSurfaceKind nativeSurfaceKind() { return NativeSurfaceKind.XCB_WINDOW; }
+        /// Clipping parent and child XIDs.
+        private final int clip = api.id(), child = api.id();
+        /// Inherits the parent visual and depth.
+        XcbNativeViewSlot(NativeViewSlotConfig config) {
+            super(slots::remove);
+            api.request("create_window", 0, clip, id, 0, 0, 1, 1, 0, 1, 0, 0, MemorySegment.NULL);
+            api.request("create_window", 0, child, clip, 0, 0, 1, 1, 0, 1, 0, 0, MemorySegment.NULL);
+            api.request("flush");
+        }
+        /// Unsigned XID.
+        @Override public long nativeHandle() { return Integer.toUnsignedLong(child); }
+        /// Borrowed XCB connection.
+        @Override public long nativeDisplayHandle() { return api.connection.address(); }
+        /// Preserves the viewport during partial clipping.
+        @Override protected void place(NativeViewPlacement p) {
+            var b = p.physicalBounds();
+            var c = b.intersect(p.physicalClip());
+            if (!p.visible() || p.occludedByModal() || c.isEmpty()) api.request("unmap_window", clip);
+            else try (var a = Arena.ofConfined()) {
+                api.request("configure_window", clip, 15, a.allocateFrom(ValueLayout.JAVA_INT,
+                        c.x(), c.y(), c.width(), c.height()));
+                api.request("configure_window", child, 15, a.allocateFrom(ValueLayout.JAVA_INT,
+                        b.x()-c.x(), b.y()-c.y(), b.width(), b.height()));
+                api.request("map_window", child);
+                api.request("map_window", clip);
+            }
+            api.request("flush");
+        }
+        /// Requests keyboard focus.
+        @Override protected void focus() { api.request("set_input_focus", 2, child, 0); api.request("flush"); }
+        /// X11 recursively destroys descendants.
+        @Override protected void destroySlot() { api.request("destroy_window", clip); api.request("flush"); }
     }
 }

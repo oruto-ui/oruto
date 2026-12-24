@@ -149,4 +149,7 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
         popup = null;
         disconnect();
     }
+
+    /// Snapshots custom schemes for engines requiring registration before creation.
+    @Override public @Unmodifiable Set<String> registeredSchemes() { return Set.copyOf(schemes.keySet()); }
 }

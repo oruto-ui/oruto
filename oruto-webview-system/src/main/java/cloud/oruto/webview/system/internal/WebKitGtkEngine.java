@@ -1,0 +1,262 @@
+package cloud.oruto.webview.system.internal;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.spi.nativeview.*;
+import cloud.oruto.spi.surface.*;
+import cloud.oruto.webview.*;
+import cloud.oruto.webview.spi.*;
+import java.lang.foreign.*;
+import java.lang.invoke.MethodHandles;
+import java.net.URI;
+import java.util.*;
+import java.util.concurrent.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static java.lang.foreign.ValueLayout.*;
+import static cloud.oruto.webview.system.internal.WebViewSystemMetadata.*;
+
+import cloud.oruto.spi.host.HostEventLoop;
+import java.util.concurrent.atomic.AtomicLong;
+
+/// GTK3 popup reparented into the application's XCB child.
+@NotNullByDefault
+@SuppressWarnings("restricted")
+public final class WebKitGtkEngine implements NativeHostWebViewEngine {
+    /// Libraries loaded only on the X11 path.
+    private static @Nullable SymbolLookup libraries;
+    /// Process-local callback identifiers.
+    private static final AtomicLong IDS = new AtomicLong();
+    /// Live views, indexed by callback token.
+    private static final Map<Long, WebKitGtkEngine> LIVE = new ConcurrentHashMap<>();
+    /// Outstanding JavaScript operations.
+    private static final Map<Long, CompletableFuture<String>> PENDING = new ConcurrentHashMap<>();
+    /// Current view token.
+    private final MemorySegment token = MemorySegment.ofAddress(IDS.incrementAndGet());
+    /// Scripts belonging to this view.
+    private final Set<Long> scripts = ConcurrentHashMap.newKeySet();
+    /// Native callback entry points live beyond asynchronous teardown.
+    @NotNullByDefault
+    private static final class Hooks {
+        /// Signal dispatch.
+        static final MemorySegment MESSAGE = stub("vppp", MethodHandles.lookup().in(WebKitGtkEngine.class), "message", Arena.global());
+        /// Load state.
+        static final MemorySegment LOAD = stub("vpip", MethodHandles.lookup().in(WebKitGtkEngine.class), "load", Arena.global());
+        /// Scheme dispatch.
+        static final MemorySegment RESOURCE = stub("vpp", MethodHandles.lookup().in(WebKitGtkEngine.class), "resource", Arena.global());
+        /// Script completion.
+        static final MemorySegment RESULT = stub("vppp", MethodHandles.lookup().in(WebKitGtkEngine.class), "result", Arena.global());
+    }
+    /// Application preferences.
+    private final WebViewConfig config;
+    /// Browser callbacks.
+    private final WebViewHostCallbacks host;
+    /// UI event loop.
+    private final HostEventLoop loop;
+    /// Native resources.
+    private MemorySegment window = NULL, web = NULL, context = NULL;
+    /// Child slot.
+    private @Nullable NativeViewHandle slot;
+    /// GLib scheduling lifetime.
+    private volatile boolean closed;
+    /// GTK startup runs once on the UI thread.
+    private static boolean initialized;
+
+    /// Captures the owner's event loop.
+    public WebKitGtkEngine(WebViewConfig config, WebViewHostCallbacks host, HostEventLoop loop) {
+        this.config = config;
+        this.host = host;
+        this.loop = loop;
+    }
+
+    /// Probes only the native X11 stack, without starting GTK.
+    public static synchronized boolean available() {
+        if (libraries != null) return true;
+        try {
+            SymbolLookup lookup = name -> Optional.empty();
+            for (String name : List.of("libwebkit2gtk-4.1.so.0", "libgtk-3.so.0", "libgdk-3.so.0",
+                    "libglib-2.0.so.0", "libX11.so.6"))
+                lookup = lookup.or(SymbolLookup.libraryLookup(name, Arena.global()));
+            if (lookup.find("webkit_web_view_evaluate_javascript").isEmpty()) return false;
+            libraries = lookup;
+            return true;
+        } catch (IllegalArgumentException | UnsatisfiedLinkError unavailable) { return false; }
+    }
+    /// Resolves a GTK function.
+    private static MemorySegment fn(String name) { return symbol(Objects.requireNonNull(libraries), name); }
+    /// Reads an object property.
+    private static MemorySegment ptr(String name, MemorySegment obj) { return (MemorySegment)call("pp", fn(name), obj); }
+    /// Calls a void object method.
+    private static void invoke(String name, MemorySegment obj) { call("vp", fn(name), obj); }
+    /// Connects a signal to this view.
+    private void connect(Arena arena, MemorySegment obj, String name, MemorySegment callback) {
+        call("lpppppi", fn("g_signal_connect_data"), obj, arena.allocateFrom(name), callback, token, NULL, 0);
+    }
+    /// Creates an isolated context and reparents its realized window.
+    @Override public void attach(NativeViewHandle value) {
+        var handle = Objects.requireNonNull(value.queryCapability(NativeHandleCapability.class));
+        if (closed || slot != null || handle.nativeSurfaceKind() != NativeSurfaceKind.XCB_WINDOW)
+            throw new IllegalStateException("Expected an XCB child");
+        slot = value;
+        LIVE.put(token.address(), this);
+        try (var a = Arena.ofConfined()) {
+            if (!initialized) {
+                call("vp", fn("gdk_set_allowed_backends"), a.allocateFrom("x11"));
+                if ((int)call("ipp", fn("gtk_init_check"), NULL, NULL) == 0)
+                    throw new IllegalStateException("Cannot initialize GTK");
+                initialized = true;
+            }
+            context = (MemorySegment)call("p", fn(config.incognito() ? "webkit_web_context_new_ephemeral" : "webkit_web_context_new"));
+            var schemes = new HashSet<>(host.registeredSchemes());
+            schemes.add("oruto");
+            for (var scheme : schemes)
+                call("vppppp", fn("webkit_web_context_register_uri_scheme"), context, a.allocateFrom(scheme),
+                        Hooks.RESOURCE, token, NULL);
+            window = (MemorySegment)call("pi", fn("gtk_window_new"), 1);
+            web = ptr("webkit_web_view_new_with_context", context);
+            var settings = ptr("webkit_web_view_get_settings", web);
+            call("vpi", fn("webkit_settings_set_enable_developer_extras"), settings, config.devToolsEnabled() ? 1 : 0);
+            if (config.userAgent() != null) call("vpp", fn("webkit_settings_set_user_agent"), settings, a.allocateFrom(config.userAgent()));
+            if (config.transparentBackground()) call("vpp", fn("webkit_web_view_set_background_color"), web, a.allocate(32, 8));
+            var manager = ptr("webkit_web_view_get_user_content_manager", web);
+            connect(a, manager, "script-message-received::oruto", Hooks.MESSAGE);
+            connect(a, web, "load-changed", Hooks.LOAD);
+            call("ipp", fn("webkit_user_content_manager_register_script_message_handler"), manager, a.allocateFrom("oruto"));
+            var script = (MemorySegment)call("ppiipp", fn("webkit_user_script_new"),
+                    a.allocateFrom(WebViewBridgeScripts.WEBKITGTK_SHIM), 1, 0, NULL, NULL);
+            call("vpp", fn("webkit_user_content_manager_add_script"), manager, script);
+            invoke("webkit_user_script_unref", script);
+            call("vpp", fn("gtk_container_add"), window, web);
+            invoke("gtk_widget_realize", window);
+            var gdk = ptr("gtk_widget_get_window", window);
+            var display = ptr("gdk_x11_display_get_xdisplay", ptr("gdk_window_get_display", gdk));
+            long xid = (long)call("lp", fn("gdk_x11_window_get_xid"), gdk);
+            call("ipllii", fn("XReparentWindow"), display, xid, handle.nativeHandle(), 0, 0);
+            invoke("gtk_widget_show_all", window);
+            value.setPlacementListener(p -> resize(p.physicalBounds().width()/p.scaleFactor(),
+                    p.physicalBounds().height()/p.scaleFactor(), p.scaleFactor()));
+            schedule();
+        } catch (RuntimeException | Error failure) { close(); throw failure; }
+    }
+
+    /// At most one pending turn per live view.
+    private void schedule() {
+        CompletableFuture.delayedExecutor(16, TimeUnit.MILLISECONDS).execute(() -> {
+            if (!closed) loop.post(() -> {
+                if (closed) return;
+                for (int i = 0; i < 64 && !closed; i++)
+                    if ((int)call("ipi", fn("g_main_context_iteration"), NULL, 0) == 0) break;
+                if (!closed) schedule();
+            });
+        });
+    }
+    /// Delivers a JavaScript string from WebKit.
+    private static void message(MemorySegment manager, MemorySegment data, MemorySegment id) {
+        try {
+            var owner = LIVE.get(id.address());
+            if (owner == null) return;
+            var text = ptr("jsc_value_to_string", ptr("webkit_javascript_result_get_js_value", data));
+            try {
+                var msg = WebViewBridgeScripts.decodeMessage(utf8(text));
+                owner.host.onMessageFromJs(msg.channel(), msg.payload());
+            } finally { invoke("g_free", text); }
+        } catch (Throwable ignored) { }
+    }
+    /// Publishes navigation state.
+    private static void load(MemorySegment view, int event, MemorySegment id) {
+        try {
+            var owner = LIVE.get(id.address());
+            if (owner != null) owner.host.onStateChanged(new WebViewState(utf8(ptr("webkit_web_view_get_uri", view)),
+                    utf8(ptr("webkit_web_view_get_title", view)), event != 3, event == 3 ? 1 : 0,
+                    (int)call("ip", fn("webkit_web_view_can_go_back"), view) != 0,
+                    (int)call("ip", fn("webkit_web_view_can_go_forward"), view) != 0));
+        } catch (Throwable ignored) { }
+    }
+    /// Responds with a GLib-owned copy of application bytes.
+    private static void resource(MemorySegment request, MemorySegment id) {
+        try (var a = Arena.ofConfined()) {
+            var owner = LIVE.get(id.address());
+            @Nullable var response = owner == null ? null : owner.host.resolveScheme(new WebResourceRequest(
+                    URI.create(utf8(ptr("webkit_uri_scheme_request_get_uri", request)))));
+            if (response == null) response = new WebResourceResponse(404, "text/plain", new byte[0]);
+            var data = response.body();
+            var bytes = (MemorySegment)call("ppl", fn("g_bytes_new"), data.length == 0 ? NULL :
+                    a.allocateFrom(JAVA_BYTE, data), (long)data.length);
+            var stream = ptr("g_memory_input_stream_new_from_bytes", bytes);
+            invoke("g_bytes_unref", bytes);
+            try { call("vpplp", fn("webkit_uri_scheme_request_finish"), request, stream, (long)data.length,
+                    a.allocateFrom(response.mimeType())); }
+            finally { invoke("g_object_unref", stream); }
+        } catch (Throwable ignored) { }
+    }
+    /// Serializes JSC results as JSON.
+    private static void result(MemorySegment view, MemorySegment data, MemorySegment id) {
+        @Nullable CompletableFuture<String> future = null;
+        try {
+            future = PENDING.remove(id.address());
+            if (future == null) return;
+            for (var owner : LIVE.values()) owner.scripts.remove(id.address());
+            var value = (MemorySegment)call("pppp", fn("webkit_web_view_evaluate_javascript_finish"), view, data, NULL);
+            if (value.address() == 0) { future.completeExceptionally(new IllegalStateException("Script failed")); return; }
+            try {
+                var json = (MemorySegment)call("ppi", fn("jsc_value_to_json"), value, 0);
+                try { future.complete(utf8(json)); } finally { invoke("g_free", json); }
+            } finally { invoke("g_object_unref", value); }
+        } catch (Throwable failure) {
+            if (future != null) future.completeExceptionally(failure);
+        }
+    }
+    /// Loads a URL.
+    @Override public void loadUrl(String url) {
+        try (var a = Arena.ofConfined()) { call("vpp", fn("webkit_web_view_load_uri"), web, a.allocateFrom(url)); }
+    }
+    /// Loads an inline document.
+    @Override public void loadHtml(String html, @Nullable String base) {
+        try (var a = Arena.ofConfined()) {
+            call("vppp", fn("webkit_web_view_load_html"), web, a.allocateFrom(html), base == null ? NULL : a.allocateFrom(base));
+        }
+    }
+    /// Reloads the current page.
+    @Override public void reload() { invoke("webkit_web_view_reload", web); }
+    /// Cancels navigation.
+    @Override public void stop() { invoke("webkit_web_view_stop_loading", web); }
+    /// Navigates back.
+    @Override public void goBack() { invoke("webkit_web_view_go_back", web); }
+    /// Navigates forward.
+    @Override public void goForward() { invoke("webkit_web_view_go_forward", web); }
+    /// Executes asynchronously on the GTK context.
+    @Override public CompletableFuture<String> evaluateJs(String script) {
+        var future = new CompletableFuture<String>();
+        long id = IDS.incrementAndGet();
+        scripts.add(id);
+        PENDING.put(id, future);
+        try (var a = Arena.ofConfined()) {
+            call("vpplppppp", fn("webkit_web_view_evaluate_javascript"), web, a.allocateFrom(script), -1L,
+                    NULL, NULL, NULL, Hooks.RESULT, MemorySegment.ofAddress(id));
+        }
+        return future;
+    }
+    /// Delivers a page message.
+    @Override public void postMessage(String channel, String payload) { evaluateJs(WebViewBridgeScripts.dispatch(channel, payload)); }
+    /// Requests keyboard focus.
+    @Override public void setFocused(boolean value) { if (value) invoke("gtk_widget_grab_focus", web); }
+    /// Resizes in GTK logical units.
+    @Override public void resize(float w, float h, float scale) {
+        int factor = Math.max(1, (int)call("ip", fn("gtk_widget_get_scale_factor"), window));
+        call("vpii", fn("gtk_window_resize"), window, Math.max(1, Math.round(w*scale/factor)), Math.max(1, Math.round(h*scale/factor)));
+    }
+    /// Destroys GTK resources before the XCB slot.
+    @Override public void detach() { close(); }
+    /// Stops scheduling turns and retires pending completions.
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        LIVE.remove(token.address());
+        if (slot != null) slot.setPlacementListener(null);
+        for (long id : scripts) {
+            var future = PENDING.remove(id);
+            if (future != null) future.cancel(false);
+        }
+        scripts.clear();
+        if (window.address() != 0) invoke("gtk_widget_destroy", window);
+        if (context.address() != 0) invoke("g_object_unref", context);
+    }
+}

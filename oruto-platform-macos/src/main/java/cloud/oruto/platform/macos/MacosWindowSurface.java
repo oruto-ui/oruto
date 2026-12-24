@@ -1,5 +1,8 @@
 package cloud.oruto.platform.macos;
 
+import cloud.oruto.spi.nativeview.*;
+import java.lang.foreign.*;
+import static cloud.oruto.platform.macos.internal.MacosStructs.box;
 import org.jetbrains.annotations.*;
 import cloud.oruto.spi.host.*;
 import cloud.oruto.spi.surface.*;
@@ -11,7 +14,7 @@ import static cloud.oruto.platform.macos.internal.MacosObjc.*;
 /// AppKit top-level window.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MacosWindowSurface extends MacosSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability {
+final class MacosWindowSurface extends MacosSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability, NativeViewHostCapability {
     /// Outer window frame in desktop points.
     @Override public Rect screenBounds() {
         try (var scope = pool(); var a = java.lang.foreign.Arena.ofConfined()) {
@@ -97,8 +100,71 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
     }
     /// Detaches children before closing their owner.
     @Override public void close() {
+        for (var slot : java.util.List.copyOf(slots)) slot.close();
         for (var child : List.copyOf(host.surfaces))
             if (child instanceof MacosPopupSurface panel && panel.owner==this) panel.close();
         super.close();
+    }
+
+    /// Children owned by this top-level window.
+    private final java.util.Set<NativeChildSlot> slots = new java.util.HashSet<>();
+
+    /// Platform container type.
+    @Override public NativeViewContainerKind containerKind() { return NativeViewContainerKind.MACOS_NSVIEW; }
+    /// Borrowed parent identifier.
+    @Override public long parentNativeHandle() { return view.address(); }
+    /// Creates a hidden child.
+    @Override public NativeViewHandle createNativeViewSlot(NativeViewSlotConfig config) {
+        var slot = new MacosNativeViewSlot(config);
+        slots.add(slot);
+        return slot;
+    }
+
+    /// Native child and its clipping state.
+    @NotNullByDefault
+    private final class MacosNativeViewSlot extends NativeChildSlot {
+        /// Handle family.
+        @Override public NativeSurfaceKind nativeSurfaceKind() { return NativeSurfaceKind.MACOS_NSVIEW; }
+        /// Outer clip and unscaled inner content.
+        private final MemorySegment clip, child;
+        /// The Oruto content view is flipped, the two children are not.
+        MacosNativeViewSlot(NativeViewSlotConfig config) {
+            super(slots::remove);
+            try (var a = Arena.ofConfined()) {
+                var zero = box(a, 0, 0, 0, 0);
+                clip = (MemorySegment) msg("pR", ptr(cls("NSView"), "alloc"), "initWithFrame:", zero);
+                child = (MemorySegment) msg("pR", ptr(cls("NSView"), "alloc"), "initWithFrame:", zero);
+                set(clip, "setHidden:", true);
+                for (var v : List.of(clip, child)) {
+                    set(v, "setWantsLayer:", true);
+                    set(ptr(v, "layer"), "setMasksToBounds:", true);
+                }
+                send(clip, "addSubview:", child);
+                send(view, "addSubview:", clip);
+            }
+        }
+        /// Borrowed NSView.
+        @Override public long nativeHandle() { return child.address(); }
+        /// Expresses the inner origin in the clip's bottom-left coordinates.
+        @Override protected void place(NativeViewPlacement p) {
+            var b = p.physicalBounds();
+            var c = b.intersect(p.physicalClip());
+            float s = p.scaleFactor();
+            boolean hide = !p.visible() || p.occludedByModal() || c.isEmpty();
+            if (!hide) try (var a = Arena.ofConfined()) {
+                msg("vR", clip, "setFrame:", box(a, c.x()/s, c.y()/s, c.width()/s, c.height()/s));
+                msg("vR", child, "setFrame:", box(a, (b.x()-c.x())/s, (c.bottom()-b.bottom())/s,
+                        b.width()/s, b.height()/s));
+            }
+            set(clip, "setHidden:", hide);
+        }
+        /// Requests first responder status.
+        @Override protected void focus() { msg("bp", window, "makeFirstResponder:", child); }
+        /// Releases both owned views.
+        @Override protected void destroySlot() {
+            send(clip, "removeFromSuperview");
+            send(child, "release");
+            send(clip, "release");
+        }
     }
 }

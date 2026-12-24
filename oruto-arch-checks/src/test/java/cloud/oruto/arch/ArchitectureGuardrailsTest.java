@@ -77,7 +77,7 @@ class ArchitectureGuardrailsTest {
             }
             checkBackend(root);
         }
-        assertEquals(Set.of("cloud.oruto.platform.macos", "cloud.oruto.platform.xdg", "cloud.oruto.platform.win32", "cloud.oruto.gpu.d3d11", "cloud.oruto.gpu.vulkan", "cloud.oruto.gpu.metal", "cloud.oruto.output.spout"), modules);
+        assertEquals(Set.of("cloud.oruto.platform.macos", "cloud.oruto.platform.xdg", "cloud.oruto.platform.win32", "cloud.oruto.gpu.d3d11", "cloud.oruto.gpu.vulkan", "cloud.oruto.gpu.metal", "cloud.oruto.output.spout", "cloud.oruto.webview.system"), modules);
     }
 
     /// Checks every class in a native module.

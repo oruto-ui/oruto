@@ -15,6 +15,15 @@ public final class WebViewWidget extends Component {
     /// Retained application controller.
     private final WebViewController controller;
 
+    /// Application accelerators checked before embedded native key handling.
+    private @Nullable java.util.function.Predicate<cloud.oruto.spi.surface.HostKeyEvent> accelerators;
+
+    /// Configures host shortcuts before mounting.
+    public WebViewWidget acceleratorPreemptor(@Nullable java.util.function.Predicate<cloud.oruto.spi.surface.HostKeyEvent> value) {
+        accelerators = value;
+        return this;
+    }
+
     /// One-shot navigation after the first layout.
     private @Nullable Runnable cancel;
 
@@ -41,12 +50,15 @@ public final class WebViewWidget extends Component {
         if (engine instanceof OsrWebViewEngine osr) return new OsrWebViewHost(controller, osr);
         var nativeEngine = (NativeHostWebViewEngine) engine;
         return new NativeViewWidget(new NativeViewSlotConfig("WebView", controller.config.transparentBackground()))
-                .onAttached(handle -> { nativeEngine.attach(handle);
+                .acceleratorPreemptor(accelerators)
+                .onAttached(handle -> {
+                    nativeEngine.attach(handle);
                     cancel = session.observeEmbedding(() -> {
                         if (cancel != null) cancel.run();
                         cancel = null;
                         controller.start();
-                    }); })
+                    });
+                })
                 .onDetached(nativeEngine::detach);
     }
 }

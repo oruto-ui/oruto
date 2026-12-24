@@ -19,4 +19,9 @@ public interface NativeViewHandle extends CapabilityProvider, AutoCloseable {
     void setAcceleratorPreemptor(@Nullable Predicate<HostKeyEvent> preemptor);
     /// Removes the child once.
     @Override void close();
+
+    /// Gives an embedded engine first access to the application shortcut filter.
+    default boolean preempt(HostKeyEvent event) { return false; }
+    /// Notifies the attached engine after a platform placement change.
+    default void setPlacementListener(@Nullable java.util.function.Consumer<NativeViewPlacement> listener) {}
 }
