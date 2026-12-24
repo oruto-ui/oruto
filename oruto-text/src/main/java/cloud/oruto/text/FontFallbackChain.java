@@ -97,6 +97,13 @@ public final class FontFallbackChain {
     FontEntry cluster(String text, int start, int end, boolean rtl) {
         int first = text.codePointAt(start);
         if (end - start == Character.charCount(first)) return resolve(rtl ? UnicodeProperties.bidiMirror(first) : first);
+        if (HangulShaper.form(first) == HangulShaper.L || first >= 0xac00 && first <= 0xd7a3) {
+            int composed = HangulShaper.compose(text, start, end);
+            if (composed != 0) {
+                var font = resolve(composed);
+                if (font.face().glyphId(composed) != 0) return font;
+            }
+        }
         boolean emoji = UnicodeProperties.isEmojiPresentation(first);
         int selector = 0;
         for (int p = start; p < end;) {

@@ -1,5 +1,7 @@
 package cloud.oruto.core.style;
 
+import cloud.oruto.text.Hyphens;
+
 import cloud.oruto.text.FontFeature;
 import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
@@ -59,7 +61,9 @@ public final class StyleKey<T> {
             new StyleKey<>(List.of(), DirtyDomain.LAYOUT, null, true);
     /// Preferred width as a percentage of normal.
     public static final StyleKey<Float> FONT_STRETCH = new StyleKey<>(100f, DirtyDomain.LAYOUT, null, true);
-    /// Whether variable faces adapt to the requested size.
+    /// Inherited policy for discretionary hyphens.
+    public static final StyleKey<Hyphens> HYPHENS = new StyleKey<>(Hyphens.MANUAL, DirtyDomain.LAYOUT, null, true);
+    /// Enables optical size selection.
     public static final StyleKey<Boolean> FONT_OPTICAL_SIZING = new StyleKey<>(true, DirtyDomain.LAYOUT, null, true);
 
     /// Ordered family names and CSS generics.
@@ -141,6 +145,7 @@ public final class StyleKey<T> {
         if (this == GAP) return "GAP";
         if (this == FONT_FEATURES) return "FONT_FEATURES";
         if (this == FONT_STRETCH) return "FONT_STRETCH";
+        if (this == HYPHENS) return "HYPHENS";
         if (this == FONT_OPTICAL_SIZING) return "FONT_OPTICAL_SIZING";
         if (this == FONT_FAMILY) return "FONT_FAMILY";
         if (this == FONT_SLANT) return "FONT_SLANT";

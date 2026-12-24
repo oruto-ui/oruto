@@ -29,6 +29,10 @@ public final class TextStyle {
     private final @Unmodifiable List<FontFeature> features;
     /// Opaque application style identifier.
     private final int styleTag;
+    private final boolean combineUpright;
+
+    /// Whether vertical layout should fit this span horizontally in one em.
+    public boolean combineUpright() { return combineUpright; }
     /// Foreground color.
     private final Color color;
 
@@ -43,7 +47,11 @@ public final class TextStyle {
 
     /// Starts a builder with the current style.
     private Builder copy() {
-        return builder(fonts, fontSize).color(color).styleTag(styleTag).features(features).language(language)
+        return resized(fontSize).combineUpright(combineUpright);
+    }
+
+    Builder resized(float size) {
+        return builder(fonts, size).color(color).styleTag(styleTag).features(features).language(language)
                 .letterSpacing(letterSpacing).lineHeightMultiplier(lineHeightMultiplier).variations(variations)
                 .decoration(decoration);
     }
@@ -91,6 +99,7 @@ public final class TextStyle {
         features = List.copyOf(b.features);
         variations = b.variations;
         styleTag = b.styleTag;
+        combineUpright = b.combineUpright;
         color = b.color;
         decoration = b.decoration;
     }
@@ -157,6 +166,10 @@ public final class TextStyle {
         private final List<FontFeature> features = new ArrayList<>();
         /// Opaque application style identifier.
         private int styleTag = 0;
+        private boolean combineUpright;
+
+        /// Enables horizontal composition inside vertical text.
+        public Builder combineUpright(boolean value) { combineUpright = value; return this; }
         /// Foreground color.
         private Color color = Color.BLACK;
 

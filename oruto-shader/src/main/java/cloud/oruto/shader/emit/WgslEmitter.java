@@ -52,7 +52,10 @@ public final class WgslEmitter {
         for (var sampler : module.samplers()) {
             line(binding(sampler.set(), sampler.binding()) + "var " + sampler.name() + ": sampler;");
         }
-        for (var f : functions) function(f);
+        for (var f : functions) {
+            if (f.name().equals("vs_glyph_lcd") || f.outputs().stream().anyMatch(output -> output.blendIndex() != 0)) continue;
+            function(f);
+        }
     }
 
     /// Maps block names to their module-level variables.

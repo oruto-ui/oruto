@@ -1,5 +1,8 @@
 package cloud.oruto.render.cpu.internal.tile;
 
+import cloud.oruto.scene.SubpixelLayout;
+import cloud.oruto.scene.GlyphHintingMode;
+
 import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.resource.GlyphRun;
@@ -102,6 +105,8 @@ final class Commands extends CommandTable {
         height = target.height();
         count = halo = 0;
         strips.reset();
+        displayScale = factor;
+        isolation = 0;
         resetTransform(factor);
     }
 
@@ -139,6 +144,7 @@ final class Commands extends CommandTable {
     /// Publishes a range and derives its work bounds from emitted strips.
     private void finish(int i, FillRule rule) {
         flat.finish();
+        if (glyphSize[i] > 0) lines.finishGlyph(lcd[i]);
         first[i] = strips.size();
         strips.append(lines, rule);
         last[i] = strips.size();
@@ -146,8 +152,8 @@ final class Commands extends CommandTable {
         top[i] = height;
         right[i] = bottom[i] = 0;
         for (int k = first[i]; k < last[i]; k++) {
-            left[i] = Math.min(left[i], strips.left(k));
-            right[i] = Math.max(right[i], strips.right(k));
+            left[i] = Math.min(left[i], lcd[i] ? (strips.left(k) - 1) / 3 : strips.left(k));
+            right[i] = Math.max(right[i], lcd[i] ? (strips.right(k) + 3) / 3 : strips.right(k));
             top[i] = Math.min(top[i], strips.top(k));
             bottom[i] = Math.max(bottom[i], strips.top(k) + 4);
         }
@@ -236,6 +242,7 @@ final class Commands extends CommandTable {
     public void pushLayer(float opacity, BlendMode blendMode, boolean hasBounds, float bx, float by,
                 float bw, float bh, float backdropBlurRadius) {
         if (hasBounds) pushRectClip(bx, by, bw, bh);
+        isolation++;
         int i = add(LAYER);
         this.opacity[i] = opacity;
         mode[i] = blendMode;
@@ -249,6 +256,7 @@ final class Commands extends CommandTable {
     /// Composites the current layer.
     @Override
     public void popLayer() {
+        isolation--;
         int i = add(END);
         int depth = 0;
         for (int j = i - 1; j >= 0; j--) {
@@ -358,7 +366,13 @@ final class Commands extends CommandTable {
             int i = command(VECTOR);
             glyphSize[i] = glyphSize(run);
             pushGlyph(run, px, py);
+            boolean upright = matrix[m] > 0 && matrix[m+4] > 0 && matrix[m+1] == 0 && matrix[m+3] == 0
+                    && run.orientation() == cloud.oruto.base.resource.GlyphOrientation.HORIZONTAL_0;
+            lcd[i] = upright && !run.verticalLayout() && order != SubpixelLayout.NONE && displayScale < 1.5f && glyphSize[i] <= 32
+                    && isolation == 0 && brush instanceof cloud.oruto.scene.SolidBrush;
             start();
+            if (upright && hinting.active(displayScale, glyphSize[i]))
+                resources.glyphs().beginHinting(run.fontId(), glyphSize[i], (float) matrix[m+5], lines);
             boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
             if (found) {
@@ -370,4 +384,9 @@ final class Commands extends CommandTable {
             }
         }
     }
+
+    GlyphHintingMode hinting = GlyphHintingMode.NONE;
+    SubpixelLayout order = SubpixelLayout.NONE;
+    private float displayScale;
+    private int isolation;
 }

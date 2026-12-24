@@ -20,7 +20,27 @@ public record TextSpan(String text, @Nullable InlineEmbed embed, @Unmodifiable L
                        @Nullable TextDecoration decoration,
                        @Nullable @Unmodifiable List<FontFeature> fontFeatures,
                        @Nullable Float letterSpacing,
+                       @Nullable Runnable onClick, @Nullable RubyAnnotation ruby, boolean combineUpright) {
+    public TextSpan(String text, @Nullable InlineEmbed embed, @Unmodifiable List<TextSpan> children,
+                       @Nullable @Unmodifiable List<String> fontFamily,
+                       @Nullable Float fontSize,
+                       @Nullable Float fontWeight,
+                       @Nullable FontSlant fontSlant,
+                       @Nullable Float fontStretch,
+                       @Nullable Color foreground,
+                       @Nullable Color background,
+                       @Nullable TextDecoration decoration,
+                       @Nullable @Unmodifiable List<FontFeature> fontFeatures,
+                       @Nullable Float letterSpacing,
                        @Nullable Runnable onClick) {
+        this(text, embed, children, fontFamily, fontSize, fontWeight, fontSlant, fontStretch, foreground,
+                background, decoration, fontFeatures, letterSpacing, onClick, null, false);
+    }
+
+    /// Annotates a base string with a reading.
+    public static TextSpan ruby(String base, String reading) {
+        return builder(base).ruby(new RubyAnnotation(reading)).build();
+    }
     /// Owns the child and style lists.
     public TextSpan {
         Objects.requireNonNull(text);
@@ -56,7 +76,7 @@ public record TextSpan(String text, @Nullable InlineEmbed embed, @Unmodifiable L
                 decoration != null ? decoration : parent.decoration,
                 fontFeatures != null ? fontFeatures : parent.fontFeatures,
                 letterSpacing != null ? letterSpacing : parent.letterSpacing,
-                onClick != null ? onClick : parent.onClick);
+                onClick != null ? onClick : parent.onClick, ruby, combineUpright || parent.combineUpright);
     }
 
     /// Mutable construction of an immutable span.
@@ -90,6 +110,13 @@ public record TextSpan(String text, @Nullable InlineEmbed embed, @Unmodifiable L
         private @Nullable Float letterSpacing;
         /// Local onClick override.
         private @Nullable Runnable onClick;
+        private @Nullable RubyAnnotation ruby;
+        private boolean combineUpright;
+
+        /// Adds an interlinear reading to this span.
+        public Builder ruby(RubyAnnotation value) { ruby = value; return this; }
+        /// Fits this span horizontally into one vertical em.
+        public Builder combineUpright(boolean value) { combineUpright = value; return this; }
 
         /// Starts a logical text range.
         private Builder(String text) { this.text = text; }
@@ -142,7 +169,7 @@ public record TextSpan(String text, @Nullable InlineEmbed embed, @Unmodifiable L
         /// Snapshots this subtree.
         public TextSpan build() {
             return new TextSpan(text, embed, children, fontFamily, fontSize, fontWeight, fontSlant, fontStretch,
-                    foreground, background, decoration, fontFeatures, letterSpacing, onClick);
+                    foreground, background, decoration, fontFeatures, letterSpacing, onClick, ruby, combineUpright);
         }
     }
 }

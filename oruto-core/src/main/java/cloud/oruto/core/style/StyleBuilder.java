@@ -1,5 +1,7 @@
 package cloud.oruto.core.style;
 
+import cloud.oruto.text.Hyphens;
+
 import cloud.oruto.text.FontFeature;
 import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
@@ -222,4 +224,6 @@ public final class StyleBuilder {
 
     /// Enables automatic optical size.
     public StyleBuilder fontOpticalSizing(boolean value) { return set(StyleKey.FONT_OPTICAL_SIZING, value); }
+    /// Controls discretionary line breaks.
+    public StyleBuilder hyphens(Hyphens value) { return set(StyleKey.HYPHENS, value); }
 }

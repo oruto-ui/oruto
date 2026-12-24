@@ -71,7 +71,7 @@ public final class MetalDevice implements GpuDevice, GpuReadbackCapability, Shar
                 if (queue.address() == 0) throw new IllegalStateException("Unable to create Metal command queue");
                 unified = responds(device, "hasUnifiedMemory") && bool(device, "hasUnifiedMemory");
                 String name = text(ptr(device, "name"));
-                caps = new GpuCapabilities(GpuBackendKind.METAL, 16384, false, true, name);
+                caps = new GpuCapabilities(GpuBackendKind.METAL, 16384, true, true, name);
                 pipelines = states = new MetalPipelines(device, archiveFile != null ? archiveFile : archivePath(name));
                 dummy = new MetalTexture(this, new GpuTextureDescriptor(1, 1, GpuTextureFormat.RGBA8_UNORM,
                         GpuTextureUsage.COPY_DST.mask() | GpuTextureUsage.SAMPLED.mask(), "Transparent"));

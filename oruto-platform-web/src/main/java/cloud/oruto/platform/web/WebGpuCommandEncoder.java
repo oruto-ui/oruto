@@ -65,6 +65,8 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder {
             case LIGHTEN -> 4;
             default -> 0;
         };
+        if (pipeline == GpuPipelineKind.GLYPH_LCD || blend == GpuBlendState.DUAL_SOURCE_LCD)
+            throw new UnsupportedOperationException("WebGPU requires grayscale glyphs");
         if (advanced != 0 && pipeline != GpuPipelineKind.LAYER_COMPOSITE && pipeline != GpuPipelineKind.TRIANGLE_MESH) {
             throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
         }

@@ -130,14 +130,18 @@ public final class ShaderValidator {
         for (var input : f.inputs()) {
             unique(inputs, input.name());
             port(slots, f.stage(), true, input.type(), input.builtIn(), input.location(),
-                    input.semanticName(), input.semanticIndex(), input.flat(), input.perInstance());
+                    input.semanticName(), input.semanticIndex(), input.flat(), input.perInstance(), 0);
         }
         slots.clear();
         var outputs = new HashSet<String>();
         for (var output : f.outputs()) {
             unique(outputs, output.name());
             port(slots, f.stage(), false, output.type(), output.builtIn(), output.location(),
-                    output.semanticName(), output.semanticIndex(), output.flat(), output.perInstance());
+                    output.semanticName(), output.semanticIndex(), output.flat(), output.perInstance(), output.blendIndex());
+        }
+        if (slots.contains("@0.1")) {
+            require(slots.contains("FRAG_COLOR0") && outputs.size() == 2,
+                    "Dual-source blending requires a primary and secondary fragment color");
         }
         var variables = new HashMap<String, ShaderType>();
         for (var parameter : f.parameters()) declare(variables, parameter.name(), parameter.type());
@@ -148,17 +152,17 @@ public final class ShaderValidator {
     /// Verifies direction, location and interpolation contracts.
     private static void port(Set<String> used, @Nullable ShaderStage stage, boolean input, ShaderType type,
                              @Nullable ShaderBuiltIn builtin, int location, String semantic, int index,
-                             boolean flat, boolean instance) {
+                             boolean flat, boolean instance, int blendIndex) {
         boolean vertex = stage == ShaderStage.VERTEX;
         require(!type.isMatrix() && !type.isBool(), "Invalid interface type");
         require(!instance || vertex && input, "Only vertex inputs can be per-instance");
         if (builtin != null) {
-            require(used.add(builtin.name()), "Duplicate built-in");
+            require(used.add(builtin.name() + blendIndex), "Duplicate built-in");
             require(switch (builtin) {
                 case VERTEX_INDEX -> vertex && input && type == UINT;
                 case POSITION -> vertex && !input && type == VEC4;
                 case FRAG_COORD -> !vertex && input && type == VEC4;
-                case FRAG_COLOR -> !vertex && !input && type == VEC4 && used.add("@0");
+                case FRAG_COLOR -> !vertex && !input && type == VEC4 && used.add(blendIndex == 0 ? "@0" : "@0.1");
             }, "Invalid built-in");
         } else {
             require(location >= 0 && used.add("@" + location), "Invalid or duplicate location");

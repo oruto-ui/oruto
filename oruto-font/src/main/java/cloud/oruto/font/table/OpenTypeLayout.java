@@ -54,8 +54,14 @@ public final class OpenTypeLayout {
 
     /// Finds the requested script, then DFLT, or zero if neither exists.
     public int scriptOffset(TableTag tag) {
+        return scriptOffset(tag, tag);
+    }
+
+    /// Tries a versioned script system before its legacy alias and DFLT.
+    public int scriptOffset(TableTag tag, TableTag legacy) {
         int list = scriptListOffset();
         int i = find(list, tag);
+        if (i < 0 && !tag.equals(legacy)) i = find(list, legacy);
         if (i < 0) i = find(list, DEFAULT);
         return i < 0 ? 0 : ref(data, list, list + 6L + i * 6);
     }

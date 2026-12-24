@@ -21,4 +21,10 @@ public interface GlyphOutlineResolver {
                                 VariationCoordinates variations, PathSink sink) {
         return emitOutline(fontId, glyphId, fontSize, sink);
     }
+
+    /// Supplies blue zones in physical pixels before flattening.
+    default void beginHinting(FontResourceId id, float ppem, float baseline,
+                              cloud.oruto.scene.GlyphBlueZones lines) {
+        lines.beginHinting(baseline, 0, 0);
+    }
 }

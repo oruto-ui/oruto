@@ -233,6 +233,11 @@ final class OrutoShowcase {
             }
             session.setCloseHandler(host.eventLoop()::requestExit);
             var root = tools == null ? app.view(host, session, window, jobs, null) : tools.rootWidget();
+            app.state.refreshText = () -> host.eventLoop().post(() -> {
+                if (!root.isMounted()) return;
+                boolean lcd = app.state.lcd.peek(), hinting = app.state.hinting.peek();
+                session.runOnPresentBarrier(() -> presenter.configureText(lcd, hinting));
+            });
             presenter.setBackendChangeListener(option -> host.eventLoop().post(() -> {
                 if (root.isMounted() && presenter.activeBackendOption().equals(option)) {
                     if (remote != null) {

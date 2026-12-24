@@ -119,11 +119,11 @@ public final class MslEmitter {
 
     /// Matching vertex outputs and fragment inputs use user attributes; fragment outputs use color attachments.
     private static String port(@Nullable ShaderBuiltIn builtin, int location, boolean flat, String name, ShaderType t,
-                               boolean fragmentOutput) {
+                               boolean fragmentOutput, int blendIndex) {
         String attribute = switch (builtin) {
             case null -> fragmentOutput ? "[[color(" + location + ")]]"
                     : "[[user(loc" + location + ")]]" + (flat ? " [[flat]]" : "");
-            case FRAG_COLOR -> "[[color(0)]]";
+            case FRAG_COLOR -> "[[color(0), index(" + blendIndex + ")]]";
             case POSITION, FRAG_COORD -> "[[position]]";
             case VERTEX_INDEX -> throw new IllegalArgumentException("Vertex index is a direct argument");
         };
@@ -150,7 +150,7 @@ public final class MslEmitter {
         var params = new StringJoiner(", ");
         for (var p : f.parameters()) params.add(type(p.type()) + " v_" + p.name());
         if (fragment && !f.inputs().isEmpty()) {
-            String fields = f.inputs().stream().map(p -> port(p.builtIn(), p.location(), p.flat(), p.name(), p.type(), false))
+            String fields = f.inputs().stream().map(p -> port(p.builtIn(), p.location(), p.flat(), p.name(), p.type(), false, 0))
                     .collect(Collectors.joining());
             params.add(layout(fields, "VertexOut") + " v [[stage_in]]");
         }
@@ -162,7 +162,7 @@ public final class MslEmitter {
         }
         if (color) result = "float4";
         else if (outputs) {
-            String fields = f.outputs().stream().map(p -> port(p.builtIn(), p.location(), p.flat(), p.name(), p.type(), fragment))
+            String fields = f.outputs().stream().map(p -> port(p.builtIn(), p.location(), p.flat(), p.name(), p.type(), fragment, p.blendIndex()))
                     .collect(Collectors.joining());
             result = layout(fields, vertex ? "VertexOut" : "FragmentOut");
         }

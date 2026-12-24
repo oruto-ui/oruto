@@ -1,5 +1,8 @@
 package cloud.oruto.text;
 
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Locale;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -9,7 +12,36 @@ import org.jetbrains.annotations.NotNullByDefault;
 @NotNullByDefault
 public record TextLayoutConstraints(float maxInlineExtent, WritingMode writingMode, TextDirection baseDirection,
                                     TextAlign alignment, long revision, int maxLineChunks,
-                                    int maxLines, TextOverflow overflow) {
+                                    int maxLines, TextOverflow overflow, Hyphens hyphens,
+                                    @Nullable HyphenationProvider hyphenator, Locale locale) {
+    /// Uses English as the default language for discretionary hyphenation.
+    public TextLayoutConstraints(float maxInlineExtent, WritingMode writingMode, TextDirection baseDirection,
+                                 TextAlign alignment, long revision, int maxLineChunks, int maxLines,
+                                 TextOverflow overflow, Hyphens hyphens, @Nullable HyphenationProvider hyphenator) {
+        this(maxInlineExtent, writingMode, baseDirection, alignment, revision, maxLineChunks, maxLines,
+                overflow, hyphens, hyphenator, Locale.ENGLISH);
+    }
+
+    /// Uses manual soft hyphens and no automatic patterns.
+    /// Preserves the original manual-hyphenation default.
+    public TextLayoutConstraints(float maxInlineExtent, WritingMode writingMode, TextDirection baseDirection,
+                                 TextAlign alignment, long revision, int maxLineChunks, int maxLines, TextOverflow overflow) {
+        this(maxInlineExtent, writingMode, baseDirection, alignment, revision, maxLineChunks, maxLines,
+                overflow, Hyphens.MANUAL, null);
+    }
+
+    /// Changes only the discretionary break policy.
+    public TextLayoutConstraints withHyphens(Hyphens value) {
+        return new TextLayoutConstraints(maxInlineExtent, writingMode, baseDirection, alignment, revision,
+                maxLineChunks, maxLines, overflow, value, hyphenator, locale);
+    }
+
+    /// Uses application patterns in AUTO mode.
+    public TextLayoutConstraints withHyphenator(@Nullable HyphenationProvider value) {
+        return new TextLayoutConstraints(maxInlineExtent, writingMode, baseDirection, alignment, revision,
+                maxLineChunks, maxLines, overflow, hyphens, value, locale);
+    }
+
     /// Preserves unlimited line layout for existing callers.
     public TextLayoutConstraints(float maxInlineExtent, WritingMode writingMode, TextDirection baseDirection,
                                  TextAlign alignment, long revision, int maxLineChunks) {
@@ -20,13 +52,13 @@ public record TextLayoutConstraints(float maxInlineExtent, WritingMode writingMo
     /// Replaces the number of visible lines without changing the chunk budget.
     public TextLayoutConstraints withMaxLines(int value) {
         return new TextLayoutConstraints(maxInlineExtent, writingMode, baseDirection, alignment, revision,
-                maxLineChunks, value, overflow);
+                maxLineChunks, value, overflow, hyphens, hyphenator, locale);
     }
 
     /// Sets the policy for the final visible line.
     public TextLayoutConstraints withOverflow(TextOverflow value) {
         return new TextLayoutConstraints(maxInlineExtent, writingMode, baseDirection, alignment, revision,
-                maxLineChunks, maxLines, value);
+                maxLineChunks, maxLines, value, hyphens, hyphenator, locale);
     }
 
     /// Allows a zero measure for intrinsic sizing.
@@ -38,5 +70,7 @@ public record TextLayoutConstraints(float maxInlineExtent, WritingMode writingMo
         Objects.requireNonNull(baseDirection);
         Objects.requireNonNull(alignment);
         Objects.requireNonNull(overflow);
+        Objects.requireNonNull(hyphens);
+        Objects.requireNonNull(locale);
     }
 }

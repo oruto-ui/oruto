@@ -1,0 +1,61 @@
+package cloud.oruto.gpu.d3d11.tests;
+
+import org.jetbrains.annotations.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import cloud.oruto.gpu.d3d11.D3D11GpuHal;
+import cloud.oruto.gpu.d3d11.internal.D3D11Device;
+import cloud.oruto.render.gpu.*;
+import cloud.oruto.scene.tree.*;
+import cloud.oruto.spi.gpu.*;
+import cloud.oruto.base.color.*;
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.resource.*;
+import cloud.oruto.render.cpu.*;
+import cloud.oruto.scene.*;
+import java.lang.foreign.MemorySegment;
+
+@NotNullByDefault
+final class DualSourceLcdRenderTest {
+    private static boolean stem(FontResourceId id, int glyph, float size, PathSink sink) {
+        sink.moveTo(0, -.25f);
+        sink.lineTo(0, -8.25f);
+        sink.lineTo(3, -8.25f);
+        sink.lineTo(3, -.25f);
+        sink.closePath();
+        return true;
+    }
+
+    private static DisplayList tape() {
+        var run = GlyphRun.of(new FontResourceId(1), 12, new int[]{1}, new float[]{0}, new float[]{0},
+                new Rect(0, -12, 12, 12));
+        return DisplayList.record(c -> c.drawGlyphRun(run, 4.25f, 12, Brush.solid(Color.WHITE)));
+    }
+
+    private static byte[] render(SubpixelLayout order, GlyphHintingMode hint, float scale, Color clear) {
+        var renderer = new CpuRenderer();
+        renderer.configureText(order, hint);
+        byte[] bytes = new byte[32*32*4];
+        var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), 32, 32, 128,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+        renderer.renderDisplayList(tape(), clear, scale, target, new RenderResources(id -> null, DualSourceLcdRenderTest::stem));
+        return bytes;
+    }
+
+    @Test void warpMatchesCpu() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        var scene = Scene.of(1, new Size(32, 32), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, tape()));
+        int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask();
+        try (var device = D3D11GpuHal.createWarp();
+             var target = device.createTexture(new GpuTextureDescriptor(32, 32, GpuTextureFormat.RGBA8_UNORM, usage, "LCD"));
+             var renderer = new GpuRenderer(device)) {
+            renderer.configureText(SubpixelLayout.RGB_HORIZONTAL, GlyphHintingMode.NONE);
+            renderer.renderToTexture(scene, target, new GpuRenderResources(id -> null, DualSourceLcdRenderTest::stem), null);
+            var read = java.util.Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class));
+            byte[] bytes = new byte[32*32*4];
+            read.readback(target, MemorySegment.ofArray(bytes), 128);
+            assertArrayEquals(render(SubpixelLayout.RGB_HORIZONTAL, GlyphHintingMode.NONE, 1, Color.BLACK), bytes);
+            assertEquals(0, D3D11Device.runtimeCompilations());
+        }
+    }
+}

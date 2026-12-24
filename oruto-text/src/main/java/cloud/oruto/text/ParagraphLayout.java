@@ -53,6 +53,9 @@ final class ParagraphLayout {
     boolean truncated;
     /// A marker belongs to the visual edge, independently of the last bidi run.
     @Nullable Marker marker;
+    private static final byte HYPHEN = 32;
+    static final byte JOIN = 64;
+    private java.util.@Nullable Map<Integer, Marker> hyphens;
 
     /// Shaped overflow text has no source characters of its own.
     @NotNullByDefault
@@ -61,11 +64,21 @@ final class ParagraphLayout {
     /// A contiguous run with one font and embedding level, or one atomic embed.
     @NotNullByDefault
     record Item(int start, int end, @Nullable TextStyle style, @Nullable FontEntry font,
-                TableTag script, @Nullable InlineEmbed embed) {}
+                TableTag script, @Nullable InlineEmbed embed, @Nullable Group group) {
+        Item(int start, int end, @Nullable TextStyle style, @Nullable FontEntry font,
+             TableTag script, @Nullable InlineEmbed embed) {
+            this(start, end, style, font, script, embed, null);
+        }
+    }
+
+    /// An indivisible run with independent base and annotation shaping.
+    @NotNullByDefault
+    record Group(TextLayoutResult base, @Nullable TextLayoutResult reading, boolean combine,
+                 float advance, float before, float after, float readingOffset) {}
 
     /// Logical line metrics before block-axis positioning.
     @NotNullByDefault
-    record Row(int start, int end, float width, float before, float after) {}
+    record Row(int start, int end, float width, float before, float after, @Nullable Marker suffix) {}
 
     /// Analyzes once before choosing line edges.
     ParagraphLayout(TextParagraph source, TextLayoutConstraints constraints, TextShaper shaper,
@@ -95,6 +108,20 @@ final class ParagraphLayout {
             }
         }
         itemize();
+        if (dictionary == cloud.oruto.text.unicode.BuiltInComplexLineBreakProvider.INSTANCE) {
+            for (int p = 1; p < text.length(); p++) {
+                int cp = text.charAt(p);
+                if (cp >= 0xe00 && cp <= 0x17ff && !cloud.oruto.text.unicode.BuiltInComplexLineBreakProvider
+                        .syllableBoundary(text, p)) flags[p] |= JOIN;
+            }
+        }
+        if (constraints.hyphens() == Hyphens.AUTO) automatic();
+        for (int p = text.indexOf(0xad); p >= 0; p = text.indexOf(0xad, p + 1)) {
+            flags[p] &= ~SOFT;
+            flags[p + 1] &= ~SOFT;
+            if (constraints.hyphens() != Hyphens.NONE && p + 1 < text.length()
+                    && (flags[p + 1] & HARD) == 0) flags[p + 1] |= SOFT | HYPHEN;
+        }
         for (var item : items) measure(item, item.start, item.end);
         wrap();
     }
@@ -131,6 +158,13 @@ final class ParagraphLayout {
                 continue;
             }
             var style = Objects.requireNonNull(span.style());
+            if (span.ruby() != null || style.combineUpright() && constraints.writingMode().isVertical()) {
+                var group = group(text.substring(p, span.end()), style, span.ruby());
+                items.add(new Item(p, span.end(), style, null, DEFAULT, null, group));
+                for (int q = next(p); q < span.end(); q = next(q)) flags[q] |= JOIN;
+                p = span.end();
+                continue;
+            }
             var script = initialScript(p, span.end());
             while (p < span.end()) {
                 int start = p;
@@ -228,7 +262,11 @@ final class ParagraphLayout {
 
     /// Measures a shaped range, including partial runs after wrapping.
     private void measure(Item item, int start, int end) {
-        if (item.embed != null) widths[start] = item.embed.inlineSize();
+        if (item.group != null) {
+            int count = 0;
+            for (int p = start; p < end; p = next(p)) count++;
+            for (int p = start; p < end; p = next(p)) widths[p] = item.group.advance / count;
+        } else if (item.embed != null) widths[start] = item.embed.inlineSize();
         else if ((flags[start] & HARD) == 0) {
             distribute(shape(item, start, end, (bidi.levelAt(start) & 1) != 0), start, end);
         }
@@ -240,7 +278,12 @@ final class ParagraphLayout {
         float pen = 0;
         while (p < limit && (flags[p] & HARD) == 0) {
             float w = widths[p];
-            if (pen + w > constraints.maxInlineExtent()) {
+            int unitEnd = next(p);
+            while (unitEnd < limit && (flags[unitEnd] & JOIN) != 0) {
+                w += widths[unitEnd];
+                unitEnd = next(unitEnd);
+            }
+            if (pen + w > constraints.maxInlineExtent() && (flags[p] & JOIN) == 0) {
                 if (isHangingSpace(text.codePointAt(p))) {
                     // Consume consecutive hanging spaces so they stay on this line without triggering a spurious wrap.
                     while (p < limit && (flags[p] & HARD) == 0 && isHangingSpace(text.codePointAt(p))) {
@@ -249,13 +292,17 @@ final class ParagraphLayout {
                     if (p == limit || (flags[p] & (SOFT | HARD)) != 0) return p;
                     return legal > start ? legal : p;
                 }
-                if (p == start) return next(p);
-                return legal > start ? legal : p;
+                if (p == start) return unitEnd;
+                if (legal > start) return legal;
+                while (p > start && ((flags[p] & (HYPHEN | JOIN)) != 0 || text.charAt(p) == 0xad)) p = previous(p);
+                return p == start ? next(p) : p;
             }
             pen += w;
-            p = next(p);
+            p = unitEnd;
             // The last ellipsized row may retain a partial word, but never a partial grapheme.
-            if ((flags[p] & SOFT) != 0 && (constraints.overflow() != TextOverflow.ELLIPSIS
+            if ((flags[p] & (SOFT | JOIN)) == SOFT
+                    && ((flags[p] & HYPHEN) == 0 || pen + hyphen(p).width() <= constraints.maxInlineExtent())
+                    && (constraints.overflow() != TextOverflow.ELLIPSIS
                     || rows.size() + 1 != constraints.maxLines())) legal = p;
         }
         return p;
@@ -290,6 +337,7 @@ final class ParagraphLayout {
                 }
             }
             int limit = (int) Math.min(text.length(), p + (long) CHUNK * constraints.maxLineChunks());
+            while (limit < text.length() && ((flags[limit] & STOP) == 0 || (flags[limit] & JOIN) != 0)) limit++;
             int end = fit(p, limit);
             while (end > p) {
                 int first = indexAt(p), last = indexAt(end - 1);
@@ -355,7 +403,8 @@ final class ParagraphLayout {
                 width += widths[cut];
                 cut = next(cut);
             }
-            while (cut > start && isHangingSpace(text.codePointAt(previous(cut)))) cut = previous(cut);
+            while (cut > start && ((flags[cut] & JOIN) != 0
+                    || isHangingSpace(text.codePointAt(previous(cut))))) cut = previous(cut);
             if (cut == end || cut == start) return cut;
             end = cut;
             var tail = items.get(indexAt(end - 1));
@@ -379,7 +428,10 @@ final class ParagraphLayout {
         if (index == items.size()) index--;
         do {
             @Nullable Item item = index < 0 ? null : items.get(index);
-            if (item != null && item.embed != null) {
+            if (item != null && item.group != null) {
+                before = Math.max(before, item.group.before);
+                after = Math.max(after, item.group.after);
+            } else if (item != null && item.embed != null) {
                 before = Math.max(before, item.embed.baselineOffset());
                 after = Math.max(after, item.embed.blockSize() - item.embed.baselineOffset());
             } else {
@@ -401,9 +453,73 @@ final class ParagraphLayout {
             index++;
         } while (index < items.size() && items.get(index).start < end);
         if (constraints.writingMode().isVertical()) before = after = Math.max(before, after);
-        if (marker != null) width += marker.width();
-        rows.add(new Row(start, end, width, before, after));
+        @Nullable var suffix = marker;
+        if (suffix == null && end > start && !truncated && (flags[end] & (HYPHEN | JOIN)) == HYPHEN
+                && width + hyphen(end).width() <= constraints.maxInlineExtent()) suffix = hyphen(end);
+        if (suffix != null) width += suffix.width();
+        rows.add(new Row(start, end, width, before, after, suffix));
         inlineExtent = Math.max(inlineExtent, width);
         blockExtent += before + after;
+    }
+
+    /// Pattern offsets are advisory and never override a grapheme boundary.
+    private void automatic() {
+        var provider = constraints.hyphenator() == null ? LiangHyphenator.ENGLISH : constraints.hyphenator();
+        for (int p = 0; p < text.length();) {
+            if (!Character.isLetter(text.codePointAt(p)) || items.get(indexAt(p)).group != null) { p = next(p); continue; }
+            int start = p;
+            do p = next(p); while (p < text.length() && Character.isLetter(text.codePointAt(p)) && items.get(indexAt(p)).group == null);
+            if (p - start < 2) continue;
+            for (int point : provider.hyphenationPoints(text.substring(start, p), constraints.locale())) {
+                if (point > 0 && point < p - start && (flags[start + point] & (STOP | JOIN)) == STOP)
+                    flags[start + point] |= SOFT | HYPHEN;
+            }
+        }
+    }
+
+    /// Shapes the same suffix for line fitting and final placement.
+    private Marker hyphen(int p) {
+        if (hyphens == null) hyphens = new java.util.HashMap<>();
+        var existing = hyphens.get(p);
+        if (existing != null) return existing;
+        var style = Objects.requireNonNull(items.get(indexAt(p - 1)).style());
+        var font = style.fonts().resolve(0x2010);
+        String value = "\u2010";
+        if (font.face().glyphId(0x2010) == 0) {
+            value = "-";
+            font = style.fonts().resolve('-');
+        }
+        var item = new Item(p, p, style, style.resolve(font), DEFAULT, null);
+        var b = shapeMarker(new Marker(value, item, 0), false);
+        float width = 0;
+        for (int i = 0; i < b.size; i++) width += b.advances[i];
+        var result = new Marker(value, item, width);
+        hyphens.put(p, result);
+        return result;
+    }
+
+
+    private TextLayoutResult nested(String value, TextStyle style, WritingMode mode) {
+        var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, mode, constraints.baseDirection(),
+                TextAlign.START, constraints.revision(), constraints.maxLineChunks()).withHyphens(Hyphens.NONE);
+        return new LinePlacer(new ParagraphLayout(TextParagraph.of(value, style), limits, shaper,
+                ComplexLineBreakProvider.NONE)).place();
+    }
+
+    private Group group(String value, TextStyle style, @Nullable RubyAnnotation ruby) {
+        var mode = constraints.writingMode();
+        boolean vertical = mode.isVertical(), combine = vertical && style.combineUpright();
+        float em = style.fontSize();
+        var base = nested(value, style.resized(em).build(), combine ? WritingMode.HORIZONTAL_TB : mode);
+        float advance = combine ? em : vertical ? base.extent().height() : base.extent().width();
+        float before = combine ? em / 2 : base.firstBaseline();
+        float after = combine ? em / 2 : (vertical ? base.extent().width() : base.extent().height()) - before;
+        if (ruby == null) return new Group(base, null, combine, advance, before, after, 0);
+        var reading = nested(ruby.text(), style.resized(em * ruby.scale()).decoration(TextDecoration.NONE).build(), mode);
+        boolean leading = (ruby.position() == RubyPosition.OVER) != (mode == WritingMode.VERTICAL_RL);
+        float block = vertical ? reading.extent().width() : reading.extent().height();
+        advance = Math.max(advance, vertical ? reading.extent().height() : reading.extent().width());
+        return new Group(base, reading, combine, advance, before + (leading ? block : 0),
+                after + (leading ? 0 : block), leading ? -before - block : after);
     }
 }

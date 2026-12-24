@@ -31,7 +31,7 @@ final class SpirvEmitterAndVerifierTest {
     /// Verifies bidirectional stage linkage, set zero resources, and entry-specific operations.
     @Test void allEntries() {
         var entries = OrutoUiShaders.compileBundle().entries();
-        assertEquals(18, entries.size());
+        assertEquals(20, entries.size());
         int fragments = 0;
         for (String name : entries.keySet()) {
             byte[] binary = OrutoUiShaders.spirvBytes(name);
@@ -97,7 +97,7 @@ final class SpirvEmitterAndVerifierTest {
             if (Set.of("ps_sdf_box", "ps_glyph_quad", "ps_layer_composite", "ps_kawase_blur").contains(name))
                 assertTrue(opcodes.contains(88), name);
         }
-        assertEquals(9, fragments);
+        assertEquals(10, fragments);
     }
 
     /// Serializes a modified stream without repairing its instructions.

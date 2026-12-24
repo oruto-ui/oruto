@@ -260,4 +260,9 @@ final class StudioState {
         int s = clamped % 60;
         return (m < 10 ? "0" : "") + m + (s < 10 ? ":0" : ":") + s;
     }
+
+    /// Requests a full presentation refresh after a text raster policy change.
+    Runnable refreshText = () -> {};
+    final cloud.oruto.base.reactive.BooleanSignal lcd = Signal.ofBoolean(false);
+    final cloud.oruto.base.reactive.BooleanSignal hinting = Signal.ofBoolean(false);
 }

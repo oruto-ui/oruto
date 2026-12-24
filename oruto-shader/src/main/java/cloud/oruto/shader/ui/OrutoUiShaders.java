@@ -137,7 +137,7 @@ public final class OrutoUiShaders {
     private static ShaderModule build() {
         var functions = new ArrayList<>(List.of(evaluatePaint(), boxDistance(), edgeInset(), spanAt(), boxCoverage(),
                 cdf(), blurred(), glyphCoverage(), safeUV(), imageTap(), sampleImage(), imageCoverage(), blurTap(), meshColor()));
-        for (String name : List.of("sdf_box", "sdf_shadow", "sparse_strip", "image_quad", "glyph_quad",
+        for (String name : List.of("sdf_box", "sdf_shadow", "sparse_strip", "image_quad", "glyph_quad", "glyph_lcd",
                 "layer_composite", "kawase_blur", "triangle_mesh", "optical_glass")) {
             functions.add(vertex(name));
             functions.add(fragment(name));
@@ -197,7 +197,7 @@ public final class OrutoUiShaders {
             }
             case "optical_glass" -> p = add(sub(xy(box), ONE), mul(q, add(zw(box), f(2))));
             case "sparse_strip" -> p = mix(xy(box), zw(box), q);
-            case "image_quad", "glyph_quad" -> {
+            case "image_quad", "glyph_quad", "glyph_lcd" -> {
                 // Snap geometry while preserving the original source texel grid.
                 var point = b.let("p", add(add(xy(box), mul(q, zw(box))), mul(sw(q, "yx"), zw(extra))));
                 Expr edge = mix(floor(point), ceil(point), step(ZERO, mul(sub(q, HALF), zw(box))));
@@ -230,6 +230,15 @@ public final class OrutoUiShaders {
         inputs.add(new StageInput("uv", VEC2, null, 4, "TEXCOORD", 4, false, false));
         var v = new Fragment(input(inputs, 0), input(inputs, 1), input(inputs, 2), input(inputs, 3),
                 input(inputs, 4), input(inputs, 5));
+        if (name.equals("glyph_lcd")) {
+            var mask = new StageOutput("mask", VEC4, FRAG_COLOR, 0, "SV_Target", 1, false, false, 1);
+            var uv = call("safeUV", VEC2, v.shape, v.uv, dimensions());
+            var cov = b.let("coverage", mul(new Expr.TexSampleLod(SOURCE, FILTER, uv, ZERO), x(v.extra)));
+            b.add(new Stmt.StageOutputWrite(COLOR, mul(v.paint, cov)));
+            b.add(new Stmt.StageOutputWrite(mask, mul(a(v.paint), cov)));
+            b.add(new Stmt.Return(null));
+            return new ShaderFunction("ps_" + name, FRAGMENT, List.of(), null, inputs, List.of(COLOR, mask), b.body);
+        }
         Expr result = switch (name) {
             case "sdf_box" -> box(b, v);
             case "sdf_shadow" -> shadow(b, v);

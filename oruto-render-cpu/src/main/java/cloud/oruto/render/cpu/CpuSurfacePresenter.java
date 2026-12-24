@@ -50,4 +50,9 @@ public final class CpuSurfacePresenter {
             return true;
         }
     }
+
+    /// Configures text on the owning presentation thread.
+    public void configureText(cloud.oruto.scene.SubpixelLayout layout, cloud.oruto.scene.GlyphHintingMode hinting) {
+        renderer.configureText(layout, hinting);
+    }
 }

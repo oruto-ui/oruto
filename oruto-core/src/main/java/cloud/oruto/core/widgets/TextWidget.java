@@ -1,5 +1,7 @@
 package cloud.oruto.core.widgets;
 
+import cloud.oruto.text.Hyphens;
+
 import cloud.oruto.text.FontFeature;
 import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
@@ -38,7 +40,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class TextWidget extends TextBlock {
     /// Reused for intrinsic and final measurements of this widget.
-    private final TextLayoutEngine engine = new TextLayoutEngine();
+    private final TextLayoutEngine engine = TextLayoutEngine.withDefaultDictionaries();
     /// Optional local preferences take precedence over inherited style.
     private @Nullable @Unmodifiable List<String> families;
     /// Optional local slant.
@@ -62,7 +64,7 @@ public final class TextWidget extends TextBlock {
     private record Input(String text, float minInline, float maxInline, WritingMode mode, TextDirection direction,
                          Locale locale, FontFallbackChain fonts, float size, float weight, Color ink,
                          TextAlign align, float lineHeight, float spacing, int maxLines,
-                         TextOverflow overflow, TextDecoration decoration, boolean managed, @Unmodifiable List<FontFeature> features) {}
+                         TextOverflow overflow, Hyphens hyphens, TextDecoration decoration, boolean managed, @Unmodifiable List<FontFeature> features) {}
 
     /// Optional live binding, evaluated only by the mount effect.
     private final @Nullable Supplier<String> supplier;
@@ -260,7 +262,7 @@ public final class TextWidget extends TextBlock {
                 : fonts == null ? env.get(FONTS) : fonts;
         return new Input(text, minInline, maxInline, env.get(Environment.WRITING_MODE),
                 env.get(Environment.TEXT_DIRECTION), locale, chain, presented(StyleKey.FONT_SIZE),
-                weight, presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines, overflow,
+                weight, presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines, overflow, hyphens == null ? presented(StyleKey.HYPHENS) : hyphens,
                 decoration == null ? presented(StyleKey.TEXT_DECORATION) : decoration, manager != null,
                 features == null ? presented(StyleKey.FONT_FEATURES) : features);
     }
@@ -274,7 +276,7 @@ public final class TextWidget extends TextBlock {
             style = style.withWeight(in.weight);
         }
         var limits = new TextLayoutConstraints(in.maxInline, in.mode, in.direction, in.align, revision, 64,
-                in.maxLines, in.overflow);
+                in.maxLines, in.overflow, in.hyphens, null, in.locale);
         var paragraph = TextParagraph.of(in.text, style);
         var layout = engine.layout(paragraph, limits);
         // Shrink loose inline boxes to the widest shaped line, then re-align inside that box when needed.
@@ -290,7 +292,7 @@ public final class TextWidget extends TextBlock {
             float chosenInline = Math.clamp(contentInline, in.minInline, in.maxInline);
             if (chosenInline < in.maxInline && shifted) {
                 var alignedLimits = new TextLayoutConstraints(chosenInline, in.mode, in.direction, in.align,
-                        revision, 64, in.maxLines, in.overflow);
+                        revision, 64, in.maxLines, in.overflow, in.hyphens, null, in.locale);
                 layout = engine.layout(paragraph, alignedLimits);
             }
         }
@@ -354,4 +356,13 @@ public final class TextWidget extends TextBlock {
         list.add(new FontFeature(cloud.oruto.font.TableTag.of(tag), value));
         return fontFeatures(list);
     }
+    /// Overrides inherited hyphenation.
+    public TextWidget hyphens(Hyphens value) {
+        checkMutation();
+        hyphens = Objects.requireNonNull(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    private @Nullable Hyphens hyphens;
 }

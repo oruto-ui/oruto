@@ -97,10 +97,11 @@ final class Pipelines implements AutoCloseable {
             case SRC_ATOP -> src = da;
             case PLUS -> dst = one;
             case SCREEN -> dst = 4;
-            case SRC_OVER_PREMULTIPLIED, DUAL_SOURCE_LCD -> { }
+            case DUAL_SOURCE_LCD -> dst = 17;
+            case SRC_OVER_PREMULTIPLIED -> { }
         }
         var desc = arena.allocate(264, 4);
-        MemorySegment.copy(ints(arena, 1, src, dst, 1, src, dst == 4 ? invSa : dst, 1, 15), 0, desc, 8, 32);
+        MemorySegment.copy(ints(arena, 1, src, dst, 1, src, dst == 4 ? invSa : dst == 17 ? 19 : dst, 1, 15), 0, desc, 8, 32);
         return keep(create(CreateBlendState, device, desc));
     }
 

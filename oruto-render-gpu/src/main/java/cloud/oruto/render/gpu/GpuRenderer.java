@@ -1,5 +1,8 @@
 package cloud.oruto.render.gpu;
 
+import cloud.oruto.scene.SubpixelLayout;
+import cloud.oruto.scene.GlyphHintingMode;
+
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.spi.gpu.*;
@@ -160,5 +163,11 @@ public final class GpuRenderer implements AutoCloseable {
             closed = true;
             hibernate();
         }
+    }
+
+    /// Selects physical text rasterization for subsequent frames. Repaint the entire target after changes.
+    public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
+        batcher.order = device.capabilities().supportsDualSourceBlend() ? layout : SubpixelLayout.NONE;
+        batcher.hinting = hinting;
     }
 }

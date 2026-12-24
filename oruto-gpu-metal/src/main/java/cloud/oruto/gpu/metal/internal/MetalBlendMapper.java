@@ -52,8 +52,9 @@ public final class MetalBlendMapper {
             case SRC_ATOP -> src = da;
             case PLUS -> dst = one;
             case SCREEN -> dst = invColor;
-            case SRC_OVER_PREMULTIPLIED, DUAL_SOURCE_LCD -> { }
+            case DUAL_SOURCE_LCD -> dst = 16;
+            case SRC_OVER_PREMULTIPLIED -> { }
         }
-        return new Factors(src, dst, src, dst == invColor ? invSa : dst);
+        return new Factors(src, dst, src, dst == invColor ? invSa : dst == 16 ? 18 : dst);
     }
 }

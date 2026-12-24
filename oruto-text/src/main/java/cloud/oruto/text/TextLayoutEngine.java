@@ -28,4 +28,10 @@ public final class TextLayoutEngine {
         var layout = new ParagraphLayout(paragraph, constraints, shaper, dictionary);
         return new LinePlacer(layout).place();
     }
+
+    /// Includes built-in Southeast Asian word boundaries.
+    public static TextLayoutEngine withDefaultDictionaries() {
+        return new TextLayoutEngine(cloud.oruto.text.unicode.BuiltInComplexLineBreakProvider.INSTANCE);
+    }
+
 }

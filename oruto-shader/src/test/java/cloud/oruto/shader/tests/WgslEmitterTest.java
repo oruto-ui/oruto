@@ -18,8 +18,12 @@ final class WgslEmitterTest {
         var source = OrutoUiShaders.wgslSource();
         assertEquals(source, WgslEmitter.emit(OrutoUiShaders.module()));
         var entries = OrutoUiShaders.compileBundle().entries();
-        assertEquals(18, entries.size());
+        assertEquals(20, entries.size());
         for (var entry : entries.values()) {
+            if (entry.name().endsWith("_glyph_lcd")) {
+                assertTrue(!source.contains(entry.name()));
+                continue;
+            }
             String prefix = entry.stage() == ShaderStage.VERTEX ? "@vertex fn " : "@fragment fn ";
             assertTrue(source.contains(prefix + entry.name() + "("));
             assertTrue(WgslEmitter.emit(OrutoUiShaders.module(), entry.name()).contains(prefix + entry.name() + "("));

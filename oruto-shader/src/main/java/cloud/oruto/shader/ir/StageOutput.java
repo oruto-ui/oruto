@@ -13,4 +13,15 @@ public record StageOutput(String name,
         String semanticName,
         int semanticIndex,
         boolean flat,
-        boolean perInstance) {}
+        boolean perInstance,
+        int blendIndex) {
+    public StageOutput(String name, ShaderType type, @Nullable ShaderBuiltIn builtIn, int location,
+                       String semanticName, int semanticIndex, boolean flat, boolean perInstance) {
+        this(name, type, builtIn, location, semanticName, semanticIndex, flat, perInstance, 0);
+    }
+
+    public StageOutput {
+        if (blendIndex != 0 && (blendIndex != 1 || builtIn != ShaderBuiltIn.FRAG_COLOR || location != 0))
+            throw new IllegalArgumentException("Expected secondary fragment color at location zero");
+    }
+}

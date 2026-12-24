@@ -1,5 +1,8 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.scene.SubpixelLayout;
+import cloud.oruto.scene.GlyphHintingMode;
+
 import cloud.oruto.spi.surface.NativeHandleCapability;
 import cloud.oruto.spi.surface.PresentationSurfaceResetCapability;
 import java.util.function.Consumer;
@@ -219,15 +222,15 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         } else {
             activate("raster");
         }
-        return cpu.get().present(surface, scene, null);
+        return software().present(surface, scene, null);
     }
 
     /// Submits the latest physical size or skips a minimized window.
     @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-        if (surface != window) return cpu.get().present(surface, scene, damage);
+        if (surface != window) return software().present(surface, scene, damage);
         if (surface.metrics().physicalSize().isEmpty()) return false;
         if (remote != null) return browser(remote, scene, damage);
-        if (fallback == null) return cpu.get().present(surface, scene, damage);
+        if (fallback == null) return software().present(surface, scene, damage);
         return fallback.present(surface, scene, damage);
     }
 
@@ -244,7 +247,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             try {
                 if (device == null) {
                     @Nullable var factory = capability.createRemoteGpuHal();
-                    if (factory == null) return cpu.get().present(window, scene, null);
+                    if (factory == null) return software().present(window, scene, null);
                     open(factory);
                     activate("webgpu");
                     damage = null;
@@ -256,7 +259,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                 return recover(window, scene, null);
             }
         }
-        return cpu.get().present(window, scene, damage);
+        return software().present(window, scene, damage);
     }
 
     /// Allocates a new device generation for the latest surface extent.
@@ -290,6 +293,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         // An unchanged retained surface is already current. Skipping it is not a device failure.
         if (chain.retainsPreviousFrame() && damage != null && damage.intersect(new Rect(0, 0,
                 chain.width() / scene.scaleFactor(), chain.height() / scene.scaleFactor())).isEmpty()) return true;
+        renderer.configureText(order, hinting);
         return renderer.renderToSwapchain(scene, chain, resources, damage) != null;
     }
 
@@ -329,6 +333,11 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Keeps the normalized variation instance identical on the CPU and GPU.
     @NotNullByDefault
     private record GpuOutlines(GlyphOutlineResolver source) implements GpuGlyphOutlineResolver {
+        @Override public void beginHinting(FontResourceId id, float ppem, float baseline,
+                                           cloud.oruto.scene.GlyphBlueZones lines) {
+            source.beginHinting(id, ppem, baseline, lines);
+        }
+
         /// Emits a default design.
         @Override public boolean emitOutline(FontResourceId id, int glyph, float size, PathSink sink) {
             return source.emitOutline(id, glyph, size, sink);
@@ -339,5 +348,19 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                                              VariationCoordinates coordinates, PathSink sink) {
             return source.emitOutline(id, glyph, size, coordinates, sink);
         }
+    }
+
+    private volatile SubpixelLayout order = SubpixelLayout.NONE;
+    private volatile GlyphHintingMode hinting = GlyphHintingMode.NONE;
+
+    void configureText(boolean lcd, boolean snap) {
+        order = lcd ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE;
+        hinting = snap ? GlyphHintingMode.AUTO_VERTICAL : GlyphHintingMode.NONE;
+    }
+
+    private CpuSurfacePresenter software() {
+        var presenter = cpu.get();
+        presenter.configureText(order, hinting);
+        return presenter;
     }
 }

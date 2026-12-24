@@ -1,5 +1,8 @@
 package cloud.oruto.render.cpu.internal.tile;
 
+import cloud.oruto.scene.SubpixelLayout;
+import cloud.oruto.scene.GlyphHintingMode;
+
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.base.geometry.IntRect;
@@ -68,6 +71,7 @@ public final class TilePipeline {
             lastDamageLeft = lastDamageTop = lastDamageRight = lastDamageBottom = 0;
             return;
         }
+        t.order = clear.alpha() == 1 || target.alphaMode() == CpuAlphaMode.OPAQUE ? order : SubpixelLayout.NONE;
         t.begin(target, factor, resources);
         try {
             if (scene != null) t.visit(scene.root());
@@ -364,7 +368,11 @@ public final class TilePipeline {
             if (tag == BOX && t.border[i] == 0) fill(i, l, a, r, b, mask);
             return;
         }
-        if (vector) t.strips.copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
+        if (t.lcd[i]) {
+            int stride = width * 3 + 2;
+            if (subpixels.length < stride * height) subpixels = new float[stride * height];
+            t.strips.copy(t.first[i], t.last[i], x0 * 3 - 1, y0, stride, height, subpixels);
+        } else if (vector) t.strips.copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
         if (tag == IMAGE) sampler.bind(t, i);
         float[] dst = layers[layer];
         for (int y = a; y < b; y++) {
@@ -374,6 +382,17 @@ public final class TilePipeline {
                 if (mask[p] == 0) continue;
                 double lx = t.a[i]*(x+0.5)+px, ly = t.d[i]*(x+0.5)+py;
                 double u = lx-t.x[i], v = ly-t.y[i];
+                if (t.lcd[i]) {
+                    int center = (y - y0) * (width * 3 + 2) + (x - x0) * 3 + 1;
+                    var ink = t.paint[i].samples;
+                    for (int channel = 0; channel < 3; channel++) {
+                        int tap = center + (t.order == SubpixelLayout.RGB_HORIZONTAL ? channel : 2 - channel);
+                        float amount = SubpixelLayout.filter(subpixels, tap) * (mask[p] / 255);
+                        int offset = p * 4 + channel;
+                        dst[offset] += (ink[channel] - dst[offset] * ink[3]) * amount;
+                    }
+                    continue;
+                }
                 float cov = vector ? coverage[p] : box(i, u, v);
                 if (tag == SHADOW) cov = shadow(i, u, v, cov);
                 if (t.glyphSize[i] > 0 && cov > 0 && cov < 1) {
@@ -457,5 +476,13 @@ public final class TilePipeline {
             }
             MemorySegment.copy(row, 0, target.segment(), JAVA_BYTE,(long) j*target.strideBytes()+x*4L, n*4);
         }
+    }
+
+    private float[] subpixels = new float[0];
+    private SubpixelLayout order = SubpixelLayout.NONE;
+
+    public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
+        order = layout;
+        t.hinting = hinting;
     }
 }

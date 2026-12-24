@@ -275,9 +275,10 @@ final class VulkanPipelines implements AutoCloseable {
             case SRC_ATOP -> src = da;
             case PLUS -> dst = one;
             case SCREEN -> dst = invColor;
-            case SRC_OVER_PREMULTIPLIED, DUAL_SOURCE_LCD -> { }
+            case DUAL_SOURCE_LCD -> dst = 16;
+            case SRC_OVER_PREMULTIPLIED -> { }
         }
-        var attachment = a.allocateFrom(JAVA_INT, 1, src, dst, 0, src, dst == invColor ? invSa : dst, 0, 15);
+        var attachment = a.allocateFrom(JAVA_INT, 1, src, dst, 0, src, dst == invColor ? invSa : dst == 16 ? 18 : dst, 0, 15);
         var info = struct(a, 56, 26);
         i(info, 28, 1);
         ptr(info, 32, attachment);

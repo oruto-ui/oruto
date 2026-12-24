@@ -1,5 +1,8 @@
 package cloud.oruto.render.cpu;
 
+import cloud.oruto.scene.SubpixelLayout;
+import cloud.oruto.scene.GlyphHintingMode;
+
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.IntRect;
 import cloud.oruto.base.geometry.Rect;
@@ -14,6 +17,8 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class CpuRenderer {
     /// Reusable high-water workspaces.
+    private SubpixelLayout order = SubpixelLayout.NONE;
+    private GlyphHintingMode hinting = GlyphHintingMode.NONE;
     private TilePipeline pipeline = new TilePipeline();
 
     /// Creates a renderer with independent scratch storage.
@@ -50,5 +55,13 @@ public final class CpuRenderer {
     /// Releases retained frame storage between rendering sessions.
     public void trimScratchMemory() {
         pipeline = new TilePipeline();
+        pipeline.configureText(order, hinting);
+    }
+
+    /// Selects physical text rasterization for subsequent frames. Repaint the entire target after changes.
+    public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
+        this.order = layout;
+        this.hinting = hinting;
+        pipeline.configureText(layout, hinting);
     }
 }

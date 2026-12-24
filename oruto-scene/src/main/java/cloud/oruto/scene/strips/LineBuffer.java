@@ -6,7 +6,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Vertically clipped edges, retaining winding contributions left of the viewport.
 @NotNullByDefault
-public final class LineBuffer implements LineSegmentSink {
+public final class LineBuffer implements LineSegmentSink, cloud.oruto.scene.GlyphBlueZones {
     /// Creates an empty buffer. Call reset before collecting edges.
     public LineBuffer() {}
 
@@ -20,6 +20,7 @@ public final class LineBuffer implements LineSegmentSink {
 
     /// Starts an empty batch in device coordinates.
     public void reset(int left, int top, int right, int bottom) {
+        hint = false;
         this.left = left;
         this.top = top;
         this.right = right;
@@ -32,6 +33,7 @@ public final class LineBuffer implements LineSegmentSink {
     /// Clips only the vertical extent. Horizontal edges have zero signed area.
     @Override
     public void accept(float ax, float ay, float bx, float by) {
+        if (hint) hinter.edge(ax, ay, bx, by);
         if (ay == by || Math.max(ay, by) <= top || Math.min(ay, by) >= bottom || Math.min(ax, bx) >= right) return;
         if (size == x0.length) {
             int n = size * 2;
@@ -48,5 +50,27 @@ public final class LineBuffer implements LineSegmentSink {
         y0[size] = u;
         x1[size] = (float) (bx + (v - (double) by) * slope);
         y1[size++] = v;
+    }
+
+    private final VerticalAutoHinter hinter = new VerticalAutoHinter();
+    private boolean hint;
+
+    /// Captures stem candidates before horizontal edges are culled.
+    public void beginHinting(float baseline, float xHeight, float capHeight) {
+        hint = true;
+        hinter.reset(baseline, xHeight, capHeight);
+    }
+
+    /// Applies grid fitting and optional horizontal LCD oversampling before rasterization.
+    public void finishGlyph(boolean lcd) {
+        if (hint) hinter.apply(this);
+        if (lcd) {
+            left *= 3;
+            right *= 3;
+            for (int i = 0; i < size; i++) {
+                x0[i] *= 3;
+                x1[i] *= 3;
+            }
+        }
     }
 }

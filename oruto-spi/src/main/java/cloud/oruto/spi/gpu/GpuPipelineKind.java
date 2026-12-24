@@ -23,5 +23,7 @@ public enum GpuPipelineKind {
     /// Indexed barycentric triangle.
     TRIANGLE_MESH,
     /// Rounded backdrop lens.
-    OPTICAL_GLASS
+    OPTICAL_GLASS,
+    /// Per-channel glyph coverage with a secondary blend output.
+    GLYPH_LCD
 }

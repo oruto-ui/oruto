@@ -115,6 +115,8 @@ final class SceneBatcher extends SceneTraversal {
     /// Records the scene in device coordinates, preserving pixels outside partial damage.
     long render(Scene scene, GpuTexture destination, GpuRenderResources services, @Nullable Rect damage) {
         resources = services;
+        displayScale = scene.scaleFactor();
+        opaqueTarget = scene.backgroundColor().alpha() == 1 ? destination : null;
         target = destination;
         width = validW = destination.width();
         height = validH = destination.height();
@@ -150,6 +152,7 @@ final class SceneBatcher extends SceneTraversal {
     /// Drops references to borrowed targets and ends scratch reservations.
     void release() {
         target = null;
+        opaqueTarget = null;
         resources = GpuRenderResources.EMPTY;
         for (int i = 0; i < depth; i++) scopes[i].parent = scopes[i].mask = null;
         stream.reset();
@@ -739,7 +742,7 @@ final class SceneBatcher extends SceneTraversal {
     /// Coverage and padded upload pixels.
     private final float[] coverage = new float[256 * 256];
     /// Shared upload buffer.
-    private final byte[] pixels = new byte[256 * 256];
+    private byte[] pixels = new byte[256 * 256];
 
     /// Emits one device-aligned instance per resident monochrome glyph.
     private boolean cachedGlyph(GlyphRun run, int j, SolidBrush solid) {
@@ -747,35 +750,51 @@ final class SceneBatcher extends SceneTraversal {
         float size = Math.round(glyphSize(run) * 4) * 0.25f;
         if (size <= 0) return false;
         int phase = (int) ((x - Math.floor(x)) * 4);
+        boolean upright = run.orientation() == cloud.oruto.base.resource.GlyphOrientation.HORIZONTAL_0;
+        boolean hinted = upright && hinting.active(displayScale, size);
+        boolean lcd = upright && !run.verticalLayout() && displayScale < 1.5f && order != SubpixelLayout.NONE && size <= 32
+                && opaqueTarget == target && (depth == 0 || !scopes[depth - 1].pending);
+        var layout = lcd ? order : SubpixelLayout.NONE;
         int index = ((run.glyphId(j) * 31 + (int) (size * 4)) * 4 + phase) & 4095;
         var key = keys[index];
         if (key == null || !key.fontId().equals(run.fontId()) || key.glyphId() != run.glyphId(j)
-                || key.pixelSize() != size || key.subpixelPhase() != phase || !key.variations().equals(run.variations())) {
-            keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase, run.variations());
+                || key.layout() != layout || key.hinted() != hinted || key.pixelSize() != size || key.subpixelPhase() != phase || !key.variations().equals(run.variations())) {
+            keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase, run.variations(), layout, hinted);
         }
         var region = atlas.lookup(key);
         if (region == null) {
             lines.reset(0, 0, 512, 512);
+            if (hinted) resources.glyphs().beginHinting(run.fontId(), size, 256, lines);
             float scale = size / run.fontSize();
             flat.begin(scale, 0, 256 + phase * 0.25f, 0, scale, 256, 0.003f, true, lines);
             boolean found = resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
             flat.finish();
+            lines.finishGlyph(lcd);
             glyphs.reset();
             if (found) glyphs.append(lines, FillRule.NON_ZERO);
-            int l = 512, t = 512, r = 0, b = 0;
+            int l = lcd ? 1536 : 512, t = 512, r = 0, b = 0;
             for (int k = 0; k < glyphs.size(); k++) {
                 l = Math.min(l, glyphs.left(k));
                 r = Math.max(r, glyphs.right(k));
                 t = Math.min(t, glyphs.top(k));
                 b = Math.max(b, glyphs.top(k) + 4);
             }
+            if (lcd && glyphs.size() > 0) {
+                l = (l - 1) / 3;
+                r = (r + 3) / 3;
+            }
             if (l <= 0 || t <= 0 || r >= 512 || b >= 512 || r - l > 254 || b - t > 254) return false;
             int w = Math.max(1, r - l + 2), h = Math.max(1, b - t + 2);
-            Arrays.fill(coverage, 0, w * h, 0f);
-            if (glyphs.size() > 0) glyphs.copy(0, glyphs.size(), l - 1, t - 1, w, h, coverage);
-            for (int k = 0; k < w * h; k++) pixels[k] = (byte) Math.round(coverage[k] * 255);
+            if (lcd) {
+                if (pixels.length < w * h * 4) pixels = new byte[w * h * 4];
+                packLcd(l - 1, t - 1, w, h);
+            } else {
+                glyphs.copy(0, glyphs.size(), l - 1, t - 1, w, h, coverage);
+                for (int k = 0; k < w * h; k++) pixels[k] = (byte) Math.round(coverage[k] * 255);
+            }
             region = atlas.put(key, new GpuImageData(java.lang.foreign.MemorySegment.ofArray(pixels),
-                    w, h, w, GpuTextureFormat.R8_UNORM, true), l - 257, t - 257);
+                    w, h, lcd ? w * 4 : w, lcd ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.R8_UNORM,
+                    true), l - 257, t - 257);
         }
         if (region.width() == 1) return true;
         float left = (float) Math.floor(x) + region.offsetX(), top = Math.round(y) + region.offsetY();
@@ -784,7 +803,8 @@ final class SceneBatcher extends SceneTraversal {
         corners(left, top, left + region.width(), top + region.height());
         var page = region.texture();
         float w = page.width(), h = page.height();
-        int i = stream.add(GLYPH_QUAD, SRC_OVER_PREMULTIPLIED, page, NEAREST, null);
+        int i = stream.add(lcd ? GLYPH_LCD : GLYPH_QUAD,
+                lcd ? GpuBlendState.DUAL_SOURCE_LCD : SRC_OVER_PREMULTIPLIED, page, NEAREST, null);
         stream.put(i, left, top, region.width(), region.height());
         stream.put(i + 4, region.x() / w, region.y() / h, (region.x() + region.width()) / w,
                 (region.y() + region.height()) / h);
@@ -828,4 +848,29 @@ final class SceneBatcher extends SceneTraversal {
 
     /// Interns recent lookup keys without retaining texture references.
     private final @Nullable GlyphCacheKey[] keys = new GlyphCacheKey[4096];
+
+    SubpixelLayout order = SubpixelLayout.NONE;
+    GlyphHintingMode hinting = GlyphHintingMode.NONE;
+    private float displayScale;
+    private @Nullable GpuTexture opaqueTarget;
+    private float[] lcdCoverage = new float[0];
+
+    private void packLcd(int l, int t, int w, int h) {
+        int stride = w * 3 + 2;
+        if (lcdCoverage.length < stride * h) lcdCoverage = new float[stride * h];
+        glyphs.copy(0, glyphs.size(), l * 3 - 1, t, stride, h, lcdCoverage);
+        int step = order == SubpixelLayout.RGB_HORIZONTAL ? 1 : -1;
+        for (int y = 0, out = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int mid = y * stride + x * 3 + 2;
+                int red = SubpixelLayout.filter(lcdCoverage, mid - step);
+                int green = SubpixelLayout.filter(lcdCoverage, mid);
+                int blue = SubpixelLayout.filter(lcdCoverage, mid + step);
+                pixels[out++] = (byte) red;
+                pixels[out++] = (byte) green;
+                pixels[out++] = (byte) blue;
+                pixels[out++] = (byte) Math.max(red, Math.max(green, blue));
+            }
+        }
+    }
 }

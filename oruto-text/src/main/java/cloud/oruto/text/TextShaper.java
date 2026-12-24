@@ -39,26 +39,42 @@ final class TextShaper implements ContextMatcher.Action {
             return input;
         }
         mapper.map(input, text, start, end, face, script, rtl, vertical);
+        boolean complex = false;
+        for (int i = 0; i < input.size; i++) {
+            if (IndicShaper.supported(text.charAt(input.clusters[i]))) {
+                complex = true;
+                break;
+            }
+        }
         @Nullable GsubTable gsub = face.gsub();
         if (gsub != null) {
             directory = gsub;
             classes = face.gdef();
             matcher.reset(input.size);
             plan.select(gsub.layout(), script, style, vertical);
-            for (int lookup = 0; lookup < gsub.lookupCount(); lookup++) {
-                if (plan.masks[lookup] == 0) continue;
-                plan.begin(gsub.layout(), lookup);
-                if (plan.type == 8) {
-                    for (int i = input.size - 1; i >= 0; i--) applyAt(lookup, i, 0);
-                } else {
-                    for (int i = 0; i < input.size;) i = Math.max(i + 1, applyAt(lookup, i, 0));
-                }
+            for (int stage = 0; stage <= (complex ? LAST : 0); stage++) {
+                if (stage == REORDER) IndicShaper.finish(input, text);
+                substitute(gsub, complex ? stage : -1);
             }
             directory = null;
             classes = null;
-        }
+        } else if (complex) IndicShaper.finish(input, text);
         positioner.position(input, font, style, script, plan, vertical, rtl);
         return input;
+    }
+
+    /// Executes each selected lookup once in the appropriate script phase.
+    private void substitute(GsubTable gsub, int stage) {
+        for (int lookup = 0; lookup < gsub.lookupCount(); lookup++) {
+            if (stage >= 0 && plan.stages[lookup] != stage) continue;
+            if (plan.masks[lookup] == 0) continue;
+            plan.begin(gsub.layout(), lookup);
+            if (plan.type == 8) {
+                for (int i = input.size - 1; i >= 0; i--) applyAt(lookup, i, 0);
+            } else {
+                for (int i = 0; i < input.size;) i = Math.max(i + 1, applyAt(lookup, i, 0));
+            }
+        }
     }
 
     /// Tries subtables in order and never reprocesses a newly inserted glyph in the same pass.

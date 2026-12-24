@@ -69,7 +69,8 @@ class MetalMetadataAndMappingTest {
         var layer = GpuPipelineKind.LAYER_COMPOSITE;
         for (var mode : GpuBlendState.values()) {
             var expected = switch (mode) {
-                case SRC_OVER_PREMULTIPLIED, DUAL_SOURCE_LCD -> new Factors(1, 5, 1, 5);
+                case DUAL_SOURCE_LCD -> new Factors(1, 16, 1, 18);
+                case SRC_OVER_PREMULTIPLIED -> new Factors(1, 5, 1, 5);
                 case MULTIPLY, OVERLAY, DARKEN, LIGHTEN, SRC -> new Factors(1, 0, 1, 0);
                 case CLEAR -> new Factors(0, 0, 0, 0);
                 case DST_OVER -> new Factors(9, 1, 9, 1);

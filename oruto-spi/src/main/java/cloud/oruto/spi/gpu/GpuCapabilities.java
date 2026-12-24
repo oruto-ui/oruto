@@ -15,4 +15,6 @@ public record GpuCapabilities(GpuBackendKind backendKind, int maxTextureDimensio
         Objects.requireNonNull(adapterName);
         if (maxTextureDimension <= 0) throw new IllegalArgumentException("Invalid texture limit");
     }
+    /// Whether the device accepts a secondary fragment blend source.
+    public boolean supportsDualSourceBlend() { return supportsDualSourceBlending; }
 }

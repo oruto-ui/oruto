@@ -1,5 +1,8 @@
 package cloud.oruto.core.environment;
 
+import cloud.oruto.scene.SubpixelLayout;
+import cloud.oruto.scene.GlyphHintingMode;
+
 import cloud.oruto.core.font.FontManager;
 import cloud.oruto.core.input.InputModality;
 import cloud.oruto.spi.controller.ControllerGlyphStyle;
@@ -110,4 +113,9 @@ public final class Environment {
     public static Environment mergeSurfaceOverrides(Environment logicalOwnerEnv, Environment hostSurfaceEnv) {
         return logicalOwnerEnv.with(RENDER_SCALE, hostSurfaceEnv.get(RENDER_SCALE));
     }
+
+    /// Preferred physical pixel order for opaque presentation.
+    public static final EnvironmentKey<SubpixelLayout> SUBPIXEL_LAYOUT = EnvironmentKey.of(() -> SubpixelLayout.NONE);
+    /// Low-resolution text grid fitting.
+    public static final EnvironmentKey<GlyphHintingMode> GLYPH_HINTING = EnvironmentKey.of(() -> GlyphHintingMode.NONE);
 }

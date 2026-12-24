@@ -51,7 +51,8 @@ final class ShapingPlan {
             var feature = features.get(i);
             if (feature.tag().value() == tag) return feature.value();
         }
-        return tag == CCMP || tag == LOCL || tag == LIGA || tag == CLIG || tag == RLIG || tag == CALT
+        return stage(tag) < LAST || scriptMask(tag) != COMMON || tag == 0x6162766d || tag == 0x626c776d || tag == 0x64697374
+                || tag == CCMP || tag == LOCL || tag == LIGA || tag == CLIG || tag == RLIG || tag == CALT
                 || tag == CURS || tag == MARK_TAG || tag == MKMK || tag == KERN || vertical && tag == VKRN
                 || tag == ISOL_TAG || tag == INIT_TAG || tag == MEDI_TAG || tag == FINA_TAG
                 || vertical && tag == VERT_TAG ? 1 : 0;
@@ -68,11 +69,12 @@ final class ShapingPlan {
         if (masks.length < count) {
             masks = new int[count];
             choices = new int[count];
+            stages = new int[count];
         }
         Arrays.fill(masks, 0, count, 0);
         Arrays.fill(choices, 0, count, 0);
         hasKern = false;
-        int language = layout.languageOffset(layout.scriptOffset(script), style.language());
+        int language = layout.languageOffset(layout.scriptOffset(version(script), script), style.language());
         if (language == 0) return;
         int n = layout.featureCount(language);
         for (int i = -1; i < n; i++) {
@@ -83,11 +85,12 @@ final class ShapingPlan {
             if (choice == 0 && i >= 0) continue;
             if (tag == KERN) hasKern = true;
             int mask = tag == ISOL_TAG ? ISOL : tag == INIT_TAG ? INIT : tag == MEDI_TAG ? MEDI
-                    : tag == FINA_TAG ? FINA : tag == VERT_TAG ? VERT : tag == VRT2_TAG ? VRT2 : COMMON;
+                    : tag == FINA_TAG ? FINA : tag == VERT_TAG ? VERT : tag == VRT2_TAG ? VRT2 : scriptMask(tag);
             if (indices.length == 0) indices = new int[65535];
             int length = layout.collectLookups(feature, indices, 0);
             for (int j = 0; j < length; j++) {
                 int lookup = indices[j];
+                stages[lookup] = masks[lookup] == 0 ? stage(tag) : Math.min(stages[lookup], stage(tag));
                 masks[lookup] |= mask;
                 choices[lookup] = Math.max(choices[lookup], Math.max(1, choice));
             }
@@ -140,4 +143,52 @@ final class ShapingPlan {
         }
         return -1;
     }
+
+    /// Basic substitutions precede visual reordering and presentation substitutions.
+    static final int REORDER = 13, LAST = 20;
+    private static final int @org.jetbrains.annotations.Unmodifiable [] STAGES = {
+        TableTag.of("locl").value(), TableTag.of("ccmp").value(), TableTag.of("nukt").value(), TableTag.of("akhn").value(),
+        TableTag.of("rphf").value(), TableTag.of("rkrf").value(), TableTag.of("pref").value(), TableTag.of("blwf").value(),
+        TableTag.of("abvf").value(), TableTag.of("half").value(), TableTag.of("pstf").value(), TableTag.of("vatu").value(),
+        TableTag.of("cjct").value(), TableTag.of("init").value(), TableTag.of("pres").value(), TableTag.of("abvs").value(),
+        TableTag.of("blws").value(), TableTag.of("psts").value(), TableTag.of("haln").value(), TableTag.of("calt").value()
+    };
+    int[] stages = new int[0];
+
+    /// OpenType script version two is preferred where present.
+    private static TableTag version(TableTag script) {
+        return switch (script.value()) {
+            case 0x64657661 -> TableTag.of("dev2");
+            case 0x62656e67 -> TableTag.of("bng2");
+            case 0x67757275 -> TableTag.of("gur2");
+            case 0x67756a72 -> TableTag.of("gjr2");
+            case 0x6f727961 -> TableTag.of("ory2");
+            case 0x74616d6c -> TableTag.of("tml2");
+            case 0x74656c75 -> TableTag.of("tel2");
+            case 0x6b6e6461 -> TableTag.of("knd2");
+            case 0x6d6c796d -> TableTag.of("mlm2");
+            case 0x6d796d72 -> TableTag.of("mym2");
+            default -> script;
+        };
+    }
+
+    private static int stage(int tag) {
+        for (int i = 0; i < STAGES.length; i++) if (tag == STAGES[i]) return i;
+        return LAST;
+    }
+
+    private static int scriptMask(int tag) {
+        return switch (tag) {
+            case 0x6c6a6d6f -> HangulShaper.L; // ljmo
+            case 0x766a6d6f -> HangulShaper.V; // vjmo
+            case 0x746a6d6f -> HangulShaper.T; // tjmo
+            case 0x72706866 -> IndicShaper.REPH; // rphf
+            case 0x70726566 -> IndicShaper.PREF; // pref
+            case 0x68616c66 -> IndicShaper.HALF; // half
+            case 0x626c7766 -> IndicShaper.BELOW; // blwf
+            case 0x70737466 -> IndicShaper.POST; // pstf
+            default -> COMMON;
+        };
+    }
+
 }

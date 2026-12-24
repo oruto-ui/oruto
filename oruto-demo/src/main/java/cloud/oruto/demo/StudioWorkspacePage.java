@@ -1,5 +1,10 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.component.EnvironmentProvider;
+import cloud.oruto.text.Hyphens;
+import cloud.oruto.text.WritingMode;
+
 import cloud.oruto.core.widgets.RichTextWidget;
 import cloud.oruto.core.widgets.TextSpan;
 import cloud.oruto.text.FontFeature;
@@ -146,7 +151,26 @@ final class StudioWorkspacePage {
                 StudioComponents.sectionHeader("Typography & Rich Text", "Adjust the upper weight to preview the clip title", null),
                 Row.create().gap(24).crossAxisAlignment(CrossAxisAlignment.START)
                         .children(FlexItem.grow(1).applyTo(faces), FlexItem.grow(1).applyTo(captions)),
-                switches, preview));
+                switches, preview,
+                Row.create().gap(16).children(
+                        new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.VERTICAL_RL),
+                                RichTextWidget.of(TextSpan.builder("2026").combineUpright(true).build(), TextSpan.of("\u5e74"),
+                                        TextSpan.builder("12").combineUpright(true).build(), TextSpan.of("\u6708"))
+                                        .fixedSize(32, 88)),
+                        Column.create().gap(8).children(
+                                RichTextWidget.of(TextSpan.ruby("\u6f22\u5b57", "\u304b\u3093\u3058"),
+                                        TextSpan.of("   International typography")),
+                                TextWidget.of("Soft hy\u00adphens and automatic hyphenation in internationalization.")
+                                        .hyphens(Hyphens.AUTO).fixedSize(220, 64))),
+                Row.create().gap(16).children(
+                        ToggleSwitch.controlled("Vertical hinting", state.hinting, value -> {
+                            state.hinting.set(value);
+                            state.refreshText.run();
+                        }),
+                        ToggleSwitch.controlled("RGB LCD (1x)", state.lcd, value -> {
+                            state.lcd.set(value);
+                            state.refreshText.run();
+                        }))));
     }
 
     /// Materializes a feature switch for the live paragraph.

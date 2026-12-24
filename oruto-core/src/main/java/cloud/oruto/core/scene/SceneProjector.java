@@ -311,10 +311,11 @@ public final class SceneProjector {
                 var brush = highlights == null ? fallback : Brush.solid(span.color());
                 var run = span.glyphRun();
                 float skew = run.syntheticObliqueSkew();
-                if (skew == 0) draw(canvas, run, brush);
+                float sx = span.horizontalScale();
+                if (skew == 0 && sx == 1) draw(canvas, run, brush);
                 else {
                     // Positive Y points down. Keep the baseline fixed and move ascenders right.
-                    canvas.withTransform(new Affine(1, -skew, skew * span.y(), 0, 1, 0), c -> draw(c, run, brush));
+                    canvas.withTransform(new Affine(sx, -skew, (1 - sx) * span.x() + skew * span.y(), 0, 1, 0), c -> draw(c, run, brush));
                 }
             }
             for (var mark : layout.decorations()) {

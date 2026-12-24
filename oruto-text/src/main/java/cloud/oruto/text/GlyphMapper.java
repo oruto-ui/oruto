@@ -76,6 +76,22 @@ final class GlyphMapper {
                     ? GlyphOrientation.ROTATED_90_CW : GlyphOrientation.HORIZONTAL_0;
             int verticalForms = !vertical || vo == VerticalOrientation.R ? 0
                     : vo == VerticalOrientation.U ? VRT2 : VERT;
+            if (HangulShaper.form(first) != 0 || first >= 0xac00 && first <= 0xd7a3) {
+                HangulShaper.map(b, face, text, cluster, next, COMMON | verticalForms | barrier, orientation);
+                barrier = 0;
+                continue;
+            }
+            if (IndicShaper.supported(first)) {
+                int extended = IndicShaper.end(text, cluster, end);
+                if (extended > next) {
+                    next = extended;
+                    graphemes.reset();
+                    if (next < end) graphemes.accept(text.codePointAt(next));
+                }
+                IndicShaper.map(b, face, text, cluster, next, COMMON | verticalForms | barrier, orientation);
+                barrier = text.charAt(next - 1) == 0x200c ? BARRIER : 0;
+                continue;
+            }
             int sequence = b.size;
             for (int p = cluster; p < next;) {
                 int cp = text.codePointAt(p);

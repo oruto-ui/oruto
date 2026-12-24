@@ -125,7 +125,7 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
             immediate = new Com(context.get(ADDRESS, 0));
         }
         try {
-            caps = new GpuCapabilities(GpuBackendKind.D3D11, 16384, false, true,
+            caps = new GpuCapabilities(GpuBackendKind.D3D11, 16384, true, true,
                     warp ? "Microsoft WARP" : "Default DXGI hardware adapter");
             pipelines = new Pipelines(ptr());
         } catch (RuntimeException | Error failure) {

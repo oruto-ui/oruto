@@ -87,7 +87,7 @@ final class LinePlacer {
                 }
                 pen -= hanging;
             }
-            @Nullable var marker = row == layout.rows.getLast() ? layout.marker : null;
+            @Nullable var marker = row.suffix();
             if (marker != null && base == TextDirection.RTL) placeMarker(marker, true);
             var visual = layout.bidi.visualRuns(row.start(), row.end());
             if (visual.size() > 1) layout.flags[row.start()] |= ParagraphLayout.AMBIGUOUS;
@@ -126,7 +126,14 @@ final class LinePlacer {
             var item = layout.items.get(index);
             int a = Math.max(item.start(), start), b = Math.min(item.end(), end);
             float origin = pen;
-            if (item.embed() != null) {
+            if (item.group() != null) {
+                if (a == item.start()) {
+                    var group = item.group();
+                    nested(item, group.base(), false);
+                    if (group.reading() != null) nested(item, group.reading(), true);
+                    pen += group.advance();
+                }
+            } else if (item.embed() != null) {
                 embed(item.embed(), a);
             } else {
                 var buffer = layout.shape(item, a, b, rtl);
@@ -223,7 +230,7 @@ final class LinePlacer {
             bounds = Rect.ofLTRB(bounds.minX() - dx, bounds.minY() - dy, bounds.maxX() + dx, bounds.maxY() + dy);
         }
         var run = GlyphRun.of(font.id(), style.fontSize(), orientation, ids, x, y, bounds, font.face().variations(),
-                font.syntheticBold(), font.syntheticObliqueSkew());
+                font.syntheticBold(), font.syntheticObliqueSkew(), vertical);
         var decoration = style.decoration();
         if (pen > origin && !decoration.lines().isEmpty()) {
             for (var line : decoration.lines()) {
@@ -266,6 +273,7 @@ final class LinePlacer {
             for (int i = row.start(); i < end; i = layout.next(i)) {
                 int cp = layout.text.codePointAt(i), next = layout.next(i);
                 if (next >= end) break;
+                if ((layout.flags[next] & ParagraphLayout.JOIN) != 0 || layout.items.get(layout.indexAt(i)).group() != null) continue;
                 if (pass == 0 ? cp == 32 || cp >= 0x2000 && cp <= 0x200a && cp != 0x2007
                         : Character.isIdeographic(cp) && Character.isIdeographic(layout.text.codePointAt(next))) {
                     gaps[i] = 1;
@@ -279,5 +287,41 @@ final class LinePlacer {
             }
         }
         return 0;
+    }
+
+    private void nested(Item item, TextLayoutResult part, boolean ruby) {
+        var group = Objects.requireNonNull(item.group());
+        float w = part.extent().width(), h = part.extent().height();
+        float along = pen + (group.advance() - (vertical ? h : w)) / 2;
+        float across = baseline + (ruby ? group.readingOffset() : -part.firstBaseline());
+        float dx = vertical ? across : along, dy = vertical ? along : across, sx = 1;
+        if (!ruby && group.combine()) {
+            float em = Objects.requireNonNull(item.style()).fontSize();
+            if (w > em * 1.1f) sx = em / w;
+            dx = baseline - w * sx / 2;
+        }
+        for (var span : part.positionedGlyphRuns()) {
+            var g = span.glyphRun();
+            int n = g.glyphCount();
+            int[] ids = new int[n], starts = new int[n], ends = new int[n], counts = new int[n];
+            float[] x = new float[n], y = new float[n];
+            float shift = dx + (sx - 1) * span.x();
+            for (int i = 0; i < n; i++) {
+                ids[i] = g.glyphId(i);
+                starts[i] = ruby ? item.start() : item.start() + span.cluster(i);
+                ends[i] = ruby ? item.end() : item.start() + span.clusterEnd(i);
+                counts[i] = span.ligatureComponentCount(i);
+                x[i] = g.xOffset(i) + shift;
+                y[i] = g.yOffset(i) + dy;
+            }
+            var b = g.bounds();
+            var bounds = new Rect(b.x() + shift, b.y() + dy, b.width(), b.height());
+            var run = GlyphRun.of(g.fontId(), g.fontSize(), g.orientation(), ids, x, y, bounds,
+                    g.variations(), g.syntheticBold(), g.syntheticObliqueSkew(), vertical);
+            runs.add(new PositionedGlyphRun(run, span.x() + shift, span.y() + dy, span.style(),
+                    starts, ends, counts, sx));
+        }
+        for (var d : part.decorations()) decorations.add(new DecorationSegment(d.line(), d.style(),
+                d.x() + dx, d.y() + dy, d.width(), d.thickness(), d.color()));
     }
 }

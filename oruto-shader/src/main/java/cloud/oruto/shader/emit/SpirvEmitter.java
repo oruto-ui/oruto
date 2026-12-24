@@ -141,14 +141,17 @@ public final class SpirvEmitter {
     }
 
     /// Defines an interface variable.
-    private void io(int storage, String name, ShaderType t, @Nullable ShaderBuiltIn builtin, int location, boolean flat) {
+    private void io(int storage, String name, ShaderType t, @Nullable ShaderBuiltIn builtin, int location, boolean flat, int blendIndex) {
         int id = variable(name, storage, type(t));
         (storage == 1 ? inputs : outputs).put(name, id);
         switch (builtin) {
             case VERTEX_INDEX -> annotations.op(71, id, 11, 42);
             case POSITION -> annotations.op(71, id, 11, 0);
             case FRAG_COORD -> annotations.op(71, id, 11, 15);
-            case FRAG_COLOR -> annotations.op(71, id, 30, 0);
+            case FRAG_COLOR -> {
+                annotations.op(71, id, 30, 0);
+                if (blendIndex != 0) annotations.op(71, id, 32, blendIndex);
+            }
             case null -> {
                 annotations.op(71, id, 30, location);
                 if (flat) annotations.op(71, id, 14);
@@ -227,8 +230,8 @@ public final class SpirvEmitter {
             resource(b.name(), b.set(), b.binding(), 0, declare(25, type(b.componentType()), 1, 0, 0, 0, 1, 0));
         }
         for (var b : module.samplers()) resource(b.name(), b.set(), b.binding(), 0, declare(26));
-        for (var a : entry.inputs()) io(1, a.name(), a.type(), a.builtIn(), a.location(), fragment && a.flat());
-        for (var a : entry.outputs()) io(3, a.name(), a.type(), a.builtIn(), a.location(), !fragment && a.flat());
+        for (var a : entry.inputs()) io(1, a.name(), a.type(), a.builtIn(), a.location(), fragment && a.flat(), 0);
+        for (var a : entry.outputs()) io(3, a.name(), a.type(), a.builtIn(), a.location(), !fragment && a.flat(), a.blendIndex());
         for (var f : reachable) function(f);
         int main = functionId(entry.name());
         var binary = new Section();

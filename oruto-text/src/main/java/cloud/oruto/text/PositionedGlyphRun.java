@@ -20,6 +20,17 @@ public final class PositionedGlyphRun {
 
     /// Takes ownership of newly emitted cluster metadata.
     PositionedGlyphRun(GlyphRun run, float x, float y, TextStyle style, int[] clusters, int[] ends, int[] components) {
+        this(run, x, y, style, clusters, ends, components, 1);
+    }
+
+    private final float horizontalScale;
+
+    /// Inline compression about x for horizontal digits in vertical text.
+    public float horizontalScale() { return horizontalScale; }
+
+    PositionedGlyphRun(GlyphRun run, float x, float y, TextStyle style, int[] clusters, int[] ends,
+                       int[] components, float horizontalScale) {
+        this.horizontalScale = horizontalScale;
         this.run = run;
         this.x = x;
         this.y = y;

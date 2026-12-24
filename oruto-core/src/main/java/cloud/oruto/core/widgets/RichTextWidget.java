@@ -1,5 +1,6 @@
 package cloud.oruto.core.widgets;
 
+
 import org.jetbrains.annotations.*;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
@@ -30,7 +31,7 @@ public final class RichTextWidget extends TextBlock {
     @NotNullByDefault
     private record Key(float width, WritingMode mode, TextDirection direction, Locale locale,
                        @Nullable FontManager manager, @Nullable FontFallbackChain fallback,
-                       FontSynthesis synthesis, boolean optical, TextSpan root) {}
+                       FontSynthesis synthesis, boolean optical, Hyphens hyphens, TextSpan root) {}
 
     /// Cached immutable paragraph and its inline targets.
     @NotNullByDefault
@@ -38,7 +39,7 @@ public final class RichTextWidget extends TextBlock {
                           @Unmodifiable List<Link> links) {}
 
     /// Per-widget shaping scratch.
-    private final TextLayoutEngine engine = new TextLayoutEngine();
+    private final TextLayoutEngine engine = TextLayoutEngine.withDefaultDictionaries();
     /// Optional reactive source.
     private final @Nullable Supplier<? extends List<TextSpan>> binding;
     /// Flattened source text.
@@ -164,9 +165,11 @@ public final class RichTextWidget extends TextBlock {
                 var mark = Objects.requireNonNull(s.decoration());
                 if (mark.color() == null) mark = mark.withColor(s.foreground());
                 var style = TextStyle.builder(chain, s.fontSize()).language(TextWidget.language(key.locale))
-                        .color(s.foreground()).decoration(mark).features(s.fontFeatures()).styleTag(tag)
+                        .color(s.foreground()).decoration(mark).features(s.fontFeatures()).styleTag(tag).combineUpright(s.combineUpright())
                         .letterSpacing(s.letterSpacing()).lineHeightMultiplier(height).build();
-                out.append(s.text(), key.manager == null ? style.withWeight(s.fontWeight()) : style);
+                var resolved = key.manager == null ? style.withWeight(s.fontWeight()) : style;
+                if (s.ruby() == null) out.append(s.text(), resolved);
+                else out.appendRuby(s.text(), resolved, s.ruby());
             }
             if (s.embed() != null) out.appendEmbed(s.embed());
         }
@@ -184,13 +187,13 @@ public final class RichTextWidget extends TextBlock {
         @Nullable var manager = env.get(Environment.FONT_MANAGER);
         var key = new Key(width, env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
                 env.get(Environment.LOCALE), manager, manager == null ? env.get(TextWidget.FONTS) : null,
-                presented(StyleKey.FONT_SYNTHESIS), presented(StyleKey.FONT_OPTICAL_SIZING), root);
+                presented(StyleKey.FONT_SYNTHESIS), presented(StyleKey.FONT_OPTICAL_SIZING), hyphens == null ? presented(StyleKey.HYPHENS) : hyphens, root);
         if (layout != null && layout.key.equals(key)) return layout;
         var out = TextParagraph.builder();
         var leaves = new ArrayList<TextSpan>();
         for (var span : spans) append(out, span, root, key, leaves);
         var result = engine.layout(out.build(), new TextLayoutConstraints(width, key.mode, key.direction, align,
-                revision, 64, limit, overflow));
+                revision, 64, limit, overflow, key.hyphens, null, key.locale));
         var highlights = new ArrayList<Highlight>();
         var links = new ArrayList<Link>();
         int start = 0;
@@ -257,4 +260,13 @@ public final class RichTextWidget extends TextBlock {
             }
         } else if (!hovering) pressed = null;
     }
+    /// Overrides inherited hyphenation.
+    public RichTextWidget hyphens(Hyphens value) {
+        checkMutation();
+        hyphens = Objects.requireNonNull(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    private @Nullable Hyphens hyphens;
 }

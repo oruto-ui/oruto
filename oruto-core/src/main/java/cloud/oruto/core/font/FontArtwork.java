@@ -156,4 +156,13 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         sources.clear();
         images.clear();
     }
+
+    @Override public void beginHinting(FontResourceId id, float ppem, float baseline,
+                                       cloud.oruto.scene.GlyphBlueZones lines) {
+        @Nullable var face = faces.get(id);
+        if (face == null) return;
+        var metrics = face.metrics();
+        float k = ppem / metrics.unitsPerEm();
+        lines.beginHinting(baseline, metrics.xHeight() * k, metrics.capHeight() * k);
+    }
 }

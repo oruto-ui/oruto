@@ -145,7 +145,11 @@ Planned Optional Modules:
 - The shaper orders combining marks within graphemes, filters glyphs with `GDEF`, and shares bounded contextual matching between substitution and positioning. Variable anchors and value records use the face's normalized coordinates.
 - Emoji presentation and sequence coverage guide grapheme fallback. Color artwork supports bitmap strikes, foreground-aware CPAL v1 palette selection and variable COLRv1 paints.
 - `RichTextWidget` resolves nested `TextSpan` overrides into one paragraph for wrapping, selection and inline links. It shares `FONT_FEATURES`, mixed-size baseline metrics, ellipsis, justification and decorations with plain text. Horizontal underlines skip descenders by default.
-- **Further work** includes Indic and USE shaping, Hangul Jamo composition, Apple AAT, OT-SVG, dictionary line breaking, hyphenation, OpenType BASE, ruby, vertical text-combine, low-DPI hinting, stem darkening and LCD subpixel antialiasing.
+- Hangul uses a covered precomposed syllable or positional Jamo features. Indic and USE rules apply syllable-local OpenType substitutions and reorder marks while retaining source ranges. Results depend on the font's script coverage and features.
+- Widgets use compact Thai, Lao, Khmer and Myanmar dictionaries with syllable fallback. Direct clients opt in with `TextLayoutEngine.withDefaultDictionaries()`. Manual soft hyphens are enabled by default. `Hyphens.AUTO` accepts language-specific patterns through `HyphenationProvider` and includes a small English pattern set.
+- `appendRuby` keeps readings with their base and reserves space on the annotated side. `combineUpright` fits a short horizontal span into one vertical em.
+- `configureText` selects optional vertical grid fitting up to 24 ppem and RGB or BGR horizontal LCD coverage up to 32 ppem below 1.5x scale. Leave LCD disabled for unknown panel layouts. Isolated layers, vertical text, WebGPU and unsupported devices use grayscale. Changing the policy requires a full repaint.
+- **Further work** includes Apple AAT, OT-SVG, OpenType BASE and broader language-specific vocabulary and shaping conformance tests.
 
 ### 5.3 Pluggable Image Codecs (`oruto-image`)
 - Stateless `ImageCodecRegistry` SPI over read-only `MemorySegment` inputs and poolable `AutoCloseable` `PixelBuffer`s (explicit `PixelFormat`, `AlphaMode`, orientation, CICP/ICC, pixel-bomb limits, `CancellationToken`). Ships minimal zero-dependency built-ins (**`PNG`**, **`QOI`**; external codecs like **`jwebp`** plug in via registration/`ServiceLoader`), plus optional **`IncrementalDecodeSession`** progressive decoding and zero-copy container auxiliary slices (`MOTION_VIDEO` Motion Photos, `HDR_GAIN_MAP`, `EMBEDDED_THUMBNAIL`, `DEPTH_MAP`, `ALPHA_MATTE`).
@@ -234,7 +238,7 @@ Embedded content exposes one `Linker`-free, `java.desktop`-free **`oruto-webview
 | DevTools, headless test harness, architecture guardrails, 3-OS CI, unified demo | **Implemented** | `devtools`, `test`, `arch-checks`, `demo` |
 | Optional JCEF / JBR OSR bridge (`:oruto-webview-jcef`) | **Planned (Next)** | `webview-jcef` |
 | Focus Architecture upgrade (Section 7.2: `FOCUS_WITHIN`, `FocusHandle`, `Alt+Tab`, cross-boundary) | **Planned (Next)** | `spi`, `core`, `widgets`, `platform-*`, `webview*` |
-| Browser-grade typography (Section 5: `FontManager`/`mmap`, `GSUB 5–8`/`GPOS 3–8`, Indic/USE, `WOFF2`, `CBDT`/`sbix`, hinting) | **Phases 1–2, web fonts and static subsetting implemented** | `font`, `text`, `core`, `render-*`, `platform-*` |
+| Browser-grade typography (Section 5: `FontManager`/`mmap`, `GSUB 5–8`/`GPOS 3–8`, Indic/USE, `WOFF2`, `CBDT`/`sbix`, hinting) | **Phases 1–3, web fonts and static subsetting** | `font`, `text`, `core`, `render-*`, `platform-*` |
 | Vector PDF printing (`oruto-print`), build-time i18n (`oruto-i18n`), Terminal UI (`oruto-tui`) | **Planned** | `print`, `i18n`, `tui` |
 | Full `native-image` CI, HDR / `EXACT_BYPASS` / YUV underlays, `Syphon`/`PipeWire`, `MediaSessionHost`, Tier-3 targets | **Planned / Exploratory** | Optional SPI extensions |
 

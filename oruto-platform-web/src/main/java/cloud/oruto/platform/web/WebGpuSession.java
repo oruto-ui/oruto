@@ -69,6 +69,7 @@ final class WebGpuSession implements RemoteGpuCapability {
         var entries = OrutoUiShaders.compileBundle().entries();
         var names = new ArrayList<String>();
         for (var kind : GpuPipelineKind.values()) {
+            if (kind == GpuPipelineKind.GLYPH_LCD) continue;
             String suffix = kind.name().toLowerCase(Locale.ROOT);
             names.add(entries.get("vs_" + suffix).name());
             names.add(entries.get("ps_" + suffix).name());

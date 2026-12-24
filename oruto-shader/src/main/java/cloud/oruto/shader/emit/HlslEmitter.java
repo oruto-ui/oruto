@@ -108,7 +108,9 @@ public final class HlslEmitter {
             line("struct " + result + " {");
             for (var output : f.outputs()) {
                 line("    " + (output.flat() ? "nointerpolation " : "") + type(output.type()) + " a_" + output.name()
-                        + " : " + semantic(output.builtIn(), output.semanticName(), output.semanticIndex()) + ";");
+                        + " : " + (output.builtIn() == ShaderBuiltIn.FRAG_COLOR && f.outputs().size() > 1
+                        ? "SV_Target" + output.blendIndex()
+                        : semantic(output.builtIn(), output.semanticName(), output.semanticIndex())) + ";");
             }
             line("};");
         }

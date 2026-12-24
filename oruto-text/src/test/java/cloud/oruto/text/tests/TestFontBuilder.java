@@ -269,4 +269,17 @@ final class TestFontBuilder {
                 new cloud.oruto.text.TextLayoutConstraints(1000, cloud.oruto.text.WritingMode.HORIZONTAL_TB,
                         cloud.oruto.text.TextDirection.LTR, cloud.oruto.text.TextAlign.START, 0, 64));
     }
+
+    /// Maps each listed scalar to a consecutive test glyph starting at 10.
+    TestFontBuilder script(String alphabet, Map<String, byte[]> features) {
+        var map = new TreeMap<Integer, Integer>();
+        int id = 10;
+        for (int cp : alphabet.codePoints().toArray()) map.put(cp, id++);
+        var groups = ByteBuffer.allocate(map.size() * 12);
+        map.forEach((cp, glyph) -> groups.putInt(cp).putInt(cp).putInt(glyph));
+        table("cmap", cat(words(0, 1, 3, 10), ints(12), words(12, 0),
+                ints(16 + groups.capacity(), 0, map.size()), groups.array()));
+        if (!features.isEmpty()) table("GSUB", layout(new TreeMap<>(features)));
+        return this;
+    }
 }
