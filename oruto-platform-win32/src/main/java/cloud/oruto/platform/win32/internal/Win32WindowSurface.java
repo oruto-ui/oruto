@@ -19,18 +19,23 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 final class Win32WindowSurface extends Win32Surface implements WindowSurface, WindowPlacementCapability, NativeViewHostCapability {
     /// Outer frame relative to the owning monitor.
     @Override public Rect screenBounds() {
+        requireLive();
         try (var a = Arena.ofConfined()) {
             var r = a.allocate(16,4);
             GetWindowRect.check(hwnd,r);
             long id = MonitorFromWindow.pointer(hwnd,2).address();
-            for (var d : loop.displays.displays()) if (d.displayId() == id)
-                return d.logical(Win32Displays.rect(r,0));
+            for (int attempt = 0; attempt < 2; attempt++) {
+                for (var d : loop.displays.displays()) if (d.displayId() == id)
+                    return d.logical(Win32Displays.rect(r,0));
+                if (attempt == 0) loop.displays.refresh();
+            }
             throw new IllegalStateException("Monitor disconnected");
         }
     }
 
     /// Moves without changing activation or stacking order.
     @Override public void setScreenBounds(Rect bounds) {
+        requireLive();
         var r = loop.displays.target(bounds).physical(bounds);
         SetWindowPos.check(hwnd,NULL,r.x(),r.y(),r.width(),r.height(),0x14);
     }

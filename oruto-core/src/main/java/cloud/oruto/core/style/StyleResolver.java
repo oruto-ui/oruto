@@ -83,7 +83,8 @@ public final class StyleResolver implements AutoCloseable {
 
         /// Samples a configured transition, or follows the inherited presentation directly.
         int present(StyleResolver resolver, long now, boolean reduced) {
-            @Nullable TransitionSpec spec = reduced ? null : resolver.transition(key);
+            @Nullable TransitionSpec spec = reduced || winner == null && key.inherited() && !track.active()
+                    ? null : resolver.transition(key);
             T instant = winner == null && !reduced ? resolver.inherited(key, true) : next;
             return track.update(next, instant, spec, now);
         }
@@ -160,6 +161,9 @@ public final class StyleResolver implements AutoCloseable {
     private <T> void consider(Rule<T> rule, boolean forced, int priority) {
         var slot = slot(rule.key());
         if ((states & rule.required()) != rule.required() || rule.layer() == Layer.FORCED && !forced) return;
+        if (slot.winner != null && slot.winner.layer() == Layer.FORCED && rule.layer() != Layer.FORCED && priority < 2) {
+            return;
+        }
         if (slot.winner == null || slot.priority < priority || rule.overrides(slot.winner)) {
             slot.winner = rule;
             slot.priority = priority;

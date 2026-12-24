@@ -260,7 +260,23 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
             return quoteJson(text(result));
         }
         if ((byte)call("bppp", SEND, result, sel("isKindOfClass:"), cls("NSNumber")) != 0) {
+            String objcType = utf8(ptr(result, "objCType"));
+            if ("c".equals(objcType) || "B".equals(objcType)) {
+                return (byte)call("bpp", SEND, result, sel("boolValue")) != 0 ? "true" : "false";
+            }
             return text(ptr(result, "stringValue"));
+        }
+        if ((byte)call("bppp", SEND, cls("NSJSONSerialization"), sel("isValidJSONObject:"), result) != 0) {
+            var jsonData = (MemorySegment)call("pppplp", SEND, cls("NSJSONSerialization"),
+                    sel("dataWithJSONObject:options:error:"), result, 0L, NULL);
+            if (jsonData.address() != 0) {
+                var jsonText = (MemorySegment)call("ppppl", SEND, ptr(cls("NSString"), "alloc"),
+                        sel("initWithData:encoding:"), jsonData, 4L);
+                if (jsonText.address() != 0) {
+                    try { return text(jsonText); }
+                    finally { send(jsonText, "release"); }
+                }
+            }
         }
         return quoteJson(text(ptr(result, "description")));
     }
@@ -306,10 +322,12 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
     @Override public void postMessage(String channel, String payload) { evaluateJs(WebViewBridgeScripts.dispatch(channel, payload)); }
     /// Requests AppKit focus.
     @Override public void setFocused(boolean value) {
+        if (closed || web.address() == 0) return;
         if (value) call("bppp", SEND, ptr(web, "window"), sel("makeFirstResponder:"), web);
     }
     /// Sizes the browser in logical points.
     @Override public void resize(float width, float height, float scale) {
+        if (closed || web.address() == 0) return;
         try (var a = Arena.ofConfined()) {
             call("vppR", SEND, web, sel("setFrame:"), a.allocateFrom(JAVA_DOUBLE, 0.0, 0.0, width, height));
         }
@@ -321,6 +339,7 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
         if (closed) return;
         closed = true;
         if (slot != null) slot.setPlacementListener(null);
+        slot = null;
         LIVE.remove(delegate.address());
         for (var future : scripts.values()) future.cancel(false);
         scripts.clear();
@@ -330,11 +349,16 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
             send(web, "stopLoading");
             send(web, "removeFromSuperview");
             send(web, "release");
+            web = NULL;
         }
         if (manager.address() != 0) {
             set(manager, "removeScriptMessageHandlerForName:", str("oruto"));
             send(manager, "release");
+            manager = NULL;
         }
-        if (delegate.address() != 0) send(delegate, "release");
+        if (delegate.address() != 0) {
+            send(delegate, "release");
+            delegate = NULL;
+        }
     }
 }

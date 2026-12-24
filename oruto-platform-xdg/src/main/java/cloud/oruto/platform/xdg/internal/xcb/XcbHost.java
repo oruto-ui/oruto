@@ -29,10 +29,10 @@ public final class XcbHost implements XdgDisplay, GlobalShortcutCapability {
         loop.check();
         if (closed) return CompletableFuture.completedFuture(null);
         int sym = XdgShortcutMapper.symbol(s.key());
-        int code = 8;
-        while (code<=255 && symbol(code,0)!=sym) code++;
+        int code = Math.max(8, api.minKeycode);
+        while (code<=api.maxKeycode && symbol(code,0)!=sym) code++;
         int mask = XdgShortcutMapper.modifiers(s.modifiersMask());
-        if (code>255 || grabs.containsKey(code<<8|mask)) return CompletableFuture.completedFuture(null);
+        if (code>api.maxKeycode || grabs.containsKey(code<<8|mask)) return CompletableFuture.completedFuture(null);
         var grab = new Grab(s,code,mask,Objects.requireNonNull(action));
         grabs.put(code<<8|mask,grab);
         for (int locks : LOCKS) {
@@ -176,10 +176,15 @@ public final class XcbHost implements XdgDisplay, GlobalShortcutCapability {
         if (group >= symbols.length || symbols[group] == 0) group = 0;
         int first = symbols[group];
         boolean shift = (state & 1) != 0;
-        if (Character.isLetter(first) && (state & 2) != 0) shift = !shift;
+        boolean unicode = (first >>> 24) == 1;
+        boolean latinOrUnicode = first > 0 && (first < 0x100 || unicode);
+        int cp = unicode ? first & 0xffffff : first;
+        if (latinOrUnicode && Character.isLetter(cp) && (state & 2) != 0) shift = !shift;
         if (!shift) return first;
-        return group + 1 < symbols.length && symbols[group + 1] != 0
-                ? symbols[group + 1] : Character.toUpperCase(first);
+        if (group + 1 < symbols.length && symbols[group + 1] != 0) return symbols[group + 1];
+        if (!latinOrUnicode) return first;
+        int upper = Character.toUpperCase(cp);
+        return unicode ? 0x01000000 | upper : upper;
     }
 
     /// Creates an initially unmapped top-level window.

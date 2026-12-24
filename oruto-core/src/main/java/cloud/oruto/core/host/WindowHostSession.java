@@ -605,9 +605,12 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             }
             modality(InputModality.MOUSE_KEYBOARD, null);
             if (!shortcut(key)) {
-                boolean handled = ui.inputDispatcher().dispatch(key);
-                if (!handled && registration != null && key.action() == KeyAction.DOWN
-                        && key.physicalKey() == PhysicalKey.ESCAPE) {
+                boolean escape = registration != null && key.action() == KeyAction.DOWN
+                        && key.physicalKey() == PhysicalKey.ESCAPE;
+                boolean handled = escape
+                        ? ui.inputDispatcher().dispatchConsumed(key)
+                        : ui.inputDispatcher().dispatch(key);
+                if (escape && !handled) {
                     cancelPopup();
                 }
             }
@@ -766,7 +769,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             if (remoteDrop != null) remoteDrop.setDropHandler(null);
             if (ime != null || remoteIme != null) {
                 ui.focusManager().setFocusListener(null);
-                if (surface.lifecycleState() != SurfaceLifecycleState.CLOSED) syncEditor();
+                if (remoteIme != null) disconnectEditor(remoteIme);
+                if (ime != null && surface.lifecycleState() != SurfaceLifecycleState.CLOSED) disconnectEditor(ime);
+                editor = null;
             }
             if (surface.lifecycleState() != SurfaceLifecycleState.CLOSED) surface.setEventListener(null);
         }

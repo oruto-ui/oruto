@@ -120,18 +120,23 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
     /// Preserve the membership before a primary-modified press toggles its target.
     @Override
     void beforePress(PointerEvent event) {
+        if (selection.mode() != SelectionMode.MULTIPLE) return;
+        if (!dragging) reset();
         if (pointer < 0 && additive(event)) retained = selection.selectedKeys().peek();
     }
 
     /// Starts a marquee when dragging in multiple-selection mode.
     @Override
     void sample(PointerEvent event, float px, float py) {
-        if (event.action() == PointerAction.DOWN && pointer < 0) {
+        if (event.action() == PointerAction.DOWN) {
             if (selection.mode() != SelectionMode.MULTIPLE) return;
-            pointer = event.pointerId();
-            anchorX = x = px;
-            anchorY = offset + py;
-            y = py;
+            if (!dragging) pointer = -1;
+            if (pointer < 0) {
+                pointer = event.pointerId();
+                anchorX = x = px;
+                anchorY = offset + py;
+                y = py;
+            }
         } else if (event.pointerId() == pointer) {
             x = px;
             y = py;

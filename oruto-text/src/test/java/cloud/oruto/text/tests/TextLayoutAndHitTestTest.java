@@ -169,4 +169,17 @@ final class TextLayoutAndHitTestTest {
         assertTrue(result.lines().stream().allMatch(l -> l.endUtf16() - l.startUtf16() <= 3 * 4096));
         assertEquals(input.length(), result.glyphRuns().stream().mapToInt(GlyphRun::glyphCount).sum());
     }
+
+    /// RTL trailing spaces hang past the line box start edge, while NBSP and space-before-! wrap together.
+    @Test
+    void hangingSpaceRules() {
+        var rtl = layout("\u05d0\u05d1 ", 24, HORIZONTAL_TB, TextAlign.START);
+        assertEquals(1, rtl.lines().size());
+        assertEquals(0f, rtl.lines().getFirst().bounds().x());
+        assertEquals(24f, rtl.lines().getFirst().bounds().width());
+        var nbsp = layout("AA\u00A0B", 30, HORIZONTAL_TB, TextAlign.START);
+        assertEquals(2, nbsp.lines().size());
+        var bang = layout("AA !", 30, HORIZONTAL_TB, TextAlign.START);
+        assertEquals(2, bang.lines().size());
+    }
 }

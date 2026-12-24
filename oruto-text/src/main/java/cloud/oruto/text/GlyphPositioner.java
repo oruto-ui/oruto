@@ -59,9 +59,21 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
             legacyKern(b, face);
         }
         float pen = 0, cross = 0;
+        int clusterEnd = 0, spacingTarget = -1;
         for (int i = 0; i < b.size; i++) {
-            boolean last = i + 1 == b.size || b.clusters[i] != b.clusters[i + 1];
-            float step = Math.max(0, b.advances[i] + (last ? style.letterSpacing() : 0));
+            if (i == clusterEnd) {
+                // Attach letter spacing to the last glyph with positive advance, or the first glyph if all are zero.
+                int target = i;
+                int end = i + 1;
+                while (end < b.size && b.clusters[end] == b.clusters[i]) {
+                    if (b.advances[end] > 0) target = end;
+                    end++;
+                }
+                if (b.advances[target] <= 0) target = i;
+                clusterEnd = end;
+                spacingTarget = target;
+            }
+            float step = Math.max(0, b.advances[i] + (i == spacingTarget ? style.letterSpacing() : 0));
             b.advances[i] = step;
             float origin = rtl ? -pen - step : pen;
             pen += step;
@@ -122,6 +134,8 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
                 if (type == 4 && base >= 0 && table.lookupMarkBasePos(sub, b.glyphIds[base], id, this)) {
                     b.attachment[i] = base;
                     b.advances[i] = 0;
+                    b.xOffset[i] = 0;
+                    b.yOffset[i] = 0;
                     place(b, i, anchorX, anchorY);
                     break;
                 }

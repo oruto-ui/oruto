@@ -193,18 +193,26 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
 
     /// Performs the uncancelled pointer action.
     public final void handlePointer(RoutedEventContext<PointerEvent> cx) {
-        if (!isDisabled() || cx.event().action() == PointerAction.CANCEL) behavior.pointer(self(), cx);
+        @Nullable PartId part = cx.targetPartId();
+        boolean partDisabled = part != null && (isPartDisabled(part)
+                || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
+        if ((!isDisabled() && !partDisabled) || cx.event().action() == PointerAction.CANCEL) behavior.pointer(self(), cx);
     }
 
     /// Performs the uncancelled keyboard action.
     public final void handleKey(RoutedEventContext<KeyEvent> cx) {
-        if (!isDisabled()) behavior.key(self(), cx);
+        @Nullable PartId part = cx.targetPartId();
+        boolean partDisabled = part != null && (isPartDisabled(part)
+                || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
+        if (!isDisabled() && !partDisabled) behavior.key(self(), cx);
     }
 
     /// Invokes the semantic equivalent of an input action.
     public final boolean performAction(@Nullable PartId part, SemanticAction action, @Nullable Object argument) {
         checkMutation();
-        return isMounted() && !isDisabled() && behavior.perform(self(), part, action, argument);
+        boolean partDisabled = part != null && (isPartDisabled(part)
+                || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
+        return isMounted() && !isDisabled() && !partDisabled && behavior.perform(self(), part, action, argument);
     }
 
     /// Drops transient flags when this binding retires.

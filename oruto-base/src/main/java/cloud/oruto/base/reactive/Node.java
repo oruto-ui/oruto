@@ -29,8 +29,15 @@ abstract class Node {
     /// Pulls before recording a version for the caller.
     final void read(boolean track) {
         context.checkThread();
-        pull();
         @Nullable Computation observer = context.tracker;
+        try {
+            pull();
+        } catch (ReactiveCycleException ex) {
+            throw ex;
+        } catch (RuntimeException | Error ex) {
+            if (track && observer != null) observer.observeFailed(this);
+            throw ex;
+        }
         if (track && observer != null) observer.observe(this);
     }
 

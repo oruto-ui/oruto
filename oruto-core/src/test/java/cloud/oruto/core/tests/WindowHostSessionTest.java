@@ -182,6 +182,27 @@ final class WindowHostSessionTest {
         assertTrue(host.closed);
     }
 
+    /// Pressing Escape inside a popup with a focused non-consuming button dismisses the popup.
+    @Test
+    void popupEscapeDismissesWithFocusedControl() {
+        var posted = new java.util.ArrayDeque<Runnable>();
+        var host = new Host() {
+            @Override public void post(Runnable task) { posted.addLast(task); }
+        };
+        var anchor = new PopupAnchor(new Rect(0, 0, 10, 10), Point.ZERO, PopupFlipRule.NONE);
+        var session = new WindowHostSession(host, host, new UiRuntime(), (surface, scene, damage) -> true,
+                new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+        session.mount(Button.of("Root"));
+        var button = Button.of("PopupBtn");
+        var popup = session.openPopup(anchor, new Size(60, 40), button);
+        popup.runtime().focusManager().requestFocus(new cloud.oruto.core.focus.FocusTarget(button), true);
+        ((Host) popup.surface()).listener().onKeyEvent(
+                new cloud.oruto.spi.surface.HostKeyEvent(cloud.oruto.spi.surface.HostKeyAction.DOWN, 27, 1, null, 0, host.nanoTime()));
+        while (!posted.isEmpty()) posted.removeFirst().run();
+        assertTrue(((Host) popup.surface()).closed);
+        session.close();
+    }
+
     /// Bounds the artificial stall so a test failure cannot strand the worker.
     private static void await(CountDownLatch latch) {
         try {

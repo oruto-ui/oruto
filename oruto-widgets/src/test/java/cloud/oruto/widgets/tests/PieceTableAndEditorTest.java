@@ -142,4 +142,22 @@ final class PieceTableAndEditorTest {
             assertEquals("abcd\nx\n1234", e.document().snapshot().fullText());
         }
     }
+
+    /// Word navigation, word deletion, and rejected IME updates preserve caret and document invariants.
+    @Test
+    void wordNavigationAndRejectedIme() {
+        try (var h = host()) {
+            var e = TextEditor.of("one two three").fonts(TestFonts.chain());
+            h.mount(e, Environment.empty().with(PlatformEtiquette.KEY, PlatformEtiquette.WINDOWS_LINUX));
+            h.click(12, 10);
+            e.select(e.document().snapshot().length(), e.document().snapshot().length());
+            h.pressKey(PhysicalKey.LEFT, KeyEvent.CTRL, null);
+            assertEquals(8, e.selectionEndUtf16());
+            h.pressKey(PhysicalKey.BACKSPACE, KeyEvent.CTRL, null);
+            assertEquals("one three", e.document().snapshot().fullText());
+            e.applyImeEvent(new ImeEvent(ImeEventKind.UPDATE_PREEDIT, "xx", 999, 1001, List.of(), 0, 2));
+            assertFalse(e.hasPreedit());
+            assertEquals("one three", e.document().snapshot().fullText());
+        }
+    }
 }

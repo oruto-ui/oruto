@@ -48,7 +48,7 @@ public enum ShaderType {
     /// Square matrix shape.
     public boolean isMatrix() { return ordinal() >= MAT2.ordinal(); }
     /// Required byte alignment in a uniform block.
-    public int std140Alignment() { return Math.min(16, componentCount() * 4); }
+    public int std140Alignment() { return componentCount() >= 3 ? 16 : componentCount() * 4; }
     /// Member size before alignment of the next field.
     public int std140Size() {
         return isMatrix() ? (ordinal() - MAT2.ordinal() + 2) * 16 : componentCount() * 4;

@@ -94,4 +94,14 @@ final class WebServerSecurityTest {
             }
         }
     }
+
+    /// Accepts IPv6 loopback origins for TCP loopback listeners.
+    @Test void ipv6LoopbackOriginAllowed() throws Exception {
+        try (var host = new WebPlatformHost()) {
+            var address = new InetSocketAddress("127.0.0.1", host.port());
+            String origin = "\r\nOrigin: http://[::1]:" + host.port();
+            String cookie = "\r\nCookie: oruto_session=" + host.authToken();
+            assertTrue(status(address, origin, cookie).startsWith("HTTP/1.1 101"));
+        }
+    }
 }

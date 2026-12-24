@@ -118,4 +118,20 @@ final class VirtualGridTest {
         assertEquals("b", model.activeKey());
         assertFalse(model.isSelected("c"));
     }
+
+    /// A sub-threshold press without release does not block a subsequent marquee drag.
+    @Test void subThresholdLeaveResetsPointer() {
+        var model = new SelectionModel<Object>(SelectionMode.MULTIPLE);
+        var grid = new VirtualGrid<>(Signal.of(IntStream.range(0, 24).boxed().toList()),
+                i -> i, (value, index) -> new ContainerWidget(), 50, 50, 0, 0, 6, 0, 24, model);
+        try (var host = platform()) {
+            host.mount(grid);
+            send(host, PointerAction.DOWN, 10, 10, 0);
+            send(host, PointerAction.MOVE, 12, 11, 0);
+            send(host, PointerAction.DOWN, 60, 10, 0);
+            send(host, PointerAction.MOVE, 160, 60, 0);
+            send(host, PointerAction.UP, 160, 60, 0);
+            assertTrue(model.isSelected(1) && model.isSelected(2));
+        }
+    }
 }

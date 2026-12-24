@@ -8,6 +8,7 @@ import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Control;
 import cloud.oruto.core.control.PartId;
 import cloud.oruto.core.control.SubPart;
+import cloud.oruto.core.style.PseudoState;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.ScrollView;
 import cloud.oruto.core.widgets.VirtualList;
@@ -251,12 +252,26 @@ public final class HitTestSnapshot {
         return index < 0 ? null : entries.get(index);
     }
 
+    /// Tests whether a widget is an ancestor of or equal to the given branch.
+    private static boolean within(Widget widget, Widget branch) {
+        for (@Nullable Widget w = widget; w != null; w = w.parent()) {
+            if (w == branch) return true;
+        }
+        return false;
+    }
+
     /// Higher barriers also prevent targets behind them from extending touch slop outside the modal.
     private boolean covered(int index, float x, float y) {
+        return covered(index, x, y, null);
+    }
+
+    /// Tests barriers above the target while optionally ignoring barriers inside an unmounting branch.
+    private boolean covered(int index, float x, float y, @Nullable Widget ignoredBranch) {
         for (int i = barriers.size() - 1; i >= 0; i--) {
             int next = barriers.get(i);
             if (next <= index) break;
             var barrier = entries.get(next);
+            if (ignoredBranch != null && within(barrier.widget(), ignoredBranch)) continue;
             if (barrier.worldBounds().contains(x, y) && barrier.clipBounds().contains(x, y)) return true;
         }
         return false;
@@ -264,21 +279,37 @@ public final class HitTestSnapshot {
 
     /// Revalidates live ownership and enabled ancestors for actions, capture and focus.
     public boolean isBlocked(Widget widget, @Nullable PartId part) {
+        return isBlocked(widget, part, null);
+    }
+
+    /// Revalidates ownership while ignoring modal barriers owned by an unmounting branch.
+    public boolean isBlockedIgnoring(Widget widget, @Nullable PartId part, Widget ignoredBranch) {
+        return isBlocked(widget, part, ignoredBranch);
+    }
+
+    /// Checks live state, part disabled flags, ancestors, and covering modal barriers.
+    private boolean isBlocked(Widget widget, @Nullable PartId part, @Nullable Widget ignoredBranch) {
         int index = position(widget, part);
         if (index < 0 || !widget.isMounted()) return true;
         var entry = entries.get(index);
         if (!entry.mountId().equals(widget.mountId()) || entry.disabled()) return true;
+        if (part != null && (widget.isPartDisabled(part)
+                || widget instanceof Control<?, ?> control
+                        && (control.partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0)) {
+            return true;
+        }
         for (@Nullable Widget node = widget; node != null; node = node.parent()) {
             if (node.isDisabled()) return true;
         }
         var bounds = entry.worldBounds();
-        if (covered(index, bounds.centerX(), bounds.centerY())) return true;
+        if (covered(index, bounds.centerX(), bounds.centerY(), ignoredBranch)) return true;
         // A scrolled-offscreen widget behind a modal barrier must still be blocked.
         if (bounds.intersect(entry.clipBounds()).isEmpty() && !barriers.isEmpty()) {
             for (int i = barriers.size() - 1; i >= 0; i--) {
                 int next = barriers.get(i);
                 if (next <= index) break;
                 var barrier = entries.get(next);
+                if (ignoredBranch != null && within(barrier.widget(), ignoredBranch)) continue;
                 var clip = entry.clipBounds();
                 if (!clip.isEmpty() && barrier.worldBounds().contains(clip.centerX(), clip.centerY())
                         && barrier.clipBounds().contains(clip.centerX(), clip.centerY())) {

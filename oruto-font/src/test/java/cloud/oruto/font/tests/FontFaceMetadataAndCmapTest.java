@@ -145,6 +145,15 @@ class FontFaceMetadataAndCmapTest {
         var other = FontFace.parse(new TestFontBuilder().put(CMAP, map).build());
         assertEquals(5, other.glyphId(90));
         assertEquals(7, other.glyphId(101));
+        // Legacy Mac Roman subtables must not leak into Unicode lookups when a Unicode cmap exists.
+        var macTable = new byte[256];
+        macTable[0xE9] = 9;
+        var mixed = cat(words(0, 2, 1, 0), ints(20), words(3, 1), ints(282),
+                words(0, 262, 0), macTable,
+                words(4, 32, 0, 4, 4, 1, 0, 'A', 0xffff, 0, 'A', 0xffff, 1 - 'A', 1, 0, 0));
+        var unicodeFace = FontFace.parse(new TestFontBuilder().put(CMAP, mixed).build());
+        assertEquals(1, unicodeFace.glyphId('A'));
+        assertEquals(0, unicodeFace.glyphId(0xE9));
     }
 
     /// Verifies final advance reuse, signed bearings and pair lookup.

@@ -55,7 +55,7 @@ public final class FontFallbackChain {
         if (emojiPresentation) {
             for (int i = 0; i < entries.size(); i++) {
                 var font = entries.get(i);
-                int gid = font.face().glyphId(first);
+                int gid = font.face().glyphId(first, 0xFE0F);
                 if (gid != 0 && (font.face().hasColorGlyph(gid) || font.face().findBitmapGlyph(gid, 16f) != null)) {
                     return font;
                 }

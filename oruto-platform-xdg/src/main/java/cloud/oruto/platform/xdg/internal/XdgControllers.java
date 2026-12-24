@@ -15,12 +15,14 @@ public final class XdgControllers implements ControllerCapability, AutoCloseable
     private static final Path ROOT = Path.of("/dev/input");
     /// BSD reverses the ioctl read/write direction bits.
     private static final boolean BSD = XdgCall.bsd();
-    /// Nonblocking and close-on-exec flags.
+    /// Nonblocking and close-on-exec flags for Linux inotify_init1.
     private static final int FLAGS = BSD ? 0x100004 : 0x80800;
+    /// Portable O_NONBLOCK flag; FD_CLOEXEC is applied via fcntl after open.
+    private static final int OPEN_FLAGS = BSD ? 0x4 : 0x800;
     /// Platform writer.
     private final XdgEventLoop loop;
     /// Optional symbols are resolved only when used.
-    private final XdgCall api = XdgCall.libc(Map.of("open", "ipi", "ioctl", "iilp", "read", "lipl",
+    private final XdgCall api = XdgCall.libc(Map.of("open", "ipi", "fcntl", "iiii", "ioctl", "iilp", "read", "lipl",
             "write", "lipl", "close", "ii", "inotify_init1", "ii", "inotify_add_watch", "iipi"));
     /// Open controllers.
     private final Map<Path, Pad> pads = new LinkedHashMap<>();
@@ -136,10 +138,11 @@ public final class XdgControllers implements ControllerCapability, AutoCloseable
         if (listener == null || pads.containsKey(path)) return;
         try (var a = Arena.ofConfined()) {
             var name = a.allocateFrom(path.toString());
-            int fd = api.i("open", name, FLAGS | 2);
+            int fd = api.i("open", name, OPEN_FLAGS | 2);
             boolean writable = fd >= 0;
-            if (!writable) fd = api.i("open", name, FLAGS);
+            if (!writable) fd = api.i("open", name, OPEN_FLAGS);
             if (fd < 0) return;
+            api.i("fcntl", fd, 2, 1);
             try {
                 var events = bits(a, fd, 0, 8);
                 var keys = bits(a, fd, EV_KEY, 96);
@@ -300,7 +303,7 @@ public final class XdgControllers implements ControllerCapability, AutoCloseable
             loop.unwatchFd(fd);
             try {
                 stop();
-                if (effect >= 0) ioctl(fd, EVIOCRMFF, MemorySegment.ofAddress(effect));
+                if (effect >= 0) api.i("ioctl", fd, BSD ? 0x20004581L : EVIOCRMFF, MemorySegment.ofAddress(effect));
             } finally { api.i("close", fd); }
         }
     }

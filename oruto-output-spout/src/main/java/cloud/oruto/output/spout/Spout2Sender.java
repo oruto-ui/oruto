@@ -137,7 +137,7 @@ public final class Spout2Sender implements SharedTextureSender {
                 }
             }
             if ((int) ReleaseSemaphore.invoke(semaphore, 1, NULL) == 0) {
-                int error = (int) GetLastError.invoke();
+                int error = lastError();
                 // ERROR_TOO_MANY_POSTS (298): consumers are behind and the semaphore is already saturated.
                 if (error != 298) throw new IllegalStateException("Frame signal failed: " + error);
             }

@@ -78,4 +78,14 @@ final class BidiResolverTest {
         assertEquals(1, paragraph.levelAt(2));
         levels(BidiResolver.resolve("ab\n\u05D0 \ncd", TextDirection.AUTO), "00011100");
     }
+
+    /// Exceeding the 63-pair bracket stack stops bracket resolution without throwing.
+    @Test
+    void deepNestedBrackets() {
+        String deep = "(".repeat(64) + "\u05D0" + ")".repeat(64);
+        var paragraph = BidiResolver.resolve(deep, TextDirection.LTR);
+        assertEquals(TextDirection.LTR, paragraph.resolvedBaseDirection());
+        assertEquals(0, paragraph.levelAt(0));
+        assertEquals(1, paragraph.levelAt(64));
+    }
 }

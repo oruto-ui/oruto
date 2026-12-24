@@ -329,7 +329,7 @@ public final class BidiResolver {
             int cp = Character.codePointAt(text, offsets[i]);
             if (UnicodeProperties.bidiPairedBracket(cp) == 0) continue;
             if (UnicodeProperties.isOpeningBracket(cp)) {
-                if (depth == brackets.length) break;
+                if (depth == brackets.length) return;
                 brackets[depth++] = k;
             } else {
                 for (int j = depth - 1; j >= 0; j--) {

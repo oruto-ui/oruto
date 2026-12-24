@@ -16,7 +16,7 @@ public final class WebViewSystemMetadata {
             "bpp", "bppp", "bpppp", "ibippp", "ip", "ipi", "ipl", "ipllii",
             "ipp", "ippi", "ippippp", "ippp", "ipppippp", "ipppp", "ipr", "lp",
             "lpppppi", "p", "pi", "pp", "ppi", "ppiipp", "ppl", "ppp",
-            "pppRp", "pppb", "pppl", "pppp", "ppppl", "pppplb", "pppplpp", "ppppp",
+            "pppRp", "pppb", "pppl", "pppp", "ppppl", "pppplb", "pppplp", "pppplpp", "ppppp",
             "v", "vp", "vpi", "vpii", "vpp", "vppR", "vppb", "vppl",
             "vpplp", "vpplppppp", "vppp", "vpppp", "vppppp");
     /// Registered callback signatures.

@@ -11,6 +11,7 @@ import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.CommitPhase;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.focus.FocusTarget;
 import cloud.oruto.core.input.KeyAction;
@@ -410,7 +411,13 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         if (hasPreedit()) {
             preedit = "";
             revision++;
-            if (isMounted()) markDirty(DirtyDomain.LAYOUT);
+            if (isMounted()) {
+                var phase = runtime().currentPhase();
+                if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
+                        || phase == CommitPhase.POST_COMMIT_EFFECTS) {
+                    markDirty(DirtyDomain.LAYOUT);
+                }
+            }
         }
     }
 

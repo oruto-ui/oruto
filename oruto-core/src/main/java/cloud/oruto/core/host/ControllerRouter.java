@@ -186,15 +186,26 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         }
     }
 
+    /// Returns whether the widget lies within the given focus scope.
+    private static boolean within(Widget widget, Widget scope) {
+        for (@Nullable Widget w = widget; w != null; w = w.parent()) {
+            if (w == scope) return true;
+        }
+        return false;
+    }
+
     /// Finds the nearest scroll owner or the first visible viewport.
     private void scroll(double dx, double dy) {
         var runtime = session.runtime();
+        @Nullable var frame = runtime.lastHitTestSnapshot();
+        @Nullable Widget scope = frame == null ? null : runtime.focusManager().navigationRoot(frame);
         @Nullable var focus = runtime.focusManager().currentFocus();
         for (@Nullable Widget p = focus == null ? null : focus.widget(); p != null; p = p.parent()) {
             if (scroll(p, dx, dy)) return;
+            if (p == scope) break;
         }
-        @Nullable var frame = runtime.lastHitTestSnapshot();
         if (frame != null) for (var e : frame.entries()) {
+            if (scope != null && !within(e.widget(), scope)) continue;
             if (e.worldBounds().intersects(e.clipBounds()) && !frame.isBlocked(e.widget(), e.partId())
                     && scroll(e.widget(), dx, dy)) return;
         }

@@ -290,7 +290,9 @@ public final class WebServer implements AutoCloseable {
         if (origin.equals("http://" + baseUri.getRawAuthority())) return true;
         return config.listenAddress() instanceof cloud.oruto.platform.web.WebListenAddress.Tcp tcp
                 && tcp.bindAddress().isLoopbackAddress()
-                && (origin.equals("http://localhost:" + port()) || origin.equals("http://127.0.0.1:" + port()));
+                && (origin.equals("http://localhost:" + port())
+                        || origin.equals("http://127.0.0.1:" + port())
+                        || origin.equals("http://[::1]:" + port()));
     }
 
     /// Cookies are shared across TCP ports by the browser.
@@ -323,8 +325,16 @@ public final class WebServer implements AutoCloseable {
                 write |= MessageDigest.isEqual(controllerSession.getBytes(UTF_8),
                         cookie.substring(controller.length()).getBytes(UTF_8));
         }
-        if (read && !query.equals("role=control")) return WebMirrorRole.OBSERVE_ONLY;
-        return write && settings.allowInteractive() && !query.equals("role=observe") ? WebMirrorRole.INTERACTIVE : null;
+        if (read && !hasQueryParam(query, "role=control")) return WebMirrorRole.OBSERVE_ONLY;
+        return write && settings.allowInteractive() && !hasQueryParam(query, "role=observe") ? WebMirrorRole.INTERACTIVE : null;
+    }
+
+    /// Matches an exact key=value token in a raw query string.
+    private static boolean hasQueryParam(String query, String expected) {
+        for (String part : query.split("&")) {
+            if (part.equals(expected)) return true;
+        }
+        return false;
     }
 
     /// Query and cookie credentials are compared without prefix-dependent timing.

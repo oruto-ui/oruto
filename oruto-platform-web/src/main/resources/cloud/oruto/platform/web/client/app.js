@@ -210,7 +210,10 @@ async function encodeFiles(files) {
     }
     return Promise.all(files.map(file => new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve({name: file.name, dataBase64: reader.result.split(",").pop()});
+        reader.onload = () => {
+            const comma = reader.result.indexOf(",");
+            resolve({name: file.name, dataBase64: file.size === 0 || comma < 0 ? "" : reader.result.slice(comma + 1)});
+        };
         reader.onerror = reader.onabort = reject;
         reader.readAsDataURL(file);
     })));
@@ -254,7 +257,9 @@ async function negotiate(ws, id) {
             candidate?.device.destroy();
             return;
         }
+        const previousGpu = gpu;
         gpu = candidate;
+        if (previousGpu && previousGpu !== candidate) previousGpu.device.destroy();
         if (gpu) {
             const {device, preferredFormat} = gpu;
             device.lost.then(info => {
@@ -522,22 +527,31 @@ const elements = new Map();
 function tree(message) {
     if (!accessible) return;
     const prefix = message.surfaceId + ":";
+    const surface = surfaces.get(message.surfaceId);
+    const box = surface?.canvas.getBoundingClientRect();
     const live = new Set();
     for (const n of message.nodes) {
         const key = prefix + String(n.id);
         live.add(key);
         const role = roles[n.role] || n.role.toLowerCase();
+        const wantTag = role === "textbox" || role === "slider" ? "INPUT" : "DIV";
+        const wantType = role === "slider" ? "range" : role === "textbox" ? (n.flags & 24 ? "password" : "text") : "";
         let el = elements.get(key);
+        if (el && (el.tagName !== wantTag || (wantTag === "INPUT" && el.type !== wantType))) {
+            el.remove();
+            el = null;
+        }
         if (!el) {
             const action = (action, value) => send("a11y_action", {nodeId: n.id, action, value}, message.surfaceId);
-            el = document.createElement(role === "textbox" || role === "slider" ? "input" : "div");
-            if (role === "slider") el.type = "range";
+            el = document.createElement(wantTag.toLowerCase());
+            if (wantType) el.type = wantType;
+            el.dataset.role = role;
             el.addEventListener("focus", () => action("focus"));
             el.addEventListener("click", () => {
                 if (el.tagName !== "INPUT") action("invoke");
             });
             el.addEventListener("change", () => {
-                if (role === "slider") action("set_number", el.valueAsNumber);
+                if (el.dataset.role === "slider") action("set_number", el.valueAsNumber);
                 else action("set_text", el.value);
             });
             el.addEventListener("keydown", e => {
@@ -549,7 +563,10 @@ function tree(message) {
             elements.set(key, el);
         }
         el.id = "oruto-node-" + message.surfaceId + "-" + n.id;
-        place(el, n.bounds);
+        place(el, box ? {
+            x: n.bounds.x * scale + box.left, y: n.bounds.y * scale + box.top,
+            width: n.bounds.width * scale, height: n.bounds.height * scale
+        } : n.bounds);
         el.setAttribute("role", role);
         el.setAttribute("aria-label", n.name || "");
         el.setAttribute("aria-disabled", String(!(n.flags & 1)));
@@ -661,8 +678,12 @@ function message(m) {
             primary = active = id;
             maxUploadBytes = m.maxUploadBytes || 0;
             register(id, main);
-            if (m.webgpu === false) send("client_caps", {webgpu: false}, id);
-            else negotiate(socket, id);
+            if (m.webgpu === false) {
+                const previousGpu = gpu;
+                gpu = null;
+                previousGpu?.device.destroy();
+                send("client_caps", {webgpu: false}, id);
+            } else negotiate(socket, id);
             appearance();
             document.title = m.title || "Oruto";
             metrics();
@@ -700,6 +721,12 @@ function message(m) {
             surfaces.get(id)?.renderer?.close();
             surfaces.get(id)?.canvas.remove();
             surfaces.delete(id);
+            for (const [key, el] of elements) {
+                if (key.startsWith(id + ":")) {
+                    el.remove();
+                    elements.delete(key);
+                }
+            }
             break;
         case "ime_state": updateInput(m); break;
         case "ime_cancel": releaseInput(id); break;

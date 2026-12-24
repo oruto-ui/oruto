@@ -145,6 +145,7 @@ final class D3D11Swapchain implements GpuSwapchain {
             output.close();
             output = null;
         }
+        Flush.run(device.context());
     }
 
     /// Closes the queue without destroying the HWND.

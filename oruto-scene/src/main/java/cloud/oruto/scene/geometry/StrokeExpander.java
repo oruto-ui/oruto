@@ -89,8 +89,9 @@ public final class StrokeExpander implements LineSegmentSink {
         }
         double phase = style.dashOffset() % period;
         if (phase < 0) phase += period;
+        if (phase >= period) phase = 0;
         int k = 0;
-        while (phase >= style.dashLength(k % n)) {
+        while (phase > 0 && phase >= style.dashLength(k % n)) {
             phase -= style.dashLength(k % n);
             k = (k + 1) % cycle;
         }

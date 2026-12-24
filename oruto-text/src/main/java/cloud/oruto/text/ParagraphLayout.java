@@ -209,7 +209,8 @@ final class ParagraphLayout {
                     while (p < limit && (flags[p] & HARD) == 0 && isHangingSpace(text.codePointAt(p))) {
                         p = next(p);
                     }
-                    return p;
+                    if (p == limit || (flags[p] & (SOFT | HARD)) != 0) return p;
+                    return legal > start ? legal : p;
                 }
                 if (p == start) return next(p);
                 return legal > start ? legal : p;
@@ -221,11 +222,11 @@ final class ParagraphLayout {
         return p;
     }
 
-    /// Returns true for inline space characters that may hang past the line wrap boundary.
-    private static boolean isHangingSpace(int cp) {
-        return cp == ' ' || cp == '\u00A0' || cp == '\u2000' || cp == '\u2001' || cp == '\u2002'
+    /// Returns true for breakable inline space characters that may hang past the line wrap boundary.
+    static boolean isHangingSpace(int cp) {
+        return cp == ' ' || cp == '\u2000' || cp == '\u2001' || cp == '\u2002'
                 || cp == '\u2003' || cp == '\u2004' || cp == '\u2005' || cp == '\u2006'
-                || cp == '\u2007' || cp == '\u2008' || cp == '\u2009' || cp == '\u200A'
+                || cp == '\u2008' || cp == '\u2009' || cp == '\u200A'
                 || cp == '\u205F' || cp == '\u3000';
     }
 

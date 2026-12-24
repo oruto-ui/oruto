@@ -34,6 +34,8 @@ abstract class WaylandSurface extends XdgSurface {
     private final Set<Long> outputs = new HashSet<>();
     /// Preferred logical scale.
     private float preferred;
+    /// Last buffer scale committed to wl_surface without wp_viewport.
+    private int bufferScale = 1;
     /// Buffer currently in use and its alternate.
     private final List<WaylandShmBuffer> buffers = new ArrayList<>();
     /// Whether a later repaint is waiting for a release.
@@ -98,7 +100,6 @@ abstract class WaylandSurface extends XdgSurface {
             host.request(viewport, 2, Math.max(1, Math.round(size.width())), Math.max(1, Math.round(size.height())));
         } else if (host.version(surface) >= 3) {
             factor = Math.max(1, Math.round(factor));
-            host.request(surface, 8, (int) factor);
         } else factor = 1;
         updateMetrics(size, factor);
     }
@@ -119,6 +120,9 @@ abstract class WaylandSurface extends XdgSurface {
     /// Uses a compositor-owned copy only after wl_buffer.release.
     @Override protected void presentPixels(MemorySegment pixels, int width, int height, IntRect damage) {
         if (!configured) return;
+        boolean integerScale = viewport.address() == 0 && host.version(surface) >= 3;
+        int scale = integerScale ? Math.max(1, Math.round(metrics().scaleFactor())) : 1;
+        if (integerScale && (width % scale != 0 || height % scale != 0)) return;
         if (!buffers.isEmpty() && (buffers.getFirst().width != width || buffers.getFirst().height != height)) trim();
         @Nullable WaylandShmBuffer free = null;
         for (var b : buffers) if (!b.busy) { free = b; break; }
@@ -136,6 +140,10 @@ abstract class WaylandSurface extends XdgSurface {
             return;
         }
         free.attach(surface, pixels);
+        if (integerScale && bufferScale != scale) {
+            host.request(surface, 8, scale);
+            bufferScale = scale;
+        }
         if (host.version(surface) >= 4) host.request(surface, 9, damage.x(), damage.y(), damage.width(), damage.height());
         else host.request(surface, 2, 0, 0, width, height);
         host.request(surface, 6);

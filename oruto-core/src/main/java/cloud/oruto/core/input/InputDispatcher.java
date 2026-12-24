@@ -73,6 +73,8 @@ public final class InputDispatcher {
     private @Nullable Object pending;
     /// Result of the current event batch.
     private boolean delivered;
+    /// Whether the active key dispatch must report explicit consumption.
+    private boolean keyRequireConsumption;
     /// Reused across idle-to-event transitions.
     private final Runnable process = this::processPending;
 
@@ -108,6 +110,18 @@ public final class InputDispatcher {
         return dispatchEvent(event);
     }
 
+    /// Routes a key and reports whether a handler prevented its default action.
+    public boolean dispatchConsumed(KeyEvent event) {
+        runtime.checkThread();
+        if (pending != null) throw new IllegalStateException("Reentrant input dispatch");
+        keyRequireConsumption = true;
+        try {
+            return dispatchEvent(event);
+        } finally {
+            keyRequireConsumption = false;
+        }
+    }
+
     /// A host can dispatch several samples inside one explicit batch.
     private boolean dispatchEvent(Object event) {
         runtime.checkThread();
@@ -126,7 +140,7 @@ public final class InputDispatcher {
     private void processPending() {
         delivered = pending instanceof PointerEvent event ? pointerEvent(event)
                 : pending instanceof UiNavigationEvent intent ? navigation(intent)
-                : keyEvent((KeyEvent) Objects.requireNonNull(pending));
+                : keyEvent((KeyEvent) Objects.requireNonNull(pending), keyRequireConsumption);
     }
 
     /// Finds a live capture without allocating a map key.
@@ -349,9 +363,15 @@ public final class InputDispatcher {
         return routed;
     }
 
-    /// A newly disabled ancestor also blocks input before the next publication.
+    /// A newly disabled ancestor or part also blocks input before the next publication.
     private static boolean enabled(HitTestEntry entry) {
         if (entry.disabled() || !entry.widget().isMounted() || !entry.mountId().equals(entry.widget().mountId())) {
+            return false;
+        }
+        @Nullable PartId part = entry.partId();
+        if (part != null && (entry.widget().isPartDisabled(part)
+                || entry.widget() instanceof Control<?, ?> control
+                        && (control.partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0)) {
             return false;
         }
         for (@Nullable Widget w = entry.widget(); w != null; w = w.parent()) {

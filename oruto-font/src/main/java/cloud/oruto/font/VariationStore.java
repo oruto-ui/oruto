@@ -58,9 +58,12 @@ final class VariationStore {
     /// Accumulates one mixed-width row before rounding to font units.
     private static int delta(MemorySegment data, long store, int outer, int inner, VariationCoordinates coords) {
         if (outer == 65535 && inner == 65535) return 0;
+        require(store > 0);
         require(u16(data,store) == 1);
         index(outer,u16(data,store+6));
-        long item = store + u32(data,store+8+4L*outer);
+        long off = u32(data,store+8+4L*outer);
+        if (off == 0) return 0;
+        long item = store + off;
         index(inner,u16(data,item));
         int flags = u16(data,item+2), count = u16(data,item+4);
         int wide = flags & 32767, unit = (flags & 32768) == 0 ? 1 : 2;
@@ -81,6 +84,7 @@ final class VariationStore {
         int stride = u16(data,6), count = u16(data,8), store = u16(data,10);
         require(word(data,0) == 0x10000 && stride >= 8);
         range(data,12,(long)count*stride);
+        if (store == 0) return m;
         int ascent=m.ascent(), descent=m.descent(), gap=m.lineGap(), cap=m.capHeight(), x=m.xHeight();
         int underline=m.underlinePosition(), thickness=m.underlineThickness();
         int strike=m.strikeoutPosition(), size=m.strikeoutSize();

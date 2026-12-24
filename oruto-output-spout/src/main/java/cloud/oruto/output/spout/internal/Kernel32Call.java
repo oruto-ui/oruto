@@ -3,6 +3,7 @@ package cloud.oruto.output.spout.internal;
 import org.jetbrains.annotations.*;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.VarHandle;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -21,7 +22,6 @@ public enum Kernel32Call {
     ReleaseMutex("ip"),
     CreateSemaphoreW("ppiip"),
     ReleaseSemaphore("ipip"),
-    GetLastError("i"),
     CloseHandle("ip");
 
     /// Exact Win64 signature.
@@ -38,20 +38,40 @@ public enum Kernel32Call {
     @NotNullByDefault
     @SuppressWarnings("restricted")
     private static final class Native {
+        /// Capture-state layout for Win32 GetLastError.
+        static final StructLayout STATE = Linker.Option.captureStateLayout();
+        /// Field handle reading captured GetLastError without another downcall.
+        static final VarHandle LAST_ERROR = STATE.varHandle(MemoryLayout.PathElement.groupElement("GetLastError"));
+        /// Per-thread capture-state buffer for ReleaseSemaphore.
+        static final ThreadLocal<MemorySegment> CAPTURE = ThreadLocal.withInitial(() -> Arena.ofAuto().allocate(STATE));
         /// Indexed by enum ordinal.
         static final MethodHandle @Unmodifiable [] METHODS = bind();
         /// Loads the system library only on first use.
         private static MethodHandle @Unmodifiable [] bind() {
             var lib = SymbolLookup.libraryLookup(Path.of(System.getenv("SystemRoot"), "System32", "kernel32.dll"), Arena.global());
             var linker = Linker.nativeLinker();
-            return Arrays.stream(values()).map(c -> linker.downcallHandle(lib.find(c.name()).orElseThrow(), c.signature))
+            return Arrays.stream(values()).map(c -> c == ReleaseSemaphore
+                    ? linker.downcallHandle(lib.find(c.name()).orElseThrow(), c.signature,
+                            Linker.Option.captureCallState("GetLastError"))
+                    : linker.downcallHandle(lib.find(c.name()).orElseThrow(), c.signature))
                     .toArray(MethodHandle[]::new);
         }
+    }
+
+    /// Reads the last Win32 error captured by the most recent ReleaseSemaphore call on this thread.
+    public static int lastError() {
+        return (int) Native.LAST_ERROR.get(Native.CAPTURE.get(), 0L);
     }
 
     /// Invokes a fixed-signature kernel call.
     public Object invoke(Object... args) {
         try {
+            if (this == ReleaseSemaphore) {
+                var full = new Object[args.length + 1];
+                full[0] = Native.CAPTURE.get();
+                System.arraycopy(args, 0, full, 1, args.length);
+                return Native.METHODS[ordinal()].invokeWithArguments(full);
+            }
             return Native.METHODS[ordinal()].invokeWithArguments(args);
         } catch (Throwable failure) {
             throw new IllegalStateException(name(), failure);
@@ -82,7 +102,8 @@ public enum Kernel32Call {
             var type = call.signature.returnLayout().map(Kernel32Call::type).orElse("void");
             var args = call.signature.argumentLayouts().stream().map(Kernel32Call::type)
                     .map(t -> "\"" + t + "\"").collect(Collectors.joining(", "));
-            signatures.add("      {\"returnType\": \"" + type + "\", \"parameterTypes\": [" + args + "]}");
+            var suffix = call == ReleaseSemaphore ? ", \"options\": {\"captureCallState\": true}" : "";
+            signatures.add("      {\"returnType\": \"" + type + "\", \"parameterTypes\": [" + args + "]" + suffix + "}");
         }
         return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", signatures) + "\n    ]\n  }\n}\n";
     }

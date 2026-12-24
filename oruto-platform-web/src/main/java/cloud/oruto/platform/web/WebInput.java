@@ -76,9 +76,10 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
     /// Requests cancellation of browser composition.
     @Override public void cancelComposition() { broadcastEdit(Wire.message("ime_cancel", surface.id)); }
 
-    /// Delivers composition updates only for active non-password editors.
+    /// Delivers composition updates for active editors, allowing only plain commits in password mode.
     private void edit(Wire m) {
-        if (!active || listener == null || options.mode() == ImeInputMode.PASSWORD) return;
+        if (!active || listener == null) return;
+        ImeEventKind kind = ImeEventKind.valueOf(m.text("kind", ""));
         String text = m.text("text", "");
         var clauses = new ArrayList<ImeCompositionClause>();
         if (m.fields().get("clauses") instanceof List<?> list) {
@@ -90,7 +91,8 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
                 }
             }
         }
-        listener.accept(new ImeEvent(ImeEventKind.valueOf(m.text("kind", "")), text,
+        if (options.mode() == ImeInputMode.PASSWORD && (kind != ImeEventKind.COMMIT || !clauses.isEmpty())) return;
+        listener.accept(new ImeEvent(kind, text,
                 m.number("replaceStartUtf16", -1).intValue(), m.number("replaceEndUtf16", -1).intValue(), clauses,
                 m.number("selectionStartUtf16", text.length()).intValue(),
                 m.number("selectionEndUtf16", text.length()).intValue()));

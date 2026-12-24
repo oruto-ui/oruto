@@ -30,9 +30,7 @@ public final class MacosPlatformHost implements PlatformHost {
     final MemorySegment screenObserver;
     /// Live windows and panels.
     final Set<MacosSurface> surfaces = new LinkedHashSet<>();
-    /// Covers calls made between initialization and entering the native loop.
-    private final Pool outer;
-    /// Prevents duplicate pool pops.
+    /// Prevents duplicate disposal.
     private boolean closed;
     /// Callback failure sink.
     private @Nullable Consumer<Throwable> handler;
@@ -58,7 +56,6 @@ public final class MacosPlatformHost implements PlatformHost {
             send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"addObserver:selector:name:object:",screenObserver,
                     sel("screensChanged:"),str("NSApplicationDidChangeScreenParametersNotification"),NULL);
         }
-        outer = pool();
     }
     /// Adds responder-chain commands.
     private static void menu(MemorySegment bar, String title, String... items) {
@@ -107,8 +104,9 @@ public final class MacosPlatformHost implements PlatformHost {
     /// Closes panels before owner resources.
     @Override public void close() {
         if (closed) return;
+        if (!loop.isPlatformThread()) throw new IllegalStateException("Expected AppKit thread");
         closed = true;
-        try {
+        try (var scope = pool()) {
             for (var surface : List.copyOf(surfaces).reversed()) surface.close();
             controllers.close();
             desktop.close();
@@ -119,8 +117,6 @@ public final class MacosPlatformHost implements PlatformHost {
             if (tray != null) tray.close();
             if (shortcuts != null) shortcuts.close();
             loop.requestExit();
-        } finally {
-            outer.close();
         }
     }
 }

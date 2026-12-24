@@ -61,6 +61,8 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     private @Nullable Box preview;
     /// Most recent immutable snapshot.
     private volatile @Nullable Snapshot current;
+    /// Reactive readiness flag driving the status badge.
+    private final Signal<Boolean> hasSnapshot = Signal.of(false);
     /// Scenes retain older snapshots until the last presentation lease expires.
     private final ConcurrentMap<ImageResourceId, ImageView> images = new ConcurrentHashMap<>();
     /// Unique texture identities.
@@ -148,8 +150,9 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         var captureCard = StudioComponents.card(Column.create().gap(14).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 StudioComponents.sectionHeader("Screen Capture & Floating Pin",
                         "In-memory region capture, vector highlight overlay, PNG clipboard export, and always-on-top pin",
-                        StudioComponents.badge(() -> current == null ? "Empty" : "Snapshot ready",
-                                current == null ? StudioComponents.BadgeTone.NEUTRAL : StudioComponents.BadgeTone.POSITIVE)),
+                        cloud.oruto.core.component.Switch.of(hasSnapshot, ready -> StudioComponents.staticBadge(
+                                ready ? "Snapshot ready" : "Empty",
+                                ready ? StudioComponents.BadgeTone.POSITIVE : StudioComponents.BadgeTone.NEUTRAL))),
                 Row.create().gap(20).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                         preview,
                         FlexItem.grow(1).applyTo(Column.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
@@ -253,6 +256,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         tracker.registerBorrowed(ResourceKey.of(id), () -> images.remove(id));
         tracker.pin(ResourceKey.of(shot.id()));
         current=shot;
+        hasSnapshot.set(true);
         if (previous!=null) tracker.unpin(ResourceKey.of(previous.id()));
         tracker.collectReclaimable();
         refresh();

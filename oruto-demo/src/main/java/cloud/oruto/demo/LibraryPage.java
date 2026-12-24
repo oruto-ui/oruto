@@ -122,16 +122,14 @@ final class LibraryPage {
         return Column.create().gap(16).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(topCard, split);
     }
 
-    /// Creates a folder filter pill styled according to active selection.
+    /// Creates a folder filter pill styled according to active selection without replacing focus.
     private static Widget filterPill(StudioState state, String label) {
         var selected = cloud.oruto.base.reactive.Signal.computed(() -> label.equals(state.libraryFolder.get()));
-        return cloud.oruto.core.component.Switch.of(selected, active -> ActionButton.of(label, () -> {
-                    state.libraryFolder.set(label);
-                    state.treeSelection.selectSingle(label);
-                })
-                .size(ControlSize.S)
-                .variant(active ? ControlVariant.ACCENT : ControlVariant.SECONDARY)
-                .controlStyle(active ? ControlStyle.FILL : ControlStyle.OUTLINE));
+        return new OrutoShowcase.StatefulButton(selected, label, () -> {
+            state.libraryFolder.set(label);
+            state.treeSelection.selectSingle(label);
+        }, ControlSize.S, ControlVariant.ACCENT, ControlStyle.FILL,
+                ControlVariant.SECONDARY, ControlStyle.OUTLINE);
     }
 
     /// Component syncing VirtualTree selection changes into the shared library folder filter.
@@ -156,6 +154,16 @@ final class LibraryPage {
                     tree.setExpanded("Field", true);
                 }
             });
+            boolean[] mounted = {false};
+            cx.scope().effect(() -> {
+                var keys = state.tableSelection.selectedKeys().get();
+                if (mounted[0] && !keys.isEmpty()) state.lastSelectionGrid = false;
+            });
+            cx.scope().effect(() -> {
+                var keys = state.gridSelection.selectedKeys().get();
+                if (mounted[0] && !keys.isEmpty()) state.lastSelectionGrid = true;
+            });
+            mounted[0] = true;
             cx.scope().effect(() -> {
                 var keys = state.treeSelection.selectedKeys().get();
                 if (!keys.isEmpty() && keys.iterator().next() instanceof String key
@@ -216,18 +224,29 @@ final class LibraryPage {
         };
     }
 
-    /// Resolves the currently selected table or grid clip for toolbar and context-menu commands.
+    /// Resolves the currently selected table or grid clip within the active filter projection.
     private static @Nullable StudioState.ClipItem selectedClip(StudioState state) {
-        var tableKeys = state.tableSelection.selectedKeys().peek();
-        if (!tableKeys.isEmpty() && tableKeys.iterator().next() instanceof Integer id) {
-            return state.findClip(id);
-        }
-        var gridKeys = state.gridSelection.selectedKeys().peek();
-        if (!gridKeys.isEmpty() && gridKeys.iterator().next() instanceof Integer id) {
-            return state.findClip(id);
-        }
         var list = state.filteredClips.peek();
-        return list.isEmpty() ? null : list.getFirst();
+        if (list.isEmpty()) return null;
+        @Nullable StudioState.ClipItem table = firstVisible(state, list, state.tableSelection.selectedKeys().peek());
+        @Nullable StudioState.ClipItem grid = firstVisible(state, list, state.gridSelection.selectedKeys().peek());
+        if (state.lastSelectionGrid && grid != null) return grid;
+        if (table != null) return table;
+        if (grid != null) return grid;
+        return list.getFirst();
+    }
+
+    /// Returns the first selected clip ID that is currently present in the filtered catalogue.
+    private static @Nullable StudioState.ClipItem firstVisible(StudioState state,
+                                                               @Unmodifiable List<StudioState.ClipItem> filtered,
+                                                               java.util.Set<Object> selected) {
+        for (var key : selected) {
+            if (key instanceof Integer id) {
+                @Nullable var item = state.findClip(id);
+                if (item != null && filtered.contains(item)) return item;
+            }
+        }
+        return null;
     }
 
     /// Header label for the folder tree card.

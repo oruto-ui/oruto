@@ -48,12 +48,14 @@ final class WebMirrorEndpointTest {
             String cookie = response.headers().firstValue("Set-Cookie").orElseThrow();
             assertTrue(cookie.contains("HttpOnly; SameSite=Strict"));
             assertFalse(cookie.contains(config.observeToken()));
-            var ws = URI.create("ws://" + url.getAuthority() + "/ws?role=control");
-            for (boolean forged : List.of(true, false)) {
-                var failure = assertThrows(CompletionException.class, () -> http.newWebSocketBuilder()
-                        .header("Origin", forged ? "https://invalid.example" : "http://" + url.getAuthority())
-                        .header("Cookie", cookie.split(";")[0]).buildAsync(ws, new WebSocket.Listener() {}).join());
-                assertEquals(forged ? 403 : 401, ((WebSocketHandshakeException) failure.getCause()).getResponse().statusCode());
+            for (String path : List.of("/ws?role=control", "/ws?role=control&mode=raster")) {
+                var ws = URI.create("ws://" + url.getAuthority() + path);
+                for (boolean forged : List.of(true, false)) {
+                    var failure = assertThrows(CompletionException.class, () -> http.newWebSocketBuilder()
+                            .header("Origin", forged ? "https://invalid.example" : "http://" + url.getAuthority())
+                            .header("Cookie", cookie.split(";")[0]).buildAsync(ws, new WebSocket.Listener() {}).join());
+                    assertEquals(forged ? 403 : 401, ((WebSocketHandshakeException) failure.getCause()).getResponse().statusCode());
+                }
             }
             run(host, () -> {
                 try (var peer = new WebProbe(url.resolve("/?role=observe"), cookie.split(";")[0])) {

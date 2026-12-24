@@ -83,6 +83,7 @@ final class Colr {
         long p = find(t, id);
         if (p == 0) return false;
         if (p < 0) {
+            if (depth > 0) return false;
             int first = u16(t, 2-p), n = u16(t, 4-p);
             require(first + n <= u16(t, 12));
             for (int i = 0; i < n; i++) {
@@ -92,7 +93,7 @@ final class Colr {
                 finally { out.popClip(); }
             }
         } else {
-            boolean clipped = clip(id);
+            boolean clipped = depth == 0 && clip(id);
             try { paint(p, depth); }
             finally { if (clipped) out.popClip(); }
         }

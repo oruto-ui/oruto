@@ -117,7 +117,7 @@ final class Gvar {
             float left=original[base+a], right=original[base+b];
             for (int j=a==last ? first : a+1;j!=b;j=j==last ? first : j+1) {
                 float v=original[base+j];
-                if (left==right) delta[j]=delta[a];
+                if (left==right) delta[j] = delta[a] == delta[b] ? delta[a] : 0;
                 else if (v<=Math.min(left,right)) delta[j]=left<right ? delta[a] : delta[b];
                 else if (v>=Math.max(left,right)) delta[j]=left>right ? delta[a] : delta[b];
                 else delta[j]=delta[a]+(delta[b]-delta[a])*((v-left)/(right-left));

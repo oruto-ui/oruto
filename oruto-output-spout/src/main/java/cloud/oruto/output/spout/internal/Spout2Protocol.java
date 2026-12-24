@@ -30,6 +30,7 @@ public final class Spout2Protocol {
     public static void validateSenderName(String name) {
         if (name.isBlank() || name.indexOf(0) >= 0 || name.contains("\\") || name.contains("/")
                 || name.getBytes(UTF_8).length >= MAX_NAME_LENGTH || !UTF_8.newEncoder().canEncode(name)
+                || accessMutexName(name).length() > 260
                 || name.equals(SENDER_NAMES_MAP) || name.equals(ACTIVE_SENDER_MAP))
             throw new IllegalArgumentException("Invalid Spout2 sender name");
     }

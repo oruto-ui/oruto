@@ -65,6 +65,17 @@ final class LinePlacer {
             };
             Rect box = vertical ? new Rect(start, pen, height, row.width()) : new Rect(pen, start, row.width(), height);
             lines.add(new TextLine(row.start(), row.end(), box, baseline));
+            if (base == TextDirection.RTL) {
+                int measuredEnd = row.end();
+                float hanging = 0;
+                while (measuredEnd > row.start()) {
+                    int prev = layout.previous(measuredEnd);
+                    if (!ParagraphLayout.isHangingSpace(layout.text.codePointAt(prev))) break;
+                    hanging += layout.widths[prev];
+                    measuredEnd = prev;
+                }
+                pen -= hanging;
+            }
             var visual = layout.bidi.visualRuns(row.start(), row.end());
             if (visual.size() > 1) layout.flags[row.start()] |= ParagraphLayout.AMBIGUOUS;
             for (var run : visual) placeRun(run);

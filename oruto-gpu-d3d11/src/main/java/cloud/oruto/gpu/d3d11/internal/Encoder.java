@@ -26,8 +26,8 @@ final class Encoder implements GpuCommandEncoder {
     private @Nullable D3D11Texture target;
     /// Current pixel viewport.
     private @Nullable GpuViewport viewport;
-    /// Reusable copies for non-sampleable sources and destination-dependent blends.
-    private @Nullable D3D11Texture sourceCopy, backdropCopy;
+    /// Reusable copies for non-sampleable sources, auxiliary textures, and destination-dependent blends.
+    private @Nullable D3D11Texture sourceCopy, auxCopy, backdropCopy;
     /// Closed or submitted state.
     private boolean closed, sealed;
 
@@ -93,19 +93,28 @@ final class Encoder implements GpuCommandEncoder {
     }
 
     /// Takes a shader-readable snapshot for destination-dependent operators or flip buffers.
-    private D3D11Texture snapshot(D3D11Texture texture, boolean backdrop) {
-        @Nullable D3D11Texture copy = backdrop ? backdropCopy : sourceCopy;
+    private D3D11Texture snapshot(D3D11Texture texture, int slot) {
+        @Nullable D3D11Texture copy = switch (slot) {
+            case 0 -> sourceCopy;
+            case 1 -> auxCopy;
+            default -> backdropCopy;
+        };
+        int usage = GpuTextureUsage.SAMPLED.mask() | (texture.usageMask() & GpuTextureUsage.RENDER_TARGET.mask());
         if (copy == null || copy.width() != texture.width() || copy.height() != texture.height()
-                || copy.format() != texture.format()) {
+                || copy.format() != texture.format()
+                || (copy.usageMask() & GpuTextureUsage.RENDER_TARGET.mask())
+                        != (usage & GpuTextureUsage.RENDER_TARGET.mask())) {
             if (copy != null) {
-                if (backdrop) backdropCopy = null;
-                else sourceCopy = null;
+                if (slot == 0) sourceCopy = null;
+                else if (slot == 1) auxCopy = null;
+                else backdropCopy = null;
                 copy.close();
             }
             copy = new D3D11Texture(device, new GpuTextureDescriptor(texture.width(), texture.height(), texture.format(),
-                    GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask(), "Backdrop"), null);
-            if (backdrop) backdropCopy = copy;
-            else sourceCopy = copy;
+                    usage, "Backdrop"), null);
+            if (slot == 0) sourceCopy = copy;
+            else if (slot == 1) auxCopy = copy;
+            else backdropCopy = copy;
         }
         if (texture == target) OMSetRenderTargets.run(ctx, 0, NULL, NULL);
         CopyResource.run(ctx, copy.handle.ptr(), texture.handle.ptr());
@@ -165,11 +174,15 @@ final class Encoder implements GpuCommandEncoder {
         scratch.setAtIndex(ADDRESS, 1, p.samplers[filter1.ordinal()]);
         PSSetSamplers.run(ctx, 0, 2, scratch);
         if (source != null && (source == target || (source.usageMask() & GpuTextureUsage.SAMPLED.mask()) == 0)) {
-            source = snapshot(source, false);
+            source = snapshot(source, 0);
         }
-        @Nullable var backdrop = advanced > 0 ? snapshot(target, true) : null;
+        @Nullable D3D11Texture aux = texture1 == null ? null : device.texture(texture1);
+        if (aux != null && (aux == target || (aux.usageMask() & GpuTextureUsage.SAMPLED.mask()) == 0)) {
+            aux = snapshot(aux, 1);
+        }
+        @Nullable var backdrop = advanced > 0 ? snapshot(target, 2) : null;
         scratch.setAtIndex(ADDRESS, 0, source == null ? NULL : source.sampled());
-        scratch.setAtIndex(ADDRESS, 1, texture1 == null ? NULL : device.texture(texture1).sampled());
+        scratch.setAtIndex(ADDRESS, 1, aux == null ? NULL : aux.sampled());
         scratch.setAtIndex(ADDRESS, 2, backdrop == null ? NULL : backdrop.sampled());
         PSSetShaderResources.run(ctx, 0, 3, scratch);
         try {
@@ -198,8 +211,9 @@ final class Encoder implements GpuCommandEncoder {
         if (closed) return;
         closed = true;
         @Nullable var source = sourceCopy;
+        @Nullable var aux = auxCopy;
         @Nullable var backdrop = backdropCopy;
-        try (frame; source; backdrop) {
+        try (frame; source; aux; backdrop) {
             ClearState.run(ctx);
         } finally {
             target = null;

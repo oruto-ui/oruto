@@ -305,4 +305,21 @@ final class ControlsTest {
             assertEquals(1, controlled.selectionEndUtf16());
         }
     }
+
+    /// Losing focus while unmounting a TextInput with active preedit does not throw a phase violation.
+    @Test
+    void textInputPreeditUnmountNoPhaseViolation() {
+        var field = TextInput.of("abc").fonts(TestFonts.chain());
+        var show = Signal.ofBoolean(true);
+        var root = cloud.oruto.core.widgets.Row.create().children(cloud.oruto.core.component.Show.when(show::get, () -> field));
+        try (var ui = mount(root)) {
+            assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
+            field.applyImeEvent(new cloud.oruto.spi.ime.ImeEvent(
+                    cloud.oruto.spi.ime.ImeEventKind.UPDATE_PREEDIT, "x", -1, -1, java.util.List.of(), 1, 1));
+            assertTrue(field.hasPreedit());
+            show.set(false);
+            assertDoesNotThrow(() -> ui.commitFrame(1));
+            assertFalse(field.hasPreedit());
+        }
+    }
 }

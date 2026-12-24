@@ -49,12 +49,20 @@ public final class WebIframeWebViewEngineProvider implements WebViewEngineProvid
         }
         /// Releases history and slot.
         @Override public void close() { detach(); super.close(); }
+        /// Inserts a base tag after any doctype or head opening tag.
+        private static String insertBase(String html, String baseTag) {
+            var head = java.util.regex.Pattern.compile("(?is)<head\\b[^>]*>").matcher(html);
+            if (head.find()) return html.substring(0, head.end()) + baseTag + html.substring(head.end());
+            var doctype = java.util.regex.Pattern.compile("(?is)<!doctype\\b[^>]*>").matcher(html);
+            if (doctype.find()) return html.substring(0, doctype.end()) + baseTag + html.substring(doctype.end());
+            return baseTag + html;
+        }
         /// Resolves inline document links against their explicit base.
         @Override protected void display(String url, @Nullable String html) {
             var frame = Objects.requireNonNull(slot);
             if (html == null) frame.setUrl(url);
-            else frame.setHtml(url.equals("about:blank") ? html : "<base href='" +
-                    url.replace("&", "&amp;").replace("'", "&#39;").replace("<", "&lt;") + "'>" + html);
+            else frame.setHtml(url.equals("about:blank") ? html : insertBase(html, "<base href='" +
+                    url.replace("&", "&amp;").replace("'", "&#39;").replace("<", "&lt;") + "'>"));
         }
         /// Browsers isolate scripts in foreign documents.
         @Override public CompletableFuture<String> evaluateJs(String script) {

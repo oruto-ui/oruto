@@ -46,18 +46,60 @@ final class Win32Displays implements DisplayTopologyCapability {
             throw new AssertionError(error);
         }
         pending.sort(Comparator.comparing(DisplayInfo::primary).reversed());
-        for (int i = 1; i < pending.size(); i++) {
-            var d = pending.get(i);
-            var r = d.physicalBounds();
+        if (!pending.isEmpty()) {
+            boolean[] placed = new boolean[pending.size()];
+            placed[0] = true;
+            var queue = new ArrayDeque<Integer>();
+            queue.add(0);
+            while (!queue.isEmpty()) {
+                var base = pending.get(queue.removeFirst());
+                var bp = base.physicalBounds();
+                var bl = base.logicalBounds();
+                for (int j = 1; j < pending.size(); j++) {
+                    if (placed[j]) continue;
+                    var d = pending.get(j);
+                    var r = d.physicalBounds();
+                    float s = d.scaleFactor();
+                    var b = d.logicalBounds();
+                    var a = d.logicalWorkArea();
+                    boolean overlapY = r.y() < bp.y() + bp.height() && bp.y() < r.y() + r.height();
+                    boolean overlapX = r.x() < bp.x() + bp.width() && bp.x() < r.x() + r.width();
+                    float x, y;
+                    if (overlapY && r.x() == bp.x() + bp.width()) {
+                        x = bl.x() + bl.width();
+                        y = bl.y() + (r.y() - bp.y()) / s;
+                    } else if (overlapY && bp.x() == r.x() + r.width()) {
+                        x = bl.x() - b.width();
+                        y = bl.y() + (r.y() - bp.y()) / s;
+                    } else if (overlapX && r.y() == bp.y() + bp.height()) {
+                        x = bl.x() + (r.x() - bp.x()) / s;
+                        y = bl.y() + bl.height();
+                    } else if (overlapX && bp.y() == r.y() + r.height()) {
+                        x = bl.x() + (r.x() - bp.x()) / s;
+                        y = bl.y() - b.height();
+                    } else {
+                        continue;
+                    }
+                    pending.set(j, new DisplayInfo(d.displayId(), d.name(), false, new Rect(x, y, b.width(), b.height()),
+                            new Rect(x + a.x() - b.x(), y + a.y() - b.y(), a.width(), a.height()), r, s));
+                    placed[j] = true;
+                    queue.add(j);
+                }
+            }
             var main = pending.getFirst();
-            float x = r.x() >= main.physicalBounds().width() ? main.logicalBounds().width()
-                    + (r.x()-main.physicalBounds().width())/d.scaleFactor() : d.logicalBounds().x();
-            float y = r.y() >= main.physicalBounds().height() ? main.logicalBounds().height()
-                    + (r.y()-main.physicalBounds().height())/d.scaleFactor() : d.logicalBounds().y();
-            var b = d.logicalBounds();
-            var a = d.logicalWorkArea();
-            pending.set(i, new DisplayInfo(d.displayId(), d.name(), false, new Rect(x,y,b.width(),b.height()),
-                    new Rect(x+a.x()-b.x(), y+a.y()-b.y(), a.width(), a.height()), r, d.scaleFactor()));
+            for (int i = 1; i < pending.size(); i++) {
+                if (placed[i]) continue;
+                var d = pending.get(i);
+                var r = d.physicalBounds();
+                float x = r.x() >= main.physicalBounds().width() ? main.logicalBounds().width()
+                        + (r.x() - main.physicalBounds().width()) / d.scaleFactor() : d.logicalBounds().x();
+                float y = r.y() >= main.physicalBounds().height() ? main.logicalBounds().height()
+                        + (r.y() - main.physicalBounds().height()) / d.scaleFactor() : d.logicalBounds().y();
+                var b = d.logicalBounds();
+                var a = d.logicalWorkArea();
+                pending.set(i, new DisplayInfo(d.displayId(), d.name(), false, new Rect(x, y, b.width(), b.height()),
+                        new Rect(x + a.x() - b.x(), y + a.y() - b.y(), a.width(), a.height()), r, d.scaleFactor()));
+            }
         }
         if (current.equals(pending)) return;
         current = List.copyOf(pending);

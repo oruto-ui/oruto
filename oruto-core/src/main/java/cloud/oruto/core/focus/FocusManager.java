@@ -62,14 +62,24 @@ public final class FocusManager {
 
     /// The topmost unblocked trap governs traversal, falling back to an enclosing trap on focus.
     private @Nullable Widget trap(HitTestSnapshot snapshot) {
+        return trap(snapshot, null);
+    }
+
+    /// Resolves the active trap, optionally ignoring a branch that is currently unmounting.
+    private @Nullable Widget trap(HitTestSnapshot snapshot, @Nullable Widget ignoredBranch) {
         var entries = snapshot.entries();
         for (int i = entries.size() - 1; i >= 0; i--) {
             var e = entries.get(i);
-            if (e.partId() == null && e.widget().focusScope().trapFocus() && !snapshot.isBlocked(e.widget(), null)) {
+            if (ignoredBranch != null && within(e.widget(), ignoredBranch)) continue;
+            if (e.partId() == null && e.widget().focusScope().trapFocus()
+                    && !(ignoredBranch == null ? snapshot.isBlocked(e.widget(), null)
+                            : snapshot.isBlockedIgnoring(e.widget(), null, ignoredBranch))) {
                 return e.widget();
             }
         }
-        if (focused != null && !snapshot.isBlocked(focused.widget(), focused.partId())) {
+        if (focused != null && (ignoredBranch == null || !within(focused.widget(), ignoredBranch))
+                && !(ignoredBranch == null ? snapshot.isBlocked(focused.widget(), focused.partId())
+                        : snapshot.isBlockedIgnoring(focused.widget(), focused.partId(), ignoredBranch))) {
             for (@Nullable Widget w = focused.widget(); w != null; w = w.parent()) {
                 if (w.focusScope().trapFocus()) return w;
             }
@@ -146,7 +156,9 @@ public final class FocusManager {
     public void validateFocus(HitTestSnapshot snapshot) {
         if (focused == null) return;
         var widget = focused.widget();
-        if (snapshot.isBlocked(widget, focused.partId()) || !enabled(snapshot, widget, focused.partId())) {
+        @Nullable Widget scope = trap(snapshot);
+        if (snapshot.isBlocked(widget, focused.partId()) || !enabled(snapshot, widget, focused.partId())
+                || scope != null && !within(widget, scope)) {
             clearFocus();
         }
     }
@@ -159,11 +171,12 @@ public final class FocusManager {
         focused = null;
         if (old.widget() instanceof TextInputClient field) field.focusLost();
         @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
-        @Nullable Widget scope = snapshot == null ? null : trap(snapshot);
+        @Nullable Widget scope = snapshot == null ? null : trap(snapshot, branch);
         for (@Nullable Widget parent = branch.parent(); parent != null; parent = parent.parent()) {
             if (!parent.isFocusable() || !parent.isMounted()) continue;
             if (scope != null && !within(parent, scope)) continue;
-            if (snapshot != null && snapshot.entry(parent, null) != null && snapshot.isBlocked(parent, null)) continue;
+            if (snapshot != null && snapshot.entry(parent, null) != null
+                    && snapshot.isBlockedIgnoring(parent, null, branch)) continue;
             boolean disabled = false;
             for (@Nullable Widget p = parent; p != null; p = p.parent()) disabled |= p.isDisabled();
             if (disabled) continue;

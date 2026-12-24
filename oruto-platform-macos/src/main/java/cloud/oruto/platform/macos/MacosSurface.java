@@ -103,6 +103,7 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
                     str("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"),NULL);
             if ((style & 1)==0) {
                 set(window,"setOpaque:",false);
+                set(layer,"setOpaque:",false);
                 send(window,"setBackgroundColor:",ptr(cls("NSColor"),"clearColor"));
                 setAlwaysOnTop(true);
             }
@@ -144,8 +145,15 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
             }
             case "windowDidBecomeKey:" -> listener.onFocusChanged(true);
             case "windowDidResignKey:" -> listener.onFocusChanged(false);
-            case "windowDidMiniaturize:" -> transition(SurfaceLifecycleState.OCCLUDED);
-            case "windowDidDeminiaturize:" -> resume();
+            case "windowDidMiniaturize:" -> {
+                if (state != SurfaceLifecycleState.HIBERNATED) transition(SurfaceLifecycleState.OCCLUDED);
+            }
+            case "windowDidDeminiaturize:" -> {
+                if (state != SurfaceLifecycleState.HIBERNATED) {
+                    transition(SurfaceLifecycleState.ACTIVE);
+                    requestWakeup();
+                }
+            }
             case "viewDidChangeEffectiveAppearance","appearanceChanged:" -> host.desktop.refresh();
             default -> { return input.dispatch(name,args); }
         }
@@ -208,7 +216,7 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     /// Configures window-wide input transparency.
     @Override public void setClickThrough(boolean value) {
         transparent = value;
-        set(window,"setIgnoresMouseEvents:",value || regions != null && regions.isEmpty());
+        set(window,"setIgnoresMouseEvents:",regions == null ? value : regions.isEmpty());
     }
     /// Tests optional interactive regions in flipped view coordinates.
     boolean accepts(float x, float y) {
@@ -259,7 +267,11 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
         pixels.clear();
     }
     /// Repaints after rebuilding the target.
-    @Override public void resume() { transition(SurfaceLifecycleState.ACTIVE); requestWakeup(); }
+    @Override public void resume() {
+        if (state != SurfaceLifecycleState.HIBERNATED) return;
+        transition(SurfaceLifecycleState.ACTIVE);
+        requestWakeup();
+    }
     /// Unroutes callbacks before releasing native objects.
     @Override public void close() {
         if (state==SurfaceLifecycleState.CLOSED) return;

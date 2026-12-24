@@ -55,6 +55,8 @@ final class XcbApi implements AutoCloseable {
     final MemorySegment screen;
     /// Root drawable.
     final int root;
+    /// Minimum and maximum keycodes advertised in the X server setup reply.
+    final int minKeycode, maxKeycode;
     /// Bytes available after the PutImage header.
     final int maxBytes;
     /// Reusable extension key.
@@ -71,6 +73,8 @@ final class XcbApi implements AutoCloseable {
             try {
                 check();
                 var setup = x.p("xcb_get_setup", connection).reinterpret(40);
+                minKeycode = u8(setup, 34);
+                maxKeycode = u8(setup, 35);
                 int n = index.get(JAVA_INT, 0);
                 if (n < 0 || n >= u8(setup, 28)) throw new IllegalStateException("Unknown X screen");
                 int offset = 40 + ((u16(setup, 24) + 3) & ~3) + 8 * u8(setup, 29);

@@ -224,6 +224,7 @@ final class VulkanTexture implements GpuTexture {
         try (var a = Arena.ofConfined()) {
             int old = layout;
             transition(slot.cmd, 6);
+            copy.layout = 0;
             copy.transition(slot.cmd, 7);
             var region = a.allocate(68, 4);
             for (int field : new int[]{0, 12, 28, 40, 64}) i(region, field, 1);

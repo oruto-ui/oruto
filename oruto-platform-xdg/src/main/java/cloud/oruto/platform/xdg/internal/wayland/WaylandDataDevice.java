@@ -38,6 +38,8 @@ final class WaylandDataDevice implements ClipboardCapability {
     private int serial;
     /// Accepted MIME.
     private @Nullable String accepted;
+    /// Negotiated Wayland drag-and-drop action bitmask from wl_data_offer.action.
+    private int dndAction;
     /// Most recent publication before the compositor reports new ownership.
     private @Nullable DataTransfer local;
 
@@ -60,12 +62,14 @@ final class WaylandDataDevice implements ClipboardCapability {
                 offers.put(offer.address(), formats);
                 host.listen(offer, (event, data) -> {
                     if (event == 0) formats.add(string(data, 0));
+                    else if (event == 2 && offer.address() == drag.address()) dndAction = number(data, 0);
                 });
             }
             case 1 -> {
                 target = host.surfaces.get(object(args, 1).address());
                 serial = number(args, 0);
                 drag = object(args, 4);
+                dndAction = 0;
                 move(args, DropAction.ENTER);
             }
             case 2 -> {
@@ -73,6 +77,7 @@ final class WaylandDataDevice implements ClipboardCapability {
                 release(drag);
                 drag = NULL;
                 target = null;
+                dndAction = 0;
             }
             case 3 -> move(args, DropAction.OVER);
             case 4 -> drop();
@@ -99,8 +104,12 @@ final class WaylandDataDevice implements ClipboardCapability {
         if (drag.address() == 0 || target == null) return;
         accepted = mime(drag, DataTransfer.TEXT_URI_LIST);
         if (accepted == null) accepted = mime(drag, DataTransfer.TEXT_PLAIN);
-        if (deliver(target, action, x, y, DataTransfer.empty()) == DropEffect.NONE) accepted = null;
-        if (host.version(device) >= 3) host.request(drag, 4, 1, 1);
+        DropEffect effect = deliver(target, action, x, y, DataTransfer.empty());
+        if (effect == DropEffect.NONE) accepted = null;
+        if (host.version(device) >= 3) {
+            if (accepted == null) host.request(drag, 4, 0, 0);
+            else host.request(drag, 4, 3, effect == DropEffect.MOVE ? 2 : 1);
+        }
         host.request(drag, 0, serial, accepted == null ? NULL : accepted);
     }
 
@@ -114,14 +123,16 @@ final class WaylandDataDevice implements ClipboardCapability {
         }
         var dest = target;
         var offer = drag;
+        int negotiated = dndAction;
         float px = x, py = y;
         target = null;
         drag = NULL;
+        dndAction = 0;
         read(offer, accepted).whenComplete((value, failure) -> host.loop.post(() -> {
             try {
                 if (failure == null && !host.closing) {
                     deliver(dest, DropAction.DROP, px, py, value);
-                    if (host.version(device) >= 3) host.request(offer, 3);
+                    if (host.version(device) >= 3 && negotiated != 0) host.request(offer, 3);
                 }
             } finally {
                 if (!host.closing) release(offer);
@@ -197,9 +208,15 @@ final class WaylandDataDevice implements ClipboardCapability {
             while (!host.closing && System.nanoTime() < deadline && data.size() <= (32 << 20)) {
                 int ready = host.libc.i("poll", poll, 1L, 200);
                 if (ready == 0) continue;
-                if (ready < 0) break;
+                if (ready < 0) {
+                    if (XdgCall.errno() == 4) continue;
+                    break;
+                }
                 int n = (int) host.libc.l("read", fd, block, block.byteSize());
-                if (n < 0) break;
+                if (n < 0) {
+                    if (XdgCall.errno() == 4) continue;
+                    break;
+                }
                 if (n == 0) return DataTransfer.builder().putBytes(type.equals(UTF8) ? DataTransfer.TEXT_PLAIN : type,
                         data.toByteArray()).build();
                 data.writeBytes(block.asSlice(0, n).toArray(JAVA_BYTE));
@@ -245,8 +262,12 @@ final class WaylandDataDevice implements ClipboardCapability {
             for (long at = 0; !host.closing && at < bytes.length && System.nanoTime() < deadline;) {
                 int ready = host.libc.i("poll", poll, 1L, 200);
                 if (ready == 0) continue;
-                if (ready < 0) break;
+                if (ready < 0) {
+                    if (XdgCall.errno() == 4) continue;
+                    break;
+                }
                 long n = host.libc.l("write", fd, data.asSlice(at), Math.min(4096, bytes.length - at));
+                if (n < 0 && XdgCall.errno() == 4) continue;
                 if (n <= 0) break;
                 at += n;
             }

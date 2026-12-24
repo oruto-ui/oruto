@@ -374,15 +374,16 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             document.clearPreedit();
             return;
         }
-        applyTextEdit(new TextEditTransaction(sessionId(), editRevision(), session.nextSequence(), first,
+        if (applyTextEdit(new TextEditTransaction(sessionId(), editRevision(), session.nextSequence(), first,
                 last, commit ? event.text() : "", commit ? "" : event.text(),
-                first + event.selectionStartUtf16(), first + event.selectionEndUtf16()));
-        if (hasPreedit()) {
-            cursor = event.selectionEndUtf16();
+                first + event.selectionStartUtf16(), first + event.selectionEndUtf16())) == EditApplyResult.APPLIED
+                && hasPreedit()) {
+            int preeditLen = document.preeditText().length();
+            cursor = Math.clamp(event.selectionEndUtf16(), 0, preeditLen);
             for (var clause : event.clauses()) {
                 if (clause.targetClause()) {
-                    clauseStart = clause.startUtf16();
-                    clauseEnd = clause.endUtf16();
+                    clauseStart = Math.clamp(clause.startUtf16(), 0, preeditLen);
+                    clauseEnd = Math.clamp(clause.endUtf16(), clauseStart, preeditLen);
                     break;
                 }
             }
@@ -411,7 +412,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         if (overlay) {
             document.updatePreedit(first, last, tx.preeditText());
             clauseStart = 0;
-            clauseEnd = cursor = tx.preeditText().length();
+            clauseEnd = tx.preeditText().length();
+            cursor = Math.clamp(tx.newSelectionEnd() - first, 0, tx.preeditText().length());
             reveal = true;
         }
     }
@@ -554,6 +556,43 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         preferredColumnX = target;
     }
 
+    /// Finds the preceding word boundary offset in committed text.
+    private static int wordLeft(DocumentSnapshot s, int offset) {
+        int p = offset;
+        while (p > 0) {
+            int prev = s.previousGraphemeOffset(p);
+            if (!Character.isWhitespace(Character.codePointAt(s, prev))) break;
+            p = prev;
+        }
+        while (p > 0) {
+            int prev = s.previousGraphemeOffset(p);
+            int cp = Character.codePointAt(s, prev);
+            if (Character.isWhitespace(cp) || !Character.isLetterOrDigit(cp)) {
+                if (p == offset) return prev;
+                break;
+            }
+            p = prev;
+        }
+        return p;
+    }
+
+    /// Finds the following word boundary offset in committed text.
+    private static int wordRight(DocumentSnapshot s, int offset) {
+        int p = offset, len = s.length();
+        while (p < len) {
+            int cp = Character.codePointAt(s, p);
+            if (Character.isWhitespace(cp) || !Character.isLetterOrDigit(cp)) {
+                if (p == offset) p = s.nextGraphemeOffset(p);
+                break;
+            }
+            p = s.nextGraphemeOffset(p);
+        }
+        while (p < len && Character.isWhitespace(Character.codePointAt(s, p))) {
+            p = s.nextGraphemeOffset(p);
+        }
+        return p;
+    }
+
     /// Keyboard movement and text edits.
     private boolean key(KeyEvent event) {
         var key = event.physicalKey();
@@ -565,10 +604,95 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         int mods = event.modifiersMask();
         int primary = environment().get(PlatformEtiquette.KEY).primaryModifierMask();
         boolean altGr = (mods & (KeyEvent.CTRL | KeyEvent.ALT)) == (KeyEvent.CTRL | KeyEvent.ALT);
-        if ((mods & primary) != 0 && !altGr) return shortcut(key, shift);
-        if ((mods & KeyEvent.ALT) != 0 && !altGr) return false;
+        boolean mac = primary == KeyEvent.META;
+        boolean wordMod = !altGr && ((mods & primary) != 0 && !mac
+                || mac && (mods & KeyEvent.ALT) != 0 && (mods & primary) == 0);
+        boolean lineMod = mac && !altGr && (mods & primary) != 0;
         var s = document.snapshot();
         int a = selectionStartUtf16(), b = selectionEndUtf16();
+        if ((mods & primary) != 0 && !altGr) {
+            if (shortcut(key, shift)) return true;
+            if (lineMod) {
+                switch (key) {
+                    case LEFT -> {
+                        int target = s.lineStartOffset(position().line());
+                        select(shift ? anchor : target, target);
+                        return true;
+                    }
+                    case RIGHT -> {
+                        int target = s.lineEndOffset(position().line());
+                        select(shift ? anchor : target, target);
+                        return true;
+                    }
+                    case UP -> {
+                        select(shift ? anchor : 0, 0);
+                        return true;
+                    }
+                    case DOWN -> {
+                        int target = s.length();
+                        select(shift ? anchor : target, target);
+                        return true;
+                    }
+                    case BACKSPACE -> {
+                        int start = a == b ? s.lineStartOffset(position().line()) : a;
+                        if (start != b) replace(start, b, "");
+                        return true;
+                    }
+                    case DELETE -> {
+                        int end = a == b ? s.lineEndOffset(position().line()) : b;
+                        if (a != end) replace(a, end, "");
+                        return true;
+                    }
+                    default -> {}
+                }
+            }
+            if (!wordMod) {
+                return switch (key) {
+                    case LEFT, RIGHT, UP, DOWN, HOME, END -> true;
+                    default -> false;
+                };
+            }
+        }
+        if (wordMod) {
+            switch (key) {
+                case LEFT -> {
+                    int target = wordLeft(s, caret);
+                    select(shift ? anchor : target, target);
+                    return true;
+                }
+                case RIGHT -> {
+                    int target = wordRight(s, caret);
+                    select(shift ? anchor : target, target);
+                    return true;
+                }
+                case HOME -> {
+                    select(shift ? anchor : 0, 0);
+                    return true;
+                }
+                case END -> {
+                    int target = s.length();
+                    select(shift ? anchor : target, target);
+                    return true;
+                }
+                case BACKSPACE -> {
+                    if (a == b) a = wordLeft(s, a);
+                    if (a != b) replace(a, b, "");
+                    return true;
+                }
+                case DELETE -> {
+                    if (a == b) b = wordRight(s, b);
+                    if (a != b) replace(a, b, "");
+                    return true;
+                }
+                case UP, DOWN -> {
+                    return true;
+                }
+                default -> {
+                    return false;
+                }
+            }
+        }
+        if ((mods & (KeyEvent.CTRL | KeyEvent.META | KeyEvent.ALT)) != 0 && !altGr) return false;
         int target;
         switch (key) {
             case LEFT -> target = !shift && a != b ? a : s.previousGraphemeOffset(caret);

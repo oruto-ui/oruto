@@ -124,6 +124,8 @@ final class StudioState {
     final Signal<String> rendererBadge = Signal.of("Software CPU");
     /// Whether the header reserves space for the remote mirror indicator.
     boolean mirroring;
+    /// Whether the grid was the most recently selected library view.
+    boolean lastSelectionGrid;
 
     /// Initializes cross-widget reactive bindings that do not require a mounted tree.
     StudioState() {

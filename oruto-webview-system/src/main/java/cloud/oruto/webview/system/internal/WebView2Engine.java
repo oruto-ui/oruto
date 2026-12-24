@@ -155,7 +155,21 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
     private void createController(MemorySegment env, MemorySegment child) {
         com("ip", env, 1);
         environment = env;
-        try (var handler = step("6c4819f3-c9b7-4260-8127-c9f5bde7f68c", this::configure)) {
+        try (var handler = new WebView2Com("6c4819f3-c9b7-4260-8127-c9f5bde7f68c", true, (status, result) -> {
+            if (closed) {
+                // Close a controller that finishes initializing after teardown already ran.
+                if ((int) status.address() >= 0 && result.address() != 0) com("ip", result, 24);
+                return;
+            }
+            try {
+                check((int) status.address());
+                configure(result);
+            } catch (RuntimeException | Error failure) {
+                fail(failure);
+                close();
+                throw failure;
+            }
+        })) {
             check(com("ippp", env, 3, child, handler.self));
         }
     }
@@ -273,20 +287,38 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
         }
         return url;
     }
-    /// Edge only intercepts web origins on older runtimes. Isolate each custom authority.
-    @Override public void loadUrl(String url) {
+    /// Maps registered custom-scheme authorities to isolated virtual HTTPS origins.
+    private String virtualUrl(String url) {
         var uri = URI.create(url);
         if (uri.getScheme() != null && host.registeredSchemes().contains(uri.getScheme().toLowerCase(Locale.ROOT))) {
             if (uri.getRawAuthority() == null) throw new IllegalArgumentException("Expected a scheme authority");
             String prefix = uri.getScheme() + "://" + uri.getRawAuthority();
             String origin = origins.computeIfAbsent(prefix, key -> "https://" + UUID.randomUUID() + ".invalid/");
             String path = url.substring(prefix.length());
-            text(5, origin + (path.startsWith("/") ? path.substring(1) : path));
-        } else text(5, url);
+            return origin + (path.startsWith("/") ? path.substring(1) : path);
+        }
+        return url;
+    }
+    /// Edge only intercepts web origins on older runtimes. Isolate each custom authority.
+    @Override public void loadUrl(String url) {
+        text(5, virtualUrl(url));
+    }
+    /// Inserts a base tag after any doctype or head opening tag.
+    private static String insertBase(String html, String baseTag) {
+        var head = java.util.regex.Pattern.compile("(?is)<head\\b[^>]*>").matcher(html);
+        if (head.find()) return html.substring(0, head.end()) + baseTag + html.substring(head.end());
+        var doctype = java.util.regex.Pattern.compile("(?is)<!doctype\\b[^>]*>").matcher(html);
+        if (doctype.find()) return html.substring(0, doctype.end()) + baseTag + html.substring(doctype.end());
+        return baseTag + html;
     }
     /// Injects a base for relative resources.
     @Override public void loadHtml(String html, @Nullable String base) {
-        text(6, base == null ? html : "<base href=\"" + base.replace("&", "&amp;").replace("\"", "&quot;") + "\">" + html);
+        if (base == null) {
+            text(6, html);
+            return;
+        }
+        String mapped = virtualUrl(base);
+        text(6, insertBase(html, "<base href=\"" + mapped.replace("&", "&amp;").replace("\"", "&quot;") + "\">"));
     }
     /// Reloads the page.
     @Override public void reload() { submit(() -> check(com("ip", web, 31))); }

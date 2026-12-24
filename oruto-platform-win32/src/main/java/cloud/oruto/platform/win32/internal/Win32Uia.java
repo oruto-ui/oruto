@@ -260,8 +260,8 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
             if (method == UiaMethod.INVOKE) return source.invokeDefaultAction(key.id) ? 0 : FAILED;
             if (method == UiaMethod.SET_NUMBER) return source.setNumericValue(key.id, (double) args[1]) ? 0 : FAILED;
             if (method == UiaMethod.SET_TEXT)
-                return source.setTextValue(key.id, pointer(args[1], Integer.MAX_VALUE)
-                        .getString(0, StandardCharsets.UTF_16LE)) ? 0 : FAILED;
+                return source.setTextValue(key.id, ((MemorySegment) args[1]).address() == 0 ? ""
+                        : pointer(args[1], Integer.MAX_VALUE).getString(0, StandardCharsets.UTF_16LE)) ? 0 : FAILED;
             var out = switch (method) {
                 case FOCUS -> NULL;
                 case BOUNDS -> pointer(args[1], 32);
@@ -354,9 +354,10 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
         if (variant.get(JAVA_SHORT, 0) == 3) {
             index = variant.get(JAVA_INT, 8);
         } else if (variant.get(JAVA_SHORT, 0) == 8) {
+            var bstr = variant.get(ADDRESS, 8);
+            if (bstr.address() == 0) return 0;
             try {
-                index = Integer.parseInt(pointer(variant.get(ADDRESS, 8), Integer.MAX_VALUE)
-                        .getString(0, StandardCharsets.UTF_16LE));
+                index = Integer.parseInt(pointer(bstr, Integer.MAX_VALUE).getString(0, StandardCharsets.UTF_16LE));
             } catch (NumberFormatException invalid) {
                 return 0;
             }

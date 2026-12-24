@@ -250,6 +250,7 @@ public final class Win32Clipboard implements ClipboardCapability {
     /// Locks only for the duration of a bounded copy.
     @SuppressWarnings("restricted")
     private byte[] copy(MemorySegment handle, int id) {
+        if (GetClipboardOwner.pointer().address() != mailbox.address()) reset();
         int size = Math.toIntExact(GlobalSize.result(handle));
         int length = Math.min(size, lengths.getOrDefault(id, size));
         if (length == 0) return new byte[0];

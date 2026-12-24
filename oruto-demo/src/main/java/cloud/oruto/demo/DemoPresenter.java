@@ -160,6 +160,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         var size = window.metrics().physicalSize();
         if (size.width() != chain.width() || size.height() != chain.height()) {
             chain.resize(size.width(), size.height());
+            damage = null;
         }
         return renderer.renderToSwapchain(scene, chain, resources, damage) != null;
     }

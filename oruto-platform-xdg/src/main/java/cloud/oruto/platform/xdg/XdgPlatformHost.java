@@ -59,19 +59,29 @@ public final class XdgPlatformHost implements PlatformHost {
             throw new UnsupportedOperationException("Requires 64-bit XDG and WAYLAND_DISPLAY or DISPLAY");
         }
         loop = new XdgEventLoop();
+        @Nullable XdgDisplay connected = null;
+        @Nullable DbusConnection sessionBus = null;
         try {
-            display = connect(backend);
-            loop.attach(display);
-            bus = session();
-            desktop = new PortalDesktopLaunch(bus);
+            connected = connect(backend);
+            loop.attach(connected);
+            sessionBus = session();
+            display = connected;
+            bus = sessionBus;
+            desktop = new PortalDesktopLaunch(sessionBus);
             controllers = new XdgControllers(loop);
             power = new XdgPower(loop::post);
-            appearance = new PortalAppearance(bus, loop::post);
-            dialogs = new PortalFileDialog(bus);
-            capture = display instanceof WaylandHost ?
-                    new cloud.oruto.platform.xdg.internal.portal.PortalScreenshot(bus,display.topology()) :
-                    new cloud.oruto.platform.xdg.internal.xcb.XcbScreenCapture(display.topology());
+            appearance = new PortalAppearance(sessionBus, loop::post);
+            dialogs = new PortalFileDialog(sessionBus);
+            capture = connected instanceof WaylandHost ?
+                    new cloud.oruto.platform.xdg.internal.portal.PortalScreenshot(sessionBus, connected.topology()) :
+                    new cloud.oruto.platform.xdg.internal.xcb.XcbScreenCapture(connected.topology());
         } catch (RuntimeException | Error failure) {
+            if (connected != null) {
+                try { connected.close(); } catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+            }
+            if (sessionBus != null) {
+                try { sessionBus.close(); } catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+            }
             loop.close();
             throw failure;
         }

@@ -63,12 +63,13 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
                 msg("vl", effect, "setAutoresizingMask:", 18L);
                 msg("vl", view, "setAutoresizingMask:", 18L);
                 send(wrapper, "addSubview:", effect);
-                send(wrapper, "addSubview:", view);
                 send(window, "setContentView:", wrapper);
+                send(wrapper, "addSubview:", view);
                 send(effect, "release");
                 send(wrapper, "release");
             }
             set(window, "setOpaque:", clear);
+            set(layer, "setOpaque:", clear);
             send(window, "setBackgroundColor:", ptr(cls("NSColor"), clear ? "windowBackgroundColor" : "clearColor"));
             msg("bp", window, "makeFirstResponder:", view);
             material = value;
@@ -91,10 +92,15 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
         if (visible) {
             send(window,"makeKeyAndOrderFront:",NULL);
             set(host.loop.app,"activateIgnoringOtherApps:",true);
-            resume();
+            if (lifecycleState() != SurfaceLifecycleState.HIBERNATED) {
+                transition(SurfaceLifecycleState.ACTIVE);
+                requestWakeup();
+            }
         } else {
             send(window,"orderOut:",NULL);
-            transition(SurfaceLifecycleState.OCCLUDED);
+            if (lifecycleState() != SurfaceLifecycleState.HIBERNATED) {
+                transition(SurfaceLifecycleState.OCCLUDED);
+            }
         }
     }
     /// Adds a nonactivating child panel.

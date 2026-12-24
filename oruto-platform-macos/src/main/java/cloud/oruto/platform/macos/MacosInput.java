@@ -17,14 +17,22 @@ final class MacosInput {
     /// Owner of the input context.
     private final MacosSurface surface;
     /// Editor connection.
-    final MacosImeState ime = new MacosImeState();
+    final MacosImeState ime;
+    /// True when AppKit routed the active keystroke through doCommandBySelector:.
+    private boolean command;
     /// Aggregate callback return slots outlive the native invocation.
     private final MemorySegment range, candidate;
     /// Allocates bounded result slots.
     MacosInput(MacosSurface surface) {
         this.surface=surface;
+        ime=new MacosImeState(this::discardMarkedText);
         range=surface.lifetime.allocate(RANGE);
         candidate=surface.lifetime.allocate(RECT);
+    }
+    /// Clears AppKit's buffered marked text on deactivation or cancellation.
+    private void discardMarkedText() {
+        var ctx = ptr(surface.view, "inputContext");
+        if (ctx.address() != 0) send(ctx, "discardMarkedText");
     }
     /// Converts NSNotFound and document indices.
     private static int index(MemorySegment span) {
@@ -47,7 +55,8 @@ final class MacosInput {
                 return range;
             }
             case "validAttributesForMarkedText" -> { return ptr(cls("NSArray"),"array"); }
-            case "attributedSubstringForProposedRange:actualRange:", "doCommandBySelector:" -> { return NULL; }
+            case "attributedSubstringForProposedRange:actualRange:" -> { return NULL; }
+            case "doCommandBySelector:" -> { command = true; return NULL; }
             case "characterIndexForPoint:" -> { return (long)ime.start; }
             case "firstRectForCharacterRange:actualRange:" -> {
                 try (var a = Arena.ofConfined()) { return candidate.copyFrom(surface.screen(a,ime.caret)); }
@@ -62,7 +71,7 @@ final class MacosInput {
                 var replacement = (MemorySegment)args[3];
                 ime.insertText(plain(event),index(replacement),(int)replacement.get(JAVA_LONG,8));
             }
-            case "unmarkText" -> ime.cancelComposition();
+            case "unmarkText" -> ime.unmarkFromNative();
             case "keyDown:", "keyUp:", "flagsChanged:" -> key(event,name);
             case "cut:", "copy:", "paste:", "selectAll:" -> {
                 int key = switch (name) { case "cut:" -> 88; case "copy:" -> 67; case "paste:" -> 86; default -> 65; };
@@ -80,21 +89,24 @@ final class MacosInput {
     private void key(MemorySegment event,String name) {
         int scan = Short.toUnsignedInt((short)msg("s",event,"keyCode"));
         int code = MacosKeymap.key(scan);
-        int mods = MacosKeymap.modifiers(number(event,"modifierFlags"));
+        long rawFlags = number(event,"modifierFlags");
+        int mods = MacosKeymap.modifiers(rawFlags);
         boolean flags = name.equals("flagsChanged:");
-        boolean down = flags ? (mods & switch (code) {
+        boolean down = flags ? (code == 20 ? (rawFlags & (1L << 16)) != 0 : (mods & switch (code) {
             case 16 -> 1; case 17 -> 2; case 18 -> 4; default -> 8;
-        })!=0 : name.equals("keyDown:");
+        })!=0) : name.equals("keyDown:");
         @Nullable String chars = null;
         if (down && !flags && (mods & 10)==0) {
             if (ime.enabled) {
                 ime.consumed=false;
+                command=false;
                 send(surface.view,"interpretKeyEvents:",ptr(cls("NSArray"),"arrayWithObject:",event));
-                if (ime.consumed) return;
+                if (ime.consumed || !command) return;
+            } else {
+                var value = text(ptr(event,"characters"));
+                if (!value.isEmpty() && !Character.isISOControl(value.charAt(0))
+                        && (value.charAt(0)<0xf700 || value.charAt(0)>0xf8ff)) chars=value;
             }
-            var value = text(ptr(event,"characters"));
-            if (!value.isEmpty() && !Character.isISOControl(value.charAt(0))
-                    && (value.charAt(0)<0xf700 || value.charAt(0)>0xf8ff)) chars=value;
         }
         var action = !down ? HostKeyAction.UP : !flags && flag(event,"isARepeat") ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
         surface.listener.onKeyEvent(new HostKeyEvent(action,code,scan,chars,mods,System.nanoTime()));

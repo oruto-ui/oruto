@@ -92,6 +92,11 @@ public final class WaylandTextInputState {
         before = after = begin = end = 0;
     }
 
+    /// Discards staged events from a stale serial without disturbing active composition.
+    public void discardPending() {
+        clear();
+    }
+
     /// Publishes deletion and insertion as one replacement before any new preedit.
     public void done(int serial) {
         @Nullable String next = preedit;

@@ -29,15 +29,23 @@ final class XcbPopupSurface extends XcbSurface implements PopupSurface {
     /// Current anchor in owner coordinates.
     @Override public PopupAnchor anchor() { return anchor; }
 
-    /// Applies flip and slide policy, then clamps to screen bounds.
+    /// Applies flip and slide policy in root coordinates, then clamps to screen bounds.
     @Override public void reposition(PopupAnchor anchor, Size size) {
         this.anchor = anchor;
-        var rect = XdgPopupPositioner.position(anchor, size, owner.metrics().logicalSize());
+        int origin = api.translate(owner.id, api.root, 0, 0);
+        float ox = (origin >> 16) / host.scale;
+        float oy = ((short) origin) / host.scale;
+        var box = anchor.anchorRectLogical();
+        var rootAnchor = new PopupAnchor(
+                new cloud.oruto.base.geometry.Rect(box.x() + ox, box.y() + oy, box.width(), box.height()),
+                anchor.offsetLogical(), anchor.flipRule());
+        int screenW = XcbApi.u16(api.screen, 20);
+        int screenH = XcbApi.u16(api.screen, 22);
+        var rect = XdgPopupPositioner.position(rootAnchor, size, new Size(screenW / host.scale, screenH / host.scale));
         updateMetrics(rect.size(), host.scale);
         var extent = metrics().physicalSize();
-        int point = api.translate(owner.id, api.root, Math.round(rect.x() * host.scale), Math.round(rect.y() * host.scale));
-        int x = Math.clamp(point >> 16, 0, Math.max(0, XcbApi.u16(api.screen, 20) - extent.width()));
-        int y = Math.clamp((short) point, 0, Math.max(0, XcbApi.u16(api.screen, 22) - extent.height()));
+        int x = Math.clamp(Math.round(rect.x() * host.scale), 0, Math.max(0, screenW - extent.width()));
+        int y = Math.clamp(Math.round(rect.y() * host.scale), 0, Math.max(0, screenH - extent.height()));
         try (var a = Arena.ofConfined()) {
             api.request("configure_window", id, 15, a.allocateFrom(JAVA_INT, x, y, extent.width(), extent.height()));
         }

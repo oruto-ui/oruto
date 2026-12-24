@@ -38,7 +38,7 @@ class Spout2ProtocolTest {
         assertEquals("A", readActiveSender(data));
         writeActiveSender(data, null);
         assertNull(readActiveSender(data));
-        for (var name : List.of("", " ", "a/b", "a\\b", "a\0b", "X".repeat(256)))
+        for (var name : List.of("", " ", "a/b", "a\\b", "a\0b", "X".repeat(244), "X".repeat(256)))
             assertThrows(IllegalArgumentException.class, () -> validateSenderName(name));
     }
 }

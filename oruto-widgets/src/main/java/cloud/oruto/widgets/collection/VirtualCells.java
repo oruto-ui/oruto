@@ -252,11 +252,14 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
     private void key(RoutedEventContext<KeyEvent> cx) {
         var event = cx.event();
         if (event.action() == KeyAction.UP || keys.isEmpty() || isDisabled()) return;
-        int index = Math.max(0, active());
+        int current = active();
+        int index = Math.max(0, current);
         if (event.physicalKey() == PhysicalKey.SPACE) {
             selection.toggle(keys.get(index));
         } else {
-            int next = destination(event.physicalKey(), index);
+            int next = current < 0 && (event.physicalKey() == PhysicalKey.DOWN
+                    || (this instanceof VirtualGrid<?> && event.physicalKey() == PhysicalKey.RIGHT))
+                    ? 0 : destination(event.physicalKey(), index);
             if (next == Integer.MIN_VALUE) return;
             next = Math.clamp(next, 0, keys.size() - 1);
             if ((event.modifiersMask() & KeyEvent.SHIFT) != 0) {

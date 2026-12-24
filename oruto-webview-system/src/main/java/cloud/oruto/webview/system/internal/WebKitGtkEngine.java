@@ -221,7 +221,8 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
             if (value.address() == 0) { future.completeExceptionally(new IllegalStateException("Script failed")); return; }
             try {
                 var json = (MemorySegment)call("ppi", fn("jsc_value_to_json"), value, 0);
-                try { future.complete(utf8(json)); } finally { invoke("g_free", json); }
+                if (json.address() == 0) future.complete("null");
+                else try { future.complete(utf8(json)); } finally { invoke("g_free", json); }
             } finally { invoke("g_object_unref", value); }
         } catch (Throwable failure) {
             if (future != null) future.completeExceptionally(failure);
@@ -263,9 +264,13 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
     /// Delivers a page message.
     @Override public void postMessage(String channel, String payload) { evaluateJs(WebViewBridgeScripts.dispatch(channel, payload)); }
     /// Requests keyboard focus.
-    @Override public void setFocused(boolean value) { if (value) invoke("gtk_widget_grab_focus", web); }
+    @Override public void setFocused(boolean value) {
+        if (closed || web.address() == 0) return;
+        if (value) invoke("gtk_widget_grab_focus", web);
+    }
     /// Resizes in GTK logical units.
     @Override public void resize(float w, float h, float scale) {
+        if (closed || window.address() == 0) return;
         int factor = Math.max(1, (int)call("ip", fn("gtk_widget_get_scale_factor"), window));
         call("vpii", fn("gtk_window_resize"), window, Math.max(1, Math.round(w*scale/factor)), Math.max(1, Math.round(h*scale/factor)));
     }
@@ -277,12 +282,20 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
         closed = true;
         LIVE.remove(token.address());
         if (slot != null) slot.setPlacementListener(null);
+        slot = null;
         for (long id : scripts) {
             var future = PENDING.remove(id);
             if (future != null) future.cancel(false);
         }
         scripts.clear();
-        if (window.address() != 0) invoke("gtk_widget_destroy", window);
-        if (context.address() != 0) invoke("g_object_unref", context);
+        if (window.address() != 0) {
+            invoke("gtk_widget_destroy", window);
+            window = NULL;
+            web = NULL;
+        }
+        if (context.address() != 0) {
+            invoke("g_object_unref", context);
+            context = NULL;
+        }
     }
 }

@@ -79,15 +79,26 @@ public final class NativeViewWidget extends Widget {
 
     /// Releases the native slot even if the engine fails to detach.
     @Override protected void onUnmount() {
-        if (remove != null) remove.run();
+        @Nullable var detachObserver = remove;
         remove = null;
-        if (mirror != null) mirror.close();
+        @Nullable var secondary = mirror;
         mirror = null;
-        if (handle == null) return;
-        var slot = handle;
+        @Nullable var slot = handle;
         handle = null;
-        try { if (detached != null) detached.run(); }
-        finally { slot.close(); }
+        @Nullable var callback = detached;
+        try {
+            if (detachObserver != null) detachObserver.run();
+        } finally {
+            try {
+                if (callback != null && slot != null) callback.run();
+            } finally {
+                try {
+                    if (slot != null) slot.close();
+                } finally {
+                    if (secondary != null) secondary.close();
+                }
+            }
+        }
     }
 
     /// Uses a conventional embedded viewport unless constrained by its parent.

@@ -615,7 +615,8 @@ public final class OrutoUiShaders {
         var bend = b.let("bend", div(mul(neg(n), mul(rim, rim)), size));
         var uv = b.let("centerUV", add(div(xy(v.position), size), mul(bend, x(v.extra))));
         var disp = b.let("disp", mul(bend, y(v.extra)));
-        Expr shape = v4(ZERO, ZERO, ONE, ONE);
+        var vp = new Expr.UniformFieldRef(FRAME, VIEWPORT);
+        Expr shape = v4(ZERO, ZERO, min(ONE, div(x(vp), x(size))), min(ONE, div(y(vp), y(size))));
         var mid = b.let("middleTap", call("blurTap", VEC4, shape, uv, v2(ZERO), size));
         var sample = b.let("refracted", v4(x(call("blurTap", VEC4, shape, uv, disp, size)), y(mid),
                 z(call("blurTap", VEC4, shape, uv, neg(disp), size)), a(mid)));

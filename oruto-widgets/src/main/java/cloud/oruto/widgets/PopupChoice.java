@@ -59,6 +59,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     private @Nullable Point anchor;
     /// Target to restore when invoked from a context region.
     private @Nullable FocusTarget previous;
+    /// Preserves the prior target across an outside press immediately followed by reopening in the same dispatch.
+    private @Nullable FocusTarget lastDismissedPrevious;
 
     /// Stores immutable item descriptors and creates per-instance presentation state.
     PopupChoice(List<String> labels, boolean combo) {
@@ -136,8 +138,15 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         active = index >= 0 ? index : next(last ? 0 : -1, last ? -1 : 1);
         if (active < 0) return;
         var focus = runtime().focusManager();
-        if (origin == null) previous = null;
-        else if (previous == null) previous = focus.currentFocus();
+        if (origin == null) {
+            previous = null;
+            lastDismissedPrevious = null;
+        } else if (previous == null) {
+            @Nullable var current = focus.currentFocus();
+            if (current != null && current.widget() != this) previous = current;
+            else if (current != null && current.widget() == this) previous = lastDismissedPrevious;
+            lastDismissedPrevious = null;
+        }
         if (!focus.requestFocus(new FocusTarget(this), keyboard)) {
             if (origin == null) previous = null;
             return;
@@ -180,9 +189,12 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         scrollIndex = -1;
         anchor = null;
         if (restore && isMounted()) {
+            lastDismissedPrevious = null;
             var focus = runtime().focusManager();
             if (previous == null || !focus.requestFocus(previous, openedByKeyboard))
                 focus.requestFocus(new FocusTarget(this), openedByKeyboard);
+        } else {
+            lastDismissedPrevious = previous;
         }
         previous = null;
         markDirty(DirtyDomain.PAINT);
@@ -194,6 +206,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         expanded = false;
         onDismiss();
         previous = null;
+        lastDismissedPrevious = null;
         anchor = null;
         active = -1;
         scrollIndex = -1;
@@ -214,12 +227,14 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     final void highlight(int index, boolean ensureVisible) {
         if (index < 0 || active == index) return;
         active = index;
+        int oldScroll = scrollIndex;
         if (ensureVisible && scrollIndex >= 0) {
             int count = Math.max(1, lastVisibleCount);
             if (index < scrollIndex) scrollIndex = index;
             else if (index >= scrollIndex + count) scrollIndex = index - count + 1;
         }
         markDirty(DirtyDomain.PAINT);
+        if (scrollIndex != oldScroll) markDirty(DirtyDomain.SEMANTICS);
     }
 
     /// Re-opens the popup at a new contextual origin while retaining the original focus target.

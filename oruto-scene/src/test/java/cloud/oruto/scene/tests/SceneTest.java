@@ -143,4 +143,18 @@ class SceneTest {
                 new ScrollNode(2, box, 5, 3, leaf))));
         assertEquals(new Rect(20, 10, 15, 19), SceneDamage.computeDamage(old, next));
     }
+
+    /// Backdrop-blur layers damage their clipped bounds even without child drawing, and unbounded lenses propagate.
+    @Test
+    void backdropBlurLayerAndUnboundedLens() {
+        var bounds = new Rect(10, 10, 30, 20);
+        var empty = new GroupNode(2, List.of());
+        var blur = new LayerNode(1, new LayerSpec(1, BlendMode.SRC_OVER, bounds, 6), empty);
+        assertEquals(bounds, SceneDamage.computeDamage(scene(empty), scene(blur)));
+        var lensList = DisplayList.record(c -> c.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, null, 4), inner -> {}));
+        assertTrue(lensList.hasUnboundedLens());
+        var before = scene(new GroupNode(0, List.of(leaf(1, 0, 0), new DisplayListNode(2, Point.ZERO, lensList))));
+        var after = scene(new GroupNode(0, List.of(leaf(1, 5, 0), new DisplayListNode(2, Point.ZERO, lensList))));
+        assertEquals(new Rect(0, 0, 100, 80), SceneDamage.computeDamage(before, after));
+    }
 }

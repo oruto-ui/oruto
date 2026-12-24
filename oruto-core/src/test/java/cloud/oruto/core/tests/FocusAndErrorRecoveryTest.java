@@ -201,4 +201,50 @@ final class FocusAndErrorRecoveryTest {
             assertEquals(3, Objects.requireNonNull(ui.lastHitTestSnapshot()).commitVersion());
         }
     }
+
+    /// Mounting a modal focus trap clears focus held by a background control, and disabled parts block input.
+    @Test
+    void modalTrapValidationAndDisabledPart() {
+        var outside = Button.of("Outside");
+        var showModal = Signal.ofBoolean(false);
+        var modal = Column.create().children(Button.of("Inside")).focusScope(new FocusScopeConfig(true, 0));
+        var root = Row.create().children(outside, cloud.oruto.core.component.Show.when(showModal::get, () -> modal));
+        try (var ui = window(root)) {
+            assertTrue(ui.focusManager().requestFocus(new FocusTarget(outside), true));
+            showModal.set(true);
+            ui.commitFrame(1);
+            assertNull(ui.focusManager().currentFocus());
+        }
+        var part = cloud.oruto.core.control.PartId.of("disabledPart");
+        /// Minimal control exposing one disabled part without disabling the widget itself.
+        @NotNullByDefault
+        final class PartControl extends cloud.oruto.core.control.Control<PartControl, cloud.oruto.core.control.ControlBehavior<PartControl>> {
+            /// Initializes with a no-op behavior and skin.
+            PartControl() {
+                super(new cloud.oruto.core.control.ControlBehavior<>() {
+                    @Override public boolean perform(PartControl c, cloud.oruto.core.control.@org.jetbrains.annotations.Nullable PartId p,
+                                                     cloud.oruto.core.semantics.SemanticAction a, @org.jetbrains.annotations.Nullable Object arg) {
+                        return true;
+                    }
+                }, new cloud.oruto.core.control.ControlSkin<>() {
+                    @Override public cloud.oruto.core.layout.LayoutMetrics measure(PartControl c, cloud.oruto.core.layout.LayoutContext cx,
+                                                                                   cloud.oruto.core.layout.BoxConstraints limits) {
+                        var size = limits.constrain(new Size(10, 10));
+                        return cloud.oruto.core.layout.LayoutMetrics.of(size.width(), size.height());
+                    }
+                    @Override public void paint(PartControl c, cloud.oruto.scene.Canvas canvas, cloud.oruto.base.geometry.Rect bounds, float scale) {}
+                });
+            }
+            /// Marks the test part as disabled without setting widget PseudoState.DISABLED.
+            @Override public boolean isPartDisabled(cloud.oruto.core.control.PartId p) {
+                return p == part;
+            }
+        }
+        var control = new PartControl();
+        try (var ui = window(control)) {
+            assertNotNull(ui.lastHitTestSnapshot());
+            assertFalse(control.performAction(part, cloud.oruto.core.semantics.SemanticAction.CLICK, null));
+            assertTrue(control.performAction(null, cloud.oruto.core.semantics.SemanticAction.CLICK, null));
+        }
+    }
 }

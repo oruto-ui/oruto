@@ -100,7 +100,12 @@ final class MacosDesktop implements DesktopLaunchCapability, ClipboardCapability
             var urls = new StringBuilder();
             for (long i=0;i<number(items,"count");i++) {
                 var item = (MemorySegment)msg("pl",items,"objectAtIndex:",i);
-                var url = text(ptr(item,"stringForType:",str("public.file-url")));
+                var raw = ptr(item,"stringForType:",str("public.file-url"));
+                if (raw.address()==0) continue;
+                var nsUrl = ptr(cls("NSURL"),"URLWithString:",raw);
+                if (nsUrl.address()==0) continue;
+                var fileUrl = ptr(nsUrl,"filePathURL");
+                var url = text(ptr(fileUrl.address()!=0 ? fileUrl : nsUrl,"absoluteString"));
                 if (url.startsWith("file:")) urls.append(url).append("\r\n");
             }
             if (!urls.isEmpty()) builder.putBytes(DataTransfer.TEXT_URI_LIST,

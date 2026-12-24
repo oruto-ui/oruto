@@ -58,4 +58,14 @@ class StrokeExpanderTest {
         assertEquals(new Rect(2, 2, 2, 2), expand(b.build(), Stroke.width(2).capSquare()).controlBounds());
         assertTrue(expand(b.build(), Stroke.width(2).capRound()).verbCount() > 10);
     }
+
+    /// Zero-length leading dash segments do not stall or skip when dash offset is zero.
+    @Test
+    void zeroLeadingDash() {
+        var b = Path.builder();
+        b.moveTo(0, 0);
+        b.lineTo(40, 0);
+        var expanded = expand(b.build(), Stroke.width(2).dashed(0f, 20f));
+        assertTrue(expanded.isEmpty());
+    }
 }

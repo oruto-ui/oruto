@@ -38,9 +38,9 @@ final class MacosAccessibility implements AutoCloseable {
         call("NSAccessibilityPostNotification",surface.view,str("AXLayoutChanged"));
     }
     /// Wraps an accessible snapshot without retaining application objects.
-    private MemorySegment element(@Nullable A11yNodeSnapshot node, MemorySegment parent) {
+    private MemorySegment element(@Nullable A11yNodeSnapshot node, @Nullable MemorySegment parent) {
         if (node==null) return NULL;
-        parents.putIfAbsent(node.id(),parent);
+        if (parent!=null) parents.put(node.id(),parent);
         return elements.computeIfAbsent(node.id(),id -> {
             var object=ptr(cls("OrutoAccessible"),"new");
             nodes.put(object.address(),id);
@@ -73,7 +73,7 @@ final class MacosAccessibility implements AutoCloseable {
             try (var a=Arena.ofConfined()) {
                 var p=msg("PP",surface.window,"convertPointFromScreen:",a,args[2]);
                 var q=(MemorySegment)msg("PPp",surface.view,"convertPoint:fromView:",a,p,NULL);
-                return element(handler.hitTest((float)at(q,0),(float)at(q,1)),surface.view);
+                return element(handler.hitTest((float)at(q,0),(float)at(q,1)),null);
             }
         }
         long id=nodes.get(receiver);
@@ -91,7 +91,7 @@ final class MacosAccessibility implements AutoCloseable {
             case "accessibilityRole" -> { return str(MacosA11yMapper.role(node.role())); }
             case "accessibilityLabel" -> { return str(node.name()); }
             case "accessibilityValue" -> { return value(node); }
-            case "accessibilityParent" -> { return parents.get(id); }
+            case "accessibilityParent" -> { return parents.getOrDefault(id, NULL); }
             case "accessibilityChildren" -> {
                 for (long child : node.childIds()) {
                     var object=element(handler.node(child),self);
@@ -103,8 +103,10 @@ final class MacosAccessibility implements AutoCloseable {
             case "accessibilityArrayAttributeValues:index:maxCount:" -> {
                 if (!text((MemorySegment)args[2]).equals("AXChildren")) return NULL;
                 long start=(long)args[3];
-                for (long i=0;i<Math.min(1024L,(long)args[4]);i++) {
-                    var object=element(bridge.child(id,Math.toIntExact(start+i)),self);
+                if (start<0 || start>Integer.MAX_VALUE) return array;
+                long limit=Long.compareUnsigned((long)args[4],1024L)>0 ? 1024L : (long)args[4];
+                for (long i=0;i<limit && start+i<=Integer.MAX_VALUE;i++) {
+                    var object=element(bridge.child(id,(int)(start+i)),self);
                     if (object.address()==0) break;
                     send(array,"addObject:",object);
                 }
@@ -135,6 +137,7 @@ final class MacosAccessibility implements AutoCloseable {
         var object=elements.remove(id);
         MacosClasses.ROUTES.remove(object.address());
         parents.remove(id);
+        parents.values().removeIf(p -> p.address() == object.address());
         nodes.remove(object.address());
         send(object,"release");
     }

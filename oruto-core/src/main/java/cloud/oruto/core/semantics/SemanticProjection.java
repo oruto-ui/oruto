@@ -186,6 +186,11 @@ final class SemanticProjection {
                 }
                 case BUTTON, CHECKBOX, RADIO, SWITCH, TAB, MENU, MENU_ITEM, COMBO_BOX, LIST_ITEM ->
                         actions.add(SemanticAction.CLICK);
+                case SLIDER -> {
+                    actions.add(SemanticAction.INCREMENT);
+                    actions.add(SemanticAction.DECREMENT);
+                    actions.add(SemanticAction.SET_VALUE);
+                }
                 default -> {}
             }
         }

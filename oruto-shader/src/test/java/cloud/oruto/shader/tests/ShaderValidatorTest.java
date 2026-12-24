@@ -33,6 +33,7 @@ final class ShaderValidatorTest {
         assertEquals(28, block.offsetBytes(3));
         assertEquals(32, block.offsetBytes(4));
         assertEquals(80, block.sizeBytes());
+        assertEquals(16, VEC3.std140Alignment());
         ShaderValidator.validate(new ShaderModule("t", List.of(block), List.of(), List.of(), List.of()));
     }
 

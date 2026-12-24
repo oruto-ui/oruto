@@ -40,6 +40,16 @@ abstract class Computation extends Node {
 
     /// Records each source once, preserving order for short-circuiting branch checks.
     final void observe(Node source) {
+        record(source).version = source.version;
+    }
+
+    /// Records a source whose pull failed so a later recovery still triggers re-evaluation.
+    final void observeFailed(Node source) {
+        record(source).version = source.version - 1;
+    }
+
+    /// Links a source into the current evaluation without updating its observed version.
+    private Dependency record(Node source) {
         @Nullable Dependency link = links.get(source);
         if (link == null) {
             link = new Dependency(source, this);
@@ -50,14 +60,21 @@ abstract class Computation extends Node {
             collecting.add(link);
             link.seen = evaluation;
         }
-        link.version = source.version;
+        return link;
     }
 
     /// Pulling a changed condition first avoids evaluating an obsolete branch.
     private boolean inputChanged() {
         for (int i = 0; i < inputs.size(); i++) {
             var link = inputs.get(i);
-            link.source.pull();
+            try {
+                link.source.pull();
+            } catch (ReactiveCycleException ex) {
+                throw ex;
+            } catch (RuntimeException | Error ex) {
+                // Re-run evaluate() so a downstream catch block can recover from upstream failures.
+                return true;
+            }
             if (link.source.version != link.version) return true;
         }
         return false;

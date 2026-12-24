@@ -31,9 +31,15 @@ final class D3D11Buffer implements GpuBuffer {
         if ((usage & GpuBufferUsage.INDEX.mask()) != 0) bind |= 2;
         if ((usage & GpuBufferUsage.UNIFORM.mask()) != 0) bind |= 4;
         if ((usage & GpuBufferUsage.STORAGE_READ.mask()) != 0) bind |= 8;
+        int byteWidth = size;
+        if ((bind & 4) != 0) {
+            if (bind == 4) byteWidth = Math.toIntExact((desc.byteSize() + 15L) & ~15L);
+            // D3D11 forbids combining constant-buffer binding with other bind flags.
+            else bind &= ~4;
+        }
         shadow = MemorySegment.ofArray(new byte[size]);
         try (var arena = Arena.ofConfined()) {
-            buffer = create(CreateBuffer, device.ptr(), ints(arena, size, 2, bind, 0x10000, 0, 0), NULL);
+            buffer = create(CreateBuffer, device.ptr(), ints(arena, byteWidth, 2, bind, 0x10000, 0, 0), NULL);
         }
         device.live.add(this);
     }

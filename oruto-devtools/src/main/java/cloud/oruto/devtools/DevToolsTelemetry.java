@@ -41,7 +41,9 @@ public final class DevToolsTelemetry {
     private long now;
 
     /// Starts with empty histories.
-    public DevToolsTelemetry() {}
+    public DevToolsTelemetry() {
+        Arrays.fill(changed, -1L);
+    }
 
     /// Captures the UI half of a frame.
     synchronized void commit(CommitSnapshot snapshot, long nanos, int nodes, int tickers, long time, boolean app) {
@@ -71,7 +73,7 @@ public final class DevToolsTelemetry {
         int tiles = area.isEmpty() ? 0 : span(area.x(), area.maxX(), scale) * span(area.y(), area.maxY(), scale);
         frames[index] = new Frame(version, frame.dirtyMask(), frame.commitMicros(), elapsed / 1000,
                 ratio, tiles, frame.nodes(), frame.tickers());
-        if (flash && !area.isEmpty() && changed[index] != -1) {
+        if (flash && !area.isEmpty() && changed[index] == version) {
             if (highlights.size() == 32) highlights.removeLast();
             highlights.addFirst(new Flash(area, now));
         }
@@ -129,7 +131,7 @@ public final class DevToolsTelemetry {
     /// Resets all histories.
     public synchronized void clear() {
         Arrays.fill(frames, null);
-        Arrays.fill(changed, 0);
+        Arrays.fill(changed, -1L);
         latest = presented = 0;
         highlights.clear();
         writes.clear();

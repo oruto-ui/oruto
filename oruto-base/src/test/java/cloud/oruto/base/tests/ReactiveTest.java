@@ -179,6 +179,28 @@ class ReactiveTest {
         }
     }
 
+    /// A downstream catch recovers when a failing upstream computed input changes or recovers.
+    @Test
+    void throwingComputedRecoversDownstream() {
+        var failUpstream = Signal.ofBoolean(false);
+        var upstream = Signal.computedInt(() -> {
+            if (failUpstream.get()) throw new IllegalStateException("boom");
+            return 7;
+        });
+        var recovered = Signal.computedInt(() -> {
+            try {
+                return upstream.get();
+            } catch (IllegalStateException ex) {
+                return -1;
+            }
+        });
+        assertEquals(7, recovered.get());
+        failUpstream.set(true);
+        assertEquals(-1, recovered.get());
+        failUpstream.set(false);
+        assertEquals(7, recovered.get());
+    }
+
     /// Cleanup continues in LIFO order after failure. Uncommitted work never runs again.
     @Test
     void lifetimesAndRollback() {

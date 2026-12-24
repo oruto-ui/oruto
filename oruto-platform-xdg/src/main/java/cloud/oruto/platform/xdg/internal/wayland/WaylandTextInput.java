@@ -32,9 +32,6 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
     /// Number of commit requests on this proxy.
     private int serial;
 
-    /// A lagging compositor must acknowledge the current serial before the next context update.
-    private boolean deferred;
-
     /// Binds only when the compositor exposes both required globals.
     static @Nullable WaylandTextInput create(WaylandHost host, MemorySegment surface) {
         var manager = host.global("zwp_text_input_manager_v3");
@@ -74,14 +71,11 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
             case 4 -> state.deleteSurroundingText(number(args, 0), number(args, 1));
             case 5 -> {
                 int done = number(args, 0);
-                boolean replay = deferred && done == serial;
-                deferred = done != serial;
-                state.done(done);
-                if (replay && enabled && done == serial) {
-                    sendContext();
-                    sendAnchor();
-                    commit();
+                if (done != serial) {
+                    state.discardPending();
+                    return;
                 }
+                state.done(done);
             }
             default -> throw new IllegalArgumentException("Unknown text input event");
         }
@@ -96,7 +90,6 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
     /// Replays state invalidated by a focus change.
     private void enable() {
         if (!entered || !active || enabled) return;
-        deferred = false;
         enabled = true;
         host.request(proxy, 1);
         host.request(proxy, 5, WaylandTextInputState.hints(options), WaylandTextInputState.purpose(mode));
@@ -141,7 +134,7 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
         var next = WaylandTextInputState.Context.slice(text, base, start, end);
         if (next.equals(context)) return;
         context = next;
-        if (enabled && !deferred) {
+        if (enabled) {
             sendContext();
             commit();
         }
@@ -166,7 +159,7 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
     @Override public void updateAnchor(ImeAnchor next) {
         if (next.equals(anchor)) return;
         anchor = next;
-        if (enabled && !deferred) {
+        if (enabled) {
             sendAnchor();
             commit();
         }

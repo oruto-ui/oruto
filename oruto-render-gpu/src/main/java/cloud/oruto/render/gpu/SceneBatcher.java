@@ -181,6 +181,19 @@ final class SceneBatcher extends SceneTraversal {
         return matrix[m + 1] == 0 && matrix[m + 3] == 0 && matrix[m] > 0 && matrix[m + 4] > 0;
     }
 
+    /// Whether axes are unmixed, forward, and uniformly scaled.
+    private boolean uniformDirect() {
+        return direct() && Math.abs(matrix[m] - matrix[m + 4]) <= 1e-5 * Math.max(matrix[m], matrix[m + 4]);
+    }
+
+    /// Whether a blend mode modifies backdrop pixels even where source alpha is zero.
+    private static boolean altersBackdropWhenTransparent(BlendMode mode) {
+        return switch (mode) {
+            case CLEAR, SRC, SRC_IN, DST_IN, SRC_OUT -> true;
+            default -> false;
+        };
+    }
+
     /// Whether the current clip has no visible pixels.
     private boolean empty() {
         return stream.left >= stream.right || stream.top >= stream.bottom;
@@ -369,12 +382,12 @@ final class SceneBatcher extends SceneTraversal {
         var r = bounds.bounds();
         var radii = bounds.normalizedRadii();
         var parent = target;
-        var snapshot = pool.acquire(parent.width(), parent.height());
+        var snapshot = pool.acquire(validW, validH);
         save();
         stream.left = ox;
         stream.top = oy;
-        stream.right = ox + parent.width();
-        stream.bottom = oy + parent.height();
+        stream.right = ox + validW;
+        stream.bottom = oy + validH;
         float pad = spec.halo() + 2 / Math.max(0.001f, scale());
         intersect(r.x()-pad, r.y()-pad, r.width()+2*pad, r.height()+2*pad);
         if (empty()) {
@@ -442,7 +455,7 @@ final class SceneBatcher extends SceneTraversal {
     public void strokeRoundedRect(float x, float y, float w, float h, float tl, float tr, float br, float bl,
                                   float stroke, Brush brush) {
         if (empty()) return;
-        if (!direct()) {
+        if (!direct() || (tl + tr + br + bl > 0 || stroke > 0) && !uniformDirect()) {
             start();
             contour(flat, x, y, w, h, tl, tr, br, bl, stroke / 2);
             if (stroke > 0) contour(flat, x, y, w, h, tl, tr, br, bl, -stroke / 2);
@@ -461,7 +474,7 @@ final class SceneBatcher extends SceneTraversal {
     public void drawShadow(float x, float y, float w, float h, float tl, float tr, float br, float bl,
                            float dx, float dy, float blur, float spread, Color color, boolean inset) {
         if (empty()) return;
-        if (!direct()) {
+        if (!uniformDirect()) {
             transformedShadow(x, y, w, h, tl, tr, br, bl, dx, dy, blur, spread, color, inset);
             return;
         }
@@ -624,7 +637,8 @@ final class SceneBatcher extends SceneTraversal {
     /// Caches implicit retained layer bounds across repeated submissions.
     @Override
     protected void beginLayer(LayerNode node) {
-        if (node.spec().bounds() != null) {
+        if (node.spec().bounds() != null || node.spec().backdropBlurRadius() > 0
+                || altersBackdropWhenTransparent(node.spec().blendMode())) {
             super.beginLayer(node);
             return;
         }

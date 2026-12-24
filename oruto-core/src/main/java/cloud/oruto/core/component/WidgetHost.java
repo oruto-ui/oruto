@@ -85,6 +85,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     private @Nullable Widget measuring;
     /// Prevents nested viewport capabilities.
     private boolean realizing;
+    /// Active viewport whose newly realized style failures may not escape to outer boundaries.
+    private @Nullable Widget realizingRoot;
     /// Continuations from budgeted viewports are activated only after clearing this frame.
     private final List<Widget> continuations = new ArrayList<>();
     /// Retains measurement caches for the active bindings.
@@ -571,7 +573,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Resolves the nearest eligible ancestor without retrying an already failed fallback.
     protected final void handle(Widget node, RuntimeException failure) {
         boolean attempted = false;
-        for (@Nullable Widget p = node.parent; p != null; p = p.parent) {
+        @Nullable Widget stop = realizingRoot;
+        for (@Nullable Widget p = node.parent; p != null && p != stop; p = p.parent) {
             if (p instanceof ErrorBoundary boundary) {
                 attempted = true;
                 if (boundary.recovering) {
@@ -736,10 +739,13 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         var retained = new IdentityHashMap<Widget, Boolean>();
         for (var child : viewport.children) retained.put(child, true);
         replace(viewport, slots);
+        @Nullable Widget previousRoot = realizingRoot;
+        realizingRoot = viewport;
         try {
             phase = STYLE_RESOLUTION;
             for (var child : slots) if (!retained.containsKey(child)) visit(child);
         } finally {
+            realizingRoot = previousRoot;
             phase = LAYOUT_AND_SNAP;
         }
     }

@@ -57,7 +57,7 @@ public final class Win32HidMapper {
         for (long p = 0; p + 72 <= caps.byteSize(); p += 72) {
             if (caps.get(JAVA_SHORT_UNALIGNED, p) != 1) continue;
             int first = Short.toUnsignedInt(caps.get(JAVA_SHORT_UNALIGNED, p + 56));
-            int last = caps.get(JAVA_BYTE, p + 12) == 0 ? first : caps.get(JAVA_SHORT_UNALIGNED, p + 58);
+            int last = caps.get(JAVA_BYTE, p + 12) == 0 ? first : Short.toUnsignedInt(caps.get(JAVA_SHORT_UNALIGNED, p + 58));
             for (int u = Math.max(48, first); u <= Math.min(57, last); u++) {
                 if (u != 56) result.add(new Value((short) u, caps.get(JAVA_SHORT_UNALIGNED, p + 6),
                         caps.get(JAVA_SHORT_UNALIGNED, p + 18), caps.get(JAVA_INT_UNALIGNED, p + 40),

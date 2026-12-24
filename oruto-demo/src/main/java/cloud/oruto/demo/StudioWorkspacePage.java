@@ -357,8 +357,15 @@ final class StudioWorkspacePage {
             watchPaint(() -> {
                 state.range.get();
                 state.playhead.get();
-                state.playing.get();
+                if (!state.playing.get()) lastNanos = 0;
             });
+        }
+
+        /// Clears playback timing and active drag state on unmount.
+        @Override protected void onUnmount() {
+            lastNanos = 0;
+            dragPointer = -1;
+            super.onUnmount();
         }
 
         /// Active only while playback is toggled on.

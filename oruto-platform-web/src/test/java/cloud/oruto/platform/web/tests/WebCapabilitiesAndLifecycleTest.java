@@ -182,4 +182,30 @@ final class WebCapabilitiesAndLifecycleTest {
             });
         }
     }
+
+    /// Plain text commits still reach the IME listener in password mode while preedit updates remain blocked.
+    @Test void passwordAcceptsPlainCommitOnly() {
+        try (var host = new WebPlatformHost(); var surface = window(host)) {
+            var ime = Objects.requireNonNull(surface.queryCapability(cloud.oruto.spi.ime.ImeInputCapability.class));
+            var received = new java.util.concurrent.CopyOnWriteArrayList<cloud.oruto.spi.ime.ImeEvent>();
+            run(host, () -> {
+                ime.setListener(received::add);
+                ime.setActive(true, cloud.oruto.spi.ime.ImeInputMode.PASSWORD);
+                try (var tab = new WebProbe(host)) {
+                    long id = ((Number) message(tab, "hello").get("surfaceId")).longValue();
+                    tab.send("""
+                            {"surfaceId":%d,"type":"ime","kind":"UPDATE_PREEDIT","text":"x",
+                             "selectionStartUtf16":1,"selectionEndUtf16":1}
+                            """.formatted(id));
+                    tab.send("""
+                            {"surfaceId":%d,"type":"ime","kind":"COMMIT","text":"p",
+                             "selectionStartUtf16":1,"selectionEndUtf16":1}
+                            """.formatted(id));
+                    until(host, () -> received.size() == 1);
+                    assertEquals(cloud.oruto.spi.ime.ImeEventKind.COMMIT, received.getFirst().kind());
+                    assertEquals("p", received.getFirst().text());
+                }
+            });
+        }
+    }
 }

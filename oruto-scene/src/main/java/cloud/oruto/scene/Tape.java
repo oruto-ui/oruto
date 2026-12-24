@@ -71,6 +71,8 @@ final class Tape {
     Rect bounds = Rect.EMPTY;
     /// Local source area read by backdrop lenses.
     Rect lensArea = Rect.EMPTY;
+    /// Whether an unclipped backdrop blur layer depends on the entire enclosing viewport.
+    boolean unboundedLens;
     /// Transitive image handles.
     final Set<ImageResourceId> images = new HashSet<>();
     /// Transitive font faces.

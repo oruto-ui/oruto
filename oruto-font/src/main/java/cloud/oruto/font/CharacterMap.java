@@ -9,44 +9,63 @@ import static cloud.oruto.font.internal.Bytes.*;
 /// Selects Unicode subtables once and searches their original records in place.
 @NotNullByDefault
 final class CharacterMap {
-    /// Optional subtables by format number.
+    /// Optional Unicode subtables by format number.
     private final @Nullable MemorySegment @Unmodifiable [] formats;
+    /// Optional legacy Mac Roman format 0 subtable used only when no Unicode cmap exists.
+    private final @Nullable MemorySegment legacy0;
+    /// Optional legacy Mac Roman format 6 subtable used only when no Unicode cmap exists.
+    private final @Nullable MemorySegment legacy6;
+    /// Whether at least one Unicode base mapping subtable is present.
+    private final boolean hasUnicode;
 
     /// Prefers Windows Unicode and Unicode platform records over legacy byte mappings.
     CharacterMap(@Nullable MemorySegment cmap) {
         formats = new MemorySegment[15];
-        if (cmap == null) return;
-        require(u16(cmap, 0) == 0);
-        int records = u16(cmap, 2);
-        range(cmap, 4, 8L * records);
-        for (int i = 0; i < records; i++) {
-            int p = 4 + i * 8;
-            int platform = u16(cmap, p), encoding = u16(cmap, p + 2);
-            long start = u32(cmap, p + 4);
-            int format = u16(cmap, start);
-            boolean unicode = platform == 0 || platform == 3 && (encoding == 1 || encoding == 10);
-            if (!unicode && !(platform == 1 && (format == 0 || format == 6))) continue;
-            long length = switch (format) {
-                case 0, 4, 6 -> u16(cmap, start + 2);
-                case 12 -> u32(cmap, start + 4);
-                case 14 -> u32(cmap, start + 2);
-                default -> -1;
-            };
-            if (length < 0) continue;
-            var sub = slice(cmap, start, length);
-            switch (format) {
-                case 0 -> range(sub, 6, 256);
-                case 4 -> {
-                    int bytes = u16(sub, 6);
-                    require(bytes > 0 && bytes % 2 == 0);
-                    range(sub, 16, 4L * bytes);
+        @Nullable MemorySegment mac0 = null;
+        @Nullable MemorySegment mac6 = null;
+        if (cmap != null) {
+            require(u16(cmap, 0) == 0);
+            int records = u16(cmap, 2);
+            range(cmap, 4, 8L * records);
+            for (int i = 0; i < records; i++) {
+                int p = 4 + i * 8;
+                int platform = u16(cmap, p), encoding = u16(cmap, p + 2);
+                long start = u32(cmap, p + 4);
+                int format = u16(cmap, start);
+                boolean unicode = platform == 0 || platform == 3 && (encoding == 1 || encoding == 10);
+                boolean macRoman = platform == 1 && (format == 0 || format == 6);
+                if (!unicode && !macRoman) continue;
+                long length = switch (format) {
+                    case 0, 4, 6 -> u16(cmap, start + 2);
+                    case 12 -> u32(cmap, start + 4);
+                    case 14 -> u32(cmap, start + 2);
+                    default -> -1;
+                };
+                if (length < 0) continue;
+                var sub = slice(cmap, start, length);
+                switch (format) {
+                    case 0 -> range(sub, 6, 256);
+                    case 4 -> {
+                        int bytes = u16(sub, 6);
+                        require(bytes > 0 && bytes % 2 == 0);
+                        range(sub, 16, 4L * bytes);
+                    }
+                    case 6 -> range(sub, 10, 2L * u16(sub, 8));
+                    case 12 -> range(sub, 16, 12 * u32(sub, 12));
+                    case 14 -> range(sub, 10, 11 * u32(sub, 6));
                 }
-                case 6 -> range(sub, 10, 2L * u16(sub, 8));
-                case 12 -> range(sub, 16, 12 * u32(sub, 12));
-                case 14 -> range(sub, 10, 11 * u32(sub, 6));
+                if (unicode) {
+                    if (formats[format] == null) formats[format] = sub;
+                } else if (format == 0 && mac0 == null) {
+                    mac0 = sub;
+                } else if (format == 6 && mac6 == null) {
+                    mac6 = sub;
+                }
             }
-            if (formats[format] == null || unicode) formats[format] = sub;
         }
+        legacy0 = mac0;
+        legacy6 = mac6;
+        hasUnicode = formats[0] != null || formats[4] != null || formats[6] != null || formats[12] != null;
     }
 
     /// Unicode scalar values exclude UTF-16 surrogates.
@@ -85,7 +104,15 @@ final class CharacterMap {
             if (i >= 0 && i < u16(trimmed, 8)) return u16(trimmed, 10 + 2 * i);
         }
         @Nullable MemorySegment bytes = formats[0];
-        return bytes == null || cp > 255 ? 0 : u8(bytes, 6 + cp);
+        if (bytes != null) return cp > 255 ? 0 : u8(bytes, 6 + cp);
+        if (!hasUnicode && cp < 128) {
+            if (legacy6 != null) {
+                int i = cp - u16(legacy6, 6);
+                if (i >= 0 && i < u16(legacy6, 8)) return u16(legacy6, 10 + 2 * i);
+            }
+            if (legacy0 != null) return u8(legacy0, 6 + cp);
+        }
+        return 0;
     }
 
     /// Format 4 range offsets are relative to their own words.

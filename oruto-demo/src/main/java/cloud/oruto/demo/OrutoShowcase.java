@@ -2,19 +2,31 @@ package cloud.oruto.demo;
 
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.color.ColorSpace;
+import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.geometry.Point;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.component.BuildContext;
+import cloud.oruto.core.component.Component;
 import cloud.oruto.core.component.Switch;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Button;
+import cloud.oruto.core.control.ControlSkin;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.host.PopupSession;
 import cloud.oruto.core.host.RenderThreadingMode;
 import cloud.oruto.core.host.WindowHostSession;
 import cloud.oruto.core.input.KeyEvent;
+import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.IntrinsicKind;
+import cloud.oruto.core.layout.LayoutContext;
+import cloud.oruto.core.layout.LayoutMetrics;
+import cloud.oruto.core.style.PseudoState;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.Column;
@@ -33,6 +45,13 @@ import cloud.oruto.image.PixelBuffer;
 import cloud.oruto.image.PixelFormat;
 import cloud.oruto.platform.web.WebMirrorConfig;
 import cloud.oruto.scene.Brush;
+import cloud.oruto.scene.Canvas;
+import cloud.oruto.text.TextAlign;
+import cloud.oruto.text.TextLayoutConstraints;
+import cloud.oruto.text.TextLayoutEngine;
+import cloud.oruto.text.TextLayoutResult;
+import cloud.oruto.text.TextParagraph;
+import cloud.oruto.text.TextStyle;
 import cloud.oruto.spi.host.ColorScheme;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.host.RemoteEndpointCapability;
@@ -309,9 +328,9 @@ final class OrutoShowcase {
                     owner -> host.eventLoop().post(() -> showPopup(host, session, owner)));
         });
 
-        var workspace = ScrollView.of(Box.create()
+        var workspace = new PageResetScroll(state.page, Box.create()
                 .style(s -> s.paddingInline(22).paddingBlock(18))
-                .child(pageContent)).fitWidth(true);
+                .child(pageContent));
 
         var center = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 rail,
@@ -364,11 +383,12 @@ final class OrutoShowcase {
                         default -> ThemeAppearance.HIGH_CONTRAST;
                     }));
                 });
-        var density = ComboBox.of(List.of(Density.values()), d -> switch (d) {
+        var densitySignal = Signal.computed(() -> state.theme.get().density());
+        var density = ComboBox.controlled(List.of(Density.values()), d -> switch (d) {
             case COMPACT -> "Compact";
             case COMFORTABLE -> "Comfortable";
             case TOUCH -> "Touch";
-        }, state.theme.peek().density()).onChange(d -> state.theme.set(state.theme.peek().withDensity(d)));
+        }, densitySignal, d -> state.theme.set(state.theme.peek().withDensity(d)));
 
         var controls = new java.util.ArrayList<Widget>();
         if (state.mirroring) {
@@ -436,16 +456,248 @@ final class OrutoShowcase {
         return rail;
     }
 
-    /// Creates a navigation rail button synchronized with the active page index.
+    /// Scroll viewport that resets its scroll offset whenever the active navigation page changes.
+    @NotNullByDefault
+    private static final class PageResetScroll extends cloud.oruto.core.component.Component {
+        /// Reactive page index.
+        private final Signal<Integer> page;
+        /// Scrollable page container.
+        private final Widget content;
+
+        /// Wraps the page content in a fit-width ScrollView bound to page changes.
+        PageResetScroll(Signal<Integer> page, Widget content) {
+            this.page = page;
+            this.content = content;
+        }
+
+        /// Builds the ScrollView and schedules scroll resets after commit when page changes.
+        @Override protected Widget build(cloud.oruto.core.component.BuildContext cx) {
+            var scroll = ScrollView.of(content).fitWidth(true);
+            int[] last = {page.peek()};
+            cx.scope().effect(() -> {
+                int next = page.get();
+                if (next != last[0]) {
+                    last[0] = next;
+                    cx.runtime().scheduleAfterCommit(() -> {
+                        if (scroll.isMounted()) scroll.scrollTo(0, 0);
+                    });
+                }
+            });
+            return scroll;
+        }
+    }
+
+    /// Creates a navigation rail button synchronized with the active page index without replacing focus.
     private Widget navButton(int index, String label) {
         var selected = Signal.computed(() -> state.page.get() == index);
-        return Switch.of(selected, active -> ActionButton.of(label, () -> {
-                    state.page.set(index);
-                    state.statusMessage.set("Opened " + label);
-                })
-                .size(ControlSize.M)
-                .variant(active ? ControlVariant.ACCENT : ControlVariant.PRIMARY)
-                .controlStyle(active ? ControlStyle.FILL : ControlStyle.QUIET));
+        return new StatefulButton(selected, label, () -> {
+            state.page.set(index);
+            state.statusMessage.set("Opened " + label);
+        }, ControlSize.M, ControlVariant.ACCENT, ControlStyle.FILL,
+                ControlVariant.PRIMARY, ControlStyle.QUIET);
+    }
+
+    /// Persistent button driven by style bindings so state updates paint in the same commit while keeping focus.
+    @NotNullByDefault
+    static final class StatefulButton extends Component {
+        /// Reactive active state.
+        private final ReadableSignal<Boolean> selected;
+        /// Display caption.
+        private final String label;
+        /// Click handler.
+        private final Runnable action;
+        /// Visual size.
+        private final ControlSize size;
+        /// Active variant.
+        private final ControlVariant activeVariant;
+        /// Active control style.
+        private final ControlStyle activeStyle;
+        /// Inactive variant.
+        private final ControlVariant inactiveVariant;
+        /// Inactive control style.
+        private final ControlStyle inactiveStyle;
+
+        /// Configures the persistent reactive button.
+        StatefulButton(ReadableSignal<Boolean> selected, String label, Runnable action,
+                       ControlSize size, ControlVariant activeVariant, ControlStyle activeStyle,
+                       ControlVariant inactiveVariant, ControlStyle inactiveStyle) {
+            this.selected = selected;
+            this.label = label;
+            this.action = action;
+            this.size = size;
+            this.activeVariant = activeVariant;
+            this.activeStyle = activeStyle;
+            this.inactiveVariant = inactiveVariant;
+            this.inactiveStyle = inactiveStyle;
+        }
+
+        /// Builds a single Button with reactive style bindings and a theme-aware skin.
+        @Override protected Widget build(BuildContext cx) {
+            var button = Button.of(label, action);
+            button.semanticName(label);
+            button.skin(new Skin(this));
+            button.style(s -> s
+                    .bind(StyleKey.FONT_SIZE, () -> Theme.from(button.environment()).fontSize(size))
+                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(resolveBackground(button, true)))
+                    .bind(StyleKey.FOREGROUND, () -> resolveInk(button, true))
+                    .bind(StyleKey.BORDER_COLOR, () -> resolveBorder(button, true)));
+            return button;
+        }
+
+        /// Resolves the semantic tone color for the current active and interaction state.
+        private Color resolveTone(Button c, boolean subscribe) {
+            boolean active = Boolean.TRUE.equals(subscribe ? selected.get() : selected.peek());
+            var p = Theme.from(c.environment()).palette();
+            int mask = c.pseudoStateMask();
+            boolean pressed = !c.isDisabled() && (mask & PseudoState.PRESSED.mask()) != 0;
+            boolean hover = !c.isDisabled() && (mask & PseudoState.HOVERED.mask()) != 0;
+            var variant = active ? activeVariant : inactiveVariant;
+            return switch (variant) {
+                case ACCENT -> pressed ? p.accentActive() : hover ? p.accentHover() : p.accent();
+                case NEGATIVE -> pressed || hover ? p.negativeHover() : p.negative();
+                case PRIMARY -> p.textPrimary();
+                case SECONDARY -> p.textSecondary();
+            };
+        }
+
+        /// Resolves the button foreground ink for the current active and interaction state.
+        private Color resolveInk(Button c, boolean subscribe) {
+            boolean active = Boolean.TRUE.equals(subscribe ? selected.get() : selected.peek());
+            var p = Theme.from(c.environment()).palette();
+            if (c.isDisabled()) return p.textDisabled();
+            var treatment = active ? activeStyle : inactiveStyle;
+            if (treatment != ControlStyle.FILL) return resolveTone(c, subscribe);
+            return switch (active ? activeVariant : inactiveVariant) {
+                case ACCENT -> p.onAccent();
+                case NEGATIVE -> p.onNegative();
+                default -> p.surface();
+            };
+        }
+
+        /// Resolves the button background color, using transparent when a quiet or outline button is idle.
+        private Color resolveBackground(Button c, boolean subscribe) {
+            boolean active = Boolean.TRUE.equals(subscribe ? selected.get() : selected.peek());
+            var p = Theme.from(c.environment()).palette();
+            if (c.isDisabled()) return p.surfaceSubtle();
+            int mask = c.pseudoStateMask();
+            boolean pressed = (mask & PseudoState.PRESSED.mask()) != 0;
+            boolean hover = (mask & PseudoState.HOVERED.mask()) != 0;
+            var treatment = active ? activeStyle : inactiveStyle;
+            if (treatment == ControlStyle.FILL) return resolveTone(c, subscribe);
+            if (pressed) return p.surfaceActive();
+            if (hover) return p.surfaceHover();
+            return Color.TRANSPARENT;
+        }
+
+        /// Resolves the outline stroke color when outlined or rendered disabled in high contrast.
+        private Color resolveBorder(Button c, boolean subscribe) {
+            boolean active = Boolean.TRUE.equals(subscribe ? selected.get() : selected.peek());
+            var theme = Theme.from(c.environment());
+            var p = theme.palette();
+            var variant = active ? activeVariant : inactiveVariant;
+            var treatment = active ? activeStyle : inactiveStyle;
+            boolean showOutline = treatment == ControlStyle.OUTLINE
+                    || (treatment == ControlStyle.FILL && c.isDisabled()
+                    && theme.appearance() == ThemeAppearance.HIGH_CONTRAST);
+            if (!showOutline) return Color.TRANSPARENT;
+            if (c.isDisabled()) return p.textDisabled();
+            return variant == ControlVariant.SECONDARY ? p.borderStrong() : resolveInk(c, subscribe);
+        }
+
+        /// ActionButton-matched skin painting synchronously from resolved theme and selection bindings.
+        @NotNullByDefault
+        private static final class Skin implements ControlSkin<Button> {
+            /// Owning button configuration.
+            private final StatefulButton owner;
+            /// Cached label shaping result from the latest measurement pass.
+            private @Nullable TextLayoutResult text;
+
+            /// Binds the skin to its button definition.
+            Skin(StatefulButton owner) {
+                this.owner = owner;
+            }
+
+            /// Shapes the button label using the environment font chain and resolved density size.
+            private TextLayoutResult shapeLabel(Button c) {
+                var env = c.environment();
+                var chain = env.get(TextWidget.FONTS);
+                var style = TextStyle.builder(chain, Theme.from(env).fontSize(owner.size)).build();
+                var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY,
+                        env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
+                        TextAlign.START, 0, 64);
+                return new TextLayoutEngine().layout(TextParagraph.of(c.label(), style), limits);
+            }
+
+            /// Reports density-aware natural width or height for flex layout sizing.
+            @Override public float intrinsic(Button c, IntrinsicKind kind, float crossExtent) {
+                var theme = Theme.from(c.environment());
+                var layout = shapeLabel(c);
+                boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+                float height = theme.height(owner.size);
+                return inline != c.environment().get(Environment.WRITING_MODE).isVertical()
+                        ? Math.max(height, layout.extent().width() + 2f * theme.padding(owner.size))
+                        : height;
+            }
+
+            /// Reserves symmetric horizontal padding around the centered single-line label.
+            @Override public LayoutMetrics measure(Button c, LayoutContext cx, BoxConstraints limits) {
+                var theme = Theme.from(c.environment());
+                text = shapeLabel(c);
+                float height = theme.height(owner.size);
+                float width = Math.max(height, text.extent().width() + 2f * theme.padding(owner.size));
+                var constrained = limits.constrain(new Size(width, height));
+                float baseline = text.firstBaseline() + (constrained.height() - text.extent().height()) / 2f;
+                return new LayoutMetrics(constrained.width(), constrained.height(), baseline, Float.NaN);
+            }
+
+            /// Paints background fill, hover/press tint, outline stroke, centered label, and focus ring.
+            @Override public void paint(Button c, Canvas canvas, Rect box, float scale) {
+                if (box.isEmpty()) return;
+                var theme = Theme.from(c.environment());
+                var p = theme.palette();
+                boolean active = Boolean.TRUE.equals(owner.selected.peek());
+                var variant = active ? owner.activeVariant : owner.inactiveVariant;
+                var treatment = active ? owner.activeStyle : owner.inactiveStyle;
+                boolean disabled = c.isDisabled();
+                int mask = c.pseudoStateMask();
+                boolean pressed = !disabled && (mask & PseudoState.PRESSED.mask()) != 0;
+                boolean hover = !disabled && (mask & PseudoState.HOVERED.mask()) != 0;
+                float radius = theme.metrics().radiusMd();
+                var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
+                var bg = owner.resolveBackground(c, false);
+                if (bg.alpha() > 0f) canvas.fillRoundedRect(shape, Brush.solid(bg));
+                if (treatment == ControlStyle.FILL && !disabled
+                        && (variant == ControlVariant.PRIMARY || variant == ControlVariant.SECONDARY)
+                        && (hover || pressed)) {
+                    var tint = p.surface();
+                    canvas.fillRoundedRect(shape, Brush.solid(Color.of(
+                            tint.space(), tint.c0(), tint.c1(), tint.c2(), pressed ? 0.22f : 0.12f)));
+                } else if (treatment == ControlStyle.FILL && !disabled
+                        && variant == ControlVariant.NEGATIVE && pressed) {
+                    canvas.fillRoundedRect(shape, Brush.solid(Color.srgb(0, 0, 0, 0.16f)));
+                }
+                var border = owner.resolveBorder(c, false);
+                if (border.alpha() > 0f) {
+                    var inset = box.inset(0.5f, 0.5f);
+                    var outline = RoundedRect.of(inset, CornerRadii.all(Math.max(0f, radius - 0.5f)));
+                    canvas.strokeRoundedRect(outline, 1f, Brush.solid(border));
+                }
+                var ink = owner.resolveInk(c, false);
+                if (text != null) {
+                    var layout = text;
+                    var textBrush = Brush.solid(ink);
+                    canvas.withClip(shape, clip -> clip.drawGlyphRuns(layout.glyphRuns(),
+                            box.centerX() - layout.extent().width() / 2f,
+                            box.centerY() - layout.extent().height() / 2f,
+                            textBrush));
+                }
+                if ((mask & PseudoState.FOCUS_VISIBLE.mask()) != 0 && !disabled) {
+                    var inset = box.inset(1f, 1f);
+                    var ring = RoundedRect.of(inset, CornerRadii.all(Math.max(0f, radius - 1f)));
+                    canvas.strokeRoundedRect(ring, 2f, Brush.solid(p.focusRing()));
+                }
+            }
+        }
     }
 
     /// Builds the compact bottom status strip reporting active clip, message, and library size.

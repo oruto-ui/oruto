@@ -120,6 +120,14 @@ final class RecordingCanvas implements Canvas {
         nested(tape.transform, limit, POP_CLIP, body);
     }
 
+    /// Whether a blend mode modifies backdrop pixels even where source alpha is zero.
+    private static boolean altersBackdropWhenTransparent(BlendMode mode) {
+        return switch (mode) {
+            case CLEAR, SRC, SRC_IN, DST_IN, SRC_OUT -> true;
+            default -> false;
+        };
+    }
+
     /// Constrains child extents to explicit layer bounds.
     @Override
     public void withLayer(LayerSpec spec, Consumer<Canvas> body) {
@@ -127,9 +135,20 @@ final class RecordingCanvas implements Canvas {
         boolean bounded = spec.bounds() != null;
         Rect box = Objects.requireNonNullElse(spec.bounds(), Rect.EMPTY);
         @Nullable Rect limit = bounded ? visible(box) : tape.clip;
-        if (bounded && spec.backdropBlurRadius() > 0 && !box.isEmpty()) {
+        if (bounded && (spec.backdropBlurRadius() > 0 || altersBackdropWhenTransparent(spec.blendMode()))) {
+            include(box);
+        }
+        if (spec.backdropBlurRadius() > 0) {
             float blur = spec.backdropBlurRadius();
-            tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(box.outset(blur, blur)));
+            if (bounded && !box.isEmpty()) {
+                tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(box.outset(blur, blur)));
+            } else if (!bounded) {
+                if (tape.clip != null && !tape.clip.isEmpty()) {
+                    tape.lensArea = tape.lensArea.union(tape.clip.outset(blur, blur));
+                } else {
+                    tape.unboundedLens = true;
+                }
+            }
         }
         tape.emit(PUSH_LAYER | (bounded ? FLAG : 0), spec.opacity(), box.x(), box.y(),
                 box.width(), box.height(), spec.backdropBlurRadius());
@@ -281,6 +300,7 @@ final class RecordingCanvas implements Canvas {
             include(child.bounds());
             if (!child.lensArea().isEmpty())
                 tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(child.lensArea()));
+            if (child.hasUnboundedLens()) tape.unboundedLens = true;
             tape.emit(DRAW_DISPLAY_LIST);
             tape.ref(child);
             tape.images.addAll(child.imageDependencies());

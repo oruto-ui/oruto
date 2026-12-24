@@ -238,4 +238,34 @@ final class NavigationAndOverlayControlsTest {
             assertEquals(1, selection.selectedKeys().peek().size());
         }
     }
+
+    /// Re-opening a context menu via right-click outside the first menu preserves the prior focus target.
+    @Test void contextMenuReRightClickPreservesPreviousFocus() {
+        try (var app = host()) {
+            var a = Button.of("A");
+            var b = Button.of("B");
+            var wrapped = new ContextMenu(Row.create().children(a, b),
+                    List.of(MenuItem.of("Copy", () -> {})));
+            app.mount(wrapped);
+            app.pressKey(TAB, 0, null);
+            assertEquals(new FocusTarget(a), app.runtime().focusManager().currentFocus());
+            var boxA = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "A")).bounds();
+            var boxB = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "B")).bounds();
+            var ui = app.runtime();
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
+                    boxA.centerX(), boxA.centerY(), 1, 0, 0, false, 2, 2, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            app.commit();
+            assertTrue(wrapped.menu().isExpanded());
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
+                    boxB.centerX(), boxB.centerY(), 1, 0, 0, false, 2, 2, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            app.commit();
+            assertTrue(wrapped.menu().isExpanded());
+            app.pressKey(ESCAPE, 0, null);
+            app.commit();
+            assertFalse(wrapped.menu().isExpanded());
+            assertEquals(new FocusTarget(a), ui.focusManager().currentFocus());
+        }
+    }
 }

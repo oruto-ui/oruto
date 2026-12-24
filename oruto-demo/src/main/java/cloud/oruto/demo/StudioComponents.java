@@ -310,26 +310,49 @@ final class StudioComponents {
             });
         }
 
+        /// Drops any active drag pointer on unmount.
+        @Override protected void onUnmount() {
+            dragPointer = -1;
+            super.onUnmount();
+        }
+
         /// Clamps the current value into [min, max].
         private float clamped() {
             return Math.clamp(value.peek(), min, max);
+        }
+
+        /// Writes a clamped value and invalidates semantics when it changes.
+        private void setValue(float next) {
+            float clamped = Math.clamp(next, min, max);
+            if (Float.compare(value.peek(), clamped) != 0) {
+                value.set(clamped);
+                if (isMounted()) markDirty(cloud.oruto.core.DirtyDomain.SEMANTICS);
+            }
         }
 
         /// Quantizes and writes a normalized drag fraction.
         private void applyFraction(float fraction) {
             float raw = min + Math.clamp(fraction, 0f, 1f) * (max - min);
             float snapped = step > 0 ? min + Math.round((raw - min) / step) * step : raw;
-            value.set(Math.clamp(snapped, min, max));
+            setValue(snapped);
         }
 
         /// Handles click, drag capture, and release.
         private void handlePointer(cloud.oruto.core.input.RoutedEventContext<cloud.oruto.core.input.PointerEvent> cx) {
             var ev = cx.event();
+            var dispatcher = runtime().inputDispatcher();
+            if (ev.action() == PointerAction.CANCEL && ev.pointerId() == dragPointer) {
+                dispatcher.releasePointerCapture(dragPointer);
+                dragPointer = -1;
+                setPseudoState(PseudoState.PRESSED, false);
+                cx.preventDefault();
+                cx.stopPropagation();
+                return;
+            }
             var hits = runtime().lastHitTestSnapshot();
             var entry = hits == null ? null : hits.entry(this, null);
             if (entry == null) return;
             var bounds = entry.worldBounds();
-            var dispatcher = runtime().inputDispatcher();
             if (ev.action() == PointerAction.DOWN && ev.button() <= 1 && dragPointer < 0) {
                 if (isDisabled() || hits.isBlocked(this, null)) return;
                 dragPointer = ev.pointerId();
@@ -342,7 +365,7 @@ final class StudioComponents {
             } else if (ev.pointerId() == dragPointer) {
                 if (ev.action() == PointerAction.MOVE) {
                     applyFraction((ev.x() - bounds.x() - 9f) / Math.max(1f, bounds.width() - 18f));
-                } else if (ev.action() == PointerAction.UP || ev.action() == PointerAction.CANCEL) {
+                } else if (ev.action() == PointerAction.UP) {
                     dispatcher.releasePointerCapture(dragPointer);
                     dragPointer = -1;
                     setPseudoState(PseudoState.PRESSED, false);
@@ -354,6 +377,7 @@ final class StudioComponents {
 
         /// Handles horizontal, vertical, and boundary keys.
         private void handleKey(cloud.oruto.core.input.RoutedEventContext<cloud.oruto.core.input.KeyEvent> cx) {
+            if (isDisabled()) return;
             if (cx.event().action() != KeyAction.DOWN && cx.event().action() != KeyAction.REPEAT) return;
             float current = clamped();
             float delta = step > 0 ? step : (max - min) * 0.05f;
@@ -365,7 +389,7 @@ final class StudioComponents {
                 default -> Float.NaN;
             };
             if (!Float.isNaN(next)) {
-                value.set(Math.clamp(next, min, max));
+                setValue(next);
                 cx.preventDefault();
                 cx.stopPropagation();
             }

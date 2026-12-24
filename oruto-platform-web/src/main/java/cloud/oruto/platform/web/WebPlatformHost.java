@@ -264,9 +264,19 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
             if (handler != null) {
                 var window = new WebWindowSurface(this, "Oruto", new Size(1024, 768));
                 connect(peer, tab, window);
-                tab.scope = handler.onSessionOpened(this, window);
+                try {
+                    tab.scope = handler.onSessionOpened(this, window);
+                } catch (RuntimeException | Error ex) {
+                    tabs.remove(peer);
+                    if (active == peer) active = tabs.keySet().stream().findFirst().orElse(null);
+                    connected = tabs.size();
+                    window.leave(peer);
+                    window.close();
+                    tab.clipboard.close();
+                    throw ex;
+                }
             } else if (primary != null && !primary.closed()) connect(peer, tab, primary);
-            else peer.text(Wire.message("hello", 0, "title", "Oruto"));
+            else peer.text(Wire.message("hello", 0, "title", "Oruto", "webgpu", false));
             tab.pads.join(peer);
             if (handler == null && tab.clipboard.observing() && peer.role() == WebMirrorRole.INTERACTIVE)
                 peer.text(Wire.message("clipboard_watch", 0, "enabled", true));
@@ -310,10 +320,10 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         if (active == peer) active = tabs.keySet().stream().findFirst().orElse(null);
         tab.pads.leave(peer);
         files.disconnect(peer);
+        if (viewerListener != null) viewerListener.run();
         if (tab.window == null) return;
         if (!closed) tab.captures.values().forEach(Runnable::run);
         tab.window.leave(peer);
-        if (viewerListener != null) viewerListener.run();
         if (handler == null) return;
         try {
             if (tab.scope != null) tab.scope.close();

@@ -2,6 +2,7 @@ package cloud.oruto.scene.tree;
 
 import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.scene.BlendMode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -59,7 +60,11 @@ public final class SceneDamage {
                 yield lenses(n.child(), space.clip(v).translate(v.x() - n.scrollX(), v.y() - n.scrollY()), damage);
             }
             case DisplayListNode n -> {
-                var area = n.displayList().lensArea();
+                var list = n.displayList();
+                if (list.hasUnboundedLens()) {
+                    yield damage.intersect(space.clip).isEmpty() ? damage : damage.union(space.clip);
+                }
+                var area = list.lensArea();
                 if (area.isEmpty()) yield damage;
                 var projected = space.translate(n.offset().x(), n.offset().y()).project(area);
                 yield damage.intersect(projected).isEmpty() ? damage : damage.union(projected);
@@ -174,9 +179,24 @@ public final class SceneDamage {
             }
             case TransformNode n -> extent(n.child(), space.transform(n.transform()));
             case ClipNode n -> extent(n.child(), space.clip(n.clip().bounds()));
-            case LayerNode n -> extent(n.child(), space.clip(n.spec().bounds()));
+            case LayerNode n -> {
+                var spec = n.spec();
+                var inner = space.clip(spec.bounds());
+                if (spec.backdropBlurRadius() > 0 || altersBackdropWhenTransparent(spec.blendMode())) {
+                    yield inner.clip;
+                }
+                yield extent(n.child(), inner);
+            }
             case ScrollNode n -> space.project(n.viewport());
             case DisplayListNode n -> space.translate(n.offset().x(), n.offset().y()).project(n.displayList().bounds());
+        };
+    }
+
+    /// Whether a blend mode modifies backdrop pixels even where layer alpha is zero.
+    private static boolean altersBackdropWhenTransparent(BlendMode mode) {
+        return switch (mode) {
+            case CLEAR, SRC, SRC_IN, DST_IN, SRC_OUT -> true;
+            default -> false;
         };
     }
 

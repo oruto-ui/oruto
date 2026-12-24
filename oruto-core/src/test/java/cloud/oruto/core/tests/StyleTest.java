@@ -260,4 +260,17 @@ final class StyleTest {
             assertEquals(300f, leaf.presented(StyleKey.FONT_WEIGHT));
         }
     }
+
+    /// Theme FORCED rules cannot be overridden by normal local rules when high contrast is enabled.
+    @Test
+    void themeForcedLayerBeatsLocalNormalRule() {
+        var theme = new StyleBuilder().forcedColors(s -> s.opacity(0.95f)).build();
+        var local = new StyleBuilder().opacity(0.25f).build();
+        var env = Environment.empty().with(StyleSheet.THEME, theme).with(Environment.HIGH_CONTRAST, true);
+        try (var scope = new EffectScope();
+             var resolver = new StyleResolver(local, scope, () -> {})) {
+            resolver.resolve(env, 0, 0, null);
+            assertEquals(0.95f, resolver.presented(StyleKey.OPACITY));
+        }
+    }
 }

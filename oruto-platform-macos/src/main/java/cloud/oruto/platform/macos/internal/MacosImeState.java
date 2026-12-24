@@ -9,6 +9,10 @@ import java.util.function.Consumer;
 /// NSTextInputClient ranges are document-relative UTF-16 indices.
 @NotNullByDefault
 public final class MacosImeState implements ImeInputCapability {
+    /// Callback clearing native marked text on cancellation or deactivation.
+    private final Runnable discard;
+    /// Guards against reentrant unmarkText callbacks while discarding marked text.
+    private boolean cancelling;
     /// Composition event sink.
     private @Nullable Consumer<ImeEvent> listener;
     /// Composition allowed for this editor.
@@ -24,6 +28,12 @@ public final class MacosImeState implements ImeInputCapability {
     /// True if AppKit handled the current keystroke.
     public boolean consumed;
 
+    /// Creates a detached state without a native discard hook.
+    public MacosImeState() { this(() -> {}); }
+
+    /// Creates state wired to a native discardMarkedText callback.
+    public MacosImeState(Runnable discard) { this.discard = discard; }
+
     /// Configures the focused editor.
     @Override public void setActive(boolean active, ImeInputMode mode) {
         setActive(active, ImeInputOptions.of(mode));
@@ -37,7 +47,7 @@ public final class MacosImeState implements ImeInputCapability {
         this.options = options;
         var mode = options.mode();
         enabled = active && mode != ImeInputMode.PASSWORD;
-        if (!enabled) { cancelComposition(); start = end = 0; }
+        if (!enabled) { cancel(true); start = end = 0; }
     }
     /// Requires document selection for the marked range.
     @Override public boolean needsSurroundingText() { return enabled; }
@@ -74,11 +84,28 @@ public final class MacosImeState implements ImeInputCapability {
         marked = "";
         emit(ImeEventKind.COMMIT,text,from,length,text.length(),text.length());
     }
-    /// Cancels an existing composition exactly once.
+    /// Cancels an existing composition and asks AppKit to discard marked text.
     @Override public void cancelComposition() {
-        if (marked.isEmpty()) return;
-        marked = "";
-        emit(ImeEventKind.CANCEL,"",-1,0,0,0);
+        cancel(true);
+    }
+
+    /// Cancels composition initiated by AppKit unmarkText without calling discardMarkedText again.
+    public void unmarkFromNative() {
+        cancel(false);
+    }
+
+    /// Retires active marked text once, optionally notifying the native input context.
+    private void cancel(boolean notifyNative) {
+        if (cancelling) return;
+        cancelling = true;
+        try {
+            boolean hadMarked = !marked.isEmpty();
+            marked = "";
+            if (notifyNative) discard.run();
+            if (hadMarked) emit(ImeEventKind.CANCEL,"",-1,0,0,0);
+        } finally {
+            cancelling = false;
+        }
     }
 
     /// Hints associated with the current editor.

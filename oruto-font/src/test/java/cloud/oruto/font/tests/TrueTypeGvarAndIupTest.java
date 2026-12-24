@@ -74,4 +74,16 @@ class TrueTypeGvarAndIupTest {
         assertThrows(CorruptFontException.class,() -> face(cat(words(1,8,1,0),bytes(0x48)))
                 .withVariations(VariationSetting.weight(800)).emitOutline(1,12,true,new OutlineProbe()));
     }
+
+    /// Equal bounding coordinates with disagreeing deltas interpolate to zero.
+    @Test void equalBoundsWithDifferentDeltasZeroOut() {
+        var shape = cat(words(1,100,0,100,100,2,0), bytes(1,1,1),
+                words(100,0,0,0,50,50));
+        var gvar = cat(words(1,0,1,0), ints(0), words(3,0), ints(28), words(0,0,9,9),
+                words(1,10,8,0xa000,16384), bytes(2,1,0,2,1,10,40,0x81));
+        var face = FontFace.parse(variable().glyphs(false,bytes(),shape,rectangle()).put(GVAR,gvar).build());
+        var sink = new OutlineProbe();
+        face.withVariations(VariationSetting.weight(800)).emitOutline(1,1000,false,sink);
+        assertEquals(100f, sink.coords[2]);
+    }
 }

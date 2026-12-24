@@ -137,7 +137,16 @@ final class GraphicsLabPage {
     /// Card displaying vector gradients, dashed Bezier curve, and native window backdrop selection.
     private static Widget vectorAndBackdropCard(WindowSurface window) {
         @Nullable var backdrop = window.queryCapability(WindowBackdropCapability.class);
-        var status = Signal.of(backdrop == null ? "Unavailable" : "Supported");
+        boolean supported = false;
+        if (backdrop != null) {
+            for (var material : WindowBackdrop.values()) {
+                if (material != WindowBackdrop.NONE && backdrop.isBackdropSupported(material)) {
+                    supported = true;
+                    break;
+                }
+            }
+        }
+        var status = Signal.of(supported ? "Supported" : "Unavailable");
         var selector = ComboBox.of(List.of(WindowBackdrop.values()), value -> switch (value) {
             case NONE -> "None";
             case MICA -> "Mica";
@@ -146,13 +155,13 @@ final class GraphicsLabPage {
             case LIQUID_GLASS -> "Liquid Glass";
         }, backdrop == null ? WindowBackdrop.NONE : backdrop.backdrop()).onChange(value ->
                 status.set(backdrop != null && backdrop.setBackdrop(value) ? "Active: " + value : "Material unavailable"));
-        selector.disabled(backdrop == null || !backdrop.isBackdropSupported(WindowBackdrop.ACRYLIC));
+        selector.disabled(!supported);
 
         return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 StudioComponents.sectionHeader("Vector Canvas & Backdrop",
                         "OKLab vs sRGB gradients, dashed cubic Bezier stroke, and native OS material",
-                        StudioComponents.badge(status::get, backdrop == null
-                                ? StudioComponents.BadgeTone.NEUTRAL : StudioComponents.BadgeTone.POSITIVE)),
+                        StudioComponents.badge(status::get, supported
+                                ? StudioComponents.BadgeTone.POSITIVE : StudioComponents.BadgeTone.NEUTRAL)),
                 new VectorShowcaseCanvas(),
                 Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                         FlexItem.grow(1).applyTo(TextWidget.of("Native window backdrop").maxLines(1)
