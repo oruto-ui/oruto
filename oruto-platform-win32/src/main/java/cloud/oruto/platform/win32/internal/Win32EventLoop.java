@@ -12,6 +12,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -111,6 +112,10 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private @Nullable Win32Appearance appearance;
     /// Live user and owned windows.
     private final HashMap<Long, Win32Surface> windows = new HashMap<>();
+    /// UI-thread animation continuations, one at most per surface.
+    private final ArrayDeque<Win32Surface> frames = new ArrayDeque<>();
+    /// A request from this frame must yield to the native queue before presenting again.
+    private @Nullable Win32Surface rendering;
     /// Pending tasks from any thread.
     private final ConcurrentLinkedQueue<Runnable> tasks = new ConcurrentLinkedQueue<>();
     /// Callback failure observer.
@@ -368,11 +373,30 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         wakeUp();
     }
 
-    /// Services pending system messages between mailbox turns. User32 normally prioritizes
-    /// posted work over hardware input, paint and timers, even across GetMessage calls.
-    private void serviceSystemMessages(MemorySegment msg) {
+    /// Post the initial wakeup, but never keep the posted-message queue permanently nonempty
+    /// just because a surface has an active ticker.
+    void requestFrame(Win32Surface surface) {
+        if (isPlatformThread() && running && rendering == surface) frames.addLast(surface);
+        else post(() -> renderFrame(surface));
+    }
+
+    /// Matches the callback barrier for both the initial wakeup and subsequent frames.
+    private void renderFrame(Win32Surface surface) {
+        var previous = rendering;
+        rendering = surface;
+        try {
+            surface.deliverWakeup();
+        } catch (Throwable failure) {
+            report(failure);
+        } finally {
+            rendering = previous;
+        }
+    }
+
+    /// A bounded burst gives both queued input and animation an opportunity to progress.
+    private void serviceMessages(MemorySegment msg, int last) {
         for (int n = 0; n < SYSTEM_BURST && !exitRequested; n++) {
-            if (PeekMessageW.number(msg, NULL, 0, SYSTEM_LAST, 1) == 0) return;
+            if (PeekMessageW.number(msg, NULL, 0, last, 1) == 0) return;
             if (msg.get(JAVA_INT, 8) == 0x0012) { // WM_QUIT bypasses the filter.
                 exitRequested = true;
                 return;
@@ -391,13 +415,19 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         try (var temp = Arena.ofConfined()) {
             var msg = temp.allocate(48, 8);
             while (!exitRequested) {
+                if (!frames.isEmpty()) {
+                    // Let user32 dispatch pending input and activation work without a message range filter.
+                    serviceMessages(msg, 0);
+                    if (!exitRequested) renderFrame(frames.removeFirst());
+                    continue;
+                }
                 int status = GetMessageW.number(msg, NULL, 0, 0);
                 if (status < 0) throw new IllegalStateException("GetMessageW failed");
                 if (status == 0) break;
                 boolean task = msg.get(JAVA_INT, 8) == WAKEUP && msg.get(ADDRESS, 0).address() == mailbox.address();
                 TranslateMessage.number(msg);
                 DispatchMessageW.result(msg);
-                if (task) serviceSystemMessages(msg);
+                if (task && frames.isEmpty()) serviceMessages(msg, SYSTEM_LAST);
             }
         } finally {
             running = false;
@@ -411,7 +441,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     public void close() {
         checkOwner();
         if (closed) return;
-        if (callbackDepth != 0) {
+        if (callbackDepth != 0 || rendering != null) {
             if (!running) throw new IllegalStateException("Close the host outside a native callback");
             closeRequested = true;
             requestExit();
@@ -421,6 +451,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             closed = true;
         }
         tasks.clear();
+        frames.clear();
         if (controllers != null) controllers.setListener(null);
         power.setListener(null);
         if (clipboard != null) clipboard.setChangeListener(null);

@@ -13,6 +13,7 @@ import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.resource.ResourceKey;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.HostKeyEvent;
+import cloud.oruto.spi.surface.HostPointerEvent;
 import cloud.oruto.spi.surface.NativeHandleCapability;
 import cloud.oruto.spi.surface.SurfaceEventListener;
 import cloud.oruto.spi.surface.SurfaceLifecycleState;
@@ -74,6 +75,39 @@ class Win32HostLifecycleTest {
                 assertEquals(112 + i / 2, events.get(i).virtualKeyCode());
                 assertNull(events.get(i).text());
             }
+        }
+    }
+
+    /// A self-requested frame must leave a full queue turn for input and its posted work.
+    @Test
+    void playbackDoesNotOvertakePendingInputWork() {
+        try (var host = new Win32PlatformHost()) {
+            var window = host.createWindow(new WindowDescriptor("Playback", new Size(120, 60), false, false));
+            long hwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
+            var order = new ArrayList<String>();
+            window.setEventListener(new SurfaceEventListener() {
+                /// Model an animation requesting another frame before the next click arrives.
+                @Override public void onPaintRequested() {
+                    order.add("frame");
+                    if (order.size() == 1) {
+                        window.requestWakeup();
+                        host.eventLoop().post(() -> {
+                            host.postMessage(hwnd, 0x0201, 1, 0);
+                            host.postMessage(hwnd, 0x0202, 0, 0);
+                        });
+                    } else {
+                        host.eventLoop().requestExit();
+                    }
+                }
+
+                /// Both transitions must be serviced before rendering resumes.
+                @Override public void onPointerEvent(HostPointerEvent event) {
+                    order.add(event.action().name());
+                }
+            });
+            window.requestWakeup();
+            host.eventLoop().runLoop();
+            assertEquals(java.util.List.of("frame", "DOWN", "UP", "frame"), order);
         }
     }
 

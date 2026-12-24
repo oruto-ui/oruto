@@ -63,6 +63,9 @@ import cloud.oruto.spi.surface.FramePacingMode;
 import cloud.oruto.spi.surface.HibernationCapability;
 import cloud.oruto.spi.surface.HostKeyAction;
 import cloud.oruto.spi.surface.HostKeyEvent;
+import cloud.oruto.spi.surface.HostPointerAction;
+import cloud.oruto.spi.surface.HostPointerEvent;
+import cloud.oruto.spi.surface.HostPointerKind;
 import cloud.oruto.spi.surface.NativeHandleCapability;
 import cloud.oruto.spi.surface.PopupAnchor;
 import cloud.oruto.spi.surface.PopupFlipRule;
@@ -259,6 +262,46 @@ final class OrutoShowcase {
         if (endpoint != null && endpoint.endpointUri() != null) {
             runBrowser(session, remote, () ->
                     WebDemoProbe.run(host, Objects.requireNonNull(endpoint.endpointUri()), accelerate));
+        }
+        if (!browser && tools == null) app.checkPlayback(host, session);
+    }
+
+    /// Drives the hidden studio through two complete presses with animation frames between them.
+    private void checkPlayback(PlatformHost host, WindowHostSession session) {
+        var ui = session.runtime();
+        float start = state.playhead.peek();
+        var clock = new java.util.concurrent.atomic.AtomicLong(host.nanoTime());
+        ui.setFrameClock(ignored -> clock.addAndGet(16_666_667L));
+        try {
+            clickPlayback(host, session);
+            session.commit();
+            session.commit();
+            if (!state.playing.peek() || state.playhead.peek() <= start) {
+                throw new IllegalStateException("Play did not advance the waveform");
+            }
+            clickPlayback(host, session);
+            if (state.playing.peek()) throw new IllegalStateException("Pause did not stop playback");
+        } finally {
+            ui.setFrameClock(null);
+        }
+    }
+
+    /// Rechecks the live button bounds and pointer ownership on each press.
+    private static void clickPlayback(PlatformHost host, WindowHostSession session) {
+        var ui = session.runtime();
+        var button = Objects.requireNonNull(ui.lastHitTestSnapshot()).entries().stream()
+                .filter(e -> e.widget() instanceof ActionButton b && b.label().equals("Play / Pause"))
+                .findFirst().orElseThrow();
+        var bounds = button.worldBounds();
+        for (var action : List.of(HostPointerAction.DOWN, HostPointerAction.UP)) {
+            boolean down = action == HostPointerAction.DOWN;
+            session.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action,
+                    bounds.centerX(), bounds.centerY(), 0, 0, 1, down ? 1 : 0, 0, host.nanoTime()));
+            session.commit();
+            var target = ui.inputDispatcher().capturedTarget(1);
+            if (down ? target == null || target.widget() != button.widget() : target != null) {
+                throw new IllegalStateException("Incorrect Play / Pause pointer capture after " + action);
+            }
         }
     }
 

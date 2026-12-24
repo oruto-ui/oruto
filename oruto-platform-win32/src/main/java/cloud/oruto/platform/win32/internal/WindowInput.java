@@ -3,6 +3,7 @@ package cloud.oruto.platform.win32.internal;
 import cloud.oruto.spi.surface.*;
 import java.lang.foreign.Arena;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 import static cloud.oruto.platform.win32.internal.Call.*;
 import static java.lang.foreign.ValueLayout.*;
@@ -14,6 +15,9 @@ final class WindowInput {
     private final Win32Surface window;
     /// Outstanding TrackMouseEvent request.
     private boolean tracking;
+    /// MK_LBUTTON, MK_RBUTTON, MK_MBUTTON, MK_XBUTTON1 and MK_XBUTTON2 in mouse wParam.
+    private static final int MOUSE_BUTTONS = 0x73;
+
     /// Buttons currently held during capture.
     private int buttons;
     /// Last logical mouse abscissa for leave and cancel events.
@@ -112,6 +116,8 @@ final class WindowInput {
         int buttonBit = button > 0 ? 1 << (button - 1) : 0;
         switch (message) {
             case 0x0200 -> {
+                // Recover if a modal loop consumed the release. Ignore MK_SHIFT and MK_CONTROL.
+                if (buttons != 0 && (wParam & MOUSE_BUTTONS) == 0) cancel(listener);
                 if (!tracking) {
                     try (var temp = Arena.ofConfined()) {
                         var request = temp.allocate(24, 8);
@@ -127,21 +133,45 @@ final class WindowInput {
             case 0x0201, 0x0204, 0x0207, 0x020B -> {
                 buttons |= buttonBit;
                 if (IsWindowVisible.number(window.hwnd) != 0) SetCapture.pointer(window.hwnd);
-                emit(HostPointerAction.DOWN, buttonBit, 0, 0, listener);
+                try {
+                    emit(HostPointerAction.DOWN, buttonBit, 0, 0, listener);
+                } catch (RuntimeException | Error failure) {
+                    cancel(listener);
+                    throw failure;
+                }
             }
             case 0x0202, 0x0205, 0x0208, 0x020C -> {
-                buttons &= ~buttonBit;
-                try {
-                    emit(HostPointerAction.UP, buttonBit, 0, 0, listener);
-                } finally {
-                    if (buttons == 0 && GetCapture.pointer().address() == window.nativeHandle()
-                            && window.nativeHandle() != 0) ReleaseCapture.number();
-                }
+                boolean held = buttons != 0;
+                // A previous UP may have been consumed outside our window procedure.
+                buttons = (wParam & MOUSE_BUTTONS) == 0 ? 0 : buttons & ~buttonBit;
+                // Release before activation can start rendering or enter a nested message loop.
+                if (held && buttons == 0) releaseCapture();
+                emit(HostPointerAction.UP, buttonBit, 0, 0, listener);
             }
             case 0x020A -> emit(HostPointerAction.SCROLL, 0, 0, -(short) (wParam >>> 16) / 120f * 48f, listener);
             case 0x020E -> emit(HostPointerAction.SCROLL, 0, (short) (wParam >>> 16) / 120f * 48f, 0, listener);
             default -> throw new IllegalArgumentException("Unexpected mouse message");
         }
+    }
+
+    /// Ends an interrupted gesture without releasing another window's capture.
+    void cancel(@Nullable SurfaceEventListener listener) {
+        if (buttons == 0) return;
+        // ReleaseCapture synchronously sends WM_CAPTURECHANGED.
+        buttons = 0;
+        releaseCapture();
+        if (listener != null) {
+            try {
+                emit(HostPointerAction.CANCEL, 0, 0, 0, listener);
+            } catch (RuntimeException | Error failure) {
+                window.loop.report(failure);
+            }
+        }
+    }
+
+    /// Only the capturing HWND may finish this drag.
+    private void releaseCapture() {
+        if (GetCapture.pointer().address() == window.hwnd.address()) ReleaseCapture.number();
     }
 
     /// Emits one logical mouse transition.

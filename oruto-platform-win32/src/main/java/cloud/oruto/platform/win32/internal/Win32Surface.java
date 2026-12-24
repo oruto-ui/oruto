@@ -163,8 +163,16 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             case 0x00A0, 0x00A1, 0x00A2, 0x00A3, 0x02A2 -> {
                 return frame.titlebarMode() == TitlebarMode.MERGED && nonClientPointer(message, wParam, lParam);
             }
+            case 0x001F -> { // WM_CANCELMODE
+                input.cancel(listener);
+                cancelNcButton();
+                return false;
+            }
             case 0x0007, 0x0008 -> {
-                if (message == 8) cancelNcButton();
+                if (message == 8) {
+                    input.cancel(listener);
+                    cancelNcButton();
+                }
                 if (listener != null) listener.onFocusChanged(message == 7);
             }
             default -> {
@@ -278,9 +286,12 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     final void transition(SurfaceLifecycleState next) {
         if (state != next && state != SurfaceLifecycleState.CLOSED) {
             state = next;
-            if (next != SurfaceLifecycleState.ACTIVE && timerPending) {
-                cancelTimer();
-                wakeup.set(false);
+            if (next != SurfaceLifecycleState.ACTIVE) {
+                if (timerPending) {
+                    cancelTimer();
+                    wakeup.set(false);
+                }
+                input.cancel(listener);
             }
             if (listener != null) listener.onLifecycleChanged(next);
         }
@@ -311,6 +322,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     @Override
     public final void setEventListener(@Nullable SurfaceEventListener listener) {
         requireLive();
+        if (this.listener != listener) input.cancel(this.listener);
         this.listener = listener;
     }
 
@@ -358,7 +370,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         nextFrameNanos = System.nanoTime();
         if (timerPending) {
             cancelTimer();
-            loop.post(this::deliverWakeup);
+            loop.requestFrame(this);
         }
     }
 
@@ -369,7 +381,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     }
 
     /// Only an explicitly requested frame can arm a timer. Native exposure stays synchronous.
-    private void deliverWakeup() {
+    void deliverWakeup() {
         if (state == SurfaceLifecycleState.ACTIVE && pacing.mode() == FramePacingMode.CAPPED) {
             long now = System.nanoTime();
             long remaining = nextFrameNanos - now;
@@ -390,7 +402,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     @Override
     public final void requestWakeup() {
         if (state == SurfaceLifecycleState.ACTIVE && wakeup.compareAndSet(false, true)) {
-            loop.post(this::deliverWakeup);
+            loop.requestFrame(this);
         }
     }
 
@@ -428,6 +440,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         loop.checkOwner();
         if (closing || state == SurfaceLifecycleState.CLOSED) return;
         closing = true;
+        input.cancel(listener);
         if (timerPending) cancelTimer();
         detachOwned();
         try {
