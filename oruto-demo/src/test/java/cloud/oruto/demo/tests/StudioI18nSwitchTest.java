@@ -12,8 +12,16 @@ import static org.junit.jupiter.api.Assertions.*;
 final class StudioI18nSwitchTest {
     /// Checks the whole language round trip in a single mounted window.
     @Test void switchLanguages(@TempDir Path directory) throws Exception {
-        var log = directory.resolve("locale.log");
+        verify(directory, "zh", "CN", "zh-CN");
+        verify(directory, "ar", "EG", "ar");
+        verify(directory, "de", "DE", "en");
+    }
+
+    /// Runs with a display locale independent of the build machine.
+    private static void verify(Path directory, String language, String region, String expected) throws Exception {
+        var log = directory.resolve(language + ".log");
         var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Duser.language.display=" + language, "-Duser.country.display=" + region,
                 "-Doruto.i18nSmoke=true", "--enable-native-access=ALL-UNNAMED", "-jar",
                 System.getProperty("oruto.demoJar"), "--platform=headless", "--backend=cpu", "--smoke")
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
@@ -21,6 +29,7 @@ final class StudioI18nSwitchTest {
             assertTrue(process.waitFor(60, TimeUnit.SECONDS));
             var output = Files.readString(log);
             assertEquals(0, process.exitValue(), output);
+            assertTrue(output.contains("Automatic language " + expected), output);
             assertEquals(java.util.List.of("en LTR", "zh-CN LTR", "ja LTR", "ar RTL", "en LTR"),
                     output.lines().filter(line -> line.startsWith("Verified language "))
                             .map(line -> line.substring("Verified language ".length())).toList());

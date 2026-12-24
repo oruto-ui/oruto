@@ -259,6 +259,7 @@ final class StudioWorkspacePage {
                 .size(ControlSize.S)
                 .variant(ControlVariant.ACCENT)
                 .controlStyle(ControlStyle.FILL);
+        playBtn.testTag("clip.playback");
         var selectAllBtn = ActionButton.of("Select all", () -> selectAll(state))
                 .bindLabel(() -> state.messages().selectAll())
                 .size(ControlSize.S)

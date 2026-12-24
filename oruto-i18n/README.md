@@ -8,8 +8,10 @@ Missing messages use the base pattern unless strict mode is enabled.
 The cacheable `GenerateI18nTask` in `build-logic` supplies the compiler
 classpath, Java toolchain, input directory and generated source directory.
 See `oruto-demo/build.gradle.kts` for a consumer. Run `:oruto-demo:generateI18n`
-to inspect the generated `StudioMessages.java`. In Studio, choose
-**View → Language** to change the active window.
+to inspect the generated `StudioMessages.java`. Studio follows the JVM display
+locale at startup and checks it again when the window regains focus. An
+unsupported language falls back to English. Choose **View → Language** to
+override it or select **Automatic (System)** to resume automatic matching.
 
 The compiler also accepts positional arguments:
 

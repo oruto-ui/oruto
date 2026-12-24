@@ -190,9 +190,6 @@ final class OrutoShowcase {
     private static void showWindow(PlatformHost host, @Nullable Path preview, String backend, String webMode,
                                    boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig,
                                    ResourceLifecycleTracker tracker, DemoFonts fonts) throws IOException {
-        var env = Environment.empty().with(TextWidget.FONTS, fonts.chain())
-                .with(Environment.FONT_MANAGER, fonts.manager()).with(Environment.LOCALE, Locale.ENGLISH)
-                .with(Environment.TEXT_DIRECTION, TextDirection.LTR);
         var window = host.createWindow(new WindowDescriptor("Oruto Studio", new Size(1180, 780), true, true));
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
@@ -210,6 +207,10 @@ final class OrutoShowcase {
                 ? List.of(BackendOption.of("raster"))
                 : OrutoDemoMain.availableBackends(preview == null &&
                         window.queryCapability(NativeHandleCapability.class) != null, remote));
+        var initial = app.state.messages();
+        var env = Environment.empty().with(TextWidget.FONTS, fonts.chain(initial.locale()))
+                .with(Environment.FONT_MANAGER, fonts.manager()).with(Environment.LOCALE, initial.locale())
+                .with(Environment.TEXT_DIRECTION, initial.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR);
         var owner = new AtomicReference<@Nullable WindowHostSession>();
         var toolsRef = new AtomicReference<@Nullable DevToolsSession>();
         var jobs = Executors.newVirtualThreadPerTaskExecutor();
@@ -268,8 +269,17 @@ final class OrutoShowcase {
             }
             session.mount(root, env.with(Theme.KEY, Theme.dynamic(app.state.theme))
                     .with(Environment.HIGH_CONTRAST, false));
+            var focused = new boolean[]{session.isWindowFocused()};
+            root.mountScope().effect(() -> {
+                boolean active = root.environment().get(Environment.WINDOW_FOCUSED);
+                if (active && !focused[0]) session.runtime().scheduleAfterCommit(app.state::refreshLanguage);
+                focused[0] = active;
+            });
+            var applied = new StudioMessages[]{initial};
             root.mountScope().effect(() -> {
                 var messages = app.state.messages();
+                if (messages == applied[0]) return;
+                applied[0] = messages;
                 session.runtime().scheduleAfterCommit(() -> {
                     if (!root.isMounted()) return;
                     var language = messages.locale();
@@ -465,7 +475,7 @@ final class OrutoShowcase {
     private static void clickPlayback(PlatformHost host, WindowHostSession session) {
         var ui = session.runtime();
         var button = Objects.requireNonNull(ui.lastHitTestSnapshot()).entries().stream()
-                .filter(e -> e.widget() instanceof ActionButton b && b.label().equals("Play / Pause"))
+                .filter(e -> e.widget() instanceof ActionButton b && "clip.playback".equals(b.testTag()))
                 .findFirst().orElseThrow();
         var bounds = button.worldBounds();
         for (var action : List.of(HostPointerAction.DOWN, HostPointerAction.UP)) {
@@ -564,10 +574,12 @@ final class OrutoShowcase {
                         new MenuBarMenu("Edit", List.of(MenuItem.of("Insert Cue", state::insertCueInNotes))),
                         new MenuBarMenu("View", List.of(
                                 MenuItem.submenu("Language", List.of(
-                                        MenuItem.of("English", () -> state.locale.set(Locale.ENGLISH)),
-                                        MenuItem.of("简体中文", () -> state.locale.set(Locale.SIMPLIFIED_CHINESE)),
-                                        MenuItem.of("日本語", () -> state.locale.set(Locale.JAPANESE)),
-                                        MenuItem.of("العربية", () -> state.locale.set(Locale.forLanguageTag("ar"))))),
+                                        MenuItem.of("Automatic (System)", () -> state.selectLanguage(null)),
+                                        MenuItem.separator(),
+                                        MenuItem.of("English", () -> state.selectLanguage(Locale.ENGLISH)),
+                                        MenuItem.of("简体中文", () -> state.selectLanguage(Locale.SIMPLIFIED_CHINESE)),
+                                        MenuItem.of("日本語", () -> state.selectLanguage(Locale.JAPANESE)),
+                                        MenuItem.of("العربية", () -> state.selectLanguage(Locale.forLanguageTag("ar"))))),
                                 MenuItem.of("Clip Studio", () -> state.page.set(StudioState.PAGE_STUDIO)),
                                 MenuItem.submenu("Workspace", List.of(
                                         MenuItem.of("Notes & Code", () -> state.page.set(StudioState.PAGE_NOTES)),
@@ -1056,10 +1068,15 @@ final class OrutoShowcase {
         var subscription = ui.semanticsBus().subscribe(patch -> {});
         root.mountScope().onDispose(subscription::close);
         int page = state.page.peek();
+        var display = Locale.getDefault(Locale.Category.DISPLAY);
+        var expected = StudioMessages.forLocale(display);
+        if (!root.environment().get(Environment.LOCALE).equals(expected.locale())
+                || !containsText(root, expected.workspace())) throw new AssertionError("Incorrect initial language");
+        System.out.println("Automatic language " + expected.locale().toLanguageTag());
         ui.runEventBatch(() -> state.title.set("Edited clip"));
         for (String tag : List.of("en", "zh-CN", "ja", "ar", "en")) {
             var locale = Locale.forLanguageTag(tag);
-            ui.runEventBatch(() -> state.locale.set(locale));
+            ui.runEventBatch(() -> state.selectLanguage(locale));
             session.commit();
             session.commit();
             var messages = state.messages();
@@ -1079,6 +1096,23 @@ final class OrutoShowcase {
                     .mapToObj(messages::clipCount).distinct().count() != 6) throw new AssertionError("Arabic plural forms");
             System.out.println("Verified language " + tag + " " + direction);
         }
+        try {
+            Locale.setDefault(Locale.Category.DISPLAY, Locale.JAPAN);
+            reactivate(session);
+            if (!state.messages().locale().equals(Locale.ENGLISH))
+                throw new AssertionError("Manual language was overridden");
+            ui.runEventBatch(() -> state.selectLanguage(null));
+            session.commit();
+            if (!containsText(root, StudioMessages.forLocale(Locale.JAPANESE).workspace()))
+                throw new AssertionError("Automatic language was not restored");
+            Locale.setDefault(Locale.Category.DISPLAY, Locale.forLanguageTag("ar-EG"));
+            reactivate(session);
+            if (root.environment().get(Environment.TEXT_DIRECTION) != TextDirection.RTL
+                    || !state.title.peek().equals("Edited clip") || state.page.peek() != page)
+                throw new AssertionError("Display language change was not applied");
+        } finally {
+            Locale.setDefault(Locale.Category.DISPLAY, display);
+        }
     }
 
 
@@ -1087,6 +1121,16 @@ final class OrutoShowcase {
         if (widget instanceof TextWidget text && text.text().contains(value)) return true;
         for (var child : widget.children()) if (containsText(child, value)) return true;
         return false;
+    }
+
+
+    /// Simulates returning to the window after changing the display language.
+    private static void reactivate(WindowHostSession session) {
+        session.onFocusChanged(false);
+        session.commit();
+        session.onFocusChanged(true);
+        session.commit();
+        session.commit();
     }
 
 }

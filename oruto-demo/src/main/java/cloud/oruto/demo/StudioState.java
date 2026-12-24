@@ -277,8 +277,27 @@ final class StudioState {
     }
 
 
-    /// Current language, independent of document contents.
-    final Signal<Locale> locale = Signal.of(Locale.ENGLISH);
+    /// Resolved language of the mounted shell.
+    final Signal<Locale> locale = Signal.of(displayLanguage());
+
+    /// Manual choices survive activation until the user selects Automatic.
+    private boolean automatic = true;
+
+    /// Uses the display locale rather than regional number and date preferences.
+    private static Locale displayLanguage() {
+        return StudioMessages.forLocale(Locale.getDefault(Locale.Category.DISPLAY)).locale();
+    }
+
+    /// A null choice restores automatic language selection immediately.
+    void selectLanguage(@Nullable Locale choice) {
+        automatic = choice == null;
+        locale.set(choice == null ? displayLanguage() : StudioMessages.forLocale(choice).locale());
+    }
+
+    /// Rechecks the JVM display language on window activation without an idle timer.
+    void refreshLanguage() {
+        if (automatic) locale.set(displayLanguage());
+    }
 
     /// Subscribes the calling binding to language changes.
     StudioMessages messages() { return StudioMessages.forLocale(locale.get()); }
