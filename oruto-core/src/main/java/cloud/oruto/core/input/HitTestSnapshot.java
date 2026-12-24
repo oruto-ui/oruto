@@ -377,4 +377,23 @@ public final class HitTestSnapshot {
         int index = hitIndex(x, y, kind, entries.size());
         return index < 0 ? null : entries.get(index);
     }
+
+    /// Republishes immutable geometry for paint-only updates.
+    public HitTestSnapshot withVersion(long version) {
+        return new HitTestSnapshot(this, version);
+    }
+
+    /// Shares all geometry with the previous publication.
+    private HitTestSnapshot(HitTestSnapshot previous, long version) {
+        commitVersion = version;
+        surfaceGeneration = previous.surfaceGeneration;
+        scrollEpoch = previous.scrollEpoch;
+        viewportSize = previous.viewportSize;
+        scaleFactor = previous.scaleFactor;
+        entries = previous.entries;
+        positions = previous.positions;
+        barriers = previous.barriers;
+        overlays = previous.overlays;
+        parts = previous.parts;
+    }
 }

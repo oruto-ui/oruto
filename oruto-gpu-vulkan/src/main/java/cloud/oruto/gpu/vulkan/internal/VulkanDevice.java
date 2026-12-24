@@ -347,7 +347,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
 
     /// Submits the primary command buffer with optional WSI synchronization.
     private void enqueue(VulkanFrameSlot slot, @Nullable VulkanSwapchain swap) {
-        check(vk.call(END_COMMAND_BUFFER, slot.cmd));
+        check(vk.endCommandBuffer(slot.cmd));
         try (var a = Arena.ofConfined()) {
             var info = struct(a, 72, 4);
             if (swap != null) {
@@ -360,7 +360,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
             i(info, 40, 1);
             ptr(info, 48, a.allocateFrom(JAVA_LONG, slot.cmd));
             check(vk.call(RESET_FENCES, handle, 1, a.allocateFrom(JAVA_LONG, slot.fence)));
-            check(vk.call(QUEUE_SUBMIT, queue, 1, info, slot.fence));
+            check(vk.queueSubmit(queue, 1, info, slot.fence));
             slot.serial = submitted;
             pending.add(slot);
         }

@@ -334,7 +334,10 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                     @Nullable Widget activeRoot = root();
                     try {
                         candidate = projector.stage(activeRoot, commitVersion() + 1, size, scale, background);
-                        geometry = new HitTestSnapshot(commitVersion() + 1, surfaceGeneration, size, scale, activeRoot, hits);
+                        geometry = hits != null && !hitGeometryDirty && hits.surfaceGeneration() == surfaceGeneration
+                                && (pending & ~(DirtyDomain.PAINT.mask() | DirtyDomain.REACTIVE.mask() | DirtyDomain.SEMANTICS.mask())) == 0
+                                ? hits.withVersion(commitVersion() + 1)
+                                : new HitTestSnapshot(commitVersion() + 1, surfaceGeneration, size, scale, activeRoot, hits);
                         break;
                     } catch (HitTestSnapshot.PartFailure failure) {
                         projector.rejectProjection();
@@ -357,6 +360,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                 while (hitHistory.size() > 4) hitHistory.removeLast();
             }
             hits = geometry;
+            hitGeometryDirty = false;
             semantics.acceptProjection();
             snapshot = new CommitSnapshot(commitVersion() + 1, surfaceGeneration, frameTime, pending);
             pending = 0;

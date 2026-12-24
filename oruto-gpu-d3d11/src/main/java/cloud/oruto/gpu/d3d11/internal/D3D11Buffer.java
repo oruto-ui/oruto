@@ -19,7 +19,7 @@ final class D3D11Buffer implements GpuBuffer {
     /// Allocation parameters.
     private final GpuBufferDescriptor desc;
     /// Shadow storage for callers replacing subranges.
-    private final MemorySegment shadow;
+    private @org.jetbrains.annotations.Nullable MemorySegment shadow;
 
     /// Chooses bind flags for dynamic inputs.
     D3D11Buffer(D3D11Device device, GpuBufferDescriptor desc) {
@@ -31,13 +31,13 @@ final class D3D11Buffer implements GpuBuffer {
         if ((usage & GpuBufferUsage.INDEX.mask()) != 0) bind |= 2;
         if ((usage & GpuBufferUsage.UNIFORM.mask()) != 0) bind |= 4;
         if ((usage & GpuBufferUsage.STORAGE_READ.mask()) != 0) bind |= 8;
-        int byteWidth = size;
+        int width = size;
         if ((bind & 4) != 0) {
-            if (bind == 4) byteWidth = Math.toIntExact((desc.byteSize() + 15L) & ~15L);
+            if (bind == 4) width = Math.toIntExact((desc.byteSize() + 15L) & ~15L);
             // D3D11 forbids combining constant-buffer binding with other bind flags.
             else bind &= ~4;
         }
-        shadow = MemorySegment.ofArray(new byte[size]);
+        byteWidth = width;
         try (var arena = Arena.ofConfined()) {
             buffer = create(CreateBuffer, device.ptr(), ints(arena, byteWidth, 2, bind, 0x10000, 0, 0), NULL);
         }
@@ -52,12 +52,17 @@ final class D3D11Buffer implements GpuBuffer {
     /// Preserves untouched bytes across WRITE_DISCARD.
     @Override public void upload(MemorySegment source, long from, long to, long length) {
         if (!desc.hostWritable()) throw new IllegalStateException("Buffer is not host writable");
-        MemorySegment.copy(source, from, shadow, to, length);
-        try (var arena = Arena.ofConfined()) {
-            var mapped = arena.allocate(16, 8);
+        java.util.Objects.checkFromIndexSize(to, length, byteSize());
+        java.util.Objects.checkFromIndexSize(from, length, source.byteSize());
+        if (length != byteSize() && shadow == null) shadow = preserve();
+        if (shadow != null) MemorySegment.copy(source, from, shadow, to, length);
+        {
+            var mapped = device.scratch;
             Map.check(device.context(), buffer.ptr(), 0, 4, 0, mapped);
             try {
-                MemorySegment.copy(shadow, 0, mapped(mapped, byteSize()), 0, byteSize());
+                MemorySegment.copy(shadow == null ? source : shadow, shadow == null ? from : 0,
+                        mapped(mapped, byteSize()), 0, byteSize());
+                written = true;
             } finally {
                 Unmap.run(device.context(), buffer.ptr(), 0);
             }
@@ -66,7 +71,33 @@ final class D3D11Buffer implements GpuBuffer {
 
     /// Retires the native buffer.
     @Override public void close() {
+        if (storage != null && storage.scope().isAlive()) storage.close();
         buffer.close();
         device.live.remove(this);
+    }
+
+    /// Padded device allocation.
+    private final int byteWidth;
+    /// Indicates a prior full upload when the first partial write arrives.
+    private boolean written;
+    /// Lifetime of partial update storage.
+    private @org.jetbrains.annotations.Nullable Arena storage;
+
+    /// Reads back once when switching from full discard writes to partial updates.
+    private MemorySegment preserve() {
+        if (storage == null) storage = Arena.ofConfined();
+        var bytes = storage.allocate(byteSize());
+        if (!written) return bytes;
+        try (var arena = Arena.ofConfined();
+             var read = create(CreateBuffer, device.ptr(), ints(arena, byteWidth, 3, 0, 0x20000, 0, 0), NULL)) {
+            CopyResource.run(device.context(), read.ptr(), buffer.ptr());
+            Map.check(device.context(), read.ptr(), 0, 1, 0, device.scratch);
+            try {
+                bytes.copyFrom(mapped(device.scratch, byteSize()));
+            } finally {
+                Unmap.run(device.context(), read.ptr(), 0);
+            }
+        }
+        return bytes;
     }
 }

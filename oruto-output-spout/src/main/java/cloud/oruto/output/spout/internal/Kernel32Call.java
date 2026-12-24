@@ -63,26 +63,95 @@ public enum Kernel32Call {
         return (int) Native.LAST_ERROR.get(Native.CAPTURE.get(), 0L);
     }
 
-    /// Invokes a fixed-signature kernel call.
-    public Object invoke(Object... args) {
+    /// Direct native call for ABI pppiiip.
+    public MemorySegment pointer(MemorySegment a0, MemorySegment a1, int a2, int a3, int a4, MemorySegment a5) {
         try {
-            if (this == ReleaseSemaphore) {
-                var full = new Object[args.length + 1];
-                full[0] = Native.CAPTURE.get();
-                System.arraycopy(args, 0, full, 1, args.length);
-                return Native.METHODS[ordinal()].invokeWithArguments(full);
-            }
-            return Native.METHODS[ordinal()].invokeWithArguments(args);
+            var pointer = (MemorySegment) Native.METHODS[ordinal()].invokeExact(a0, a1, a2, a3, a4, a5);
+            if (pointer.address() == 0) throw new IllegalStateException(name() + " failed");
+            return pointer;
         } catch (Throwable failure) {
             throw new IllegalStateException(name(), failure);
         }
     }
 
-    /// Requires a successful handle or view allocation.
-    public MemorySegment pointer(Object... args) {
-        var pointer = (MemorySegment) invoke(args);
-        if (pointer.address() == 0) throw new IllegalStateException(name() + " failed");
-        return pointer;
+    /// Direct native call for ABI piip.
+    public MemorySegment pointer(int a0, int a1, MemorySegment a2) {
+        try {
+            var pointer = (MemorySegment) Native.METHODS[ordinal()].invokeExact(a0, a1, a2);
+            if (pointer.address() == 0) throw new IllegalStateException(name() + " failed");
+            return pointer;
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Direct native call for ABI ppiiil.
+    public MemorySegment pointer(MemorySegment a0, int a1, int a2, int a3, long a4) {
+        try {
+            var pointer = (MemorySegment) Native.METHODS[ordinal()].invokeExact(a0, a1, a2, a3, a4);
+            if (pointer.address() == 0) throw new IllegalStateException(name() + " failed");
+            return pointer;
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Direct native call for ABI ip.
+    public int invoke(MemorySegment a0) {
+        try {
+            return (int) Native.METHODS[ordinal()].invokeExact(a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Direct native call for ABI lppl.
+    public long invoke(MemorySegment a0, MemorySegment a1, long a2) {
+        try {
+            return (long) Native.METHODS[ordinal()].invokeExact(a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Direct native call for ABI ppip.
+    public MemorySegment pointer(MemorySegment a0, int a1, MemorySegment a2) {
+        try {
+            var pointer = (MemorySegment) Native.METHODS[ordinal()].invokeExact(a0, a1, a2);
+            if (pointer.address() == 0) throw new IllegalStateException(name() + " failed");
+            return pointer;
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Direct native call for ABI ipi.
+    public int invoke(MemorySegment a0, int a1) {
+        try {
+            return (int) Native.METHODS[ordinal()].invokeExact(a0, a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Direct native call for ABI ppiip.
+    public MemorySegment pointer(MemorySegment a0, int a1, int a2, MemorySegment a3) {
+        try {
+            var pointer = (MemorySegment) Native.METHODS[ordinal()].invokeExact(a0, a1, a2, a3);
+            if (pointer.address() == 0) throw new IllegalStateException(name() + " failed");
+            return pointer;
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Direct native call for ABI ipip.
+    public int invoke(MemorySegment a0, int a1, MemorySegment a2) {
+        try {
+            return (int) Native.METHODS[ordinal()].invokeExact(Native.CAPTURE.get(), a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
     }
 
     /// Handles are pointer-sized on the supported ABIs.

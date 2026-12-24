@@ -1,7 +1,6 @@
 package cloud.oruto.gpu.d3d11.internal;
 
 import java.lang.foreign.*;
-import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jetbrains.annotations.NotNullByDefault;
 import static java.lang.foreign.ValueLayout.*;
@@ -32,13 +31,65 @@ final class Com implements AutoCloseable {
         if (closed.compareAndSet(false, true)) Call.Release.result(pointer);
     }
 
-    /// Creates an interface via a final output parameter.
-    static Com create(Call call, Object... args) {
+    /// Takes ownership of a returned interface.
+    static Com create(Call call, MemorySegment a0) {
         try (var arena = Arena.ofConfined()) {
             var output = arena.allocate(ADDRESS);
-            var all = Arrays.copyOf(args, args.length + 1);
-            all[args.length] = output;
-            call.check(all);
+            call.check(a0, output);
+            return new Com(output.get(ADDRESS, 0));
+        }
+    }
+
+    /// Takes ownership of a returned interface.
+    static Com create(Call call, MemorySegment a0, MemorySegment a1) {
+        try (var arena = Arena.ofConfined()) {
+            var output = arena.allocate(ADDRESS);
+            call.check(a0, a1, output);
+            return new Com(output.get(ADDRESS, 0));
+        }
+    }
+
+    /// Takes ownership of a returned interface.
+    static Com create(Call call, MemorySegment a0, MemorySegment a1, MemorySegment a2) {
+        try (var arena = Arena.ofConfined()) {
+            var output = arena.allocate(ADDRESS);
+            call.check(a0, a1, a2, output);
+            return new Com(output.get(ADDRESS, 0));
+        }
+    }
+
+    /// Takes ownership of a returned interface.
+    static Com create(Call call, MemorySegment a0, MemorySegment a1, MemorySegment a2, MemorySegment a3, MemorySegment a4, MemorySegment a5) {
+        try (var arena = Arena.ofConfined()) {
+            var output = arena.allocate(ADDRESS);
+            call.check(a0, a1, a2, a3, a4, a5, output);
+            return new Com(output.get(ADDRESS, 0));
+        }
+    }
+
+    /// Takes ownership of a returned interface.
+    static Com create(Call call, MemorySegment a0, MemorySegment a1, int a2, MemorySegment a3, long a4) {
+        try (var arena = Arena.ofConfined()) {
+            var output = arena.allocate(ADDRESS);
+            call.check(a0, a1, a2, a3, a4, output);
+            return new Com(output.get(ADDRESS, 0));
+        }
+    }
+
+    /// Takes ownership of a returned interface.
+    static Com create(Call call, MemorySegment a0, MemorySegment a1, long a2, MemorySegment a3) {
+        try (var arena = Arena.ofConfined()) {
+            var output = arena.allocate(ADDRESS);
+            call.check(a0, a1, a2, a3, output);
+            return new Com(output.get(ADDRESS, 0));
+        }
+    }
+
+    /// Takes ownership of a returned interface.
+    static Com create(Call call, MemorySegment a0, int a1, MemorySegment a2) {
+        try (var arena = Arena.ofConfined()) {
+            var output = arena.allocate(ADDRESS);
+            call.check(a0, a1, a2, output);
             return new Com(output.get(ADDRESS, 0));
         }
     }

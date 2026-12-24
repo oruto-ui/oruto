@@ -243,6 +243,7 @@ public abstract class Widget implements LayoutParticipant {
         checkMutation();
         if (!Objects.equals(property(key), value)) {
             store(key, value);
+            if (isMounted()) host().hitGeometryDirty = true;
             markDirty(DirtyDomain.PAINT);
         }
         return this;

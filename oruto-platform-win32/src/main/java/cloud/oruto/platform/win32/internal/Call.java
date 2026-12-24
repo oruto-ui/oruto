@@ -323,7 +323,10 @@ enum Call {
     @NotNullByDefault
     private static final class Libraries {
         /// Downcalls in declaration order.
-        private static final @Nullable MethodHandle @Unmodifiable [] HANDLES = load();
+        private static final @Nullable MethodHandle @Unmodifiable [] EXACT = load();
+        /// Pre-adapted fallback for uncommon signatures.
+        private static final @Nullable MethodHandle @Unmodifiable [] HANDLES =
+                java.util.Arrays.stream(EXACT).map(h -> h == null ? null : adapt(h)).toArray(MethodHandle[]::new);
 
         /// Binds all functions before any window or callback is created.
         @SuppressWarnings("restricted")
@@ -368,7 +371,7 @@ enum Call {
         try {
             var handle = Libraries.HANDLES[ordinal()];
             if (handle == null) return -1;
-            return handle.invokeWithArguments(arguments);
+            return (Object) handle.invokeExact(arguments);
         } catch (RuntimeException | Error failure) {
             throw failure;
         } catch (Throwable failure) {
@@ -442,5 +445,107 @@ enum Call {
         if (layout.equals(JAVA_SHORT)) return "\"short\"";
         if (layout.equals(JAVA_DOUBLE)) return "\"double\"";
         throw new IllegalArgumentException(layout.toString());
+    }
+
+    /// Adapts heterogeneous ABI signatures once during symbol resolution.
+    private static java.lang.invoke.MethodHandle adapt(java.lang.invoke.MethodHandle handle) {
+        return handle.asSpreader(Object[].class, handle.type().parameterCount())
+                .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
+    }
+
+    /// Fixed message-loop signature for TranslateMessage GetCursorPos.
+    int exactInt(MemorySegment a0) {
+        try {
+            return (int) Libraries.EXACT[ordinal()].invokeExact(a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Requires nonzero success without boxing the result.
+    void exactCheck(MemorySegment a0) {
+        if (exactInt(a0) == 0) throw new IllegalStateException(name() + " failed");
+    }
+
+    /// Fixed message-loop signature for GetClientRect ScreenToClient.
+    int exactInt(MemorySegment a0, MemorySegment a1) {
+        try {
+            return (int) Libraries.EXACT[ordinal()].invokeExact(a0, a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Requires nonzero success without boxing the result.
+    void exactCheck(MemorySegment a0, MemorySegment a1) {
+        if (exactInt(a0, a1) == 0) throw new IllegalStateException(name() + " failed");
+    }
+
+    /// Fixed message-loop signature for GetMessageW.
+    int exactInt(MemorySegment a0, MemorySegment a1, int a2, int a3) {
+        try {
+            return (int) Libraries.EXACT[ordinal()].invokeExact(a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Fixed message-loop signature for PeekMessageW.
+    int exactInt(MemorySegment a0, MemorySegment a1, int a2, int a3, int a4) {
+        try {
+            return (int) Libraries.EXACT[ordinal()].invokeExact(a0, a1, a2, a3, a4);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Fixed message-loop signature for DispatchMessageW.
+    long exactLong(MemorySegment a0) {
+        try {
+            return (long) Libraries.EXACT[ordinal()].invokeExact(a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Fixed message-loop signature for DefWindowProcW.
+    long exactLong(MemorySegment a0, int a1, long a2, long a3) {
+        try {
+            return (long) Libraries.EXACT[ordinal()].invokeExact(a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Fixed message-loop signature for PostMessageW.
+    int exactInt(MemorySegment a0, int a1, long a2, long a3) {
+        try {
+            return (int) Libraries.EXACT[ordinal()].invokeExact(a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Requires nonzero success without boxing the result.
+    void exactCheck(MemorySegment a0, int a1, long a2, long a3) {
+        if (exactInt(a0, a1, a2, a3) == 0) throw new IllegalStateException(name() + " failed");
+    }
+
+    /// Fixed message-loop signature for SetTimer.
+    long exactLong(MemorySegment a0, long a1, int a2, MemorySegment a3) {
+        try {
+            return (long) Libraries.EXACT[ordinal()].invokeExact(a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Fixed message-loop signature for KillTimer.
+    int exactInt(MemorySegment a0, long a1) {
+        try {
+            return (int) Libraries.EXACT[ordinal()].invokeExact(a0, a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
     }
 }

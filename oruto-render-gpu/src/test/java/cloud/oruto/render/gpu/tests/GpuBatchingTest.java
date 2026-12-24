@@ -163,8 +163,10 @@ class GpuBatchingTest {
             for (int j = 0; j < d.encoder.count; j++) {
                 if (d.encoder.kinds[j] == GpuPipelineKind.IMAGE_QUAD) image = true;
                 if (d.encoder.kinds[j] == GpuPipelineKind.LAYER_COMPOSITE && d.encoder.masks[j] != null) mask = true;
-                if (d.encoder.kinds[j] != GpuPipelineKind.SPARSE_STRIP) continue;
+                if (d.encoder.kinds[j] != GpuPipelineKind.SPARSE_STRIP
+                        && d.encoder.kinds[j] != GpuPipelineKind.GLYPH_QUAD) continue;
                 draws++;
+                if (d.encoder.kinds[j] != GpuPipelineKind.GLYPH_QUAD) continue;
                 for (int k = 0; k < d.encoder.sizes[j]; k++) {
                     if (d.lane(d.encoder.first[j] + k, 0) >= 108) glyph = true;
                 }

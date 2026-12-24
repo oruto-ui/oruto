@@ -95,7 +95,7 @@ final class VulkanSharedRenderTarget implements SharedRenderTarget {
             d.transfer(cmd -> {
                 render.transition(cmd, 6);
                 shared.transition(cmd, 7);
-                d.vk.call(COPY, cmd, render.image, 6, shared.image, 7, 1, region);
+                d.vk.cmdCopyImage(cmd, render.image, 6, shared.image, 7, 1, region);
                 shared.transition(cmd, 1);
                 render.transition(cmd, old);
             });
@@ -105,9 +105,7 @@ final class VulkanSharedRenderTarget implements SharedRenderTarget {
     @SuppressWarnings("restricted")
     static int fdOperation(String operation, int fd) {
         try {
-            var linker = Linker.nativeLinker();
-            return (int) linker.downcallHandle(linker.defaultLookup().find(operation).orElseThrow(),
-                    POSIX_CLOSE.signature).invokeExact(fd);
+            return (int) OPERATIONS.computeIfAbsent(operation, VulkanSharedRenderTarget::link).invokeExact(fd);
         } catch (Throwable error) {
             throw new IllegalStateException("DMA-BUF descriptor operation failed", error);
         }
@@ -127,4 +125,15 @@ final class VulkanSharedRenderTarget implements SharedRenderTarget {
 
     /// Closes a locally owned descriptor.
     static void closeFd(int fd) { fdOperation("close", fd); }
+
+    /// Lazily loaded POSIX descriptor operations.
+    private static final java.util.Map<String, java.lang.invoke.MethodHandle> OPERATIONS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /// Resolves one descriptor operation.
+    @SuppressWarnings("restricted")
+    private static java.lang.invoke.MethodHandle link(String operation) {
+        var linker = Linker.nativeLinker();
+        return linker.downcallHandle(linker.defaultLookup().find(operation).orElseThrow(), POSIX_CLOSE.signature);
+    }
 }

@@ -239,3 +239,9 @@ Embedded content exposes one `Linker`-free, `java.desktop`-free **`oruto-webview
 - **Idle & Background**: `0` periodic wakeups when idle/occluded; **`0 B` framework VRAM** in `HIBERNATED` mode.
 - **Steady-State Render Path**: `0 B/frame` heap allocations in hot flattening/binning/batching loops after warmup.
 - **Explicit Memory Accounting**: Separately budgeted across Java heap, `mmap` font slices, bounded LRU atlases, and swapchain surfaces (`16 KiB` L1 CPU tile vs. explicit framebuffer size).
+
+### Compact desktop JVM settings
+
+For interactive desktop launches with G1, the demo uses
+`-XX:InitialHeapSize=16m -XX:MinHeapFreeRatio=15 -XX:MaxHeapFreeRatio=35 -XX:G1PeriodicGCInterval=15000`.
+These settings favor returning unused heap during idle periods while leaving the maximum heap elastic.

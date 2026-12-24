@@ -53,8 +53,9 @@ public final class Scene {
         return switch (node) {
             case GroupNode group -> {
                 boolean found = false;
-                for (var child : group.children()) {
-                    found |= collect(child, images, fonts);
+                var children = group.children();
+                for (int i = 0; i < children.size(); i++) {
+                    found |= collect(children.get(i), images, fonts);
                 }
                 yield found;
             }
@@ -63,8 +64,8 @@ public final class Scene {
             case LayerNode n -> collect(n.child(), images, fonts);
             case ScrollNode n -> collect(n.child(), images, fonts);
             case DisplayListNode leaf -> {
-                images.addAll(leaf.displayList().imageDependencies());
-                fonts.addAll(leaf.displayList().fontDependencies());
+                if (!leaf.displayList().imageDependencies().isEmpty()) images.addAll(leaf.displayList().imageDependencies());
+                if (!leaf.displayList().fontDependencies().isEmpty()) fonts.addAll(leaf.displayList().fontDependencies());
                 yield !leaf.displayList().lensArea().isEmpty();
             }
         };

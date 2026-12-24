@@ -184,7 +184,7 @@ final class VulkanSwapchain implements GpuSwapchain {
                     var size = window.metrics().physicalSize();
                     if (size.isEmpty() || !recreate(size.width(), size.height())) return null;
                 }
-                long result = d.vk.call(ACQUIRE_NEXT_IMAGE, d.handle, chain, -1L, available(), 0L, out);
+                long result = d.vk.acquireNextImageKHR(d.handle, chain, -1L, available(), 0L, out);
                 stale = result == OUT_OF_DATE || result == SUBOPTIMAL;
                 if (result == OUT_OF_DATE) continue;
                 if (result != SUBOPTIMAL) d.check(result);
@@ -230,7 +230,7 @@ final class VulkanSwapchain implements GpuSwapchain {
             i(info, 32, 1);
             ptr(info, 40, arena.allocateFrom(JAVA_LONG, chain));
             ptr(info, 48, arena.allocateFrom(JAVA_INT, index));
-            long result = d.vk.call(QUEUE_PRESENT, d.queue, info);
+            long result = d.vk.queuePresentKHR(d.queue, info);
             queued = false;
             index = -1;
             if (result == OUT_OF_DATE || result == SUBOPTIMAL) stale = true;

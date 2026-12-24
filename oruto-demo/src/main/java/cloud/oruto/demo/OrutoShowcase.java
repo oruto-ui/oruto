@@ -201,6 +201,10 @@ final class OrutoShowcase {
             if (tools != null) {
                 app.state.registerReloadState(tools.reload().registry(), root.mountScope());
             }
+            if (smoke && Boolean.getBoolean("oruto.profilePlayback")) {
+                profilePlayback(host, session, presenter, app.state);
+                return;
+            }
             if (smoke) {
                 runSmoke(host, window, session, presenter, tools, app, browser, accelerate, remote, hal, backend,
                         mirror, mirrorConfig, endpoint);
@@ -811,5 +815,37 @@ final class OrutoShowcase {
             popup.close();
             popup = null;
         }
+    }
+
+    /// Samples the hidden desktop workload with a deterministic animation clock.
+    private static void profilePlayback(PlatformHost host, WindowHostSession session,
+                                        DemoPresenter presenter, StudioState state) {
+        var bean = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
+        var clock = new java.util.concurrent.atomic.AtomicLong(host.nanoTime());
+        session.runtime().setFrameClock(ignored -> clock.addAndGet(16_666_667L));
+        long pid = ProcessHandle.current().pid();
+        System.out.println("idle " + pid);
+        // Allow an external working set sampler to observe each steady state.
+        java.util.concurrent.locks.LockSupport.parkNanos(1_500_000_000L);
+        clickPlayback(host, session);
+        double initial = state.playhead.peek();
+        long before = bean.getCurrentThreadAllocatedBytes(), time = System.nanoTime();
+        long warm = 0, measured = 0;
+        for (int i = 1; i <= 600; i++) {
+            session.commit();
+            if (i == 20) warm = bean.getCurrentThreadAllocatedBytes();
+            if (i == 120) measured = bean.getCurrentThreadAllocatedBytes() - warm;
+        }
+        long elapsed = System.nanoTime() - time;
+        long allocated = bean.getCurrentThreadAllocatedBytes() - before;
+        if (!presenter.usingGpu() || state.playhead.peek() == initial || session.runtime().lastFailure() != null) {
+            throw new IllegalStateException("Playback did not advance on GPU", session.runtime().lastFailure());
+        }
+        System.out.println("play " + pid + " " + allocated + " " + elapsed + " " + state.playhead.peek());
+        java.util.concurrent.locks.LockSupport.parkNanos(1_500_000_000L);
+        System.gc();
+        long live = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+        System.out.println("budget " + measured + " " + live);
     }
 }

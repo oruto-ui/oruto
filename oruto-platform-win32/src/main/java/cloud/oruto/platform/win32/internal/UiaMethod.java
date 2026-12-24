@@ -100,11 +100,45 @@ public enum UiaMethod {
         }
     }
 
-    /// Calls a local provider through its actual vtable and returns the HRESULT.
-    public int call(MemorySegment self, int slot, Object... args) throws Throwable {
+    /// Reads one method pointer from the provider vtable.
+    private static MemorySegment entry(MemorySegment self, int slot) {
         var table = self.reinterpret(8).get(ADDRESS, 0);
-        var entry = table.reinterpret(8L * (slot + 1)).getAtIndex(ADDRESS, slot);
-        return (int) Linker.nativeLinker().downcallHandle(entry, signature).bindTo(self).invokeWithArguments(args);
+        return table.reinterpret(8L * (slot + 1)).getAtIndex(ADDRESS, slot);
+    }
+
+    /// Invokes a prelinked automation method.
+    public int call(MemorySegment self, int slot) throws Throwable {
+        return (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self);
+    }
+
+    /// Invokes a prelinked automation method.
+    public int call(MemorySegment self, int slot, MemorySegment a0) throws Throwable {
+        return (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self, a0);
+    }
+
+    /// Invokes a prelinked automation method.
+    public int call(MemorySegment self, int slot, MemorySegment a0, MemorySegment a1) throws Throwable {
+        return (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self, a0, a1);
+    }
+
+    /// Invokes a prelinked automation method.
+    public int call(MemorySegment self, int slot, int a0, MemorySegment a1) throws Throwable {
+        return (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self, a0, a1);
+    }
+
+    /// Invokes a prelinked automation method.
+    public int call(MemorySegment self, int slot, double a0, double a1, MemorySegment a2) throws Throwable {
+        return (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self, a0, a1, a2);
+    }
+
+    /// Invokes a prelinked automation method.
+    public int call(MemorySegment self, int slot, double a0) throws Throwable {
+        return (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self, a0);
+    }
+
+    /// Invokes a prelinked automation method.
+    public int call(MemorySegment self, int slot, MemorySegment a0, int a1, MemorySegment a2, MemorySegment a3) throws Throwable {
+        return (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self, a0, a1, a2, a3);
     }
 
     /// Consumes a BSTR returned by an automation property.
@@ -115,5 +149,14 @@ public enum UiaMethod {
         } finally {
             Call.SysFreeString.invoke(value);
         }
+    }
+
+    /// Delays linkage until the first COM call.
+    @org.jetbrains.annotations.NotNullByDefault
+    private static final class Native {
+        /// Unbound vtable methods with explicit receiver.
+        static final java.lang.invoke.MethodHandle[] METHODS = java.util.Arrays.stream(values())
+                .map(method -> Linker.nativeLinker().downcallHandle(method.signature))
+                .toArray(java.lang.invoke.MethodHandle[]::new);
     }
 }

@@ -22,7 +22,8 @@ public final class PaintOrder {
             overlays.add(widget);
             rank = Math.max(rank, 1);
         }
-        for (var child : widget.children()) rank = Math.max(rank, index(child));
+        var children = widget.children();
+        for (int i = 0; i < children.size(); i++) rank = Math.max(rank, index(children.get(i)));
         if (rank > 0) ranks.put(widget, rank);
         return rank;
     }

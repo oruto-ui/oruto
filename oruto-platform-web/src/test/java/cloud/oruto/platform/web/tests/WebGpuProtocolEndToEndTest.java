@@ -128,7 +128,11 @@ final class WebGpuProtocolEndToEndTest {
                 });
                 var clicks = new AtomicInteger();
                 var button = ActionButton.of("Run", clicks::incrementAndGet);
-                session.mount(Column.create().children(button, Box.create().height(32)
+                // Include a real corner overlap so mask uploads remain part of the wire fixture.
+                session.mount(Column.create().children(button,
+                        Box.create().size(32, 32).clipContent(true).style(s -> s.rounded(6))
+                                .child(Box.create().size(32, 32).style(s -> s.bg(Color.WHITE))),
+                        Box.create().height(32)
                         .style(s -> s.bg(Gradient.linearOklab(0, 0, 100, 0, Color.BLACK, Color.WHITE))),
                         new MeshWidget(TriangleMesh.of(new float[]{0,0,48,0,24,20}, null, null, new int[]{0,1,2},
                                 null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 1)),
@@ -152,7 +156,7 @@ final class WebGpuProtocolEndToEndTest {
                         var first = batch(tab, id);
                         assertTrue(first.pipelines.contains(GpuPipelineKind.TRIANGLE_MESH.ordinal()));
                         assertTrue(first.pipelines.contains(GpuPipelineKind.OPTICAL_GLASS.ordinal()));
-                        assertTrue(first.commands.containsAll(Set.of(1, 2, 4, 5, 7, 8, 9, 10, 11)));
+                        assertTrue(first.commands.containsAll(Set.of(1, 2, 4, 5, 7, 8, 9, 10, 11)), first.commands.toString());
                         tab.send("""
                                 {"type":"gpu_ack","surfaceId":%d,"fenceId":%d}
                                 """.formatted(id, first.fence));

@@ -165,6 +165,9 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             chain.resize(size.width(), size.height());
             damage = null;
         }
+        // An unchanged retained surface is already current. Skipping it is not a device failure.
+        if (chain.retainsPreviousFrame() && damage != null && damage.intersect(new Rect(0, 0,
+                chain.width() / scene.scaleFactor(), chain.height() / scene.scaleFactor())).isEmpty()) return true;
         return renderer.renderToSwapchain(scene, chain, resources, damage) != null;
     }
 

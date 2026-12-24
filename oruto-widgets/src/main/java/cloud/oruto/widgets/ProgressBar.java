@@ -134,4 +134,7 @@ public final class ProgressBar extends Indicator<ProgressBar> {
             }
         }
     }
+
+    /// Progress changes never move an input target.
+    @Override public boolean hasDynamicHitGeometry() { return false; }
 }

@@ -219,7 +219,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                  0x0200, 0x0201, 0x0202, 0x0204, 0x0205, 0x020A, 0x02A3 -> {}
             default -> throw new IllegalArgumentException("Expected a scalar input or window message");
         }
-        PostMessageW.check(MemorySegment.ofAddress(hwnd), message, wParam, lParam);
+        PostMessageW.exactCheck(MemorySegment.ofAddress(hwnd), message, wParam, lParam);
     }
 
     /// Rejects new desktop requests after host teardown.
@@ -302,12 +302,12 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                 if (result != Long.MIN_VALUE) return result;
                 if (window.dispatch(message, wParam, lParam)) return 0;
             }
-            return DefWindowProcW.result(hwnd, message, wParam, lParam);
+            return DefWindowProcW.exactLong(hwnd, message, wParam, lParam);
         } catch (Throwable failure) {
             report(failure);
             if (message == 0x0010) return 0; // A failed close request must not destroy an in-flight surface.
             try {
-                return DefWindowProcW.result(hwnd, message, wParam, lParam);
+                return DefWindowProcW.exactLong(hwnd, message, wParam, lParam);
             } catch (Throwable ignored) {
                 return 0;
             }
@@ -363,7 +363,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     /// Interrupts GetMessageW from any thread.
     @Override
     public synchronized void wakeUp() {
-        if (!closed) PostMessageW.check(mailbox, WAKEUP, 0L, 0L);
+        if (!closed) PostMessageW.exactCheck(mailbox, WAKEUP, 0L, 0L);
     }
 
     /// Posts an exit request to the owner thread.
@@ -396,13 +396,13 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     /// A bounded burst gives both queued input and animation an opportunity to progress.
     private void serviceMessages(MemorySegment msg, int last) {
         for (int n = 0; n < SYSTEM_BURST && !exitRequested; n++) {
-            if (PeekMessageW.number(msg, NULL, 0, last, 1) == 0) return;
+            if (PeekMessageW.exactInt(msg, NULL, 0, last, 1) == 0) return;
             if (msg.get(JAVA_INT, 8) == 0x0012) { // WM_QUIT bypasses the filter.
                 exitRequested = true;
                 return;
             }
-            TranslateMessage.number(msg);
-            DispatchMessageW.result(msg);
+            TranslateMessage.exactInt(msg);
+            DispatchMessageW.exactLong(msg);
         }
     }
 
@@ -421,12 +421,12 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                     if (!exitRequested) renderFrame(frames.removeFirst());
                     continue;
                 }
-                int status = GetMessageW.number(msg, NULL, 0, 0);
+                int status = GetMessageW.exactInt(msg, NULL, 0, 0);
                 if (status < 0) throw new IllegalStateException("GetMessageW failed");
                 if (status == 0) break;
                 boolean task = msg.get(JAVA_INT, 8) == WAKEUP && msg.get(ADDRESS, 0).address() == mailbox.address();
-                TranslateMessage.number(msg);
-                DispatchMessageW.result(msg);
+                TranslateMessage.exactInt(msg);
+                DispatchMessageW.exactLong(msg);
                 if (task && frames.isEmpty()) serviceMessages(msg, SYSTEM_LAST);
             }
         } finally {
@@ -460,8 +460,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         for (var window : windows.values().toArray(Win32Surface[]::new)) window.close();
         try (var temp = Arena.ofConfined()) {
             var msg = temp.allocate(48, 8);
-            while (PeekMessageW.number(msg, mailbox, 0, 0, 1) != 0) {
-                DispatchMessageW.result(msg);
+            while (PeekMessageW.exactInt(msg, mailbox, 0, 0, 1) != 0) {
+                DispatchMessageW.exactLong(msg);
             }
         }
         if (monitorWindow.address() != 0) DestroyWindow.check(monitorWindow);

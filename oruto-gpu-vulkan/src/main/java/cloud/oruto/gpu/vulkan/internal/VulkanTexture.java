@@ -214,7 +214,7 @@ final class VulkanTexture implements GpuTexture {
             i(barrier, 36, next == 1 ? -2 : layout == 1 ? d.family : -1);
             put(barrier, 40, image);
             range(barrier, 48);
-            d.vk.call(BARRIER, cmd, 0x10000, 0x10000, 0, 0, 0L, 0, 0L, 1, barrier);
+            d.vk.cmdPipelineBarrier(cmd, 0x10000, 0x10000, 0, 0, 0L, 0, 0L, 1, barrier);
             layout = next;
         }
     }
@@ -233,7 +233,7 @@ final class VulkanTexture implements GpuTexture {
             for (int field : new int[]{0, 12, 28, 40, 64}) i(region, field, 1);
             i(region, 56, width());
             i(region, 60, height());
-            d.vk.call(COPY, slot.cmd, image, 6, copy.image, 7, 1, region);
+            d.vk.cmdCopyImage(slot.cmd, image, 6, copy.image, 7, 1, region);
             copy.transition(slot.cmd, 5);
             transition(slot.cmd, old);
             return copy;
@@ -275,7 +275,7 @@ final class VulkanTexture implements GpuTexture {
             for (long n = 0; n < h; n++) MemorySegment.copy(bytes, n * stride, staging.pixels, n * row, row);
             d.transfer(cmd -> {
                 transition(cmd, 7);
-                d.vk.call(UPLOAD, cmd, staging.handle, image, 7, 1, region(a, x, y, w, h));
+                d.vk.cmdCopyBufferToImage(cmd, staging.handle, image, 7, 1, region(a, x, y, w, h));
                 if ((usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0) transition(cmd, 5);
             });
         }
@@ -292,7 +292,7 @@ final class VulkanTexture implements GpuTexture {
             int old = layout;
             d.transfer(cmd -> {
                 transition(cmd, 6);
-                d.vk.call(READ, cmd, image, 6, staging.handle, 1, region(a, 0, 0, width(), height()));
+                d.vk.cmdCopyImageToBuffer(cmd, image, 6, staging.handle, 1, region(a, 0, 0, width(), height()));
                 transition(cmd, old);
             });
             for (long n = 0; n < height(); n++) MemorySegment.copy(staging.pixels, n * row, bytes, n * stride, row);

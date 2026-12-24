@@ -113,6 +113,8 @@ public final class MacosObjc {
         static final Map<String, MemorySegment> SELECTORS = new ConcurrentHashMap<>();
         /// Loaded system exports.
         static final SymbolLookup SYMBOLS;
+        /// Exact handles for fixed message overloads.
+        static final java.util.Map<String, java.lang.invoke.MethodHandle> EXACT = new java.util.HashMap<>();
         static {
             var linker = Linker.nativeLinker();
             var symbols = linker.defaultLookup().or(SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global()));
@@ -131,6 +133,8 @@ public final class MacosObjc {
                 var address = symbol(intel && code.startsWith("R") ? "objc_msgSend_stret" : "objc_msgSend");
                 HANDLES.put(code, linker.downcallHandle(address, descriptor(full(code))));
             }
+            EXACT.putAll(HANDLES);
+            HANDLES.replaceAll((key, handle) -> adapt(handle));
         }
     }
     /// Tests for an optional native entry point.
@@ -141,7 +145,7 @@ public final class MacosObjc {
     public static Object call(String name, Object... args) {
         try {
             var method = Objects.requireNonNull(Native.HANDLES.get(name), name);
-            return Objects.requireNonNullElse(method.invokeWithArguments(args), NULL);
+            return Objects.requireNonNullElse((Object) method.invokeExact(args), NULL);
         } catch (Throwable failure) { throw new IllegalStateException("AppKit call failed: " + name, failure); }
     }
     /// Looks up a class, protocol or selector.
@@ -171,14 +175,6 @@ public final class MacosObjc {
     /// Pointer-only arguments without result.
     public static void send(MemorySegment receiver, String name, MemorySegment... args) {
         msg("v"+"p".repeat(args.length), receiver, name, (Object[])args);
-    }
-    /// Integer getter.
-    public static long number(MemorySegment receiver, String name) { return (long)msg("l",receiver,name); }
-    /// Boolean getter.
-    public static boolean flag(MemorySegment receiver, String name) { return (byte)msg("b",receiver,name) != 0; }
-    /// Boolean setter.
-    public static void set(MemorySegment receiver, String name, boolean value) {
-        msg("vb",receiver,name,(byte)(value ? 1 : 0));
     }
     /// Temporary NSString.
     public static MemorySegment str(String text) {
@@ -225,5 +221,101 @@ public final class MacosObjc {
     /// Single-precision Objective-C property.
     public static float floatVal(MemorySegment receiver, String selector) {
         return (float) msg("f", receiver, selector);
+    }
+
+    /// Adapts heterogeneous ABI signatures once during symbol resolution.
+    private static java.lang.invoke.MethodHandle adapt(java.lang.invoke.MethodHandle handle) {
+        return handle.asSpreader(Object[].class, handle.type().parameterCount())
+                .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
+    }
+
+    /// Direct Objective-C message with ABI p.
+    public static MemorySegment ptr(MemorySegment receiver, String name) {
+        try {
+            return (MemorySegment) Native.EXACT.get("p").invokeExact(receiver, sel(name));
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
+    }
+
+    /// Direct Objective-C message with ABI pp.
+    public static MemorySegment ptr(MemorySegment receiver, String name, MemorySegment a0) {
+        try {
+            return (MemorySegment) Native.EXACT.get("pp").invokeExact(receiver, sel(name), a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
+    }
+
+    /// Direct Objective-C message with ABI ppp.
+    public static MemorySegment ptr(MemorySegment receiver, String name, MemorySegment a0, MemorySegment a1) {
+        try {
+            return (MemorySegment) Native.EXACT.get("ppp").invokeExact(receiver, sel(name), a0, a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
+    }
+
+    /// Direct Objective-C message with ABI pppp.
+    public static MemorySegment ptr(MemorySegment receiver, String name, MemorySegment a0, MemorySegment a1, MemorySegment a2) {
+        try {
+            return (MemorySegment) Native.EXACT.get("pppp").invokeExact(receiver, sel(name), a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
+    }
+
+    /// Direct Objective-C message with ABI v.
+    public static void send(MemorySegment receiver, String name) {
+        try {
+            Native.EXACT.get("v").invokeExact(receiver, sel(name));
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
+    }
+
+    /// Direct Objective-C message with ABI vp.
+    public static void send(MemorySegment receiver, String name, MemorySegment a0) {
+        try {
+            Native.EXACT.get("vp").invokeExact(receiver, sel(name), a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
+    }
+
+    /// Direct Objective-C message with ABI vpp.
+    public static void send(MemorySegment receiver, String name, MemorySegment a0, MemorySegment a1) {
+        try {
+            Native.EXACT.get("vpp").invokeExact(receiver, sel(name), a0, a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
+    }
+
+    /// Direct Objective-C message with ABI l.
+    public static long number(MemorySegment receiver, String name) {
+        try {
+            return (long) Native.EXACT.get("l").invokeExact(receiver, sel(name));
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
+    }
+
+    /// Direct Objective-C message with ABI b.
+    public static boolean flag(MemorySegment receiver, String name) {
+        try {
+            return (byte) Native.EXACT.get("b").invokeExact(receiver, sel(name)) != 0;
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
+    }
+
+    /// Direct Objective-C message with ABI vb.
+    public static void set(MemorySegment receiver, String name, boolean a0) {
+        try {
+            Native.EXACT.get("vb").invokeExact(receiver, sel(name), (byte) (a0 ? 1 : 0));
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
     }
 }

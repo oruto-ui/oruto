@@ -82,7 +82,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     private SurfaceMetrics readMetrics() {
         try (var temp = Arena.ofConfined()) {
             var rect = temp.allocate(16, 4);
-            GetClientRect.check(hwnd, rect);
+            GetClientRect.exactCheck(hwnd, rect);
             int w = rect.get(JAVA_INT, 8);
             int h = rect.get(JAVA_INT, 12);
             int dpi = GetDpiForWindow.number(hwnd);
@@ -218,7 +218,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
                 if (hit == 8) ShowWindow.number(hwnd, 6);
                 else if (hit == 9 && (GetWindowLongW.number(hwnd, -16) & 0x10000) != 0) {
                     ShowWindow.number(hwnd, IsZoomed.number(hwnd) != 0 ? 9 : 3);
-                } else if (hit == 20) PostMessageW.check(hwnd, 0x0010, 0, 0);
+                } else if (hit == 20) PostMessageW.exactCheck(hwnd, 0x0010, 0, 0);
             }
             return true;
         }
@@ -229,7 +229,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             var point = temp.allocate(8, 4);
             point.set(JAVA_INT, 0, px);
             point.set(JAVA_INT, 4, py);
-            ScreenToClient.check(hwnd, point);
+            ScreenToClient.exactCheck(hwnd, point);
             px = point.get(JAVA_INT, 0);
             py = point.get(JAVA_INT, 4);
         }
@@ -376,7 +376,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
 
     /// Cancels the active capped request before rearming or retiring a surface.
     private void cancelTimer() {
-        KillTimer.number(hwnd, TIMER);
+        KillTimer.exactInt(hwnd, TIMER);
         timerPending = false;
     }
 
@@ -387,7 +387,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             long remaining = nextFrameNanos - now;
             if (remaining > 0) {
                 int delay = (int) ((remaining + 999_999) / 1_000_000);
-                if (SetTimer.result(hwnd, TIMER, delay, NULL) != 0) {
+                if (SetTimer.exactLong(hwnd, TIMER, delay, NULL) != 0) {
                     timerPending = true;
                     return;
                 }

@@ -15,6 +15,14 @@ import static java.lang.foreign.ValueLayout.*;
 @SuppressWarnings("exports")
 @NotNullByDefault
 final class D3D11Swapchain implements GpuSwapchain {
+    /// Becomes valid only after the first complete presentation of this size.
+    private boolean retained;
+    /// Reused empty dirty-rectangle descriptor.
+    private final MemorySegment parameters = Arena.ofAuto().allocate(32, 8);
+
+    /// The dedicated sampled attachment survives flip-discard.
+    @Override public boolean retainsPreviousFrame() { return retained; }
+
     /// Borrowed device.
     private final D3D11Device device;
     /// Surface used for feedback.
@@ -76,15 +84,9 @@ final class D3D11Swapchain implements GpuSwapchain {
                     | GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask(), "Backbuffer");
             var flip = create(GetBuffer, chain.ptr(), 0, iid);
             try {
-                // A null output validates the sRGB view without retaining it. Typed DXGI
-                // buffers can reject it, so use one typeless attachment for all clip passes.
-                var view = ints(arena, 91, 4, 0, 1, 0, 0);
-                if (CreateShaderResourceView.result(device.ptr(), flip.ptr(), view, NULL) == 0x80070057) {
-                    back = new D3D11Texture(device, desc, null);
-                    output = flip;
-                } else {
-                    back = new D3D11Texture(device, desc, flip);
-                }
+                back = new D3D11Texture(device, desc, null);
+                output = flip;
+                retained = false;
             } catch (RuntimeException | Error failure) {
                 flip.close();
                 throw failure;
@@ -125,9 +127,10 @@ final class D3D11Swapchain implements GpuSwapchain {
     @Override public PresentationFeedback present(long commitVersion) {
         if (!acquired) throw new IllegalStateException("No acquired backbuffer");
         acquired = false;
-        try (var arena = Arena.ofConfined()) {
+        try {
             if (output != null) CopyResource.run(device.context(), output.ptr(), Objects.requireNonNull(back).handle.ptr());
-            Present1.check(chain.ptr(), interval, 0, arena.allocate(32, 8));
+            Present1.check(chain.ptr(), interval, 0, parameters);
+            retained = true;
             return new PresentationFeedback(surface.surfaceGeneration(), commitVersion, System.nanoTime(), 0, 0);
         } catch (GpuDeviceLostException lost) {
             device.removed();

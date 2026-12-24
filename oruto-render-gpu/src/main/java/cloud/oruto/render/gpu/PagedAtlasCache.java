@@ -15,7 +15,13 @@ import org.jetbrains.annotations.Nullable;
 public final class PagedAtlasCache implements AutoCloseable {
     /// Pixel coordinates in a borrowed atlas page, valid for the recording frame.
     @NotNullByDefault
-    public record Region(GpuTexture texture, int x, int y, int width, int height, boolean premultiplied) {}
+    public record Region(GpuTexture texture, int x, int y, int width, int height, boolean premultiplied,
+                         int offsetX, int offsetY) {
+        /// Images have no baseline offset.
+        public Region(GpuTexture texture, int x, int y, int width, int height, boolean premultiplied) {
+            this(texture, x, y, width, height, premultiplied, 0, 0);
+        }
+    }
 
     /// Mutable shelf cursor and page-level LRU stamp.
     @NotNullByDefault
@@ -111,6 +117,11 @@ public final class PagedAtlasCache implements AutoCloseable {
 
     /// Uploads once per residency. Supports logical resources, glyphs and image IDs.
     public synchronized Region put(Object key, GpuImageData data) {
+        return put(key, data, 0, 0);
+    }
+
+    /// Stores the baseline bearings for exactly the lifetime of the page.
+    synchronized Region put(Object key, GpuImageData data, int offsetX, int offsetY) {
         if (!(key instanceof ResourceKey || key instanceof GlyphCacheKey || key instanceof ImageResourceId)) {
             throw new IllegalArgumentException("Unknown atlas key");
         }
@@ -123,7 +134,7 @@ public final class PagedAtlasCache implements AutoCloseable {
             page.row = 0;
         }
         page.texture.uploadRegion(page.x, page.y, data.width(), data.height(), data.pixels(), data.strideBytes());
-        var region = new Region(page.texture, page.x, page.y, data.width(), data.height(), data.premultiplied());
+        var region = new Region(page.texture, page.x, page.y, data.width(), data.height(), data.premultiplied(), offsetX, offsetY);
         page.x += data.width();
         page.row = Math.max(page.row, data.height());
         page.stamp = ++stamp;

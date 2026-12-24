@@ -255,6 +255,6 @@ final class StudioState {
         int clamped = Math.max(0, seconds);
         int m = clamped / 60;
         int s = clamped % 60;
-        return String.format(Locale.ROOT, "%02d:%02d", m, s);
+        return (m < 10 ? "0" : "") + m + (s < 10 ? ":0" : ":") + s;
     }
 }

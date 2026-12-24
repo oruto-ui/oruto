@@ -149,6 +149,8 @@ public final class LayoutEngine {
 
     /// New slots can first appear during the final measurement of a viewport.
     private Entry entry(Widget node) {
+        var existing = entries.get(node);
+        if (existing != null) return existing;
         return entries.computeIfAbsent(node, widget -> {
             widget.mountScope().onDispose(() -> entries.remove(widget));
             return new Entry();
@@ -166,7 +168,8 @@ public final class LayoutEngine {
         e.paint = e.dirty
                 || (flags & (DirtyDomain.PAINT.mask() | DirtyDomain.STYLE.mask())) != 0;
         e.intrinsicDirty = e.dirty;
-        for (var child : node.children()) {
+        for (int ci = 0, count = node.children().size(); ci < count; ci++) {
+            var child = node.children().get(ci);
             e.dirty |= prepare(child);
             e.intrinsicDirty |= entry(child).intrinsicDirty;
         }
@@ -240,7 +243,7 @@ public final class LayoutEngine {
         @Nullable Size fixed = node.fixedSize();
         var constraints = fixed == null ? input : BoxConstraints.tight(input.constrain(fixed));
         @Nullable LayoutContext parent = active;
-        for (var child : node.children()) entry(child).intrinsicConsumer = false;
+        for (int ci = 0, count = node.children().size(); ci < count; ci++) entry(node.children().get(ci)).intrinsicConsumer = false;
         active = new LayoutContext(this, node, baseline);
         try {
             var result = measurement.measure(node, active, constraints);
@@ -248,7 +251,7 @@ public final class LayoutEngine {
                     || result.height() < constraints.minHeight() || result.height() > constraints.maxHeight()) {
                 throw new IllegalStateException("Measurement outside constraints: " + result + " in " + constraints);
             }
-            for (var child : node.children()) measured(child);
+            for (int ci = 0, count = node.children().size(); ci < count; ci++) measured(node.children().get(ci));
             e.input = input;
             e.fixed = fixed;
             e.baseline = baseline;
@@ -267,8 +270,10 @@ public final class LayoutEngine {
         Entry e = entry(node);
         if (e.requested != pass && e.dirty) measure(node, e.input, e.baseline, false);
         var metrics = e.metrics;
-        var bounds = new Rect(left, top, metrics.width(), metrics.height());
-        if (e.geometry == null || !bounds.equals(e.geometry.logicalBounds()) || e.measured == pass) {
+        var previous = e.geometry == null ? null : e.geometry.logicalBounds();
+        if (previous == null || left != previous.x() || top != previous.y()
+                || metrics.width() != previous.width() || metrics.height() != previous.height() || e.measured == pass) {
+            var bounds = new Rect(left, top, metrics.width(), metrics.height());
             var device = PixelSnapper.snap(bounds, scale);
             var geometry = new LayoutGeometry(bounds, PixelSnapper.toLogical(device, scale), device, metrics, e.boundary);
             e.paint |= !geometry.equals(e.geometry);
@@ -276,7 +281,8 @@ public final class LayoutEngine {
         }
         if (node.isViewportClipBoundary()) left = top = 0;
         try {
-            for (var child : node.children()) {
+            for (int ci = 0, count = node.children().size(); ci < count; ci++) {
+                var child = node.children().get(ci);
                 Entry c = entry(child);
                 e.paint |= placeTree(child, left + c.x, top + c.y);
             }
@@ -285,7 +291,7 @@ public final class LayoutEngine {
             recovery.accept(boundary, failure);
             try {
                 var child = node.children().getFirst();
-                measure(child, BoxConstraints.tight(bounds.size()), false, false);
+                measure(child, BoxConstraints.tight(e.geometry.logicalBounds().size()), false, false);
                 placeTree(child, left, top);
                 e.paint = true;
             } catch (RuntimeException rejected) {

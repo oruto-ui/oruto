@@ -79,10 +79,10 @@ final class VulkanEncoder implements GpuCommandEncoder {
                 i(begin, 48, 1);
                 ptr(begin, 56, a.allocateFrom(JAVA_FLOAT, c.c0() * alpha, c.c1() * alpha, c.c2() * alpha, alpha));
             }
-            d.vk.call(CMD_BEGIN_RENDER_PASS, slot.cmd, begin, 0);
+            d.vk.cmdBeginRenderPass(slot.cmd, begin, 0);
             var vp = a.allocateFrom(JAVA_FLOAT, viewport.x(), viewport.y() + viewport.height(),
                     viewport.width(), -viewport.height(), 0, 1);
-            d.vk.call(CMD_SET_VIEWPORT, slot.cmd, 0, 1, vp);
+            d.vk.cmdSetViewport(slot.cmd, 0, 1, vp);
             scissor(a);
         }
     }
@@ -101,7 +101,7 @@ final class VulkanEncoder implements GpuCommandEncoder {
 
     /// Restores the current dynamic scissor.
     private void scissor(Arena a) {
-        d.vk.call(CMD_SET_SCISSOR, slot.cmd, 0, 1, a.allocateFrom(JAVA_INT, left, top, width, height));
+        d.vk.cmdSetScissor(slot.cmd, 0, 1, a.allocateFrom(JAVA_INT, left, top, width, height));
     }
 
     /// Detects feedback loops and images requiring a barrier or sampled copy.
@@ -161,7 +161,7 @@ final class VulkanEncoder implements GpuCommandEncoder {
                 || (source.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0) sampling += 2;
         if (pipeline == GpuPipelineKind.GLYPH_QUAD && source.format() == GpuTextureFormat.R8_UNORM) sampling += 4;
         if (advanced > 0 || needsBarrier(source) || needsBarrier(aux)) {
-            d.vk.call(CMD_END_RENDER_PASS, slot.cmd);
+            d.vk.cmdEndRenderPass(slot.cmd);
             source = sampled(source, aux, null);
             aux = sampled(aux, source, null);
             if (advanced > 0) backdrop = target.snapshot(slot, source, aux, target);
@@ -188,13 +188,13 @@ final class VulkanEncoder implements GpuCommandEncoder {
             write(writes, set, 3, 2, a.allocateFrom(JAVA_LONG, 0, backdrop.view, 5));
             write(writes, set, 4, 0, a.allocateFrom(JAVA_LONG, p.sampler(filter0), 0, 0));
             write(writes, set, 5, 0, a.allocateFrom(JAVA_LONG, p.sampler(filter1), 0, 0));
-            d.vk.call(UPDATE_DESCRIPTOR_SETS, d.handle, 6, writes, 0, 0L);
-            d.vk.call(CMD_BIND_PIPELINE, slot.cmd, 0, p.pipeline(pipeline, blend, target.format));
-            d.vk.call(CMD_BIND_DESCRIPTOR_SETS, slot.cmd, 0, p.layout, 0, 1, a.allocateFrom(JAVA_LONG, set),
+            d.vk.updateDescriptorSets(d.handle, 6, writes, 0, 0L);
+            d.vk.cmdBindPipeline(slot.cmd, 0, p.pipeline(pipeline, blend, target.format));
+            d.vk.cmdBindDescriptorSets(slot.cmd, 0, p.layout, 0, 1, a.allocateFrom(JAVA_LONG, set),
                     1, a.allocateFrom(JAVA_INT, Math.toIntExact(slot.uniforms.offset)));
-            d.vk.call(CMD_BIND_VERTEX_BUFFERS, slot.cmd, 0, 1, a.allocateFrom(JAVA_LONG, vertices.handle),
+            d.vk.cmdBindVertexBuffers(slot.cmd, 0, 1, a.allocateFrom(JAVA_LONG, vertices.handle),
                     a.allocateFrom(JAVA_LONG, slot.instances.offset));
-            d.vk.call(CMD_DRAW, slot.cmd, 4, count, 0, 0);
+            d.vk.cmdDraw(slot.cmd, 4, count, 0, 0);
         }
     }
 
@@ -212,7 +212,7 @@ final class VulkanEncoder implements GpuCommandEncoder {
     /// Ends the current pass without changing its attachment layout.
     @Override public void endRenderPass() {
         if (closed || target == null) throw new IllegalStateException("No active pass");
-        d.vk.call(CMD_END_RENDER_PASS, slot.cmd);
+        d.vk.cmdEndRenderPass(slot.cmd);
         target = null;
         viewport = null;
     }

@@ -99,7 +99,7 @@ final class WindowInput {
                 var point = temp.allocate(8, 4);
                 point.set(JAVA_INT, 0, px);
                 point.set(JAVA_INT, 4, py);
-                ScreenToClient.check(window.hwnd, point);
+                ScreenToClient.exactCheck(window.hwnd, point);
                 px = point.get(JAVA_INT, 0);
                 py = point.get(JAVA_INT, 4);
             }

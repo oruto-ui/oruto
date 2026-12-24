@@ -187,7 +187,7 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
             var point = arena.allocate(8, 4);
             point.set(JAVA_INT, 0, (short) packed);
             point.set(JAVA_INT, 4, (short) (packed >>> 16));
-            ScreenToClient.check(window.hwnd, point);
+            ScreenToClient.exactCheck(window.hwnd, point);
             int x = point.get(JAVA_INT, 0);
             int y = point.get(JAVA_INT, 4);
             float scale = window.metrics().scaleFactor();

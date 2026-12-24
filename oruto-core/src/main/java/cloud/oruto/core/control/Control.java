@@ -220,4 +220,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     protected void onUnmount() {
         states.clear();
     }
+
+    /// Skins with moving subparts need a new input snapshot after paint invalidation.
+    public boolean hasDynamicHitGeometry() { return true; }
 }

@@ -93,10 +93,10 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
                     } else AppendMenuW.check(menu,0x800,0L,NULL);
                 }
                 var point = a.allocate(8,4);
-                GetCursorPos.check(point);
+                GetCursorPos.exactCheck(point);
                 SetForegroundWindow.number(mailbox);
                 command = TrackPopupMenuEx.number(menu,0x102,point.get(JAVA_INT,0),point.get(JAVA_INT,4),mailbox,NULL);
-                PostMessageW.number(mailbox,0,0L,0L);
+                PostMessageW.exactInt(mailbox,0,0L,0L);
             } finally { DestroyMenu.number(menu); }
         }
         if (!closed && command > 0 && command <= items.size()

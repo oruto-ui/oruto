@@ -46,6 +46,10 @@ classPaths.directories.from(coreClasses)
 classPaths.backends.from(platformClasses)
 
 tasks.test {
+    inputs.files(rootProject.fileTree(".") {
+        include("oruto-gpu-*/src/main/java/**/*.java", "oruto-platform-*/src/main/java/**/*.java",
+            "oruto-output-*/src/main/java/**/*.java", "oruto-webview-system/src/main/java/**/*.java")
+    })
     useJUnitPlatform()
     jvmArgs("--illegal-native-access=deny")
     jvmArgumentProviders.add(classPaths)

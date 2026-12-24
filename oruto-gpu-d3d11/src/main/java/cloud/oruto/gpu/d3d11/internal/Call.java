@@ -138,6 +138,7 @@ public enum Call {
             Call[] calls = values();
             var handles = new MethodHandle[calls.length];
             for (Call call : calls) {
+                if (call == D3DCompile) continue;
                 if (call.binding instanceof String dll) {
                     var path = Path.of(System.getenv("SystemRoot"), "System32", dll);
                     var symbol = SymbolLookup.libraryLookup(path, Arena.global()).find(call.name()).orElseThrow();
@@ -148,40 +149,329 @@ public enum Call {
         }
     }
 
-    /// Resolves a method through the actual interface pointer, including proxy implementations.
+    /// Last interface per thread and method. A new COM reference has a distinct segment identity.
+    @NotNullByDefault
+    private static final class Slot {
+        /// Retains only the borrowed address and selected entry.
+        MemorySegment owner = MemorySegment.NULL, entry = MemorySegment.NULL;
+    }
+
+    /// Vtable entries are resolved once for a stable immediate context.
+    private final ThreadLocal<Slot> last = ThreadLocal.withInitial(Slot::new);
+
+    /// Looks up a method only on an interface transition.
     @SuppressWarnings("restricted")
-    private @Nullable Object invoke(Object[] args) {
+    private MemorySegment fn(MemorySegment self) {
+        var cache = last.get();
+        if (cache.owner != self) {
+            int index = (int) binding;
+            cache.entry = self.reinterpret(8).get(ADDRESS, 0).reinterpret(8L * (index + 1)).getAtIndex(ADDRESS, index);
+            cache.owner = self;
+        }
+        return cache.entry;
+    }
+
+    /// The compiler is never linked when packaged bytecode is complete.
+    @NotNullByDefault
+    private static final class Compiler {
+        /// System compiler entry point.
+        @SuppressWarnings("restricted")
+        static final MethodHandle HANDLE = Linker.nativeLinker().downcallHandle(SymbolLookup.libraryLookup(
+                Path.of(System.getenv("SystemRoot"), "System32", "d3dcompiler_47.dll"), Arena.global())
+                .find("D3DCompile").orElseThrow(), D3DCompile.signature);
+    }
+
+    /// Typed dispatch for D3D11CreateDevice.
+    int result(MemorySegment a0, int a1, MemorySegment a2, int a3, MemorySegment a4, int a5, int a6, MemorySegment a7, MemorySegment a8, MemorySegment a9) {
         try {
-            if (binding instanceof Integer slot) {
-                var self = (MemorySegment) args[0];
-                var table = self.reinterpret(8).get(ADDRESS, 0);
-                var fn = table.reinterpret(8L * (slot + 1)).getAtIndex(ADDRESS, slot);
-                var full = new Object[args.length + 1];
-                full[0] = fn;
-                System.arraycopy(args, 0, full, 1, args.length);
-                args = full;
-            }
-            return Native.handles[ordinal()].invokeWithArguments(args);
-        } catch (RuntimeException | Error failure) {
-            throw failure;
+            return (int) Native.handles[ordinal()].invokeExact(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9);
         } catch (Throwable failure) {
             throw new IllegalStateException(name(), failure);
         }
     }
 
-    /// Calls a void method.
-    void run(Object... args) {
-        invoke(args);
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, int a1, MemorySegment a2, int a3, MemorySegment a4, int a5, int a6, MemorySegment a7, MemorySegment a8, MemorySegment a9) { return checked(result(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9)); }
+
+    /// Typed dispatch for CreateDXGIFactory1, GetSharedHandle.
+    int result(MemorySegment a0, MemorySegment a1) {
+        try {
+            if (binding instanceof String) return (int) Native.handles[ordinal()].invokeExact(a0, a1);
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
     }
 
-    /// Retrieves an HRESULT or reference count.
-    int result(Object... args) {
-        return (int) invoke(args);
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, MemorySegment a1) { return checked(result(a0, a1)); }
+
+    /// Typed dispatch for D3DCompile.
+    int result(MemorySegment a0, long a1, MemorySegment a2, MemorySegment a3, MemorySegment a4, MemorySegment a5, MemorySegment a6, int a7, int a8, MemorySegment a9, MemorySegment a10) {
+        try {
+            return (int) Compiler.HANDLE.invokeExact(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
     }
+
+    /// Typed dispatch for QueryInterface, CreateBlendState, CreateRasterizerState, CreateSamplerState, CreateQuery.
+    int result(MemorySegment a0, MemorySegment a1, MemorySegment a2) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, MemorySegment a1, MemorySegment a2) { return checked(result(a0, a1, a2)); }
+
+    /// Typed dispatch for OpenSharedResource, CreateBuffer, CreateTexture2D, CreateShaderResourceView, CreateRenderTargetView.
+    int result(MemorySegment a0, MemorySegment a1, MemorySegment a2, MemorySegment a3) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, MemorySegment a1, MemorySegment a2, MemorySegment a3) { return checked(result(a0, a1, a2, a3)); }
+
+    /// Typed dispatch for Release, GetDeviceRemovedReason.
+    int result(MemorySegment a0) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for GetBufferPointer.
+    MemorySegment pointer(MemorySegment a0) {
+        try {
+            return (MemorySegment) Native.handles[ordinal()].invokeExact(fn(a0), a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for GetBufferSize.
+    long size(MemorySegment a0) {
+        try {
+            return (long) Native.handles[ordinal()].invokeExact(fn(a0), a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for CreateInputLayout.
+    int result(MemorySegment a0, MemorySegment a1, int a2, MemorySegment a3, long a4, MemorySegment a5) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4, a5);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, MemorySegment a1, int a2, MemorySegment a3, long a4, MemorySegment a5) { return checked(result(a0, a1, a2, a3, a4, a5)); }
+
+    /// Typed dispatch for CreateVertexShader, CreatePixelShader.
+    int result(MemorySegment a0, MemorySegment a1, long a2, MemorySegment a3, MemorySegment a4) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, MemorySegment a1, long a2, MemorySegment a3, MemorySegment a4) { return checked(result(a0, a1, a2, a3, a4)); }
+
+    /// Typed dispatch for VSSetConstantBuffers, PSSetShaderResources, PSSetSamplers, PSSetConstantBuffers.
+    void run(MemorySegment a0, int a1, int a2, MemorySegment a3) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for PSSetShader, VSSetShader, OMSetBlendState.
+    void run(MemorySegment a0, MemorySegment a1, MemorySegment a2, int a3) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for Map.
+    int result(MemorySegment a0, MemorySegment a1, int a2, int a3, int a4, MemorySegment a5) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4, a5);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, MemorySegment a1, int a2, int a3, int a4, MemorySegment a5) { return checked(result(a0, a1, a2, a3, a4, a5)); }
+
+    /// Typed dispatch for Unmap.
+    void run(MemorySegment a0, MemorySegment a1, int a2) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for IASetInputLayout, End, RSSetState.
+    void run(MemorySegment a0, MemorySegment a1) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for IASetVertexBuffers.
+    void run(MemorySegment a0, int a1, int a2, MemorySegment a3, MemorySegment a4, MemorySegment a5) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4, a5);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for DrawInstanced.
+    void run(MemorySegment a0, int a1, int a2, int a3, int a4) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for IASetPrimitiveTopology.
+    void run(MemorySegment a0, int a1) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for GetData.
+    int result(MemorySegment a0, MemorySegment a1, MemorySegment a2, int a3, int a4) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, MemorySegment a1, MemorySegment a2, int a3, int a4) { return checked(result(a0, a1, a2, a3, a4)); }
+
+    /// Typed dispatch for OMSetRenderTargets.
+    void run(MemorySegment a0, int a1, MemorySegment a2, MemorySegment a3) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for RSSetViewports, RSSetScissorRects.
+    void run(MemorySegment a0, int a1, MemorySegment a2) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for CopyResource, ClearRenderTargetView.
+    void run(MemorySegment a0, MemorySegment a1, MemorySegment a2) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for UpdateSubresource.
+    void run(MemorySegment a0, MemorySegment a1, int a2, MemorySegment a3, MemorySegment a4, int a5, int a6) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4, a5, a6);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for ClearState, Flush.
+    void run(MemorySegment a0) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for CreateSwapChainForHwnd.
+    int result(MemorySegment a0, MemorySegment a1, MemorySegment a2, MemorySegment a3, MemorySegment a4, MemorySegment a5, MemorySegment a6) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4, a5, a6);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, MemorySegment a1, MemorySegment a2, MemorySegment a3, MemorySegment a4, MemorySegment a5, MemorySegment a6) { return checked(result(a0, a1, a2, a3, a4, a5, a6)); }
+
+    /// Typed dispatch for GetBuffer.
+    int result(MemorySegment a0, int a1, MemorySegment a2, MemorySegment a3) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, int a1, MemorySegment a2, MemorySegment a3) { return checked(result(a0, a1, a2, a3)); }
+
+    /// Typed dispatch for ResizeBuffers.
+    int result(MemorySegment a0, int a1, int a2, int a3, int a4, int a5) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4, a5);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, int a1, int a2, int a3, int a4, int a5) { return checked(result(a0, a1, a2, a3, a4, a5)); }
+
+    /// Typed dispatch for Present1.
+    int result(MemorySegment a0, int a1, int a2, MemorySegment a3) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Validates the returned HRESULT.
+    int check(MemorySegment a0, int a1, int a2, MemorySegment a3) { return checked(result(a0, a1, a2, a3)); }
 
     /// Distinguishes device removal from programming errors.
-    int check(Object... args) {
-        int hr = result(args);
+    private int checked(int hr) {
         if (hr >= 0) return hr;
         String message = name() + " failed: 0x" + Integer.toHexString(hr);
         if (hr == 0x887a0005 || hr == 0x887a0006 || hr == 0x887a0007 || hr == 0x887a0020) {
@@ -193,8 +483,7 @@ public enum Call {
     /// Borrows a blob's storage while its COM reference remains live.
     @SuppressWarnings("restricted")
     static MemorySegment blob(MemorySegment pointer) {
-        var args = new Object[]{pointer};
-        return ((MemorySegment) GetBufferPointer.invoke(args)).reinterpret((long) GetBufferSize.invoke(args));
+        return GetBufferPointer.pointer(pointer).reinterpret(GetBufferSize.size(pointer));
     }
 
     /// Canonical metadata generated from the actual argument layouts.

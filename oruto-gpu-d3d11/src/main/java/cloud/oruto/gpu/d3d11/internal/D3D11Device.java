@@ -24,6 +24,26 @@ import static java.lang.foreign.ValueLayout.*;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class D3D11Device implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
+    /// One immediate encoder for the lifetime of the device.
+    private @Nullable Encoder reusable;
+    /// Short native call arguments, never retained by D3D.
+    final MemorySegment scratch = Arena.ofAuto().allocate(32, 8);
+    /// Upload storage reused across synchronous transfers.
+    private Arena staging = Arena.ofShared();
+    /// Current transfer capacity.
+    private MemorySegment upload = MemorySegment.NULL;
+
+    /// Grows staging on demand, bypassing the pool for exceptional transfers.
+    MemorySegment stage(long bytes) {
+        if (bytes > 8L << 20) return Arena.ofAuto().allocate(bytes);
+        if (upload.byteSize() < bytes) {
+            staging.close();
+            staging = Arena.ofShared();
+            upload = staging.allocate(Math.max(65536, bytes));
+        }
+        return upload;
+    }
+
     /// Cached adapter probe.
     private @Nullable Boolean exportable;
 
@@ -163,7 +183,9 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     @Override public GpuCommandEncoder beginFrame() {
         if (active != null) throw new IllegalStateException("Frame already open");
         if (isLost()) throw new GpuDeviceLostException("D3D11 device unavailable");
-        active = new Encoder(this);
+        if (reusable == null) reusable = new Encoder(this);
+        active = reusable;
+        active.reset();
         return active;
     }
 
@@ -176,8 +198,8 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     @Override public long submit(GpuCommandEncoder encoder) {
         if (active == null || active != encoder) throw new IllegalArgumentException("Invalid encoder");
         active.seal();
-        try (var arena = Arena.ofConfined()) {
-            var event = idle.isEmpty() ? create(CreateQuery, ptr(), ints(arena, 0, 0)) : idle.removeFirst();
+        {
+            var event = idle.isEmpty() ? create(CreateQuery, ptr(), scratch.fill((byte) 0)) : idle.removeFirst();
             pending.addLast(event);
             End.run(context(), event.ptr());
             Flush.run(context());
@@ -209,6 +231,8 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;
         if (active != null) active.close();
+        if (reusable != null) reusable.dispose();
+        staging.close();
         ClearState.run(context());
         Flush.run(context());
         try {
@@ -236,4 +260,7 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
             throw new IllegalArgumentException("Invalid DXGI descriptor");
         return ImportedTexture.of(source, openShared(source.handleValue(), source.width(), source.height(), source.format()));
     }
+
+    /// Diagnostic counter for validating packaged bytecode.
+    public static int runtimeCompilations() { return Pipelines.compilations; }
 }

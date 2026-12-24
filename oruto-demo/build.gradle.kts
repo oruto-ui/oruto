@@ -32,6 +32,11 @@ val shadowJar = tasks.register<ShadowJar>("shadowJar") {
     manifest.attributes("Main-Class" to demoClass, "Enable-Native-Access" to "ALL-UNNAMED")
 }
 
+tasks.test {
+    inputs.file(shadowJar.flatMap { it.archiveFile })
+    systemProperty("oruto.demoJar", shadowJar.get().archiveFile.get().asFile.absolutePath)
+}
+
 fun launch(name: String, platform: String, backend: String = "auto", bundled: Boolean = false) =
     tasks.register<JavaExec>(name) {
         val smoke = name.endsWith("Smoke")
@@ -65,7 +70,10 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
         }
     }
 
-launch("runDemo", "auto")
+launch("runDemo", "auto").configure {
+    jvmArgs("-XX:InitialHeapSize=16m", "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=35",
+            "-XX:G1PeriodicGCInterval=15000")
+}
 launch("runWebDemo", "web")
 val smokeChecks = listOf(
     launch("headlessExportSmoke", "headless", "cpu").also { task ->

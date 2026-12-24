@@ -97,11 +97,17 @@ final class D3D11Texture implements GpuTexture {
         if (!has(GpuTextureUsage.COPY_DST) || x < 0 || y < 0 || w <= 0 || h <= 0
                 || x > width() - w || y > height() - h) throw new IllegalArgumentException("Invalid upload");
         long length = checkRows(pixels, stride, w * format().bytesPerPixel(), h);
-        try (var arena = Arena.ofConfined()) {
-            var box = ints(arena, x, y, 0, x + w, y + h, 1);
+        {
+            var box = device.scratch;
+            box.set(JAVA_INT, 0, x);
+            box.set(JAVA_INT, 4, y);
+            box.set(JAVA_INT, 8, 0);
+            box.set(JAVA_INT, 12, x + w);
+            box.set(JAVA_INT, 16, y + h);
+            box.set(JAVA_INT, 20, 1);
             var source = pixels;
             if (!pixels.isNative()) {
-                source = arena.allocate(length);
+                source = device.stage(length);
                 MemorySegment.copy(pixels, 0, source, 0, length);
             }
             UpdateSubresource.run(device.context(), handle.ptr(), 0, box, source, stride, 0);

@@ -60,11 +60,11 @@ final class Win32Controllers implements ControllerCapability {
         if (next != null) {
             loop.requireOpen();
             if (api == null) api = Win32XInput.load();
-            if (api != null && listener == null && Call.SetTimer.result(mailbox, TIMER, 16, MemorySegment.NULL) == 0)
+            if (api != null && listener == null && Call.SetTimer.exactLong(mailbox, TIMER, 16, MemorySegment.NULL) == 0)
                 throw new IllegalStateException("Cannot start controller timer");
         } else if (listener != null) {
             if (!hid.stop()) loop.report(new IllegalStateException("Cannot remove Raw Input gamepad registrations"));
-            if (api != null) Call.KillTimer.number(mailbox, TIMER);
+            if (api != null) Call.KillTimer.exactInt(mailbox, TIMER);
             for (int i = 0; i < 4; i++) {
                 if (stop[i] != 0) setRumble(i, 0, 0, 0);
                 devices[i] = null;

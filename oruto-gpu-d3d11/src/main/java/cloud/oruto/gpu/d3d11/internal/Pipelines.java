@@ -41,13 +41,12 @@ final class Pipelines implements AutoCloseable {
     Pipelines(MemorySegment device) {
         this.device = device;
         try (var arena = Arena.ofConfined()) {
-            var source = cloud.oruto.shader.ui.OrutoUiShaders.hlslSource().getBytes(java.nio.charset.StandardCharsets.UTF_8);
             MemorySegment input = NULL;
             for (var pipeline : GpuPipelineKind.values()) {
                 int i = pipeline.ordinal();
                 String name = pipeline.name().toLowerCase(Locale.ROOT);
-                var vertex = compiled("vs_" + name, "vs_5_0", source);
-                var pixel = compiled("ps_" + name, "ps_5_0", source);
+                var vertex = compiled("vs_" + name, "vs_5_0");
+                var pixel = compiled("ps_" + name, "ps_5_0");
                 vs[i] = keep(create(CreateVertexShader, device, vertex, vertex.byteSize(), NULL));
                 ps[i] = keep(create(CreatePixelShader, device, pixel, pixel.byteSize(), NULL));
                 if (i == 0) input = inputLayout(arena, vertex);
@@ -116,11 +115,13 @@ final class Pipelines implements AutoCloseable {
     }
 
     /// Caches only completed compilations. Flags enable strict syntax and warnings as errors.
-    private static synchronized MemorySegment compiled(String name, String profile, byte @Unmodifiable [] source) {
+    private static synchronized MemorySegment compiled(String name, String profile) {
         @Nullable MemorySegment hit = CACHE.get(name);
         if (hit != null) return hit;
         byte[] code = resource(name + ".dxbc");
         if (code.length == 0) {
+            compilations++;
+            var source = Source.HLSL;
             try (var arena = Arena.ofConfined()) {
                 var output = arena.allocate(ADDRESS);
                 var errors = arena.allocate(ADDRESS);
@@ -153,4 +154,28 @@ final class Pipelines implements AutoCloseable {
     @Override public void close() {
         while (!states.isEmpty()) states.removeLast().close();
     }
+
+    /// Lazy fallback avoids generating shader source during a packaged launch.
+    @NotNullByDefault
+    private static final class Source {
+        /// Shared across all stages.
+        static final byte @Unmodifiable [] HLSL = cloud.oruto.shader.ui.OrutoUiShaders.hlslSource()
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /// Number of compiler requests in this process.
+    static int compilations;
+
+    /// Build entry point using exactly the runtime profiles and flags.
+    public static void main(String[] args) throws IOException {
+        var directory = java.nio.file.Files.createDirectories(java.nio.file.Path.of(args[0]));
+        for (var pipeline : GpuPipelineKind.values()) {
+            for (var stage : java.util.List.of("vs", "ps")) {
+                String name = stage + "_" + pipeline.name().toLowerCase(Locale.ROOT);
+                var bytes = compiled(name, stage + "_5_0").toArray(JAVA_BYTE);
+                java.nio.file.Files.write(directory.resolve(name + ".dxbc"), bytes);
+            }
+        }
+    }
+
 }

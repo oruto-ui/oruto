@@ -146,7 +146,7 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
             if (!closed) loop.post(() -> {
                 if (closed) return;
                 for (int i = 0; i < 64 && !closed; i++)
-                    if ((int)call("ipi", fn("g_main_context_iteration"), NULL, 0) == 0) break;
+                    if (WebViewSystemMetadata.iteration(fn("g_main_context_iteration"), NULL, 0) == 0) break;
                 if (!closed) schedule();
             });
         });

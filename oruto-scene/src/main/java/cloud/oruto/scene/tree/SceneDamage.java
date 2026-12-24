@@ -38,7 +38,8 @@ public final class SceneDamage {
         if (space.clip.isEmpty()) return damage;
         return switch (node) {
             case GroupNode group -> {
-                for (var child : group.children()) damage = lenses(child, space, damage);
+                var children = group.children();
+                for (int i = 0; i < children.size(); i++) damage = lenses(children.get(i), space, damage);
                 yield damage;
             }
             case TransformNode n -> lenses(n.child(), space.transform(n.transform()), damage);

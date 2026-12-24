@@ -87,6 +87,10 @@ final class SceneBatcher extends SceneTraversal {
     /// One saved scissor with optional isolated target.
     @NotNullByDefault
     private static final class Scope {
+        /// Device-space deferred rounded clip.
+        boolean pending;
+        /// Edges and radii in pixels.
+        float l, t, r, b, tl, tr, br, bl;
         /// Parent scissor and origin.
         int left, top, right, bottom, x, y, w, h;
         /// Parent attachment when isolated.
@@ -218,9 +222,11 @@ final class SceneBatcher extends SceneTraversal {
 
     /// Saves scissor and attachment coordinates.
     private Scope save() {
+        materialize();
         if (depth == scopes.length) scopes = Arrays.copyOf(scopes, depth * 2);
         if (scopes[depth] == null) scopes[depth] = new Scope();
         Scope s = scopes[depth++];
+        s.pending = false;
         s.x = ox;
         s.y = oy;
         s.w = validW;
@@ -321,6 +327,7 @@ final class SceneBatcher extends SceneTraversal {
     /// Fills an arbitrary outline.
     @Override
     public void fillPath(Path path, FillRule rule, Brush brush) {
+        materialize();
         if (empty()) return;
         start();
         path.forEach(flat);
@@ -330,6 +337,7 @@ final class SceneBatcher extends SceneTraversal {
     /// Expands in local space before device-space subdivision.
     @Override
     public void strokePath(Path path, Stroke stroke, Brush brush) {
+        materialize();
         if (empty()) return;
         start();
         strokes.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
@@ -344,6 +352,12 @@ final class SceneBatcher extends SceneTraversal {
             double px = (double) x + run.xOffset(j), py = (double) y + run.yOffset(j);
             if (paintGlyph(resources.colors(), run, j, brush, px, py)) continue;
             pushGlyph(run, px, py);
+            if (brush instanceof SolidBrush solid && uniformDirect() && glyphSize(run) <= 128
+                    && cachedGlyph(run, j, solid)) {
+                popTransform();
+                continue;
+            }
+            materialize();
             start();
             boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
@@ -354,6 +368,7 @@ final class SceneBatcher extends SceneTraversal {
 
     /// Streams each triangle as a four-vertex strip ending in a degenerate triangle.
     @Override public void drawTriangleMesh(TriangleMesh mesh) {
+        materialize();
         if (empty()) return;
         @Nullable var id = mesh.textureId();
         @Nullable PagedAtlasCache.Region region = null;
@@ -381,6 +396,7 @@ final class SceneBatcher extends SceneTraversal {
 
     /// Captures a halo around the lens in attachment-relative coordinates.
     @Override public void drawOpticalGlass(cloud.oruto.base.geometry.RoundedRect bounds, OpticalGlassSpec spec) {
+        materialize();
         if (empty()) return;
         var r = bounds.bounds();
         var radii = bounds.normalizedRadii();
@@ -415,6 +431,7 @@ final class SceneBatcher extends SceneTraversal {
     @Override
     public void drawImage(ImageResourceId id, float x, float y, float w, float h, boolean source,
                           float sx, float sy, float sw, float sh, ImageSampling sampling, float opacity) {
+        checkClip(x, y, w, h, 0);
         if (empty() || w <= 0 || h <= 0 || (source && (sw <= 0 || sh <= 0))) return;
         @Nullable PagedAtlasCache.Region region = atlas.lookup(id);
         if (region == null) {
@@ -457,6 +474,7 @@ final class SceneBatcher extends SceneTraversal {
     @Override
     public void strokeRoundedRect(float x, float y, float w, float h, float tl, float tr, float br, float bl,
                                   float stroke, Brush brush) {
+        checkClip(x, y, w, h, stroke);
         if (empty()) return;
         if (!direct() || (tl + tr + br + bl > 0 || stroke > 0) && !uniformDirect()) {
             start();
@@ -476,6 +494,7 @@ final class SceneBatcher extends SceneTraversal {
     @Override
     public void drawShadow(float x, float y, float w, float h, float tl, float tr, float br, float bl,
                            float dx, float dy, float blur, float spread, Color color, boolean inset) {
+        materialize();
         if (empty()) return;
         if (!uniformDirect()) {
             transformedShadow(x, y, w, h, tl, tr, br, bl, dx, dy, blur, spread, color, inset);
@@ -584,10 +603,21 @@ final class SceneBatcher extends SceneTraversal {
         Scope scope = save();
         intersect(x, y, w, h);
         if (empty()) return;
-        if (direct() && tl + tr + br + bl == 0 && integral(x(x, y)) && integral(y(x, y))
+        if ((uniformDirect() || direct() && tl + tr + br + bl == 0) && integral(x(x, y)) && integral(y(x, y))
                 && integral(x(x, y) + matrix[m] * w) && integral(y(x, y) + matrix[m+4] * h)) {
             double x0 = x(x, y), y0 = y(x, y);
             double x1 = x0 + matrix[m] * w, y1 = y0 + matrix[m + 4] * h;
+            if (tl + tr + br + bl > 0) {
+                scope.pending = true;
+                scope.l = (float) x0;
+                scope.t = (float) y0;
+                scope.r = (float) x1;
+                scope.b = (float) y1;
+                scope.tl = tl * scale();
+                scope.tr = tr * scale();
+                scope.br = br * scale();
+                scope.bl = bl * scale();
+            }
             stream.left = Math.max(scope.left, (int) Math.rint(Math.min(x0, x1)));
             stream.top = Math.max(scope.top, (int) Math.rint(Math.min(y0, y1)));
             stream.right = Math.min(scope.right, (int) Math.rint(Math.max(x0, x1)));
@@ -687,6 +717,7 @@ final class SceneBatcher extends SceneTraversal {
     /// Samples the entire standalone texture using the image pipeline.
     @Override public void drawExternalSurface(ExternalSurfaceId id, long revision, cloud.oruto.base.geometry.Rect dst,
                                                ImageSampling sampling, float opacity) {
+        materialize();
         if (empty() || dst.isEmpty()) return;
         @Nullable var frame = external.resolve(id, resources.externals().resolve(id));
         if (frame == null) return;
@@ -702,4 +733,99 @@ final class SceneBatcher extends SceneTraversal {
         stream.put(i + 12, opacity, encoding,
                 (float) (matrix[m + 1] * dst.height()), (float) (matrix[m + 3] * dst.width()));
     }
+
+    /// Independent coverage workspace so atlas misses never disturb queued strip draws.
+    private final StripRasterizer glyphs = new StripRasterizer();
+    /// Coverage and padded upload pixels.
+    private final float[] coverage = new float[256 * 256];
+    /// Shared upload buffer.
+    private final byte[] pixels = new byte[256 * 256];
+
+    /// Emits one device-aligned instance per resident monochrome glyph.
+    private boolean cachedGlyph(GlyphRun run, int j, SolidBrush solid) {
+        double x = matrix[m + 2], y = matrix[m + 5];
+        float size = Math.round(glyphSize(run) * 4) * 0.25f;
+        if (size <= 0) return false;
+        int phase = (int) ((x - Math.floor(x)) * 4);
+        int index = ((run.glyphId(j) * 31 + (int) (size * 4)) * 4 + phase) & 4095;
+        var key = keys[index];
+        if (key == null || !key.fontId().equals(run.fontId()) || key.glyphId() != run.glyphId(j)
+                || key.pixelSize() != size || key.subpixelPhase() != phase || !key.variations().equals(run.variations())) {
+            keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase, run.variations());
+        }
+        var region = atlas.lookup(key);
+        if (region == null) {
+            lines.reset(0, 0, 512, 512);
+            float scale = size / run.fontSize();
+            flat.begin(scale, 0, 256 + phase * 0.25f, 0, scale, 256, 0.003f, true, lines);
+            boolean found = resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
+            flat.finish();
+            glyphs.reset();
+            if (found) glyphs.append(lines, FillRule.NON_ZERO);
+            int l = 512, t = 512, r = 0, b = 0;
+            for (int k = 0; k < glyphs.size(); k++) {
+                l = Math.min(l, glyphs.left(k));
+                r = Math.max(r, glyphs.right(k));
+                t = Math.min(t, glyphs.top(k));
+                b = Math.max(b, glyphs.top(k) + 4);
+            }
+            if (l <= 0 || t <= 0 || r >= 512 || b >= 512 || r - l > 254 || b - t > 254) return false;
+            int w = Math.max(1, r - l + 2), h = Math.max(1, b - t + 2);
+            Arrays.fill(coverage, 0, w * h, 0f);
+            if (glyphs.size() > 0) glyphs.copy(0, glyphs.size(), l - 1, t - 1, w, h, coverage);
+            for (int k = 0; k < w * h; k++) pixels[k] = (byte) Math.round(coverage[k] * 255);
+            region = atlas.put(key, new GpuImageData(java.lang.foreign.MemorySegment.ofArray(pixels),
+                    w, h, w, GpuTextureFormat.R8_UNORM, true), l - 257, t - 257);
+        }
+        if (region.width() == 1) return true;
+        float left = (float) Math.floor(x) + region.offsetX(), top = Math.round(y) + region.offsetY();
+        if (left >= stream.right || top >= stream.bottom || left + region.width() <= stream.left
+                || top + region.height() <= stream.top) return true;
+        corners(left, top, left + region.width(), top + region.height());
+        var page = region.texture();
+        float w = page.width(), h = page.height();
+        int i = stream.add(GLYPH_QUAD, SRC_OVER_PREMULTIPLIED, page, NEAREST, null);
+        stream.put(i, left, top, region.width(), region.height());
+        stream.put(i + 4, region.x() / w, region.y() / h, (region.x() + region.width()) / w,
+                (region.y() + region.height()) / h);
+        color(i + 8, solid.color());
+        stream.put(i + 12, 1, size, 0, 0);
+        return true;
+    }
+
+    /// Tests an analytic box in device coordinates.
+    private void checkClip(float x, float y, float w, float h, float stroke) {
+        if (depth == 0 || !scopes[depth - 1].pending) return;
+        if (!direct()) materialize();
+        else corners(x(x - stroke, y), y(x, y - stroke), x(x + w + stroke, y), y(x, y + h + stroke));
+    }
+
+    /// Scissoring alone suffices outside the four curved corners.
+    private void corners(float l, float t, float r, float b) {
+        if (depth == 0) return;
+        var s = scopes[depth - 1];
+        if (!s.pending) return;
+        l = Math.max(l, stream.left);
+        t = Math.max(t, stream.top);
+        r = Math.min(r, stream.right);
+        b = Math.min(b, stream.bottom);
+        if (r <= l || b <= t) return;
+        if (l < s.l + s.tl && t < s.t + s.tl || r > s.r - s.tr && t < s.t + s.tr
+                || l < s.l + s.bl && b > s.b - s.bl || r > s.r - s.br && b > s.b - s.br) materialize();
+    }
+
+    /// Copies the current backdrop including any previously emitted interior draws.
+    private void materialize() {
+        if (depth == 0) return;
+        var s = scopes[depth - 1];
+        if (!s.pending) return;
+        s.pending = false;
+        lines.reset(0, 0, width, height);
+        flat.begin(1, 0, 0, 0, 1, 0, 0.003f, true, lines);
+        contour(flat, s.l, s.t, s.r - s.l, s.b - s.t, s.tl, s.tr, s.br, s.bl, 0);
+        mask(s, finish(FillRule.NON_ZERO));
+    }
+
+    /// Interns recent lookup keys without retaining texture references.
+    private final @Nullable GlyphCacheKey[] keys = new GlyphCacheKey[4096];
 }

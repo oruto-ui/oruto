@@ -1,6 +1,7 @@
 /// Application-owned platform selection and interactive showcase.
 module cloud.oruto.demo {
     requires static org.jetbrains.annotations;
+    requires static jdk.management;
     requires java.net.http;
     requires cloud.oruto.core;
     requires cloud.oruto.platform.web;

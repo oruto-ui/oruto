@@ -177,7 +177,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
         if (!node.children.isEmpty()) {
             var inherited = node.childEnvironment();
-            for (var child : node.children) refreshEnvironment(child, inherited);
+            for (int ci = 0, count = node.children.size(); ci < count; ci++) refreshEnvironment(node.children.get(ci), inherited);
         }
     }
 
@@ -341,6 +341,9 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
 
     /// Framework scheduling preserves unrelated domains through recovery.
     private void dirty(Widget node, int mask) {
+        if (mask == 0) return;
+        if (node instanceof cloud.oruto.core.widgets.Box || node instanceof cloud.oruto.core.widgets.ScrollView
+                || node instanceof cloud.oruto.core.control.Control<?, ?> control && control.hasDynamicHitGeometry()) hitGeometryDirty = true;
         node.dirtyMask |= mask;
         pending |= mask;
     }
@@ -452,7 +455,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
                 try {
                     node.attach();
                     if (selectors.remove(node) != null) node.reconcile();
-                    for (var child : node.children) {
+                    for (int ci = 0, count = node.children.size(); ci < count; ci++) {
+                        var child = node.children.get(ci);
                         if (child.mountScope == null) attach(child, node.childEnvironment());
                     }
                 } catch (RuntimeException failure) {
@@ -496,7 +500,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         node.mountId = new MountId(node.nodeId(), node.mountId.generation() + 1);
         owners.remove(scope);
         selectors.remove(node);
-        for (var child : node.children) error = dispose(child, error);
+        for (int ci = 0, count = node.children.size(); ci < count; ci++) error = dispose(node.children.get(ci), error);
         try {
             scope.close();
         } catch (RuntimeException | Error failure) {
@@ -698,7 +702,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         } finally {
             callbackOwner = enclosing;
         }
-        for (var child : node.children) visit(child);
+        for (int ci = 0, count = node.children.size(); ci < count; ci++) visit(node.children.get(ci));
     }
 
     /// Binds styles lazily and propagates presented-value changes to the affected domains.
@@ -753,13 +757,13 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Consumes dirtiness only at successful publication.
     private static void clear(Widget node) {
         node.dirtyMask = 0;
-        for (var child : node.children) clear(child);
+        for (int ci = 0, count = node.children.size(); ci < count; ci++) clear(node.children.get(ci));
     }
 
     /// Recovers pending work on the original tree without propagating flags from rejected nodes.
     private static int outstanding(Widget node) {
         int mask = node.dirtyMask;
-        for (var child : node.children) mask |= outstanding(child);
+        for (int ci = 0, count = node.children.size(); ci < count; ci++) mask |= outstanding(node.children.get(ci));
         return mask;
     }
 
@@ -814,4 +818,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         lifetime.close();
         rethrow(error);
     }
+
+    /// Paint invalidations that also affect input geometry.
+    protected boolean hitGeometryDirty = true;
 }

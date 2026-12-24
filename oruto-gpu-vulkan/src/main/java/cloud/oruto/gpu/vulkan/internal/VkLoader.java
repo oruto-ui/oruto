@@ -31,8 +31,8 @@ final class VkLoader implements AutoCloseable {
     VkLoader() {
         try {
             if (ADDRESS.byteSize() != 8) throw new UnsupportedOperationException("64-bit Vulkan required");
-            handles.put(INSTANCE_PROC, Linker.nativeLinker().downcallHandle(
-                    library().find(INSTANCE_PROC.symbol).orElseThrow(), INSTANCE_PROC.signature));
+            handles.put(INSTANCE_PROC, adapt(Linker.nativeLinker().downcallHandle(
+                    library().find(INSTANCE_PROC.symbol).orElseThrow(), INSTANCE_PROC.signature)));
             var available = extensions(0);
             for (String name : List.of("VK_KHR_surface", "VK_KHR_win32_surface", "VK_KHR_wayland_surface",
                     "VK_KHR_xcb_surface", "VK_EXT_metal_surface", "VK_KHR_portability_enumeration")) {
@@ -99,7 +99,7 @@ final class VkLoader implements AutoCloseable {
     long call(VkCall fn, Object... args) {
         @Nullable MethodHandle handle = handles.get(fn);
         if (handle == null) {
-            handle = resolve(fn);
+            handle = adapt(resolve(fn));
             handles.put(fn, handle);
         }
         var types = fn.signature.argumentLayouts();
@@ -108,7 +108,7 @@ final class VkLoader implements AutoCloseable {
             if (types.get(k) == ADDRESS && args[k] instanceof Number n) args[k] = MemorySegment.ofAddress(n.longValue());
         }
         try {
-            @Nullable Object result = handle.invokeWithArguments(args);
+            @Nullable Object result = (Object) handle.invokeExact(args);
             if (result instanceof MemorySegment pointer) return pointer.address();
             return result == null ? 0 : ((Number) result).longValue();
         } catch (Throwable failure) {
@@ -206,5 +206,202 @@ final class VkLoader implements AutoCloseable {
         if (device != 0) call(DESTROY_DEVICE, device, 0L);
         if (instance != 0) call(DESTROY_INSTANCE, instance, 0L);
         arena.close();
+    }
+
+    /// Adapts heterogeneous ABI signatures once during symbol resolution.
+    private static java.lang.invoke.MethodHandle adapt(java.lang.invoke.MethodHandle handle) {
+        return handle.asSpreader(Object[].class, handle.type().parameterCount())
+                .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
+    }
+
+    /// Hot command pointers keep their exact native types.
+    private final MethodHandle[] commands = new MethodHandle[VkCall.values().length];
+
+    /// Resolves each command once per device.
+    private MethodHandle command(VkCall fn) {
+        int index = fn.ordinal();
+        var h = commands[index];
+        if (h == null) commands[index] = h = resolve(fn);
+        return h;
+    }
+
+    /// Typed vkEndCommandBuffer dispatch.
+    int endCommandBuffer(long a0) {
+        try {
+            return (int) command(END_COMMAND_BUFFER).invokeExact(MemorySegment.ofAddress(a0));
+        } catch (Throwable failure) {
+            throw new IllegalStateException(END_COMMAND_BUFFER.symbol, failure);
+        }
+    }
+
+    /// Typed vkQueueSubmit dispatch.
+    int queueSubmit(long a0, int a1, MemorySegment a2, long a3) {
+        try {
+            return (int) command(QUEUE_SUBMIT).invokeExact(MemorySegment.ofAddress(a0), a1, a2, MemorySegment.ofAddress(a3));
+        } catch (Throwable failure) {
+            throw new IllegalStateException(QUEUE_SUBMIT.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdPipelineBarrier dispatch.
+    void cmdPipelineBarrier(long a0, int a1, int a2, int a3, int a4, long a5, int a6, long a7, int a8, MemorySegment a9) {
+        try {
+            command(BARRIER).invokeExact(MemorySegment.ofAddress(a0), a1, a2, a3, a4, MemorySegment.ofAddress(a5), a6, MemorySegment.ofAddress(a7), a8, a9);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(BARRIER.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdCopyBufferToImage dispatch.
+    void cmdCopyBufferToImage(long a0, long a1, long a2, int a3, int a4, MemorySegment a5) {
+        try {
+            command(UPLOAD).invokeExact(MemorySegment.ofAddress(a0), MemorySegment.ofAddress(a1), MemorySegment.ofAddress(a2), a3, a4, a5);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(UPLOAD.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdCopyImageToBuffer dispatch.
+    void cmdCopyImageToBuffer(long a0, long a1, int a2, long a3, int a4, MemorySegment a5) {
+        try {
+            command(READ).invokeExact(MemorySegment.ofAddress(a0), MemorySegment.ofAddress(a1), a2, MemorySegment.ofAddress(a3), a4, a5);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(READ.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdCopyImage dispatch.
+    void cmdCopyImage(long a0, long a1, int a2, long a3, int a4, int a5, MemorySegment a6) {
+        try {
+            command(COPY).invokeExact(MemorySegment.ofAddress(a0), MemorySegment.ofAddress(a1), a2, MemorySegment.ofAddress(a3), a4, a5, a6);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(COPY.symbol, failure);
+        }
+    }
+
+    /// Typed vkAcquireNextImageKHR dispatch.
+    int acquireNextImageKHR(long a0, long a1, long a2, long a3, long a4, MemorySegment a5) {
+        try {
+            return (int) command(ACQUIRE_NEXT_IMAGE).invokeExact(MemorySegment.ofAddress(a0), MemorySegment.ofAddress(a1), a2, MemorySegment.ofAddress(a3), MemorySegment.ofAddress(a4), a5);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(ACQUIRE_NEXT_IMAGE.symbol, failure);
+        }
+    }
+
+    /// Typed vkQueuePresentKHR dispatch.
+    int queuePresentKHR(long a0, MemorySegment a1) {
+        try {
+            return (int) command(QUEUE_PRESENT).invokeExact(MemorySegment.ofAddress(a0), a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(QUEUE_PRESENT.symbol, failure);
+        }
+    }
+
+    /// Typed vkMapMemory dispatch.
+    int mapMemory(long a0, long a1, long a2, long a3, int a4, MemorySegment a5) {
+        try {
+            return (int) command(MAP_MEMORY).invokeExact(MemorySegment.ofAddress(a0), MemorySegment.ofAddress(a1), a2, a3, a4, a5);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(MAP_MEMORY.symbol, failure);
+        }
+    }
+
+    /// Typed vkUnmapMemory dispatch.
+    void unmapMemory(long a0, long a1) {
+        try {
+            command(UNMAP_MEMORY).invokeExact(MemorySegment.ofAddress(a0), MemorySegment.ofAddress(a1));
+        } catch (Throwable failure) {
+            throw new IllegalStateException(UNMAP_MEMORY.symbol, failure);
+        }
+    }
+
+    /// Typed vkBeginCommandBuffer dispatch.
+    int beginCommandBuffer(long a0, MemorySegment a1) {
+        try {
+            return (int) command(BEGIN_COMMAND_BUFFER).invokeExact(MemorySegment.ofAddress(a0), a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(BEGIN_COMMAND_BUFFER.symbol, failure);
+        }
+    }
+
+    /// Typed vkUpdateDescriptorSets dispatch.
+    void updateDescriptorSets(long a0, int a1, MemorySegment a2, int a3, long a4) {
+        try {
+            command(UPDATE_DESCRIPTOR_SETS).invokeExact(MemorySegment.ofAddress(a0), a1, a2, a3, MemorySegment.ofAddress(a4));
+        } catch (Throwable failure) {
+            throw new IllegalStateException(UPDATE_DESCRIPTOR_SETS.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdBeginRenderPass dispatch.
+    void cmdBeginRenderPass(long a0, MemorySegment a1, int a2) {
+        try {
+            command(CMD_BEGIN_RENDER_PASS).invokeExact(MemorySegment.ofAddress(a0), a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_BEGIN_RENDER_PASS.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdEndRenderPass dispatch.
+    void cmdEndRenderPass(long a0) {
+        try {
+            command(CMD_END_RENDER_PASS).invokeExact(MemorySegment.ofAddress(a0));
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_END_RENDER_PASS.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdSetViewport dispatch.
+    void cmdSetViewport(long a0, int a1, int a2, MemorySegment a3) {
+        try {
+            command(CMD_SET_VIEWPORT).invokeExact(MemorySegment.ofAddress(a0), a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_SET_VIEWPORT.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdSetScissor dispatch.
+    void cmdSetScissor(long a0, int a1, int a2, MemorySegment a3) {
+        try {
+            command(CMD_SET_SCISSOR).invokeExact(MemorySegment.ofAddress(a0), a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_SET_SCISSOR.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdBindPipeline dispatch.
+    void cmdBindPipeline(long a0, int a1, long a2) {
+        try {
+            command(CMD_BIND_PIPELINE).invokeExact(MemorySegment.ofAddress(a0), a1, MemorySegment.ofAddress(a2));
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_BIND_PIPELINE.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdBindDescriptorSets dispatch.
+    void cmdBindDescriptorSets(long a0, int a1, long a2, int a3, int a4, MemorySegment a5, int a6, MemorySegment a7) {
+        try {
+            command(CMD_BIND_DESCRIPTOR_SETS).invokeExact(MemorySegment.ofAddress(a0), a1, MemorySegment.ofAddress(a2), a3, a4, a5, a6, a7);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_BIND_DESCRIPTOR_SETS.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdBindVertexBuffers dispatch.
+    void cmdBindVertexBuffers(long a0, int a1, int a2, MemorySegment a3, MemorySegment a4) {
+        try {
+            command(CMD_BIND_VERTEX_BUFFERS).invokeExact(MemorySegment.ofAddress(a0), a1, a2, a3, a4);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_BIND_VERTEX_BUFFERS.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdDraw dispatch.
+    void cmdDraw(long a0, int a1, int a2, int a3, int a4) {
+        try {
+            command(CMD_DRAW).invokeExact(MemorySegment.ofAddress(a0), a1, a2, a3, a4);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_DRAW.symbol, failure);
+        }
     }
 }

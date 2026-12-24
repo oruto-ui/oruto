@@ -44,7 +44,7 @@ class D3D11SwapchainAndWin32Test {
                 assertNotEquals(0, back.usageMask() & GpuTextureUsage.SAMPLED.mask());
                 try (var frame = device.beginFrame()) {
                     for (GpuTexture src : java.util.List.of(back, fallback)) {
-                        boolean direct = (src.usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0;
+                        // Encoder-owned scratch is excluded from caller-owned resources.
                         for (int x = 0; x < 16; x++) {
                             frame.beginRenderPass(src, GpuLoadOp.clear(Color.srgb8(96 + x, 128, 192, 255)), viewport);
                             frame.endRenderPass();
@@ -53,7 +53,7 @@ class D3D11SwapchainAndWin32Test {
                             frame.drawInstanced(GpuPipelineKind.LAYER_COMPOSITE, GpuBlendState.SRC, instances, 0, 1, 64,
                                     src, GpuFilterMode.LINEAR, null, GpuFilterMode.LINEAR, 0, 0, 0, 0);
                             frame.endRenderPass();
-                            assertEquals(baseline + (direct ? 0 : 1), device.liveHandleCount());
+                            assertEquals(baseline, device.liveHandleCount());
                         }
                         var output = new byte[16 * 16 * 4];
                         Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))

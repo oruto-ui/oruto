@@ -17,7 +17,7 @@ final class Encoder implements GpuCommandEncoder {
     /// Borrowed native context.
     private final MemorySegment ctx;
     /// Lifetime of all immediate-context call arguments.
-    private final Arena frame = Arena.ofConfined();
+    private final Arena frame = Arena.ofShared();
     /// D3D copies the arguments during each call. FrameUniforms is the largest payload.
     private final MemorySegment scratch = frame.allocate(32, 8);
     /// IASetVertexBuffers borrows these alongside the pointer at offset zero.
@@ -60,20 +60,25 @@ final class Encoder implements GpuCommandEncoder {
     @Override public void beginRenderPass(GpuTexture destination, GpuLoadOp load, GpuViewport vp) {
         if (closed || sealed || target != null) throw new IllegalStateException("Invalid pass start");
         target = device.texture(destination);
+        boolean changed = !vp.equals(viewport);
         viewport = vp;
         bind();
         var states = device.pipelines;
-        RSSetState.run(ctx, states.raster);
-        floats(vp.x(), vp.y(), vp.width(), vp.height());
-        scratch.set(JAVA_FLOAT, 16, 0);
-        scratch.set(JAVA_FLOAT, 20, 1);
-        RSSetViewports.run(ctx, 1, scratch);
+        if (changed) {
+            floats(vp.x(), vp.y(), vp.width(), vp.height());
+            scratch.set(JAVA_FLOAT, 16, 0);
+            scratch.set(JAVA_FLOAT, 20, 1);
+            RSSetViewports.run(ctx, 1, scratch);
+        }
         setScissor(vp.x(), vp.y(), vp.width(), vp.height());
-        IASetInputLayout.run(ctx, states.layout);
-        IASetPrimitiveTopology.run(ctx, 5);
-        scratch.set(ADDRESS, 0, states.uniforms);
-        VSSetConstantBuffers.run(ctx, 0, 1, scratch);
-        PSSetConstantBuffers.run(ctx, 0, 1, scratch);
+        if (shader < 0) {
+            RSSetState.run(ctx, states.raster);
+            IASetInputLayout.run(ctx, states.layout);
+            IASetPrimitiveTopology.run(ctx, 5);
+            scratch.set(ADDRESS, 0, states.uniforms);
+            VSSetConstantBuffers.run(ctx, 0, 1, scratch);
+            PSSetConstantBuffers.run(ctx, 0, 1, scratch);
+        }
         if (load.action() == GpuLoadAction.CLEAR) {
             var c = load.clearColor().toLinearSrgb();
             float a = c.alpha();
@@ -85,6 +90,11 @@ final class Encoder implements GpuCommandEncoder {
     /// Sets the physical half-open scissor.
     @Override public void setScissor(int x, int y, int width, int height) {
         if (closed || target == null) throw new IllegalStateException("No active pass");
+        if (sx == x && sy == y && scissorWidth == width && sh == height) return;
+        sx = x;
+        sy = y;
+        scissorWidth = width;
+        sh = height;
         scratch.set(JAVA_INT, 0, x);
         scratch.set(JAVA_INT, 4, y);
         scratch.set(JAVA_INT, 8, Math.addExact(x, width));
@@ -112,11 +122,13 @@ final class Encoder implements GpuCommandEncoder {
             }
             copy = new D3D11Texture(device, new GpuTextureDescriptor(texture.width(), texture.height(), texture.format(),
                     usage, "Backdrop"), null);
+            device.live.remove(copy);
             if (slot == 0) sourceCopy = copy;
             else if (slot == 1) auxCopy = copy;
             else backdropCopy = copy;
         }
         if (texture == target) OMSetRenderTargets.run(ctx, 0, NULL, NULL);
+        unbindTextures();
         CopyResource.run(ctx, copy.handle.ptr(), texture.handle.ptr());
         if (texture == target) bind();
         return copy;
@@ -158,21 +170,38 @@ final class Encoder implements GpuCommandEncoder {
             sampling += 4;
         }
         // u.zw are reserved by the instance ABI and carry D3D-specific blend and sampling modes.
-        floats(u0, u1, advanced, sampling);
-        scratch.set(JAVA_FLOAT, 16, viewport.width());
-        scratch.set(JAVA_FLOAT, 20, viewport.height());
-        scratch.set(JAVA_LONG, 24, 0);
-        UpdateSubresource.run(ctx, p.uniforms, 0, NULL, scratch, 0, 0);
-        scratch.set(ADDRESS, 0, data.buffer.ptr());
-        strideArg.set(JAVA_INT, 0, stride);
-        offsetArg.set(JAVA_INT, 0, offset);
-        IASetVertexBuffers.run(ctx, 0, 1, scratch, strideArg, offsetArg);
-        VSSetShader.run(ctx, p.vs[index], NULL, 0);
-        PSSetShader.run(ctx, p.ps[index], NULL, 0);
-        OMSetBlendState.run(ctx, p.blends[blend.ordinal()], NULL, -1);
-        scratch.setAtIndex(ADDRESS, 0, p.samplers[filter0.ordinal()]);
-        scratch.setAtIndex(ADDRESS, 1, p.samplers[filter1.ordinal()]);
-        PSSetSamplers.run(ctx, 0, 2, scratch);
+        if (!uniformValid || a != u0 || b != u1 || c != advanced || d != sampling
+                || vw != viewport.width() || vh != viewport.height()) {
+            uniformValid = true; a = u0; b = u1; c = advanced; d = sampling;
+            vw = viewport.width(); vh = viewport.height();
+            floats(u0, u1, advanced, sampling);
+            scratch.set(JAVA_FLOAT, 16, viewport.width());
+            scratch.set(JAVA_FLOAT, 20, viewport.height());
+            scratch.set(JAVA_LONG, 24, 0);
+            UpdateSubresource.run(ctx, p.uniforms, 0, NULL, scratch, 0, 0);
+        }
+        if (vertices != data || vertexOffset != offset) {
+            vertices = data; vertexOffset = offset;
+            scratch.set(ADDRESS, 0, data.buffer.ptr());
+            strideArg.set(JAVA_INT, 0, stride);
+            offsetArg.set(JAVA_INT, 0, offset);
+            IASetVertexBuffers.run(ctx, 0, 1, scratch, strideArg, offsetArg);
+        }
+        if (shader != index) {
+            shader = index;
+            VSSetShader.run(ctx, p.vs[index], NULL, 0);
+            PSSetShader.run(ctx, p.ps[index], NULL, 0);
+        }
+        if (blending != blend) {
+            blending = blend;
+            OMSetBlendState.run(ctx, p.blends[blend.ordinal()], NULL, -1);
+        }
+        if (sampler0 != filter0 || sampler1 != filter1) {
+            sampler0 = filter0; sampler1 = filter1;
+            scratch.setAtIndex(ADDRESS, 0, p.samplers[filter0.ordinal()]);
+            scratch.setAtIndex(ADDRESS, 1, p.samplers[filter1.ordinal()]);
+            PSSetSamplers.run(ctx, 0, 2, scratch);
+        }
         if (source != null && (source == target || (source.usageMask() & GpuTextureUsage.SAMPLED.mask()) == 0)) {
             source = snapshot(source, 0);
         }
@@ -185,19 +214,15 @@ final class Encoder implements GpuCommandEncoder {
         scratch.setAtIndex(ADDRESS, 1, aux == null ? NULL : aux.sampled());
         scratch.setAtIndex(ADDRESS, 2, backdrop == null ? NULL : backdrop.sampled());
         PSSetShaderResources.run(ctx, 0, 3, scratch);
-        try {
-            DrawInstanced.run(ctx, 4, count, 0, 0);
-        } finally {
-            unbindTextures();
-        }
+        DrawInstanced.run(ctx, 4, count, 0, 0);
     }
 
     /// Makes the attachment available for sampling.
     @Override public void endRenderPass() {
         if (closed || target == null) throw new IllegalStateException("No active pass");
+        unbindTextures();
         OMSetRenderTargets.run(ctx, 0, NULL, NULL);
         target = null;
-        viewport = null;
     }
 
     /// Rejects incomplete and duplicate submissions.
@@ -206,19 +231,47 @@ final class Encoder implements GpuCommandEncoder {
         sealed = true;
     }
 
-    /// Releases all context references and the temporary argument arena.
+    /// Starts with no state assumptions after ClearState.
+    void reset() {
+        closed = sealed = false;
+        shader = -1;
+        blending = null;
+        sampler0 = sampler1 = null;
+        vertices = null;
+        scissorWidth = -1;
+        uniformValid = false;
+    }
+
+    /// Retires temporary copies only on device shutdown.
+    void dispose() {
+        if (sourceCopy != null) sourceCopy.close();
+        if (auxCopy != null) auxCopy.close();
+        if (backdropCopy != null) backdropCopy.close();
+        frame.close();
+    }
+
+    /// Releases context references without discarding scratch allocations.
     @Override public void close() {
         if (closed) return;
         closed = true;
-        @Nullable var source = sourceCopy;
-        @Nullable var aux = auxCopy;
-        @Nullable var backdrop = backdropCopy;
-        try (frame; source; aux; backdrop) {
-            ClearState.run(ctx);
-        } finally {
-            target = null;
-            viewport = null;
-            device.finish(this);
-        }
+        ClearState.run(ctx);
+        target = null;
+        viewport = null;
+        device.finish(this);
     }
+
+    /// Last pipeline and blend state.
+    private int shader;
+    /// Bound blending mode.
+    private @Nullable GpuBlendState blending;
+    /// Bound texture filters.
+    private @Nullable GpuFilterMode sampler0, sampler1;
+    /// Bound instance stream.
+    private @Nullable D3D11Buffer vertices;
+    /// Input and scissor offsets.
+    private int vertexOffset, sx, sy, scissorWidth, sh;
+    /// Last constants and pixel viewport.
+    private float a, b, c, d, vw, vh;
+    /// True after the first uniform update.
+    private boolean uniformValid;
 }

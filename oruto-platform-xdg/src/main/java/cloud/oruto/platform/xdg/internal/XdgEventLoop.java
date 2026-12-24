@@ -130,7 +130,7 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
     /// Coalesces concurrent wakeups until the reader drains the pipe.
     @Override public synchronized void wakeUp() {
         if (closed || !signaled.compareAndSet(false, true)) return;
-        while (libc.l("write", wakeWrite, one, 1) < 0) {
+        while (libc.transfer("write", wakeWrite, one, 1) < 0) {
             if (XdgCall.errno() != 4) {
                 signaled.set(false);
                 throw new IllegalStateException("Wake pipe write failed");
@@ -196,7 +196,7 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
                 int ready = -1, error = 0, events = 0;
                 try {
                     fds.set(JAVA_SHORT, 4, (short) (write ? 5 : 1));
-                    ready = libc.i("poll", fds, count, timeout());
+                    ready = libc.poll(fds, count, timeout());
                     if (ready < 0) error = XdgCall.errno();
                     else events = fds.get(JAVA_SHORT, 6);
                 } finally {
@@ -211,7 +211,7 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
                     catch (Throwable failure) { report(failure); }
                 }
                 if (ready > 0 && (fds.get(JAVA_SHORT, 14) & 1) != 0) {
-                    while (libc.l("read", wakeRead, scratch, 1) < 0) {
+                    while (libc.transfer("read", wakeRead, scratch, 1) < 0) {
                         if (XdgCall.errno() != 4) throw new IllegalStateException("Wake pipe read failed");
                     }
                     signaled.set(false);

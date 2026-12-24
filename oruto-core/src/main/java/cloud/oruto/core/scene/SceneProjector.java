@@ -134,7 +134,7 @@ public final class SceneProjector {
     private SceneNode compose(Widget widget, float scale, PaintOrder order) {
         var bounds = Objects.requireNonNull(widget.layoutGeometry(), "Missing layout").snappedLogicalBounds();
         @Nullable Entry prior = retained.get(widget);
-        if (prior != null && widget.isRepaintBoundary() && !widget.subtreePaintDirty()
+        if (prior != null && !widget.subtreePaintDirty()
                 && bounds.equals(prior.bounds()) && scale == prior.scale()) {
             return prior.node();
         }
@@ -171,7 +171,8 @@ public final class SceneProjector {
             result = new DisplayListNode(id, new Point(bounds.x(), bounds.y()), tape);
         } else {
             var children = new ArrayList<SceneNode>(widget.children().size());
-            for (var child : order.children(widget)) children.add(visit(child, scale, order));
+            var ordered = order.children(widget);
+            for (int i = 0; i < ordered.size(); i++) children.add(visit(ordered.get(i), scale, order));
             SceneNode content = new GroupNode(id, children);
             if (widget instanceof ScrollView scroll) {
                 content = new ScrollNode(id, bounds, scroll.scrollX(), scroll.scrollY(), content);

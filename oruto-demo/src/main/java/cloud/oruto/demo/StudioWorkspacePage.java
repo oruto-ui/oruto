@@ -1,5 +1,6 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.scene.DisplayList;
 import cloud.oruto.text.TextDecoration;
 import cloud.oruto.text.TextOverflow;
 import cloud.oruto.base.color.Color;
@@ -475,11 +476,15 @@ final class StudioWorkspacePage {
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Draws the selection highlight band, baseline, waveform bars, and playhead cap.
-        @Override public void paintOverlay(Canvas canvas, Rect area) {
-            float w = area.width();
-            float h = area.height();
-            if (w <= 0 || h <= 0) return;
+        /// Cached selection band, baseline and waveform peaks.
+        private DisplayList waveform = DisplayList.EMPTY;
+        /// Last recorded waveform dimensions and range.
+        private float lastW, lastH;
+        /// Selection bounds in seconds.
+        private double lastLower, lastUpper;
+
+        /// The waveform and selection only change on resize or range edits.
+        private void recordWaveform(Canvas canvas, float w, float h) {
             var r = state.range.peek();
             float selX0 = (float) (r.lower() / 60.0) * w;
             float selX1 = (float) (r.upper() / 60.0) * w;
@@ -498,6 +503,22 @@ final class StudioWorkspacePage {
             // Selection edge ticks.
             canvas.fillRect(new Rect(selX0, 2f, 2f, h - 4f), SELECTED);
             canvas.fillRect(new Rect(Math.max(0f, selX1 - 2f), 2f, 2f, h - 4f), SELECTED);
+        }
+
+        /// Reuses the static peak geometry while advancing the playhead.
+        @Override public void paintOverlay(Canvas canvas, Rect area) {
+            float w = area.width();
+            float h = area.height();
+            if (w <= 0 || h <= 0) return;
+            var range = state.range.peek();
+            if (lastW != w || lastH != h || lastLower != range.lower() || lastUpper != range.upper()) {
+                waveform = DisplayList.record(c -> recordWaveform(c, w, h));
+                lastW = w;
+                lastH = h;
+                lastLower = range.lower();
+                lastUpper = range.upper();
+            }
+            canvas.drawDisplayList(waveform);
             // Playhead line and top diamond cap.
             float px = Math.clamp(state.playhead.peek() / 60f, 0f, 1f) * w;
             canvas.fillRect(new Rect(px - 1f, 0f, 2f, h), PLAYHEAD);

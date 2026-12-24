@@ -6,7 +6,6 @@ import cloud.oruto.base.resource.FontResourceId;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.base.resource.VariationCoordinates;
 import cloud.oruto.core.scene.ColorGlyphArtwork;
-import cloud.oruto.core.scene.OutlineAdapter;
 import cloud.oruto.font.*;
 import cloud.oruto.font.color.GlyphBitmap;
 import cloud.oruto.font.color.GlyphBitmapFormat;
@@ -22,7 +21,21 @@ import java.util.concurrent.ConcurrentHashMap;
 final class FontArtwork implements GlyphOutlineResolver, AutoCloseable {
     /// One scratch area per independent rendering thread.
     @NotNullByDefault
-    private static final class State {
+    private static final class State implements GlyphOutlineSink {
+        /// Borrowed only while emitting one outline.
+        @Nullable PathSink sink;
+        /// Starts a contour.
+        public void moveTo(float x, float y) { sink.moveTo(x, y); }
+        /// Adds a line.
+        public void lineTo(float x, float y) { sink.lineTo(x, y); }
+        /// Adds a quadratic.
+        public void quadTo(float a, float b, float x, float y) { sink.quadTo(a, b, x, y); }
+        /// Adds a cubic.
+        public void cubicTo(float a, float b, float c, float d, float x, float y) {
+            sink.cubicTo(a, b, c, d, x, y);
+        }
+        /// Finishes a contour.
+        public void closePath() { sink.closePath(); }
         /// Reused path extraction workspace.
         final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
         /// Most recent design and variation instance.
@@ -79,7 +92,12 @@ final class FontArtwork implements GlyphOutlineResolver, AutoCloseable {
             state.source = base;
             state.instance = base.withVariations(coords);
         }
-        return state.instance.emitOutline(gid, size, true, new OutlineAdapter(sink), state.scratch);
+        state.sink = sink;
+        try {
+            return state.instance.emitOutline(gid, size, true, state, state.scratch);
+        } finally {
+            state.sink = null;
+        }
     }
 
     /// Prefers COLR when a specific glyph has both kinds of artwork.

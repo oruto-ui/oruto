@@ -43,7 +43,7 @@ final class MappedBuffer implements AutoCloseable {
             d.check(d.vk.call(ALLOCATE_MEMORY, d.handle, alloc, 0L, out));
             memory = out.get(JAVA_LONG, 0);
             d.check(d.vk.call(BIND_BUFFER_MEMORY, d.handle, handle, memory, 0L));
-            d.check(d.vk.call(MAP_MEMORY, d.handle, memory, 0L, size, 0, out));
+            d.check(d.vk.mapMemory(d.handle, memory, 0L, size, 0, out));
             mapped = true;
             pixels = out.get(ADDRESS, 0).reinterpret(size, lifetime, null);
         } catch (RuntimeException | Error e) {
@@ -56,7 +56,7 @@ final class MappedBuffer implements AutoCloseable {
     @Override public void close() {
         if (!lifetime.scope().isAlive()) return;
         lifetime.close();
-        if (mapped) d.vk.call(UNMAP_MEMORY, d.handle, memory);
+        if (mapped) d.vk.unmapMemory(d.handle, memory);
         if (handle != 0) d.vk.call(DESTROY_BUFFER, d.handle, handle, 0L);
         if (memory != 0) d.vk.call(FREE_MEMORY, d.handle, memory, 0L);
     }

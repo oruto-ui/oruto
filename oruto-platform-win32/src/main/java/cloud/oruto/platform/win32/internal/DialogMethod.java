@@ -40,12 +40,37 @@ enum DialogMethod {
         signature = FunctionDescriptor.of(JAVA_INT, args);
     }
 
-    /// Validates all HRESULTs except cancellation of Show.
+    /// Resolves the requested dialog slot.
     @SuppressWarnings("restricted")
-    int call(MemorySegment self, Object... args) throws Throwable {
+    private static MemorySegment entry(MemorySegment self, int slot) {
         var table = self.reinterpret(8).get(ADDRESS, 0);
-        var fn = table.reinterpret((slot + 1L) * 8).getAtIndex(ADDRESS, slot);
-        int result = (int) Linker.nativeLinker().downcallHandle(fn, signature).bindTo(self).invokeWithArguments(args);
+        return table.reinterpret(8L * (slot + 1)).getAtIndex(ADDRESS, slot);
+    }
+
+    /// Invokes a prelinked vtable entry with an exact ABI.
+    int call(MemorySegment self) throws Throwable {
+        int result = (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self);
+        if (this != RELEASE && !(this == SHOW && result == 0x800704C7)) check(result);
+        return result;
+    }
+
+    /// Invokes a prelinked vtable entry with an exact ABI.
+    int call(MemorySegment self, int a0) throws Throwable {
+        int result = (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self, a0);
+        if (this != RELEASE && !(this == SHOW && result == 0x800704C7)) check(result);
+        return result;
+    }
+
+    /// Invokes a prelinked vtable entry with an exact ABI.
+    int call(MemorySegment self, MemorySegment a0) throws Throwable {
+        int result = (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self, a0);
+        if (this != RELEASE && !(this == SHOW && result == 0x800704C7)) check(result);
+        return result;
+    }
+
+    /// Invokes a prelinked vtable entry with an exact ABI.
+    int call(MemorySegment self, int a0, MemorySegment a1) throws Throwable {
+        int result = (int) Native.METHODS[ordinal()].invokeExact(entry(self, slot), self, a0, a1);
         if (this != RELEASE && !(this == SHOW && result == 0x800704C7)) check(result);
         return result;
     }
@@ -53,5 +78,14 @@ enum DialogMethod {
     /// Rejects failed COM operations before consuming any out parameters.
     static void check(int hr) {
         if (hr < 0) throw new IllegalStateException("Shell HRESULT 0x" + Integer.toHexString(hr));
+    }
+
+    /// Delays linkage until the first COM call.
+    @org.jetbrains.annotations.NotNullByDefault
+    private static final class Native {
+        /// Unbound vtable methods with explicit receiver.
+        static final java.lang.invoke.MethodHandle[] METHODS = java.util.Arrays.stream(values())
+                .map(method -> Linker.nativeLinker().downcallHandle(method.signature))
+                .toArray(java.lang.invoke.MethodHandle[]::new);
     }
 }

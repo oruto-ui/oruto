@@ -114,6 +114,11 @@ public final class XdgCall {
 
     /// Resolves an exported function with a declared signature.
     private MethodHandle bind(String symbol) {
+        return adapt(link(symbol));
+    }
+
+    /// Binds a native function without a generic call adapter.
+    private MethodHandle link(String symbol) {
         return Linker.nativeLinker().downcallHandle(lookup.find(symbol).orElseThrow(
                 () -> new UnsupportedOperationException("Missing function " + symbol)),
                 descriptor(Objects.requireNonNull(signatures.get(symbol), symbol)),
@@ -142,9 +147,9 @@ public final class XdgCall {
                 var captured = new Object[args.length + 1];
                 captured[0] = STATE.get();
                 System.arraycopy(args, 0, captured, 1, args.length);
-                return call.invokeWithArguments(captured);
+                return (Object) call.invokeExact(captured);
             }
-            return call.invokeWithArguments(args);
+            return (Object) call.invokeExact(args);
         } catch (Throwable ex) {
             throw new IllegalStateException("Native invocation failed: " + symbol, ex);
         }
@@ -193,5 +198,42 @@ public final class XdgCall {
                 + ",\n" + entries(List.of("ipli", "ipii", "lipl", "ip"), ", \"options\": {\"captureCallState\": true}")
                 + ",\n" + entries(List.of("iiii", "iilp", "ipi"), ", \"options\": {\"firstVariadicArg\": 2}")
                 + "\n    ],\n    \"upcalls\": [\n" + entries(WaylandHost.upcalls(), "") + "\n    ]\n  }\n}\n";
+    }
+
+    /// Adapts heterogeneous ABI signatures once during symbol resolution.
+    private static java.lang.invoke.MethodHandle adapt(java.lang.invoke.MethodHandle handle) {
+        return handle.asSpreader(Object[].class, handle.type().parameterCount())
+                .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
+    }
+
+    /// Poll and wake pipe functions stay monomorphic after the first event-loop turn.
+    private final Map<String, MethodHandle> direct = new ConcurrentHashMap<>();
+
+    /// Resolves only when the symbol is first used.
+    private MethodHandle exact(String name) {
+        var handle = direct.get(name);
+        return handle != null ? handle : direct.computeIfAbsent(name, this::link);
+    }
+
+    /// BSD uses a narrower descriptor count.
+    int poll(MemorySegment descriptors, int count, int timeout) {
+        try {
+            var method = exact("poll");
+            if ("ipii".equals(signatures.get("poll"))) {
+                return (int) method.invokeExact(STATE.get(), descriptors, count, timeout);
+            }
+            return (int) method.invokeExact(STATE.get(), descriptors, (long) count, timeout);
+        } catch (Throwable failure) {
+            throw new IllegalStateException("poll", failure);
+        }
+    }
+
+    /// Reads or writes a wakeup without allocating argument arrays.
+    long transfer(String name, int fd, MemorySegment data, long size) {
+        try {
+            return (long) exact(name).invokeExact(STATE.get(), fd, data, size);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name, failure);
+        }
     }
 }

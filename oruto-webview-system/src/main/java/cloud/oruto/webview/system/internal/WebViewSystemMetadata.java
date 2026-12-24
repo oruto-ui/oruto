@@ -76,8 +76,8 @@ public final class WebViewSystemMetadata {
     /// Invokes a registered prototype.
     static @Nullable Object call(String code, MemorySegment fn, Object... args) {
         if (!DOWN.contains(code)) throw new IllegalArgumentException("Unregistered ABI " + code);
-        var handle = CALLS.computeIfAbsent(code, s -> Linker.nativeLinker().downcallHandle(descriptor(s)));
-        try { return handle.bindTo(fn).invokeWithArguments(args); }
+        var handle = CALLS.computeIfAbsent(code, WebViewSystemMetadata::link);
+        try { return (Object) handle.invokeExact(fn, args); }
         catch (Throwable t) { throw new IllegalStateException("Native call " + code, t); }
     }
 
@@ -98,5 +98,30 @@ public final class WebViewSystemMetadata {
     /// Decodes a borrowed UTF-8 string before returning to native code.
     static String utf8(MemorySegment ptr) {
         return ptr.address() == 0 ? "" : ptr.reinterpret(Integer.MAX_VALUE).getString(0);
+    }
+
+    /// Keeps the entry pointer separate from the native arguments.
+    private static java.lang.invoke.MethodHandle link(String code) {
+        var handle = exact(code);
+        return handle.asSpreader(Object[].class, handle.type().parameterCount() - 1)
+                .asType(java.lang.invoke.MethodType.methodType(Object.class, MemorySegment.class, Object[].class));
+    }
+
+    /// Preserves native argument types for common callbacks and GLib iterations.
+    private static final Map<String, MethodHandle> EXACT = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /// Links only the registered ABI.
+    private static MethodHandle exact(String code) {
+        if (!DOWN.contains(code)) throw new IllegalArgumentException(code);
+        return EXACT.computeIfAbsent(code, key -> Linker.nativeLinker().downcallHandle(descriptor(key)));
+    }
+
+    /// Executes a nonblocking GLib event-loop iteration.
+    static int iteration(MemorySegment fn, MemorySegment context, int block) {
+        try {
+            return (int) exact("ipi").invokeExact(fn, context, block);
+        } catch (Throwable failure) {
+            throw new IllegalStateException("GLib iteration", failure);
+        }
     }
 }

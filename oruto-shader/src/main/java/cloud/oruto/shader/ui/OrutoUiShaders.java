@@ -518,7 +518,7 @@ public final class OrutoUiShaders {
         b.add(finish(lt(w(PARAMS), f(4)), image));
         Expr uv = call("safeUV", VEC2, v.shape, v.uv, dimensions());
         var alpha = b.let("alpha", x(new Expr.TexSampleLod(SOURCE, FILTER, uv, ZERO)));
-        Expr corrected = call("glyphCoverage", FLOAT, alpha, v.paint, abs(w(v.box)));
+        Expr corrected = call("glyphCoverage", FLOAT, alpha, v.paint, max(y(v.extra), ZERO));
         return mul(mul(mul(corrected, v.paint), x(v.extra)), coverage);
     }
 

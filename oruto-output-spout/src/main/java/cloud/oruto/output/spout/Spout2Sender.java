@@ -88,7 +88,7 @@ public final class Spout2Sender implements SharedTextureSender {
         var view = MapViewOfFile.pointer(mapping, 0xf001f, 0, 0, 0L);
         view.reinterpret(0, lifetime, ignored -> UnmapViewOfFile.invoke(view));
         var mbi = lifetime.allocate(48, 8);
-        if ((long) VirtualQuery.invoke(view, mbi, 48L) < 32) throw new IllegalStateException("Invalid section");
+        if (VirtualQuery.invoke(view, mbi, 48L) < 32) throw new IllegalStateException("Invalid section");
         long size = mbi.get(ValueLayout.JAVA_LONG, 24);
         long required = key.equals(SENDER_NAMES_MAP) ? MAX_NAME_LENGTH : bytes;
         if (size < required) throw new IllegalStateException("Section too small");
@@ -98,7 +98,7 @@ public final class Spout2Sender implements SharedTextureSender {
     /// Accepts abandoned mutexes and bounds waits against unresponsive peers.
     private static boolean lock(MemorySegment mutex, int timeout) {
         if (Thread.currentThread().isVirtual()) throw new IllegalStateException("Windows mutex requires a platform thread");
-        return switch ((int) WaitForSingleObject.invoke(mutex, timeout)) {
+        return switch (WaitForSingleObject.invoke(mutex, timeout)) {
             case 0, 0x80 -> true;
             case 258 -> false;
             default -> throw new IllegalStateException("Mutex wait failed");
@@ -136,7 +136,7 @@ public final class Spout2Sender implements SharedTextureSender {
                     ReleaseMutex.invoke(infoLock);
                 }
             }
-            if ((int) ReleaseSemaphore.invoke(semaphore, 1, NULL) == 0) {
+            if (ReleaseSemaphore.invoke(semaphore, 1, NULL) == 0) {
                 int error = lastError();
                 // ERROR_TOO_MANY_POSTS (298): consumers are behind and the semaphore is already saturated.
                 if (error != 298) throw new IllegalStateException("Frame signal failed: " + error);

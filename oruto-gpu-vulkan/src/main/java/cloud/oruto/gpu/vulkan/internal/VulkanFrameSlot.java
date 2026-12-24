@@ -72,7 +72,7 @@ final class VulkanFrameSlot implements AutoCloseable {
         try (var a = Arena.ofConfined()) {
             var info = struct(a, 32, 42);
             i(info, 16, 1);
-            d.check(d.vk.call(BEGIN_COMMAND_BUFFER, cmd, info));
+            d.check(d.vk.beginCommandBuffer(cmd, info));
         }
     }
 
