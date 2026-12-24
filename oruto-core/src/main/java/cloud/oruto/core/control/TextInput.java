@@ -1,5 +1,6 @@
 package cloud.oruto.core.control;
 
+import cloud.oruto.core.focus.FocusOrigin;
 import cloud.oruto.spi.ime.ImeInputMode;
 import cloud.oruto.spi.ime.ImeInputOptions;
 import cloud.oruto.core.style.StyleSheet;
@@ -49,6 +50,16 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextInput extends Control<TextInput, ControlBehavior<TextInput>> implements TextInputClient {
+    /// Opt-in selection on sequential or directional entry.
+    private boolean selectOnEntry;
+
+    /// Leaves pointer caret placement unaffected.
+    public TextInput selectAllOnKeyboardFocus(boolean enabled) {
+        checkMutation();
+        selectOnEntry = enabled;
+        return this;
+    }
+
     /// Default pointer feedback for this control.
     private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.TEXT).build();
 
@@ -109,6 +120,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         local = external == null ? Signal.of(initial) : null;
         source = external == null ? Objects.requireNonNull(local) : external;
         change = Objects.requireNonNull(listener);
+        onFocus(event -> {
+            if (selectOnEntry && (event.origin() == FocusOrigin.KEYBOARD || event.origin() == FocusOrigin.GAMEPAD))
+                select(0, document.length());
+        });
     }
 
     /// Creates an uncontrolled editor.

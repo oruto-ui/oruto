@@ -1,5 +1,6 @@
 package cloud.oruto.core.semantics;
 
+import cloud.oruto.core.focus.FocusOrigin;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.core.CommitPhase;
 import cloud.oruto.core.DirtyDomain;
@@ -199,7 +200,7 @@ public final class SemanticsBus implements AutoCloseable {
         }
         if (!node.actions().contains(request.action())) return ActionDispatchStatus.UNSUPPORTED_ACTION;
         boolean success = switch (request.action()) {
-            case FOCUS -> runtime.focusManager().requestFocus(new FocusTarget(widget, node.partId()), true);
+            case FOCUS -> runtime.focusManager().requestFocus(new FocusTarget(widget, node.partId()), FocusOrigin.ACCESSIBILITY);
             case REALIZE_ITEM -> widget instanceof VirtualList<?> list && request.argument() instanceof Integer index
                     && list.realizeItem(index);
             case SCROLL_INTO_VIEW -> reveal(hits, widget, node.bounds());

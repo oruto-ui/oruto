@@ -1,5 +1,8 @@
 package cloud.oruto.core.focus;
 
+import cloud.oruto.core.MountGuard;
+import java.util.IdentityHashMap;
+import org.jetbrains.annotations.Unmodifiable;
 import cloud.oruto.core.widgets.ScrollView;
 import cloud.oruto.core.widgets.VirtualList;
 import cloud.oruto.core.DirtyDomain;
@@ -23,6 +26,36 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class FocusManager {
+    /// A remembered target cannot outlive its mount generation.
+    @NotNullByDefault
+    private record SavedFocus(FocusTarget target, MountGuard guard, boolean visible) {
+        /// Captures the current generation.
+        SavedFocus(FocusTarget target, boolean visible) {
+            this(target, target.widget().mountGuard(), visible);
+        }
+    }
+
+    /// Last descendant of each opted-in pane.
+    private final IdentityHashMap<Widget, SavedFocus> remembered = new IdentityHashMap<>();
+    /// Focus retained during native deactivation.
+    private @Nullable SavedFocus suspended;
+    /// Cause of the current focus.
+    private @Nullable FocusOrigin origin;
+
+    /// Cause of the current focus, absent without focus.
+    public @Nullable FocusOrigin currentFocusOrigin() { return origin; }
+
+    /// Whether the current target displays a focus ring.
+    public boolean isFocusVisible() { return visible; }
+
+    /// Inertness is inherited independently of disabled styling.
+    public static boolean isInert(Widget widget) {
+        for (@Nullable Widget w = widget; w != null; w = w.parent()) {
+            if (w.focusScope().inert()) return true;
+        }
+        return false;
+    }
+
     /// Owning writer.
     private final UiRuntime runtime;
     /// Narrow host permission for an ancestor surviving a guarded teardown.
@@ -71,7 +104,7 @@ public final class FocusManager {
         for (int i = entries.size() - 1; i >= 0; i--) {
             var e = entries.get(i);
             if (ignoredBranch != null && within(e.widget(), ignoredBranch)) continue;
-            if (e.partId() == null && e.widget().focusScope().trapFocus()
+            if (e.partId() == null && e.widget().focusScope().trapFocus() && !isInert(e.widget())
                     && !(ignoredBranch == null ? snapshot.isBlocked(e.widget(), null)
                             : snapshot.isBlockedIgnoring(e.widget(), null, ignoredBranch))) {
                 return e.widget();
@@ -81,7 +114,7 @@ public final class FocusManager {
                 && !(ignoredBranch == null ? snapshot.isBlocked(focused.widget(), focused.partId())
                         : snapshot.isBlockedIgnoring(focused.widget(), focused.partId(), ignoredBranch))) {
             for (@Nullable Widget w = focused.widget(); w != null; w = w.parent()) {
-                if (w.focusScope().trapFocus()) return w;
+                if (w.focusScope().trapFocus() && !isInert(w)) return w;
             }
         }
         return null;
@@ -89,6 +122,7 @@ public final class FocusManager {
 
     /// Tests the part's own focus policy, independently of the host's.
     private boolean enabled(HitTestSnapshot snapshot, Widget widget, @Nullable PartId part) {
+        if (isInert(widget)) return false;
         if (part == null) return widget.isFocusable();
         @Nullable SubPart descriptor = snapshot.part(widget, part);
         return descriptor != null && descriptor.focusable();
@@ -108,42 +142,135 @@ public final class FocusManager {
         widget.markDirty(DirtyDomain.SEMANTICS);
     }
 
-    /// Rejects stale targets, disabled ancestors and attempts to escape a focus trap.
+    /// Retains the original pointer versus keyboard entry point.
     public boolean requestFocus(FocusTarget target, boolean keyboardOrigin) {
-        Objects.requireNonNull(target);
-        @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
+        return requestFocus(target, keyboardOrigin ? FocusOrigin.KEYBOARD : FocusOrigin.POINTER);
+    }
+
+    /// Requests focus with the default ring policy for the cause.
+    public boolean requestFocus(FocusTarget target, FocusOrigin cause) {
+        return requestFocus(target, cause, cause.showsFocusRing());
+    }
+
+    /// Restores an explicit ring policy while enforcing current barriers.
+    public boolean requestFocus(FocusTarget target, FocusOrigin cause, boolean ring) {
+        Objects.requireNonNull(cause);
+        var snapshot = runtime.lastHitTestSnapshot();
         Widget widget = target.widget();
-        if (snapshot == null || snapshot.isBlocked(widget, target.partId())
-                || !enabled(snapshot, widget, target.partId())) {
-            return false;
-        }
-        @Nullable Widget scope = trap(snapshot);
+        if (snapshot == null || !widget.isMounted() || snapshot.isBlocked(widget, target.partId())
+                || !enabled(snapshot, widget, target.partId())) return false;
+        var scope = trap(snapshot);
         if (scope != null && !within(widget, scope)) return false;
-        if (target.equals(focused) && keyboardOrigin == visible) return true;
-        @Nullable FocusTarget old = focused;
-        if (old != null && !old.equals(target)) {
-            flags(old, false, false);
-            focused = null;
-            visible = false;
-            if (old.widget() instanceof TextInputClient field) field.focusLost();
-        }
-        flags(target, true, keyboardOrigin);
-        focused = target;
-        visible = keyboardOrigin;
-        if (focusListener != null) focusListener.run();
+        suspended = null;
+        if (!target.equals(focused) || cause != origin || ring != visible) change(target, cause, ring, false);
         return true;
     }
 
-    /// Ends any associated composition and removes both focus flags.
+    /// Captures the bubbling route before reconciliation severs any parent links.
+    private static @Unmodifiable List<Widget> route(@Nullable FocusTarget target) {
+        if (target == null) return List.of();
+        var nodes = new ArrayList<Widget>();
+        for (@Nullable Widget w = target.widget(); w != null; w = w.parent()) nodes.add(w);
+        return List.copyOf(nodes);
+    }
+
+    /// Defer reactive cleanup when a slot is retired by layout.
+    void resetHandle(FocusHandle handle) {
+        if (runtime.isClosed() || !guarded()) handle.update(false, false, false);
+        else runtime.scheduleAfterCommit(() -> {
+            if (handle.owner() == null) handle.update(false, false, false);
+        });
+    }
+
+    /// Focus observers may only write state outside the publication barrier.
+    private boolean guarded() {
+        return switch (runtime.currentPhase()) {
+            case IDLE, EVENT_BATCH, POST_COMMIT_EFFECTS -> false;
+            default -> true;
+        };
+    }
+
+    /// Brings a newly attached handle up to date.
+    void sync(Widget widget) {
+        var handle = widget.focusHandle();
+        if (handle == null) return;
+        boolean direct = focused != null && focused.widget() == widget;
+        handle.update(direct, (widget.pseudoStateMask() & PseudoState.FOCUS_WITHIN.mask()) != 0, direct && visible);
+    }
+
+    /// Updates the distinct route prefixes and direct targets before notifying observers.
+    private void change(@Nullable FocusTarget next, FocusOrigin cause, boolean ring, boolean retiring) {
+        var old = focused;
+        var from = route(old);
+        var to = route(next);
+        boolean moved = !Objects.equals(old, next);
+        int left = from.size(), right = to.size();
+        while (left > 0 && right > 0 && from.get(left - 1) == to.get(right - 1)) {
+            left--;
+            right--;
+        }
+        boolean guarded = guarded();
+        if (old != null && moved && !retiring) flags(old, false, false);
+        if (next != null) {
+            if (retiring) restore.accept(next.widget(), ring);
+            else flags(next, true, ring);
+        }
+        focused = next;
+        origin = next == null ? null : cause;
+        visible = next != null && ring;
+        if (next != null) {
+            for (var node : to) {
+                if (node.focusScope().rememberLastFocus() && !(retiring && node == next.widget())) {
+                    remembered.put(node, new SavedFocus(next, ring));
+                }
+            }
+        }
+        int exits = left, entries = right;
+        Runnable notify = () -> {
+            for (int i = 0; i < exits; i++) {
+                var node = from.get(i);
+                if (!guarded || node.isMounted() && (focused == null || !within(focused.widget(), node)))
+                    node.setPseudoState(PseudoState.FOCUS_WITHIN, false);
+            }
+            for (int i = 0; i < entries; i++) to.get(i).setPseudoState(PseudoState.FOCUS_WITHIN, true);
+            for (var node : from) if (node.focusHandle() != null) sync(node);
+            for (var node : to) if (node.focusHandle() != null) sync(node);
+            if (moved && old != null && old.widget() instanceof TextInputClient field) field.focusLost();
+            if (focusListener != null) focusListener.run();
+            if (!moved) return;
+            if (old != null) {
+                old.widget().deliverFocus(new FocusEvent(FocusEventKind.BLUR, old, next, cause));
+                var out = new FocusEvent(FocusEventKind.FOCUS_OUT, old, next, cause);
+                for (var node : from) node.deliverFocus(out);
+            }
+            if (next != null) {
+                next.widget().deliverFocus(new FocusEvent(FocusEventKind.FOCUS, next, old, cause));
+                var in = new FocusEvent(FocusEventKind.FOCUS_IN, next, old, cause);
+                for (var node : to) node.deliverFocus(in);
+            }
+        };
+        if (guarded) runtime.scheduleAfterCommit(notify);
+        else notify.run();
+    }
+
+    /// Ends composition and clears logical focus.
     public void clearFocus() {
         runtime.checkThread();
-        @Nullable FocusTarget old = focused;
-        if (old == null) return;
-        flags(old, false, false);
-        focused = null;
-        visible = false;
-        if (old.widget() instanceof TextInputClient field) field.focusLost();
-        if (focusListener != null) focusListener.run();
+        if (focused != null) change(null, Objects.requireNonNull(origin), false, false);
+    }
+
+    /// Deactivates the editor without losing its restoration point.
+    public void suspendWindowFocus() {
+        suspended = focused == null ? null : new SavedFocus(focused, visible);
+        clearFocus();
+    }
+
+    /// Restores once, unless another target has already taken focus.
+    public boolean restoreWindowFocus() {
+        var saved = suspended;
+        suspended = null;
+        return focused == null && saved != null && saved.guard().isAlive()
+                && requestFocus(saved.target(), FocusOrigin.WINDOW_RESTORE, saved.visible());
     }
 
     /// Drops focus when the published tree no longer accepts the existing target.
@@ -166,10 +293,9 @@ public final class FocusManager {
     /// Retires an entire branch at once so focus cannot briefly land on another dying ancestor.
     public void onUnmount(Widget branch) {
         runtime.checkThread();
+        remembered.remove(branch);
+        if (suspended != null && within(suspended.target().widget(), branch)) suspended = null;
         if (focused == null || !within(focused.widget(), branch)) return;
-        @Nullable FocusTarget old = focused;
-        focused = null;
-        if (old.widget() instanceof TextInputClient field) field.focusLost();
         @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
         @Nullable Widget scope = snapshot == null ? null : trap(snapshot, branch);
         for (@Nullable Widget parent = branch.parent(); parent != null; parent = parent.parent()) {
@@ -179,14 +305,28 @@ public final class FocusManager {
                     && snapshot.isBlockedIgnoring(parent, null, branch)) continue;
             boolean disabled = false;
             for (@Nullable Widget p = parent; p != null; p = p.parent()) disabled |= p.isDisabled();
-            if (disabled) continue;
-            restore.accept(parent, visible);
-            focused = new FocusTarget(parent);
-            if (focusListener != null) focusListener.run();
+            if (disabled || isInert(parent)) continue;
+            change(new FocusTarget(parent), Objects.requireNonNull(origin), visible, true);
             return;
         }
-        visible = false;
-        if (focusListener != null) focusListener.run();
+        change(null, Objects.requireNonNull(origin), false, true);
+    }
+
+    /// Enters a scope through a remembered, preferred or first sequential target.
+    public boolean focusInitial(@Nullable Widget root, FocusOrigin cause) {
+        var snapshot = runtime.lastHitTestSnapshot();
+        if (snapshot == null) return false;
+        if (root != null && root.focusScope().rememberLastFocus()) {
+            var saved = remembered.get(root);
+            if (saved != null && saved.guard().isAlive() && within(saved.target().widget(), root)
+                    && requestFocus(saved.target(), cause, saved.visible() || cause.showsFocusRing())) return true;
+        }
+        var options = candidates(snapshot, false);
+        options.removeIf(t -> root != null && !within(t.widget(), root));
+        for (var t : options) if (t.widget().focusScope().autoFocus()) return requestFocus(t, cause);
+        options.removeIf(t -> t.widget().focusScope().tabIndex() < 0 || !t.widget().isTabStop(t.partId()));
+        options.sort(Comparator.comparingLong(FocusManager::rank));
+        return !options.isEmpty() && requestFocus(options.getFirst(), cause);
     }
 
     /// Selects live, visible targets in the active scope.
@@ -210,38 +350,79 @@ public final class FocusManager {
         return index == 0 ? Long.MAX_VALUE : index;
     }
 
-    /// Moves forward in stable tab order.
-    public boolean moveFocusNext() {
-        return move(1);
+    /// Moves forward in stable keyboard order.
+    public boolean moveFocusNext() { return moveFocusNext(FocusOrigin.KEYBOARD); }
+
+    /// Moves backward in stable keyboard order.
+    public boolean moveFocusPrevious() { return moveFocusPrevious(FocusOrigin.KEYBOARD); }
+
+    /// Moves forward with an explicit source.
+    public boolean moveFocusNext(FocusOrigin cause) { return move(1, cause); }
+
+    /// Moves backward with an explicit source.
+    public boolean moveFocusPrevious(FocusOrigin cause) { return move(-1, cause); }
+
+    /// Ordinary scopes let traversal reach the enclosing boundary.
+    private @Nullable Widget boundary() {
+        for (@Nullable Widget w = focused == null ? null : focused.widget(); w != null; w = w.parent()) {
+            if (w.focusScope().boundaryPolicy() != FocusBoundaryPolicy.EXIT_TO_PARENT || w.focusScope().trapFocus()) return w;
+        }
+        return null;
     }
 
-    /// Moves backward in stable tab order.
-    public boolean moveFocusPrevious() {
-        return move(-1);
-    }
-
-    /// Wraps within the innermost trap or the entire window.
-    private boolean move(int delta) {
-        @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
+    /// Traverses sequential stops inside the active boundary.
+    private boolean move(int delta, FocusOrigin cause) {
+        var snapshot = runtime.lastHitTestSnapshot();
         if (snapshot == null) return false;
         var targets = candidates(snapshot, true);
+        var scope = boundary();
+        if (scope != null) targets.removeIf(t -> !within(t.widget(), scope));
         if (targets.isEmpty()) return false;
         targets.sort(Comparator.comparingLong(FocusManager::rank));
         int index = targets.indexOf(focused);
-        if (index < 0 && delta < 0) index = 0;
-        return moveTo(snapshot, targets.get(Math.floorMod(index + delta, targets.size())));
+        int next = index < 0 ? (delta > 0 ? 0 : targets.size() - 1) : index + delta;
+        if (scope != null && scope.focusScope().boundaryPolicy() == FocusBoundaryPolicy.CLAMP
+                && (next < 0 || next >= targets.size())) return false;
+        return moveTo(snapshot, targets.get(Math.floorMod(next, targets.size())), cause);
     }
 
-    /// Chooses a forward candidate, penalizing perpendicular distance to the navigation axis.
+    /// Moves spatially by keyboard.
     public boolean moveFocusDirection(FocusDirection direction) {
-        @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
-        if (snapshot == null || focused == null) return moveFocusNext();
-        @Nullable var current = snapshot.entry(focused.widget(), focused.partId());
-        if (current == null || snapshot.isBlocked(focused.widget(), focused.partId())) return moveFocusNext();
+        return moveFocusDirection(direction, FocusOrigin.KEYBOARD);
+    }
+
+    /// Checks explicit links and virtual neighbors before geometric scoring.
+    public boolean moveFocusDirection(FocusDirection direction, FocusOrigin cause) {
+        var snapshot = runtime.lastHitTestSnapshot();
+        if (snapshot == null || focused == null) return moveFocusNext(cause);
+        var widget = focused.widget();
+        var current = snapshot.entry(widget, focused.partId());
+        if (current == null || snapshot.isBlocked(widget, focused.partId())) return moveFocusNext(cause);
+        var scope = boundary();
+        var links = widget.focusNeighbors();
+        if (links != null) {
+            var link = switch (direction) {
+                case UP -> links.up();
+                case DOWN -> links.down();
+                case LEFT -> links.left();
+                case RIGHT -> links.right();
+            };
+            var neighbor = link == null ? null : link.owner();
+            if (neighbor != null && (scope == null || within(neighbor, scope))
+                    && moveTo(snapshot, new FocusTarget(neighbor), cause)) return true;
+        }
+        for (@Nullable Widget w = widget; w != null; w = w.parent()) {
+            if (w instanceof VirtualFocusHost host && host.moveVirtualFocus(direction, cause)) return true;
+            if (w == scope) break;
+        }
         var origin = current.worldBounds();
+        double edge = Double.POSITIVE_INFINITY;
+        @Nullable FocusTarget wrapped = null;
         double best = Double.POSITIVE_INFINITY;
         @Nullable FocusTarget chosen = null;
         for (var candidate : candidates(snapshot, false)) {
+            if (candidate.equals(focused) || scope != null && !within(candidate.widget(), scope)
+                    || candidate.widget() instanceof VirtualList<?>) continue;
             var r = Objects.requireNonNull(snapshot.entry(candidate.widget(), candidate.partId())).worldBounds();
             double dx = r.centerX() - origin.centerX(), dy = r.centerY() - origin.centerY();
             double forward = switch (direction) {
@@ -250,7 +431,13 @@ public final class FocusManager {
                 case UP -> -dy;
                 case DOWN -> dy;
             };
-            if (forward <= 0) continue;
+            if (forward <= 0) {
+                if (scope != null && scope.focusScope().boundaryPolicy() == FocusBoundaryPolicy.WRAP && forward < edge) {
+                    edge = forward;
+                    wrapped = candidate;
+                }
+                continue;
+            }
             double side = direction == FocusDirection.UP || direction == FocusDirection.DOWN ? dx : dy;
             double score = forward * forward + 4 * side * side;
             if (score < best) {
@@ -258,12 +445,13 @@ public final class FocusManager {
                 chosen = candidate;
             }
         }
-        return chosen != null && moveTo(snapshot, chosen);
+        if (chosen == null) chosen = wrapped;
+        return chosen != null && moveTo(snapshot, chosen, cause);
     }
 
     /// Only traversal scrolls. Programmatic restoration preserves explicit offsets.
-    private boolean moveTo(HitTestSnapshot snapshot, FocusTarget target) {
-        if (!requestFocus(target, true)) return false;
+    private boolean moveTo(HitTestSnapshot snapshot, FocusTarget target, FocusOrigin cause) {
+        if (!requestFocus(target, cause)) return false;
         reveal(snapshot, target);
         return true;
     }
@@ -277,7 +465,7 @@ public final class FocusManager {
     /// Offscreen mounted descendants can be revealed by focus traversal.
     private static boolean scrollable(Widget widget) {
         for (@Nullable var p = widget.parent(); p != null; p = p.parent()) {
-            if (p instanceof ScrollView || p instanceof VirtualList<?>) return true;
+            if (p instanceof ScrollView || p instanceof VirtualFocusHost) return true;
         }
         return false;
     }

@@ -1,5 +1,6 @@
 package cloud.oruto.widgets.collection;
 
+import cloud.oruto.core.focus.*;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.base.reactive.*;
 import cloud.oruto.core.DirtyDomain;
@@ -18,7 +19,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Common fixed-pitch virtualizer. Slot identities and bindings survive reordering.
 @NotNullByDefault
-abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter {
+abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter, VirtualFocusHost {
     /// Bound content owned by one visible key.
     @NotNullByDefault
     private record Slot<T>(RowBinding<T> binding, Widget widget) {}
@@ -217,6 +218,8 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
             if (!children().equals(Arrays.asList(children))) scope.slots(children);
         });
         slots = next;
+        var focusedSlot = focusKey.value() == null ? null : slots.get(focusKey.value());
+        if (focusedSlot != null) focusKey.realized(runtime(), focusedSlot.widget());
         var tight = BoxConstraints.tightFor(cellWidth(), height);
         for (var slot : slots.values()) {
             int i = slot.binding().index().peek();
@@ -365,5 +368,29 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
             canvas.fillRoundedRect(RoundedRect.of(width - 5, thumbY, 4, thumbH, 2),
                     Brush.solid(palette.borderStrong()));
         }
+    }
+
+    /// Business identity of the focused slot.
+    private final FocusKey focusKey = new FocusKey(this, child -> {
+        for (var entry : slots.entrySet()) {
+            if (entry.getValue().widget() == child) return entry.getKey();
+        }
+        return null;
+    });
+
+    /// Preserves the column when stepping across row boundaries.
+    @Override public boolean moveVirtualFocus(FocusDirection direction, FocusOrigin origin) {
+        int current = focusKey.value() == null ? active() : keys.indexOf(focusKey.value());
+        int next = current < 0 ? 0 : destination(PhysicalKey.valueOf(direction.name()), current);
+        if (next < 0 || next >= keys.size()) return false;
+        Object id = keys.get(next);
+        if (focusKey.value() == null) {
+            if (selection.mode() == SelectionMode.SINGLE) selection.selectSingle(id);
+            else selection.activate(id);
+        } else if (!focusKey.move(id, realizedItem(next), origin)) return false;
+        double top = (next / columns) * pitch;
+        if (top < offset) scrollTo(top);
+        else if (top + height > offset + viewport) scrollTo(top + height - viewport);
+        return true;
     }
 }

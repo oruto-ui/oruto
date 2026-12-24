@@ -28,6 +28,9 @@ public final class Environment {
 
     /// Host shell actions, if available.
     public static final EnvironmentKey<@Nullable DesktopLaunchCapability> DESKTOP_LAUNCH = EnvironmentKey.of(() -> null);
+    /// Native activation state of the owning window.
+    public static final EnvironmentKey<Boolean> WINDOW_FOCUSED = EnvironmentKey.of(() -> true);
+
     /// Current system energy preferences.
     public static final EnvironmentKey<SystemPowerState> SYSTEM_POWER = EnvironmentKey.of(() -> SystemPowerState.UNKNOWN);
 

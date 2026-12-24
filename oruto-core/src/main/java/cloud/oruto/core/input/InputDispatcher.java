@@ -1,5 +1,7 @@
 package cloud.oruto.core.input;
 
+import cloud.oruto.core.focus.FocusOrigin;
+import cloud.oruto.core.focus.FocusManager;
 import cloud.oruto.core.CommitPhase;
 import cloud.oruto.core.MountId;
 import cloud.oruto.core.UiRuntime;
@@ -442,7 +444,7 @@ public final class InputDispatcher {
                     control.handlePointer(pointer);
                 }
             } else if (defaults && event.action() == PointerAction.DOWN && event.button() <= 1) {
-                if (pointer.isDefaultPrevented()) {
+                if (pointer.isDefaultPrevented() || FocusManager.isInert(target)) {
                     pointerFocusHandled = true;
                 } else {
                     @Nullable Widget focusable = target;
@@ -498,6 +500,12 @@ public final class InputDispatcher {
                 composingKeys[key] = event.action() != KeyAction.UP;
                 input.handleKey(keyboard);
                 return true;
+            }
+            if (event.action() == KeyAction.DOWN && !(target instanceof TextInputClient editor && editor.hasPreedit())) {
+                for (@Nullable Widget w = target; w != null; w = w.parent()) {
+                    var handle = w.focusHandle();
+                    if (handle != null && handle.runShortcut(event)) return true;
+                }
             }
             traverse(keyboard, Widget::deliverKey);
             if (frame.isBlocked(target, focus.partId())) return true;
@@ -574,8 +582,8 @@ public final class InputDispatcher {
             if (context.isDefaultPrevented()) return true;
         } finally { context.end(); }
         return switch (event.action()) {
-            case UP, DOWN, LEFT, RIGHT -> manager.moveFocusDirection(FocusDirection.valueOf(event.action().name()));
-            case CONFIRM -> focus == null ? manager.moveFocusNext() : activate(PhysicalKey.ENTER, event);
+            case UP, DOWN, LEFT, RIGHT -> manager.moveFocusDirection(FocusDirection.valueOf(event.action().name()), FocusOrigin.GAMEPAD);
+            case CONFIRM -> focus == null ? manager.moveFocusNext(FocusOrigin.GAMEPAD) : activate(PhysicalKey.ENTER, event);
             case CANCEL -> {
                 boolean handled = activate(PhysicalKey.ESCAPE, event);
                 if (!handled && target instanceof TextInputClient) manager.clearFocus();

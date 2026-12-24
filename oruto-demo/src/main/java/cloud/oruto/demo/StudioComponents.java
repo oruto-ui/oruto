@@ -78,6 +78,8 @@ final class StudioComponents {
                     return current.appearance() == ThemeAppearance.HIGH_CONTRAST
                             ? current.palette().border() : current.palette().borderSubtle();
                 })
+                .pseudo(PseudoState.FOCUS_WITHIN, focused -> focused.bind(StyleKey.BORDER_COLOR,
+                        () -> Theme.from(box.environment()).palette().accent()))
                 .rounded(14)
                 .paddingInline(18)
                 .paddingBlock(14));

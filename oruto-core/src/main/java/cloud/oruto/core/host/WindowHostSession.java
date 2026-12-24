@@ -351,7 +351,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Mounts with inherited logical settings and this target's physical scale.
     public void mount(Widget root, Environment env) {
         requireOpen();
-        environment = env.with(CURRENT, this).with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
+        environment = env.with(CURRENT, this).with(Environment.WINDOW_FOCUSED, windowFocused).with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
                 .with(Environment.INPUT_MODALITY, modality).with(Environment.CONTROLLER_GLYPH_STYLE, glyphs);
         if (desktop != null) environment = environment.with(Environment.DESKTOP_LAUNCH, desktop);
         environment = environment.with(Environment.SYSTEM_POWER, powerState);
@@ -657,15 +657,29 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         };
     }
 
-    /// Drops logical focus and cancels active pointer gestures on deactivation.
+    /// Native activation state.
+    private boolean windowFocused = true;
+
+    /// Whether the native surface has keyboard focus.
+    public boolean isWindowFocused() { return windowFocused; }
+
+    /// Saves the active mount across deactivation and cancels pointer gestures.
     @Override
     public void onFocusChanged(boolean focused) {
+        if (windowFocused == focused) return;
+        windowFocused = focused;
         router.focused = focused;
         if (!focused) router.reset();
-        if (!focused) input(() -> {
-            hover = null;
-            ui.inputDispatcher().cancelAllInteractions();
-            ui.focusManager().clearFocus();
+        input(() -> {
+            environment = environment.with(Environment.WINDOW_FOCUSED, focused);
+            if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+            if (focused) ui.focusManager().restoreWindowFocus();
+            else {
+                hover = null;
+                ui.inputDispatcher().cancelAllInteractions();
+                ui.focusManager().suspendWindowFocus();
+            }
+            syncEditor();
         });
     }
 

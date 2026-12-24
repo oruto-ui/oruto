@@ -305,7 +305,7 @@ final class OrutoShowcase {
 
         var confirmReset = Dialog.of("Reset this clip?",
                         TextWidget.of("Discard the edited title and restore the default interval?"))
-                .actions("Reset", "Keep editing")
+                .actions("Reset", "Keep editing").autoFocusCancel(true)
                 .onConfirm(state::resetClip);
 
         var exportSummary = TextWidget.bind(() -> state.title.get() + "\n"

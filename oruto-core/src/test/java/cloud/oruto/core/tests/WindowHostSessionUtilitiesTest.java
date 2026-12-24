@@ -127,4 +127,30 @@ class WindowHostSessionUtilitiesTest {
         }
         assertNull(host.power);
     }
+
+    /// Deactivation disconnects IME and restoration requires the original live mount.
+    @Test void windowRestoration() {
+        var window = new Window();
+        var field = TextInput.of("saved");
+        try (var session = window.open(new Host())) {
+            session.mount(field);
+            var focus = session.runtime().focusManager();
+            assertTrue(focus.requestFocus(new FocusTarget(field), true));
+            session.onFocusChanged(false);
+            assertNull(focus.currentFocus());
+            assertFalse(session.isWindowFocused());
+            assertFalse(field.environment().get(Environment.WINDOW_FOCUSED));
+            assertNull(window.options);
+            session.onFocusChanged(true);
+            assertTrue(session.isWindowFocused());
+            assertSame(field, java.util.Objects.requireNonNull(focus.currentFocus()).widget());
+            assertEquals(cloud.oruto.core.focus.FocusOrigin.WINDOW_RESTORE, focus.currentFocusOrigin());
+            assertTrue(focus.isFocusVisible());
+            assertNotNull(window.options);
+            session.onFocusChanged(false);
+            session.mount(TextInput.of("replacement"));
+            session.onFocusChanged(true);
+            assertNull(focus.currentFocus());
+        }
+    }
 }

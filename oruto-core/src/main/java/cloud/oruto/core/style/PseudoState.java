@@ -19,7 +19,9 @@ public enum PseudoState {
     /// A selection includes the widget.
     SELECTED,
     /// The widget has a checked value.
-    CHECKED;
+    CHECKED,
+    /// The widget or one of its descendants holds focus.
+    FOCUS_WITHIN;
 
     /// Returns this state's bit in a widget mask.
     public int mask() {

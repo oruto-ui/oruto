@@ -1,5 +1,6 @@
 package cloud.oruto.widgets.collection;
 
+import cloud.oruto.core.focus.*;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
@@ -34,7 +35,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// During interaction the order is stable, including rows awaiting removal.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class VirtualTable<T> extends ContainerWidget implements OverlayPainter {
+public final class VirtualTable<T> extends ContainerWidget implements OverlayPainter, VirtualFocusHost {
     /// Immutable row snapshots.
     private final ReadableSignal<List<T>> items;
     /// Unique stable identity.
@@ -451,6 +452,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         });
         headers = nextHeaders;
         rows = nextRows;
+        if (focusKey.value() != null) focusKey.realized(runtime(), rows.get(focusKey.value()));
         int i = start;
         for (var row : rows.values()) {
             cx.layout(row, BoxConstraints.tightFor(w, height), false);
@@ -606,5 +608,28 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         choose(order.get(next), e.modifiersMask());
         double top = next * (double) height;
         scrollTo(x, top < y ? top : Math.max(y, top + height - body));
+    }
+
+    /// Business identity of the focused slot.
+    private final FocusKey focusKey = new FocusKey(this, child -> {
+        for (var entry : rows.entrySet()) {
+            if (entry.getValue() == child) return entry.getKey();
+        }
+        return null;
+    });
+
+    /// Continues vertical traversal in visual row order.
+    @Override public boolean moveVirtualFocus(FocusDirection direction, FocusOrigin origin) {
+        if (direction == FocusDirection.LEFT || direction == FocusDirection.RIGHT) return false;
+        var key = focusKey.value() == null ? selection.activeKey() : focusKey.value();
+        int current = key == null ? -1 : order.indexOf(key);
+        int next = current + (direction == FocusDirection.DOWN ? 1 : -1);
+        if (next < 0 || next >= order.size()) return false;
+        var id = order.get(next);
+        if (focusKey.value() == null) choose(id, 0);
+        else if (!focusKey.move(id, rows.get(id), origin)) return false;
+        double top = next * (double) height;
+        scrollTo(x, top < y ? top : Math.max(y, top + height - body));
+        return true;
     }
 }

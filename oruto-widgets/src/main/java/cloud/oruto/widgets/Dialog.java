@@ -1,5 +1,6 @@
 package cloud.oruto.widgets;
 
+import cloud.oruto.core.focus.FocusOrigin;
 import cloud.oruto.base.reactive.BooleanSignal;
 import cloud.oruto.base.reactive.ReadableBooleanSignal;
 import cloud.oruto.base.reactive.Signal;
@@ -39,6 +40,18 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class Dialog extends Component {
+    /// Prefer the non-destructive action on entry.
+    private boolean preferCancel;
+
+    /// Requests initial focus on the cancel action.
+    public Dialog autoFocusCancel(boolean enabled) {
+        preferCancel = enabled;
+        return this;
+    }
+
+    /// Cause retained across the modal barrier.
+    private FocusOrigin previousOrigin = FocusOrigin.PROGRAMMATIC;
+
     /// Accessible caption.
     private final String title;
     /// Content retained across openings.
@@ -145,23 +158,21 @@ public final class Dialog extends Component {
             if (visible.get()) {
                 previous = focus.currentFocus();
                 guard = previous == null ? null : previous.widget().mountGuard();
-                int prevMask = previous == null ? 0
-                        : previous.partId() != null && previous.widget() instanceof cloud.oruto.core.control.Control<?, ?> ctrl
-                                ? ctrl.partPseudoStateMask(previous.partId())
-                                : previous.widget().pseudoStateMask();
-                previousVisible = (prevMask & cloud.oruto.core.style.PseudoState.FOCUS_VISIBLE.mask()) != 0;
+                previousVisible = focus.isFocusVisible();
+                previousOrigin = java.util.Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
                 ui.scheduleAfterCommit(() -> {
-                    if (isMounted() && isOpen()) focus.moveFocusNext();
+                    if (isMounted() && isOpen()) focus.focusInitial(this, FocusOrigin.PROGRAMMATIC);
                 });
             } else if (previous != null) {
                 FocusTarget target = previous;
                 @Nullable MountGuard mount = guard;
                 boolean showRing = previousVisible;
+                var cause = previousOrigin;
                 previous = null;
                 guard = null;
                 previousVisible = false;
                 ui.scheduleAfterCommit(() -> {
-                    if (!isOpen() && mount != null && mount.isAlive()) focus.requestFocus(target, showRing);
+                    if (!isOpen() && mount != null && mount.isAlive()) focus.requestFocus(target, cause, showRing);
                 });
             }
         });
@@ -176,6 +187,7 @@ public final class Dialog extends Component {
         }).variant(ControlVariant.ACCENT);
         var secondary = ActionButton.of(cancel, this::close)
                 .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE);
+        if (preferCancel) secondary.focusScope(FocusScopeConfig.autoFocusScope());
         boolean first = env.get(PlatformEtiquette.KEY).confirmButtonFirst();
         var actions = Row.create().gap(10).mainAxisAlignment(MainAxisAlignment.END)
                 .children(first ? primary : secondary, first ? secondary : primary);

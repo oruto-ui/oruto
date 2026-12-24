@@ -1,5 +1,6 @@
 package cloud.oruto.core.widgets;
 
+import cloud.oruto.core.focus.*;
 import cloud.oruto.base.reactive.IntSignal;
 import cloud.oruto.base.reactive.ReadableIntSignal;
 import cloud.oruto.base.reactive.ReadableSignal;
@@ -33,7 +34,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Only rows in the overscanned window own mounts. Measurement corrections preserve the reading anchor.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class VirtualList<T> extends ContainerWidget {
+public final class VirtualList<T> extends ContainerWidget implements VirtualFocusHost {
     /// Live row bindings survive reordering but never outlive a slot.
     @NotNullByDefault
     private record Row<T>(Signal<T> value, IntSignal index, Widget widget) {}
@@ -158,6 +159,7 @@ public final class VirtualList<T> extends ContainerWidget {
                 || !Float.isFinite(overscanExtent) || overscanExtent < 0 || maxRealizationsPerCommit <= 0) {
             throw new IllegalArgumentException("Invalid virtual list extent or budget");
         }
+        focusable(true);
         this.items = Objects.requireNonNull(items);
         key = Objects.requireNonNull(keyExtractor);
         builder = Objects.requireNonNull(itemBuilder);
@@ -377,6 +379,8 @@ public final class VirtualList<T> extends ContainerWidget {
         }
         if (changed) scope.slots(slots);
         active = next;
+        var focusedRow = focusKey.value() == null ? null : active.get(focusKey.value());
+        if (focusedRow != null) focusKey.realized(runtime(), focusedRow.widget());
     }
 
     /// Measures each row once. Any newly exposed rows are scheduled for the next commit.
@@ -408,4 +412,31 @@ public final class VirtualList<T> extends ContainerWidget {
         if (start != first() || limit != end() || active.size() < limit - start) cx.requestNextLayout();
         return size;
     }
+
+    /// A viewport is a recovery target, not an extra sequential stop.
+    @Override public boolean isTabStop(@Nullable cloud.oruto.core.control.PartId part) { return false; }
+
+    /// Resolves adjacent items even when no overscan is configured.
+    @Override public boolean moveVirtualFocus(FocusDirection direction, FocusOrigin origin) {
+        if (focusKey.value() == null || direction == FocusDirection.LEFT || direction == FocusDirection.RIGHT) return false;
+        var index = heights.positions.get(focusKey.value());
+        if (index == null) return false;
+        int next = index + (direction == FocusDirection.DOWN ? 1 : -1);
+        if (next < 0 || next >= values.size()) return false;
+        Object id = heights.keys.get(next);
+        var row = active.get(id);
+        if (!focusKey.move(id, row == null ? null : row.widget(), origin)) return false;
+        double top = heights.top(next);
+        if (top < offset) scrollTo(top);
+        else if (heights.top(next + 1) > offset + viewport) scrollTo(heights.top(next + 1) - viewport);
+        return true;
+    }
+
+    /// Business identity of the focused slot.
+    private final FocusKey focusKey = new FocusKey(this, child -> {
+        for (var entry : active.entrySet()) {
+            if (entry.getValue().widget() == child) return entry.getKey();
+        }
+        return null;
+    });
 }

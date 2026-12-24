@@ -1,5 +1,6 @@
 package cloud.oruto.core.component;
 
+import cloud.oruto.core.focus.*;
 import cloud.oruto.core.input.UiNavigationEvent;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.geometry.Size;
@@ -16,7 +17,6 @@ import cloud.oruto.core.control.PartId;
 import cloud.oruto.core.semantics.SemanticRole;
 import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.environment.Environment;
-import cloud.oruto.core.focus.FocusScopeConfig;
 import cloud.oruto.core.input.EventPhase;
 import cloud.oruto.core.input.HitTestPolicy;
 import cloud.oruto.core.input.PointerEvent;
@@ -50,6 +50,13 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public abstract class Widget implements LayoutParticipant {
+    /// Sparse direct and bubbling callbacks.
+    private static final PropertyKey<EnumMap<FocusEventKind, Consumer<FocusEvent>>> FOCUS_EVENTS = new PropertyKey<>();
+    /// Optional reactive attachment.
+    private static final PropertyKey<FocusHandle> HANDLE = new PropertyKey<>();
+    /// Optional spatial overrides.
+    private static final PropertyKey<FocusNeighbors> NEIGHBORS = new PropertyKey<>();
+
     /// Optional semantic handlers share the sparse event store.
     private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<UiNavigationEvent>>>> NAVIGATION = new PropertyKey<>();
 
@@ -424,7 +431,12 @@ public abstract class Widget implements LayoutParticipant {
 
     /// Clears states belonging only to the retired generation.
     final void resetInteraction() {
-        pseudoStateMask &= ~(PseudoState.FOCUSED.mask() | PseudoState.FOCUS_VISIBLE.mask()
+        var handle = focusHandle();
+        if (handle != null) {
+            store(HANDLE, null);
+            handle.bind(null);
+        }
+        pseudoStateMask &= ~(PseudoState.FOCUS_WITHIN.mask() | PseudoState.FOCUSED.mask() | PseudoState.FOCUS_VISIBLE.mask()
                 | PseudoState.HOVERED.mask() | PseudoState.PRESSED.mask());
     }
 
@@ -699,5 +711,69 @@ public abstract class Widget implements LayoutParticipant {
     /// Delivers the current navigation phase.
     public final void deliverNavigation(RoutedEventContext<UiNavigationEvent> context) {
         deliver(NAVIGATION, context);
+    }
+
+    /// Focus service of this mount.
+    public final FocusManager focusManager() { return runtime().focusManager(); }
+
+    /// Replaces explicit spatial links.
+    public final Widget focusNeighbors(FocusNeighbors neighbors) { return setProperty(NEIGHBORS, neighbors); }
+
+    /// Returns explicit spatial links when present.
+    public final @Nullable FocusNeighbors focusNeighbors() { return property(NEIGHBORS); }
+
+    /// Returns this widget's focus attachment.
+    public final @Nullable FocusHandle focusHandle() { return property(HANDLE); }
+
+    /// Transfers exclusive ownership of the handle.
+    public final Widget focusHandle(@Nullable FocusHandle handle) {
+        checkMutation();
+        var old = focusHandle();
+        if (old == handle) return this;
+        if (handle != null && handle.owner() != null) handle.owner().focusHandle(null);
+        store(HANDLE, handle);
+        if (old != null) old.bind(null);
+        if (handle != null) handle.bind(this);
+        return this;
+    }
+
+    /// Appends a callback in registration order.
+    private Widget listenFocus(FocusEventKind kind, Consumer<FocusEvent> listener) {
+        checkMutation();
+        var events = property(FOCUS_EVENTS);
+        if (events == null) {
+            events = new EnumMap<>(FocusEventKind.class);
+            store(FOCUS_EVENTS, events);
+        }
+        events.merge(kind, listener, Consumer::andThen);
+        return this;
+    }
+
+    /// Delivers one direct or bubbling notification.
+    public final void deliverFocus(FocusEvent event) {
+        var events = property(FOCUS_EVENTS);
+        if (events == null) return;
+        var callback = events.get(event.kind());
+        if (callback != null) callback.accept(event);
+    }
+
+    /// Observes FOCUS events.
+    public final Widget onFocus(Consumer<FocusEvent> listener) {
+        return listenFocus(FocusEventKind.FOCUS, listener);
+    }
+
+    /// Observes BLUR events.
+    public final Widget onBlur(Consumer<FocusEvent> listener) {
+        return listenFocus(FocusEventKind.BLUR, listener);
+    }
+
+    /// Observes FOCUS_IN events.
+    public final Widget onFocusIn(Consumer<FocusEvent> listener) {
+        return listenFocus(FocusEventKind.FOCUS_IN, listener);
+    }
+
+    /// Observes FOCUS_OUT events.
+    public final Widget onFocusOut(Consumer<FocusEvent> listener) {
+        return listenFocus(FocusEventKind.FOCUS_OUT, listener);
     }
 }
