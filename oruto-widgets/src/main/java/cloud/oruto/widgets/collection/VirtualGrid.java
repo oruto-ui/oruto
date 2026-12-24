@@ -136,6 +136,11 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
             x = px;
             y = py;
             if (event.action() == PointerAction.MOVE) {
+                if ((event.buttonsMask() & 1) == 0) {
+                    if (dragging) runtime().inputDispatcher().releasePointerCapture(pointer);
+                    reset();
+                    return;
+                }
                 if (!dragging && Math.hypot(px - anchorX, offset + py - anchorY) >= 4) {
                     runtime().inputDispatcher().setPointerCapture(pointer, this, null);
                     dragging = true;

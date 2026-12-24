@@ -81,7 +81,14 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
         @Override
         public void paint(IconWidget icon, Canvas canvas, Rect box, float scale) {
             var palette = Theme.from(icon.environment()).palette();
-            Color ink = icon.isDisabled() ? palette.textDisabled() : icon.color == null ? palette.textPrimary() : icon.color;
+            boolean disabled = false;
+            for (@Nullable cloud.oruto.core.component.Widget w = icon; w != null; w = w.parent()) {
+                if (w.isDisabled()) {
+                    disabled = true;
+                    break;
+                }
+            }
+            Color ink = disabled ? palette.textDisabled() : icon.color == null ? palette.textPrimary() : icon.color;
             float stroke = Math.clamp(Math.min(box.width(), box.height()) * (1.5f / 16f), 1.0f, 2.5f);
             VectorIcons.paint(canvas, icon.icon, box, ink, stroke);
         }

@@ -65,6 +65,26 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
         applyToggle(pickButton, session.isPickerActive());
         applyToggle(flashButton, session.isDirtyFlashEnabled());
         applyToggle(hudButton, session.isHudVisible());
+        syncSimulators();
+    }
+
+    /// Pairs simulator buttons with live predicates for active-state styling.
+    private final ArrayList<Map.Entry<ActionButton, java.util.function.BooleanSupplier>> simButtons = new ArrayList<>();
+
+    /// Creates a simulator toggle button whose fill reflects the live application environment.
+    private ActionButton simButton(String label, Runnable action, java.util.function.BooleanSupplier active) {
+        var btn = ActionButton.of(label, () -> {
+            action.run();
+            syncSimulators();
+        }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
+        simButtons.add(Map.entry(btn, active));
+        applyToggle(btn, active.getAsBoolean());
+        return btn;
+    }
+
+    /// Refreshes active styling for all simulator toggle buttons on the current page.
+    private void syncSimulators() {
+        for (var entry : simButtons) applyToggle(entry.getKey(), entry.getValue().getAsBoolean());
     }
 
     /// Switches a button between quiet and filled accent appearance.
@@ -87,6 +107,7 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
             return;
         }
         page = session.activeTab();
+        simButtons.clear();
         pickButton = button("Pick", () -> {
             session.setPickerActive(!session.isPickerActive());
             syncToggles();
@@ -144,13 +165,20 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
     /// Scrollable commands for small windows.
     private Widget simulators() {
         var list = Column.create().gap(8).children(
-                row(button("LTR", () -> axes(TextDirection.LTR, WritingMode.HORIZONTAL_TB)),
-                        button("RTL", () -> axes(TextDirection.RTL, WritingMode.HORIZONTAL_TB)),
-                        button("Vertical LR", () -> axes(TextDirection.LTR, WritingMode.VERTICAL_LR))),
-                row(button("High contrast", () -> session.setHighContrastOverride(
-                                !session.appRoot().environment().get(Environment.HIGH_CONTRAST))),
-                        button("Reduced motion", () -> session.setReducedMotionOverride(
-                                !session.appRoot().environment().get(Environment.REDUCED_MOTION)))),
+                row(simButton("LTR", () -> axes(TextDirection.LTR, WritingMode.HORIZONTAL_TB),
+                                () -> session.appRoot().environment().get(Environment.TEXT_DIRECTION) == TextDirection.LTR
+                                        && session.appRoot().environment().get(Environment.WRITING_MODE) == WritingMode.HORIZONTAL_TB),
+                        simButton("RTL", () -> axes(TextDirection.RTL, WritingMode.HORIZONTAL_TB),
+                                () -> session.appRoot().environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL
+                                        && session.appRoot().environment().get(Environment.WRITING_MODE) == WritingMode.HORIZONTAL_TB),
+                        simButton("Vertical LR", () -> axes(TextDirection.LTR, WritingMode.VERTICAL_LR),
+                                () -> session.appRoot().environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_LR)),
+                row(simButton("High contrast", () -> session.setHighContrastOverride(
+                                !session.appRoot().environment().get(Environment.HIGH_CONTRAST)),
+                                () -> session.appRoot().environment().get(Environment.HIGH_CONTRAST)),
+                        simButton("Reduced motion", () -> session.setReducedMotionOverride(
+                                !session.appRoot().environment().get(Environment.REDUCED_MOTION)),
+                                () -> session.appRoot().environment().get(Environment.REDUCED_MOTION))),
                 row(button("Time 1x", () -> session.setTimeScale(1)),
                         button("Time 0.25x", () -> session.setTimeScale(.25f)),
                         button("Time 0.1x", () -> session.setTimeScale(.1f))),
@@ -164,6 +192,7 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
                     session.setHighContrastOverride(null);
                     session.setTimeScale(1);
                     session.setSimulatedDelayMillis(0);
+                    syncSimulators();
                 })),
                 row(button("Hibernate / Resume", session::hibernateAndResume),
                         button("Hot remount", session::triggerHotRemount)),
@@ -271,21 +300,26 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
                 fonts = fontEnv;
             }
             height = rows.size() * PITCH;
-            width = 0;
             y = Math.min(y, Math.max(0, height - area.height()));
             int first = (int) (y / PITCH);
+            float maxWidth = 0;
+            for (int i = first; i < rows.size() && i * PITCH - y < area.height(); i++) {
+                var line = rows.get(i);
+                @Nullable var layout = layouts.computeIfAbsent(line.text(), label -> DevToolsOverlayPainter.shape(fontEnv, label));
+                if (layouts.size() > 128) layouts.pollFirstEntry();
+                if (layout != null) maxWidth = Math.max(maxWidth, layout.extent().width() + 12 + line.indent());
+            }
+            width = maxWidth;
+            x = Math.min(x, Math.max(0, width - area.width()));
             for (int i = first; i < rows.size() && i * PITCH - y < area.height(); i++) {
                 var line = rows.get(i);
                 float top = i * PITCH - y;
                 if (line.accent()) canvas.fillRect(new Rect(0, top, area.width(), PITCH), Brush.solid(palette.surfaceSubtle()));
-                @Nullable var layout = layouts.computeIfAbsent(line.text(), label -> DevToolsOverlayPainter.shape(fontEnv, label));
-                if (layouts.size() > 128) layouts.pollFirstEntry();
+                @Nullable var layout = layouts.get(line.text());
                 if (layout == null) continue;
-                width = Math.max(width, layout.extent().width() + 12 + line.indent());
                 canvas.drawGlyphRuns(layout.glyphRuns(), line.indent() + 6 - x, top + 3,
                         Brush.solid(line.accent() ? palette.accent() : palette.textPrimary()));
             }
-            x = Math.min(x, Math.max(0, width - area.width()));
             if (height > area.height() && area.width() > 3) {
                 float fraction = area.height() / height;
                 canvas.fillRect(new Rect(area.width() - 3, y * fraction, 3, area.height() * fraction),

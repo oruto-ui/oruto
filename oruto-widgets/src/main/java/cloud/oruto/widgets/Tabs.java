@@ -350,28 +350,31 @@ public final class Tabs<K> extends Component {
                             : new Rect(r.x(), r.maxY() - 2, r.width(), 2), Brush.solid(color));
                 }
                 @Nullable var shape = labels.get(i);
-                if (item.icon() != null) {
-                    float labelExtent = shape == null ? 0
-                            : c.vertical() ? shape.extent().height() : shape.extent().width();
-                    float total = 14 + (labelExtent > 0 ? 6 + labelExtent : 0);
-                    if (c.vertical()) {
-                        float start = r.centerY() - total / 2;
-                        VectorIcons.paint(canvas, item.icon(), new Rect(r.centerX() - 7, start, 14, 14), color, 1.5f);
-                        if (shape != null) {
-                            Navigation.label(canvas, new Rect(r.x(), start + 20, r.width(), labelExtent), shape, color);
+                var tabShape = shape;
+                canvas.withClip(r, clip -> {
+                    if (item.icon() != null) {
+                        float labelExtent = tabShape == null ? 0
+                                : c.vertical() ? tabShape.extent().height() : tabShape.extent().width();
+                        float total = 14 + (labelExtent > 0 ? 6 + labelExtent : 0);
+                        if (c.vertical()) {
+                            float start = r.centerY() - total / 2;
+                            VectorIcons.paint(clip, item.icon(), new Rect(r.centerX() - 7, start, 14, 14), color, 1.5f);
+                            if (tabShape != null) {
+                                Navigation.label(clip, new Rect(r.x(), start + 20, r.width(), labelExtent), tabShape, color);
+                            }
+                        } else {
+                            float start = r.centerX() - total / 2;
+                            var iconRect = new Rect(c.rtl() ? r.centerX() + total / 2 - 14 : start, r.centerY() - 7, 14, 14);
+                            VectorIcons.paint(clip, item.icon(), iconRect, color, 1.5f);
+                            if (tabShape != null) {
+                                float textX = c.rtl() ? start : start + 20;
+                                Navigation.label(clip, new Rect(textX, r.y(), labelExtent, r.height()), tabShape, color);
+                            }
                         }
                     } else {
-                        float start = r.centerX() - total / 2;
-                        var iconRect = new Rect(c.rtl() ? r.centerX() + total / 2 - 14 : start, r.centerY() - 7, 14, 14);
-                        VectorIcons.paint(canvas, item.icon(), iconRect, color, 1.5f);
-                        if (shape != null) {
-                            float textX = c.rtl() ? start : start + 20;
-                            Navigation.label(canvas, new Rect(textX, r.y(), labelExtent, r.height()), shape, color);
-                        }
+                        Navigation.label(clip, r, tabShape, color);
                     }
-                } else {
-                    Navigation.label(canvas, r, shape, color);
-                }
+                });
                 c.ring(canvas, r, 5, c.part(i));
             }
         }

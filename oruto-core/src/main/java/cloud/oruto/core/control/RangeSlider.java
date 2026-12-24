@@ -184,7 +184,13 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
             int id = event.pointerId();
             var dispatcher = c.runtime().inputDispatcher();
             if (event.action() == PointerAction.DOWN && (part == null || part == TRACK)) {
+                if (c.isDisabled() || dispatcher.capturedTarget(id) != null
+                        || (c.partPseudoStateMask(LOWER_THUMB) & PseudoState.PRESSED.mask()) != 0
+                        || (c.partPseudoStateMask(UPPER_THUMB) & PseudoState.PRESSED.mask()) != 0) {
+                    return;
+                }
                 var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
+                if (hits.isBlocked(c, part)) return;
                 @Nullable HitTestEntry rail = hits.entry(c, TRACK);
                 var bounds = rail == null ? c.hitEntry().worldBounds() : rail.worldBounds();
                 if (bounds.width() <= 0) return;

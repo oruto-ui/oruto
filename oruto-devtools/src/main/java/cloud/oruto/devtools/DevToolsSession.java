@@ -241,7 +241,7 @@ public final class DevToolsSession implements AutoCloseable {
         if (value) setOpen(true);
         presenter.setDirtyFlashEnabled(value);
         state.flash.set(value);
-        if (!value) telemetry.expire(Long.MAX_VALUE);
+        if (!value) telemetry.clearFlashes();
         refresh();
     }
     /// Statistics visibility.

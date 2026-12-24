@@ -171,4 +171,27 @@ class DialogAndTitlebarTest {
         }
         throw new IllegalStateException("Close button not found");
     }
+
+    /// Clicking non-focusable dialog body content keeps Escape working, and Titlebar.maximized updates live.
+    @Test void clickingDialogBodyKeepsEscapeWorkingAndTitlebarMaximizedLive() {
+        var dialog = Dialog.of("Inspect", Box.create().size(180, 40));
+        try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
+            h.mount(Stack.create().children(dialog));
+            h.runtime().runEventBatch(dialog::open);
+            h.commit();
+            assertTrue(dialog.isOpen());
+            // Click in the non-focusable upper heading area of the centered dialog card.
+            h.click(320, 130);
+            h.pressKey(PhysicalKey.ESCAPE, 0, null);
+            assertFalse(dialog.isOpen());
+        }
+        var bar = Titlebar.of("Studio");
+        try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
+            h.mount(Column.create().children(bar));
+            assertNotNull(h.findByRoleAndName(SemanticRole.BUTTON, "Maximize"));
+            h.runtime().runEventBatch(() -> bar.maximized(true));
+            h.commit();
+            assertNotNull(h.findByRoleAndName(SemanticRole.BUTTON, "Restore"));
+        }
+    }
 }

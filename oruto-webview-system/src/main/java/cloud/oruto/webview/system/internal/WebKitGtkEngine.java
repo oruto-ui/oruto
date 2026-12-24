@@ -44,6 +44,8 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
         static final MemorySegment RESOURCE = stub("vpp", MethodHandles.lookup().in(WebKitGtkEngine.class), "resource", Arena.global());
         /// Script completion.
         static final MemorySegment RESULT = stub("vppp", MethodHandles.lookup().in(WebKitGtkEngine.class), "result", Arena.global());
+        /// Popup navigation policy.
+        static final MemorySegment CREATE = stub("pppp", MethodHandles.lookup().in(WebKitGtkEngine.class), "create", Arena.global());
     }
     /// Application preferences.
     private final WebViewConfig config;
@@ -119,6 +121,7 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
             var manager = ptr("webkit_web_view_get_user_content_manager", web);
             connect(a, manager, "script-message-received::oruto", Hooks.MESSAGE);
             connect(a, web, "load-changed", Hooks.LOAD);
+            connect(a, web, "create", Hooks.CREATE);
             call("ipp", fn("webkit_user_content_manager_register_script_message_handler"), manager, a.allocateFrom("oruto"));
             var script = (MemorySegment)call("ppiipp", fn("webkit_user_script_new"),
                     a.allocateFrom(WebViewBridgeScripts.WEBKITGTK_SHIM), 1, 0, NULL, NULL);
@@ -152,29 +155,49 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
     private static void message(MemorySegment manager, MemorySegment data, MemorySegment id) {
         try {
             var owner = LIVE.get(id.address());
-            if (owner == null) return;
-            var text = ptr("jsc_value_to_string", ptr("webkit_javascript_result_get_js_value", data));
+            if (owner == null || owner.closed || data.address() == 0) return;
+            var js = ptr("webkit_javascript_result_get_js_value", data);
+            if (js.address() == 0) return;
+            var text = ptr("jsc_value_to_string", js);
+            if (text.address() == 0) return;
             try {
                 var msg = WebViewBridgeScripts.decodeMessage(utf8(text));
                 owner.host.onMessageFromJs(msg.channel(), msg.payload());
             } finally { invoke("g_free", text); }
         } catch (Throwable ignored) { }
     }
+    /// Suppresses unmanaged popups and forwards their target URI to the host callback.
+    private static MemorySegment create(MemorySegment view, MemorySegment action, MemorySegment id) {
+        try {
+            var owner = LIVE.get(id.address());
+            if (owner != null && !owner.closed && action.address() != 0) {
+                var req = ptr("webkit_navigation_action_get_request", action);
+                if (req.address() != 0) {
+                    var raw = utf8(ptr("webkit_uri_request_get_uri", req));
+                    if (!raw.isEmpty()) owner.host.onPopupRequested(URI.create(raw));
+                }
+            }
+        } catch (Throwable ignored) { }
+        return NULL;
+    }
     /// Publishes navigation state.
     private static void load(MemorySegment view, int event, MemorySegment id) {
         try {
             var owner = LIVE.get(id.address());
-            if (owner != null) owner.host.onStateChanged(new WebViewState(utf8(ptr("webkit_web_view_get_uri", view)),
-                    utf8(ptr("webkit_web_view_get_title", view)), event != 3, event == 3 ? 1 : 0,
-                    (int)call("ip", fn("webkit_web_view_can_go_back"), view) != 0,
-                    (int)call("ip", fn("webkit_web_view_can_go_forward"), view) != 0));
+            if (owner != null && !owner.closed && view.address() != 0) {
+                owner.host.onStateChanged(new WebViewState(utf8(ptr("webkit_web_view_get_uri", view)),
+                        utf8(ptr("webkit_web_view_get_title", view)), event != 3, event == 3 ? 1 : 0,
+                        (int)call("ip", fn("webkit_web_view_can_go_back"), view) != 0,
+                        (int)call("ip", fn("webkit_web_view_can_go_forward"), view) != 0));
+            }
         } catch (Throwable ignored) { }
     }
     /// Responds with a GLib-owned copy of application bytes.
     private static void resource(MemorySegment request, MemorySegment id) {
         try (var a = Arena.ofConfined()) {
             var owner = LIVE.get(id.address());
-            @Nullable var response = owner == null ? null : owner.host.resolveScheme(new WebResourceRequest(
+            if (owner == null || owner.closed || request.address() == 0) return;
+            @Nullable var response = owner.host.resolveScheme(new WebResourceRequest(
                     URI.create(utf8(ptr("webkit_uri_scheme_request_get_uri", request)))));
             if (response == null) response = new WebResourceResponse(404, "text/plain", new byte[0]);
             var data = response.body();
@@ -206,24 +229,27 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
     }
     /// Loads a URL.
     @Override public void loadUrl(String url) {
+        if (closed || web.address() == 0) return;
         try (var a = Arena.ofConfined()) { call("vpp", fn("webkit_web_view_load_uri"), web, a.allocateFrom(url)); }
     }
     /// Loads an inline document.
     @Override public void loadHtml(String html, @Nullable String base) {
+        if (closed || web.address() == 0) return;
         try (var a = Arena.ofConfined()) {
             call("vppp", fn("webkit_web_view_load_html"), web, a.allocateFrom(html), base == null ? NULL : a.allocateFrom(base));
         }
     }
     /// Reloads the current page.
-    @Override public void reload() { invoke("webkit_web_view_reload", web); }
+    @Override public void reload() { if (!closed && web.address() != 0) invoke("webkit_web_view_reload", web); }
     /// Cancels navigation.
-    @Override public void stop() { invoke("webkit_web_view_stop_loading", web); }
+    @Override public void stop() { if (!closed && web.address() != 0) invoke("webkit_web_view_stop_loading", web); }
     /// Navigates back.
-    @Override public void goBack() { invoke("webkit_web_view_go_back", web); }
+    @Override public void goBack() { if (!closed && web.address() != 0) invoke("webkit_web_view_go_back", web); }
     /// Navigates forward.
-    @Override public void goForward() { invoke("webkit_web_view_go_forward", web); }
+    @Override public void goForward() { if (!closed && web.address() != 0) invoke("webkit_web_view_go_forward", web); }
     /// Executes asynchronously on the GTK context.
     @Override public CompletableFuture<String> evaluateJs(String script) {
+        if (closed || web.address() == 0) return CompletableFuture.failedFuture(new IllegalStateException("WebView closed"));
         var future = new CompletableFuture<String>();
         long id = IDS.incrementAndGet();
         scripts.add(id);

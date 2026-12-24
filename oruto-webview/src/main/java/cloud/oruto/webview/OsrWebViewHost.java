@@ -38,7 +38,9 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
     /// Active drag pointer captured by this browser surface, or -1.
     private int dragPointer = -1;
     /// Owner UI thread recorded during mount for synchronous same-thread cursor updates.
-    private @Nullable Thread uiThread;
+    private volatile @Nullable Thread uiThread;
+    /// UI executor captured during mount for safe off-thread cursor updates.
+    private volatile @Nullable java.util.concurrent.Executor uiExecutor;
     /// Candidate placement.
     ImeAnchor anchor = new ImeAnchor(Rect.EMPTY, Rect.EMPTY, ImeTextOrientation.HORIZONTAL);
 
@@ -53,7 +55,8 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
             if (p.action() == PointerAction.DOWN && p.button() == 1 && dragPointer == -1) {
                 dragPointer = p.pointerId();
                 runtime().inputDispatcher().setPointerCapture(dragPointer, this, null);
-            } else if ((p.action() == PointerAction.UP || p.action() == PointerAction.CANCEL)
+            } else if ((p.action() == PointerAction.CANCEL
+                    || (p.action() == PointerAction.UP && (p.buttonsMask() == 0 || p.button() == 1)))
                     && p.pointerId() == dragPointer) {
                 runtime().inputDispatcher().releasePointerCapture(dragPointer);
                 dragPointer = -1;
@@ -71,6 +74,7 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
     @Override protected void onMount() {
         super.onMount();
         uiThread = Thread.currentThread();
+        uiExecutor = environment().get(cloud.oruto.core.environment.Environment.UI_EXECUTOR);
         controller.osr = this;
         engine.attach(channel);
         remove = Objects.requireNonNull(environment().get(WindowHostSession.CURRENT)).observeEmbedding(this::sync);
@@ -101,35 +105,54 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
         if (remove != null) remove.run();
         dragPointer = -1;
         uiThread = null;
+        uiExecutor = null;
         super.onUnmount();
         controller.disconnect();
         channel.close();
     }
     /// Updates the browser cursor synchronously on the UI thread, or marshals from worker threads.
     public void cursorShape(CursorShape value) {
+        @Nullable Thread owner = uiThread;
+        if (owner != Thread.currentThread()) {
+            @Nullable var exec = uiExecutor;
+            if (owner == null) {
+                style(s -> s.cursor(value));
+                return;
+            }
+            if (exec != null) {
+                exec.execute(() -> {
+                    if (isMounted()) style(s -> s.cursor(value));
+                });
+            }
+            return;
+        }
         if (!isMounted()) {
             style(s -> s.cursor(value));
             return;
         }
         var phase = runtime().currentPhase();
-        if (Thread.currentThread() == uiThread && (phase == cloud.oruto.core.CommitPhase.IDLE
+        if (phase == cloud.oruto.core.CommitPhase.IDLE
                 || phase == cloud.oruto.core.CommitPhase.EVENT_BATCH
-                || phase == cloud.oruto.core.CommitPhase.POST_COMMIT_EFFECTS)) {
+                || phase == cloud.oruto.core.CommitPhase.POST_COMMIT_EFFECTS) {
             style(s -> s.cursor(value));
             return;
         }
-        environment().get(cloud.oruto.core.environment.Environment.UI_EXECUTOR).execute(() -> {
-            if (isMounted()) style(s -> s.cursor(value));
-        });
+        @Nullable var exec = uiExecutor;
+        if (exec != null) {
+            exec.execute(() -> {
+                if (isMounted()) style(s -> s.cursor(value));
+            });
+        }
     }
     /// Browser accepts native edits.
     @Override public boolean acceptsEdits() { return true; }
     /// Current preedit status.
     @Override public boolean hasPreedit() { return composing; }
-    /// Delivers physical keys exactly once while letting Tab traverse focus.
+    /// Delivers physical keys exactly once while letting Tab traverse focus without getting stuck.
     @Override public void handleKey(RoutedEventContext<KeyEvent> context) {
+        if (context.event().physicalKey() == PhysicalKey.TAB) return;
         engine.sendKeyEvent(context.event());
-        if (context.event().physicalKey() != PhysicalKey.TAB) context.preventDefault();
+        context.preventDefault();
     }
     /// Cancels transient input on blur.
     @Override public void focusLost() { composing = focused = false; engine.setFocused(false); }

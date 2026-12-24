@@ -199,52 +199,93 @@ public final class ColorGlyphArtwork implements ColrPainter {
         fill(Gradient.linear(p0, p1, stops, spread(mode), GradientInterpolation.SRGB));
     }
 
-    /// Paints a radial ramp, honoring inner radius and reversed radii when concentric.
+    /// Paints a radial ramp, remapping `[lo, hi]` before reversing when `r0 > r1`.
     public void fillRadialGradient(Point a, float r0, Point b, float r1, ColrExtend mode, ColrColorLine line) {
-        boolean reverse = r0 > r1;
-        if (reverse) {
-            Point tp = a; a = b; b = tp;
-            float tr = r0; r0 = r1; r1 = tr;
-        }
         float[] range = new float[2];
-        var stops = stops(line, range, reverse);
+        var stops = stops(line, range, false);
         if (range[0] != 0f || range[1] != 1f) {
             float baseR0 = r0, baseR1 = r1;
             Point baseA = a, baseB = b;
             a = lerp(baseA, baseB, range[0]);
             b = lerp(baseA, baseB, range[1]);
-            r0 = Math.max(0f, baseR0 + (baseR1 - baseR0) * range[0]);
-            r1 = Math.max(0f, baseR0 + (baseR1 - baseR0) * range[1]);
+            r0 = baseR0 + (baseR1 - baseR0) * range[0];
+            r1 = baseR0 + (baseR1 - baseR0) * range[1];
         }
+        if (r0 > r1) {
+            Point tp = a; a = b; b = tp;
+            float tr = r0; r0 = r1; r1 = tr;
+            var reversed = new ArrayList<ColorStop>(stops.size());
+            for (int i = stops.size() - 1; i >= 0; i--) {
+                var s = stops.get(i);
+                reversed.add(new ColorStop(1f - s.offset(), s.color()));
+            }
+            stops = reversed;
+        }
+        r0 = Math.max(0f, r0);
+        r1 = Math.max(0f, r1);
         if (r0 > 0f && r1 > r0 && a.equals(b)) {
             float inner = r0 / r1;
             var mapped = new ArrayList<ColorStop>(stops.size());
             for (var s : stops) mapped.add(new ColorStop(Math.clamp(inner + s.offset() * (1f - inner), 0f, 1f), s.color()));
             stops = mapped;
         }
-        fill(Gradient.radial(b, Math.max(0f, r1), stops, spread(mode), GradientInterpolation.SRGB));
+        fill(Gradient.radial(b, r1, stops, spread(mode), GradientInterpolation.SRGB));
     }
 
-    /// Approximates a sweep with adjacent colored wedges.
+    /// Interpolates adjacent sweep color stops in sRGB space across the inverse-transformed bounds.
     public void fillSweepGradient(Point center, float start, float end, ColrExtend mode, ColrColorLine line) {
-        if (line.stopCount() == 0 || start == end) return;
-        float r = bounds.width() + bounds.height();
+        int count = line.stopCount();
+        if (count == 0 || start == end) return;
+        Rect area = bounds;
+        @Nullable Affine inverse = transforms.element().invert();
+        if (inverse != null && Math.abs(transforms.element().determinant()) > 1e-12) {
+            area = inverse.transformBounds(bounds);
+        }
+        float r = 0f;
+        float[] xs = {area.x(), area.maxX()};
+        float[] ys = {area.y(), area.maxY()};
+        for (float px : xs) {
+            for (float py : ys) {
+                r = Math.max(r, (float) Math.hypot(px - center.x(), py - center.y()));
+            }
+        }
+        if (r <= 0f) r = bounds.width() + bounds.height();
         for (int i = 0; i < 360; i += 2) {
-            float t = (i+1-start)/(end-start);
+            float t = (i + 1 - start) / (end - start);
             if (mode == ColrExtend.REPEAT) t -= (float) Math.floor(t);
-            if (mode == ColrExtend.REFLECT) t = (float) Math.abs(Math.IEEEremainder(t, 2f));
-            int j = 0;
-            while (j+1 < line.stopCount() && line.stopOffset(j+1) <= t) j++;
-            var brush = Brush.solid(line.stopColor(j));
+            else if (mode == ColrExtend.REFLECT) t = (float) Math.abs(Math.IEEEremainder(t, 2f));
+            else t = Math.clamp(t, line.stopOffset(0), line.stopOffset(count - 1));
+            Color color = sampleStop(line, t);
+            var brush = Brush.solid(color);
             var p = Path.builder();
             p.moveTo(center.x(), center.y());
-            for (int k = i; k <= i+2; k += 2) {
-                p.lineTo(center.x()+r*(float) Math.cos(Math.toRadians(k)),
-                        center.y()+r*(float) Math.sin(Math.toRadians(k)));
+            for (int k = i; k <= i + 2; k += 2) {
+                p.lineTo(center.x() + r * (float) Math.cos(Math.toRadians(k)),
+                        center.y() + r * (float) Math.sin(Math.toRadians(k)));
             }
             p.closePath();
             var path = p.build();
             frames.element().add(c -> c.fillPath(path, FillRule.NON_ZERO, brush));
         }
+    }
+
+    /// Linearly interpolates between adjacent stops in sRGB space for sweep wedges.
+    private static Color sampleStop(ColrColorLine line, float t) {
+        int count = line.stopCount();
+        if (t <= line.stopOffset(0)) return line.stopColor(0);
+        for (int j = 0; j + 1 < count; j++) {
+            float o0 = line.stopOffset(j), o1 = line.stopOffset(j + 1);
+            if (t <= o1) {
+                if (o1 <= o0) return line.stopColor(j + 1);
+                float u = (t - o0) / (o1 - o0);
+                var c0 = line.stopColor(j).toSrgb();
+                var c1 = line.stopColor(j + 1).toSrgb();
+                return Color.srgb(c0.c0() + (c1.c0() - c0.c0()) * u,
+                        c0.c1() + (c1.c1() - c0.c1()) * u,
+                        c0.c2() + (c1.c2() - c0.c2()) * u,
+                        Math.clamp(c0.alpha() + (c1.alpha() - c0.alpha()) * u, 0f, 1f));
+            }
+        }
+        return line.stopColor(count - 1);
     }
 }

@@ -243,14 +243,14 @@ final class Cff {
             }
             boundary(global, count(global));
             dict();
-            if (!matrix) {
-                a /= 1000;
-                d /= 1000;
-            }
             require(fdArray >= 0 && select >= 0 && (select == 0 || fdArray != 0));
             if (fdArray != 0) {
                 select(fdArray, fd(glyph));
                 dict();
+            }
+            if (!matrix) {
+                a /= 1000;
+                d /= 1000;
             }
             pos = privateStart;
             end = pos + privateSize;

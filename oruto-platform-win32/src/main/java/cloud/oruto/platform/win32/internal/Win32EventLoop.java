@@ -253,7 +253,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         checkOwner();
         if (!windows.containsKey(hwnd)) throw new IllegalArgumentException("Unknown window");
         switch (message) {
-            case 0x001A, 0x0020, 0x031A, 0x003D, 0x0084, 0x0100, 0x0101, 0x0102, 0x010D, 0x010E, 0x010F -> {}
+            case 0x001A, 0x0020, 0x031A, 0x003D, 0x0084, 0x0100, 0x0101, 0x0102, 0x0104, 0x0105,
+                 0x010D, 0x010E, 0x010F, 0x0207, 0x0208, 0x020B, 0x020C -> {}
             default -> throw new IllegalArgumentException("Expected a scalar window message");
         }
         if (message == 0x001A && lParam != 0) throw new IllegalArgumentException("Expected no settings string");

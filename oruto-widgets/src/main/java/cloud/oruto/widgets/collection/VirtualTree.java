@@ -148,12 +148,19 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>> {
             hitTestPolicy(HitTestPolicy.PASSTHROUGH);
         }
 
-        /// Invalidates the presentation when disclosure or theme changes.
+        /// Invalidates the presentation when disclosure, selection or theme changes.
         @Override
         protected void onMount() {
             watchLayout(() -> {
                 value.get();
                 Theme.from(environment());
+            });
+            boolean[] selected = {selection.selectedKeys().peek().contains(value.peek().key())};
+            watchPaintChange(() -> {
+                boolean next = selection.selectedKeys().get().contains(value.peek().key());
+                if (next == selected[0]) return false;
+                selected[0] = next;
+                return true;
             });
         }
 

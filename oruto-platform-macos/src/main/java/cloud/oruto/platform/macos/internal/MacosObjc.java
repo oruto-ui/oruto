@@ -16,9 +16,9 @@ import static cloud.oruto.platform.macos.internal.MacosStructs.*;
 public final class MacosObjc {
     /// Absolute framework symbols with their result and parameter types.
     private static final @Unmodifiable Map<String,String> FUNCTIONS = Map.ofEntries(
-            Map.entry("GetApplicationEventTarget","p"), Map.entry("InstallEventHandler","ippippp"),
+            Map.entry("GetApplicationEventTarget","p"), Map.entry("InstallEventHandler","ipplppp"),
             Map.entry("RegisterEventHotKey","iiiKpip"), Map.entry("UnregisterEventHotKey","ip"),
-            Map.entry("GetEventParameter","ipiipipp"), Map.entry("RemoveEventHandler","ip"),
+            Map.entry("GetEventParameter","ipiiplpp"), Map.entry("RemoveEventHandler","ip"),
             Map.entry("pthread_main_np","i"), Map.entry("objc_getClass","pp"),
             Map.entry("sel_registerName","pp"), Map.entry("objc_allocateClassPair","pppl"),
             Map.entry("class_addMethod","bpppp"), Map.entry("objc_registerClassPair","vp"),

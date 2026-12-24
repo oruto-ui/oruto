@@ -32,18 +32,23 @@ final class WindowInput {
     boolean dispatch(int message, long wParam, long lParam, SurfaceEventListener listener) {
         switch (message) {
             case 0x0100, 0x0101, 0x0104, 0x0105 -> {
-                // Forward Alt combinations except OS-owned shortcuts (Alt+F4, Alt+Space, Alt+Tab, Alt+Esc).
+                // Forward Alt combinations and F10/sys-key releases except OS-owned Alt shortcuts.
                 int mask = modifiers();
-                if (message >= 0x0104 && ((mask & 4) == 0 || wParam == 0x73 || wParam == 0x20
-                        || wParam == 0x09 || wParam == 0x1B)) return false;
+                if (message >= 0x0104) {
+                    boolean isSysUp = message == 0x0105;
+                    boolean isF10 = wParam == 0x79;
+                    boolean osOwned = (mask & 4) != 0 && (wParam == 0x73 || wParam == 0x20
+                            || wParam == 0x09 || wParam == 0x1B);
+                    if (osOwned || (!isSysUp && !isF10 && (mask & 4) == 0)) return false;
+                }
                 var action = (message & 1) != 0 ? HostKeyAction.UP
                         : (lParam & 0x40000000L) != 0 ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
                 listener.onKeyEvent(new HostKeyEvent(action, (int) wParam, (int) (lParam >>> 16) & 0x1ff,
                         null, mask, System.nanoTime()));
             }
             case 0x0106 -> {
-                // TranslateMessage posts WM_SYSCHAR for handled Alt combinations; keep Alt+Space for system menu.
-                return (modifiers() & 4) != 0 && wParam != 0x20;
+                // TranslateMessage posts WM_SYSCHAR with KF_ALTDOWN set; keep Alt+Space for system menu.
+                return (lParam & 0x20000000L) != 0 && wParam != 0x20;
             }
             case 0x0102 -> character((char) wParam, (int) (lParam >>> 16) & 0x1ff, listener);
             case 0x0200, 0x0201, 0x0202, 0x0204, 0x0205, 0x0207, 0x0208, 0x020A, 0x020B, 0x020C, 0x020E ->
@@ -122,12 +127,12 @@ final class WindowInput {
             case 0x0201, 0x0204, 0x0207, 0x020B -> {
                 buttons |= buttonBit;
                 if (IsWindowVisible.number(window.hwnd) != 0) SetCapture.pointer(window.hwnd);
-                emit(HostPointerAction.DOWN, button, 0, 0, listener);
+                emit(HostPointerAction.DOWN, buttonBit, 0, 0, listener);
             }
             case 0x0202, 0x0205, 0x0208, 0x020C -> {
                 buttons &= ~buttonBit;
                 try {
-                    emit(HostPointerAction.UP, button, 0, 0, listener);
+                    emit(HostPointerAction.UP, buttonBit, 0, 0, listener);
                 } finally {
                     if (buttons == 0 && GetCapture.pointer().address() == window.nativeHandle()
                             && window.nativeHandle() != 0) ReleaseCapture.number();

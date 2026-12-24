@@ -24,6 +24,10 @@ final class MacosEventLoop implements HostEventLoop {
     final MemorySegment app;
     /// One outstanding synthetic wakeup at most.
     private final java.util.concurrent.atomic.AtomicBoolean signaled = new java.util.concurrent.atomic.AtomicBoolean();
+    /// Unique tag for synthetic wakeup NSEvents so app-defined events pass through undisturbed.
+    private static final short WAKE_SUBTYPE = 0x4F52;
+    /// Distinct payload marker for synthetic wakeup NSEvents.
+    private static final long WAKE_DATA = 0x4F52_5554_4FL;
     /// Ends the outer loop.
     private volatile boolean exit;
 
@@ -45,7 +49,7 @@ final class MacosEventLoop implements HostEventLoop {
         try (var scope = pool(); var a = Arena.ofConfined()) {
             var event = msg("plPldlpsll",cls("NSEvent"),
                     "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:",
-                    15L,box(a,0,0),0L,0d,0L,NULL,(short)0,0L,0L);
+                    15L,box(a,0,0),0L,0d,0L,NULL,WAKE_SUBTYPE,WAKE_DATA,0L);
             msg("vpb",app,"postEvent:atStart:",event,(byte)0);
         }
     }
@@ -54,7 +58,8 @@ final class MacosEventLoop implements HostEventLoop {
         if (!isPlatformThread()) throw new IllegalStateException("Expected main thread");
         while (!exit) {
             try (var scope = pool()) {
-
+                // Reset before draining queued tasks so concurrent posts always enqueue a fresh wake event.
+                signaled.set(false);
                 @Nullable var task = queue.peek();
                 if (task != null && task.due <= System.nanoTime()) {
                     queue.remove(task);
@@ -68,8 +73,10 @@ final class MacosEventLoop implements HostEventLoop {
                 var event = (MemorySegment)msg("plppb",app,"nextEventMatchingMask:untilDate:inMode:dequeue:",
                         -1L,date,str("kCFRunLoopDefaultMode"),(byte)1);
                 if (event.address()!=0) {
-                    if (number(event,"type")==15) signaled.set(false);
-                    else send(app,"sendEvent:",event);
+                    if (number(event,"type")==15 && (short)msg("s",event,"subtype")==WAKE_SUBTYPE
+                            && number(event,"data1")==WAKE_DATA) {
+                        signaled.set(false);
+                    } else send(app,"sendEvent:",event);
                 }
                 send(app,"updateWindows");
             }

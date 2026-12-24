@@ -116,6 +116,7 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
     public Rect captionControlsInset() {
         window.requireLive();
         int dpi = GetDpiForWindow.number(window.hwnd);
+        if (dpi == 0) dpi = 96;
         float width = window.metrics().logicalSize().width();
         float controls = Math.min(width, 3 * GetSystemMetricsForDpi.number(30, dpi) * 96f / dpi);
         return new Rect(width - controls, 0, controls, GetSystemMetricsForDpi.number(31, dpi) * 96f / dpi);

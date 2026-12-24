@@ -108,6 +108,9 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
             for (String method : List.of("webView:didStartProvisionalNavigation:", "webView:didFinishNavigation:",
                     "userContentController:didReceiveScriptMessage:", "webView:startURLSchemeTask:", "webView:stopURLSchemeTask:"))
                 method(cls, method, callback, "v@:@@");
+            var failed = stub("vppppp", MethodHandles.lookup(), "failed", Arena.global());
+            for (String method : List.of("webView:didFailNavigation:withError:", "webView:didFailProvisionalNavigation:withError:"))
+                method(cls, method, failed, "v@:@@@");
             method(cls, "webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:",
                     stub("ppppppp", MethodHandles.lookup(), "popup", Arena.global()), "@@:@@@@");
             call("vp", symbol(LIB, "objc_registerClassPair"), cls);
@@ -119,22 +122,40 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
                                        MemorySegment config, MemorySegment action, MemorySegment features) {
         try {
             var owner = LIVE.get(self.address());
-            if (owner != null) owner.host.onPopupRequested(URI.create(text(ptr(ptr(ptr(action, "request"), "URL"), "absoluteString"))));
+            if (owner != null && !owner.closed) {
+                var raw = text(ptr(ptr(ptr(action, "request"), "URL"), "absoluteString"));
+                if (!raw.isEmpty()) owner.host.onPopupRequested(URI.create(raw));
+            }
         } catch (Throwable ignored) { }
         return NULL;
+    }
+    /// Reports navigation failures while preserving the live UI state.
+    private static void failed(MemorySegment self, MemorySegment cmd, MemorySegment sender,
+                               MemorySegment navigation, MemorySegment error) {
+        try {
+            var owner = LIVE.get(self.address());
+            if (owner == null || owner.closed || sender.address() == 0) return;
+            var urlObj = ptr(sender, "URL");
+            String urlStr = urlObj.address() == 0 ? "" : text(ptr(urlObj, "absoluteString"));
+            String titleStr = text(ptr(sender, "title"));
+            owner.host.onStateChanged(new WebViewState(urlStr, titleStr, false, 1,
+                    flag(sender, "canGoBack"), flag(sender, "canGoForward")));
+        } catch (Throwable ignored) { }
     }
     /// Dispatches only to a live main-thread engine.
     private static void event(MemorySegment self, MemorySegment cmd, MemorySegment sender, MemorySegment arg) {
         try {
             var owner = LIVE.get(self.address());
-            if (owner == null) return;
+            if (owner == null || owner.closed || sender.address() == 0) return;
             if (cmd.equals(sel("webView:startURLSchemeTask:"))) owner.resource(arg);
             else if (cmd.equals(sel("userContentController:didReceiveScriptMessage:"))) {
                 var msg = WebViewBridgeScripts.decodeMessage(text(ptr(arg, "body")));
                 owner.host.onMessageFromJs(msg.channel(), msg.payload());
             } else if (!cmd.equals(sel("webView:stopURLSchemeTask:"))) {
                 boolean loading = cmd.equals(sel("webView:didStartProvisionalNavigation:"));
-                owner.host.onStateChanged(new WebViewState(text(ptr(ptr(sender, "URL"), "absoluteString")),
+                var urlObj = ptr(sender, "URL");
+                String urlStr = urlObj.address() == 0 ? "" : text(ptr(urlObj, "absoluteString"));
+                owner.host.onStateChanged(new WebViewState(urlStr,
                         text(ptr(sender, "title")), loading, loading ? 0 : 1, flag(sender, "canGoBack"), flag(sender, "canGoForward")));
             }
         } catch (Throwable ignored) { }
@@ -202,33 +223,71 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
     }
 
     /// Loads a request.
-    @Override public void loadUrl(String value) { ptr(web, "loadRequest:", ptr(cls("NSURLRequest"), "requestWithURL:", url(value))); }
+    @Override public void loadUrl(String value) {
+        if (closed || web.address() == 0) return;
+        ptr(web, "loadRequest:", ptr(cls("NSURLRequest"), "requestWithURL:", url(value)));
+    }
     /// Loads HTML with a document base.
     @Override public void loadHtml(String html, @Nullable String base) {
+        if (closed || web.address() == 0) return;
         call("ppppp", SEND, web, sel("loadHTMLString:baseURL:"), str(html), base == null ? NULL : url(base));
     }
     /// Reloads the document.
-    @Override public void reload() { ptr(web, "reload"); }
+    @Override public void reload() { if (!closed && web.address() != 0) ptr(web, "reload"); }
     /// Cancels navigation.
-    @Override public void stop() { send(web, "stopLoading"); }
+    @Override public void stop() { if (!closed && web.address() != 0) send(web, "stopLoading"); }
     /// Navigates back.
-    @Override public void goBack() { ptr(web, "goBack"); }
+    @Override public void goBack() { if (!closed && web.address() != 0) ptr(web, "goBack"); }
     /// Navigates forward.
-    @Override public void goForward() { ptr(web, "goForward"); }
-    /// Releases a pending result even when the browser returns an error.
+    @Override public void goForward() { if (!closed && web.address() != 0) ptr(web, "goForward"); }
+    /// Releases a pending result even when the browser returns an error, serializing basic values as JSON.
     private static void completion(MemorySegment block, MemorySegment result, MemorySegment error) {
         try {
             var data = block.reinterpret(48);
             var owner = LIVE.get(data.get(JAVA_LONG, 32));
-            if (owner == null) return;
+            if (owner == null || owner.closed) return;
             var future = owner.scripts.remove(data.get(JAVA_LONG, 40));
             if (future == null) return;
             if (error.address() != 0) future.completeExceptionally(new IllegalStateException(text(ptr(error, "localizedDescription"))));
-            else future.complete(result.address() == 0 ? "null" : text(ptr(result, "description")));
+            else future.complete(toJson(result));
         } catch (Throwable ignored) { }
+    }
+    /// Formats Objective-C JavaScript evaluation results as JSON literals.
+    private static String toJson(MemorySegment result) {
+        if (result.address() == 0
+                || (byte)call("bppp", SEND, result, sel("isKindOfClass:"), cls("NSNull")) != 0) return "null";
+        if ((byte)call("bppp", SEND, result, sel("isKindOfClass:"), cls("NSString")) != 0) {
+            return quoteJson(text(result));
+        }
+        if ((byte)call("bppp", SEND, result, sel("isKindOfClass:"), cls("NSNumber")) != 0) {
+            return text(ptr(result, "stringValue"));
+        }
+        return quoteJson(text(ptr(result, "description")));
+    }
+    /// Escapes a string as a JSON literal without reflection or external codecs.
+    private static String quoteJson(String value) {
+        var out = new StringBuilder(value.length() + 2).append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            switch (ch) {
+                case '"' -> out.append("\\\"");
+                case '\\' -> out.append("\\\\");
+                case '\b' -> out.append("\\b");
+                case '\f' -> out.append("\\f");
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                default -> {
+                    if (ch < 0x20) out.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
+                    else out.append(ch);
+                }
+            }
+        }
+        return out.append('"').toString();
     }
     /// Uses a copied block with only numeric captures.
     @Override public CompletableFuture<String> evaluateJs(String script) {
+        if (closed || web.address() == 0) return CompletableFuture.failedFuture(new IllegalStateException("WebView closed"));
         long id = IDS.incrementAndGet();
         var future = new CompletableFuture<String>();
         scripts.put(id, future);

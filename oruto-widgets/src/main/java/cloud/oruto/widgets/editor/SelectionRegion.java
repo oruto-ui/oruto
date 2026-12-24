@@ -128,8 +128,9 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
         for (var child : children()) collect(child, -b.x(), -b.y(), clip, out);
         Comparator<Paragraph> horizontal = Comparator.comparingDouble(p -> p.bounds.x());
         Comparator<Paragraph> vertical = Comparator.comparingDouble(p -> p.bounds.y());
+        boolean rtl = environment().get(Environment.TEXT_DIRECTION) == cloud.oruto.text.TextDirection.RTL;
         out.sort(switch (environment().get(Environment.WRITING_MODE)) {
-            case HORIZONTAL_TB -> vertical.thenComparing(horizontal);
+            case HORIZONTAL_TB -> vertical.thenComparing(rtl ? horizontal.reversed() : horizontal);
             case VERTICAL_LR -> horizontal.thenComparing(vertical);
             case VERTICAL_RL -> horizontal.reversed().thenComparing(vertical);
         });
@@ -301,7 +302,11 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
                 switch (key) {
                     case LEFT, RIGHT -> {
                         int delta = key == PhysicalKey.LEFT ? -1 : 1;
-                        if (mode == cloud.oruto.text.WritingMode.VERTICAL_RL) delta = -delta;
+                        if (mode == cloud.oruto.text.WritingMode.VERTICAL_RL
+                                || (!mode.isVertical()
+                                        && environment().get(Environment.TEXT_DIRECTION) == cloud.oruto.text.TextDirection.RTL)) {
+                            delta = -delta;
+                        }
                         extend(items, delta, mode.isVertical());
                     }
                     case UP, DOWN -> extend(items, key == PhysicalKey.UP ? -1 : 1, !mode.isVertical());

@@ -98,13 +98,25 @@ final class MetalEncoder implements GpuCommandEncoder {
         }
     }
 
-    /// Snapshots use the source's precise linear or sRGB representation.
-    private MetalTexture copy(MetalTexture source) {
+    /// Reuses a frame-local copy matching the source dimensions and format without aliasing active operands.
+    private MetalTexture copy(MetalTexture source, @Nullable MetalTexture avoid0, @Nullable MetalTexture avoid1) {
         int usage = GpuTextureUsage.SAMPLED.mask() | (source.usageMask() & GpuTextureUsage.RENDER_TARGET.mask());
-        var desc = new GpuTextureDescriptor(source.width(), source.height(), source.format(), usage, "Pass snapshot");
-        var result = new MetalTexture(device, desc);
-        device.live.remove(result);
-        slot.snapshots.add(result);
+        @Nullable MetalTexture result = null;
+        for (int i = 0; i < slot.snapshots.size(); i++) {
+            MetalTexture candidate = slot.snapshots.get(i);
+            if (candidate != source && candidate != avoid0 && candidate != avoid1
+                    && candidate.width() == source.width() && candidate.height() == source.height()
+                    && candidate.format() == source.format() && candidate.usageMask() == usage) {
+                result = candidate;
+                break;
+            }
+        }
+        if (result == null) {
+            var desc = new GpuTextureDescriptor(source.width(), source.height(), source.format(), usage, "Pass snapshot");
+            result = new MetalTexture(device, desc);
+            device.live.remove(result);
+            slot.snapshots.add(result);
+        }
         try (var arena = Arena.ofConfined(); var pool = pool()) {
             var blit = ptr(slot.command, "blitCommandEncoder");
             if (blit.address() == 0) throw new GpuDeviceLostException("Metal blit encoder unavailable");
@@ -163,13 +175,13 @@ final class MetalEncoder implements GpuCommandEncoder {
                 || !source.has(GpuTextureUsage.SAMPLED) || !aux.has(GpuTextureUsage.SAMPLED)) {
             end();
             if (advanced > 0 || source == target || aux == target) {
-                var feedback = copy(target);
+                var feedback = copy(target, source, aux);
                 if (advanced > 0) backdrop = feedback;
                 if (source == target) source = feedback;
                 if (aux == target) aux = feedback;
             }
-            if (!source.has(GpuTextureUsage.SAMPLED)) source = copy(source);
-            if (!aux.has(GpuTextureUsage.SAMPLED)) aux = copy(aux);
+            if (!source.has(GpuTextureUsage.SAMPLED)) source = copy(source, aux, backdrop);
+            if (!aux.has(GpuTextureUsage.SAMPLED)) aux = copy(aux, source, backdrop);
             start(GpuLoadOp.load());
         }
         try (var pool = pool()) {

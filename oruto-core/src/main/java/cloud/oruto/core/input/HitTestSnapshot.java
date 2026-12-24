@@ -85,7 +85,7 @@ public final class HitTestSnapshot {
     private final @Unmodifiable List<Widget> overlays;
 
     /// Open overlays at publication.
-    @Unmodifiable List<Widget> overlays() {
+    public @Unmodifiable List<Widget> overlays() {
         return overlays;
     }
 
@@ -302,7 +302,8 @@ public final class HitTestSnapshot {
         return dx >= -halfW && dx < halfW && dy >= -halfH && dy < halfH;
     }
 
-    /// Searches below a prior translucent hit. Direct hits always win over touch-slop hits.
+    /// Searches below a prior translucent hit. Direct hits always win over unrelated touch-slop hits,
+    /// without allowing an ancestor container or owning control body to override a descendant or part slop hit.
     public int hitIndex(float x, float y, PointerKind kind, int beforeExclusive) {
         int best = -1;
         double distance = Double.POSITIVE_INFINITY;
@@ -310,8 +311,13 @@ public final class HitTestSnapshot {
             var e = entries.get(i);
             if (e.policy() == HitTestPolicy.PASSTHROUGH || !inside(e, x, y, kind)) continue;
             var b = e.worldBounds();
-            if (kind != PointerKind.TOUCH || !e.touchSlopEnabled()
-                    || e.policy() == HitTestPolicy.MODAL_BARRIER || b.contains(x, y)) {
+            boolean direct = kind != PointerKind.TOUCH || !e.touchSlopEnabled()
+                    || e.policy() == HitTestPolicy.MODAL_BARRIER || b.contains(x, y);
+            if (direct) {
+                if (best >= 0 && e.policy() != HitTestPolicy.MODAL_BARRIER
+                        && isAncestorOrOwningWidget(e, entries.get(best))) {
+                    continue;
+                }
                 return i;
             }
             if (!b.contains(x, y) && covered(i, b.centerX(), b.centerY())) continue;
@@ -323,6 +329,16 @@ public final class HitTestSnapshot {
             }
         }
         return best;
+    }
+
+    /// Returns true when candidate is an ancestor widget of target, or the whole widget owning target's part.
+    private static boolean isAncestorOrOwningWidget(HitTestEntry candidate, HitTestEntry target) {
+        var widget = candidate.widget();
+        if (widget == target.widget()) return candidate.partId() == null && target.partId() != null;
+        for (@Nullable var p = target.widget().parent(); p != null; p = p.parent()) {
+            if (p == widget) return true;
+        }
+        return false;
     }
 
     /// Topmost geometric hit, or null outside all interactive regions.

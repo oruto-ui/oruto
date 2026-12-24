@@ -135,9 +135,9 @@ public final class Win32Ime implements ImeInputCapability {
     private void read(int flags) {
         // Standalone GCS_RESULTSTR commits (e.g. emoji picker) must not lock WM_CHAR delivery.
         boolean hasComposition = (flags & 0xB8) != 0 || flags == 0;
-        if (hasComposition) composing = true;
         var context = ImmGetContext.pointer(window.hwnd);
         if (context.address() == 0) return;
+        if (hasComposition) composing = true;
         @Nullable String result = null;
         @Nullable String text = null;
         byte[] attributes = new byte[0];

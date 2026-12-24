@@ -184,12 +184,18 @@ public final class TilePipeline {
         boolean inner = t.inset[i];
         if (inner ? original == 0 : original == 1) return 0;
         double pad = inner ? -t.spread[i] : t.spread[i];
-        double w = t.w[i]+2*pad, h = t.h[i]+2*pad;
-        double limit = Math.max(0, Math.min(w, h)/2);
-        float blurred = Sdf.blur(u-t.ox[i]+pad, v-t.oy[i]+pad, w, h,
-                Math.clamp(t.tl[i]+pad, 0, limit), Math.clamp(t.tr[i]+pad, 0, limit),
-                Math.clamp(t.br[i]+pad, 0, limit), Math.clamp(t.bl[i]+pad, 0, limit), t.blur[i]*0.5, t.scale[i]);
-        return inner ? (1-blurred)*original : blurred*(1-original);
+        double w = t.w[i] + 2 * pad, h = t.h[i] + 2 * pad;
+        double tl = Math.max(0, t.tl[i] + pad), tr = Math.max(0, t.tr[i] + pad);
+        double br = Math.max(0, t.br[i] + pad), bl = Math.max(0, t.bl[i] + pad);
+        double scale = 1.0;
+        if (tl + tr > w) scale = Math.min(scale, w / (tl + tr));
+        if (bl + br > w) scale = Math.min(scale, w / (bl + br));
+        if (tl + bl > h) scale = Math.min(scale, h / (tl + bl));
+        if (tr + br > h) scale = Math.min(scale, h / (tr + br));
+        scale = Math.max(0, scale);
+        float blurred = Sdf.blur(u - t.ox[i] + pad, v - t.oy[i] + pad, w, h,
+                tl * scale, tr * scale, br * scale, bl * scale, t.blur[i] * 0.5, t.scale[i]);
+        return inner ? (1 - blurred) * original : blurred * (1 - original);
     }
 
     /// A convex box contains a tile intersection if it contains all four corners.
@@ -397,12 +403,30 @@ public final class TilePipeline {
             int p = 4*((j-y0)*width+x-x0);
             for (int i = 0; i < n*4; i += 4, p += 4) {
                 float alpha = Math.clamp(data[p+3], 0f, 1f);
-                float factor = alpha == 0 ? 0 : 1/alpha;
-                float k = premultiply ? alpha : 1;
-                row[i+red] = encode(data[p]*factor, k, srgb);
-                row[i+1] = encode(data[p+1]*factor, k, srgb);
-                row[i+2-red] = encode(data[p+2]*factor, k, srgb);
-                row[i+3] = (byte) (opaque ? 255 : Math.round(alpha*255));
+                if (opaque) {
+                    row[i+red] = encode(data[p], 1, srgb);
+                    row[i+1] = encode(data[p+1], 1, srgb);
+                    row[i+2-red] = encode(data[p+2], 1, srgb);
+                    row[i+3] = (byte) 255;
+                } else if (premultiply) {
+                    if (alpha == 0 && (data[p] > 0 || data[p+1] > 0 || data[p+2] > 0)) {
+                        row[i+red] = encode(data[p], 1, srgb);
+                        row[i+1] = encode(data[p+1], 1, srgb);
+                        row[i+2-red] = encode(data[p+2], 1, srgb);
+                    } else {
+                        float factor = alpha == 0 ? 0 : 1/alpha;
+                        row[i+red] = encode(data[p]*factor, alpha, srgb);
+                        row[i+1] = encode(data[p+1]*factor, alpha, srgb);
+                        row[i+2-red] = encode(data[p+2]*factor, alpha, srgb);
+                    }
+                    row[i+3] = (byte) Math.round(alpha*255);
+                } else {
+                    float factor = alpha == 0 ? 0 : 1/alpha;
+                    row[i+red] = encode(data[p]*factor, 1, srgb);
+                    row[i+1] = encode(data[p+1]*factor, 1, srgb);
+                    row[i+2-red] = encode(data[p+2]*factor, 1, srgb);
+                    row[i+3] = (byte) Math.round(alpha*255);
+                }
             }
             MemorySegment.copy(row, 0, target.segment(), JAVA_BYTE,(long) j*target.strideBytes()+x*4L, n*4);
         }

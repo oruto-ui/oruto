@@ -195,7 +195,7 @@ abstract class XcbSurface extends XdgSurface {
             case 8 -> HostPointerAction.LEAVE;
             default -> HostPointerAction.MOVE;
         };
-        float delta = scroll ? (detail % 2 == 0 ? -1 : 1) : 0;
+        float delta = scroll ? (detail % 2 == 0 ? -48f : 48f) : 0;
         events().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y,
                 detail >= 6 ? delta : 0, detail < 6 ? delta : 0, button, buttons,
                 XdgKeymap.modifiers(u16(e, 28)), System.nanoTime()));

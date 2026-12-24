@@ -239,8 +239,9 @@ final class Commands extends CommandTable {
         mode[i] = blendMode;
         inset[i] = hasBounds;
         int r = (int) Math.ceil(backdropBlurRadius * stretch() / (3 * Math.sqrt(2)));
-        radius[i] = Math.min(r, Math.max(width, height));
-        halo = Math.addExact(halo, Math.multiplyExact(radius[i], 3));
+        int limit = Math.max(width, height);
+        radius[i] = Math.clamp(r, 0, limit);
+        halo = (int) Math.min(limit, (long) halo + radius[i] * 3L);
     }
 
     /// Composites the current layer.

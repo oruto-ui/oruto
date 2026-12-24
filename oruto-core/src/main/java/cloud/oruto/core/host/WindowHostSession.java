@@ -713,8 +713,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             long before = ui.commitVersion();
             commit();
             if (ui.commitVersion() == before && ui.lastScene() != null && pump.presented() == 0) {
-                pump.invalidateDamage();
-                pump.publish(Objects.requireNonNull(ui.lastScene()), true);
+                pump.republishIfUnpresented(Objects.requireNonNull(ui.lastScene()));
             }
         });
     }

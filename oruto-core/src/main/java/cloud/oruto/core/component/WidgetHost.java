@@ -266,6 +266,11 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         dirty(widget, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
     }
 
+    /// Internal paint-and-semantics invalidation without forcing layout re-measurement.
+    final void paintChanged(Widget widget) {
+        dirty(widget, DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
+    }
+
     /// Only input and post-commit callbacks may mutate mounted descriptions.
     protected final void checkExternalMutation() {
         checkThread();

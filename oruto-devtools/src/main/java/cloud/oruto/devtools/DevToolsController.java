@@ -32,7 +32,12 @@ final class DevToolsController {
     boolean pointer(PointerEvent event) {
         if (event.action() == PointerAction.DOWN && event.pointerId() == pressed) pressed = -1;
         if (pressed == event.pointerId()) {
-            if (event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL) pressed = -1;
+            if (event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL
+                    || event.action() == PointerAction.LEAVE
+                    || (event.action() == PointerAction.MOVE && (event.buttonsMask() & 1) == 0)) {
+                pressed = -1;
+                if (event.action() == PointerAction.LEAVE || event.action() == PointerAction.MOVE) return false;
+            }
             return true;
         }
         if (!session.isPickerActive()) return false;

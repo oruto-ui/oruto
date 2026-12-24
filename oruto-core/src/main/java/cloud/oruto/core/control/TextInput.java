@@ -226,11 +226,17 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         return new ImeAnchor(target.isEmpty() ? caret : target, caret, orientation);
     }
 
+    /// Active caret endpoint in committed text (follows the moving edge during reversed selections).
+    private int activeCaret() {
+        return selectionAnchor == start ? end : start;
+    }
+
     /// Shared projection for native candidate placement and local drawing.
     private Rect caretRect(TextLayoutResult result, float x, float y, float thickness) {
-        int caret = hasPreedit() ? anchor + cursor : end;
+        int caret = hasPreedit() ? anchor + cursor : activeCaret();
         if (password) caret = clusters(composedText(), caret);
-        var metrics = result.caretFor(new TextPosition(caret, CaretAffinity.DOWNSTREAM));
+        int maxOffset = result.lines().isEmpty() ? 0 : result.lines().getLast().endUtf16();
+        var metrics = result.caretFor(new TextPosition(Math.clamp(caret, 0, maxOffset), CaretAffinity.DOWNSTREAM));
         return new Rect(x + metrics.start().x(), y + metrics.start().y(),
                 Math.max(thickness, metrics.end().x() - metrics.start().x()),
                 Math.max(thickness, metrics.end().y() - metrics.start().y()));
@@ -356,9 +362,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         }
         float visible = boxWidth - 2 * Skin.INSET;
         float textWidth = current.extent().width();
-        int caret = hasPreedit() ? anchor + cursor : (selectionAnchor == start ? end : start);
+        int caret = hasPreedit() ? anchor + cursor : activeCaret();
         if (password) caret = clusters(composedText(), caret);
-        float caretX = current.caretFor(new TextPosition(Math.min(caret, composedText().length()),
+        int maxOffset = current.lines().isEmpty() ? 0 : current.lines().getLast().endUtf16();
+        float caretX = current.caretFor(new TextPosition(Math.clamp(caret, 0, maxOffset),
                 CaretAffinity.DOWNSTREAM)).start().x();
         if (caretX < scrollX) scrollX = caretX;
         else if (caretX > scrollX + visible - 2) scrollX = caretX - visible + 2;
@@ -380,6 +387,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             document = value;
             start = boundary(start);
             end = boundary(end);
+            selectionAnchor = boundary(selectionAnchor);
             preedit = "";
             revision++;
             return true;

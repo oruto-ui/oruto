@@ -39,7 +39,7 @@ public final class FontDirectoryScanner {
     /// Releases the mapping before moving to the next file.
     private static void read(Path path, List<Entry> result) {
         String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
-        if (!(name.endsWith(".ttf") || name.endsWith(".otf") || name.endsWith(".ttc"))) return;
+        if (!(name.endsWith(".ttf") || name.endsWith(".otf") || name.endsWith(".ttc") || name.endsWith(".otc"))) return;
         try (var file = FileChannel.open(path); var arena = Arena.ofConfined()) {
             var data = file.map(FileChannel.MapMode.READ_ONLY, 0, file.size(), arena);
             var fonts = FontCollection.parse(data);

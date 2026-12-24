@@ -348,7 +348,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
             if (swap != null) {
                 i(info, 16, 1);
                 ptr(info, 24, a.allocateFrom(JAVA_LONG, swap.available()));
-                ptr(info, 32, a.allocateFrom(JAVA_INT, 0x400));
+                ptr(info, 32, a.allocateFrom(JAVA_INT, 0x10000)); // VK_PIPELINE_STAGE_ALL_COMMANDS_BIT
                 i(info, 56, 1);
                 ptr(info, 64, a.allocateFrom(JAVA_LONG, swap.finished()));
             }

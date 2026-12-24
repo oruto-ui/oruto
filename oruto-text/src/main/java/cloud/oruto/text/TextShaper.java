@@ -13,8 +13,6 @@ import static cloud.oruto.text.ShapingPlan.*;
 /// Single-thread shaping workspace for runs sharing a face, script and direction.
 @NotNullByDefault
 final class TextShaper {
-    /// Hebrew needs positioning without cursive substitution.
-    private static final TableTag HEBREW = TableTag.of("hebr");
     /// Input and output swap after each substitution lookup.
     private ShapingBuffer input = new ShapingBuffer(), output = new ShapingBuffer();
     /// Character and joining state.
@@ -36,7 +34,7 @@ final class TextShaper {
         }
         mapper.map(input, text, start, end, face, script, rtl, vertical);
         @Nullable GsubTable gsub = face.gsub();
-        if (gsub != null && !HEBREW.equals(script)) {
+        if (gsub != null) {
             plan.select(gsub.layout(), script, style, vertical);
             for (int lookup = 0, count = gsub.lookupCount(); lookup < count; lookup++) {
                 if (plan.masks[lookup] == 0) continue;

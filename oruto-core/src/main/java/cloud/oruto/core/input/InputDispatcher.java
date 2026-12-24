@@ -57,6 +57,8 @@ public final class InputDispatcher {
     private final boolean[] composingKeys = new boolean[PhysicalKey.values().length];
     /// Small list of active pointers. Integer ids are never boxed.
     private final List<Capture> captures = new ArrayList<>();
+    /// Tracks whether any visited target handled focus during the current pointer dispatch.
+    private boolean pointerFocusHandled;
     /// Target first, then its ancestors.
     private @Nullable Widget[] path = new @Nullable Widget[16];
     /// Pointer cursor shared across synchronous routes.
@@ -327,14 +329,22 @@ public final class InputDispatcher {
             runtime.focusManager().clearFocus();
         }
         boolean routed = false;
+        pointerFocusHandled = false;
         while (index >= 0) {
             var entry = frame.entries().get(index);
             if (!enabled(entry) || speculativeClick(event, frame, entry.widget())) break;
             routed = true;
-            boolean stopped = routePointer(event, entry.widget(), entry.partId(), true);
-            if (stopped || entry.policy() != HitTestPolicy.TRANSLUCENT || capture(event.pointerId()) != null
-                    || frame.commitVersion() != event.presentedCommitVersion()) break;
+            boolean passThrough = entry.policy() == HitTestPolicy.TRANSLUCENT;
+            boolean stopped = routePointer(event, entry.widget(), entry.partId(), true, !passThrough);
+            if (!passThrough || stopped || capture(event.pointerId()) != null
+                    || frame.commitVersion() != event.presentedCommitVersion()) {
+                pointerFocusHandled = true;
+                break;
+            }
             index = frame.hitIndex(event.x(), event.y(), event.kind(), index);
+        }
+        if (routed && !pointerFocusHandled && event.action() == PointerAction.DOWN && event.button() <= 1) {
+            runtime.focusManager().clearFocus();
         }
         return routed;
     }
@@ -370,8 +380,22 @@ public final class InputDispatcher {
         hoveredPart = part;
     }
 
+    /// Returns true when the target sits inside a modal barrier or focus-trapped scope.
+    private static boolean isInsideFocusTrap(Widget target) {
+        for (@Nullable Widget w = target; w != null; w = w.parent()) {
+            if (w.focusScope().trapFocus() || w.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) return true;
+        }
+        return false;
+    }
+
     /// Runs the listener route before any target behavior. A prevented release still disarms the control.
     private boolean routePointer(PointerEvent event, Widget target, @Nullable PartId part, boolean defaults) {
+        return routePointer(event, target, part, defaults, true);
+    }
+
+    /// Runs the listener route with control over clearing focus during translucent pass-through steps.
+    private boolean routePointer(PointerEvent event, Widget target, @Nullable PartId part, boolean defaults,
+                                 boolean allowClearFocus) {
         pointer.begin(event, target, part);
         try {
             traverse(pointer, Widget::deliverPointer);
@@ -386,6 +410,7 @@ public final class InputDispatcher {
                 }
             }
             if (defaults && target instanceof Control<?, ?> control) {
+                pointerFocusHandled = true;
                 pointer.visit(target, EventPhase.AT_TARGET);
                 if (event.action() == PointerAction.CANCEL || !pointer.isDefaultPrevented()) {
                     control.handlePointer(pointer);
@@ -396,18 +421,30 @@ public final class InputDispatcher {
                     pointer.begin(cancel, target, part);
                     control.handlePointer(pointer);
                 }
-            } else if (defaults && event.action() == PointerAction.DOWN && event.button() <= 1
-                    && !pointer.isDefaultPrevented()) {
-                @Nullable Widget focusable = target;
-                @Nullable PartId focusPart = part;
-                while (focusable != null && !focusable.isFocusable()) {
-                    focusable = focusable.parent();
-                    focusPart = null;
-                }
-                if (focusable != null) {
-                    runtime.focusManager().requestFocus(new FocusTarget(focusable, focusPart), false);
-                } else if (target.hitTestPolicy() != HitTestPolicy.MODAL_BARRIER) {
-                    runtime.focusManager().clearFocus();
+            } else if (defaults && event.action() == PointerAction.DOWN && event.button() <= 1) {
+                if (pointer.isDefaultPrevented()) {
+                    pointerFocusHandled = true;
+                } else {
+                    @Nullable Widget focusable = target;
+                    @Nullable PartId focusPart = part;
+                    while (focusable != null && !focusable.isFocusable()) {
+                        // Never climb outside a modal focus trap to focus background content.
+                        if (focusable.focusScope().trapFocus()) {
+                            focusable = null;
+                            break;
+                        }
+                        focusable = focusable.parent();
+                        focusPart = null;
+                    }
+                    if (focusable != null) {
+                        pointerFocusHandled = true;
+                        runtime.focusManager().requestFocus(new FocusTarget(focusable, focusPart), false);
+                    } else if (isInsideFocusTrap(target)) {
+                        pointerFocusHandled = true;
+                    } else if (allowClearFocus) {
+                        pointerFocusHandled = true;
+                        runtime.focusManager().clearFocus();
+                    }
                 }
             }
             return stopped || pointer.isPropagationStopped();

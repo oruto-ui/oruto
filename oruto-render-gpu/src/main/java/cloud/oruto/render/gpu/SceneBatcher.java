@@ -68,7 +68,9 @@ final class SceneBatcher extends SceneTraversal {
     /// Current attachment and origin.
     private @Nullable GpuTexture target;
     /// Attachment origin and full frame bounds.
-    private int ox, oy, width, height;
+    private int ox, oy, width, height, validW, validH;
+    /// True when the current render pass actually recorded work (not skipped for empty damage).
+    private boolean rendered;
     /// Cached full repaint operation.
     private GpuLoadOp background = CLEAR;
     /// Nested clip and layer state.
@@ -86,7 +88,7 @@ final class SceneBatcher extends SceneTraversal {
     @NotNullByDefault
     private static final class Scope {
         /// Parent scissor and origin.
-        int left, top, right, bottom, x, y;
+        int left, top, right, bottom, x, y, w, h;
         /// Parent attachment when isolated.
         @Nullable GpuTexture parent;
         /// Optional mask attachment.
@@ -110,9 +112,10 @@ final class SceneBatcher extends SceneTraversal {
     long render(Scene scene, GpuTexture destination, GpuRenderResources services, @Nullable Rect damage) {
         resources = services;
         target = destination;
-        width = destination.width();
-        height = destination.height();
+        width = validW = destination.width();
+        height = validH = destination.height();
         ox = oy = depth = layerCount = 0;
+        rendered = false;
         strips.reset();
         paint.reset();
         resetTransform(scene.scaleFactor());
@@ -131,6 +134,7 @@ final class SceneBatcher extends SceneTraversal {
             if (background.clearColor() != scene.backgroundColor()) background = GpuLoadOp.clear(scene.backgroundColor());
             stream.begin(target, background, 0, 0);
         }
+        rendered = true;
         visit(scene.root());
         if (damage == null) external.sweep();
         return stream.submit(strips);
@@ -143,7 +147,8 @@ final class SceneBatcher extends SceneTraversal {
         for (int i = 0; i < depth; i++) scopes[i].parent = scopes[i].mask = null;
         stream.reset();
         external.finish(stream.fence);
-        pool.endFrame(stream.fence);
+        if (rendered) pool.endFrame(stream.fence);
+        rendered = false;
     }
 
     /// Defers all GPU storage reclamation behind the latest successful submission.
@@ -202,6 +207,8 @@ final class SceneBatcher extends SceneTraversal {
         Scope s = scopes[depth++];
         s.x = ox;
         s.y = oy;
+        s.w = validW;
+        s.h = validH;
         s.left = stream.left;
         s.top = stream.top;
         s.right = stream.right;
@@ -376,7 +383,7 @@ final class SceneBatcher extends SceneTraversal {
             return;
         }
         stream.begin(snapshot, CLEAR, ox, oy);
-        composite(parent, null, ox, oy, 1, spec.blurRadius()*scale()*0.5f, GpuBlendState.SRC);
+        composite(parent, null, ox, oy, validW, validH, 1, spec.blurRadius()*scale()*0.5f, GpuBlendState.SRC);
         popClip();
         stream.begin(parent, GpuLoadOp.load(), ox, oy);
         int i = stream.add(OPTICAL_GLASS, SRC_OVER_PREMULTIPLIED, snapshot, LINEAR, null);
@@ -479,22 +486,26 @@ final class SceneBatcher extends SceneTraversal {
             emit(finish(FillRule.NON_ZERO), WHITE);
             if (blur > 0) {
                 GpuTexture src = target;
+                int srcW = validW, srcH = validH;
                 attachment();
-                composite(src, null, ox, oy, 1, blur * scale() / 2, GpuBlendState.SRC);
+                composite(src, null, ox, oy, srcW, srcH, 1, blur * scale() / 2, GpuBlendState.SRC);
+                pool.release(src);
             }
             GpuTexture blurred = target;
+            int blurW = validW, blurH = validH;
             attachment();
             if (inset) {
                 start();
                 contour(flat, x, y, w, h, tl, tr, br, bl, 0);
                 emit(finish(FillRule.NON_ZERO), WHITE);
-                composite(blurred, null, ox, oy, 1, 0, GpuBlendState.DST_OUT);
+                composite(blurred, null, ox, oy, blurW, blurH, 1, 0, GpuBlendState.DST_OUT);
             } else {
-                composite(blurred, null, ox, oy, 1, 0, GpuBlendState.SRC);
+                composite(blurred, null, ox, oy, blurW, blurH, 1, 0, GpuBlendState.SRC);
                 start();
                 contour(flat, x, y, w, h, tl, tr, br, bl, 0);
                 emit(finish(FillRule.NON_ZERO), WHITE, GpuBlendState.DST_OUT);
             }
+            pool.release(blurred);
             int i = stream.add(SDF_BOX, GpuBlendState.SRC_IN, null, NEAREST, null);
             stream.put(i, ox, oy, stream.right - ox, stream.bottom - oy);
             color(i + 8, tint);
@@ -506,7 +517,9 @@ final class SceneBatcher extends SceneTraversal {
     private void attachment() {
         ox = stream.left;
         oy = stream.top;
-        target = pool.acquire(stream.right - ox, stream.bottom - oy);
+        validW = stream.right - ox;
+        validH = stream.bottom - oy;
+        target = pool.acquire(validW, validH);
         stream.begin(target, CLEAR, ox, oy);
     }
 
@@ -518,14 +531,17 @@ final class SceneBatcher extends SceneTraversal {
         attachment();
     }
 
-    /// Samples a previously completed attachment in its own coordinate system.
-    private void composite(GpuTexture src, @Nullable GpuTexture mask, int x, int y, float opacity,
-                           float blur, GpuBlendState mode) {
+    /// Samples a previously completed attachment in its own coordinate system, clamping blur taps to valid content.
+    private void composite(GpuTexture src, @Nullable GpuTexture mask, int x, int y, int srcValidW, int srcValidH,
+                           float opacity, float blur, GpuBlendState mode) {
         int i = stream.add(blur > 0 ? KAWASE_BLUR : LAYER_COMPOSITE, mode, src, LINEAR, mask);
         stream.put(i, stream.left, stream.top, stream.right - stream.left, stream.bottom - stream.top);
         stream.put(i + 4, (float) (stream.left - x) / src.width(), (float) (stream.top - y) / src.height(),
                 (float) (stream.right - x) / src.width(), (float) (stream.bottom - y) / src.height());
         stream.put(i + 8, opacity, blur / src.width(), blur / src.height(), mask == null ? 0 : GpuInstanceLayout.MASKED);
+        if (blur > 0) {
+            stream.put(i + 12, 0f, 0f, (float) srcValidW / src.width(), (float) srcValidH / src.height());
+        }
     }
 
     /// Starts a masked group. The mask and color attachment use identical buckets.
@@ -537,7 +553,7 @@ final class SceneBatcher extends SceneTraversal {
         scope.mask = target;
         attachment();
         // Clips preserve the backdrop for destination-dependent blends inside the mask.
-        composite(scope.parent, null, scope.x, scope.y, 1, 0, GpuBlendState.SRC);
+        composite(scope.parent, null, scope.x, scope.y, scope.w, scope.h, 1, 0, GpuBlendState.SRC);
     }
 
     /// Uses scissors for integral aligned edges and coverage masks elsewhere.
@@ -582,16 +598,19 @@ final class SceneBatcher extends SceneTraversal {
         Scope s = scopes[--depth];
         if (s.parent != null) {
             GpuTexture src = target;
+            int srcW = validW, srcH = validH;
             target = s.parent;
             ox = s.x;
             oy = s.y;
+            validW = s.w;
+            validH = s.h;
             stream.begin(target, GpuLoadOp.load(), ox, oy);
             if (s.mask != null) {
                 // Replace only covered pixels, including when the original backdrop is translucent.
-                composite(s.mask, null, stream.left, stream.top, 1, 0, GpuBlendState.DST_OUT);
+                composite(s.mask, null, stream.left, stream.top, srcW, srcH, 1, 0, GpuBlendState.DST_OUT);
                 s.blend = GpuBlendState.PLUS;
             }
-            composite(src, s.mask, stream.left, stream.top, s.opacity, 0, s.blend);
+            composite(src, s.mask, stream.left, stream.top, srcW, srcH, s.opacity, 0, s.blend);
             pool.release(src);
             if (s.mask != null) pool.release(s.mask);
             s.parent = s.mask = null;
@@ -631,7 +650,7 @@ final class SceneBatcher extends SceneTraversal {
         if (bounded) intersect(x, y, w, h);
         if (empty()) return;
         isolate(scope, opacity, blend(mode));
-        if (blur > 0) composite(scope.parent, null, scope.x, scope.y, 1, blur * scale() * 0.5f, GpuBlendState.SRC);
+        if (blur > 0) composite(scope.parent, null, scope.x, scope.y, scope.w, scope.h, 1, blur * scale() * 0.5f, GpuBlendState.SRC);
     }
 
     /// Composites the completed layer.
@@ -651,9 +670,10 @@ final class SceneBatcher extends SceneTraversal {
         box(i, dst.x(), dst.y(), dst.width(), dst.height(), 0, 0, 0, 0);
         stream.put(i + 4, 0, 0, 1, 1);
         stream.put(i + 8, 1, 1, 1, 1);
+        // Shared sRGB render targets encode RGB after linear premultiplication: skip both unpremultiply and premultiply.
         int encoding = !frame.premultiplied() ? GpuInstanceLayout.STRAIGHT_ALPHA
                 : frame.imported() != null && frame.texture().format() != cloud.oruto.spi.gpu.GpuTextureFormat.RGBA16_FLOAT
-                ? 3 : 0;
+                ? (GpuInstanceLayout.STRAIGHT_ALPHA | 2) : 0;
         stream.put(i + 12, opacity, encoding,
                 (float) (matrix[m + 1] * dst.height()), (float) (matrix[m + 3] * dst.width()));
     }

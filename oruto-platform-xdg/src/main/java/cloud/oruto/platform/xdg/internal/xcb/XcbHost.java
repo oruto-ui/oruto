@@ -172,7 +172,7 @@ public final class XcbHost implements XdgDisplay, GlobalShortcutCapability {
             } finally { api.free(r); }
         });
         if (symbols.length == 0) return 0;
-        int group = (state >> 12 & 3) * 2;
+        int group = ((state >> 13) & 3) * 2;
         if (group >= symbols.length || symbols[group] == 0) group = 0;
         int first = symbols[group];
         boolean shift = (state & 1) != 0;

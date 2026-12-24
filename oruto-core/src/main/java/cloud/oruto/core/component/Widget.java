@@ -488,6 +488,23 @@ public abstract class Widget implements LayoutParticipant {
         });
     }
 
+    /// Schedules paint and semantic updates when a tracked input changes.
+    protected final void watchPaint(Runnable effect) {
+        watchPaintChange(() -> {
+            effect.run();
+            return true;
+        });
+    }
+
+    /// Tracks a paint-and-semantics binding while suppressing equal outputs.
+    protected final void watchPaintChange(BooleanSupplier changed) {
+        var owner = host();
+        owner.checkBinding(this);
+        mountScope().effect(() -> {
+            if (changed.getAsBoolean()) owner.paintChanged(this);
+        });
+    }
+
     /// Updates the framework-owned inputs of a retained viewport row.
     protected final <T> void updateRow(Signal<T> item, T value, IntSignal index, int position) {
         if (!(this instanceof VirtualList<?>)) throw new IllegalStateException("Not a virtual list");

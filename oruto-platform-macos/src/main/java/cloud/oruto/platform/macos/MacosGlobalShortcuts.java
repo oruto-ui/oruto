@@ -43,7 +43,7 @@ final class MacosGlobalShortcuts implements GlobalShortcutCapability, AutoClosea
         this.host=host;
         try (var a = Arena.ofConfined()) {
             var ref = a.allocate(ADDRESS);
-            if ((int)call("InstallEventHandler",target,STUB,1,a.allocateFrom(JAVA_INT,0x6b657962,5),
+            if ((int)call("InstallEventHandler",target,STUB,1L,a.allocateFrom(JAVA_INT,0x6b657962,5),
                     MemorySegment.ofAddress(token),ref)==0) {
                 handler=ref.get(ADDRESS,0);
                 OWNERS.put(token,this);
@@ -55,7 +55,7 @@ final class MacosGlobalShortcuts implements GlobalShortcutCapability, AutoClosea
     private int trigger(MemorySegment event) {
         try (var a = Arena.ofConfined()) {
             var id = a.allocate(8,4);
-            if ((int)call("GetEventParameter",event,0x2d2d2d2d,0x686b6964,NULL,8,NULL,id)!=0
+            if ((int)call("GetEventParameter",event,0x2d2d2d2d,0x686b6964,NULL,8L,NULL,id)!=0
                     || id.get(JAVA_INT,0)!=SIGNATURE) return -9874;
             @Nullable var key = keys.get(id.get(JAVA_INT,4));
             if (key == null) return -9874;

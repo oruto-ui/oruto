@@ -175,12 +175,12 @@ public final class VirtualList<T> extends ContainerWidget {
     private void onScroll(RoutedEventContext<PointerEvent> cx) {
         var event = cx.event();
         if (event.action() != PointerAction.SCROLL || cx.isDefaultPrevented()) return;
-        double before = offset;
-        scrollBy(event.scrollDeltaY());
-        if (offset != before) {
-            cx.preventDefault();
-            cx.stopPropagation();
-        }
+        double maxScroll = Math.max(0d, contentExtent() - viewport);
+        double next = Math.clamp(offset + event.scrollDeltaY(), 0d, maxScroll);
+        if (next == offset) return;
+        scrollTo(next);
+        cx.preventDefault();
+        cx.stopPropagation();
     }
 
     /// Viewport intrinsic contribution is decoupled from whichever rows are realized.

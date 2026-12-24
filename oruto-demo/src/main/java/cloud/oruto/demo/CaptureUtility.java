@@ -411,14 +411,25 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
 
     /// Releases user registrations before closing the platform host.
     @Override public void close() {
-        closed=true;
-        if (displays!=null) displays.setListener(null);
-        if (tray!=null) tray.close();
-        if (shortcut!=null) shortcut.close();
-        closePin();
-        if (current!=null) tracker.unpin(ResourceKey.of(current.id()));
-        for (var font:fonts.chain().entries()) tracker.unpin(ResourceKey.of(font.id()));
-        tracker.collectReclaimable();
+        closed = true;
+        if (displays != null) displays.setListener(null);
+        try {
+            if (tray != null) tray.close();
+        } finally {
+            tray = null;
+            try {
+                if (shortcut != null) shortcut.close();
+            } finally {
+                shortcut = null;
+                try {
+                    closePin();
+                } finally {
+                    if (current != null) tracker.unpin(ResourceKey.of(current.id()));
+                    for (var font : fonts.chain().entries()) tracker.unpin(ResourceKey.of(font.id()));
+                    tracker.collectReclaimable();
+                }
+            }
+        }
     }
 
     /// Immutable preview with an optional logical vector outline.

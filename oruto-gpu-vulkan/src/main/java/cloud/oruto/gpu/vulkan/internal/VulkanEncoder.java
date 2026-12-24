@@ -110,8 +110,10 @@ final class VulkanEncoder implements GpuCommandEncoder {
     }
 
     /// Resolves a safe sampled image outside the render pass.
-    private VulkanTexture sampled(VulkanTexture t) {
-        if (t == target || (t.usageMask() & GpuTextureUsage.SAMPLED.mask()) == 0) return t.snapshot(slot);
+    private VulkanTexture sampled(VulkanTexture t, @Nullable VulkanTexture avoid0, @Nullable VulkanTexture avoid1) {
+        if (t == target || (t.usageMask() & GpuTextureUsage.SAMPLED.mask()) == 0) {
+            return t.snapshot(slot, t, avoid0, avoid1);
+        }
         if (t.layout != 5) {
             original.putIfAbsent(t, t.layout);
             t.transition(slot.cmd, 5);
@@ -140,7 +142,8 @@ final class VulkanEncoder implements GpuCommandEncoder {
         if (advanced != 0 && pipeline != GpuPipelineKind.LAYER_COMPOSITE && pipeline != GpuPipelineKind.TRIANGLE_MESH) {
             throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
         }
-        if (pipeline == GpuPipelineKind.LAYER_COMPOSITE && blend == GpuBlendState.CLEAR) {
+        if ((pipeline == GpuPipelineKind.LAYER_COMPOSITE || pipeline == GpuPipelineKind.TRIANGLE_MESH)
+                && blend == GpuBlendState.CLEAR) {
             advanced = -1;
             blend = GpuBlendState.DST_OUT;
         }
@@ -159,9 +162,9 @@ final class VulkanEncoder implements GpuCommandEncoder {
         if (pipeline == GpuPipelineKind.GLYPH_QUAD && source.format() == GpuTextureFormat.R8_UNORM) sampling += 4;
         if (advanced > 0 || needsBarrier(source) || needsBarrier(aux)) {
             d.vk.call(CMD_END_RENDER_PASS, slot.cmd);
-            source = sampled(source);
-            aux = sampled(aux);
-            if (advanced > 0) backdrop = target.snapshot(slot);
+            source = sampled(source, aux, null);
+            aux = sampled(aux, source, null);
+            if (advanced > 0) backdrop = target.snapshot(slot, source, aux, target);
             start(GpuLoadOp.load());
         }
         var uniforms = slot.uniforms.reserve(32);

@@ -74,8 +74,8 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
         @Nullable var icon = icons.get(id);
         if (icon == null) return;
         switch (message) {
-            case 0x202,0x203 -> { if (icon.primary != null) icon.primary.run(); }
-            case 0x205,0x7b -> popup(icon.items);
+            case 0x202 -> { if (icon.primary != null) icon.primary.run(); }
+            case 0x205, 0x7b -> popup(icon.items);
         }
     }
 

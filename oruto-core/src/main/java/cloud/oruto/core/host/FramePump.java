@@ -39,8 +39,10 @@ final class FramePump implements AutoCloseable {
     private final @Nullable SlowConsumerChannel channel;
     /// Dedicated consumer, if enabled.
     private final @Nullable Thread worker;
-    /// Current logical holds, owned by the UI writer.
+    /// Current logical holds, guarded by this monitor.
     private @Unmodifiable Set<ResourceKey> pins = Set.of();
+    /// Highest commit version submitted to the channel or inline presenter, guarded by this monitor.
+    private long publishedVersion = -1;
     /// Last successful presentation, confined to the presenter thread.
     private @Nullable Scene previous;
     /// One UI writer may request a synchronous barrier after its last publication.
@@ -84,16 +86,38 @@ final class FramePump implements AutoCloseable {
         var next = new HashSet<ResourceKey>();
         for (var id : scene.imageDependencies()) next.add(ResourceKey.of(id));
         for (var id : scene.fontDependencies()) next.add(ResourceKey.of(id));
-        if (!pins.equals(next)) {
-            tracker.replaceScenePins(pins, next);
-            pins = Set.copyOf(next);
+        @Unmodifiable Set<ResourceKey> currentPins;
+        synchronized (this) {
+            if (!pins.equals(next)) {
+                tracker.replaceScenePins(pins, next);
+                pins = Set.copyOf(next);
+            }
+            currentPins = pins;
+            if (active && scene.commitVersion() > publishedVersion) {
+                publishedVersion = scene.commitVersion();
+            }
         }
         if (!active) return;
         if (channel == null) {
-            tracker.applyFrameLease(consumer, scene.commitVersion(), pins);
+            tracker.applyFrameLease(consumer, scene.commitVersion(), currentPins);
             render(scene);
         } else {
             channel.publish(scene, List.of());
+            LockSupport.unpark(worker);
+        }
+    }
+
+    /// Re-presents the latest scene if nothing has been presented yet without duplicating channel versions.
+    synchronized void republishIfUnpresented(Scene scene) {
+        checkFailure();
+        if (stopping || presented > 0) return;
+        if (channel == null) {
+            previous = null;
+            publish(scene, true);
+        } else if (scene.commitVersion() > publishedVersion) {
+            publish(scene, true);
+        } else {
+            replay = true;
             LockSupport.unpark(worker);
         }
     }
@@ -267,7 +291,7 @@ final class FramePump implements AutoCloseable {
     }
 
     /// Called after the UI has released its mounts and their resource holds.
-    void releasePins() {
+    synchronized void releasePins() {
         tracker.replaceScenePins(pins, Set.of());
         pins = Set.of();
         tracker.collectReclaimable();

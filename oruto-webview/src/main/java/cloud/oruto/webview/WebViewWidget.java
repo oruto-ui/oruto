@@ -48,6 +48,10 @@ public final class WebViewWidget extends Component {
             controller.disconnect();
         });
         if (engine instanceof OsrWebViewEngine osr) return new OsrWebViewHost(controller, osr);
+        if (session.nativeViews() == null) {
+            controller.disconnect();
+            return cloud.oruto.core.widgets.Box.create();
+        }
         var nativeEngine = (NativeHostWebViewEngine) engine;
         return new NativeViewWidget(new NativeViewSlotConfig("WebView", controller.config.transparentBackground()))
                 .acceleratorPreemptor(accelerators)

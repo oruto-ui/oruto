@@ -1,9 +1,12 @@
 package cloud.oruto.widgets;
 
 import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.component.BuildContext;
 import cloud.oruto.core.component.Component;
+import cloud.oruto.core.component.Switch;
 import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.input.PointerKind;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.CrossAxisAlignment;
@@ -41,7 +44,7 @@ public final class Titlebar extends Component {
     /// Window close request.
     private Runnable close = () -> {};
     /// Whether the maximize command should show its restore glyph.
-    private boolean maximized;
+    private final Signal<Boolean> maximized = Signal.of(false);
     /// Interactive minimize bounds.
     private @Nullable Widget minimizeButton;
     /// Interactive maximize bounds.
@@ -79,7 +82,8 @@ public final class Titlebar extends Component {
 
     /// Chooses the restore glyph when maximized.
     public Titlebar maximized(boolean value) {
-        maximized = value;
+        checkMutation();
+        maximized.set(value);
         return this;
     }
 
@@ -110,10 +114,21 @@ public final class Titlebar extends Component {
                 && (allowBlocked || !hits.isBlocked(widget, null));
     }
 
-    /// Maps window client coordinates to native caption semantics.
+    /// Maps window client coordinates to native caption semantics, deferring to overlays above the bar.
     public NonClientHitRegion hitTest(float logicalX, float logicalY) {
         if (!contains(this, logicalX, logicalY, false) || contains(leading, logicalX, logicalY, true)
                 || contains(trailing, logicalX, logicalY, true)) return NonClientHitRegion.CLIENT;
+        @Nullable var hits = runtime().lastHitTestSnapshot();
+        if (hits != null) {
+            @Nullable var top = hits.hitTest(logicalX, logicalY, PointerKind.MOUSE);
+            if (top != null) {
+                for (var overlay : hits.overlays()) {
+                    for (@Nullable Widget w = top.widget(); w != null; w = w.parent()) {
+                        if (w == overlay) return NonClientHitRegion.CLIENT;
+                    }
+                }
+            }
+        }
         if (contains(minimizeButton, logicalX, logicalY, false)) return NonClientHitRegion.MINIMIZE_BUTTON;
         if (contains(maximizeButton, logicalX, logicalY, false)) return NonClientHitRegion.MAXIMIZE_BUTTON;
         if (contains(closeButton, logicalX, logicalY, false)) return NonClientHitRegion.CLOSE_BUTTON;
@@ -155,12 +170,16 @@ public final class Titlebar extends Component {
         float h = Math.max(40, Math.max(reserved.height(),
                 activeTheme.height(cloud.oruto.widgets.theme.ControlSize.M) + 8));
         minimizeButton = button(StandardIcon.WINDOW_MINIMIZE, "Minimize", () -> minimize.run(), w, h);
-        maximizeButton = button(maximized ? StandardIcon.WINDOW_RESTORE : StandardIcon.WINDOW_MAXIMIZE,
-                maximized ? "Restore" : "Maximize", () -> maximize.run(), w, h);
+        var maximizeSlot = Switch.of(maximized, isMax -> {
+            var current = button(isMax ? StandardIcon.WINDOW_RESTORE : StandardIcon.WINDOW_MAXIMIZE,
+                    isMax ? "Restore" : "Maximize", () -> maximize.run(), w, h);
+            maximizeButton = current;
+            return current;
+        });
         closeButton = button(StandardIcon.WINDOW_CLOSE, "Close", () -> close.run(), w, h);
         boolean right = env.get(PlatformEtiquette.KEY).windowControlsOnRight();
-        var buttons = right ? Row.create().children(minimizeButton, maximizeButton, closeButton)
-                : Row.create().children(closeButton, minimizeButton, maximizeButton);
+        var buttons = right ? Row.create().children(minimizeButton, maximizeSlot, closeButton)
+                : Row.create().children(closeButton, minimizeButton, maximizeSlot);
         var content = new ArrayList<Widget>();
         if (!right) content.add(buttons);
         if (leading != null) content.add(Box.create().style(s -> s.paddingInline(4).paddingBlock(4))

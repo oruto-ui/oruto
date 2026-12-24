@@ -347,7 +347,7 @@ public final class LayoutEngine {
                 step.index = 0;
             }
             @Nullable Size fixed = step.node.fixedSize();
-            if (fixed == null && step.index < children.size()) {
+            if (fixed == null && !step.node.isViewportClipBoundary() && step.index < children.size()) {
                 var next = children.get(step.index++);
                 work.push(new Probe(next, local(step.node, next, step.kind)));
                 continue;

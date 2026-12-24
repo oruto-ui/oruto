@@ -24,6 +24,8 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
     private @Nullable Frame acquired;
     /// Monotonic per-surface frame number.
     private long sequence;
+    /// True when the most recently presented frame covered the entire bitmap extent.
+    private boolean lastPresentFull;
     /// True after the destination has been retired.
     private boolean closed;
 
@@ -56,6 +58,11 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
         return sequence;
     }
 
+    /// True when the last presented commit updated the full drawable surface.
+    synchronized boolean lastPresentFull() {
+        return lastPresentFull;
+    }
+
     /// Retires the DC immediately or when the last active writer returns its lease.
     @Override
     public synchronized void close() {
@@ -76,6 +83,7 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
 
     /// Releases an unused allocation.
     private void disposeBitmap() {
+        lastPresentFull = false;
         if (bitmap != null) {
             bitmap.close();
             bitmap = null;
@@ -242,6 +250,8 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
                 var dc = GetDC.handle(window.hwnd);
                 try {
                     buffer.blit(dc, window.hwnd, x, y, w, h);
+                    lastPresentFull = physicalDamage == null
+                            || (x == 0 && y == 0 && w == buffer.width && h == buffer.height);
                 } finally {
                     ReleaseDC.check(window.hwnd, dc);
                 }

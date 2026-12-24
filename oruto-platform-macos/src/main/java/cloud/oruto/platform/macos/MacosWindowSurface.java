@@ -92,7 +92,10 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
             send(window,"makeKeyAndOrderFront:",NULL);
             set(host.loop.app,"activateIgnoringOtherApps:",true);
             resume();
-        } else send(window,"orderOut:",NULL);
+        } else {
+            send(window,"orderOut:",NULL);
+            transition(SurfaceLifecycleState.OCCLUDED);
+        }
     }
     /// Adds a nonactivating child panel.
     @Override public PopupSurface createPopup(PopupAnchor anchor, Size size) {

@@ -119,4 +119,35 @@ final class Win32ImeAndTitlebarTest {
         }
         assertTrue(failures.isEmpty(), failures::toString);
     }
+
+    /// Middle/X1/X2 mouse messages carry bitmask button values, and F10/WM_SYSKEYUP forward even without Alt held.
+    @Test
+    void buttonBitmasksAndSysKeys() {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        var pointers = new ArrayList<HostPointerEvent>();
+        var keys = new ArrayList<HostKeyEvent>();
+        try (var host = new Win32PlatformHost(); var window = host.createWindow(WINDOW)) {
+            long hwnd = requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
+            window.setEventListener(new SurfaceEventListener() {
+                /// Captures raw pointer events emitted by Win32Surface.
+                @Override public void onPointerEvent(HostPointerEvent event) { pointers.add(event); }
+                /// Captures raw key events emitted by Win32Surface.
+                @Override public void onKeyEvent(HostKeyEvent event) { keys.add(event); }
+            });
+            host.sendMessage(hwnd, 0x0207, 0, (10L << 16) | 10L); // WM_MBUTTONDOWN
+            host.sendMessage(hwnd, 0x0208, 0, (10L << 16) | 10L); // WM_MBUTTONUP
+            host.sendMessage(hwnd, 0x020B, 1L << 16, (10L << 16) | 10L); // WM_XBUTTONDOWN X1
+            host.sendMessage(hwnd, 0x020C, 2L << 16, (10L << 16) | 10L); // WM_XBUTTONUP X2
+            assertEquals(4, pointers.get(0).button());
+            assertEquals(4, pointers.get(1).button());
+            assertEquals(8, pointers.get(2).button());
+            assertEquals(16, pointers.get(3).button());
+            host.sendMessage(hwnd, 0x0104, 0x79, 1); // WM_SYSKEYDOWN VK_F10
+            host.sendMessage(hwnd, 0x0105, 'F', 1); // WM_SYSKEYUP after Alt released
+            assertEquals(121, keys.get(0).virtualKeyCode());
+            assertEquals(HostKeyAction.DOWN, keys.get(0).action());
+            assertEquals('F', keys.get(1).virtualKeyCode());
+            assertEquals(HostKeyAction.UP, keys.get(1).action());
+        }
+    }
 }

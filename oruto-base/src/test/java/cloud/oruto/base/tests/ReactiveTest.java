@@ -298,4 +298,27 @@ class ReactiveTest {
         assertInstanceOf(IllegalStateException.class, assertThrows(ExecutionException.class, work::get).getCause());
         assertEquals(1, existing.peek());
     }
+
+    /// Acyclic effect chains must converge without false cycle errors regardless of subscription order.
+    @Test
+    void acyclicEffectChainDoesNotThrowCycle() {
+        for (boolean downstreamFirst : new boolean[]{false, true}) {
+            var a = Signal.ofInt(1);
+            var b = Signal.ofInt(0);
+            var observed = new ArrayList<String>();
+            try (var scope = new EffectScope()) {
+                if (downstreamFirst) {
+                    scope.effect(() -> observed.add(a.get() + ":" + b.get()));
+                    scope.effect(() -> b.set(a.get() * 10));
+                } else {
+                    scope.effect(() -> b.set(a.get() * 10));
+                    scope.effect(() -> observed.add(a.get() + ":" + b.get()));
+                }
+                observed.clear();
+                a.set(2);
+                assertEquals(20, b.peek());
+                assertEquals("2:20", observed.getLast());
+            }
+        }
+    }
 }

@@ -21,7 +21,7 @@ public final class MetalBlendMapper {
             case OVERLAY -> 2;
             case DARKEN -> 3;
             case LIGHTEN -> 4;
-            case CLEAR -> kind == GpuPipelineKind.LAYER_COMPOSITE ? -1 : 0;
+            case CLEAR -> (kind == GpuPipelineKind.LAYER_COMPOSITE || kind == GpuPipelineKind.TRIANGLE_MESH) ? -1 : 0;
             default -> 0;
         };
         if (code > 0 && kind != GpuPipelineKind.LAYER_COMPOSITE && kind != GpuPipelineKind.TRIANGLE_MESH) {
@@ -30,9 +30,11 @@ public final class MetalBlendMapper {
         return code;
     }
 
-    /// Clearing an isolated layer attenuates the destination by coverage.
+    /// Clearing an isolated layer or mesh attenuates the destination by coverage.
     public static GpuBlendState effective(GpuPipelineKind kind, GpuBlendState mode) {
-        return mode == GpuBlendState.CLEAR && kind == GpuPipelineKind.LAYER_COMPOSITE ? GpuBlendState.DST_OUT : mode;
+        return mode == GpuBlendState.CLEAR
+                && (kind == GpuPipelineKind.LAYER_COMPOSITE || kind == GpuPipelineKind.TRIANGLE_MESH)
+                ? GpuBlendState.DST_OUT : mode;
     }
 
     /// Shader-composited colors replace the destination; LCD falls back to source-over.

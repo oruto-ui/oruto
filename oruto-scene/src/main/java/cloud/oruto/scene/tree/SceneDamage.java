@@ -46,8 +46,10 @@ public final class SceneDamage {
                 var inner = space.clip(n.spec().bounds());
                 float blur = n.spec().backdropBlurRadius();
                 if (blur > 0 && !inner.clip.isEmpty()) {
-                    var halo = new Rect(inner.clip.x() - blur, inner.clip.y() - blur,
-                            inner.clip.width() + 2 * blur, inner.clip.height() + 2 * blur);
+                    float hx = (float) ((Math.abs(inner.a) + Math.abs(inner.b)) * blur);
+                    float hy = (float) ((Math.abs(inner.c) + Math.abs(inner.d)) * blur);
+                    var halo = new Rect(inner.clip.x() - hx, inner.clip.y() - hy,
+                            inner.clip.width() + 2 * hx, inner.clip.height() + 2 * hy);
                     if (!damage.intersect(halo).isEmpty()) damage = damage.union(inner.clip);
                 }
                 yield lenses(n.child(), inner, damage);

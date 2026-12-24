@@ -154,7 +154,8 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
         x = Math.max(area.x(), Math.min(x, area.maxX() - width));
         y = Math.max(area.y(), Math.min(y, area.maxY() - 24));
         canvas.fillRoundedRect(RoundedRect.of(x, y, width, 24, 9), Brush.solid(Color.srgb8(17, 26, 44, 236)));
-        canvas.drawGlyphRuns(layout.glyphRuns(), x + 9, y + 4, Brush.solid(Color.WHITE));
+        var textClip = new Rect(x + 9, y, Math.max(0, width - 18), 24);
+        canvas.withClip(textClip, clip -> clip.drawGlyphRuns(layout.glyphRuns(), textClip.x(), textClip.y() + 4, Brush.solid(Color.WHITE)));
     }
 
     /// Headless apps without a font chain still receive geometric inspection marks.

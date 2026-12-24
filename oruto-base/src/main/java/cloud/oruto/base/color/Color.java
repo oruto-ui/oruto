@@ -191,11 +191,12 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         return oklab(l, (float) (c * Math.cos(angle)), (float) (c * Math.sin(angle)), alpha);
     }
 
-    /// Interpolates OKLab coordinates and straight alpha independently.
+    /// Interpolates OKLab coordinates and straight alpha independently, clamping alpha to [0, 1].
     public Color lerpOklab(Color other, float t) {
         Oklab a = toOklab(), b = other.toOklab();
-        return oklab(a.l + (b.l - a.l) * t, a.a + (b.a - a.a) * t, a.b + (b.b - a.b) * t,
-                alpha + (other.alpha - alpha) * t);
+        float blendedAlpha = alpha + (other.alpha - alpha) * t;
+        float clampedAlpha = Float.isNaN(blendedAlpha) ? 0f : Math.clamp(blendedAlpha, 0f, 1f);
+        return oklab(a.l + (b.l - a.l) * t, a.a + (b.a - a.a) * t, a.b + (b.b - a.b) * t, clampedAlpha);
     }
 
     /// Packs saturated sRGB as RRGGBBAA.

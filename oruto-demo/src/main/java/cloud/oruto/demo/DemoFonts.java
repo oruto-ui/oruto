@@ -97,13 +97,20 @@ public final class DemoFonts {
         return new RenderResources(images, new Outlines(), this::color);
     }
 
-    /// Shares the most recent instance across a run without retaining past animation frames.
+    /// Shares the most recent instance per rendering thread without retaining past animation frames.
     @NotNullByDefault
     private final class Outlines implements GlyphOutlineResolver, GpuGlyphOutlineResolver {
-        /// Private workspace for this rendering consumer.
-        private final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
-        /// Last resolved resource and coordinate tuple.
-        private @Nullable FontFace source, instance;
+        /// Thread-confined outline extraction cache.
+        @NotNullByDefault
+        private static final class State {
+            /// Private workspace for this rendering thread.
+            final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
+            /// Last resolved resource and coordinate tuple.
+            @Nullable FontFace source, instance;
+        }
+
+        /// Per-thread scratch to keep concurrent popup and window render workers isolated.
+        private final ThreadLocal<State> states = ThreadLocal.withInitial(State::new);
 
         /// Default design.
         @Override public boolean emitOutline(FontResourceId id, int gid, float size, PathSink sink) {
@@ -113,12 +120,13 @@ public final class DemoFonts {
         /// Shaped design, shared by the CPU and GPU paths.
         @Override public boolean emitOutline(FontResourceId id, int gid, float size,
                                              VariationCoordinates coords, PathSink sink) {
+            var state = states.get();
             var base = face(id);
-            if (source != base || instance == null || !instance.variations().equals(coords)) {
-                source = base;
-                instance = base.withVariations(coords);
+            if (state.source != base || state.instance == null || !state.instance.variations().equals(coords)) {
+                state.source = base;
+                state.instance = base.withVariations(coords);
             }
-            return instance.emitOutline(gid, size, true, new OutlineAdapter(sink), scratch);
+            return state.instance.emitOutline(gid, size, true, new OutlineAdapter(sink), state.scratch);
         }
     }
 

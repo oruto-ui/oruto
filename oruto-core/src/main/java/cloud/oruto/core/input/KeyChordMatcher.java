@@ -40,6 +40,7 @@ public final class KeyChordMatcher {
             return false;
         }
         if (event.action() != KeyAction.DOWN) return false;
+        if (index != 0 && isModifier(event.physicalKey())) return false;
         long elapsed = event.timestampNanos() - previous;
         if (index != 0 && (elapsed < 0 || elapsed > timeoutNanos || !strokes.get(index).matches(event))) {
             reset();
@@ -49,6 +50,14 @@ public final class KeyChordMatcher {
         if (++index < strokes.size()) return false;
         reset();
         return true;
+    }
+
+    /// Returns true for standalone modifier presses that should not abort an active chord prefix.
+    private static boolean isModifier(PhysicalKey key) {
+        return switch (key) {
+            case SHIFT, CONTROL, ALT, META -> true;
+            default -> false;
+        };
     }
 
     /// Uses the live text target to suspend shortcuts during IME composition.

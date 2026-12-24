@@ -58,6 +58,8 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     private boolean transparent;
     /// Current cursor selector.
     private String cursor = "arrowCursor";
+    /// Whether the pointer is currently inside this surface.
+    private boolean pointerInside;
     /// Balanced cursor hiding.
     private boolean hidden;
     /// Next frame deadline.
@@ -210,9 +212,9 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     }
     /// Tests optional interactive regions in flipped view coordinates.
     boolean accepts(float x, float y) {
-        if (regions==null) return !transparent;
+        if (regions == null) return !transparent;
         for (var r : regions)
-            if (x>=r.x() && y>=r.y() && x<r.maxX() && y<r.maxY()) return !transparent;
+            if (x >= r.x() && y >= r.y() && x < r.maxX() && y < r.maxY()) return true;
         return false;
     }
     /// An empty region makes the entire overlay transparent to input.
@@ -220,13 +222,14 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
         this.regions = regions == null ? null : List.copyOf(regions);
         setClickThrough(transparent);
     }
-    /// Applies a cursor immediately.
+    /// Applies a cursor immediately while the pointer is inside this surface.
     @Override public void setCursor(CursorShape shape) {
         cursor = MacosCursorMapper.selector(shape);
-        applyCursor(true);
+        applyCursor(pointerInside);
     }
     /// Balances hide and unhide on exits and teardown.
     void applyCursor(boolean inside) {
+        pointerInside = inside;
         boolean hide = inside && cursor.equals("HIDE");
         if (hide!=hidden) send(cls("NSCursor"),hide?"hide":"unhide");
         hidden = hide;
@@ -244,7 +247,7 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
         }
     }
     /// Emits each lifecycle change once.
-    private void transition(SurfaceLifecycleState value) {
+    void transition(SurfaceLifecycleState value) {
         if (state==value || state==SurfaceLifecycleState.CLOSED) return;
         state = value;
         listener.onLifecycleChanged(value);

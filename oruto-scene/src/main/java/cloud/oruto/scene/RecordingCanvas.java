@@ -127,6 +127,10 @@ final class RecordingCanvas implements Canvas {
         boolean bounded = spec.bounds() != null;
         Rect box = Objects.requireNonNullElse(spec.bounds(), Rect.EMPTY);
         @Nullable Rect limit = bounded ? visible(box) : tape.clip;
+        if (bounded && spec.backdropBlurRadius() > 0 && !box.isEmpty()) {
+            float blur = spec.backdropBlurRadius();
+            tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(box.outset(blur, blur)));
+        }
         tape.emit(PUSH_LAYER | (bounded ? FLAG : 0), spec.opacity(), box.x(), box.y(),
                 box.width(), box.height(), spec.backdropBlurRadius());
         tape.ref(spec.blendMode());

@@ -21,6 +21,7 @@ public enum Kernel32Call {
     ReleaseMutex("ip"),
     CreateSemaphoreW("ppiip"),
     ReleaseSemaphore("ipip"),
+    GetLastError("i"),
     CloseHandle("ip");
 
     /// Exact Win64 signature.

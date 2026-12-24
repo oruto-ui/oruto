@@ -109,6 +109,7 @@ public final class DbusCodec {
     private int padding(char kind) {
         int alignment = switch (kind) {
             case 'y', 'g', 'v' -> 1;
+            case 'n', 'q' -> 2;
             case 'a', 's', 'o', 'i', 'u', 'b' -> 4;
             case '(', '{', 'x', 't', 'd' -> 8;
             default -> throw invalid();
@@ -128,6 +129,7 @@ public final class DbusCodec {
         pad(kind);
         switch (kind) {
             case 'y' -> data.put(value.number().byteValue());
+            case 'n', 'q' -> data.putShort(value.number().shortValue());
             case 'b' -> data.putInt(value.bool() ? 1 : 0);
             case 'i', 'u' -> data.putInt(value.number().intValue());
             case 'x', 't' -> data.putLong(value.number().longValue());
@@ -190,7 +192,7 @@ public final class DbusCodec {
         char c = sig.charAt(p++);
         if (c == 'a') return end(sig, p, depth + 1);
         if (c == '(' || c == '{') {
-            if (c == '{' && (start == 0 || sig.charAt(start - 1) != 'a' || "ybiuxtdsog".indexOf(sig.charAt(p)) < 0)) throw invalid();
+            if (c == '{' && (start == 0 || sig.charAt(start - 1) != 'a' || "ybnqiuxtdsog".indexOf(sig.charAt(p)) < 0)) throw invalid();
             int count = 0;
             while (sig.charAt(p) != (c == '(' ? ')' : '}')) {
                 p = end(sig, p, depth + 1);
@@ -199,7 +201,7 @@ public final class DbusCodec {
             if (count == 0 || c == '{' && count != 2) throw invalid();
             return p + 1;
         }
-        if ("ybiuxtdsogv".indexOf(c) < 0) throw invalid();
+        if ("ybnqiuxtdsogv".indexOf(c) < 0) throw invalid();
         return p;
     }
 
@@ -234,6 +236,8 @@ public final class DbusCodec {
         align(kind);
         return switch (kind) {
             case 'y' -> y(data.get());
+            case 'n' -> n(data.getShort());
+            case 'q' -> q(Short.toUnsignedInt(data.getShort()));
             case 'b' -> switch (data.getInt()) {
                 case 0 -> b(false);
                 case 1 -> b(true);

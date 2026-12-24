@@ -119,11 +119,16 @@ public final class RadioGroup<T> extends FormControl<RadioGroup<T>> {
         return first == part;
     }
 
-    /// Wraps in either direction and skips unavailable options.
+    /// Wraps in either direction, reversing Left/Right in horizontal RTL, and skips unavailable options.
     @Override boolean navigate(PhysicalKey key, @Nullable PartId part) {
+        boolean rtl = !vertical()
+                && environment().get(cloud.oruto.core.environment.Environment.TEXT_DIRECTION)
+                == cloud.oruto.text.TextDirection.RTL;
         int step = switch (key) {
-            case LEFT, UP -> -1;
-            case RIGHT, DOWN -> 1;
+            case LEFT -> rtl ? 1 : -1;
+            case RIGHT -> rtl ? -1 : 1;
+            case UP -> -1;
+            case DOWN -> 1;
             default -> 0;
         };
         if (step == 0 || part == null || options.isEmpty()) return false;

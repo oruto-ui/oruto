@@ -89,6 +89,7 @@ public final class GpuRenderer implements AutoCloseable {
     public @Nullable PresentationFeedback renderToSwapchain(Scene scene, GpuSwapchain swapchain,
                                                            GpuRenderResources resources, @Nullable Rect logicalDamage) {
         if (closed) throw new IllegalStateException("Renderer closed");
+        if (swapchain.retainsPreviousFrame() && logicalDamage != null && logicalDamage.isEmpty()) return null;
         try {
             @Nullable GpuTexture target = swapchain.acquireNextBackbuffer();
             if (target == null) return null;

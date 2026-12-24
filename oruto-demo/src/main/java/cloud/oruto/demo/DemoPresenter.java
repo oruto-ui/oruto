@@ -51,8 +51,10 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     private final @Nullable GpuHal hal;
     /// Negotiated per-surface backend, independent of native provider selection.
     private final @Nullable RemoteGpuCapability remote;
-    /// Software presenter for popups and recovery.
-    private final CpuSurfacePresenter cpu;
+    /// Thread-local software presenters so concurrent popup/window render threads never share scratch buffers.
+    private final java.util.concurrent.ConcurrentLinkedQueue<CpuSurfacePresenter> cpus = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    /// Per-thread software presenter lookup.
+    private final ThreadLocal<CpuSurfacePresenter> cpu;
     /// Optional hardware path.
     private final @Nullable FallbackSurfacePresenter fallback;
     /// Image and outline adapters.
@@ -74,7 +76,12 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         this.remote = remote;
         this.hal = hal;
         this.window = window;
-        cpu = new CpuSurfacePresenter(new RenderResources(data.images(), data.glyphs(), data.colors(), this::externalImage));
+        cpu = ThreadLocal.withInitial(() -> {
+            var presenter = new CpuSurfacePresenter(new RenderResources(
+                    data.images(), data.glyphs(), data.colors(), this::externalImage));
+            cpus.add(presenter);
+            return presenter;
+        });
         resources = new GpuRenderResources(id -> {
             @Nullable var image = data.images().resolve(id);
             if (image == null) return null;
@@ -90,15 +97,15 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Releases the flip chain before painting the replacement DIB.
     private boolean recover(Surface surface, Scene scene, @Nullable Rect damage) {
         close();
-        return cpu.present(surface, scene, damage);
+        return cpu.get().present(surface, scene, damage);
     }
 
     /// Submits the latest physical size or skips a minimized window.
     @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-        if (surface != window) return cpu.present(surface, scene, damage);
-        if (remote != null) return browser(remote, scene, damage);
-        if (fallback == null) return cpu.present(surface, scene, damage);
+        if (surface != window) return cpu.get().present(surface, scene, damage);
         if (surface.metrics().physicalSize().isEmpty()) return false;
+        if (remote != null) return browser(remote, scene, damage);
+        if (fallback == null) return cpu.get().present(surface, scene, damage);
         return fallback.present(surface, scene, damage);
     }
 
@@ -113,7 +120,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             try {
                 if (device == null) {
                     @Nullable var factory = capability.createRemoteGpuHal();
-                    if (factory == null) return cpu.present(window, scene, null);
+                    if (factory == null) return cpu.get().present(window, scene, null);
                     open(factory);
                     damage = null;
                     System.out.println("Browser renderer: WebGPU");
@@ -124,7 +131,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                 return recover(window, scene, null);
             }
         }
-        return cpu.present(window, scene, damage);
+        return cpu.get().present(window, scene, damage);
     }
 
     /// Allocates a new device generation for the latest surface extent.
@@ -167,7 +174,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         try {
             close();
         } finally {
-            cpu.hibernate();
+            for (var presenter : cpus) presenter.hibernate();
         }
     }
 

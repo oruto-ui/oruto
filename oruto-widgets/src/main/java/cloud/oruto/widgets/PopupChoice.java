@@ -47,6 +47,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     int scrollIndex = -1;
     /// Number of rows fitting in the most recent popup window.
     private int lastVisibleCount = 1;
+    /// Maximum first row index computed from actual separator and row heights in the last layout.
+    int lastMaxFirst;
     /// Whether the active popup was opened by keyboard interaction.
     private boolean openedByKeyboard;
     /// Prefix accumulated between printable key presses.
@@ -134,8 +136,12 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         active = index >= 0 ? index : next(last ? 0 : -1, last ? -1 : 1);
         if (active < 0) return;
         var focus = runtime().focusManager();
-        previous = origin == null ? null : focus.currentFocus();
-        if (!focus.requestFocus(new FocusTarget(this), keyboard)) return;
+        if (origin == null) previous = null;
+        else if (previous == null) previous = focus.currentFocus();
+        if (!focus.requestFocus(new FocusTarget(this), keyboard)) {
+            if (origin == null) previous = null;
+            return;
+        }
         anchor = origin;
         openedByKeyboard = keyboard;
         scrollIndex = -1;
@@ -216,9 +222,19 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         markDirty(DirtyDomain.PAINT);
     }
 
+    /// Re-opens the popup at a new contextual origin while retaining the original focus target.
+    final void reshowAt(Point origin) {
+        checkMutation();
+        if (!isMounted() || isDisabled()) return;
+        @Nullable var kept = previous;
+        if (expanded) dismiss(false);
+        previous = kept;
+        open(false, false, origin);
+    }
+
     /// Shifts the visible popup window by whole rows without changing the active highlight.
     final void scrollByRows(int delta) {
-        int maxFirst = Math.max(0, ids.size() - Math.max(1, lastVisibleCount));
+        int maxFirst = lastMaxFirst > 0 ? lastMaxFirst : Math.max(0, ids.size() - Math.max(1, lastVisibleCount));
         int current = scrollIndex < 0 ? 0 : scrollIndex;
         int next = Math.clamp(current + delta, 0, maxFirst);
         if (next == current && scrollIndex >= 0) return;
@@ -359,9 +375,6 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                     y -= sv.scrollY();
                 } else if (p instanceof cloud.oruto.core.widgets.VirtualList<?> vl) {
                     y -= vl.localScrollOffset();
-                } else {
-                    x -= p.viewportOffsetX();
-                    y -= p.viewportOffsetY();
                 }
                 clips.add(p);
             } else if (p instanceof cloud.oruto.core.widgets.Box box && box.clipContent()) {
@@ -392,9 +405,6 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                     cy -= sv.scrollY();
                 } else if (ap instanceof cloud.oruto.core.widgets.VirtualList<?> vl) {
                     cy -= vl.localScrollOffset();
-                } else {
-                    cx -= ap.viewportOffsetX();
-                    cy -= ap.viewportOffsetY();
                 }
             }
             clip = clip.intersect(new Rect((float) cx, (float) cy, cb.width(), cb.height()));
@@ -457,11 +467,20 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     @NotNullByDefault
     private record RowSlot(int index, Rect rect) {}
 
-    /// Computes visible row rectangles and updates scroll bounds without mutating unrelated state.
+    /// Computes visible row rectangles and updates scroll bounds using actual row and separator heights.
     List<RowSlot> visibleRows(Rect panel) {
         var mode = environment().get(Environment.WRITING_MODE);
         boolean v = mode.isVertical();
         float panelExtent = v ? panel.width() : panel.height();
+        float tail = 0;
+        int maxFirst = Math.max(0, ids.size() - 1);
+        for (int i = ids.size() - 1; i >= 0; i--) {
+            float size = rowExtent(i);
+            if (i < ids.size() - 1 && tail + size > panelExtent + 0.5f) break;
+            tail += size;
+            maxFirst = i;
+        }
+        lastMaxFirst = maxFirst;
         float acc = 0;
         int count = 0;
         for (int i = 0; i < ids.size(); i++) {
@@ -471,43 +490,43 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             count++;
         }
         int visible = Math.max(1, count);
-        lastVisibleCount = visible;
-        int maxFirst = Math.max(0, ids.size() - visible);
         if (scrollIndex < 0) scrollIndex = Math.clamp(active - visible / 2, 0, maxFirst);
         else scrollIndex = Math.clamp(scrollIndex, 0, maxFirst);
         var out = new ArrayList<RowSlot>(visible);
         float offset = 0;
         boolean reverse = mode == WritingMode.VERTICAL_RL;
-        for (int i = scrollIndex; i < Math.min(ids.size(), scrollIndex + visible); i++) {
+        for (int i = scrollIndex; i < ids.size(); i++) {
             float size = rowExtent(i);
-            if (offset > 0 && offset + size > panelExtent + 0.5f) break;
+            if (!out.isEmpty() && offset + size > panelExtent + 0.5f) break;
             float d = reverse ? panelExtent - offset - size : offset;
             var area = v ? new Rect(panel.x() + d, panel.y(), size, panel.height())
                     : new Rect(panel.x(), panel.y() + d, panel.width(), size);
             out.add(new RowSlot(i, area));
             offset += size;
         }
+        lastVisibleCount = Math.max(1, out.size());
         return out;
     }
 
     /// Identity of the option list.
     final PartId group() { return list; }
 
-    /// Left-aligns horizontal labels or top-aligns vertical labels inside an area.
+    /// Draws text aligned toward the start edge of an area (right-aligned in horizontal RTL).
     private static void drawStart(Canvas canvas, Rect area, @Nullable TextLayoutResult text,
-                                  cloud.oruto.base.color.Color ink, boolean vertical) {
+                                  cloud.oruto.base.color.Color ink, boolean vertical, boolean rtl) {
         if (text == null || area.isEmpty()) return;
-        float tx = vertical ? area.centerX() - text.extent().width() / 2 : area.x();
+        float tx = vertical ? area.centerX() - text.extent().width() / 2
+                : rtl ? area.maxX() - text.extent().width() : area.x();
         float ty = vertical ? area.y() : area.centerY() - text.extent().height() / 2;
         canvas.withClip(area, c -> c.drawGlyphRuns(text.glyphRuns(), tx, ty, Brush.solid(ink)));
     }
 
-    /// Right-aligns shortcut hints inside a row slot.
+    /// Draws shortcut hints aligned toward the end edge of a row slot (left-aligned in horizontal RTL).
     private static void drawEnd(Canvas canvas, Rect area, @Nullable TextLayoutResult text,
-                                cloud.oruto.base.color.Color ink) {
+                                cloud.oruto.base.color.Color ink, boolean rtl) {
         if (text == null || area.isEmpty()) return;
-        canvas.withClip(area, c -> c.drawGlyphRuns(text.glyphRuns(),
-                area.maxX() - text.extent().width(),
+        float tx = rtl ? area.x() : area.maxX() - text.extent().width();
+        canvas.withClip(area, c -> c.drawGlyphRuns(text.glyphRuns(), tx,
                 area.centerY() - text.extent().height() / 2, Brush.solid(ink)));
     }
 
@@ -563,13 +582,14 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             canvas.strokeRoundedRect(trigger, 1, Brush.solid(border));
             var ink = disabled ? p.textDisabled() : p.textPrimary();
             boolean v = c.environment().get(Environment.WRITING_MODE).isVertical();
+            boolean rtl = !v && c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
             var icon = v ? new Rect(b.centerX() - 7, b.maxY() - 20, 14, 14)
-                    : new Rect(b.maxX() - 22, b.centerY() - 7, 14, 14);
+                    : new Rect(rtl ? b.x() + 8 : b.maxX() - 22, b.centerY() - 7, 14, 14);
             VectorIcons.paint(canvas, c.isExpanded() ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN,
                     icon, ink, 1.5f);
             var textRect = v ? new Rect(b.x(), b.y() + 10, b.width(), Math.max(0, b.height() - 34))
-                    : new Rect(b.x() + 10, b.y(), Math.max(0, b.width() - 34), b.height());
-            drawStart(canvas, textRect, c.label(c.caption()), ink, v);
+                    : new Rect(b.x() + (rtl ? 24 : 10), b.y(), Math.max(0, b.width() - 34), b.height());
+            drawStart(canvas, textRect, c.label(c.caption()), ink, v, rtl);
             c.ring(canvas, b, 6, null);
         }
 
@@ -578,7 +598,10 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             if (!b.isEmpty()) trigger(c, canvas, b);
             if (!c.isExpanded()) return;
             var p = c.theme().palette();
-            boolean v = c.environment().get(Environment.WRITING_MODE).isVertical();
+            var mode = c.environment().get(Environment.WRITING_MODE);
+            boolean v = mode.isVertical();
+            boolean rtl = !v && c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            boolean reverse = mode == WritingMode.VERTICAL_RL;
             var box = c.popup(b);
             var rows = c.visibleRows(box);
             var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 7);
@@ -600,34 +623,47 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                     }
                     var ink = c.disabledAt(i) ? p.textDisabled() : p.textPrimary();
                     float lead = c.combo ? 28f : 10f;
-                    if (c.combo && i == c.selectedIndex() && !v) {
-                        VectorIcons.paint(clip, StandardIcon.CHECK,
-                                new Rect(r.x() + 8, r.centerY() - 7, 14, 14), p.accent(), 1.7f);
+                    if (c.combo && i == c.selectedIndex()) {
+                        var checkRect = v
+                                ? new Rect(r.centerX() - 7, r.y() + 6, 14, 14)
+                                : new Rect(rtl ? r.maxX() - 22 : r.x() + 8, r.centerY() - 7, 14, 14);
+                        VectorIcons.paint(clip, StandardIcon.CHECK, checkRect, p.accent(), 1.7f);
                     }
                     String shortcut = c.hint(i);
                     float hintW = 0;
                     @Nullable TextLayoutResult hintLayout = null;
-                    if (!shortcut.isEmpty() && !v) {
+                    if (!shortcut.isEmpty()) {
                         hintLayout = c.label(shortcut);
-                        hintW = (hintLayout == null ? shortcut.length() * 8f : hintLayout.extent().width()) + 14f;
+                        float measured = hintLayout == null ? shortcut.length() * 8f
+                                : v ? hintLayout.extent().height() : hintLayout.extent().width();
+                        hintW = measured + 14f;
                     }
                     var labelArea = v
-                            ? new Rect(r.x(), r.y() + 8, r.width(), Math.max(0, r.height() - 16))
-                            : new Rect(r.x() + lead, r.y(), Math.max(0, r.width() - lead - 10 - hintW), r.height());
-                    drawStart(clip, labelArea, c.label(c.labels.get(i)), ink, v);
+                            ? new Rect(r.x(), r.y() + (c.combo ? 24f : 8f), r.width(),
+                                    Math.max(0, r.height() - (c.combo ? 24f : 8f) - 8f - hintW))
+                            : new Rect(r.x() + (rtl ? 10 + hintW : lead), r.y(),
+                                    Math.max(0, r.width() - lead - 10 - hintW), r.height());
+                    drawStart(clip, labelArea, c.label(c.labels.get(i)), ink, v, rtl);
                     if (hintLayout != null) {
-                        drawEnd(clip, new Rect(r.x() + lead, r.y(), Math.max(0, r.width() - lead - 10), r.height()),
-                                hintLayout, p.textSecondary());
+                        if (v) {
+                            float hy = r.maxY() - 8f - hintLayout.extent().height();
+                            clip.drawGlyphRuns(hintLayout.glyphRuns(),
+                                    r.centerX() - hintLayout.extent().width() / 2, hy, Brush.solid(p.textSecondary()));
+                        } else {
+                            drawEnd(clip, new Rect(r.x() + (rtl ? 10 : lead), r.y(),
+                                    Math.max(0, r.width() - lead - 10), r.height()),
+                                    hintLayout, p.textSecondary(), rtl);
+                        }
                     }
                 }
                 if (c.ids.size() > rows.size()) {
                     float total = c.ids.size();
                     float track = v ? box.width() : box.height();
                     float thumb = Math.max(18f, track * rows.size() / total);
-                    float pos = ((float) Math.max(0, c.scrollIndex) / Math.max(1, c.ids.size() - rows.size()))
-                            * Math.max(0, track - thumb);
+                    float frac = (float) Math.max(0, c.scrollIndex) / Math.max(1, c.lastMaxFirst);
+                    float pos = (reverse ? 1f - frac : frac) * Math.max(0, track - thumb);
                     var bar = v ? RoundedRect.of(box.x() + pos, box.maxY() - 4, thumb, 3, 1.5f)
-                            : RoundedRect.of(box.maxX() - 4, box.y() + pos, 3, thumb, 1.5f);
+                            : RoundedRect.of(rtl ? box.x() + 1 : box.maxX() - 4, box.y() + pos, 3, thumb, 1.5f);
                     clip.fillRoundedRect(bar, Brush.solid(p.borderStrong()));
                 }
             });

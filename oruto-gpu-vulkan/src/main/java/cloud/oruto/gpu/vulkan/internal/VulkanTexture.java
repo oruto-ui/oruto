@@ -3,6 +3,7 @@ package cloud.oruto.gpu.vulkan.internal;
 import cloud.oruto.spi.gpu.*;
 import java.lang.foreign.*;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import static java.lang.foreign.ValueLayout.*;
 import static cloud.oruto.gpu.vulkan.internal.VkCall.*;
 import static cloud.oruto.gpu.vulkan.internal.VkUtil.*;
@@ -46,14 +47,15 @@ final class VulkanTexture implements GpuTexture {
     }
 
     /// Wraps a presentation image with a borrowed allocation.
-    VulkanTexture(VulkanDevice d, long image, int width, int height, GpuTextureFormat format) {
+    VulkanTexture(VulkanDevice d, long image, int width, int height, GpuTextureFormat format, boolean sampled) {
         this(d, new GpuTextureDescriptor(width, height, format,
-                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask(), "Backbuffer"),
+                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask()
+                        | (sampled ? GpuTextureUsage.SAMPLED.mask() : 0), "Backbuffer"),
                 image, format == GpuTextureFormat.BGRA8_UNORM ? 50 : 43);
     }
 
     /// Creates views only for sampleable or renderable images.
-    private VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc, long borrowed, int format) {
+    VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc, long borrowed, int format) {
         this(d, desc, borrowed, format, false);
     }
 
@@ -214,12 +216,11 @@ final class VulkanTexture implements GpuTexture {
         }
     }
 
-    /// Captures a sampleable backdrop without aliasing the attachment.
-    VulkanTexture snapshot(VulkanFrameSlot slot) {
+    /// Captures a sampleable backdrop without aliasing the attachment or other operands of the same draw.
+    VulkanTexture snapshot(VulkanFrameSlot slot, @Nullable VulkanTexture avoid0,
+                           @Nullable VulkanTexture avoid1, @Nullable VulkanTexture avoid2) {
         if (layout == 0) throw new IllegalStateException("Undefined image");
-        var copy = new VulkanTexture(d, new GpuTextureDescriptor(width(), height(), format(),
-                GpuTextureUsage.SAMPLED.mask(), "Pass snapshot"), 0, format);
-        slot.defer(() -> copy.destroy(true));
+        var copy = slot.acquireSnapshot(width(), height(), format, avoid0, avoid1, avoid2);
         try (var a = Arena.ofConfined()) {
             int old = layout;
             transition(slot.cmd, 6);
@@ -299,7 +300,7 @@ final class VulkanTexture implements GpuTexture {
     }
 
     /// Releases dependents first and never frees a presentation image.
-    private void destroy(boolean owned) {
+    void destroy(boolean owned) {
         if (framebuffer != 0) d.vk.call(DESTROY_FRAMEBUFFER, d.handle, framebuffer, 0L);
         if (view != 0) d.vk.call(DESTROY_VIEW, d.handle, view, 0L);
         if (owned && image != 0) d.vk.call(DESTROY_IMAGE, d.handle, image, 0L);

@@ -21,7 +21,7 @@ public final class WebViewSystemMetadata {
             "vpplp", "vpplppppp", "vppp", "vpppp", "vppppp");
     /// Registered callback signatures.
     private static final @Unmodifiable List<String> UP = List.of(
-            "ip", "ipip", "ippp", "ppppppp", "vpip", "vpp", "vppp", "vpppp");
+            "ip", "ipip", "ippp", "pppp", "ppppppp", "vpip", "vpp", "vppp", "vpppp", "vppppp");
     /// No instances.
     private WebViewSystemMetadata() {}
 

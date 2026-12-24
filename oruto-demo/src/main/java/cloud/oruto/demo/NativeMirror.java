@@ -111,7 +111,8 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
 
     /// Routes a native scene and its independent browser copy.
     @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-        return streams.get(surface).present(surface, scene, damage);
+        @Nullable var stream = streams.get(surface);
+        return stream != null && stream.present(surface, scene, damage);
     }
 
     /// Drains all streams while retaining their routes.
@@ -126,6 +127,8 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
             endpoint.setViewerListener(null);
             streams.values().forEach(MirroringSurfacePresenter::close);
             streams.clear();
+            secondaryViews.values().forEach(DemoPresenter::close);
+            secondaryViews.clear();
         }
     }
 }

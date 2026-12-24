@@ -53,7 +53,8 @@ public final class SceneProjector {
     /// Local drawing commands are independent of descendant changes and translations.
     @NotNullByDefault
     private record Entry(SceneNode node, Rect bounds, float scale, @Nullable Consumer<Canvas> paint,
-                         DisplayList tape) {}
+                         DisplayList tape, @Nullable Consumer<Canvas> foregroundPaint,
+                         DisplayList foregroundTape) {}
 
     /// Most recent accepted projection for each live mount.
     private final Map<Widget, Entry> retained = new IdentityHashMap<>();
@@ -136,6 +137,7 @@ public final class SceneProjector {
         long id = widget.nodeId();
         @Nullable Consumer<Canvas> paint = drawing(widget, bounds, scale);
         DisplayList tape = DisplayList.EMPTY;
+        @Nullable Consumer<Canvas> foregroundPaint = null;
         DisplayList foregroundTape = DisplayList.EMPTY;
         if (paint != null) {
             boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0
@@ -152,7 +154,10 @@ public final class SceneProjector {
             if (insetShadow || hasBorder) {
                 var area = new Rect(0, 0, bounds.width(), bounds.height());
                 var shape = RoundedRect.of(area, box.presented(CORNER_RADII));
-                foregroundTape = DisplayList.record(new ForegroundDecoration(shape, shadow, bw, borderColor));
+                foregroundPaint = new ForegroundDecoration(shape, shadow, bw, borderColor);
+                boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0;
+                foregroundTape = !repaint && prior != null && foregroundPaint.equals(prior.foregroundPaint())
+                        ? prior.foregroundTape() : DisplayList.record(foregroundPaint);
             }
         }
 
@@ -172,7 +177,7 @@ public final class SceneProjector {
             } else if (widget instanceof Box box && box.clipContent()) {
                 float bw = box.borderWidth().toLogical(scale);
                 var inner = bw > 0 ? bounds.inset(bw, bw) : bounds;
-                var r = box.presented(CORNER_RADII);
+                var r = RoundedRect.of(bounds, box.presented(CORNER_RADII)).normalizedRadii();
                 var radii = bw > 0 ? new CornerRadii(Math.max(0, r.topLeft() - bw), Math.max(0, r.topRight() - bw),
                         Math.max(0, r.bottomRight() - bw), Math.max(0, r.bottomLeft() - bw)) : r;
                 var clip = radii.isZero() ? new RectClip(inner) : new RoundedRectClip(RoundedRect.of(inner, radii));
@@ -204,7 +209,7 @@ public final class SceneProjector {
         }
         float opacity = widget.presented(OPACITY);
         if (opacity != 1) result = new LayerNode(id, LayerSpec.opacity(opacity), result);
-        staged.put(widget, new Entry(result, bounds, scale, paint, tape));
+        staged.put(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape));
         return result;
     }
 

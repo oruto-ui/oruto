@@ -121,6 +121,11 @@ public final class DevToolsTelemetry {
         while (!highlights.isEmpty() && time - highlights.getLast().startNanos() >= FADE_NANOS) highlights.removeLast();
     }
 
+    /// Immediately clears all active damage highlights.
+    synchronized void clearFlashes() {
+        highlights.clear();
+    }
+
     /// Resets all histories.
     public synchronized void clear() {
         Arrays.fill(frames, null);

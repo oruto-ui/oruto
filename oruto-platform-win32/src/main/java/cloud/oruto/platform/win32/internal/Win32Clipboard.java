@@ -94,6 +94,22 @@ public final class Win32Clipboard implements ClipboardCapability {
                 && (IsClipboardFormatAvailable.number(17) != 0 || IsClipboardFormatAvailable.number(8) != 0);
     }
 
+    /// Acquires the clipboard lock with brief retries to tolerate transient cross-process contention.
+    private void openClipboard() {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            if (OpenClipboard.number(mailbox) != 0) return;
+            if (attempt < 4) {
+                try {
+                    Thread.sleep(2);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        throw new IllegalStateException("OpenClipboard failed");
+    }
+
     /// Registers lazy formats without evaluating their suppliers.
     @Override
     public void write(DataTransfer data) {
@@ -101,7 +117,7 @@ public final class Win32Clipboard implements ClipboardCapability {
         var formats = new HashMap<Integer, String>();
         for (String mime : data.mimeTypes()) formats.put(format(mime), mime);
         if (data.hasMime(IMAGE_PNG)) formats.put(17, IMAGE_PNG);
-        OpenClipboard.check(mailbox);
+        openClipboard();
         try {
             EmptyClipboard.check();
             reset();
@@ -174,7 +190,7 @@ public final class Win32Clipboard implements ClipboardCapability {
     /// Copies native data before releasing the clipboard lock.
     private DataTransfer read() {
         check();
-        OpenClipboard.check(mailbox);
+        openClipboard();
         try (var arena = Arena.ofConfined()) {
             var builder = DataTransfer.builder();
             boolean png = false;
@@ -192,7 +208,13 @@ public final class Win32Clipboard implements ClipboardCapability {
                         while (end + 1 < bytes.length && (bytes[end] != 0 || bytes[end + 1] != 0)) end += 2;
                         builder.putText(new String(bytes, 0, end, UTF_16LE));
                     }
-                    case TEXT_HTML -> builder.putHtml(CfHtmlCodec.decode(bytes));
+                    case TEXT_HTML -> {
+                        try {
+                            builder.putHtml(CfHtmlCodec.decode(bytes));
+                        } catch (IllegalArgumentException | IndexOutOfBoundsException ignored) {
+                            // Ignore malformed HTML Format headers from external clipboard owners.
+                        }
+                    }
                     default -> builder.putBytes(mime, bytes);
                 }
             }
@@ -209,7 +231,7 @@ public final class Win32Clipboard implements ClipboardCapability {
     /// Reads just the native bitmap representation, even when registered PNG is available.
     public byte @Nullable [] readBitmapPng() {
         check();
-        OpenClipboard.check(mailbox);
+        openClipboard();
         try { return bitmapPng(); }
         finally { CloseClipboard.check(); }
     }

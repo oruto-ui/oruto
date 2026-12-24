@@ -207,19 +207,6 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         return projector;
     }
 
-    /// Stages the scene, replacing a failed branch at most once per boundary.
-    private Scene project(Size size) {
-        while (true) {
-            try {
-                return projector.stage(root(), commitVersion() + 1, size, scale, background);
-            } catch (RuntimeException failure) {
-                @Nullable Widget source = projector.failedWidget();
-                if (source == null) throw failure;
-                handle(source, failure);
-            }
-        }
-    }
-
     /// Last published version, or zero before the first commit.
     @Override
     public long commitVersion() {
@@ -344,14 +331,20 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             @Nullable HitTestSnapshot geometry = null;
             if (size != null) {
                 while (true) {
+                    @Nullable Widget activeRoot = root();
                     try {
-                        geometry = new HitTestSnapshot(commitVersion() + 1, surfaceGeneration, size, scale, root, hits);
+                        candidate = projector.stage(activeRoot, commitVersion() + 1, size, scale, background);
+                        geometry = new HitTestSnapshot(commitVersion() + 1, surfaceGeneration, size, scale, activeRoot, hits);
+                        break;
                     } catch (HitTestSnapshot.PartFailure failure) {
+                        projector.rejectProjection();
                         handle(failure.owner(), failure.failure());
-                        continue;
+                    } catch (RuntimeException failure) {
+                        @Nullable Widget owner = projector.failedWidget();
+                        projector.rejectProjection();
+                        if (owner == null) throw failure;
+                        handle(owner, failure);
                     }
-                    candidate = project(size);
-                    break;
                 }
                 if (semantics.isSubscribed()) semantics.stage(geometry);
             }

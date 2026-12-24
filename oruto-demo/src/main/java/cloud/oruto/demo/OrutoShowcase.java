@@ -317,12 +317,13 @@ final class OrutoShowcase {
                 TextWidget.bind(mirrorStatus::get).style(s -> s.foreground(Color.argb8(0xffe04b38))),
                 appearance, density) : Row.create().gap(12).children(appearance, density);
         @Nullable var capability = window.queryCapability(TitlebarCapability.class);
+        var captionLabel = TextWidget.of("Oruto    /    Clip studio");
+        captionLabel.style(s -> s.fontSize(18).bind(StyleKey.FOREGROUND,
+                () -> Theme.from(captionLabel.environment()).palette().textPrimary()));
         Widget caption = capability == null
                 ? Box.create().style(s -> s.paddingBlock(12).paddingInline(24)).child(
-                        Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItem.grow(1).applyTo(TextWidget.of("Oruto    /    Clip studio")
-                                        .style(s -> s.fontSize(18).bind(StyleKey.FOREGROUND,
-                                                () -> theme.get().palette().textPrimary()))), switches))
+                        Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                FlexItem.grow(1).applyTo(captionLabel), switches))
                 : Titlebar.of("Oruto    /    Clip studio").bind(capability).trailing(switches)
                         .onClose(host.eventLoop()::requestExit);
         var confirm = Dialog.of("Reset this clip?", TextWidget.of("Discard the edited title and restore the original range."))
@@ -347,11 +348,11 @@ final class OrutoShowcase {
                     .inputMode(cloud.oruto.spi.ime.ImeInputMode.SEARCH).autocorrect(false).onSubmit(() ->
                     host.eventLoop().post(() -> showPopup(host, session, details)));
             input.testTag("clip.title");
-            input.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceSubtle()))
-                    .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary()));
+            input.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(input.environment()).palette().surfaceSubtle()))
+                    .bind(StyleKey.FOREGROUND, () -> Theme.from(input.environment()).palette().textPrimary()));
             var tools = Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(FlexItem.grow(1).applyTo(input), reset, details);
-            var selection = Row.create().children(
+            var selection = Row.create().gap(12).children(
                             FlexItem.grow(1).applyTo(TextWidget.of("Selected range")),
                             FlexItem.grow(1).applyTo(TextWidget.bind(this::rangeLabel).textAlign(TextAlign.END)))
                     .style(s -> s.fontSize(16));
@@ -361,13 +362,17 @@ final class OrutoShowcase {
                                     RadioGroup.controlled(List.of(new RadioOption<>("Studio", "Studio", false),
                                             new RadioOption<>("Standard", "Standard", false)), quality, quality::set),
                                     Checkbox.controlled("Normalize", normalize, normalize::set)))),
-                    TabItem.of(1, "Sharing", () -> Box.create().style(s -> s.paddingBlock(10))
-                            .child(Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                    ToggleSwitch.of("Private link"), TextWidget.of("Password"),
-                                    TextInput.create().passwordMode(true).fixedSize(144, 32).style(s -> s
-                                            .bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceSubtle()))
-                                            .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())),
-                                    ProgressBar.of(0.6f), Spinner.create())))), 0);
+                    TabItem.of(1, "Sharing", () -> {
+                        var passwordInput = TextInput.create().passwordMode(true).fixedSize(144, 32);
+                        passwordInput.style(s -> s
+                                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(passwordInput.environment()).palette().surfaceSubtle()))
+                                .bind(StyleKey.FOREGROUND, () -> Theme.from(passwordInput.environment()).palette().textPrimary()));
+                        return Box.create().style(s -> s.paddingBlock(10))
+                                .child(Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                        ToggleSwitch.of("Private link"), TextWidget.of("Password"),
+                                        passwordInput,
+                                        ProgressBar.of(0.6f), Spinner.create()));
+                    })), 0);
             var actions = Row.create().gap(10).mainAxisAlignment(MainAxisAlignment.END).children(
                     ActionButton.of("Select all", () -> range.set(new RangeSlider.Range(0, 60))).variant(ControlVariant.PRIMARY),
                     ActionButton.of("Review clip", review::open).variant(ControlVariant.ACCENT).leadingIcon(StandardIcon.CHECK));
@@ -383,13 +388,13 @@ final class OrutoShowcase {
                 TabItem.of(3, "Visual Effects", () -> effects(window)),
                 TabItem.of(4, "Capture & Utility", utility::card)),
                 page, page::set);
-        var card = Box.create().width(792).child(sections)
-                .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surface()))
-                        .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())
-                        .bind(StyleKey.SHADOW, () -> theme.get().metrics().elevationMd())
+        var card = Box.create().width(792).child(sections);
+        card.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(card.environment()).palette().surface()))
+                        .bind(StyleKey.FOREGROUND, () -> Theme.from(card.environment()).palette().textPrimary())
+                        .bind(StyleKey.SHADOW, () -> Theme.from(card.environment()).metrics().elevationMd())
                         .borderWidth(1)
                         .bind(StyleKey.BORDER_COLOR, () -> {
-                            var current = theme.get();
+                            var current = Theme.from(card.environment());
                             return current.appearance() == ThemeAppearance.HIGH_CONTRAST
                                     ? current.palette().border() : current.palette().borderSubtle();
                         })
@@ -399,8 +404,8 @@ final class OrutoShowcase {
         var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(caption, FlexItem.grow(1).applyTo(scrollable),
                         utility.promptBar());
-        var background = Box.create().child(body)
-                .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().canvas())));
+        var background = Box.create().child(body);
+        background.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(background.environment()).palette().canvas())));
         return Stack.create().children(background, confirm, review);
     }
 
@@ -521,11 +526,12 @@ final class OrutoShowcase {
                 new TableColumn<Integer>("tempo", "Tempo", 145, 80, 240, true,
                         Comparator.comparingInt(id -> id % 90),
                         (id, index) -> TextWidget.bind(() -> (70 + id.get() % 90) + " BPM"))));
-        var grid = new VirtualGrid<>(clips, id -> id, (id, index) ->
-                Box.create().child(TextWidget.bind(() -> "Take " + id.get())).style(s ->
-                        s.paddingBlock(10).paddingInline(10).rounded(8)
-                                .bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceSubtle()))),
-                110, 46, 10, 10, 0, 0, 48, new SelectionModel<>(SelectionMode.MULTIPLE));
+        var grid = new VirtualGrid<>(clips, id -> id, (id, index) -> {
+                var tile = Box.create().child(TextWidget.bind(() -> "Take " + id.get()));
+                tile.style(s -> s.paddingBlock(10).paddingInline(10).rounded(8)
+                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(tile.environment()).palette().surfaceSubtle())));
+                return tile;
+        }, 110, 46, 10, 10, 0, 0, 48, new SelectionModel<>(SelectionMode.MULTIPLE));
         return Box.create().style(s -> s.paddingBlock(14)).child(Column.create().gap(16).children(TextWidget.of("5,000 recordings"),
                 Row.create().gap(20).children(new VirtualTree<>(new Folders()).fixedSize(200, 260),
                         table.fixedSize(500, 260)), TextWidget.of("Select takes"), grid.fixedSize(720, 190)));
@@ -548,16 +554,18 @@ final class OrutoShowcase {
 
     /// Editable production notes and an independently selectable reference.
     private Widget editor(NoteFiles files) {
+        var holder = new TextEditor[1];
         var editor = new TextEditor(notes).showLineNumbers(true).highlighter((snapshot, index) -> {
             var line = snapshot.lineText(index);
             return line.startsWith("#") ? List.of(new HighlightSpan(0, line.length(),
-                    theme.peek().palette().accent(), true, false)) : List.of();
+                    Theme.from(holder[0].environment()).palette().accent(), true, false)) : List.of();
         });
+        holder[0] = editor;
         return Box.create().style(s -> s.paddingBlock(14)).child(Column.create().gap(16).children(
                 Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                         ActionButton.of("Open...", () -> files.choose(false)),
                         ActionButton.of("Save...", () -> files.choose(true)),
-                        ActionButton.of("Undo", notes::undo), ActionButton.of("Redo", notes::redo),
+                        ActionButton.of("Undo", editor::undo), ActionButton.of("Redo", editor::redo),
                         FlexItem.grow(1).applyTo(TextWidget.bind(files::status).maxLines(1))),
                 editor.fixedSize(720, 320), TextWidget.of("Session reference"),
                 new SelectionRegion(Column.create().gap(6).children(
@@ -595,27 +603,34 @@ final class OrutoShowcase {
                         .mainAxisAlignment(MainAxisAlignment.SPACE_BETWEEN).children(label, heading, waveform));
     }
 
-    /// Shows a snapshot of the selection anchored to the action button.
+    /// Shows a snapshot of the selection anchored to the action button in window coordinates.
     private void showPopup(PlatformHost host, WindowHostSession session, Widget owner) {
         if (!owner.isMounted()) return;
         dismiss();
-        var bounds = Objects.requireNonNull(owner.layoutGeometry()).snappedLogicalBounds();
+        @Nullable var hits = session.runtime().lastHitTestSnapshot();
+        @Nullable var hitEntry = hits == null ? null : hits.entry(owner, null);
+        var bounds = hitEntry != null ? hitEntry.worldBounds()
+                : Objects.requireNonNull(owner.layoutGeometry()).snappedLogicalBounds();
         var anchor = new PopupAnchor(bounds, new Point(0, 6), PopupFlipRule.FLIP_BOTH);
         var close = Button.of("Done", () -> host.eventLoop().post(this::dismiss));
         var seconds = (int) (range.peek().upper() - range.peek().lower());
         var rate = Signal.of(48);
         var rates = ComboBox.controlled(List.of(24, 48, 96), khz -> khz + " kHz", rate, rate::set);
-        var content = Column.create().gap(12).children(
-                TextWidget.of(rangeLabel()).style(s -> s.fontSize(19)
-                        .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())),
-                TextWidget.of(seconds + " seconds selected").style(s -> s
-                        .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textSecondary())),
-                rates, TextWidget.bind(() -> (rate.get() * 1000 * seconds) + " samples")
-                        .style(s -> s.bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())), close);
-        popup = session.openPopup(anchor, new Size(248, 264), Box.create().child(content)
-                .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceElevated()))
-                        .paddingInline(18).paddingBlock(16).borderWidth(1)
-                        .bind(StyleKey.BORDER_COLOR, () -> theme.get().palette().border())));
+        var rangeText = TextWidget.of(rangeLabel());
+        rangeText.style(s -> s.fontSize(19)
+                .bind(StyleKey.FOREGROUND, () -> Theme.from(rangeText.environment()).palette().textPrimary()));
+        var secondsText = TextWidget.of(seconds + " seconds selected");
+        secondsText.style(s -> s
+                .bind(StyleKey.FOREGROUND, () -> Theme.from(secondsText.environment()).palette().textSecondary()));
+        var sampleText = TextWidget.bind(() -> (rate.get() * 1000 * seconds) + " samples");
+        sampleText.style(s -> s
+                .bind(StyleKey.FOREGROUND, () -> Theme.from(sampleText.environment()).palette().textPrimary()));
+        var content = Column.create().gap(12).children(rangeText, secondsText, rates, sampleText, close);
+        var popupBox = Box.create().child(content);
+        popupBox.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(popupBox.environment()).palette().surfaceElevated()))
+                .paddingInline(18).paddingBlock(16).borderWidth(1)
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(popupBox.environment()).palette().border()));
+        popup = session.openPopup(anchor, new Size(248, 264), popupBox);
     }
 
     /// Closes the popup outside the input dispatch that requested dismissal.

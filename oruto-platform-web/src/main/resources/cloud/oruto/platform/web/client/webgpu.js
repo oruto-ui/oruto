@@ -139,12 +139,13 @@ export class WebGpuRenderer {
         };
         const snapshot = source => {
             const size = [source.texture.width, source.texture.height];
-            const key = source.format + "/" + size.join("/");
+            const key = source.texture.format + "/" + source.format + "/" + size.join("/");
             let copy = snapshots.get(key);
             if (!copy) {
-                const texture = device.createTexture({size, format: source.format,
+                const viewFormats = source.format !== source.texture.format ? [source.format] : [];
+                const texture = device.createTexture({size, format: source.texture.format, viewFormats,
                     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
-                copy = {texture, view: texture.createView()};
+                copy = {texture, view: texture.createView({format: source.format})};
                 snapshots.set(key, copy);
                 retired.push(texture);
             }

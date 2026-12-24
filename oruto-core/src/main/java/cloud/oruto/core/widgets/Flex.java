@@ -158,20 +158,29 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
         return Double.longBitsToDouble(high);
     }
 
-    /// Non-flexible children are measured before assigning the remaining space.
+    /// Non-flexible children are measured before probing and sizing flexible siblings.
     private void allocate(LayoutContext cx, boolean row, float main, float minCross, float cross) {
-        float @Nullable [] bases = null;
         double free = main - (double) gap() * Math.max(0, children().size() - 1);
+        int flexCount = 0;
+        // Pass 1: measure non-flexible items so wide shrinkable siblings cannot crush them to zero.
+        for (int i = 0; i < children().size(); i++) {
+            var child = children().get(i);
+            var item = FlexItem.get(child);
+            if (!Float.isFinite(main) || (item.flexGrow() == 0 && item.flexShrink() == 0)) {
+                float childMax = Float.isFinite(main) ? Math.max(0f, (float) free) : main;
+                free -= measureChild(cx, child, row, 0, childMax, minCross, cross);
+            } else {
+                flexCount++;
+            }
+        }
+        if (flexCount == 0) return;
+        // Pass 2: probe flexible bases, then distribute remaining space or reclaim overflow.
+        float[] bases = new float[children().size()];
         double grow = 0, shrink = 0, maxFactor = 0;
         for (int i = 0; i < children().size(); i++) {
             var child = children().get(i);
             var item = FlexItem.get(child);
-            if (!Float.isFinite(main) || item.flexGrow() == 0 && item.flexShrink() == 0) {
-                float childMax = Float.isFinite(main) ? Math.max(0f, (float) free) : main;
-                free -= measureChild(cx, child, row, 0, childMax, minCross, cross);
-                continue;
-            }
-            if (bases == null) bases = new float[children().size()];
+            if (item.flexGrow() == 0 && item.flexShrink() == 0) continue;
             if (item.flexShrink() > 0) {
                 var mode = child.environment().get(Environment.WRITING_MODE);
                 var kind = row != mode.isVertical() ? IntrinsicKind.MAX_INLINE : IntrinsicKind.MAX_BLOCK;
@@ -184,7 +193,6 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
             }
             grow += item.flexGrow();
         }
-        if (bases == null) return;
         double expansion = grow == 0 ? 0 : Math.max(0, free) / grow;
         double reduction = shrinkRatio(bases, -free, shrink, maxFactor);
         for (int i = 0; i < children().size(); i++) {

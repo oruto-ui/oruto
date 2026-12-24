@@ -96,6 +96,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     private double scrollY;
     /// Horizontal offset for unwrapped lines.
     private float scrollX;
+    /// Maximum horizontal scroll offset computed from laid-out visible lines.
+    private float maxScrollX;
     /// Enables line numbers.
     private boolean numbers;
     /// Suppresses changes without disabling selection.
@@ -291,9 +293,17 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     @Override
     public long editRevision() { return document.snapshot().editRevision(); }
 
+    /// Returns true when this editor or any enclosing ancestor is disabled.
+    private boolean effectivelyDisabled() {
+        for (@Nullable cloud.oruto.core.component.Widget w = this; w != null; w = w.parent()) {
+            if (w.isDisabled()) return true;
+        }
+        return false;
+    }
+
     /// Whether native edits are accepted.
     @Override
-    public boolean acceptsEdits() { return isMounted() && !isDisabled() && !readOnly; }
+    public boolean acceptsEdits() { return isMounted() && !effectivelyDisabled() && !readOnly; }
 
     /// Whether there is an uncommitted candidate.
     @Override
@@ -421,9 +431,21 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
 
     /// Replays history while preserving the recorded selection.
     private void history(boolean redo) {
-        if (readOnly) return;
+        if (readOnly || effectivelyDisabled()) return;
         @Nullable EditResult result = redo ? document.redo() : document.undo();
         if (result != null) select(boundary(result.selectionStartUtf16()), boundary(result.selectionEndUtf16()));
+    }
+
+    /// Undoes the most recent committed edit if history is available and editable.
+    public void undo() {
+        checkMutation();
+        history(false);
+    }
+
+    /// Redoes the most recently undone edit if history is available and editable.
+    public void redo() {
+        checkMutation();
+        history(true);
     }
 
     /// Handles platform editing shortcuts. Delayed paste cannot cross a changed selection or session.
@@ -593,7 +615,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         /// Consumes handled keys, including IME-owned transitions.
         @Override
         public void key(TextEditor c, RoutedEventContext<KeyEvent> cx) {
-            if (cx.event().action() == KeyAction.UP || c.isDisabled()) return;
+            if (cx.event().action() == KeyAction.UP || c.effectivelyDisabled()) return;
             if (c.hasPreedit()) cx.stopPropagation();
             if (c.key(cx.event())) cx.preventDefault();
         }
@@ -607,9 +629,14 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             var bounds = c.hitEntry().worldBounds();
             switch (e.action()) {
                 case SCROLL -> {
-                    c.scrollX = Math.max(0, c.scrollX + e.scrollDeltaX());
-                    c.scrollTo(c.scrollY + e.scrollDeltaY());
+                    double maxY = Math.max(0d, c.document.snapshot().lineCount() * (double) c.lineHeight - c.height);
+                    float nextX = Math.clamp(c.scrollX + e.scrollDeltaX(), 0f, c.maxScrollX);
+                    double nextY = Math.clamp(c.scrollY + e.scrollDeltaY(), 0d, maxY);
+                    if (nextX == c.scrollX && nextY == c.scrollY) return;
+                    c.scrollX = nextX;
+                    c.scrollTo(nextY);
                     cx.preventDefault();
+                    cx.stopPropagation();
                     return;
                 }
                 case DOWN -> {
@@ -662,17 +689,22 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         rows.clear();
         colors.keySet().removeIf(i -> i < first || i >= end);
         pending.keySet().removeIf(i -> i < first || i >= end);
+        float maxLineW = 0f;
         for (int i = first; i < end; i++) {
-            rows.put(i, new Row(shape(display(i), s.editRevision()),
+            @Nullable var shaped = shape(display(i), s.editRevision());
+            if (shaped != null) maxLineW = Math.max(maxLineW, shaped.extent().width());
+            rows.put(i, new Row(shaped,
                     numbers ? shape(Integer.toString(i + 1), s.editRevision()) : null));
             highlight(s, i);
         }
+        float viewW = Math.max(0f, width - gutter - TEXT_INSET * 2);
+        maxScrollX = Math.max(0f, maxLineW - viewW);
         if (reveal) {
             float x = caretX(p);
-            scrollX = Math.max(0, Math.min(x, Math.max(scrollX, x - width + gutter + TEXT_INSET + 4)));
+            scrollX = Math.max(0, Math.min(x, Math.max(scrollX, x - viewW + 4)));
             reveal = false;
         }
-        scrollX = Math.max(0, scrollX);
+        scrollX = Math.clamp(scrollX, 0f, maxScrollX);
     }
 
     /// Built-in viewport skin.
@@ -720,8 +752,9 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                             Brush.solid(palette.borderStrong()));
                 }
             });
-            float stroke = focused && !c.isDisabled() ? 2f : 1f;
-            var border = focused && !c.isDisabled() ? palette.accent() : palette.border();
+            boolean disabled = c.effectivelyDisabled();
+            float stroke = focused && !disabled ? 2f : 1f;
+            var border = focused && !disabled ? palette.accent() : palette.border();
             var inset = box.inset(stroke / 2, stroke / 2);
             canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(0, 6 - stroke / 2))),
                     stroke, Brush.solid(border));
@@ -752,8 +785,9 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             }
         }
         if (layout != null) {
-            var baseInk = Brush.solid(isDisabled() ? palette.textDisabled() : palette.textPrimary());
-            var raw = !hasPreedit() && !isDisabled() ? highlights(line) : List.<HighlightSpan>of();
+            boolean disabled = effectivelyDisabled();
+            var baseInk = Brush.solid(disabled ? palette.textDisabled() : palette.textPrimary());
+            var raw = !hasPreedit() && !disabled ? highlights(line) : List.<HighlightSpan>of();
             if (raw.isEmpty()) {
                 canvas.drawGlyphRuns(layout.glyphRuns(), x, textY, baseInk);
             } else {

@@ -62,9 +62,9 @@ function nativeView(m) {
 window.addEventListener("message", event => {
     const m = event.data;
     if (mirror || !m || typeof m.channel !== "string" || typeof m.payload !== "string") return;
-    const view = nativeViews.get(m.id);
+    const view = nativeViews.get(Number(m.id));
     if (view && event.source === view.contentWindow && event.origin === view.dataset.origin)
-        send("native_view_message", {id:m.id, channel:m.channel, payload:m.payload});
+        send("native_view_message", {id:Number(m.id), channel:m.channel, payload:m.payload});
 });
 
 const rasterOnly = new URLSearchParams(location.search).get("mode") === "raster";
@@ -389,7 +389,7 @@ function register(id, canvas) {
                 pointerId: e.pointerId ?? 1, kind: (e.pointerType || "mouse").toUpperCase(),
                 action, ...logicalPoint(e, box, scale),
                 scrollDeltaX: (e.deltaX || 0) * factor, scrollDeltaY: (e.deltaY || 0) * factor,
-                button: [1, 4, 2, 8, 16][e.button] ?? 0,
+                button: action === "DOWN" || action === "UP" ? ([1, 4, 2, 8, 16][e.button] ?? 0) : 0,
                 buttonsMask: e.buttons, modifiersMask: modifiers(e)
             }, surfaceId);
         }, {passive: false});
@@ -461,7 +461,15 @@ for (const field of [singleLine, multiLine]) {
     });
     field.addEventListener("input", () => {
         if (field !== ime) return;
-        if (!composing) ime.value = "";
+        if (!composing) {
+            const text = ime.value;
+            if (text && inputSurface != null) {
+                flushInput();
+                send("ime", {kind: "COMMIT", text, selectionStartUtf16: text.length,
+                    selectionEndUtf16: text.length}, inputSurface);
+            }
+            ime.value = "";
+        }
     });
 }
 
@@ -509,13 +517,14 @@ const roles = {
     TREE_ITEM: "treeitem", GRID_CELL: "gridcell", COLUMN_HEADER: "columnheader"
 };
 
-// Preserve accessible element identities across animation frames.
+// Preserve accessible element identities per surface across animation frames.
 const elements = new Map();
 function tree(message) {
     if (!accessible) return;
+    const prefix = message.surfaceId + ":";
     const live = new Set();
     for (const n of message.nodes) {
-        const key = String(n.id);
+        const key = prefix + String(n.id);
         live.add(key);
         const role = roles[n.role] || n.role.toLowerCase();
         let el = elements.get(key);
@@ -539,7 +548,7 @@ function tree(message) {
             });
             elements.set(key, el);
         }
-        el.id = "oruto-node-" + key;
+        el.id = "oruto-node-" + message.surfaceId + "-" + n.id;
         place(el, n.bounds);
         el.setAttribute("role", role);
         el.setAttribute("aria-label", n.name || "");
@@ -568,11 +577,11 @@ function tree(message) {
                 el.value = n.valueNow;
             }
         }
-        if (n.childIds?.length) el.setAttribute("aria-owns", n.childIds.map(id => "oruto-node-" + id).join(" "));
+        if (n.childIds?.length) el.setAttribute("aria-owns", n.childIds.map(id => "oruto-node-" + message.surfaceId + "-" + id).join(" "));
         else el.removeAttribute("aria-owns");
         if (!el.isConnected) aria.append(el);
     }
-    for (const [key, el] of elements) if (!live.has(key)) {
+    for (const [key, el] of elements) if (key.startsWith(prefix) && !live.has(key)) {
         el.remove();
         elements.delete(key);
     }

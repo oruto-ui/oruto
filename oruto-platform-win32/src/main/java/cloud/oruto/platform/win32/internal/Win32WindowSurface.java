@@ -78,7 +78,14 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         transition(visible ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED);
         for (var popup : popups.toArray(Win32PopupSurface[]::new)) {
             ShowWindow.number(popup.hwnd, visible ? 4 : 0);
+            popup.transition(visible ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED);
         }
+    }
+
+    /// Closes owned popups whenever the top-level window moves so screen-space anchors never drift.
+    @Override
+    void onMoved() {
+        for (var popup : popups.toArray(Win32PopupSurface[]::new)) popup.close();
     }
 
     /// Opens a tool window at the requested logical anchor.

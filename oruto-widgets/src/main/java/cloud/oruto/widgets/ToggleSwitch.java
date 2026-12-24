@@ -170,6 +170,9 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
             var slot = c.slot(box, 0, 32, 18);
             var track = RoundedRect.of(slot.x(), slot.y(), slot.width(), slot.height(), 9);
             canvas.fillRoundedRect(track, Brush.solid(c.checked() ? active : inactive));
+            if (c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST && disabled) {
+                canvas.strokeRoundedRect(track, 1f, Brush.solid(p.border()));
+            }
             var center = c.slot(box, 2 + 14 * c.position, 14, 14);
             canvas.fillCircle(center.centerX(), center.centerY(), 7,
                     Brush.solid(c.checked() ? p.onAccent() : disabled ? p.surfaceActive() : p.surface()));

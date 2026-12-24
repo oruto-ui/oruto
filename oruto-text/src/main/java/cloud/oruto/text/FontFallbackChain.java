@@ -56,7 +56,9 @@ public final class FontFallbackChain {
             for (int i = 0; i < entries.size(); i++) {
                 var font = entries.get(i);
                 int gid = font.face().glyphId(first);
-                if (gid != 0 && font.face().hasColorGlyph(gid)) return font;
+                if (gid != 0 && (font.face().hasColorGlyph(gid) || font.face().findBitmapGlyph(gid, 16f) != null)) {
+                    return font;
+                }
             }
         }
         fonts:

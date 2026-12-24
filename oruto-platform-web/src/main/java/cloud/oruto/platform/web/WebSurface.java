@@ -214,7 +214,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
                     m.coordinate("x", 0), m.coordinate("y", 0), m.coordinate("scrollDeltaX", 0),
                     m.coordinate("scrollDeltaY", 0), m.integer("button"), m.integer("buttonsMask"),
                     m.integer("modifiersMask"), host.nanoTime());
-                if (host.mirror != null) host.track(peer, events, event);
+                host.track(peer, events, event);
                 events.onPointerEvent(event);
             }
             case "key" -> events.onKeyEvent(new HostKeyEvent(HostKeyAction.valueOf(m.text("action", "DOWN")),

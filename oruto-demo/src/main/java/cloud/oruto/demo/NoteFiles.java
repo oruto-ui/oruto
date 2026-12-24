@@ -87,29 +87,42 @@ final class NoteFiles {
     /// Performs disk I/O off the event loop and rejects stale reads.
     private void transfer(Path path, DocumentSnapshot snapshot, boolean save, Executor ui) {
         status.set(save ? "Saving..." : "Opening...");
-        jobs.execute(() -> {
-            try {
-                if (save) {
-                    Files.writeString(path, snapshot.fullText());
-                    ui.execute(() -> {
-                        try {
-                            if (downloads != null) downloads.download(path);
-                            status.set(downloads == null ? "Saved " + path.getFileName() : "Download requested");
-                        } catch (IllegalArgumentException | UncheckedIOException unavailable) {
-                            status.set("Download unavailable");
-                        }
-                    });
-                } else {
-                    String text = Files.readString(path);
-                    ui.execute(() -> {
-                        if (notes.snapshot() != snapshot) status.set("Notes changed during open");
-                        else replace(text, "Opened " + path.getFileName());
-                    });
+        try {
+            jobs.execute(() -> {
+                try {
+                    if (save) {
+                        Files.writeString(path, snapshot.fullText());
+                        postUi(ui, () -> {
+                            try {
+                                if (downloads != null) downloads.download(path);
+                                status.set(downloads == null ? "Saved " + path.getFileName() : "Download requested");
+                            } catch (IllegalArgumentException | UncheckedIOException unavailable) {
+                                status.set("Download unavailable");
+                            }
+                        });
+                    } else {
+                        String text = Files.readString(path);
+                        postUi(ui, () -> {
+                            if (notes.snapshot() != snapshot) status.set("Notes changed during open");
+                            else replace(text, "Opened " + path.getFileName());
+                        });
+                    }
+                } catch (IOException | SecurityException ex) {
+                    postUi(ui, () -> status.set("Cannot " + (save ? "save " : "open ") + path.getFileName()));
                 }
-            } catch (IOException | SecurityException ex) {
-                ui.execute(() -> status.set("Cannot " + (save ? "save " : "open ") + path.getFileName()));
-            }
-        });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+            status.set("Editor closed");
+        }
+    }
+
+    /// Posts a UI status update while ignoring shutdown rejections.
+    private static void postUi(Executor ui, Runnable action) {
+        try {
+            ui.execute(action);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // Host is shutting down.
+        }
     }
 
     /// Keeps replacement undoable as one edit.

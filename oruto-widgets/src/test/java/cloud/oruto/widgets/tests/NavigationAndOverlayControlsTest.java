@@ -192,4 +192,50 @@ final class NavigationAndOverlayControlsTest {
                     "Expected dropdown x near " + trigger.x() + ", got " + item.bounds().x());
         }
     }
+
+    /// Menus with short separators still allow scrolling to and activating the very last item.
+    @Test void popupChoiceWithSeparatorsReachesBottomItem() {
+        var clicked = new AtomicInteger();
+        var items = new java.util.ArrayList<MenuItem>();
+        for (int i = 0; i < 12; i++) {
+            items.add(MenuItem.of("Action " + i, () -> {}));
+            if (i % 2 == 1) items.add(MenuItem.separator());
+        }
+        items.add(MenuItem.of("Last item", clicked::incrementAndGet));
+        var menu = Menu.of("Actions", items);
+        try (var app = host()) {
+            app.mount(Column.create().children(menu.testTag("sepMenu")));
+            app.click(app.requireByTestTag("sepMenu"));
+            var ui = app.runtime();
+            var trigger = app.requireByTestTag("sepMenu").bounds();
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.SCROLL,
+                    trigger.centerX(), trigger.maxY() + 20, 0, 0, 2000, false, 0, 0, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            app.commit();
+            var last = requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "Last item"));
+            app.click(last);
+            assertEquals(1, clicked.get());
+        }
+    }
+
+    /// Releasing outside a VirtualGrid must not leave ghost marquee selection active on hover.
+    @Test void virtualGridReleaseOutsideNoGhostMarquee() {
+        var items = cloud.oruto.base.reactive.Signal.of(java.util.stream.IntStream.range(0, 12).boxed().toList());
+        var selection = new cloud.oruto.widgets.collection.SelectionModel<Object>(
+                cloud.oruto.widgets.collection.SelectionMode.MULTIPLE);
+        var grid = new cloud.oruto.widgets.collection.VirtualGrid<>(items, i -> i,
+                (item, idx) -> Box.create().size(60, 30), 60, 30, 4, 4, 3, 0, 32, selection);
+        try (var app = host()) {
+            app.mount(Column.create().children(grid.fixedSize(240, 160)));
+            var ui = app.runtime();
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
+                    10, 10, 1, 0, 0, false, 1, 1, 0, app.nowNanos(), ui.surfaceGeneration(), ui.commitVersion()));
+            app.commit();
+            // Simulate unpressed pointer move after an outside release.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.MOVE,
+                    180, 100, 0, 0, 0, false, 0, 0, 0, app.nowNanos(), ui.surfaceGeneration(), ui.commitVersion()));
+            app.commit();
+            assertEquals(1, selection.selectedKeys().peek().size());
+        }
+    }
 }

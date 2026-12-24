@@ -262,21 +262,22 @@ public final class OrutoUiShaders {
         return b.helper("evaluatePaint", new Expr.TexSampleLod(AUX, AUX_FILTER, uv, ZERO));
     }
 
-    /// Signed distance to independently rounded corners.
+    /// Signed distance to independently rounded corners, taking the max over edges and all quadrants.
     private static ShaderFunction boxDistance() {
         var b = new Body();
         Expr p = b.param("p", VEC2), size = b.param("size", VEC2), r = b.param("r", VEC4);
         var q = b.let("b", sub(size, p));
-        corner(b, x(p), y(p), x(r));
-        corner(b, x(q), y(p), y(r));
-        corner(b, x(q), y(q), z(r));
-        corner(b, x(p), y(q), w(r));
-        return b.helper("boxDistance", neg(min(min(x(p), y(p)), min(x(q), y(q)))));
+        var d = b.let("d", max(max(neg(x(p)), neg(x(q))), max(neg(y(p)), neg(y(q)))));
+        corner(b, d, x(p), y(p), x(r));
+        corner(b, d, x(q), y(p), y(r));
+        corner(b, d, x(q), y(q), z(r));
+        corner(b, d, x(p), y(q), w(r));
+        return b.helper("boxDistance", d);
     }
 
-    /// Returns the arc distance inside the corner quadrant.
-    private static void corner(Body b, Expr x, Expr y, Expr r) {
-        b.guard(and(lt(x, r), lt(y, r)), sub(length(sub(v2(x, y), r)), r));
+    /// Combines the arc distance inside a corner quadrant with the running maximum.
+    private static void corner(Body b, Expr.VarRef d, Expr x, Expr y, Expr r) {
+        b.add(when(and(lt(x, r), lt(y, r)), set(d, max(d, sub(length(sub(v2(x, y), r)), r)))));
     }
 
     /// Horizontal inset at a slice through a circular corner.
@@ -396,7 +397,14 @@ public final class OrutoUiShaders {
         var alpha = b.let("alpha", call("boxCoverage", FLOAT, local, zw(v.box), v.shape, distance));
         var spread = b.let("spread", choose(inner, neg(w(v.paint)), w(v.paint)));
         var size = b.let("size", add(zw(v.box), mul(f(2), spread)));
-        var r = b.let("r", clamp(add(v.shape, spread), ZERO, max(ZERO, mul(min(x(size), y(size)), HALF))));
+        var rawRadii = b.let("rawRadii", max(ZERO, add(v.shape, spread)));
+        var safeW = b.let("safeW", max(ZERO, x(size)));
+        var safeH = b.let("safeH", max(ZERO, y(size)));
+        Expr scaleH = min(div(safeW, max(add(x(rawRadii), y(rawRadii)), f(1e-6f))),
+                div(safeW, max(add(w(rawRadii), z(rawRadii)), f(1e-6f))));
+        Expr scaleV = min(div(safeH, max(add(x(rawRadii), w(rawRadii)), f(1e-6f))),
+                div(safeH, max(add(y(rawRadii), z(rawRadii)), f(1e-6f))));
+        var r = b.let("r", mul(rawRadii, min(ONE, min(scaleH, scaleV))));
         var a = b.let("a", call("blurred", FLOAT, add(sub(local, xy(v.paint)), spread), size, r, mul(abs(z(v.paint)), HALF)));
         return mul(v.extra, choose(inner, mul(sub(ONE, a), alpha), mul(a, sub(ONE, alpha))));
     }
@@ -462,13 +470,19 @@ public final class OrutoUiShaders {
         var flags = b.let("flags", cast(UINT, y(extra)));
         var size = b.let("size", dimensions());
         var p = b.let("p", mul(call("safeUV", VEC2, shape, uv, size), size));
+        Expr zeroInt = cast(INT, u(0));
+        Expr oneInt = cast(INT, u(1));
+        var texZero = b.let("texZero", i2(zeroInt, zeroInt));
+        var texLast = b.let("texLast", max(texZero, sub(cast(IVEC2, size), i2(oneInt, oneInt))));
+        var minTexel = b.let("minTexel", clamp(cast(IVEC2, floor(mul(min(xy(shape), zw(shape)), size))), texZero, texLast));
+        var maxTexel = b.let("maxTexel", clamp(max(minTexel, sub(cast(IVEC2, ceil(mul(max(xy(shape), zw(shape)), size))), i2(oneInt, oneInt))), minTexel, texLast));
         var tint = b.let("tint", mul(paint, x(extra)));
         // A single initialized result avoids FXC's uninitialized early-return diagnostic.
         var result = b.let("result", v4(ZERO));
         var linear = new Body();
         linear.add(set(p, sub(p, HALF)));
-        var lo = linear.let("lo", cast(IVEC2, floor(p)));
-        var hi = linear.let("hi", cast(IVEC2, ceil(p)));
+        var lo = linear.let("lo", clamp(cast(IVEC2, floor(p)), minTexel, maxTexel));
+        var hi = linear.let("hi", clamp(cast(IVEC2, ceil(p)), minTexel, maxTexel));
         var fraction = linear.let("fraction", fract(p));
         Expr top = mix(call("imageTap", VEC4, lo, flags),
                 call("imageTap", VEC4, i2(x(hi), y(lo)), flags), x(fraction));
@@ -476,7 +490,7 @@ public final class OrutoUiShaders {
                 call("imageTap", VEC4, hi, flags), x(fraction));
         linear.add(set(result, mix(top, bottom, y(fraction))));
         b.add(new Stmt.If(eq(bits(cast(UINT, w(PARAMS)), u(1)), u(0)),
-                List.of(set(result, call("imageTap", VEC4, cast(IVEC2, p), flags))), linear.body));
+                List.of(set(result, call("imageTap", VEC4, clamp(cast(IVEC2, p), minTexel, maxTexel), flags))), linear.body));
         return b.helper("sampleImage", mul(result, tint));
     }
 
@@ -544,14 +558,15 @@ public final class OrutoUiShaders {
         return b.helper("blurTap", new Expr.TexSampleLod(SOURCE, FILTER, sample, ZERO));
     }
 
-    /// Four diagonal taps and a center tap with weight four.
+    /// Four diagonal taps and a center tap with weight four, clamped to valid attachment UVs.
     private static Expr kawase(Body b, Fragment v) {
         var d = b.let("d", sw(v.paint, "yz"));
         var size = b.let("size", dimensions());
+        var bounds = b.let("bounds", choose(ne(z(v.extra), ZERO), v.extra, v.shape));
         var e = b.let("e", v2(neg(x(d)), y(d)));
-        Expr sum = mul(f(4), call("blurTap", VEC4, v.shape, v.uv, v2(ZERO, ZERO), size));
+        Expr sum = mul(f(4), call("blurTap", VEC4, bounds, v.uv, v2(ZERO, ZERO), size));
         for (Expr delta : List.of(d, neg(d), e, neg(e)))
-            sum = add(sum, call("blurTap", VEC4, v.shape, v.uv, delta, size));
+            sum = add(sum, call("blurTap", VEC4, bounds, v.uv, delta, size));
         return mul(sum, div(x(v.paint), f(8)));
     }
 
@@ -569,6 +584,7 @@ public final class OrutoUiShaders {
 
     /// Smooth barycentric weights interpolate both color and UV.
     private static Expr mesh(Body b, Fragment v) {
+        b.add(finish(eq(z(PARAMS), f(-1)), v4(ZERO, ZERO, ZERO, w(v.extra))));
         Expr r = x(v.uv), s = y(v.uv);
         var t = b.let("third", sub(sub(ONE, r), s));
         var tint = b.let("tint", mul(w(v.extra), add(add(mul(r, call("meshColor", VEC4, x(v.extra))),

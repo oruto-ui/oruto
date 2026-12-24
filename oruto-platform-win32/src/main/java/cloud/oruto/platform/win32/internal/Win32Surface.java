@@ -126,6 +126,10 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     final boolean dispatch(int message, long wParam, long lParam) {
         if (state == SurfaceLifecycleState.CLOSED) return false;
         switch (message) {
+            case 0x0003 -> { // WM_MOVE
+                onMoved();
+                return false;
+            }
             case 0x0005 -> { // WM_SIZE
                 if (wParam == 1) {
                     transition(SurfaceLifecycleState.OCCLUDED);
@@ -154,13 +158,15 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
                 if (listener == null) close();
                 else listener.onCloseRequested();
             }
-            case 0x00A0, 0x00A1, 0x00A2, 0x02A2 -> {
+            case 0x00A0, 0x00A1, 0x00A2, 0x00A3, 0x02A2 -> {
                 return frame.titlebarMode() == TitlebarMode.MERGED && nonClientPointer(message, wParam, lParam);
             }
             case 0x0007, 0x0008 -> {
+                if (message == 8) cancelNcButton();
                 if (listener != null) listener.onFocusChanged(message == 7);
             }
             default -> {
+                if (message == 0x0215) cancelNcButton();
                 if (ime.dispatch(message, lParam)) return true;
                 return listener != null && input.dispatch(message, wParam, lParam, listener);
             }
@@ -168,12 +174,25 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         return true;
     }
 
+    /// Hook invoked when the native window moves on screen.
+    void onMoved() {}
+
+    /// Releases any active merged-titlebar caption button press without invoking its window command.
+    private void cancelNcButton() {
+        if (pressedNcButton == 0) return;
+        pressedNcButton = 0;
+        if (listener != null) {
+            listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.CANCEL,
+                    0, 0, 0, 0, 0, 0, input.modifiers(), System.nanoTime()));
+        }
+    }
+
     /// Forwards merged-titlebar caption button pointer transitions and executes standard window commands.
     private boolean nonClientPointer(int message, long wParam, long lParam) {
         if (message == 0x02A2) { // WM_NCMOUSELEAVE
             if (!ncTracking && pressedNcButton == 0) return false;
             ncTracking = false;
-            pressedNcButton = 0;
+            cancelNcButton();
             if (listener != null) {
                 listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.LEAVE,
                         0, 0, 0, 0, 0, 0, input.modifiers(), System.nanoTime()));
@@ -181,6 +200,18 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             return true;
         }
         int hit = (int) wParam;
+        if (message == 0x00A2) { // WM_NCLBUTTONUP
+            int down = pressedNcButton;
+            cancelNcButton();
+            if (hit != 8 && hit != 9 && hit != 20) return false;
+            if (down == hit && state != SurfaceLifecycleState.CLOSED) {
+                if (hit == 8) ShowWindow.number(hwnd, 6);
+                else if (hit == 9 && (GetWindowLongW.number(hwnd, -16) & 0x10000) != 0) {
+                    ShowWindow.number(hwnd, IsZoomed.number(hwnd) != 0 ? 9 : 3);
+                } else if (hit == 20) PostMessageW.check(hwnd, 0x0010, 0, 0);
+            }
+            return true;
+        }
         if (hit != 8 && hit != 9 && hit != 20) return false;
         int px = (short) lParam;
         int py = (short) (lParam >>> 16);
@@ -210,21 +241,10 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
                 if (listener != null) listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE,
                         HostPointerAction.MOVE, lx, ly, 0, 0, 0, pressedNcButton != 0 ? 1 : 0, mods, now));
             }
-            case 0x00A1 -> { // WM_NCLBUTTONDOWN
+            case 0x00A1, 0x00A3 -> { // WM_NCLBUTTONDOWN / WM_NCLBUTTONDBLCLK
                 pressedNcButton = hit;
                 if (listener != null) listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE,
                         HostPointerAction.DOWN, lx, ly, 0, 0, 1, 1, mods, now));
-            }
-            case 0x00A2 -> { // WM_NCLBUTTONUP
-                int down = pressedNcButton;
-                pressedNcButton = 0;
-                if (listener != null) listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE,
-                        HostPointerAction.UP, lx, ly, 0, 0, 1, 0, mods, now));
-                if (down == hit) {
-                    if (hit == 8) ShowWindow.number(hwnd, 6);
-                    else if (hit == 9) ShowWindow.number(hwnd, IsZoomed.number(hwnd) != 0 ? 9 : 3);
-                    else PostMessageW.check(hwnd, 0x0010, 0, 0);
-                }
             }
             default -> { return false; }
         }
@@ -239,7 +259,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             try {
                 long before = presenter.sequence();
                 if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onPaintRequested();
-                if (presenter.sequence() == before) presenter.repaint(dc);
+                if (presenter.sequence() == before || !presenter.lastPresentFull()) presenter.repaint(dc);
             } finally {
                 EndPaint.number(hwnd, paint);
             }

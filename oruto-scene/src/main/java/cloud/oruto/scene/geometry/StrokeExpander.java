@@ -83,6 +83,10 @@ public final class StrokeExpander implements LineSegmentSink {
         for (int i = 0; i < n; i++) period += style.dashLength(i);
         int cycle = (n & 1) == 0 ? n : n * 2;
         if (cycle != n) period *= 2;
+        if (period <= 0) {
+            outline(contour, closed);
+            return;
+        }
         double phase = style.dashOffset() % period;
         if (phase < 0) phase += period;
         int k = 0;
@@ -102,8 +106,9 @@ public final class StrokeExpander implements LineSegmentSink {
                 double to = Math.min(length, pos + left);
                 if (to == pos && left > 0) throw new IllegalArgumentException("Unrepresentable dash step");
                 if ((k & 1) == 0) {
-                    dash.add(x + dx * (pos / length), y + dy * (pos / length));
-                    dash.add(x + dx * (to / length), y + dy * (to / length));
+                    double px = x + dx * (pos / length), py = y + dy * (pos / length);
+                    dash.add(px, py);
+                    if (to > pos) dash.add(x + dx * (to / length), y + dy * (to / length));
                 }
                 boolean boundary = left <= length - pos;
                 left -= to - pos;

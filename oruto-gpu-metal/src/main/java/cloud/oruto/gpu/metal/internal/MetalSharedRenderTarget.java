@@ -51,7 +51,7 @@ final class MetalSharedRenderTarget implements SharedRenderTarget {
                 send(spec, "setHeight:", (long) h);
                 send(spec, "setPixelFormat:", layout.metalExportPixelFormat());
                 send(spec, "setStorageMode:", device.unified ? 0L : 1L);
-                send(spec, "setUsage:", 5L);
+                send(spec, "setUsage:", 21L); // RenderTarget | ShaderRead | PixelFormatView
                 shared = ptr(device.device, "newTextureWithDescriptor:iosurface:plane:", spec, surface, 0L);
                 if (shared.address() == 0) throw new UnsupportedOperationException("Unsupported IOSurface format");
             } finally {

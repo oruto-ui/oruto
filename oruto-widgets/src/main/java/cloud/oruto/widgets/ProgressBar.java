@@ -54,24 +54,11 @@ public final class ProgressBar extends Indicator<ProgressBar> {
         super.onMount();
         if (!cycles) {
             float[] last = {validate(source.peek())};
-            mountScope().effect(() -> {
+            watchPaintChange(() -> {
                 float next = validate(source.get());
-                if (next == last[0]) return;
+                if (next == last[0]) return false;
                 last[0] = next;
-                var phase = runtime().currentPhase();
-                if (phase == cloud.oruto.core.CommitPhase.IDLE
-                        || phase == cloud.oruto.core.CommitPhase.EVENT_BATCH
-                        || phase == cloud.oruto.core.CommitPhase.POST_COMMIT_EFFECTS) {
-                    markDirty(cloud.oruto.core.DirtyDomain.PAINT);
-                    markDirty(cloud.oruto.core.DirtyDomain.SEMANTICS);
-                } else {
-                    runtime().scheduleAfterCommit(() -> {
-                        if (isMounted()) {
-                            markDirty(cloud.oruto.core.DirtyDomain.PAINT);
-                            markDirty(cloud.oruto.core.DirtyDomain.SEMANTICS);
-                        }
-                    });
-                }
+                return true;
             });
         }
     }
@@ -125,6 +112,7 @@ public final class ProgressBar extends Indicator<ProgressBar> {
             var theme = c.theme();
             var p = theme.palette();
             boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
+            boolean rtl = !vertical && c.environment().get(Environment.TEXT_DIRECTION) == cloud.oruto.text.TextDirection.RTL;
             float h = Math.min(6, vertical ? box.width() : box.height());
             float span = vertical ? box.height() : box.width();
             float offset = c.cycles ? (float) (span * .33 * (1 - Math.cos(2 * Math.PI * c.phase()))) : 0;
@@ -138,8 +126,9 @@ public final class ProgressBar extends Indicator<ProgressBar> {
                 canvas.strokeRoundedRect(track, 1f, Brush.solid(p.border()));
             }
             if (end > 0) {
+                float fillX = rtl ? box.maxX() - offset - end : box.x() + offset;
                 var fill = vertical ? RoundedRect.of(x, box.y() + offset, h, end, h / 2)
-                        : RoundedRect.of(box.x() + offset, y, end, h, h / 2);
+                        : RoundedRect.of(fillX, y, end, h, h / 2);
                 var fillBrush = Brush.solid(c.isEffectivelyDisabled() ? p.textDisabled() : p.accent());
                 canvas.withClip(track, clip -> clip.fillRoundedRect(fill, fillBrush));
             }

@@ -197,20 +197,36 @@ final class ParagraphLayout {
         }
     }
 
-    /// Last fitting legal stop, with emergency wrapping at a whole grapheme.
+    /// Last fitting legal stop, allowing trailing whitespace to hang past the inline limit.
     private int fit(int start, int limit) {
         int p = start, legal = start;
         float pen = 0;
         while (p < limit && (flags[p] & HARD) == 0) {
-            pen += widths[p];
-            if (pen > constraints.maxInlineExtent()) {
+            float w = widths[p];
+            if (pen + w > constraints.maxInlineExtent()) {
+                if (isHangingSpace(text.codePointAt(p))) {
+                    // Consume consecutive hanging spaces so they stay on this line without triggering a spurious wrap.
+                    while (p < limit && (flags[p] & HARD) == 0 && isHangingSpace(text.codePointAt(p))) {
+                        p = next(p);
+                    }
+                    return p;
+                }
                 if (p == start) return next(p);
                 return legal > start ? legal : p;
             }
+            pen += w;
             p = next(p);
             if ((flags[p] & SOFT) != 0) legal = p;
         }
         return p;
+    }
+
+    /// Returns true for inline space characters that may hang past the line wrap boundary.
+    private static boolean isHangingSpace(int cp) {
+        return cp == ' ' || cp == '\u00A0' || cp == '\u2000' || cp == '\u2001' || cp == '\u2002'
+                || cp == '\u2003' || cp == '\u2004' || cp == '\u2005' || cp == '\u2006'
+                || cp == '\u2007' || cp == '\u2008' || cp == '\u2009' || cp == '\u200A'
+                || cp == '\u205F' || cp == '\u3000';
     }
 
     /// Re-shapes clipped runs, then rechecks fit because losing ligatures can increase width.
@@ -240,8 +256,14 @@ final class ParagraphLayout {
 
     /// Combines alphabetic metrics or central column metrics with object baselines.
     private void addRow(int start, int end) {
+        int measuredEnd = end;
+        while (measuredEnd > start) {
+            int prev = previous(measuredEnd);
+            if (!isHangingSpace(text.codePointAt(prev))) break;
+            measuredEnd = prev;
+        }
         float before = 0, after = 0, width = 0;
-        for (int p = start; p < end; p = next(p)) width += widths[p];
+        for (int p = start; p < measuredEnd; p = next(p)) width += widths[p];
         int index = indexAt(start);
         if (index == items.size()) index--;
         do {

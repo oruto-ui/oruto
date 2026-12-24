@@ -338,4 +338,44 @@ final class InputAndHitTestTest {
     private static void dispatchMany(InputDispatcher dispatcher, PointerEvent event, int count) {
         for (int i = 0; i < count; i++) dispatcher.dispatch(event);
     }
+
+    /// Touch slop on a child inside a ScrollView or a RangeSlider thumb must beat the parent's direct box hit.
+    @Test
+    void touchSlopInsideScrollViewAndRangeSlider() {
+        var button = Button.of("Go").touchSlopEnabled(true);
+        var scroll = cloud.oruto.core.widgets.ScrollView.of(
+                cloud.oruto.core.widgets.Column.create().children(button));
+        scroll.hitTestPolicy(HitTestPolicy.OPAQUE);
+        try (var ui = mount(scroll)) {
+            var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
+            var bounds = Objects.requireNonNull(frame.entry(button, null)).worldBounds();
+            var hit = frame.hitTest(bounds.centerX(), bounds.maxY() + 2, TOUCH);
+            assertNotNull(hit);
+            assertSame(button, hit.widget());
+        }
+        var slider = cloud.oruto.core.control.RangeSlider.of(0, 10, 1, 2, 8);
+        try (var ui = mount(slider)) {
+            var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
+            var thumb = Objects.requireNonNull(frame.entry(slider, cloud.oruto.core.control.RangeSlider.LOWER_THUMB)).worldBounds();
+            var hit = frame.hitTest(thumb.centerX(), thumb.maxY() + 2, TOUCH);
+            assertNotNull(hit);
+            assertSame(slider, hit.widget());
+            assertSame(cloud.oruto.core.control.RangeSlider.LOWER_THUMB, hit.partId());
+        }
+    }
+
+    /// A translucent overlay above a focused TextInput must let clicks through without clearing focus prematurely.
+    @Test
+    void translucentPassThroughPreservesFocus() {
+        var field = cloud.oruto.core.control.TextInput.of("hello");
+        var glass = Box.create().size(180, 40).hitTestPolicy(HitTestPolicy.TRANSLUCENT);
+        var root = Stack.create().children(field, glass);
+        try (var ui = mount(root)) {
+            ui.focusManager().requestFocus(new FocusTarget(field), true);
+            assertSame(field, Objects.requireNonNull(ui.focusManager().currentFocus()).widget());
+            ui.inputDispatcher().dispatch(sample(ui, MOUSE, DOWN, 10, 10));
+            ui.inputDispatcher().dispatch(sample(ui, MOUSE, UP, 10, 10));
+            assertSame(field, Objects.requireNonNull(ui.focusManager().currentFocus()).widget());
+        }
+    }
 }

@@ -7,6 +7,8 @@ import org.jetbrains.annotations.Nullable;
 /// A tracked leaf that can hand work to an external commit scheduler.
 @NotNullByDefault
 final class Effect extends Computation implements Runnable {
+    /// Maximum number of re-dispatches allowed for one effect within a single flush turn.
+    private static final int MAX_TURN_DISPATCHES = 64;
     /// Scheduler receiving one pending job across any number of source writes.
     private final Consumer<Runnable> scheduler;
     /// Released on disposal so a pending job cannot retain the caller's closure.
@@ -15,6 +17,10 @@ final class Effect extends Computation implements Runnable {
     boolean queued;
     /// Last dispatch turn for feedback detection.
     private long lastTurn;
+    /// Number of times this effect has been dispatched in the current turn.
+    private int turnCount;
+    /// Guards against direct re-entrant execution of the same effect.
+    private boolean running;
 
     /// Attaches immediately. The scope registers cleanup before the initial execution.
     Effect(Consumer<Runnable> scheduler, Runnable body) {
@@ -27,8 +33,13 @@ final class Effect extends Computation implements Runnable {
     void dispatch() {
         if (body == null) return;
         try {
-            if (lastTurn == context.turn) throw new ReactiveCycleException();
-            lastTurn = context.turn;
+            if (running) throw new ReactiveCycleException();
+            if (lastTurn == context.turn) {
+                if (++turnCount > MAX_TURN_DISPATCHES) throw new ReactiveCycleException();
+            } else {
+                lastTurn = context.turn;
+                turnCount = 1;
+            }
             scheduler.accept(this);
         } catch (RuntimeException | Error ex) {
             queued = false;
@@ -41,7 +52,14 @@ final class Effect extends Computation implements Runnable {
     public void run() {
         context.checkThread();
         queued = false;
-        if (body != null) pull();
+        if (body == null) return;
+        if (running) throw new ReactiveCycleException();
+        running = true;
+        try {
+            pull();
+        } finally {
+            running = false;
+        }
     }
 
     /// Effects have no downstream value.

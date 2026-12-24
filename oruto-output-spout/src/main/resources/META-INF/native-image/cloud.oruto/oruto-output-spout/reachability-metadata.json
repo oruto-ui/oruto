@@ -9,7 +9,8 @@
       {"returnType": "void*", "parameterTypes": ["void*", "int", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "int"]},
       {"returnType": "void*", "parameterTypes": ["void*", "int", "int", "void*"]},
-      {"returnType": "int", "parameterTypes": ["void*", "int", "void*"]}
+      {"returnType": "int", "parameterTypes": ["void*", "int", "void*"]},
+      {"returnType": "int", "parameterTypes": []}
     ]
   }
 }

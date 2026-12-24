@@ -173,7 +173,7 @@ public final class StyleResolver implements AutoCloseable {
         for (var rule : defaults.rules) consider(rule, forced, -1);
         var theme = env.get(StyleSheet.THEME);
         for (var rule : theme.rules) {
-            if (rule.key().inherited() && parent != null && parent.environment != null
+            if (rule.required() == 0 && rule.key().inherited() && parent != null && parent.environment != null
                     && parent.environment.get(StyleSheet.THEME) == theme) continue;
             consider(rule, forced, 0);
         }

@@ -84,7 +84,18 @@ public final class BrushEvaluator {
             var b = stops.get(index + 1);
             float u = (t - a.offset()) / (b.offset() - a.offset());
             if (mode == GradientInterpolation.OKLAB) {
-                store(i * 4, a.color().lerpOklab(b.color(), u));
+                var l = a.color().toOklab();
+                var r = b.color().toOklab();
+                float la = a.color().alpha(), ra = b.color().alpha();
+                float alpha = Math.clamp(la + u * (ra - la), 0f, 1f);
+                if (alpha <= 1e-8f) {
+                    samples[i * 4] = samples[i * 4 + 1] = samples[i * 4 + 2] = samples[i * 4 + 3] = 0;
+                } else {
+                    float L = (l.l() * la + u * (r.l() * ra - l.l() * la)) / alpha;
+                    float A = (l.a() * la + u * (r.a() * ra - l.a() * la)) / alpha;
+                    float B = (l.b() * la + u * (r.b() * ra - l.b() * la)) / alpha;
+                    store(i * 4, Color.oklab(L, A, B, alpha));
+                }
             } else {
                 boolean encoded = mode == GradientInterpolation.SRGB;
                 var l = encoded ? a.color().toSrgb() : a.color().toLinearSrgb();

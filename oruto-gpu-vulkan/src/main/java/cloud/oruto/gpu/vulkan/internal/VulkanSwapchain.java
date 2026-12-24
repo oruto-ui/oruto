@@ -117,8 +117,11 @@ final class VulkanSwapchain implements GpuSwapchain {
             int max = caps.get(JAVA_INT, 4);
             int desired = caps.get(JAVA_INT, 0) + 1;
             int format = selectFormat(arena);
+            int supported = caps.get(JAVA_INT, 48);
             int usage = 0x11; // Color attachment and transfer source for backdrop copies.
-            if ((caps.get(JAVA_INT, 48) & usage) != usage) throw new IllegalStateException("Unsupported image usage");
+            if ((supported & usage) != usage) throw new IllegalStateException("Unsupported image usage");
+            boolean sampled = (supported & 0x04) != 0;
+            if (sampled) usage |= 0x04;
             width = Math.clamp(width, caps.get(JAVA_INT, 16), caps.get(JAVA_INT, 24));
             height = Math.clamp(height, caps.get(JAVA_INT, 20), caps.get(JAVA_INT, 28));
             if (width == 0 || height == 0) throw new IllegalStateException("Surface is minimized");
@@ -146,16 +149,13 @@ final class VulkanSwapchain implements GpuSwapchain {
             ready = new long[count.get(JAVA_INT, 0)];
             for (int n = 0; n < ready.length; n++) {
                 images.add(new VulkanTexture(d, handles.getAtIndex(JAVA_LONG, n), width, height,
-                        format == 50 ? GpuTextureFormat.BGRA8_UNORM : GpuTextureFormat.RGBA8_UNORM));
+                        format == 50 ? GpuTextureFormat.BGRA8_UNORM : GpuTextureFormat.RGBA8_UNORM, sampled));
                 ready[n] = semaphore(arena);
             }
             for (int n = 0; n < acquire.length; n++) {
                 if (acquire[n] == 0) acquire[n] = semaphore(arena);
             }
             stale = false;
-        } catch (RuntimeException | Error failure) {
-            close();
-            throw failure;
         }
     }
 

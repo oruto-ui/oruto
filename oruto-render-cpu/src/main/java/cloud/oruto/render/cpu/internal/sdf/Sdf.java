@@ -14,14 +14,15 @@ public final class Sdf {
         return (float) Math.clamp(c, 0, 1);
     }
 
-    /// Distance for independent normalized corners, including radii larger than half a side.
+    /// Signed distance for independent normalized corners, taking the max over edges and all corner quadrants.
     public static double distance(double x, double y, double w, double h,
                                   double tl, double tr, double br, double bl) {
-        if (x < tl && y < tl) return length(tl - x, tl - y) - tl;
-        if (x > w - tr && y < tr) return length(x - w + tr, tr - y) - tr;
-        if (x > w - br && y > h - br) return length(x - w + br, y - h + br) - br;
-        if (x < bl && y > h - bl) return length(bl - x, y - h + bl) - bl;
-        return Math.max(Math.max(-x, x - w), Math.max(-y, y - h));
+        double d = Math.max(Math.max(-x, x - w), Math.max(-y, y - h));
+        if (x < tl && y < tl) d = Math.max(d, length(tl - x, tl - y) - tl);
+        if (x > w - tr && y < tr) d = Math.max(d, length(x - w + tr, tr - y) - tr);
+        if (x > w - br && y > h - br) d = Math.max(d, length(x - w + br, y - h + br) - br);
+        if (x < bl && y > h - bl) d = Math.max(d, length(bl - x, y - h + bl) - bl);
+        return d;
     }
 
     /// Euclidean corner distance.

@@ -174,4 +174,28 @@ final class VirtualTableTest {
             assertEquals("B", table.visualKeys().getFirst());
         }
     }
+
+    /// Clicking or navigating rows updates both painted cell background and SemanticFlag.SELECTED live.
+    @Test void selectionUpdatesBackgroundAndSemanticFlagLive() {
+        var table = table(Signal.of(data(10)), new HashMap<>());
+        try (var host = platform()) {
+            host.mount(table);
+            host.click(50, 48);
+            assertTrue(table.selection().isSelected("A"));
+            var rows = host.findAll(n -> n.role() == SemanticRole.ROW);
+            assertNotEquals(0, rows.getFirst().flags() & cloud.oruto.core.semantics.SemanticFlag.SELECTED.mask());
+            var rowWidget = table.children().getFirst();
+            var box = rowWidget.children().getFirst().children().getFirst();
+            assertNotEquals(Color.TRANSPARENT,
+                    ((cloud.oruto.scene.SolidBrush) box.presented(cloud.oruto.core.style.StyleKey.BACKGROUND)).color());
+            host.pressKey(PhysicalKey.DOWN, 0, null);
+            assertTrue(table.selection().isSelected("B"));
+            assertFalse(table.selection().isSelected("A"));
+            assertEquals(Color.TRANSPARENT,
+                    ((cloud.oruto.scene.SolidBrush) box.presented(cloud.oruto.core.style.StyleKey.BACKGROUND)).color());
+            rows = host.findAll(n -> n.role() == SemanticRole.ROW);
+            assertEquals(0, rows.getFirst().flags() & cloud.oruto.core.semantics.SemanticFlag.SELECTED.mask());
+            assertNotEquals(0, rows.get(1).flags() & cloud.oruto.core.semantics.SemanticFlag.SELECTED.mask());
+        }
+    }
 }

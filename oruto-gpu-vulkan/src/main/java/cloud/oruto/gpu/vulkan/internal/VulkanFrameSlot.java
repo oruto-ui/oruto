@@ -32,6 +32,8 @@ final class VulkanFrameSlot implements AutoCloseable {
     private int draws;
     /// Resources still in use by the submitted commands.
     private final ArrayList<AutoCloseable> deferred = new ArrayList<>();
+    /// Reusable snapshot images owned by this slot until retirement.
+    private final ArrayList<VulkanTexture> snapshots = new ArrayList<>();
     /// Dynamic uniform storage.
     final Ring uniforms;
     /// Vertex input storage.
@@ -99,6 +101,29 @@ final class VulkanFrameSlot implements AutoCloseable {
     /// Keeps a resource alive through the current submission.
     void defer(AutoCloseable resource) { deferred.add(resource); }
 
+    /// Reuses a frame-local sampleable copy image matching dimensions and format without aliasing active operands.
+    VulkanTexture acquireSnapshot(int width, int height, int format,
+                                  @Nullable VulkanTexture avoid0, @Nullable VulkanTexture avoid1,
+                                  @Nullable VulkanTexture avoid2) {
+        for (int i = 0; i < snapshots.size(); i++) {
+            VulkanTexture candidate = snapshots.get(i);
+            if (candidate != avoid0 && candidate != avoid1 && candidate != avoid2
+                    && candidate.width() == width && candidate.height() == height && candidate.format == format) {
+                return candidate;
+            }
+        }
+        var copy = new VulkanTexture(d, new GpuTextureDescriptor(width, height,
+                switch (format) {
+                    case 50, 44 -> GpuTextureFormat.BGRA8_UNORM;
+                    case 9 -> GpuTextureFormat.R8_UNORM;
+                    case 97 -> GpuTextureFormat.RGBA16_FLOAT;
+                    default -> GpuTextureFormat.RGBA8_UNORM;
+                },
+                GpuTextureUsage.SAMPLED.mask(), "Pass snapshot"), 0L, format);
+        snapshots.add(copy);
+        return copy;
+    }
+
     /// Releases transient resources after completion or cancellation.
     void retire() {
         @Nullable RuntimeException failure = null;
@@ -122,6 +147,8 @@ final class VulkanFrameSlot implements AutoCloseable {
         pools.clear();
         instances.close();
         uniforms.close();
+        for (var copy : snapshots) copy.destroy(true);
+        snapshots.clear();
         retire();
     }
 

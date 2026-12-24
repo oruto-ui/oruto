@@ -106,7 +106,17 @@ final class PaintAtlas {
 
     /// Maps the selected interpolation space back to linear RGB using premultiplied alpha.
     private static Color mix(Color a, Color b, float t, GradientInterpolation space) {
-        if (space == GradientInterpolation.OKLAB) return a.lerpOklab(b, t);
+        if (space == GradientInterpolation.OKLAB) {
+            var l = a.toOklab();
+            var r = b.toOklab();
+            float la = a.alpha(), ra = b.alpha();
+            float alpha = Math.clamp(la + t * (ra - la), 0f, 1f);
+            if (alpha <= 1e-8f) return Color.TRANSPARENT.toLinearSrgb();
+            float L = (l.l() * la + t * (r.l() * ra - l.l() * la)) / alpha;
+            float A = (l.a() * la + t * (r.a() * ra - l.a() * la)) / alpha;
+            float B = (l.b() * la + t * (r.b() * ra - l.b() * la)) / alpha;
+            return Color.oklab(L, A, B, alpha);
+        }
         boolean encoded = space == GradientInterpolation.SRGB;
         a = encoded ? a.toSrgb() : a.toLinearSrgb();
         b = encoded ? b.toSrgb() : b.toLinearSrgb();

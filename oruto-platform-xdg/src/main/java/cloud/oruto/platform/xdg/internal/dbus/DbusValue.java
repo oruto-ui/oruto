@@ -44,6 +44,10 @@ public sealed interface DbusValue {
     static DbusValue y(int value) { return new Atom("y", value & 255); }
     /// Wraps a D-Bus `b` value.
     static DbusValue b(boolean value) { return new Atom("b", value); }
+    /// Wraps a D-Bus `n` (signed 16-bit) value.
+    static DbusValue n(short value) { return new Atom("n", value); }
+    /// Wraps a D-Bus `q` (unsigned 16-bit) value.
+    static DbusValue q(int value) { return new Atom("q", value & 0xFFFF); }
     /// Wraps a D-Bus `i` value.
     static DbusValue i(int value) { return new Atom("i", value); }
     /// Wraps a D-Bus `u` value.

@@ -75,6 +75,8 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     private double y;
     /// Viewport height available to rows.
     private float body;
+    /// Viewport width available to columns.
+    private float viewportWidth;
     /// First intersecting column.
     private int first;
     /// Exclusive upper column bound.
@@ -119,6 +121,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         focusable(true);
         onPointer(EventPhase.CAPTURING, this::pointerEvent);
         onPointer(EventPhase.AT_TARGET, this::pointerEvent);
+        onPointer(EventPhase.BUBBLING, this::pointerEvent);
         onKey(EventPhase.AT_TARGET, this::keyEvent);
     }
 
@@ -332,6 +335,17 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             binding = VirtualTable.this.bindRow(data.get(id), i);
         }
 
+        /// Tracks selection membership changes to update semantics without forcing layout.
+        @Override protected void onMount() {
+            boolean[] selected = {selection.selectedKeys().peek().contains(id)};
+            watchPaintChange(() -> {
+                boolean next = selection.selectedKeys().get().contains(id);
+                if (next == selected[0]) return false;
+                selected[0] = next;
+                return true;
+            });
+        }
+
         /// Announces a table row.
         @Override public SemanticRole semanticRole() { return SemanticRole.ROW; }
 
@@ -345,9 +359,11 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             var child = columns.get(column).cellBuilder().apply(binding.value(), binding.index());
             var content = cloud.oruto.core.widgets.Row.create()
                     .crossAxisAlignment(CrossAxisAlignment.CENTER).children(child);
-            var box = Box.create().child(content).style(s -> s.paddingInline(10).bind(StyleKey.BACKGROUND,
-                    () -> Brush.solid(selection.selectedKeys().peek().contains(id)
-                            ? Theme.from(environment()).palette().selectionFill() : Color.TRANSPARENT)));
+            var box = Box.create().child(content).style(s -> s.paddingInline(10).bind(StyleKey.BACKGROUND, () -> {
+                var palette = Theme.from(environment()).palette();
+                return Brush.solid(selection.selectedKeys().get().contains(id)
+                        ? palette.selectionFill() : Color.TRANSPARENT);
+            }));
             return new Slot(SemanticRole.CELL, box);
         }
 
@@ -406,6 +422,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
         float w = Float.isFinite(constraints.maxWidth()) ? constraints.maxWidth() : constraints.minWidth();
         float h = Float.isFinite(constraints.maxHeight()) ? constraints.maxHeight() : constraints.minHeight();
+        viewportWidth = w;
         body = Math.max(0, h - height);
         x = Math.min(x, Math.max(0, edges[widths.length] - w));
         y = Math.min(y, Math.max(0, (double) height * order.size() - body));
@@ -494,9 +511,22 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         }));
     }
 
-    /// Handles presses in viewport coordinates, even inside an enclosing scroll view.
+    /// Handles presses in viewport coordinates, leaving scroll events to AT_TARGET/BUBBLING.
     private void pointerEvent(RoutedEventContext<PointerEvent> cx) {
         var e = cx.event();
+        if (e.action() == PointerAction.SCROLL) {
+            if (cx.phase() == EventPhase.CAPTURING || cx.isDefaultPrevented()) return;
+            double maxX = Math.max(0d, edges[widths.length] - viewportWidth);
+            double maxY = Math.max(0d, order.size() * (double) height - body);
+            double nextX = Math.clamp(x + e.scrollDeltaX(), 0d, maxX);
+            double nextY = Math.clamp(y + e.scrollDeltaY(), 0d, maxY);
+            if (nextX == x && nextY == y) return;
+            scrollTo(nextX, nextY);
+            cx.preventDefault();
+            cx.stopPropagation();
+            return;
+        }
+        if (cx.phase() == EventPhase.BUBBLING) return;
         if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) return;
         if (cx.target().isOverlay() && !presses.contains(e.pointerId())) return;
         if (e.action() == PointerAction.CANCEL) {
@@ -543,10 +573,6 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
                     if (!sizing && py >= 0 && py < height && at(px) == i) cycle(i);
                 }
                 if (presses.remove(id)) release();
-            }
-            case SCROLL -> {
-                scrollBy(e.scrollDeltaX(), e.scrollDeltaY());
-                cx.preventDefault();
             }
             default -> {}
         }

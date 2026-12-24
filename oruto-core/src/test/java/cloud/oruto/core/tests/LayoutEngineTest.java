@@ -210,4 +210,19 @@ final class LayoutEngineTest {
         assertThrows(IllegalArgumentException.class, () -> Row.create().gap(-1));
         assertThrows(IllegalArgumentException.class, () -> Box.create().children(Box.create(), Box.create()));
     }
+
+    /// A wide shrinkable child must never crush a trailing non-flexible sibling to zero.
+    @Test
+    void flexTrailingNonFlexNotCrushedByWideShrinkableChild() {
+        var wide = new FlexItem(0, 1, null).applyTo(Box.create().size(400, 20));
+        var trailing = Box.create().size(80, 20);
+        var row = Row.create().children(wide, trailing);
+        try (var ui = new UiRuntime()) {
+            ui.configureViewport(new Size(200, 40), 1, Color.WHITE);
+            ui.mount(row);
+            ui.commitFrame(0);
+            assertEquals(80f, bounds(trailing).width(), 0.5f);
+            assertEquals(120f, bounds(wide).width(), 0.5f);
+        }
+    }
 }

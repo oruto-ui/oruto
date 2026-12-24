@@ -283,8 +283,11 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
             if (event.button() > 1) return;
         }
         if (event.action() == PointerAction.SCROLL) {
-            scrollBy(event.scrollDeltaY());
+            double next = Math.clamp(offset + event.scrollDeltaY(), 0d, limit());
+            if (next == offset) return;
+            scrollTo(next);
             cx.preventDefault();
+            cx.stopPropagation();
             return;
         }
         if (event.action() == PointerAction.CANCEL) {

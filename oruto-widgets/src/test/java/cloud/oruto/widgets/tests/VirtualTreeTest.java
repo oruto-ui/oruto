@@ -87,4 +87,24 @@ final class VirtualTreeTest {
             assertTrue(host.runtime().commitVersion() > version);
         }
     }
+
+    /// Selecting a tree row updates both painted dirty state and SemanticFlag.SELECTED immediately.
+    @Test void selectionRepaintsAndUpdatesSemanticFlagLive() {
+        try (var host = HeadlessTestPlatform.create(new Size(240, 160), 1, Color.WHITE)) {
+            var tree = new VirtualTree<>(new Chain());
+            host.mount(tree);
+            tree.setExpanded(0, true);
+            host.commit();
+            long before = host.runtime().commitVersion();
+            var firstNode = host.findByRoleAndName(SemanticRole.TREE_ITEM, "0");
+            assertNotNull(firstNode);
+            assertEquals(0, firstNode.flags() & SemanticFlag.SELECTED.mask());
+            tree.selection().selectSingle(0);
+            host.commit();
+            assertTrue(host.runtime().commitVersion() > before);
+            firstNode = host.findByRoleAndName(SemanticRole.TREE_ITEM, "0");
+            assertNotNull(firstNode);
+            assertNotEquals(0, firstNode.flags() & SemanticFlag.SELECTED.mask());
+        }
+    }
 }

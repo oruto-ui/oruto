@@ -1,6 +1,7 @@
 package cloud.oruto.render.cpu.tests;
 
 import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.geometry.Point;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
@@ -80,5 +81,15 @@ class SdfFastPathTest {
                 }
             }
         }
+    }
+
+    /// Asymmetric large radii must respect the maximum of edge and all corner-quadrant signed distances.
+    @Test
+    void asymmetricLargeCornerRadii() {
+        var box = RoundedRect.of(new Rect(0, 0, 80, 80), new CornerRadii(75, 0, 75, 0));
+        byte[] img = render(DisplayList.record(c -> c.fillRoundedRect(box, WHITE)));
+        assertEquals(0, alpha(img, 12, 12));
+        assertEquals(0, alpha(img, 68, 68));
+        assertEquals(255, alpha(img, 40, 40));
     }
 }

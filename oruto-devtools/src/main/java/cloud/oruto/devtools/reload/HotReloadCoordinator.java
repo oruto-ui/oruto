@@ -59,15 +59,20 @@ public final class HotReloadCoordinator implements AutoCloseable {
         view.capture(previous, "0", m.runtime.focusManager().currentFocus());
         var next = m.factory.get();
         if (next == previous) return;
-        m.slot.children(next);
         pending = true;
-        m.runtime.scheduleAfterCommit(() -> {
+        try {
+            m.slot.children(next);
+            m.runtime.scheduleAfterCommit(() -> {
+                pending = false;
+                if (mount != m || !next.isMounted()) return;
+                registry.restore(values);
+                view.restore(next, "0", m.runtime);
+                reloads++;
+            });
+        } catch (RuntimeException | Error failure) {
             pending = false;
-            if (mount != m || !next.isMounted()) return;
-            registry.restore(values);
-            view.restore(next, "0", m.runtime);
-            reloads++;
-        });
+            throw failure;
+        }
     }
 
     /// Called by external build tooling on any thread after class replacement.
