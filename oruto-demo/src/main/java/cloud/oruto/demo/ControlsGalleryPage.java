@@ -1,6 +1,5 @@
 package cloud.oruto.demo;
 
-import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.reactive.FloatSignal;
 import cloud.oruto.base.reactive.Signal;
@@ -18,6 +17,7 @@ import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.Stack;
 import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.i18n.LocaleFormatter;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.CheckState;
@@ -38,6 +38,7 @@ import cloud.oruto.widgets.theme.ControlStyle;
 import cloud.oruto.widgets.theme.ControlVariant;
 import cloud.oruto.widgets.theme.Theme;
 import java.util.List;
+import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Interactive gallery of Oruto control variants, menus, indicators, icons, and spring motion.
@@ -48,121 +49,134 @@ final class ControlsGalleryPage {
 
     /// Builds a 2x2 responsive gallery showcasing every built-in control family and transition primitive.
     static Widget build(StudioState state) {
-        var lastAction = Signal.of("No action triggered yet");
+        var m = state.messages();
+        var lastAction = Signal.of(m.pgEmptyAction());
         FloatSignal progress = Signal.ofFloat(0.62f);
         var motionPreset = Signal.of(0);
 
         var row1 = Row.create().gap(16).crossAxisAlignment(CrossAxisAlignment.START)
-                .children(FlexItem.grow(1).applyTo(buttonsCard(lastAction)),
-                        FlexItem.grow(1).applyTo(selectionCard(lastAction)));
+                .children(FlexItem.grow(1).applyTo(buttonsCard(m, lastAction)),
+                        FlexItem.grow(1).applyTo(selectionCard(m, lastAction)));
         var row2 = Row.create().gap(16).crossAxisAlignment(CrossAxisAlignment.START)
-                .children(FlexItem.grow(1).applyTo(indicatorsCard(progress)),
+                .children(FlexItem.grow(1).applyTo(indicatorsCard(m, progress)),
                         FlexItem.grow(1).applyTo(motionCard(motionPreset, state)));
 
         return Column.create().gap(16).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         StudioComponents.card(Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                                 FlexItem.grow(1).applyTo(StudioComponents.sectionHeader(
-                                        "Controls & Motion Gallery",
-                                        "Semantic variants, density scaling, menus, vector icons, and interruptible springs",
+                                        m.pgGallery(),
+                                        m.pgGalleryDetail(),
                                         null)),
                                 StudioComponents.badge(lastAction::get, StudioComponents.BadgeTone.INFORMATIVE))),
                         row1, row2);
     }
 
+    /// Shows the activated button in the live action badge.
+    private static ActionButton exampleButton(StudioMessages m, String label, Signal<String> lastAction) {
+        return ActionButton.of(label, () -> lastAction.set(m.pgPressed(label)));
+    }
+
     /// Card showcasing button variants, styles, sizes, icons, and disabled state.
-    private static Widget buttonsCard(Signal<String> lastAction) {
+    private static Widget buttonsCard(StudioMessages m, Signal<String> lastAction) {
         var fills = Row.create().gap(8).children(
-                ActionButton.of("Accent", () -> lastAction.set("Accent fill"))
+                exampleButton(m, m.pgAccent(), lastAction)
                         .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL),
-                ActionButton.of("Primary", () -> lastAction.set("Primary fill"))
+                exampleButton(m, m.pgPrimary(), lastAction)
                         .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.FILL),
-                ActionButton.of("Danger", () -> lastAction.set("Negative fill"))
+                exampleButton(m, m.pgDanger(), lastAction)
                         .variant(ControlVariant.NEGATIVE).controlStyle(ControlStyle.FILL),
-                ActionButton.of("Disabled", () -> {}).disabled(true));
+                ActionButton.of(m.pgDisabled(), () -> {}).disabled(true));
 
         var outlines = Row.create().gap(8).children(
-                ActionButton.of("Outline", () -> lastAction.set("Accent outline"))
+                exampleButton(m, m.pgOutline(), lastAction)
                         .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of("Secondary", () -> lastAction.set("Secondary outline"))
+                exampleButton(m, m.pgSecondary(), lastAction)
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of("Quiet", () -> lastAction.set("Quiet command"))
+                exampleButton(m, m.pgQuiet(), lastAction)
                         .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.QUIET));
 
         var sizes = Row.create().gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of("Small", () -> lastAction.set("Size S")).size(ControlSize.S),
-                ActionButton.of("Medium", () -> lastAction.set("Size M")).size(ControlSize.M)
+                exampleButton(m, m.pgSmall(), lastAction).size(ControlSize.S),
+                exampleButton(m, m.pgMedium(), lastAction).size(ControlSize.M)
                         .leadingIcon(StandardIcon.SEARCH),
-                ActionButton.of("Large", () -> lastAction.set("Size L")).size(ControlSize.L)
+                exampleButton(m, m.pgLarge(), lastAction).size(ControlSize.L)
                         .trailingIcon(StandardIcon.CHEVRON_RIGHT));
 
         return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Buttons & Variants", "FILL, OUTLINE, QUIET across S / M / L", null),
+                StudioComponents.sectionHeader(m.pgButtons(), m.pgButtonsDetail(), null),
                 fills, outlines, sizes));
     }
 
     /// Card showcasing checkboxes, toggles, radio groups, combo boxes, menus, and context menus.
-    private static Widget selectionCard(Signal<String> lastAction) {
+    private static Widget selectionCard(StudioMessages m, Signal<String> lastAction) {
+        Consumer<CheckState> updateCheck = v -> lastAction.set(switch (v) {
+            case CHECKED -> m.pgChecked();
+            case UNCHECKED -> m.pgUnchecked();
+            case INDETERMINATE -> m.pgMixed();
+        });
         var checks = Row.create().gap(14).children(
-                Checkbox.of("Checked", CheckState.CHECKED).onChange(v -> lastAction.set("Checkbox: " + v)),
-                Checkbox.of("Mixed", CheckState.INDETERMINATE).onChange(v -> lastAction.set("Checkbox: " + v)),
-                Checkbox.of("Off", CheckState.UNCHECKED).disabled(true));
+                Checkbox.of(m.pgChecked(), CheckState.CHECKED).onChange(updateCheck),
+                Checkbox.of(m.pgMixed(), CheckState.INDETERMINATE).onChange(updateCheck),
+                Checkbox.of(m.pgUnchecked(), CheckState.UNCHECKED).disabled(true));
 
         var toggles = Row.create().gap(16).children(
-                ToggleSwitch.of("Live sync", true).onChange(v -> lastAction.set("Sync: " + v)),
-                ToggleSwitch.of("Locked", false).disabled(true));
+                ToggleSwitch.of(m.pgLiveSync(), true).onChange(v -> lastAction.set(v ? m.pgSyncOn() : m.pgSyncOff())),
+                ToggleSwitch.of(m.pgLocked(), false).disabled(true));
 
         var radios = RadioGroup.of(List.of(
-                new RadioOption<>("a", "Auto", false),
-                new RadioOption<>("m", "Manual", false),
-                new RadioOption<>("x", "Legacy", true)), "a")
-                .onChange(v -> lastAction.set("Mode: " + v));
+                new RadioOption<>("a", m.pgAuto(), false),
+                new RadioOption<>("m", m.pgManual(), false),
+                new RadioOption<>("x", m.pgLegacy(), true)), "a")
+                .onChange(v -> lastAction.set(v.equals("a") ? m.pgAuto() : m.pgManual()));
 
-        var menu = Menu.of("Quick Menu", List.of(
-                new MenuItem("New session", "Ctrl+N", false, () -> lastAction.set("Menu: New session")),
-                new MenuItem("Duplicate", "Ctrl+D", false, () -> lastAction.set("Menu: Duplicate")),
+        var menu = Menu.of(m.pgMenu(), List.of(
+                new MenuItem(m.pgNewSession(), "Ctrl+N", false, () -> lastAction.set(m.pgNewSession())),
+                new MenuItem(m.pgDuplicate(), "Ctrl+D", false, () -> lastAction.set(m.pgDuplicate())),
                 MenuItem.separator(),
-                new MenuItem("Archive (locked)", "", true, () -> {}),
-                new MenuItem("Export JSON", "Ctrl+E", false, () -> lastAction.set("Menu: Export JSON"))));
+                new MenuItem(m.pgArchive(), "", true, () -> {}),
+                new MenuItem(m.pgExportJson(), "Ctrl+E", false, () -> lastAction.set(m.pgExportJson()))));
 
-        var choice = ComboBox.of(List.of("Balanced", "Low latency", "High quality"), "Balanced")
-                .onChange(v -> lastAction.set("Profile: " + v));
+        var choice = ComboBox.of(List.of(m.pgBalanced(), m.pgLowLatency(), m.pgHighQuality()), m.pgBalanced())
+                .onChange(lastAction::set);
 
-        var target = StudioComponents.subtleCard(TextWidget.of("Right-click here for a context menu").maxLines(1));
+        var target = StudioComponents.subtleCard(TextWidget.of(m.pgContext()).maxLines(1));
         var menuBox = new ContextMenu(target, List.of(
-                new MenuItem("Inspect token", "", false, () -> lastAction.set("Context: Inspect")),
-                new MenuItem("Copy label", "Ctrl+C", false, () -> lastAction.set("Context: Copy")),
+                new MenuItem(m.pgInspect(), "", false, () -> lastAction.set(m.pgInspect())),
+                new MenuItem(m.pgCopyLabel(), "Ctrl+C", false, () -> lastAction.set(m.pgCopyLabel())),
                 MenuItem.separator(),
-                new MenuItem("Reset state", "", false, () -> lastAction.set("Context: Reset"))));
+                new MenuItem(m.pgResetState(), "", false, () -> lastAction.set(m.pgResetState()))));
 
         return StudioComponents.card(Column.create().gap(11).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Selection & Menus", "Checkboxes, toggles, radios, and anchored popups", null),
+                StudioComponents.sectionHeader(m.pgSelection(), m.pgSelectionDetail(), null),
                 checks, toggles, radios,
                 Row.create().gap(10).children(choice, menu),
                 menuBox));
     }
 
     /// Card showcasing determinate progress, spinners, semantic badges, and vector icons.
-    private static Widget indicatorsCard(FloatSignal progress) {
+    private static Widget indicatorsCard(StudioMessages m, FloatSignal progress) {
         var bar = ProgressBar.controlled(progress);
         var controls = Row.create().gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of("-15%", () -> progress.set(Math.max(0f, progress.peek() - 0.15f)))
+                ActionButton.of(LocaleFormatter.formatPercent(m.locale(), -0.15, 0),
+                        () -> progress.set(Math.max(0f, progress.peek() - 0.15f)))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of("+15%", () -> progress.set(Math.min(1f, progress.peek() + 0.15f)))
+                ActionButton.of("+" + LocaleFormatter.formatPercent(m.locale(), 0.15, 0),
+                        () -> progress.set(Math.min(1f, progress.peek() + 0.15f)))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of("Reset", () -> progress.set(0.62f))
+                ActionButton.of(m.reset(), () -> progress.set(0.62f))
                         .size(ControlSize.S).controlStyle(ControlStyle.QUIET),
-                FlexItem.grow(1).applyTo(TextWidget.bind(() -> Math.round(progress.get() * 100f) + "%")
+                FlexItem.grow(1).applyTo(TextWidget.bind(() -> LocaleFormatter.formatPercent(m.locale(), progress.get(), 0))
                         .style(s -> s.fontSize(12.5f).fontWeight(600))));
 
         var spinners = Row.create().gap(14).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 Spinner.create().fixedSize(18, 18),
                 Spinner.create().fixedSize(24, 24),
                 Spinner.create().fixedSize(30, 30),
-                StudioComponents.staticBadge("Info", StudioComponents.BadgeTone.INFORMATIVE),
-                StudioComponents.staticBadge("OK", StudioComponents.BadgeTone.POSITIVE),
-                StudioComponents.staticBadge("Warn", StudioComponents.BadgeTone.NOTICE),
-                StudioComponents.staticBadge("Error", StudioComponents.BadgeTone.NEGATIVE));
+                StudioComponents.staticBadge(m.pgInfo(), StudioComponents.BadgeTone.INFORMATIVE),
+                StudioComponents.staticBadge(m.pgOk(), StudioComponents.BadgeTone.POSITIVE),
+                StudioComponents.staticBadge(m.pgWarn(), StudioComponents.BadgeTone.NOTICE),
+                StudioComponents.staticBadge(m.pgError(), StudioComponents.BadgeTone.NEGATIVE));
 
         var icons = Row.create().gap(14).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 IconWidget.of(StandardIcon.CHECK).size(18),
@@ -175,20 +189,21 @@ final class ControlsGalleryPage {
                 IconWidget.of(StandardIcon.CHEVRON_RIGHT).size(18));
 
         return StudioComponents.card(Column.create().gap(13).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Indicators & Vector Icons", "Progress tracks, spinners, semantic tones, and SVG-like strokes", null),
+                StudioComponents.sectionHeader(m.pgIndicators(), m.pgIndicatorsDetail(), null),
                 bar, controls, StudioComponents.divider(false), spinners, icons));
     }
 
     /// Card demonstrating interruptible spring and tween style transitions.
     private static Widget motionCard(Signal<Integer> preset, StudioState state) {
+        var m = state.messages();
         var previewText = TextWidget.bind(() -> switch (preset.get()) {
-            case 1 -> "Positive Sharp  ·  SpringSpec.BOUNCY";
-            case 2 -> "Subtle Soft  ·  Opacity Tween";
-            case 3 -> "Heavy Accent  ·  Variable Weight";
-            default -> "Accent Pill  ·  Interruptible Spring";
+            case 1 -> m.pgSharpSpring();
+            case 2 -> m.pgSoftOpacity();
+            case 3 -> m.pgHeavyWeight();
+            default -> m.pgPillSpring();
         }).maxLines(1);
 
-        var stage = Box.create().height(72).child(
+        var stage = Box.create().height(state.vertical() ? 316 : 72).child(
                 Stack.create().alignment(Alignment.CENTER).children(previewText));
         stage.style(s -> s
                 .transition(StyleKey.BACKGROUND, new SpringTransition(SpringSpec.BOUNCY))
@@ -223,25 +238,25 @@ final class ControlsGalleryPage {
                 }));
 
         var buttons = Row.create().gap(8).children(
-                ActionButton.of("Pill", () -> {
+                ActionButton.of(m.pgPill(), () -> {
                     preset.set(0);
-                    state.statusMessage.set("Triggered bouncy pill spring");
+                    state.statusMessage.set(m.pgPillSpring());
                 }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of("Sharp", () -> {
+                ActionButton.of(m.pgSharp(), () -> {
                     preset.set(1);
-                    state.statusMessage.set("Triggered positive sharp spring");
+                    state.statusMessage.set(m.pgSharpSpring());
                 }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of("Soft", () -> {
+                ActionButton.of(m.pgSoft(), () -> {
                     preset.set(2);
-                    state.statusMessage.set("Triggered opacity tween");
+                    state.statusMessage.set(m.pgSoftOpacity());
                 }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of("Heavy", () -> {
+                ActionButton.of(m.pgHeavy(), () -> {
                     preset.set(3);
-                    state.statusMessage.set("Triggered variable-weight tween");
+                    state.statusMessage.set(m.pgHeavyWeight());
                 }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY));
 
         return StudioComponents.card(Column.create().gap(14).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Spring & Tween Motion", "Click rapidly to interrupt mid-flight transitions", null),
+                StudioComponents.sectionHeader(m.pgMotion(), m.pgMotionDetail(), null),
                 stage, buttons));
     }
 }

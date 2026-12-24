@@ -157,6 +157,7 @@ final class OpenTypeShapingTest {
     /// Mongolian FVS is applied before contextual substitutions. MVS and NNBSP separate suffixes.
     @Test
     void mongolian() {
+        assertEquals(19, face.glyphId(0x180e)); // A visible control glyph must never reach the display list.
         glyphs(shape("\u1820\u1821\u1822"), 460, 561, 662);
         glyphs(shape("\u1820\u180b\u1821"), 560, 661);
         glyphs(shape("\u1820\u180e\u1821"), 360, 661);

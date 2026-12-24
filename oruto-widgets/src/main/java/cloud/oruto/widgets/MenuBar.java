@@ -50,7 +50,7 @@ public final class MenuBar extends Component {
         }
         buttons = menus.stream().map(m -> Menu.of(m.title(), m.items())).toList();
         for (var button : buttons) button.bar = this;
-        return Row.create().gap(2).children(buttons.toArray(Widget[]::new));
+        return Flex.create(FlexDirection.INLINE).gap(2).children(buttons.toArray(Widget[]::new));
     }
 
     /// Assigns path-based command IDs independent of localized labels.

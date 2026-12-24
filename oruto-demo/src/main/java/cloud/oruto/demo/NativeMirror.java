@@ -9,7 +9,7 @@ import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.*;
 import java.util.*;
-import java.util.function.Consumer;
+import java.util.function.ObjIntConsumer;
 
 /// One independent browser renderer per native window or owned popup.
 @NotNullByDefault
@@ -36,7 +36,7 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
 
     /// Opens the endpoint only on explicit request.
     NativeMirror(WebMirrorConfig config, PlatformHost host, WindowSurface window, SurfacePresenter primary,
-                 ResourceLifecycleTracker tracker, DemoFonts fonts, CaptureUtility images, Consumer<String> badge) {
+                 ResourceLifecycleTracker tracker, DemoFonts fonts, CaptureUtility images, ObjIntConsumer<Integer> badge) {
         this.primary = primary;
         this.tracker = tracker;
         this.fonts = fonts;
@@ -49,8 +49,7 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
                 owner.setRemoteInputSurface(controlling ? endpoint.mirrorSurface() : null);
             }
             streams.values().forEach(MirroringSurfacePresenter::requestMirrorRefresh);
-            badge.accept(endpoint.hasViewers() ? "Live Mirror: " + endpoint.observerCount() + " viewing, "
-                    + endpoint.controllerCount() + " controlling" : "");
+            badge.accept(endpoint.observerCount(), endpoint.controllerCount());
             window.requestWakeup();
         });
         System.out.println("Observe " + endpoint.observeUri());

@@ -28,6 +28,8 @@ public final class ScrollView extends ContainerWidget {
     private float viewportWidth, viewportHeight;
     /// Whether the child width is constrained to the viewport width for vertical-only scrolling.
     private boolean fitWidth;
+    /// Constrain height for horizontally scrolling columns.
+    private boolean fitHeight;
 
     /// Starts with empty content.
     public ScrollView() {
@@ -47,7 +49,8 @@ public final class ScrollView extends ContainerWidget {
         if (event.action() != PointerAction.SCROLL || cx.isDefaultPrevented()) return;
         double maxX = Math.max(0d, contentWidth - viewportWidth);
         double maxY = Math.max(0d, contentHeight - viewportHeight);
-        double nextX = Math.clamp(scrollX + event.scrollDeltaX(), 0d, maxX);
+        double dx = fitHeight && event.scrollDeltaX() == 0 ? event.scrollDeltaY() : event.scrollDeltaX();
+        double nextX = Math.clamp(scrollX + dx, 0d, maxX);
         double nextY = Math.clamp(scrollY + event.scrollDeltaY(), 0d, maxY);
         if (nextX != scrollX || nextY != scrollY) {
             scrollTo(nextX, nextY);
@@ -59,8 +62,21 @@ public final class ScrollView extends ContainerWidget {
     /// Constrains the child's width to the viewport width when enabled for vertical scrolling.
     public ScrollView fitWidth(boolean value) {
         checkMutation();
-        if (fitWidth != value) {
+        if (fitWidth != value || value && fitHeight) {
+            if (value) fitHeight = false;
             fitWidth = value;
+            markDirty(DirtyDomain.LAYOUT);
+        }
+        return this;
+    }
+
+    /// Fits the content height and scrolls horizontally, including with a vertical mouse wheel.
+    /// Enabling this option replaces fitWidth and vice versa.
+    public ScrollView fitHeight(boolean value) {
+        checkMutation();
+        if (fitHeight != value || value && fitWidth) {
+            if (value) fitWidth = false;
+            fitHeight = value;
             markDirty(DirtyDomain.LAYOUT);
         }
         return this;
@@ -130,6 +146,8 @@ public final class ScrollView extends ContainerWidget {
         contentWidth = contentHeight = 0;
         var childLimits = fitWidth && Float.isFinite(constraints.maxWidth())
                 ? new BoxConstraints(constraints.maxWidth(), constraints.maxWidth(), 0, Float.POSITIVE_INFINITY)
+                : fitHeight && Float.isFinite(constraints.maxHeight())
+                ? new BoxConstraints(0, Float.POSITIVE_INFINITY, constraints.maxHeight(), constraints.maxHeight())
                 : BoxConstraints.unbounded();
         for (var child : children()) {
             var measured = cx.layout(child, childLimits, false);

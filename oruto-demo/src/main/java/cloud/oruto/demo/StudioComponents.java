@@ -1,13 +1,15 @@
 package cloud.oruto.demo;
+import cloud.oruto.core.widgets.Row;
 
 import cloud.oruto.base.color.Color;
-import cloud.oruto.base.geometry.CornerRadii;
+import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.focus.FocusTarget;
 import cloud.oruto.core.input.EventPhase;
 import cloud.oruto.core.input.KeyAction;
@@ -22,10 +24,10 @@ import cloud.oruto.core.style.StyleBuilder;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.style.StyleSheet;
 import cloud.oruto.core.widgets.Box;
-import cloud.oruto.core.widgets.Column;
+import cloud.oruto.core.widgets.Flex;
+import cloud.oruto.core.widgets.FlexDirection;
 import cloud.oruto.core.widgets.CrossAxisAlignment;
 import cloud.oruto.core.widgets.FlexItem;
-import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
@@ -112,7 +114,7 @@ final class StudioComponents {
         var caption = TextWidget.of(subtitle).maxLines(2);
         caption.style(s -> s.fontSize(12.5f)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(caption.environment()).palette().textSecondary()));
-        var left = FlexItem.grow(1).applyTo(Column.create().gap(2)
+        var left = FlexItem.grow(1).applyTo(Flex.create(FlexDirection.BLOCK).gap(2)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(heading, caption));
         return trailing == null ? left
                 : Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(left, trailing);
@@ -146,7 +148,7 @@ final class StudioComponents {
                         ? Theme.from(readout.environment()).palette().textPrimary()
                         : badgeFg(Theme.from(readout.environment()), tone)));
         return FlexItem.grow(1).applyTo(subtleCard(
-                Column.create().gap(2).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(caption, readout)));
+                Flex.create(FlexDirection.BLOCK).gap(2).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(caption, readout)));
     }
 
     /// Creates a one-pixel theme-aware horizontal or vertical hairline divider.
@@ -183,10 +185,10 @@ final class StudioComponents {
         var readout = TextWidget.bind(() -> format.apply(value.get())).maxLines(1);
         readout.style(s -> s.fontSize(12.5f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(readout.environment()).palette().textSecondary()));
-        var header = Row.create().gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        var header = Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(FlexItem.grow(1).applyTo(title), readout);
         var slider = new StudioSlider(value, min, max, step).semanticName(label);
-        return Column.create().gap(4).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(header, slider);
+        return Flex.create(FlexDirection.BLOCK).gap(4).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(header, slider);
     }
 
     /// Resolves a badge fill color for the requested tone and theme appearance.
@@ -356,18 +358,21 @@ final class StudioComponents {
             var entry = hits == null ? null : hits.entry(this, null);
             if (entry == null) return;
             var bounds = entry.worldBounds();
+            float fraction = environment().get(Environment.WRITING_MODE).isVertical()
+                    ? (bounds.maxY() - ev.y() - 9f) / Math.max(1f, bounds.height() - 18f)
+                    : (ev.x() - bounds.x() - 9f) / Math.max(1f, bounds.width() - 18f);
             if (ev.action() == PointerAction.DOWN && ev.button() <= 1 && dragPointer < 0) {
                 if (isDisabled() || hits.isBlocked(this, null)) return;
                 dragPointer = ev.pointerId();
                 runtime().focusManager().requestFocus(new FocusTarget(this, null), false);
                 dispatcher.setPointerCapture(dragPointer, this, null);
                 setPseudoState(PseudoState.PRESSED, true);
-                applyFraction((ev.x() - bounds.x() - 9f) / Math.max(1f, bounds.width() - 18f));
+                applyFraction(fraction);
                 cx.preventDefault();
                 cx.stopPropagation();
             } else if (ev.pointerId() == dragPointer) {
                 if (ev.action() == PointerAction.MOVE) {
-                    applyFraction((ev.x() - bounds.x() - 9f) / Math.max(1f, bounds.width() - 18f));
+                    applyFraction(fraction);
                 } else if (ev.action() == PointerAction.UP) {
                     dispatcher.releasePointerCapture(dragPointer);
                     dragPointer = -1;
@@ -398,21 +403,31 @@ final class StudioComponents {
             }
         }
 
-        /// Allocates full available width with comfortable vertical hit target.
+        /// Allocates the available inline extent with a comfortable hit target.
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 200f;
-            var size = limits.constrain(new Size(w, 24f));
+            boolean vertical = cx.writingMode().isVertical();
+            float span = vertical ? limits.maxHeight() : limits.maxWidth();
+            if (!Float.isFinite(span)) span = 200f;
+            var size = limits.constrain(vertical ? new Size(24f, span) : new Size(span, 24f));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
         /// Draws the track, active accent fill, elevated thumb, and focus ring.
         @Override public void paintOverlay(Canvas canvas, Rect area) {
-            if (area.width() < 20f || area.height() <= 0f) return;
+            if (environment().get(Environment.WRITING_MODE).isVertical()) {
+                canvas.withTransform(new Affine(0, 1, 0, -1, 0, area.height()),
+                        c -> paintSlider(c, area.height(), area.width()));
+            } else paintSlider(canvas, area.width(), area.height());
+        }
+
+        /// Higher values are to the right or above the thumb.
+        private void paintSlider(Canvas canvas, float length, float thickness) {
+            if (length < 20f || thickness <= 0f) return;
             var theme = Theme.from(environment());
             var p = theme.palette();
             float pad = 9f;
-            float trackW = Math.max(1f, area.width() - pad * 2f);
-            float cy = area.centerY();
+            float trackW = Math.max(1f, length - pad * 2f);
+            float cy = thickness / 2;
             float trackH = 4f;
             float frac = Math.clamp((clamped() - min) / Math.max(1e-6f, max - min), 0f, 1f);
             float thumbX = pad + frac * trackW;

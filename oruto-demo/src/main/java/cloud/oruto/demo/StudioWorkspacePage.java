@@ -19,7 +19,7 @@ import cloud.oruto.scene.DisplayList;
 import cloud.oruto.text.TextDecoration;
 import cloud.oruto.text.TextOverflow;
 import cloud.oruto.base.color.Color;
-import cloud.oruto.base.geometry.Point;
+import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Size;
@@ -43,11 +43,10 @@ import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.style.StyleSheet;
 import cloud.oruto.core.style.TweenTransition;
 import cloud.oruto.core.widgets.Box;
-import cloud.oruto.core.widgets.Column;
+import cloud.oruto.core.widgets.Flex;
+import cloud.oruto.core.widgets.FlexDirection;
 import cloud.oruto.core.widgets.CrossAxisAlignment;
 import cloud.oruto.core.widgets.FlexItem;
-import cloud.oruto.core.widgets.MainAxisAlignment;
-import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
@@ -75,6 +74,7 @@ import cloud.oruto.widgets.theme.ControlVariant;
 import cloud.oruto.widgets.theme.Theme;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Primary Clip Studio workspace with interactive waveform scrubbing, inspector, and export controls.
@@ -86,90 +86,95 @@ final class StudioWorkspacePage {
     /// Builds the Clip Studio page with responsive hero banner, transport bar, and two-column inspector.
     static Widget build(StudioState state, Runnable openResetDialog, Runnable openExportDialog,
                         Consumer<Widget> openDetailsPopup) {
-        var detailsButton = ActionButton.of("Details", () -> {})
+        var m = state.messages();
+        var detailsButton = ActionButton.of(m.wsDetails(), () -> {})
                 .variant(ControlVariant.SECONDARY)
                 .controlStyle(ControlStyle.OUTLINE)
                 .leadingIcon(StandardIcon.INFO);
         detailsButton.onClick(() -> openDetailsPopup.accept(detailsButton));
 
-        var waveform = new WaveformCanvas(state);
+        boolean vertical = state.vertical();
+        var waveform = new WaveformCanvas(state, vertical);
         var waveformWithMenu = new ContextMenu(waveform, List.of(
-                new MenuItem("Play / Pause", "Space", false, () -> togglePlayback(state)),
-                new MenuItem("Select All", "", false, () -> selectAll(state)),
-                new MenuItem("Reset Range", "", false, state::resetClip),
+                new MenuItem(m.transport(), "Space", false, () -> togglePlayback(state)),
+                new MenuItem(m.selectAll(), "", false, () -> selectAll(state)),
+                new MenuItem(m.wsResetRange(), "", false, state::resetClip),
                 MenuItem.separator(),
-                new MenuItem("Selection Details...", "", false, () -> openDetailsPopup.accept(detailsButton)),
-                new MenuItem("Insert Cue in Notes", "", false, state::insertCueInNotes)));
+                new MenuItem(m.wsSelectionDetails(), "", false, () -> openDetailsPopup.accept(detailsButton)),
+                new MenuItem(m.wsInsertCue(), "", false, state::insertCueInNotes)));
 
         var hero = heroBanner(state, waveformWithMenu);
         var transport = transportStrip(state, detailsButton, openResetDialog, openExportDialog);
         var inspector = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
-                SplitPaneItem.of(Disclosure.of("Clip Inspector",
-                        clipInspectorCard(state, detailsButton, openDetailsPopup)).initiallyExpanded(true)).minExtent(240),
-                SplitPaneItem.of(Disclosure.of("Output Inspector",
-                        outputInspectorCard(state)).initiallyExpanded(true)).minExtent(240)));
+                SplitPaneItem.of(Disclosure.of(m.wsClipInspector(),
+                        clipInspectorCard(state, detailsButton, openDetailsPopup)).initiallyExpanded(true))
+                        .minExtent(vertical ? 540 : 240),
+                SplitPaneItem.of(Disclosure.of(m.wsOutputInspector(),
+                        outputInspectorCard(state)).initiallyExpanded(true))
+                        .minExtent(vertical ? 420 : 240)));
 
-        return Column.create().gap(16).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(hero, transport, inspector, typography(state));
+        return Flex.create(FlexDirection.BLOCK).gap(16).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(hero, transport, vertical ? Box.create().width(1140).child(inspector) : inspector,
+                        typography(state));
     }
 
     /// Previews weight, truncation, inline styles and OpenType feature switches.
     private static Widget typography(StudioState state) {
+        var m = state.messages();
+        boolean vertical = state.vertical();
         var title = TextWidget.bind(state.title::get).fontFamily("Segoe UI Variable", "Inter Variable", "system-ui").italic()
                 .overflow(TextOverflow.ELLIPSIS).maxLines(1);
         title.style(s -> s.fontSize(20).bind(StyleKey.FONT_WEIGHT, () -> (float) state.weights.get().upper()));
-        var bold = TextWidget.of("Night train  \u591c\u73ed\u5217\u8f66").fontFamily("Arial", "sans-serif");
+        var bold = TextWidget.of(m.wsNightTrain()).fontFamily("Arial", "sans-serif");
         bold.style(s -> s.fontWeight(700).fontSize(17));
         var symbols = TextWidget.of("\ud83d\ude00   \ud83d\ude80   \u2705      \u00a9   \u2122      \u2764\ufe0e   \u2764\ufe0f");
         symbols.style(s -> s.fontSize(19));
-        var single = TextWidget.of("Take 04   /   Platform ambience, distant footsteps and an overnight train arriving in the rain")
+        var single = TextWidget.of(m.wsTakeTitle())
                 .maxLines(1).overflow(TextOverflow.ELLIPSIS);
-        var caption = TextWidget.of("A station after midnight. Rain taps the glass as the last train pulls away. "
-                + "The announcements fade and a low, steady rhythm returns to the empty platform.")
+        var caption = TextWidget.of(m.wsTakeCaption())
                 .maxLines(2).overflow(TextOverflow.ELLIPSIS);
-        var marks = Row.create().gap(18).children(
-                TextWidget.of("Transcript").decoration(TextDecoration.UNDERLINE),
-                TextWidget.of("Outtake").decoration(TextDecoration.STRIKETHROUGH),
-                TextWidget.of("Review").decoration(TextDecoration.WAVY_UNDERLINE.withColor(Color.argb8(0xffd94b43))));
+        var marks = Flex.create(FlexDirection.INLINE).gap(18).children(
+                TextWidget.of(m.wsTranscript()).decoration(TextDecoration.UNDERLINE),
+                TextWidget.of(m.wsOuttake()).decoration(TextDecoration.STRIKETHROUGH),
+                TextWidget.of(m.wsReview()).decoration(TextDecoration.WAVY_UNDERLINE.withColor(Color.argb8(0xffd94b43))));
         var calt = Signal.ofBoolean(true);
         var liga = Signal.ofBoolean(true);
         var tnum = Signal.ofBoolean(false);
-        var switches = Row.create().gap(16).children(
+        var switches = Flex.create(FlexDirection.INLINE).gap(16).children(
                 ToggleSwitch.controlled("calt", calt, calt::set),
                 ToggleSwitch.controlled("liga", liga, liga::set),
                 ToggleSwitch.controlled("tnum", tnum, tnum::set));
         var preview = RichTextWidget.bind(() -> List.of(
-                TextSpan.builder("A night in transit   ").fontSize(22).fontWeight(700).build(),
-                TextSpan.builder("Take 04").fontSlant(FontSlant.ITALIC).fontSize(13)
+                TextSpan.builder(m.wsInTransit() + "   ").fontSize(22).fontWeight(700).build(),
+                TextSpan.builder(m.wsTake()).fontSlant(FontSlant.ITALIC).fontSize(13)
                         .background(Color.argb8(0xffdceafe)).foreground(Color.argb8(0xff14345a))
-                        .onClick(() -> state.statusMessage.set("Take 04 selected")).build(),
+                        .onClick(() -> state.statusMessage.set(m.wsTakeSelected())).build(),
                 TextSpan.of("   \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66   \ud83d\udc4d\ud83c\udffd   1\ufe0f\u20e3\n"),
                 TextSpan.builder("a -> b  =>  !==  <=  >=    0123456789    office\n")
                         .fontFamily("Cascadia Code", "JetBrains Mono", "Fira Code", "monospace")
                         .fontFeatures(feature("calt", calt.get()), feature("liga", liga.get()), feature("tnum", tnum.get())).build(),
-                TextSpan.builder("Sphinx of black quartz, judge my vow \u2014 gjpqy").decoration(TextDecoration.UNDERLINE).build(),
-                TextSpan.of("   The station lights drift across the glass as the night train crosses the river. "
-                        + "A quiet rhythm carries us through the sleeping city."))).textAlign(TextAlign.JUSTIFY);
-        var faces = Column.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(title, bold, symbols);
-        var captions = Column.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                TextSpan.builder(m.wsSample() + " \u2014 gjpqy").decoration(TextDecoration.UNDERLINE).build(),
+                TextSpan.of("   " + m.wsRiver()))).textAlign(TextAlign.JUSTIFY);
+        var faces = Flex.create(FlexDirection.BLOCK).gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(title, bold, symbols);
+        var captions = Flex.create(FlexDirection.BLOCK).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(single, caption, marks);
-        return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Typography & Rich Text", "Adjust the upper weight to preview the clip title", null),
-                Row.create().gap(24).crossAxisAlignment(CrossAxisAlignment.START)
+        return StudioComponents.card(Flex.create(FlexDirection.BLOCK).gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                StudioComponents.sectionHeader(m.wsTypography(), m.wsTypographyHelp(), null),
+                Flex.create(FlexDirection.INLINE).gap(24).crossAxisAlignment(CrossAxisAlignment.START)
                         .children(FlexItem.grow(1).applyTo(faces), FlexItem.grow(1).applyTo(captions)),
                 switches, preview,
-                Row.create().gap(16).children(
+                Flex.create(FlexDirection.INLINE).gap(16).children(
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.VERTICAL_RL),
                                 RichTextWidget.of(TextSpan.builder("2026").combineUpright(true).build(), TextSpan.of("\u5e74"),
                                         TextSpan.builder("12").combineUpright(true).build(), TextSpan.of("\u6708"))
                                         .fixedSize(32, 88)),
-                        Column.create().gap(8).children(
+                        Flex.create(FlexDirection.BLOCK).gap(8).children(
                                 RichTextWidget.of(TextSpan.ruby("\u6f22\u5b57", "\u304b\u3093\u3058"),
-                                        TextSpan.of("   International typography")),
-                                TextWidget.of("Soft hy\u00adphens and automatic hyphenation in internationalization.")
-                                        .hyphens(Hyphens.AUTO).fixedSize(220, 64))),
-                Row.create().gap(16).children(
-                        ToggleSwitch.controlled("Vertical hinting", state.hinting, value -> {
+                                        TextSpan.of("   " + m.wsInternational())),
+                                TextWidget.of(m.wsHyphenation())
+                                        .hyphens(Hyphens.AUTO).fixedSize(vertical ? 88 : 220, vertical ? 260 : 72))),
+                Flex.create(FlexDirection.INLINE).gap(16).children(
+                        ToggleSwitch.controlled(m.wsVerticalHinting(), state.hinting, value -> {
                             state.hinting.set(value);
                             state.refreshText.run();
                         }),
@@ -193,13 +198,13 @@ final class StudioWorkspacePage {
             float head = state.playhead.peek();
             if (head < r.lower() || head >= r.upper()) state.playhead.set((float) r.lower());
         }
-        state.statusMessage.set(next ? "Playing selection..." : "Playback paused");
+        state.statusMessage.set(next ? state.messages().wsPlayingSelection() : state.messages().wsPlaybackPaused());
     }
 
     /// Expands the clip selection to the full 60-second timeline.
     private static void selectAll(StudioState state) {
         state.range.set(new RangeSlider.Range(0, 60));
-        state.statusMessage.set("Selected full 01:00 clip");
+        state.statusMessage.set(state.messages().wsSelectedFull());
     }
 
     /// Builds the OKLab gradient waveform banner whose heading reacts to variable font weight sliders.
@@ -211,27 +216,28 @@ final class StudioWorkspacePage {
         var formatChip = heroChip(state.format::get);
         var playChip = heroChip(() -> state.playing.get() ? state.messages().playing() : state.messages().paused() + "  ·  "
                 + StudioState.formatTime((int) Math.floor(state.playhead.get())));
-        var topRow = Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        var topRow = Flex.create(FlexDirection.INLINE).gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(FlexItem.grow(1).applyTo(kicker), formatChip, playChip);
 
-        var heading = TextWidget.bind(() -> state.title.get().isBlank() ? "Untitled clip" : state.title.get())
+        var heading = TextWidget.bind(() -> state.title.get().isBlank() ? state.messages().wsUntitled() : state.title.get())
                 .maxLines(1)
                 .style(s -> s.fontSize(28f).foreground(Color.WHITE)
                         .bind(StyleKey.FONT_WEIGHT, () -> (float) state.weights.get().upper())
                         .transition(StyleKey.FONT_WEIGHT, new TweenTransition(120_000_000L, Easing.LINEAR)));
 
-        var hint = TextWidget.of("Click or drag waveform to scrub  ·  Right-click for clip actions").maxLines(1)
+        var hint = TextWidget.of(state.messages().wsScrub()).maxLines(1)
                 .style(s -> s.fontSize(11.5f).foreground(Color.argb8(0xb8dbe6ff)));
 
+        boolean vertical = state.vertical();
         var progress = ProgressBar.controlled(Signal.computedFloat(() -> {
             var r = state.range.get();
             double span = Math.max(1e-3, r.upper() - r.lower());
             return (float) Math.clamp((state.playhead.get() - r.lower()) / span, 0d, 1d);
-        })).fixedSize(120, 6);
-        var bottomRow = Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        })).fixedSize(vertical ? 6 : 120, vertical ? 120 : 6);
+        var bottomRow = Flex.create(FlexDirection.INLINE).gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(FlexItem.grow(1).applyTo(hint), progress);
 
-        var body = Column.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var body = Flex.create(FlexDirection.BLOCK).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(topRow, heading, waveform, bottomRow);
 
         return Box.create().clipContent(true)
@@ -254,24 +260,21 @@ final class StudioWorkspacePage {
     /// Builds the transport buttons, live playback bar, and export dialog triggers.
     private static Widget transportStrip(StudioState state, ActionButton detailsButton,
                                          Runnable openResetDialog, Runnable openExportDialog) {
-        var playBtn = ActionButton.of("Play / Pause", () -> togglePlayback(state))
-                .bindLabel(() -> state.messages().transport())
+        var m = state.messages();
+        var playBtn = ActionButton.of(m.transport(), () -> togglePlayback(state))
                 .size(ControlSize.S)
                 .variant(ControlVariant.ACCENT)
                 .controlStyle(ControlStyle.FILL);
         playBtn.testTag("clip.playback");
-        var selectAllBtn = ActionButton.of("Select all", () -> selectAll(state))
-                .bindLabel(() -> state.messages().selectAll())
+        var selectAllBtn = ActionButton.of(m.selectAll(), () -> selectAll(state))
                 .size(ControlSize.S)
                 .variant(ControlVariant.PRIMARY)
                 .controlStyle(ControlStyle.OUTLINE);
-        var resetBtn = ActionButton.of("Reset", openResetDialog)
-                .bindLabel(() -> state.messages().reset())
+        var resetBtn = ActionButton.of(m.reset(), openResetDialog)
                 .size(ControlSize.S)
                 .variant(ControlVariant.NEGATIVE)
                 .controlStyle(ControlStyle.QUIET);
-        var exportBtn = ActionButton.of("Export Clip", openExportDialog)
-                .bindLabel(() -> state.messages().exportClip())
+        var exportBtn = ActionButton.of(m.exportClip(), openExportDialog)
                 .size(ControlSize.S)
                 .variant(ControlVariant.ACCENT)
                 .controlStyle(ControlStyle.FILL)
@@ -279,47 +282,54 @@ final class StudioWorkspacePage {
 
         var duration = TextWidget.bind(() -> {
             var r = state.range.get();
-            return (int) Math.round(r.upper() - r.lower()) + "s";
+            return state.messages().wsDuration(Math.round(r.upper() - r.lower()));
         }).maxLines(1);
         duration.style(s -> s.fontSize(12.5f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(duration.environment()).palette().textSecondary()));
 
-        var left = Row.create().gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(Tooltip.of(playBtn, "Play or pause selection").shortcut("Space"), selectAllBtn,
-                        Tooltip.of(resetBtn, "Restore clip defaults"), detailsButton.size(ControlSize.S));
-        var right = Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(duration, Tooltip.of(exportBtn, "Review export settings").shortcut("Enter"));
-
-        return StudioComponents.card(
-                Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(FlexItem.grow(1).applyTo(left), right));
+        var play = Tooltip.of(playBtn, m.wsPlayHint()).shortcut("Space");
+        var reset = Tooltip.of(resetBtn, m.wsResetHint());
+        var export = Tooltip.of(exportBtn, m.wsExportHint()).shortcut("Enter");
+        detailsButton.size(ControlSize.S);
+        var left = Flex.create(FlexDirection.INLINE).gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var right = Flex.create(FlexDirection.INLINE).gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        if (state.vertical()) {
+            return StudioComponents.card(Flex.create(FlexDirection.BLOCK).gap(10).children(
+                    left.children(play, selectAllBtn, duration), right.children(reset, detailsButton, export)));
+        }
+        left.children(play, selectAllBtn, reset, detailsButton);
+        right.children(duration, export);
+        return StudioComponents.card(Flex.create(FlexDirection.INLINE).gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(FlexItem.grow(1).applyTo(left), right));
     }
 
     /// Builds the left inspector card for clip title, range selection, and variable weight tuning.
     private static Widget clipInspectorCard(StudioState state, ActionButton detailsButton,
                                             Consumer<Widget> openDetailsPopup) {
+        var m = state.messages();
+        boolean vertical = state.vertical();
         var input = StudioComponents.styledInput(TextInput.controlled(state.title, state.title::set)
                 .inputMode(ImeInputMode.SEARCH).autocorrect(false)
                 .onSubmit(() -> openDetailsPopup.accept(detailsButton)));
         input.testTag("clip.title");
 
-        var presets = Row.create().gap(6).children(
-                presetButton("Night", () -> state.title.set(StudioState.DEFAULT_TITLE)),
-                presetButton("Rain", () -> state.title.set("Rain skylight  \u96e8\u5929")),
-                presetButton("Subway", () -> state.title.set("Tokyo subway  \u6771\u4eac")));
+        var presets = Flex.create(FlexDirection.INLINE).gap(6).children(
+                presetButton(m.wsNight(), () -> state.title.set(state.defaultTitle())),
+                presetButton(m.wsRain(), () -> state.title.set(m.wsRainTitle())),
+                presetButton(m.wsSubway(), () -> state.title.set(m.wsSubwayTitle())));
 
         var rangeReadout = TextWidget.bind(state::rangeLabel).textAlign(TextAlign.END).maxLines(1);
         rangeReadout.style(s -> s.fontSize(13f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(rangeReadout.environment()).palette().accent()));
-        var cleanRangeHeader = Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(fieldLabel("Selected interval")), rangeReadout);
+        var cleanRangeHeader = Flex.create(FlexDirection.INLINE).gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItem.grow(1).applyTo(fieldLabel(m.wsInterval())), rangeReadout);
 
         var weightReadout = TextWidget.bind(() -> (int) state.weights.get().lower() + " / " + (int) state.weights.get().upper())
                 .maxLines(1);
         weightReadout.style(s -> s.fontSize(13f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(weightReadout.environment()).palette().textSecondary()));
-        var weightHeader = Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(fieldLabel("Variable font weight")), weightReadout);
+        var weightHeader = Flex.create(FlexDirection.INLINE).gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItem.grow(1).applyTo(fieldLabel(m.wsWeight())), weightReadout);
 
         var rangeSlider = RangeSlider.controlled(0, 60, 1, state.range, r -> {
             state.range.set(r);
@@ -336,16 +346,16 @@ final class StudioWorkspacePage {
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(weightSlider.environment()).palette().accent())
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(weightSlider.environment()).palette().focusRing()));
 
-        var content = Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Clip Metadata", "Live text, CJK/Emoji shaping, and timeline bounds", null),
-                fieldLabel("Clip name"),
-                input,
+        var content = Flex.create(FlexDirection.BLOCK).gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                StudioComponents.sectionHeader(m.wsMetadata(), m.wsMetadataHelp(), null),
+                fieldLabel(m.wsClipName()),
+                vertical ? Box.create().width(38).child(input) : input,
                 presets,
-                StudioComponents.divider(false),
+                StudioComponents.divider(vertical),
                 cleanRangeHeader,
-                rangeSlider,
+                vertical ? Box.create().width(100).child(rangeSlider) : rangeSlider,
                 weightHeader,
-                weightSlider);
+                vertical ? Box.create().width(100).child(weightSlider) : weightSlider);
         return StudioComponents.card(content);
     }
 
@@ -357,27 +367,36 @@ final class StudioWorkspacePage {
                 .controlStyle(ControlStyle.OUTLINE);
     }
 
+    /// Maps stable export settings to labels shared with the summary dialog.
+    static String qualityLabel(String value, StudioMessages messages) {
+        return switch (value) {
+            case "Studio 24-bit" -> messages.wsStudioQuality();
+            case "Standard 16-bit" -> messages.wsStandardQuality();
+            case "Draft" -> messages.wsDraft();
+            default -> value;
+        };
+    }
+
     /// Builds the right inspector card hosting Output and Sharing tabs.
     private static Widget outputInspectorCard(StudioState state) {
+        var m = state.messages();
         var tabs = Tabs.of(List.of(
-                TabItem.of(0, "Output", () -> Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                TabItem.of(0, m.wsOutput(), () -> Flex.create(FlexDirection.BLOCK).gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(
-                                Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                        FlexItem.grow(1).applyTo(fieldLabel("Container format")),
+                                Flex.create(FlexDirection.INLINE).gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                        FlexItem.grow(1).applyTo(fieldLabel(m.wsFormat())),
                                         ComboBox.controlled(List.of("WAV", "FLAC", "MP3", "Opus"),
                                                 v -> v, state.format, state.format::set)),
-                                fieldLabel("Mastering quality"),
-                                RadioGroup.controlled(List.of(
-                                        new RadioOption<>("Studio 24-bit", "24-bit", false),
-                                        new RadioOption<>("Standard 16-bit", "16-bit", false),
-                                        new RadioOption<>("Draft", "Draft", false)),
+                                fieldLabel(m.wsQuality()),
+                                RadioGroup.controlled(Stream.of("Studio 24-bit", "Standard 16-bit", "Draft")
+                                        .map(value -> new RadioOption<>(value, qualityLabel(value, m))).toList(),
                                         state.quality, state.quality::set),
-                                Checkbox.controlled("Normalize loudness (-14 LUFS)",
+                                Checkbox.controlled(m.wsNormalize(),
                                         state.normalize, state.normalize::set),
-                                StudioComponents.sliderRow("Output trim gain", state.gainDb, -12f, 6f, 0.5f,
+                                StudioComponents.sliderRow(m.wsGain(), state.gainDb, -12f, 6f, 0.5f,
                                         v -> state.messages().gain(v)))
                         .style(s -> s.paddingBlock(10))),
-                TabItem.of(1, "Sharing", () -> {
+                TabItem.of(1, m.wsSharing(), () -> {
                     var password = StudioComponents.styledInput(TextInput.controlled(state.sharePassword, state.sharePassword::set)
                             .passwordMode(true));
                     var readiness = ProgressBar.controlled(Signal.computedFloat(() -> {
@@ -385,23 +404,23 @@ final class StudioWorkspacePage {
                         int len = state.sharePassword.get().length();
                         return Math.min(1f, 0.4f + len * 0.08f);
                     }));
-                    return Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                            ToggleSwitch.of("Enable private link", state.privateLink.peek())
+                    return Flex.create(FlexDirection.BLOCK).gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                            ToggleSwitch.of(m.wsPrivateLink(), state.privateLink.peek())
                                     .onChange(state.privateLink::set),
-                            fieldLabel("Access password"),
-                            password,
-                            Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                            fieldLabel(m.wsPassword()),
+                            state.vertical() ? Box.create().width(38).child(password) : password,
+                            Flex.create(FlexDirection.INLINE).gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                                     FlexItem.grow(1).applyTo(readiness),
                                     Spinner.create().fixedSize(22, 22)),
                             TextWidget.bind(() -> state.privateLink.get()
                                     ? (state.sharePassword.get().length() >= 8
-                                    ? "Link ready for encrypted sharing" : "Add an 8+ character password")
-                                    : "Public studio preview link disabled").maxLines(2).style(s -> s.fontSize(12f)))
+                                    ? m.wsLinkReady() : m.wsPasswordHint())
+                                    : m.wsLinkDisabled()).maxLines(2).style(s -> s.fontSize(12f)))
                             .style(s -> s.paddingBlock(10));
                 })), 0);
 
-        return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Export & Sharing", "Container format, loudness, and link security",
+        return StudioComponents.card(Flex.create(FlexDirection.BLOCK).gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                StudioComponents.sectionHeader(m.wsExportSharing(), m.wsExportHelp(),
                         StudioComponents.badge(state.format::get, StudioComponents.BadgeTone.ACCENT)),
                 tabs));
     }
@@ -417,7 +436,7 @@ final class StudioWorkspacePage {
     /// Interactive 72-bar waveform canvas with selection range overlay and animated playhead scrubbing.
     @NotNullByDefault
     private static final class WaveformCanvas extends Widget implements OverlayPainter, FrameTicker {
-        /// Horizontal resize cursor signalling timeline scrubbing.
+        /// Default scrubbing cursor for a horizontal timeline.
         private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.RESIZE_EW).build();
         /// Precomputed deterministic bar amplitudes.
         private static final float[] SAMPLES = buildSamples();
@@ -436,8 +455,13 @@ final class StudioWorkspacePage {
         /// Last frame timestamp used for delta playback advancement.
         private long lastNanos;
 
+        /// Timeline advances along the reading axis.
+        private final boolean vertical;
+
         /// Attaches pointer scrubbing handlers.
-        WaveformCanvas(StudioState state) {
+        WaveformCanvas(StudioState state, boolean vertical) {
+            this.vertical = vertical;
+            if (vertical) style(s -> s.cursor(CursorShape.RESIZE_NS));
             this.state = state;
             focusable(false);
             onPointer(EventPhase.AT_TARGET, this::handlePointer);
@@ -504,10 +528,11 @@ final class StudioWorkspacePage {
             });
         }
 
-        /// Updates the playhead timestamp from a window-space pointer X coordinate.
-        private void scrubTo(float x, Rect bounds) {
-            float fraction = Math.clamp((x - bounds.x()) / Math.max(1f, bounds.width()), 0f, 1f);
-            state.playhead.set(fraction * 60f);
+        /// Scrubs in the same direction as the visible waveform.
+        private void scrubTo(PointerEvent event, Rect bounds) {
+            float offset = vertical ? event.y() - bounds.y() : event.x() - bounds.x();
+            float extent = vertical ? bounds.height() : bounds.width();
+            state.playhead.set(Math.clamp(offset / Math.max(1f, extent), 0f, 1f) * 60f);
         }
 
         /// Captures primary presses so scrubbing remains smooth outside the strip bounds.
@@ -520,12 +545,12 @@ final class StudioWorkspacePage {
             if (ev.action() == PointerAction.DOWN && ev.button() <= 1 && dragPointer < 0) {
                 dragPointer = ev.pointerId();
                 dispatcher.setPointerCapture(dragPointer, this, null);
-                scrubTo(ev.x(), entry.worldBounds());
+                scrubTo(ev, entry.worldBounds());
                 cx.preventDefault();
                 cx.stopPropagation();
             } else if (ev.pointerId() == dragPointer) {
                 if (ev.action() == PointerAction.MOVE) {
-                    scrubTo(ev.x(), entry.worldBounds());
+                    scrubTo(ev, entry.worldBounds());
                 } else if (ev.action() == PointerAction.UP || ev.action() == PointerAction.CANCEL) {
                     dispatcher.releasePointerCapture(dragPointer);
                     dragPointer = -1;
@@ -535,10 +560,11 @@ final class StudioWorkspacePage {
             }
         }
 
-        /// Reserves a full-width strip of comfortable height.
+        /// Reserves an inline strip across the available space.
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 600f;
-            var size = limits.constrain(new Size(w, 84f));
+            float span = vertical ? limits.maxHeight() : limits.maxWidth();
+            if (!Float.isFinite(span)) span = 600f;
+            var size = limits.constrain(vertical ? new Size(84f, span) : new Size(span, 84f));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
@@ -573,8 +599,14 @@ final class StudioWorkspacePage {
 
         /// Reuses the static peak geometry while advancing the playhead.
         @Override public void paintOverlay(Canvas canvas, Rect area) {
-            float w = area.width();
-            float h = area.height();
+            if (vertical) {
+                canvas.withTransform(new Affine(0, -1, area.width(), 1, 0, 0),
+                        c -> paintTimeline(c, area.height(), area.width()));
+            } else paintTimeline(canvas, area.width(), area.height());
+        }
+
+        /// Draws in local timeline coordinates.
+        private void paintTimeline(Canvas canvas, float w, float h) {
             if (w <= 0 || h <= 0) return;
             var range = state.range.peek();
             if (lastW != w || lastH != h || lastLower != range.lower() || lastUpper != range.upper()) {

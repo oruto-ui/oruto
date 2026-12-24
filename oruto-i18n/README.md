@@ -13,6 +13,16 @@ locale at startup and checks it again when the window regains focus. An
 unsupported language falls back to English. Choose **View → Language** to
 override it or select **Automatic (System)** to resume automatic matching.
 
+Studio ships English, Simplified Chinese, Japanese, Arabic and traditional
+Mongolian (`mn-Mong`). In Mongolian, text flows top to bottom with columns
+progressing left to right. Use the mouse wheel to scroll across Clip Studio.
+Tables and the code editor keep their horizontal rows. Switching languages
+preserves the current document. Sample notes use the startup language.
+
+The demo loads [Noto Sans Mongolian](https://github.com/google/fonts/tree/main/ofl/notosansmongolian)
+on demand for missing Mongolian glyphs. The unmodified font and its SIL Open
+Font License are packaged together in `cloud/oruto/demo/fonts/`.
+
 The compiler also accepts positional arguments:
 
 ```text

@@ -1,8 +1,10 @@
 package cloud.oruto.demo;
 
 import cloud.oruto.base.color.Color;
+import cloud.oruto.core.component.EnvironmentProvider;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.Column;
@@ -11,6 +13,7 @@ import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.scene.Brush;
+import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.ContextMenu;
 import cloud.oruto.widgets.MenuItem;
@@ -25,7 +28,6 @@ import cloud.oruto.widgets.theme.ControlVariant;
 import cloud.oruto.widgets.theme.Theme;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -38,9 +40,10 @@ final class LibraryPage {
 
     /// Builds the searchable master-detail catalogue synchronized with Clip Studio.
     static Widget build(StudioState state) {
+        var m = state.messages();
         var searchInput = StudioComponents.styledInput(
                 TextInput.controlled(state.librarySearch, state.librarySearch::set));
-        searchInput.semanticName("Search clips");
+        searchInput.semanticName(m.pgSearch());
 
         var filterPills = Row.create().gap(6).children(
                 filterPill(state, "All"),
@@ -50,12 +53,12 @@ final class LibraryPage {
                 filterPill(state, "Synth"),
                 filterPill(state, "Starred"));
 
-        var loadBtn = ActionButton.of("Load in Studio", () -> {
+        var loadBtn = ActionButton.of(m.pgLoad(), () -> {
             @Nullable StudioState.ClipItem item = selectedClip(state);
             if (item != null) state.loadClip(item);
         }).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL).size(ControlSize.S);
 
-        var starBtn = ActionButton.of("Toggle Star", () -> {
+        var starBtn = ActionButton.of(m.pgStar(), () -> {
             @Nullable StudioState.ClipItem item = selectedClip(state);
             if (item != null) state.toggleStar(item.id());
         }).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE).size(ControlSize.S);
@@ -63,54 +66,55 @@ final class LibraryPage {
         var summaryBadge = StudioComponents.badge(() -> {
             int count = state.filteredClips.get().size();
             int gridCount = state.gridSelection.selectedKeys().get().size();
-            return count + " / " + StudioState.LIBRARY_SIZE + "  ·  " + gridCount + " selected";
+            return m.pgSelected(count, StudioState.LIBRARY_SIZE, gridCount);
         }, StudioComponents.BadgeTone.ACCENT);
 
-        var topCard = StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Sample Library", "Search, filter by folder tree, sort columns, or marquee-select tiles", summaryBadge),
+        var topCard = StudioComponents.card((state.vertical() ? Row.create() : Column.create()).gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                StudioComponents.sectionHeader(m.pgLibrary(), m.pgLibraryDetail(), summaryBadge),
                 Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexItem.grow(1).applyTo(searchInput), starBtn, loadBtn),
+                        state.vertical() ? Box.create().size(38, 196).child(searchInput)
+                                : FlexItem.grow(1).applyTo(searchInput), starBtn, loadBtn),
                 filterPills));
 
-        var tree = new VirtualTree<>(new FolderTree(), 30, 32, 32, state.treeSelection);
+        var tree = new VirtualTree<>(new FolderTree(m), 30, 32, 32, state.treeSelection);
         var treeCard = Box.create().width(236).child(new FolderCard(state, tree));
 
         var table = new VirtualTable<>(state.filteredClips, StudioState.ClipItem::id, List.of(
-                new TableColumn<>("take", "Take", 220, 120, 360, true,
-                        Comparator.comparing(StudioState.ClipItem::title),
+                new TableColumn<>("take", m.pgTake(), 220, 120, 360, true,
+                        Comparator.comparing(item -> clipTitle(item, m)),
                         (item, index) -> TextWidget.bind(() -> {
                             var c = item.get();
                             boolean starred = state.starredIds.get().contains(c.id());
-                            return (starred ? "\u2605 " : "") + c.title();
+                            return (starred ? "\u2605 " : "") + clipTitle(c, m);
                         }).maxLines(1)),
-                new TableColumn<>("category", "Folder", 150, 90, 260, true,
-                        Comparator.comparing(StudioState.ClipItem::folder),
-                        (item, index) -> TextWidget.bind(() -> item.get().folder()).maxLines(1)),
-                new TableColumn<>("duration", "Length", 80, 60, 140, true,
+                new TableColumn<>("category", m.pgFolder(), 150, 90, 260, true,
+                        Comparator.comparing(item -> folderLabel(item.folder(), m)),
+                        (item, index) -> TextWidget.bind(() -> folderLabel(item.get().folder(), m)).maxLines(1)),
+                new TableColumn<>("duration", m.pgLength(), 80, 60, 140, true,
                         Comparator.comparingInt(StudioState.ClipItem::durationSeconds),
                         (item, index) -> TextWidget.bind(() -> StudioState.formatTime(item.get().durationSeconds())).maxLines(1)),
-                new TableColumn<>("tempo", "Tempo", 90, 64, 150, true,
+                new TableColumn<>("tempo", m.pgTempo(), 90, 64, 150, true,
                         Comparator.comparingInt(StudioState.ClipItem::bpm),
                         (item, index) -> TextWidget.bind(() -> item.get().bpm() + " BPM").maxLines(1)),
-                new TableColumn<>("peak", "Peak", 84, 60, 140, true,
+                new TableColumn<>("peak", m.pgPeak(), 84, 60, 140, true,
                         Comparator.comparingDouble(StudioState.ClipItem::peakDb),
-                        (item, index) -> TextWidget.bind(() -> String.format(Locale.ROOT, "%.1f dB", item.get().peakDb())).maxLines(1))),
+                        (item, index) -> TextWidget.bind(() -> String.format(m.locale(), "%.1f dB", item.get().peakDb())).maxLines(1))),
                 32, state.tableSelection);
 
         var tableMenu = new ContextMenu(Box.create().height(236).child(table), List.of(
-                new MenuItem("Load into Clip Studio", "", false, () -> {
+                new MenuItem(m.pgLoad(), "", false, () -> {
                     @Nullable StudioState.ClipItem item = selectedClip(state);
                     if (item != null) state.loadClip(item);
                 }),
-                new MenuItem("Toggle Star", "", false, () -> {
+                new MenuItem(m.pgStar(), "", false, () -> {
                     @Nullable StudioState.ClipItem item = selectedClip(state);
                     if (item != null) state.toggleStar(item.id());
                 }),
                 MenuItem.separator(),
-                new MenuItem("Clear Grid Selection", "", false, state.gridSelection::clear)));
+                new MenuItem(m.pgClearGrid(), "", false, state.gridSelection::clear)));
 
         var grid = new VirtualGrid<>(state.filteredClips, StudioState.ClipItem::id,
-                (item, index) -> gridTile(state, item),
+                (item, index) -> gridTile(state, m, item),
                 148, 62, 10, 10, 0, 0, 48, state.gridSelection);
 
         var rightPane = FlexItem.grow(1).applyTo(Column.create().gap(14).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
@@ -119,15 +123,61 @@ final class LibraryPage {
                         gridHeader(state), Box.create().height(178).child(grid)))));
 
         var split = Row.create().gap(16).crossAxisAlignment(CrossAxisAlignment.START).children(treeCard, rightPane);
-        return Column.create().gap(16).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(topCard, split);
+        return Column.create().gap(16).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(topCard,
+                new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), split));
+    }
+
+    /// Localizes generated samples without overwriting titles edited in the workspace.
+    static String clipTitle(StudioState.ClipItem item, StudioMessages m) {
+        var title = item.title();
+        int suffix = title.lastIndexOf(" #");
+        if (suffix < 0) return title;
+        String subject = switch (title.substring(0, suffix)) {
+            case "Night train" -> m.wsNightTrain();
+            case "Rain skylight" -> m.pgRainSkylight();
+            case "Subway doors" -> m.pgSubwayDoors();
+            case "Harbor foghorn" -> m.pgHarbor();
+            case "Warm tape pad" -> m.pgWarmTape();
+            case "Dry snare room" -> m.pgSnare();
+            case "Glass chimes" -> m.pgChimes();
+            case "Footsteps snow" -> m.pgFootsteps();
+            case "Late quartet" -> m.pgQuartet();
+            case "Analogue pulse" -> m.pgPulse();
+            case "Bridge wind" -> m.pgWind();
+            case "Choir swell" -> m.pgChoir();
+            default -> title.substring(0, suffix);
+        };
+        return subject + title.substring(suffix);
+    }
+
+    /// Resolves stable filter and folder keys without changing the catalogue or its selections.
+    static String folderLabel(String key, StudioMessages m) {
+        return switch (key) {
+            case "All" -> m.pgAll();
+            case "Starred" -> m.pgStarred();
+            case "Field" -> m.pgField();
+            case "Studio" -> m.pgStudio();
+            case "Live" -> m.pgLive();
+            case "Synth" -> m.pgSynth();
+            case "Field / Urban" -> m.pgField() + " / " + m.pgUrban();
+            case "Field / Nature" -> m.pgField() + " / " + m.pgNature();
+            case "Field / Transit" -> m.pgField() + " / " + m.pgTransit();
+            case "Studio / Vocals" -> m.pgStudio() + " / " + m.pgVocals();
+            case "Studio / Foley" -> m.pgStudio() + " / " + m.pgFoley();
+            case "Live / Concert" -> m.pgLive() + " / " + m.pgConcert();
+            case "Live / Rehearsal" -> m.pgLive() + " / " + m.pgRehearsal();
+            case "Synth / Pads" -> m.pgSynth() + " / " + m.pgPads();
+            case "Synth / Pulses" -> m.pgSynth() + " / " + m.pgPulses();
+            default -> key;
+        };
     }
 
     /// Creates a folder filter pill styled according to active selection without replacing focus.
-    private static Widget filterPill(StudioState state, String label) {
-        var selected = cloud.oruto.base.reactive.Signal.computed(() -> label.equals(state.libraryFolder.get()));
-        return new OrutoShowcase.StatefulButton(selected, label, () -> {
-            state.libraryFolder.set(label);
-            state.treeSelection.selectSingle(label);
+    private static Widget filterPill(StudioState state, String key) {
+        var selected = cloud.oruto.base.reactive.Signal.computed(() -> key.equals(state.libraryFolder.get()));
+        return new OrutoShowcase.StatefulButton(selected, folderLabel(key, state.messages()), () -> {
+            state.libraryFolder.set(key);
+            state.treeSelection.selectSingle(key);
         }, ControlSize.S, ControlVariant.ACCENT, ControlStyle.FILL,
                 ControlVariant.SECONDARY, ControlStyle.OUTLINE);
     }
@@ -138,10 +188,10 @@ final class LibraryPage {
         /// Shared studio state.
         private final StudioState state;
         /// Folder navigation tree widget.
-        private final VirtualTree<String> tree;
+        private final VirtualTree<Folder> tree;
 
         /// Stores the backing tree and studio model.
-        FolderCard(StudioState state, VirtualTree<String> tree) {
+        FolderCard(StudioState state, VirtualTree<Folder> tree) {
             this.state = state;
             this.tree = tree;
         }
@@ -174,12 +224,13 @@ final class LibraryPage {
                 }
             });
             return StudioComponents.card(Column.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(treeHeader(), Box.create().height(430).child(tree)));
+                    .children(treeHeader(state.messages()), Box.create().height(430).child(tree)));
         }
     }
 
     /// Renders one virtualized catalogue tile with category indicator and selection highlight.
-    private static Widget gridTile(StudioState state, cloud.oruto.base.reactive.ReadableSignal<StudioState.ClipItem> item) {
+    private static Widget gridTile(StudioState state, StudioMessages m,
+                                   cloud.oruto.base.reactive.ReadableSignal<StudioState.ClipItem> item) {
         var dot = Box.create().size(8, 8);
         dot.style(s -> s.rounded(999).bind(StyleKey.BACKGROUND, () -> {
             var p = Theme.from(dot.environment()).palette();
@@ -187,7 +238,7 @@ final class LibraryPage {
         }));
         var title = TextWidget.bind(() -> {
             var c = item.get();
-            return (state.starredIds.get().contains(c.id()) ? "\u2605 " : "") + c.title();
+            return (state.starredIds.get().contains(c.id()) ? "\u2605 " : "") + clipTitle(c, m);
         }).maxLines(1);
         title.style(s -> s.fontSize(12.5f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(title.environment()).palette().textPrimary()));
@@ -250,8 +301,8 @@ final class LibraryPage {
     }
 
     /// Header label for the folder tree card.
-    private static Widget treeHeader() {
-        var text = TextWidget.of("Folders").maxLines(1);
+    private static Widget treeHeader(StudioMessages m) {
+        var text = TextWidget.of(m.pgFolders()).maxLines(1);
         text.style(s -> s.fontSize(13f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(text.environment()).palette().textPrimary()));
         return text;
@@ -259,38 +310,53 @@ final class LibraryPage {
 
     /// Header strip for the marquee-selectable tile grid.
     private static Widget gridHeader(StudioState state) {
-        var label = TextWidget.of("Marquee Grid  ·  Drag across tiles to multi-select").maxLines(1);
+        var m = state.messages();
+        var label = TextWidget.of(m.pgGrid()).maxLines(1);
         label.style(s -> s.fontSize(12.5f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(label.environment()).palette().textSecondary()));
-        var clear = ActionButton.of("Clear", state.gridSelection::clear)
+        var clear = ActionButton.of(m.pgClear(), state.gridSelection::clear)
                 .size(ControlSize.S).controlStyle(ControlStyle.QUIET);
         return Row.create().gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(FlexItem.grow(1).applyTo(label), clear);
     }
 
+    /// A translated tree row with an independent selection key.
+    @NotNullByDefault
+    private record Folder(String key, String label) {
+        /// Supplies the visible and accessible row text.
+        @Override public String toString() { return label; }
+    }
+
     /// Folder hierarchy matching the generated catalogue categories.
     @NotNullByDefault
-    private static final class FolderTree implements TreeDataSource<String> {
+    private record FolderTree(StudioMessages messages) implements TreeDataSource<Folder> {
+        /// Maps a catalogue key to its row.
+        private Folder folder(String key) { return new Folder(key, folderLabel(key, messages)); }
+
         /// Top-level filter nodes.
-        @Override public @Unmodifiable List<String> roots() {
-            return List.of("All", "Starred", "Field", "Studio", "Live", "Synth");
+        @Override public @Unmodifiable List<Folder> roots() {
+            return List.of(folder("All"), folder("Starred"), folder("Field"),
+                    folder("Studio"), folder("Live"), folder("Synth"));
         }
 
-        /// Node labels are unique keys.
-        @Override public String keyOf(String item) { return item; }
+        /// Selection keys survive language changes.
+        @Override public String keyOf(Folder item) { return item.key(); }
 
         /// Categories expand into their concrete sub-folders.
-        @Override public boolean hasChildren(String item) {
-            return !childrenOf(item).isEmpty();
+        @Override public boolean hasChildren(Folder item) {
+            return switch (item.key()) {
+                case "Field", "Studio", "Live", "Synth" -> true;
+                default -> false;
+            };
         }
 
         /// Returns sub-folders for each top-level category.
-        @Override public @Unmodifiable List<String> childrenOf(String item) {
-            return switch (item) {
-                case "Field" -> List.of("Field / Urban", "Field / Nature", "Field / Transit");
-                case "Studio" -> List.of("Studio / Vocals", "Studio / Foley");
-                case "Live" -> List.of("Live / Concert", "Live / Rehearsal");
-                case "Synth" -> List.of("Synth / Pads", "Synth / Pulses");
+        @Override public @Unmodifiable List<Folder> childrenOf(Folder item) {
+            return switch (item.key()) {
+                case "Field" -> List.of(folder("Field / Urban"), folder("Field / Nature"), folder("Field / Transit"));
+                case "Studio" -> List.of(folder("Studio / Vocals"), folder("Studio / Foley"));
+                case "Live" -> List.of(folder("Live / Concert"), folder("Live / Rehearsal"));
+                case "Synth" -> List.of(folder("Synth / Pads"), folder("Synth / Pulses"));
                 default -> List.of();
             };
         }

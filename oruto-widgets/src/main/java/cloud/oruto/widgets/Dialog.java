@@ -21,9 +21,9 @@ import cloud.oruto.core.layout.LayoutMetrics;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Alignment;
 import cloud.oruto.core.widgets.Box;
-import cloud.oruto.core.widgets.Column;
+import cloud.oruto.core.widgets.Flex;
 import cloud.oruto.core.widgets.MainAxisAlignment;
-import cloud.oruto.core.widgets.Row;
+import cloud.oruto.core.widgets.FlexDirection;
 import cloud.oruto.core.widgets.Stack;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.scene.Brush;
@@ -189,14 +189,16 @@ public final class Dialog extends Component {
                 .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE);
         if (preferCancel) secondary.focusScope(FocusScopeConfig.autoFocusScope());
         boolean first = env.get(PlatformEtiquette.KEY).confirmButtonFirst();
-        var actions = Row.create().gap(10).mainAxisAlignment(MainAxisAlignment.END)
+        var actions = Flex.create(FlexDirection.INLINE).gap(10).mainAxisAlignment(MainAxisAlignment.END)
                 .children(first ? primary : secondary, first ? secondary : primary);
         Widget heading = env.containsLocal(TextWidget.FONTS)
                 ? TextWidget.of(title).style(s -> s.bind(StyleKey.FONT_SIZE,
                         () -> Theme.from(environment()).fontSize(cloud.oruto.widgets.theme.ControlSize.XL))
                     .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()))
                 : Box.create();
-        var card = Box.create().width(400).borderWidth(cloud.oruto.core.layout.BorderWidth.dp(1))
+        var extent = env.get(cloud.oruto.core.environment.Environment.WRITING_MODE).isVertical()
+                ? Box.create().height(400) : Box.create().width(400);
+        var card = extent.borderWidth(cloud.oruto.core.layout.BorderWidth.dp(1))
                 .style(s -> s.paddingInline(24).paddingBlock(24)
                         .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary())
                         .bind(StyleKey.CORNER_RADII, () -> cloud.oruto.base.geometry.CornerRadii.all(
@@ -208,7 +210,7 @@ public final class Dialog extends Component {
                                     ? current.palette().border() : current.palette().borderSubtle();
                         })
                         .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg()))
-                .child(Column.create().crossAxisAlignment(cloud.oruto.core.widgets.CrossAxisAlignment.STRETCH)
+                .child(Flex.create(FlexDirection.BLOCK).crossAxisAlignment(cloud.oruto.core.widgets.CrossAxisAlignment.STRETCH)
                         .gap(18).children(heading, new ContentSlot(body), actions));
         var scrim = Box.create().style(s -> s.bind(StyleKey.BACKGROUND,
                         () -> Brush.solid(Theme.from(environment()).palette().overlayScrim())))

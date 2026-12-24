@@ -78,6 +78,8 @@ public final class SystemFontCatalog implements SystemFontProvider {
                     : List.of("Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
                             "Source Han Sans SC", "WenQuanYi Micro Hei", "SimSun");
             case "ja" -> List.of("Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic");
+            case "mn" -> locale.getScript().equals("Mong")
+                    ? List.of("Mongolian Baiti", "Noto Sans Mongolian", "Mongolian White") : List.of();
             case "ko" -> List.of("Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR");
             default -> List.of();
         };

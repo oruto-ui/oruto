@@ -1,4 +1,8 @@
 package cloud.oruto.demo;
+import cloud.oruto.text.WritingMode;
+import cloud.oruto.core.component.EnvironmentProvider;
+import cloud.oruto.core.widgets.Flex;
+import cloud.oruto.core.widgets.FlexDirection;
 import java.util.Locale;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.widgets.MenuBar;
@@ -111,7 +115,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 final class OrutoShowcase {
     /// Persistent studio state surviving page switches, theme updates, and hot remounts.
-    private final StudioState state = new StudioState();
+    private final StudioState state;
     /// Desktop capture, pin, tray, shortcut, and live host services.
     private final CaptureUtility utility;
     /// Active anchored details popup, replaced on subsequent invocations.
@@ -125,13 +129,30 @@ final class OrutoShowcase {
     /// Keeps the status label and controlled selection in agreement.
     private void reflectBackend(BackendOption option) {
         state.backendId.set(option.id());
-        state.rendererBadge.set(option.label());
+    }
+
+    /// Localizes presentation names without using them as selection keys.
+    private String backendLabel(BackendOption option) {
+        return switch (option.id()) {
+            case "cpu" -> state.messages().software();
+            case "raster" -> state.messages().raster();
+            default -> option.label();
+        };
+    }
+
+    /// Keeps native failure details available in diagnostics.
+    private void reportSwitch(BackendOption requested, BackendSwitchResult result) {
+        reflectBackend(result.active());
+        if (result.message() == null) return;
+        if (!result.switched()) System.err.println(result.message());
+        state.notifyUser(result.switched() ? state.messages().switched(backendLabel(result.active()))
+                : state.messages().switchFailed(backendLabel(requested)));
     }
 
     /// Defers the handoff until the selection popup and its event batch have closed.
     private Widget backendControl(PlatformHost host, WindowHostSession session) {
         if (options.size() == 1) {
-            return StudioComponents.badge(state.rendererBadge::get, StudioComponents.BadgeTone.INFORMATIVE);
+            return StudioComponents.badge(() -> backendLabel(options.getFirst()), StudioComponents.BadgeTone.INFORMATIVE);
         }
         var selected = Signal.computed(() -> {
             String id = state.backendId.get();
@@ -139,7 +160,7 @@ final class OrutoShowcase {
             return options.getLast();
         });
         var previous = new AtomicReference<@Nullable FocusTarget>();
-        var control = ComboBox.controlled(options, BackendOption::label, selected, option -> {
+        var control = ComboBox.controlled(options, this::backendLabel, selected, option -> {
             var focus = session.runtime().focusManager();
             var trigger = focus.currentFocus();
             var restore = previous.getAndSet(null);
@@ -147,8 +168,7 @@ final class OrutoShowcase {
                 if (session.runtime().isClosed()) return;
                 var result = switchTo(session, option.id());
                 session.runtime().runEventBatch(() -> {
-                    reflectBackend(result.active());
-                    if (result.message() != null) state.notifyUser(result.message());
+                    reportSwitch(option, result);
                     if (restore != null && restore.widget().isMounted() && Objects.equals(trigger, focus.currentFocus())) {
                         focus.requestFocus(restore, FocusOrigin.PROGRAMMATIC);
                     }
@@ -170,7 +190,8 @@ final class OrutoShowcase {
     }
 
     /// Constructs the shell over a caller-owned desktop utility instance.
-    private OrutoShowcase(CaptureUtility utility, DemoPresenter presenter, @Unmodifiable List<BackendOption> options) {
+    private OrutoShowcase(StudioState state, CaptureUtility utility, DemoPresenter presenter, @Unmodifiable List<BackendOption> options) {
+        this.state = state;
         this.presenter = presenter;
         this.options = options;
         this.utility = utility;
@@ -199,17 +220,19 @@ final class OrutoShowcase {
         boolean browser = endpoint != null && preview == null;
         boolean accelerate = browser && !webMode.equals("raster") && !backend.equals("cpu");
         @Nullable var remote = accelerate ? window.queryCapability(RemoteGpuCapability.class) : null;
-        var utility = new CaptureUtility(host, window, fonts, tracker, !smoke && preview == null);
+        var state = new StudioState();
+        var utility = new CaptureUtility(host, window, fonts, tracker, !smoke && preview == null, state);
         var presenter = new DemoPresenter(window, fonts.resources(utility), hal, remote);
         var mode = browser ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
         var runtime = new UiRuntime();
-        var app = new OrutoShowcase(utility, presenter, browser && remote == null
+        var app = new OrutoShowcase(state, utility, presenter, browser && remote == null
                 ? List.of(BackendOption.of("raster"))
                 : OrutoDemoMain.availableBackends(preview == null &&
                         window.queryCapability(NativeHandleCapability.class) != null, remote));
         var initial = app.state.messages();
         var env = Environment.empty().with(TextWidget.FONTS, fonts.chain(initial.locale()))
                 .with(Environment.FONT_MANAGER, fonts.manager()).with(Environment.LOCALE, initial.locale())
+                .with(Environment.WRITING_MODE, state.vertical() ? WritingMode.VERTICAL_LR : WritingMode.HORIZONTAL_TB)
                 .with(Environment.TEXT_DIRECTION, initial.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR);
         var owner = new AtomicReference<@Nullable WindowHostSession>();
         var toolsRef = new AtomicReference<@Nullable DevToolsSession>();
@@ -223,7 +246,10 @@ final class OrutoShowcase {
         app.reflectBackend(browser ? BackendOption.of("raster") : presenter.activeBackendOption());
         try (presenter; jobs; tools; utility;
              @Nullable var mirror = mirrorConfig == null ? null : new NativeMirror(mirrorConfig, host, window, primary,
-                     tracker, fonts, utility, text -> runtime.runEventBatch(() -> app.state.mirrorStatus.set(text)));
+                     tracker, fonts, utility, (viewers, controllers) -> runtime.runEventBatch(() -> {
+                         state.viewers.set(viewers);
+                         state.controllers.set(controllers);
+                     }));
              var session = new WindowHostSession(host, window, runtime,
                      mirror == null ? primary : mirror, tracker, mode)) {
             presenter.session = session;
@@ -284,7 +310,9 @@ final class OrutoShowcase {
                     if (!root.isMounted()) return;
                     var language = messages.locale();
                     var chain = fonts.chain(language);
-                    session.setLocale(language, messages.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR, chain);
+                    app.dismiss();
+                    session.setLocale(language, messages.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR,
+                            state.vertical() ? WritingMode.VERTICAL_LR : WritingMode.HORIZONTAL_TB, chain);
                 });
             });
             var lastBg = new Color[]{app.state.theme.peek().palette().canvas()};
@@ -528,78 +556,86 @@ final class OrutoShowcase {
                         ExecutorService jobs, @Nullable DevToolsSession tools) {
         applySystemTheme(session.systemAppearance());
         session.setAppearanceListener(this::applySystemTheme);
-        var files = new NoteFiles(host, window, session, state.notes, state.page, StudioState.PAGE_NOTES, jobs);
+        var files = new NoteFiles(host, window, session, state.notes, state.page, StudioState.PAGE_NOTES, jobs, state);
         session.setDropHandler(files::drop);
 
-        var confirmReset = Dialog.of("Reset this clip?",
-                        TextWidget.of("Discard the edited title and restore the default interval?"))
-                .actions("Reset", "Keep editing").autoFocusCancel(true)
+        return ToastHost.of(state.toasts, Switch.of(state.locale,
+                locale -> localizedView(host, session, window, files, tools, StudioMessages.forLocale(locale))));
+    }
+
+    /// Rebuilds immutable menus, dialogs and labels while retaining the session and editor models.
+    private Widget localizedView(PlatformHost host, WindowHostSession session, WindowSurface window,
+                                 NoteFiles files, @Nullable DevToolsSession tools, StudioMessages m) {
+        var confirmReset = Dialog.of(m.resetQuestion(),
+                        TextWidget.of(m.resetPrompt()))
+                .actions(m.reset(), m.keepEditing()).autoFocusCancel(true)
                 .onConfirm(state::resetClip);
 
         var exportSummary = TextWidget.bind(() -> state.title.get() + "\n"
                 + state.rangeLabel() + "\n"
-                + state.format.get() + "  /  " + state.quality.get()
-                + (state.normalize.get() == cloud.oruto.widgets.CheckState.CHECKED ? "  /  Normalized -14 LUFS" : "")
+                + state.format.get() + "  /  " + StudioWorkspacePage.qualityLabel(state.quality.get(), m)
+                + (state.normalize.get() == cloud.oruto.widgets.CheckState.CHECKED ? "  /  " + m.normalized() : "")
                 + "  /  " + state.messages().gain(state.gainDb.get()));
-        var exportDialog = Dialog.of("Export clip summary", exportSummary).actions("Done", "Back")
-                .onConfirm(() -> state.notifyUser("Export summary confirmed"));
+        var exportDialog = Dialog.of(m.exportSummary(), exportSummary).actions(m.done(), m.back())
+                .onConfirm(() -> state.notifyUser(m.exportConfirmed()));
 
-        var header = buildHeader(host, session, window, tools);
+        var controls = headerControls(session, tools, m);
+        var header = buildHeader(host, window, state.vertical() ? Box.create() : controls);
         var rail = buildRail(host, session);
 
-        var pageContent = Switch.of(state.page, current -> switch (current) {
-            case StudioState.PAGE_CONTROLS -> ControlsGalleryPage.build(state);
-            case StudioState.PAGE_LIBRARY -> LibraryPage.build(state);
-            case StudioState.PAGE_NOTES -> NotesEditorPage.build(state, files);
-            case StudioState.PAGE_GRAPHICS -> GraphicsLabPage.build(state, window);
-            case StudioState.PAGE_DESKTOP -> utility.card();
-            default -> StudioWorkspacePage.build(state, confirmReset::open, exportDialog::open,
-                    owner -> host.eventLoop().post(() -> showPopup(host, session, owner)));
+        var workspace = Switch.of(state.page, current -> {
+            var content = switch (current) {
+                case StudioState.PAGE_CONTROLS -> ControlsGalleryPage.build(state);
+                case StudioState.PAGE_LIBRARY -> LibraryPage.build(state);
+                case StudioState.PAGE_NOTES -> NotesEditorPage.build(state, files);
+                case StudioState.PAGE_GRAPHICS -> GraphicsLabPage.build(state, window);
+                case StudioState.PAGE_DESKTOP -> utility.card();
+                default -> StudioWorkspacePage.build(state, confirmReset::open, exportDialog::open,
+                        owner -> host.eventLoop().post(() -> showPopup(host, session, owner)));
+            };
+            var scroll = ScrollView.of(Box.create().style(s -> s.paddingInline(22).paddingBlock(18)).child(content));
+            return state.vertical() && current == StudioState.PAGE_STUDIO ? scroll.fitHeight(true) : scroll.fitWidth(true);
         });
 
-        var workspace = new PageResetScroll(state.page, Box.create()
-                .style(s -> s.paddingInline(22).paddingBlock(18))
-                .child(pageContent));
-
-        var center = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                rail,
-                StudioComponents.divider(true),
-                FlexItem.grow(1).applyTo(workspace));
-
-        var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                header,
-                MenuBar.of(List.of(
-                        new MenuBarMenu("File", List.of(MenuItem.of("Reset Clip", confirmReset::open),
-                                MenuItem.of("Export Summary", exportDialog::open))),
-                        new MenuBarMenu("Edit", List.of(MenuItem.of("Insert Cue", state::insertCueInNotes))),
-                        new MenuBarMenu("View", List.of(
-                                MenuItem.submenu("Language", List.of(
-                                        MenuItem.of("Automatic (System)", () -> state.selectLanguage(null)),
-                                        MenuItem.separator(),
-                                        MenuItem.of("English", () -> state.selectLanguage(Locale.ENGLISH)),
-                                        MenuItem.of("简体中文", () -> state.selectLanguage(Locale.SIMPLIFIED_CHINESE)),
-                                        MenuItem.of("日本語", () -> state.selectLanguage(Locale.JAPANESE)),
-                                        MenuItem.of("العربية", () -> state.selectLanguage(Locale.forLanguageTag("ar"))))),
-                                MenuItem.of("Clip Studio", () -> state.page.set(StudioState.PAGE_STUDIO)),
-                                MenuItem.submenu("Workspace", List.of(
-                                        MenuItem.of("Notes & Code", () -> state.page.set(StudioState.PAGE_NOTES)),
-                                        MenuItem.of("Graphics & Glass", () -> state.page.set(StudioState.PAGE_GRAPHICS)))))),
-                        new MenuBarMenu("Renderer", options.stream().map(option -> MenuItem.of(option.label(),
-                                () -> host.eventLoop().post(() -> {
-                                    if (session.runtime().isClosed()) return;
-                                    var result = switchTo(session, option.id());
-                                    session.runtime().runEventBatch(() -> {
-                                        reflectBackend(result.active());
-                                        if (result.message() != null) state.notifyUser(result.message());
-                                    });
-                                }))).toList()),
-                        new MenuBarMenu("Help", List.of(MenuItem.of("Controls Gallery",
-                                () -> state.page.set(StudioState.PAGE_CONTROLS)))))),
-                StudioComponents.divider(false),
-                FlexItem.grow(1).applyTo(center),
-                StudioComponents.divider(false),
-                buildStatusBar(),
-                utility.promptBar());
+        var menus = MenuBar.of(List.of(
+                new MenuBarMenu(m.menuFile(), List.of(MenuItem.of(m.resetClip(), confirmReset::open),
+                        MenuItem.of(m.exportSummary(), exportDialog::open))),
+                new MenuBarMenu(m.menuEdit(), List.of(MenuItem.of(m.insertCue(), state::insertCueInNotes))),
+                new MenuBarMenu(m.menuView(), List.of(
+                        MenuItem.submenu(m.language(), List.of(
+                                MenuItem.of(m.automatic(), () -> state.selectLanguage(null)),
+                                MenuItem.separator(),
+                                MenuItem.of("English", () -> state.selectLanguage(Locale.ENGLISH)),
+                                MenuItem.of("简体中文", () -> state.selectLanguage(Locale.SIMPLIFIED_CHINESE)),
+                                MenuItem.of("日本語", () -> state.selectLanguage(Locale.JAPANESE)),
+                                MenuItem.of("ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ", () -> state.selectLanguage(Locale.forLanguageTag("mn-Mong"))),
+                                MenuItem.of("العربية", () -> state.selectLanguage(Locale.forLanguageTag("ar"))))),
+                        MenuItem.of(m.studio(), () -> state.page.set(StudioState.PAGE_STUDIO)),
+                        MenuItem.submenu(m.menuWorkspace(), List.of(
+                                MenuItem.of(m.notes(), () -> state.page.set(StudioState.PAGE_NOTES)),
+                                MenuItem.of(m.graphics(), () -> state.page.set(StudioState.PAGE_GRAPHICS)))))),
+                new MenuBarMenu(m.renderer(), options.stream().map(option -> MenuItem.of(backendLabel(option),
+                        () -> host.eventLoop().post(() -> {
+                            if (session.runtime().isClosed()) return;
+                            var result = switchTo(session, option.id());
+                            session.runtime().runEventBatch(() -> reportSwitch(option, result));
+                        }))).toList()),
+                new MenuBarMenu(m.help(), List.of(MenuItem.of(m.gallery(),
+                        () -> state.page.set(StudioState.PAGE_CONTROLS))))));
+        var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        if (state.vertical()) {
+            var center = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .children(menus, controls, rail, StudioComponents.divider(true), FlexItem.grow(1).applyTo(workspace),
+                            StudioComponents.divider(true), buildStatusBar());
+            var title = new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
+                    header);
+            body.children(title, FlexItem.grow(1).applyTo(center), utility.promptBar());
+        } else {
+            var center = Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .children(rail, StudioComponents.divider(true), FlexItem.grow(1).applyTo(workspace));
+            body.children(header, menus, StudioComponents.divider(false), FlexItem.grow(1).applyTo(center),
+                    StudioComponents.divider(false), buildStatusBar(), utility.promptBar());
+        }
 
         body.onNavigation(cx -> {
             if (cx.isDefaultPrevented()) return;
@@ -618,50 +654,55 @@ final class OrutoShowcase {
         var canvas = Box.create().child(body);
         canvas.style(s -> s.bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(canvas.environment()).palette().canvas())));
-        return ToastHost.of(state.toasts, Stack.create().children(canvas, confirmReset, exportDialog));
+        return Stack.create().children(canvas, confirmReset, exportDialog);
     }
 
-    /// Builds the merged native titlebar or fallback header with theme, density, and inspector controls.
-    private Widget buildHeader(PlatformHost host, WindowHostSession session, WindowSurface window,
-                               @Nullable DevToolsSession tools) {
-        String choiceLabel = state.followSystem ? "Follow OS" : switch (state.theme.peek().appearance()) {
-            case LIGHT -> "Light";
-            case DARK -> "Dark";
-            case HIGH_CONTRAST -> "High contrast";
+    /// Uses stable theme identifiers independent of the translated labels.
+    private Widget headerControls(WindowHostSession session, @Nullable DevToolsSession tools, StudioMessages m) {
+        var names = List.of(m.followSystem(), m.light(), m.dark(), m.highContrast());
+        int current = state.followSystem ? 0 : switch (state.theme.peek().appearance()) {
+            case LIGHT -> 1;
+            case DARK -> 2;
+            case HIGH_CONTRAST -> 3;
         };
-        var appearance = ComboBox.of(List.of("Follow OS", "Light", "Dark", "High contrast"), choiceLabel)
-                .onChange(choice -> {
-                    state.followSystem = choice.equals("Follow OS");
-                    if (state.followSystem) applySystemTheme(session.systemAppearance());
-                    else state.theme.set(state.theme.peek().withAppearance(switch (choice) {
-                        case "Dark" -> ThemeAppearance.DARK;
-                        case "Light" -> ThemeAppearance.LIGHT;
-                        default -> ThemeAppearance.HIGH_CONTRAST;
-                    }));
-                });
+        var appearance = ComboBox.of(List.of(0, 1, 2, 3), names::get, current).onChange(choice -> {
+            state.followSystem = choice == 0;
+            if (state.followSystem) applySystemTheme(session.systemAppearance());
+            else state.theme.set(state.theme.peek().withAppearance(switch (choice) {
+                case 1 -> ThemeAppearance.LIGHT;
+                case 2 -> ThemeAppearance.DARK;
+                default -> ThemeAppearance.HIGH_CONTRAST;
+            }));
+        });
         var densitySignal = Signal.computed(() -> state.theme.get().density());
         var density = ComboBox.controlled(List.of(Density.values()), d -> switch (d) {
-            case COMPACT -> "Compact";
-            case COMFORTABLE -> "Comfortable";
-            case TOUCH -> "Touch";
+            case COMPACT -> m.compact();
+            case COMFORTABLE -> m.comfortable();
+            case TOUCH -> m.touch();
         }, densitySignal, d -> state.theme.set(state.theme.peek().withDensity(d)));
 
         var controls = new java.util.ArrayList<Widget>();
         if (state.mirroring) {
-            controls.add(TextWidget.bind(state.mirrorStatus::get).maxLines(1)
+            controls.add(TextWidget.bind(() -> {
+                int viewers = state.viewers.get(), controllers = state.controllers.get();
+                return viewers + controllers == 0 ? "" : m.mirror(viewers, controllers);
+            }).maxLines(1)
                     .style(s -> s.fontSize(12f).foreground(Color.argb8(0xffe04b38))));
         }
         controls.add(appearance);
         controls.add(density);
         if (tools != null) {
-            controls.add(ActionButton.of("Inspector", () -> tools.setOpen(!tools.isOpen()))
+            controls.add(ActionButton.of(m.inspector(), () -> tools.setOpen(!tools.isOpen()))
                     .size(ControlSize.S)
                     .variant(ControlVariant.SECONDARY)
                     .controlStyle(ControlStyle.OUTLINE));
         }
-        var trailing = Row.create().gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        return Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(controls.toArray(Widget[]::new));
+    }
 
+    /// Keeps the window caption and native hit zones in physical screen coordinates.
+    private Widget buildHeader(PlatformHost host, WindowSurface window, Widget trailing) {
         @Nullable var capability = window.queryCapability(TitlebarCapability.class);
         if (capability != null) {
             return Titlebar.of("Oruto Studio").bind(capability).trailing(trailing)
@@ -697,62 +738,32 @@ final class OrutoShowcase {
         var footerHint = TextWidget.bind(() -> state.messages().devTools()).maxLines(1);
         footerHint.style(s -> s.fontSize(11f)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(footerHint.environment()).palette().textSecondary()));
-        var footer = Column.create().gap(6).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.divider(false),
+        var footer = Flex.create(FlexDirection.BLOCK).gap(6).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                StudioComponents.divider(state.vertical()),
                 backendControl(host, session),
                 footerHint);
 
-        var rail = Box.create().width(200).child(Column.create().gap(10)
-                .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        sectionCaption,
-                        FlexItem.grow(1).applyTo(nav),
-                        footer));
+        var rail = Box.create();
+        rail.width(state.vertical() ? 154 : 200);
+        if (state.vertical()) {
+            rail.child(Row.create().gap(10).children(sectionCaption, Box.create().width(44).child(nav), footer));
+        } else {
+            rail.child(Column.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .children(sectionCaption, FlexItem.grow(1).applyTo(nav), footer));
+        }
         rail.style(s -> s.paddingInline(14).paddingBlock(16)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(rail.environment()).palette().surface())));
         return rail;
     }
 
-    /// Scroll viewport that resets its scroll offset whenever the active navigation page changes.
-    @NotNullByDefault
-    private static final class PageResetScroll extends cloud.oruto.core.component.Component {
-        /// Reactive page index.
-        private final Signal<Integer> page;
-        /// Scrollable page container.
-        private final Widget content;
-
-        /// Wraps the page content in a fit-width ScrollView bound to page changes.
-        PageResetScroll(Signal<Integer> page, Widget content) {
-            this.page = page;
-            this.content = content;
-        }
-
-        /// Builds the ScrollView and schedules scroll resets after commit when page changes.
-        @Override protected Widget build(cloud.oruto.core.component.BuildContext cx) {
-            var scroll = ScrollView.of(content).fitWidth(true);
-            int[] last = {page.peek()};
-            cx.scope().effect(() -> {
-                int next = page.get();
-                if (next != last[0]) {
-                    last[0] = next;
-                    cx.runtime().scheduleAfterCommit(() -> {
-                        if (scroll.isMounted()) scroll.scrollTo(0, 0);
-                    });
-                }
-            });
-            return scroll;
-        }
-    }
-
-    /// Creates a navigation rail button synchronized with the active page index without replacing focus.
+    /// Marks the active page without changing keyboard focus.
     private Widget navButton(int index, java.util.function.Function<StudioMessages, String> caption) {
         var selected = Signal.computed(() -> state.page.get() == index);
-        var button = new StatefulButton(selected, caption.apply(state.messages()), () -> {
+        return new StatefulButton(selected, caption.apply(state.messages()), () -> {
             state.page.set(index);
             state.statusMessage.set(state.messages().opened(caption.apply(state.messages())));
         }, ControlSize.M, ControlVariant.ACCENT, ControlStyle.FILL,
                 ControlVariant.PRIMARY, ControlStyle.QUIET);
-        button.localized = () -> caption.apply(state.messages());
-        return button;
     }
 
     /// Persistent button driven by style bindings so state updates paint in the same commit while keeping focus.
@@ -762,8 +773,6 @@ final class OrutoShowcase {
         private final ReadableSignal<Boolean> selected;
         /// Display caption.
         private final String label;
-        /// Optional live navigation label.
-        private java.util.function.@Nullable Supplier<String> localized;
         /// Click handler.
         private final Runnable action;
         /// Visual size.
@@ -795,14 +804,6 @@ final class OrutoShowcase {
         @Override protected Widget build(BuildContext cx) {
             var button = Button.of(label, action);
             button.semanticName(label);
-            if (localized != null) cx.scope().effect(() -> {
-                String next = Objects.requireNonNull(localized).get();
-                if (!next.equals(button.semanticName())) cx.runtime().scheduleAfterCommit(() -> {
-                    if (!button.isMounted()) return;
-                    button.semanticName(next);
-                    button.markDirty(DirtyDomain.LAYOUT);
-                });
-            });
             button.skin(new Skin(this));
             button.style(s -> s
                     .bind(StyleKey.FONT_SIZE, () -> Theme.from(button.environment()).fontSize(size))
@@ -982,7 +983,7 @@ final class OrutoShowcase {
                 + "  ·  " + state.messages().clipCount(state.filteredClips.get().size())).maxLines(1);
         right.style(s -> s.fontSize(11.5f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(right.environment()).palette().textSecondary()));
-        var bar = Box.create().child(Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var bar = Box.create().child(Flex.create(FlexDirection.INLINE).gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexItem.grow(1).applyTo(left), right));
         bar.style(s -> s.paddingInline(16).paddingBlock(6)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(bar.environment()).palette().surface())));
@@ -998,7 +999,7 @@ final class OrutoShowcase {
         var bounds = hitEntry != null ? hitEntry.worldBounds()
                 : Objects.requireNonNull(owner.layoutGeometry()).snappedLogicalBounds();
         var anchor = new PopupAnchor(bounds, new Point(0, 6), PopupFlipRule.FLIP_BOTH);
-        var close = ActionButton.of("Done", () -> host.eventLoop().post(this::dismiss))
+        var close = ActionButton.of(state.messages().done(), () -> host.eventLoop().post(this::dismiss))
                 .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
         var seconds = (int) Math.round(state.range.peek().upper() - state.range.peek().lower());
         var rate = Signal.of(48);
@@ -1006,13 +1007,13 @@ final class OrutoShowcase {
         var rangeText = TextWidget.of(state.rangeLabel());
         rangeText.style(s -> s.fontSize(19f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(rangeText.environment()).palette().textPrimary()));
-        var secondsText = TextWidget.of(seconds + " seconds selected");
+        var secondsText = TextWidget.of(state.messages().secondsSelected(seconds));
         secondsText.style(s -> s
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(secondsText.environment()).palette().textSecondary()));
-        var sampleText = TextWidget.bind(() -> (rate.get() * 1000 * seconds) + " samples per channel");
+        var sampleText = TextWidget.bind(() -> state.messages().samples(rate.get() * 1000 * seconds));
         sampleText.style(s -> s
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(sampleText.environment()).palette().textPrimary()));
-        var content = Column.create().gap(12).children(rangeText, secondsText, rates, sampleText, close);
+        var content = Flex.create(FlexDirection.BLOCK).gap(12).children(rangeText, secondsText, rates, sampleText, close);
         var popupBox = Box.create().child(content);
         popupBox.style(s -> s
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(popupBox.environment()).palette().surfaceElevated()))
@@ -1069,12 +1070,14 @@ final class OrutoShowcase {
         root.mountScope().onDispose(subscription::close);
         int page = state.page.peek();
         var display = Locale.getDefault(Locale.Category.DISPLAY);
+        var draft = state.notes.snapshot().fullText();
         var expected = StudioMessages.forLocale(display);
         if (!root.environment().get(Environment.LOCALE).equals(expected.locale())
                 || !containsText(root, expected.workspace())) throw new AssertionError("Incorrect initial language");
+        if (!draft.contains(expected.cueSheet())) throw new AssertionError("Incorrect initial notes");
         System.out.println("Automatic language " + expected.locale().toLanguageTag());
         ui.runEventBatch(() -> state.title.set("Edited clip"));
-        for (String tag : List.of("en", "zh-CN", "ja", "ar", "en")) {
+        for (String tag : List.of("en", "zh-CN", "ja", "ar", "mn-Mong", "en")) {
             var locale = Locale.forLanguageTag(tag);
             ui.runEventBatch(() -> state.selectLanguage(locale));
             session.commit();
@@ -1083,7 +1086,12 @@ final class OrutoShowcase {
             var direction = tag.equals("ar") ? TextDirection.RTL : TextDirection.LTR;
             if (ui.root() != root || !root.environment().get(Environment.LOCALE).equals(locale)
                     || root.environment().get(Environment.TEXT_DIRECTION) != direction
+                    || root.environment().get(Environment.WRITING_MODE) != (tag.equals("mn-Mong")
+                            ? WritingMode.VERTICAL_LR : WritingMode.HORIZONTAL_TB)
+                    || !containsText(root, messages.wsScrub())
+                    || ui.semanticsBus().nodes().stream().noneMatch(node -> messages.menuView().equals(node.name()))
                     || !state.title.peek().equals("Edited clip") || state.page.peek() != page
+                    || !state.notes.snapshot().fullText().equals(draft)
                     || !containsText(root, messages.workspace())
                     || !containsText(root, messages.clipCount(state.filteredClips.peek().size()))
                     || ui.semanticsBus().nodes().stream().noneMatch(node -> messages.transport().equals(node.name()))
@@ -1094,6 +1102,36 @@ final class OrutoShowcase {
             }
             if (tag.equals("ar") && java.util.stream.LongStream.of(0, 1, 2, 3, 11, 100)
                     .mapToObj(messages::clipCount).distinct().count() != 6) throw new AssertionError("Arabic plural forms");
+            if (tag.equals("mn-Mong")) {
+                var fonts = root.environment().get(TextWidget.FONTS);
+                if (fonts.resolve(0x182e).face().glyphId(0x182e) == 0)
+                    throw new AssertionError("Mongolian font unavailable");
+                var bundled = Objects.requireNonNull(root.environment().get(Environment.FONT_MANAGER))
+                        .resolveChain(List.of("Noto Sans Mongolian"), 400, cloud.oruto.text.FontSlant.NORMAL,
+                                cloud.oruto.text.FontSynthesis.NONE, locale);
+                if (bundled.resolve(0x182e).face().glyphId(0x182e) == 0)
+                    throw new AssertionError("Bundled fallback unavailable");
+                var hits = Objects.requireNonNull(ui.lastHitTestSnapshot());
+                var entry = hits.entries().stream()
+                        .filter(e -> "clip.playback".equals(e.widget().testTag())).findFirst().orElseThrow();
+                var bounds = entry.worldBounds();
+                if (bounds.height() <= bounds.width() || !entry.clipBounds().contains(bounds.centerX(), bounds.centerY()))
+                    throw new AssertionError("Vertical transport not reachable: " + bounds);
+                var scroll = hits.entries().stream().map(e -> e.widget()).filter(w -> w instanceof ScrollView)
+                        .map(w -> (ScrollView) w).findFirst().orElseThrow();
+                session.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.SCROLL,
+                        bounds.centerX(), bounds.centerY(), 0, 48, 0, 0, 0, System.nanoTime()));
+                session.commit();
+                if (scroll.scrollX() <= 0 || scroll.scrollY() != 0) throw new AssertionError("Vertical wheel mapping");
+                for (int i = 1; i < StudioState.PAGE_COUNT; i++) {
+                    int index = i;
+                    ui.runEventBatch(() -> state.page.set(index));
+                    session.commit();
+                    if (ui.lastFailure() != null) throw new AssertionError("Page " + i, ui.lastFailure());
+                }
+                ui.runEventBatch(() -> state.page.set(page));
+                session.commit();
+            }
             System.out.println("Verified language " + tag + " " + direction);
         }
         try {

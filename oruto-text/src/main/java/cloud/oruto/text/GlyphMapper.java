@@ -111,7 +111,7 @@ final class GlyphMapper {
                     if (variant != base) id = variant;
                     p += Character.charCount(vs);
                 }
-                if (id == 0 && (cp == 0x180e || cp == 0x200d || cp >= 0x1f3fb && cp <= 0x1f3ff || cp == 0x20e3)) continue;
+                if (id == 0 && (cp == 0x200d || cp >= 0x1f3fb && cp <= 0x1f3ff || cp == 0x20e3)) continue;
                 b.add(id, cluster, next, 1, mask | barrier, orientation);
                 // All marks in a grapheme share its original UTF-16 interval.
                 int ccc = cp < 0x300 ? 0 : UnicodeProperties.combiningClass(cp);
@@ -138,7 +138,9 @@ final class GlyphMapper {
     /// Keeps a mapped emoji joiner available to a ligature lookup.
     private static boolean hidden(int cp, GraphemeBreakClass cls, boolean cursive) {
         if (cp == 0x200d) return cursive;
-        if (cp == 0x180e || cp == '\t') return false;
+        // MVS influences joining but some fonts map it to a visible control symbol.
+        if (cp == 0x180e) return true;
+        if (cp == '\t') return false;
         return UnicodeProperties.isDefaultIgnorable(cp) || cls == GraphemeBreakClass.CONTROL
                 || cls == GraphemeBreakClass.CR || cls == GraphemeBreakClass.LF;
     }

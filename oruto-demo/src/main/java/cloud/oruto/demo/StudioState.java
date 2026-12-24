@@ -39,23 +39,29 @@ final class StudioState {
     static final int PAGE_DESKTOP = 5;
     /// Total number of studio navigation destinations.
     static final int PAGE_COUNT = 6;
-    /// Default clip title with Latin, CJK, and color emoji coverage.
-    static final String DEFAULT_TITLE = "Night train  \u591c\u8f66  \uD83D\uDE03";
+    /// Resolved UI language, independent of user documents.
+    final Signal<Locale> locale = Signal.of(displayLanguage());
+
+    /// Restores the sample title in the active language.
+    String defaultTitle() { return messages().wsNightTrain() + "  \uD83D\uDE03"; }
+
+    /// Traditional Mongolian reads down columns progressing from left to right.
+    boolean vertical() { return locale.peek().getScript().equals("Mong"); }
+
     /// Default selected interval in seconds.
     static final RangeSlider.Range DEFAULT_RANGE = new RangeSlider.Range(12, 45);
     /// Number of generated sample recordings in the virtualized library.
     static final int LIBRARY_SIZE = 5000;
-    /// Initial cue sheet content demonstrating multi-token syntax highlighting.
-    private static final String DEFAULT_NOTES = """
-            # Night train — Cue sheet
-
-            // Mix references and markers for the master session.
-            00:00   [INTRO]    Fade in "Platform 3 rain" at -18 dB
-            00:12   [AMBIENCE] Open stereo field microphones
-            00:28   [LEAD]     Bring in "Distant bell" swell
-            00:45   [OUTRO]    Crossfade to room tone and stop
-            > Tip: drop any .txt, .md, or .java file onto this window to load it.
-            """;
+    /// Localizes the initial document once. Language changes never edit the document.
+    private String sampleNotes() {
+        var m = messages();
+        return "# " + m.wsNightTrain() + " — " + m.cueSheet() + "\n\n"
+                + "00:00   [INTRO]    " + m.cueIntro() + "\n"
+                + "00:12   [AMBIENCE] " + m.cueAmbient() + "\n"
+                + "00:28   [LEAD]     " + m.cueLead() + "\n"
+                + "00:45   [OUTRO]    " + m.cueOutro() + "\n"
+                + "> " + m.cueTip() + "\n";
+    }
 
     /// Immutable catalogue entry shared by the table, tree filter, and grid.
     @NotNullByDefault
@@ -71,7 +77,7 @@ final class StudioState {
     /// Active navigation rail index.
     final Signal<Integer> page = Signal.of(PAGE_STUDIO);
     /// Editable clip caption shown on the waveform banner and inspector.
-    final Signal<String> title = Signal.of(DEFAULT_TITLE, "clip.title");
+    final Signal<String> title = Signal.of(defaultTitle(), "clip.title");
     /// Selected clip interval in seconds.
     final Signal<RangeSlider.Range> range = Signal.of(DEFAULT_RANGE, "clip.range");
     /// Variable font weight endpoints for the banner kicker and heading.
@@ -107,7 +113,7 @@ final class StudioState {
     /// Derived filtered projection backing both the table and grid.
     final ReadableSignal<@Unmodifiable List<ClipItem>> filteredClips = Signal.computed(this::computeFiltered);
     /// Editable cue sheet document preserved across page switches.
-    final PieceTableDocument notes = new PieceTableDocument(DEFAULT_NOTES);
+    final PieceTableDocument notes = new PieceTableDocument(sampleNotes());
     /// Revision counter notifying document stat widgets when text changes.
     final IntSignal notesRevision = Signal.ofInt(0);
     /// Optical glass Gaussian blur radius in logical units.
@@ -121,12 +127,12 @@ final class StudioState {
     /// Latest contextual message displayed in the shell status bar.
     final Signal<String> statusMessage = Signal.of("");
     /// Live mirroring connection indicator shown in the header when enabled.
-    final Signal<String> mirrorStatus = Signal.of("");
+    final IntSignal viewers = Signal.ofInt(0);
+    /// Remote viewers with input access.
+    final IntSignal controllers = Signal.ofInt(0);
     /// Effective selection, including device-loss and browser negotiation changes.
     final Signal<String> backendId = Signal.of("cpu");
 
-    /// Active rendering pipeline badge shown in the navigation rail footer.
-    final Signal<String> rendererBadge = Signal.of("Software CPU");
     /// Whether the header reserves space for the remote mirror indicator.
     boolean mirroring;
     /// Whether the grid was the most recently selected library view.
@@ -176,6 +182,7 @@ final class StudioState {
         @Unmodifiable Set<Integer> stars = starredIds.get();
         boolean onlyStarred = "Starred".equals(folder);
         if ("All".equals(folder) && query.isEmpty()) return allClips;
+        var m = messages();
         var out = new ArrayList<ClipItem>(Math.min(allClips.size(), 512));
         for (int i = 0; i < allClips.size(); i++) {
             var item = allClips.get(i);
@@ -186,6 +193,8 @@ final class StudioState {
             }
             if (!query.isEmpty()
                     && !item.title().toLowerCase(Locale.ROOT).contains(query)
+                    && !LibraryPage.clipTitle(item, m).toLowerCase(Locale.ROOT).contains(query)
+                    && !LibraryPage.folderLabel(item.folder(), m).toLowerCase(Locale.ROOT).contains(query)
                     && !item.folder().toLowerCase(Locale.ROOT).contains(query)
                     && !item.tag().toLowerCase(Locale.ROOT).contains(query)) {
                 continue;
@@ -203,12 +212,12 @@ final class StudioState {
     /// Loads a library clip into the primary Clip Studio workspace and navigates to it.
     void loadClip(ClipItem item) {
         playing.set(false);
-        title.set(item.title());
+        title.set(LibraryPage.clipTitle(item, messages()));
         int end = Math.clamp(item.durationSeconds(), 6, 60);
         range.set(new RangeSlider.Range(0, end));
         playhead.set(0f);
         format.set(item.sampleRateKhz() >= 96 ? "FLAC" : "WAV");
-        statusMessage.set("Loaded " + item.title() + " (" + item.folder() + ")");
+        statusMessage.set(messages().loaded(title.peek(), LibraryPage.folderLabel(item.folder(), messages())));
         page.set(PAGE_STUDIO);
     }
 
@@ -218,27 +227,27 @@ final class StudioState {
         boolean added = next.add(id);
         if (!added) next.remove(id);
         starredIds.set(Set.copyOf(next));
-        statusMessage.set((added ? "Starred" : "Removed star from") + " clip #" + id);
+        statusMessage.set(added ? messages().starred(Integer.toString(id)) : messages().unstarred(Integer.toString(id)));
     }
 
     /// Restores the primary clip title, range, and playhead to their defaults.
     void resetClip() {
         playing.set(false);
-        title.set(DEFAULT_TITLE);
+        title.set(defaultTitle());
         range.set(DEFAULT_RANGE);
         playhead.set((float) DEFAULT_RANGE.lower());
-        notifyUser("Restored default clip");
+        notifyUser(messages().restored());
     }
 
     /// Appends a timestamped cue line for the active selection into the notes document.
     void insertCueInNotes() {
         var r = range.peek();
         String cue = "\n" + formatTime((int) Math.round(r.lower())) + "   [CUE]      "
-                + (title.peek().isBlank() ? "Untitled" : title.peek())
+                + (title.peek().isBlank() ? messages().wsUntitled() : title.peek())
                 + "  (" + formatTime((int) Math.round(r.upper())) + ")";
         int len = notes.snapshot().length();
         notes.insert(len, cue);
-        statusMessage.set("Inserted cue at " + formatTime((int) Math.round(r.lower())));
+        statusMessage.set(messages().cueInserted(formatTime((int) Math.round(r.lower()))));
     }
 
     /// Registers persistent application state with the DevTools hot-reload coordinator.
@@ -277,9 +286,6 @@ final class StudioState {
     }
 
 
-    /// Resolved language of the mounted shell.
-    final Signal<Locale> locale = Signal.of(displayLanguage());
-
     /// Manual choices survive activation until the user selects Automatic.
     private boolean automatic = true;
 
@@ -291,12 +297,18 @@ final class StudioState {
     /// A null choice restores automatic language selection immediately.
     void selectLanguage(@Nullable Locale choice) {
         automatic = choice == null;
-        locale.set(choice == null ? displayLanguage() : StudioMessages.forLocale(choice).locale());
+        var next = choice == null ? displayLanguage() : StudioMessages.forLocale(choice).locale();
+        if (next.equals(locale.peek())) return;
+        boolean sample = title.peek().equals(defaultTitle());
+        statusMessage.set("");
+        toasts.clear();
+        locale.set(next);
+        if (sample) title.set(defaultTitle());
     }
 
     /// Rechecks the JVM display language on window activation without an idle timer.
     void refreshLanguage() {
-        if (automatic) locale.set(displayLanguage());
+        if (automatic) selectLanguage(null);
     }
 
     /// Subscribes the calling binding to language changes.

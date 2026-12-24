@@ -1,13 +1,16 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.core.component.EnvironmentProvider;
 import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.widgets.Box;
-import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Column;
 import cloud.oruto.core.widgets.CrossAxisAlignment;
 import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.i18n.LocaleFormatter;
+import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.editor.HighlightSpan;
 import cloud.oruto.widgets.editor.SelectionRegion;
@@ -28,6 +31,7 @@ final class NotesEditorPage {
 
     /// Builds the Notes & Code page wired to file transfer handlers and live clip state.
     static Widget build(StudioState state, NoteFiles files) {
+        var m = state.messages();
         var holder = new TextEditor[1];
         var editor = new TextEditor(state.notes).showLineNumbers(true).highlighter((snapshot, index) -> {
             String line = snapshot.lineText(index);
@@ -37,53 +41,54 @@ final class NotesEditorPage {
         holder[0] = editor;
 
         var toolbar = Row.create().gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of("Open...", () -> files.choose(false)).size(ControlSize.S)
+                ActionButton.of(m.pgOpen(), () -> files.choose(false)).size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of("Save...", () -> files.choose(true)).size(ControlSize.S)
+                ActionButton.of(m.pgSave(), () -> files.choose(true)).size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of("Undo", editor::undo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
-                ActionButton.of("Redo", editor::redo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
-                ActionButton.of("Insert Cue", state::insertCueInNotes).size(ControlSize.S)
+                ActionButton.of(m.pgUndo(), editor::undo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
+                ActionButton.of(m.pgRedo(), editor::redo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
+                ActionButton.of(m.pgCue(), state::insertCueInNotes).size(ControlSize.S)
                         .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL),
                 FlexItem.grow(1).applyTo(TextWidget.bind(files::status).maxLines(1).style(s -> s.fontSize(12f))));
 
         var stats = Row.create().gap(10).children(
-                StudioComponents.metricTile("Lines", () -> {
+                StudioComponents.metricTile(m.pgLines(), () -> {
                     state.notesRevision.get();
-                    return String.valueOf(state.notes.snapshot().lineCount());
+                    return LocaleFormatter.formatInteger(m.locale(), state.notes.snapshot().lineCount());
                 }, StudioComponents.BadgeTone.NEUTRAL),
-                StudioComponents.metricTile("Words", () -> {
+                StudioComponents.metricTile(m.pgWords(), () -> {
                     state.notesRevision.get();
-                    return String.valueOf(countWords(state.notes.snapshot().fullText()));
+                    return LocaleFormatter.formatInteger(m.locale(), countWords(state.notes.snapshot().fullText()));
                 }, StudioComponents.BadgeTone.INFORMATIVE),
-                StudioComponents.metricTile("Characters", () -> {
+                StudioComponents.metricTile(m.pgCharacters(), () -> {
                     state.notesRevision.get();
-                    return String.valueOf(state.notes.snapshot().length());
+                    return LocaleFormatter.formatInteger(m.locale(), state.notes.snapshot().length());
                 }, StudioComponents.BadgeTone.NEUTRAL),
-                StudioComponents.metricTile("Revision", () -> {
+                StudioComponents.metricTile(m.pgRevision(), () -> {
                     state.notesRevision.get();
-                    return "#" + state.notes.snapshot().editRevision();
+                    return "#" + LocaleFormatter.formatInteger(m.locale(), state.notes.snapshot().editRevision());
                 }, StudioComponents.BadgeTone.ACCENT));
 
         var reference = new SelectionRegion(Column.create().gap(5).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                TextWidget.bind(() -> "Clip: " + (state.title.get().isBlank() ? "Untitled" : state.title.get())),
-                TextWidget.bind(() -> "Interval: " + state.rangeLabel()
-                        + "    Format: " + state.format.get()
-                        + "    Quality: " + state.quality.get()),
-                TextWidget.of("Drag across these lines to select and copy formatted session metadata.")
+                TextWidget.bind(() -> m.pgClip(state.title.get().isBlank() ? m.pgUntitled() : state.title.get())),
+                TextWidget.bind(() -> m.pgSettings(state.rangeLabel(), state.format.get(),
+                        StudioWorkspacePage.qualityLabel(state.quality.get(), m))),
+                TextWidget.of(m.pgSelectHint())
                         .style(s -> s.fontSize(12f))));
 
         return Column.create().gap(16).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        StudioComponents.sectionHeader("Notes & Cue Sheet",
-                                "Piece-table editor with syntax highlighting for headings, MM:SS cues, [TAGS], comments, and quotes",
-                                StudioComponents.badge(() -> "Rev #" + state.notesRevision.get(), StudioComponents.BadgeTone.NEUTRAL)),
+                        StudioComponents.sectionHeader(m.pgNotes(),
+                                m.pgNotesDetail(),
+                                StudioComponents.badge(() -> m.pgRevisionLabel(state.notesRevision.get()),
+                                        StudioComponents.BadgeTone.NEUTRAL)),
                         toolbar,
-                        Box.create().height(264).child(editor))),
+                        Box.create().height(264).child(new EnvironmentProvider(
+                                Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), editor)))),
                 stats,
                 StudioComponents.card(Column.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        StudioComponents.sectionHeader("Selectable Session Summary",
-                                "Native multi-line SelectionRegion mirroring the active Clip Studio state", null),
+                        StudioComponents.sectionHeader(m.pgSummary(),
+                                m.pgSummaryDetail(), null),
                         StudioComponents.subtleCard(reference))));
     }
 

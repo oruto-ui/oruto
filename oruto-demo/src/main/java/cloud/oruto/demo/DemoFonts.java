@@ -1,4 +1,9 @@
 package cloud.oruto.demo;
+import cloud.oruto.core.font.WebFontFaceSource;
+import cloud.oruto.font.FontStyle;
+import cloud.oruto.font.UnicodeRangeSet;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
 import cloud.oruto.core.font.FontManager;
 import cloud.oruto.core.host.DirectorySystemFontProvider;
@@ -33,20 +38,33 @@ public final class DemoFonts implements AutoCloseable {
     DemoFonts(ResourceLifecycleTracker tracker, @Nullable SystemFontProvider provider) {
         manager = new FontManager(provider == null ? DirectorySystemFontProvider.systemDefault() : provider, tracker);
         try {
-            chain = defaultChain();
+            ensurePrimaryFace();
+            manager.registerWebFont(new WebFontFaceSource("Noto Sans Mongolian",
+                    new FontStyle(400, 5, false, false, false), UnicodeRangeSet.of(0x1800, 0x18af), 0,
+                    DemoFonts::mongolianFont));
+            chain = manager.resolveChain(List.of("system-ui"), 400, FontSlant.NORMAL, FontSynthesis.ALL, Locale.getDefault());
         } catch (RuntimeException | Error failure) {
             manager.close();
             throw failure;
         }
     }
 
+    /// Loads the OFL fallback only on a matching character missing from earlier families.
+    private static MemorySegment mongolianFont() {
+        try (var stream = DemoFonts.class.getResourceAsStream("fonts/NotoSansMongolian-Regular.ttf")) {
+            if (stream == null) throw new IllegalStateException("Missing Mongolian font resource");
+            return MemorySegment.ofArray(stream.readAllBytes()).asReadOnly();
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
     /// Keeps the demo usable on systems without any readable fonts.
-    private FontFallbackChain defaultChain() {
+    private void ensurePrimaryFace() {
         try {
-            return manager.resolveChain(List.of("system-ui"), 400, FontSlant.NORMAL, FontSynthesis.ALL, Locale.getDefault());
+            manager.resolveChain(List.of("system-ui"), 400, FontSlant.NORMAL, FontSynthesis.ALL, Locale.getDefault());
         } catch (IllegalStateException unavailable) {
             manager.registerFace("Oruto Placeholder", fallback());
-            return manager.resolveChain(List.of("Oruto Placeholder"), 400, FontSlant.NORMAL, FontSynthesis.ALL, Locale.ROOT);
         }
     }
 

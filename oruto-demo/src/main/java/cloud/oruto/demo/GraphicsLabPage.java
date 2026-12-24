@@ -47,8 +47,8 @@ import cloud.oruto.widgets.theme.ControlStyle;
 import cloud.oruto.widgets.theme.ControlVariant;
 import cloud.oruto.widgets.theme.Theme;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,59 +60,59 @@ final class GraphicsLabPage {
 
     /// Builds the Graphics & Glass laboratory page.
     static Widget build(StudioState state, WindowSurface window) {
+        var m = state.messages();
         var mesh = new FluidMeshCanvas(state);
-        var glassReadout = TextWidget.bind(() -> String.format(Locale.ROOT,
-                "Blur %.1f  ·  Refraction %.1f  ·  Dispersion %.1f",
+        var glassReadout = TextWidget.bind(() -> m.pgGlassReadout(
                 state.glassBlur.get(), state.glassRefraction.get(), state.glassDispersion.get())).maxLines(1);
         glassReadout.style(s -> s.fontSize(11.5f).foreground(Color.argb8(0xd8ffffff)));
 
-        var glassPill = Box.create().size(396, 86).style(s -> s
+        var glassPill = Box.create().size(state.vertical() ? 108 : 396, state.vertical() ? 372 : 86).style(s -> s
                 .set(StyleKey.CORNER_RADII, CornerRadii.all(43f))
                 .bind(StyleKey.OPTICAL_GLASS, () -> Optional.of(OpticalGlassSpec.liquid(
                         state.glassBlur.get(), state.glassRefraction.get(), state.glassDispersion.get(),
                         0.72f, Color.argb8(0x38ffffff))))
                 .borderWidth(1).borderColor(Color.argb8(0x48ffffff)))
                 .child(Stack.create().alignment(Alignment.CENTER).children(
-                        Column.create().gap(2).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                TextWidget.of("Optical Glass").style(s -> s.fontSize(22f).fontWeight(600).foreground(Color.WHITE)),
+                        (state.vertical() ? Row.create() : Column.create()).gap(2).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                TextWidget.of(m.pgGlass()).style(s -> s.fontSize(22f).fontWeight(600).foreground(Color.WHITE)),
                                 glassReadout)));
 
-        var stage = Box.create().height(196).clipContent(true).style(s -> s.rounded(14))
+        var stage = Box.create().height(state.vertical() ? 420 : 196).clipContent(true).style(s -> s.rounded(14))
                 .child(Stack.create().alignment(Alignment.CENTER).children(
                         mesh,
-                        TextWidget.of("ORUTO   /   FLUID").maxLines(1)
-                                .style(s -> s.fontSize(54f).fontWeight(700).foreground(Color.argb8(0x88ffffff))),
+                        TextWidget.of(m.pgFluid()).maxLines(1)
+                                .style(s -> s.fontSize(state.vertical() ? 32f : 54f).fontWeight(700).foreground(Color.argb8(0x88ffffff))),
                         glassPill));
 
-        var animate = ToggleSwitch.of("Animate Mesh", state.meshAnimated.peek()).onChange(enabled -> {
+        var animate = ToggleSwitch.of(m.pgAnimate(), state.meshAnimated.peek()).onChange(enabled -> {
             state.meshAnimated.set(enabled);
             mesh.markDirty(DirtyDomain.PAINT);
-            state.statusMessage.set(enabled ? "Fluid mesh animation running" : "Fluid mesh paused");
+            state.statusMessage.set(enabled ? m.pgRunning() : m.pgPaused());
         });
 
         var presets = Row.create().gap(6).children(
-                presetBtn("Frost", () -> setGlass(state, 18f, 8f, 1.0f)),
-                presetBtn("Liquid", () -> setGlass(state, 10f, 16f, 2.5f)),
-                presetBtn("Prism", () -> setGlass(state, 6f, 26f, 6.5f)),
-                presetBtn("Clear", () -> setGlass(state, 2f, 4f, 0.5f)));
+                presetBtn(m.pgFrost(), () -> setGlass(state, 18f, 8f, 1.0f)),
+                presetBtn(m.pgLiquid(), () -> setGlass(state, 10f, 16f, 2.5f)),
+                presetBtn(m.pgPrism(), () -> setGlass(state, 6f, 26f, 6.5f)),
+                presetBtn(m.pgTransparent(), () -> setGlass(state, 2f, 4f, 0.5f)));
 
         var sliders = Row.create().gap(16).children(
-                FlexItem.grow(1).applyTo(StudioComponents.sliderRow("Blur", state.glassBlur, 0f, 32f, 0.5f,
-                        v -> String.format(Locale.ROOT, "%.1f px", v))),
-                FlexItem.grow(1).applyTo(StudioComponents.sliderRow("Refraction", state.glassRefraction, 0f, 40f, 0.5f,
-                        v -> String.format(Locale.ROOT, "%.1f", v))),
-                FlexItem.grow(1).applyTo(StudioComponents.sliderRow("Dispersion", state.glassDispersion, 0f, 10f, 0.5f,
-                        v -> String.format(Locale.ROOT, "%.1f", v))));
+                FlexItem.grow(1).applyTo(StudioComponents.sliderRow(m.pgBlur(), state.glassBlur, 0f, 32f, 0.5f,
+                        v -> String.format(m.locale(), "%.1f px", v))),
+                FlexItem.grow(1).applyTo(StudioComponents.sliderRow(m.pgRefraction(), state.glassRefraction, 0f, 40f, 0.5f,
+                        v -> String.format(m.locale(), "%.1f", v))),
+                FlexItem.grow(1).applyTo(StudioComponents.sliderRow(m.pgDispersion(), state.glassDispersion, 0f, 10f, 0.5f,
+                        v -> String.format(m.locale(), "%.1f", v))));
 
         var heroCard = StudioComponents.card(Column.create().gap(14).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Fluid Mesh & Optical Glass",
-                        "Vertex-displaced triangle mesh refracted live through a liquid-glass backdrop lens",
+                StudioComponents.sectionHeader(m.pgMesh(),
+                        m.pgMeshDetail(),
                         presets),
                 stage,
                 Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(animate),
                 sliders));
 
-        var vectorCard = FlexItem.grow(1).applyTo(vectorAndBackdropCard(window));
+        var vectorCard = FlexItem.grow(1).applyTo(vectorAndBackdropCard(window, m));
         var webViewCard = FlexItem.grow(1).applyTo(offscreenWebViewCard(mesh.preview, state));
         var bottomRow = Row.create().gap(16).crossAxisAlignment(CrossAxisAlignment.START).children(vectorCard, webViewCard);
 
@@ -135,7 +135,7 @@ final class GraphicsLabPage {
     }
 
     /// Card displaying vector gradients, dashed Bezier curve, and native window backdrop selection.
-    private static Widget vectorAndBackdropCard(WindowSurface window) {
+    private static Widget vectorAndBackdropCard(WindowSurface window, StudioMessages m) {
         @Nullable var backdrop = window.queryCapability(WindowBackdropCapability.class);
         boolean supported = false;
         if (backdrop != null) {
@@ -146,55 +146,57 @@ final class GraphicsLabPage {
                 }
             }
         }
-        var status = Signal.of(supported ? "Supported" : "Unavailable");
+        var status = Signal.of(supported ? m.pgSupported() : m.pgUnavailable());
         var currentBackdrop = Signal.of(backdrop == null ? WindowBackdrop.NONE : backdrop.backdrop());
-        var selector = ComboBox.controlled(List.of(WindowBackdrop.values()), value -> switch (value) {
-            case NONE -> "None";
-            case MICA -> "Mica";
-            case MICA_ALT -> "Mica Alt";
-            case ACRYLIC -> "Acrylic";
-            case LIQUID_GLASS -> "Liquid Glass";
-        }, currentBackdrop, value -> {
+        Function<WindowBackdrop, String> label = value -> switch (value) {
+            case NONE -> m.pgNone();
+            case MICA -> m.pgMica();
+            case MICA_ALT -> m.pgMicaAlt();
+            case ACRYLIC -> m.pgAcrylic();
+            case LIQUID_GLASS -> m.pgLiquidGlass();
+        };
+        var selector = ComboBox.controlled(List.of(WindowBackdrop.values()), label, currentBackdrop, value -> {
             if (backdrop != null && backdrop.setBackdrop(value)) {
                 currentBackdrop.set(value);
-                status.set("Active: " + value);
+                status.set(m.pgActive(label.apply(value)));
             } else {
-                status.set("Material unavailable");
+                status.set(m.pgMaterialUnavailable());
             }
         });
         selector.disabled(!supported);
 
         return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Vector Canvas & Backdrop",
-                        "OKLab vs sRGB gradients, dashed cubic Bezier stroke, and native OS material",
+                StudioComponents.sectionHeader(m.pgVector(),
+                        m.pgVectorDetail(),
                         StudioComponents.badge(status::get, supported
                                 ? StudioComponents.BadgeTone.POSITIVE : StudioComponents.BadgeTone.NEUTRAL)),
                 new VectorShowcaseCanvas(),
                 Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexItem.grow(1).applyTo(TextWidget.of("Native window backdrop").maxLines(1)
+                        FlexItem.grow(1).applyTo(TextWidget.of(m.pgBackdrop()).maxLines(1)
                                 .style(s -> s.fontSize(12.5f).fontWeight(600))),
                         selector)));
     }
 
     /// Card hosting a cleanly framed offscreen WebView preview surface.
     private static Widget offscreenWebViewCard(MockOsrWebViewEngine.Provider provider, StudioState state) {
-        int[] frame = {1};
+        var m = state.messages();
+        int[] frame = {0};
         var frameBox = Box.create().height(132).clipContent(true)
                 .child(new WebViewWidget(WebViewConfig.builder()
-                        .initialHtml("<title>Offscreen WebView Preview</title>").build(), provider));
+                        .initialHtml("<title>" + m.pgWebview() + "</title>").build(), provider));
         frameBox.style(s -> s.rounded(12).borderWidth(1)
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(frameBox.environment()).palette().border()));
-        var stepBtn = ActionButton.of("Step Frame", () -> {
-            provider.engine().paint(frame[0]++ * 16);
-            state.statusMessage.set("Rendered offscreen WebView frame #" + frame[0]);
+        var stepBtn = ActionButton.of(m.pgStep(), () -> {
+            provider.engine().paint(++frame[0] * 16);
+            state.statusMessage.set(m.pgRendered(frame[0]));
         }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE);
 
         return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Offscreen WebView Surface",
-                        "Isolated OSR WebViewWidget composited inside a rounded clip",
+                StudioComponents.sectionHeader(m.pgWebview(),
+                        m.pgWebviewDetail(),
                         stepBtn),
                 frameBox,
-                TextWidget.of("Frame updates follow mesh animation or manual stepping.").maxLines(1)
+                TextWidget.of(m.pgWebviewHelp()).maxLines(1)
                         .style(s -> s.fontSize(12f))));
     }
 

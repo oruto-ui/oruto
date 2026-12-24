@@ -73,4 +73,24 @@ final class MenuBarTest {
         }
         assertEquals(1, cleared.get());
     }
+
+    /// Nested choices in a vertical menu occupy adjacent columns and remain clickable.
+    @Test void verticalSubmenu() {
+        try (var app = host()) {
+            var calls = new AtomicInteger();
+            var bar = MenuBar.of(List.of(new MenuBarMenu("View", List.of(MenuItem.submenu("Language", List.of(
+                    MenuItem.of("Auto", () -> {}), MenuItem.of("English", calls::incrementAndGet)))))));
+            app.mount(cloud.oruto.core.widgets.Row.create().children(bar),
+                    Environment.empty().with(Environment.WRITING_MODE, cloud.oruto.text.WritingMode.VERTICAL_LR));
+            app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View")));
+            var language = requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "Language")).bounds();
+            app.movePointer(language.centerX(), language.centerY(), PointerKind.MOUSE);
+            var first = requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "Auto")).bounds();
+            var second = requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "English"));
+            assertTrue(second.bounds().x() >= first.maxX());
+            assertEquals(first.y(), second.bounds().y());
+            app.click(second);
+            assertEquals(1, calls.get());
+        }
+    }
 }

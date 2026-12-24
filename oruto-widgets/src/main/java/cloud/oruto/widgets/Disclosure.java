@@ -60,10 +60,10 @@ public final class Disclosure extends Component {
     @Override protected Widget build(BuildContext cx) {
         var button = ActionButton.of(title, () -> change.accept(!expanded.peek()))
                 .controlStyle(ControlStyle.QUIET).expansion(expanded::get);
-        var header = trailing == null ? button : Row.create().gap(8).children(button, trailing);
+        var header = trailing == null ? button : Flex.create(FlexDirection.INLINE).gap(8).children(button, trailing);
         Widget body = keep ? Box.create().clipContent(true).child(new Retained(content.get()))
                 : Show.when(expanded::get, content);
-        return Column.create().children(header, body);
+        return Flex.create(FlexDirection.BLOCK).children(header, body);
     }
 
     @NotNullByDefault

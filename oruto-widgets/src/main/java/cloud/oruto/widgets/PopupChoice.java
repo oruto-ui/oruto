@@ -586,8 +586,11 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         @Override public LayoutMetrics measure(C c, LayoutContext cx, BoxConstraints limits) {
             if (c instanceof Menu menu && menu.bar != null) {
                 var label = c.label(c.caption());
-                float width = label == null ? c.caption().length() * 8 : label.extent().width();
-                var size = limits.constrain(new Size(width + 38, c.theme().height(ControlSize.M)));
+                boolean vertical = cx.writingMode().isVertical();
+                float inline = label == null ? c.caption().length() * 8
+                        : vertical ? label.extent().height() : label.extent().width();
+                float block = c.theme().height(ControlSize.M);
+                var size = limits.constrain(vertical ? new Size(block, inline + 38) : new Size(inline + 38, block));
                 return LayoutMetrics.of(size.width(), size.height());
             }
             float width = 132;
@@ -679,8 +682,9 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                         }
                         var ink = c.disabledAt(i) ? p.textDisabled() : p.textPrimary();
                         float lead = 28f;
-                        if (c.branch(i)) VectorIcons.paint(clip, StandardIcon.CHEVRON_RIGHT,
-                                new Rect(r.maxX() - 20, r.centerY() - 7, 14, 14), ink, 1.5f);
+                        if (c.branch(i)) VectorIcons.paint(clip, v ? StandardIcon.CHEVRON_DOWN : StandardIcon.CHEVRON_RIGHT,
+                                v ? new Rect(r.centerX() - 7, r.maxY() - 20, 14, 14)
+                                        : new Rect(r.maxX() - 20, r.centerY() - 7, 14, 14), ink, 1.5f);
                         if (c.checked(i) || c.combo && i == c.selectedIndex()) {
                             var checkRect = v
                                     ? new Rect(r.centerX() - 7, r.y() + 6, 14, 14)
@@ -697,8 +701,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                             hintW = measured + 14f;
                         }
                         var labelArea = v
-                                ? new Rect(r.x(), r.y() + (c.combo ? 24f : 8f), r.width(),
-                                        Math.max(0, r.height() - (c.combo ? 24f : 8f) - 8f - hintW))
+                                ? new Rect(r.x(), r.y() + lead, r.width(),
+                                        Math.max(0, r.height() - lead - (c.branch(i) ? 22 : 8) - hintW))
                                 : new Rect(r.x() + (rtl ? 10 + hintW : lead), r.y(),
                                         Math.max(0, r.width() - lead - 10 - hintW), r.height());
                         drawStart(clip, labelArea, c.label(c.labels.get(i)), ink, v, rtl);
@@ -786,29 +790,37 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         var bounds = worldAndClip(b);
         var world = bounds[0];
         var clip = bounds[1];
+        var mode = environment().get(Environment.WRITING_MODE);
+        boolean vertical = mode.isVertical(), reverse = mode == WritingMode.VERTICAL_RL;
         for (var anchor : rows) {
             if (!inPath(anchor.index()) || anchor.index() == active) continue;
             for (int parent = anchor.index(); parent != active;) {
-                float h = 0;
+                float extent = 0;
                 int next = -1;
                 for (int i = 0; i < ids.size(); i++) if (parentIndex(i) == parent) {
-                    h += rowExtent(i);
+                    extent += rowExtent(i);
                     if (inPath(i)) next = i;
                 }
                 var row = anchor.rect();
-                float w = root.width();
-                float x = row.maxX() + world.x();
-                if (x + w > clip.maxX()) x = row.x() + world.x() - w;
-                h = Math.min(h, clip.height());
-                float y = Math.max(clip.y(), Math.min(row.y() + world.y(), clip.maxY() - h)) - world.y();
-                x = Math.max(clip.x(), x) - world.x();
+                float w = vertical ? Math.min(extent, clip.width()) : root.width();
+                float h = vertical ? root.height() : Math.min(extent, clip.height());
+                float x = world.x() + (vertical ? row.x() : row.maxX());
+                float y = world.y() + (vertical ? row.maxY() : row.y());
+                if (vertical && y + h > clip.maxY()) y = world.y() + row.y() - h;
+                if (!vertical && x + w > clip.maxX()) x = world.x() + row.x() - w;
+                x = Math.max(clip.x(), Math.min(x, clip.maxX() - w)) - world.x();
+                y = Math.max(clip.y(), Math.min(y, clip.maxY() - h)) - world.y();
                 var panel = new Rect(x, y, w, h);
                 var children = new ArrayList<RowSlot>();
+                float offset = 0;
                 for (int i = 0; i < ids.size(); i++) if (parentIndex(i) == parent) {
-                    var child = new RowSlot(i, new Rect(x, y, w, rowExtent(i)));
+                    float step = rowExtent(i);
+                    var region = vertical ? new Rect(reverse ? panel.maxX() - offset - step : x + offset, y, step, h)
+                            : new Rect(x, y + offset, w, step);
+                    var child = new RowSlot(i, region);
                     children.add(child);
                     if (i == next) anchor = child;
-                    y += rowExtent(i);
+                    offset += step;
                 }
                 levels.add(new Panel(panel, List.copyOf(children)));
                 if (next < 0) break;

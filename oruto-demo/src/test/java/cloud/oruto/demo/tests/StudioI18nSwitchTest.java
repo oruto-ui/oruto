@@ -14,6 +14,7 @@ final class StudioI18nSwitchTest {
     @Test void switchLanguages(@TempDir Path directory) throws Exception {
         verify(directory, "zh", "CN", "zh-CN");
         verify(directory, "ar", "EG", "ar");
+        verify(directory, "mn", "CN", "mn-Mong");
         verify(directory, "de", "DE", "en");
     }
 
@@ -30,7 +31,7 @@ final class StudioI18nSwitchTest {
             var output = Files.readString(log);
             assertEquals(0, process.exitValue(), output);
             assertTrue(output.contains("Automatic language " + expected), output);
-            assertEquals(java.util.List.of("en LTR", "zh-CN LTR", "ja LTR", "ar RTL", "en LTR"),
+            assertEquals(java.util.List.of("en LTR", "zh-CN LTR", "ja LTR", "ar RTL", "mn-Mong LTR", "en LTR"),
                     output.lines().filter(line -> line.startsWith("Verified language "))
                             .map(line -> line.substring("Verified language ".length())).toList());
         } finally {

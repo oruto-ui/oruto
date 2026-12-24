@@ -27,11 +27,13 @@ import cloud.oruto.spi.resource.*;
 import cloud.oruto.spi.shortcut.*;
 import cloud.oruto.spi.surface.*;
 import cloud.oruto.spi.tray.*;
+import cloud.oruto.text.TextDirection;
 import cloud.oruto.widgets.*;
 import java.lang.foreign.*;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.*;
+import java.util.function.Function;
 
 /// In-memory captures shared by the studio and an independently pinned preview.
 @NotNullByDefault
@@ -43,6 +45,8 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     /// Connected gamepads for live diagnostics.
     private final Signal<@Unmodifiable List<ControllerInfo>> controllers = Signal.of(List.of());
 
+    /// Resolves the active translation for retained desktop state.
+    private final StudioState state;
     /// Desktop services.
     private final PlatformHost host;
     /// Studio window.
@@ -56,9 +60,9 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     /// Live topology, when supported.
     private final @Nullable DisplayTopologyCapability displays;
     /// Status line.
-    private final Signal<String> status=Signal.of("Capture the top-left corner of the primary display.");
+    private final Signal<Function<StudioMessages, String>> status = Signal.of(StudioMessages::deskCaptureDescription);
     /// Live display labels.
-    private final Signal<String> monitors=Signal.of("No desktop displays available");
+    private final Signal<@Unmodifiable List<DisplayInfo>> monitors = Signal.of(List.of());
     /// Preview slot for the current tab.
     private @Nullable Box preview;
     /// Most recent immutable snapshot.
@@ -91,7 +95,9 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     private @Nullable Executor jobs;
 
     /// Keeps captured images off disk.
-    CaptureUtility(PlatformHost host,WindowSurface window,DemoFonts fonts,ResourceLifecycleTracker tracker,boolean interactive) {
+    CaptureUtility(PlatformHost host, WindowSurface window, DemoFonts fonts, ResourceLifecycleTracker tracker,
+                   boolean interactive, StudioState state) {
+        this.state = state;
         this.host=host;
         this.window=window;
         this.fonts=fonts;
@@ -104,8 +110,8 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     void attach(WindowHostSession session,Executor jobs,Runnable selectTab) {
         this.selectTab=selectTab;
         this.owner=session;
-        power.set(describePower(session.systemPowerState()));
-        session.setPowerStateListener(value -> power.set(describePower(value)));
+        power.set(session.systemPowerState());
+        session.setPowerStateListener(power::set);
         session.observeClipboardChanges(clipboardCount::inc);
         controllers.set(session.connectedControllers());
         session.setInputModalityListener(mode -> {
@@ -136,50 +142,59 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         });
     }
 
-    /// Summarizes connected screens in desktop points.
+    /// Retains the latest host topology independently of the selected language.
     private void updateMonitors() {
-        if (displays==null) return;
-        monitors.set(displays.displays().stream().map(d -> d.name()+(d.primary()?"  [Primary]":"")
-                +"   "+Math.round(d.logicalBounds().width())+" × "+Math.round(d.logicalBounds().height())
-                +"   "+d.scaleFactor()+"×").collect(java.util.stream.Collectors.joining("\n")));
+        if (displays != null) monitors.set(displays.displays());
+    }
+
+    /// Summarizes connected screens in desktop points.
+    private String describeMonitors() {
+        var messages = state.messages();
+        var screens = monitors.get();
+        if (screens.isEmpty()) return messages.deskNoDisplays();
+        return screens.stream().map(d -> d.name() + (d.primary() ? "  [" + messages.deskPrimary() + "]" : "")
+                + "   " + Math.round(d.logicalBounds().width()) + " × " + Math.round(d.logicalBounds().height())
+                + "   " + d.scaleFactor() + "×").collect(java.util.stream.Collectors.joining("\n"));
     }
 
     /// Builds the Desktop & System page without requesting screen access or global keys.
     Widget card() {
+        var messages = state.messages();
         preview = Box.create().size(320, 200);
         refresh();
         var captureCard = StudioComponents.card(Column.create().gap(14).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Screen Capture & Floating Pin",
-                        "In-memory region capture, vector highlight overlay, PNG clipboard export, and always-on-top pin",
+                StudioComponents.sectionHeader(messages.deskSnapshotTitle(),
+                        messages.deskSnapshotDetails(),
                         cloud.oruto.core.component.Switch.of(hasSnapshot, ready -> StudioComponents.staticBadge(
-                                ready ? "Snapshot ready" : "Empty",
+                                ready ? messages.deskSnapshotReady() : messages.deskEmpty(),
                                 ready ? StudioComponents.BadgeTone.POSITIVE : StudioComponents.BadgeTone.NEUTRAL))),
                 Row.create().gap(20).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                         preview,
-                        FlexItem.grow(1).applyTo(Column.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                                cloud.oruto.widgets.ActionButton.of("Capture 320 × 200 Region", this::capture)
+                        FlexItem.grow(1).applyTo(Flex.create(FlexDirection.BLOCK).gap(10)
+                                .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                                cloud.oruto.widgets.ActionButton.of(messages.deskCaptureRegion(), this::capture)
                                         .variant(cloud.oruto.widgets.theme.ControlVariant.ACCENT),
-                                ToggleSwitch.of("Highlight selection", marked).onChange(value -> {
+                                ToggleSwitch.of(messages.deskHighlight(), marked).onChange(value -> {
                                     marked = value;
                                     refresh();
                                 }),
-                                cloud.oruto.widgets.ActionButton.of("Copy Capture as PNG", this::copy)
+                                cloud.oruto.widgets.ActionButton.of(messages.deskCopyPng(), this::copy)
                                         .variant(cloud.oruto.widgets.theme.ControlVariant.SECONDARY)
                                         .controlStyle(cloud.oruto.widgets.theme.ControlStyle.OUTLINE),
-                                cloud.oruto.widgets.ActionButton.of("Pin Floating Snapshot", this::pin)
+                                cloud.oruto.widgets.ActionButton.of(messages.deskPin(), this::pin)
                                         .variant(cloud.oruto.widgets.theme.ControlVariant.SECONDARY)
                                         .controlStyle(cloud.oruto.widgets.theme.ControlStyle.OUTLINE)))),
-                StudioComponents.subtleCard(TextWidget.bind(status::get).maxLines(2).style(s -> s.fontSize(12.5f)))));
+                StudioComponents.subtleCard(TextWidget.bind(() -> status.get().apply(state.messages())).maxLines(2).style(s -> s.fontSize(12.5f)))));
 
         var lifecycleCard = StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Displays, Tray & Global Keys",
-                        "Multi-monitor topology, system tray hibernation, and optional global shortcut registration", null),
-                StudioComponents.subtleCard(TextWidget.bind(monitors::get).maxLines(4).style(s -> s.fontSize(12.5f))),
+                StudioComponents.sectionHeader(messages.deskLifecycleTitle(),
+                        messages.deskLifecycleDetails(), null),
+                StudioComponents.subtleCard(TextWidget.bind(this::describeMonitors).maxLines(4).style(s -> s.fontSize(12.5f))),
                 Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        cloud.oruto.widgets.ActionButton.of("Tray & Hide (Hibernate)", this::hide)
+                        cloud.oruto.widgets.ActionButton.of(messages.deskHide(), this::hide)
                                 .variant(cloud.oruto.widgets.theme.ControlVariant.SECONDARY)
                                 .controlStyle(cloud.oruto.widgets.theme.ControlStyle.OUTLINE),
-                        cloud.oruto.widgets.ActionButton.of("Toggle Ctrl + Alt + F9", this::toggleShortcut)
+                        cloud.oruto.widgets.ActionButton.of(messages.deskToggleHotkey(), this::toggleShortcut)
                                 .variant(cloud.oruto.widgets.theme.ControlVariant.SECONDARY)
                                 .controlStyle(cloud.oruto.widgets.theme.ControlStyle.OUTLINE))));
 
@@ -194,9 +209,9 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         if (shot == null) {
             var empty = Box.create().size(320, 200).child(
                     Stack.create().alignment(Alignment.CENTER).children(
-                            Column.create().gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                    TextWidget.of("No capture yet").style(s -> s.fontSize(13f).fontWeight(600)),
-                                    TextWidget.of("320 × 200 in-memory region").style(s -> s.fontSize(11.5f)))));
+                            Flex.create(FlexDirection.BLOCK).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                    TextWidget.of(state.messages().deskEmptyTitle()).style(s -> s.fontSize(13f).fontWeight(600)),
+                                    TextWidget.of(state.messages().deskEmptyDetails()).style(s -> s.fontSize(11.5f)))));
             empty.style(s -> s.rounded(12).borderWidth(1)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(
                             cloud.oruto.widgets.theme.Theme.from(empty.environment()).palette().surfaceSubtle()))
@@ -272,21 +287,22 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         @Nullable var service=host.queryCapability(ScreenCaptureCapability.class);
         if (service==null || displays==null || displays.displays().isEmpty()) {
             if (restore) show();
-            status.set("Screen capture unavailable on this host.");
+            status.set(StudioMessages::deskNoCapture);
             return;
         }
         var display=displays.displays().stream().filter(DisplayInfo::primary).findFirst().orElse(displays.displays().getFirst());
         var bounds=display.logicalBounds();
         var id=new ImageResourceId(++sequence);
-        status.set("Capturing…");
+        status.set(StudioMessages::deskCapturing);
         capturing=true;
         var result=new CompletableFuture<@Nullable Snapshot>();
         result.whenComplete((shot,error) -> post(() -> {
             capturing=false;
             if (restore) { selectTab.run(); show(); }
-            if (error!=null || shot==null) { status.set("Capture unavailable or permission denied."); return; }
+            if (error!=null || shot==null) { status.set(StudioMessages::deskCaptureDenied); return; }
             publish(shot);
-            status.set("Captured "+shot.view().width()+" × "+shot.view().height()+" pixels in memory.");
+            String dimensions = shot.view().width() + " × " + shot.view().height();
+            status.set(m -> m.deskCaptured(dimensions));
         }));
         try {
             service.captureRegion(new Rect(bounds.x(),bounds.y(),320,200)).whenComplete((frame,error)->{
@@ -326,23 +342,26 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     private void copy() {
         @Nullable var shot=current;
         @Nullable var board=host.queryCapability(ClipboardCapability.class);
-        if (shot==null || board==null) { status.set("Capture an image before copying."); return; }
+        if (shot == null) { status.set(StudioMessages::deskNeedCopy); return; }
+        if (board == null) { status.set(StudioMessages::deskNoClipboard); return; }
         try {
             board.write(DataTransfer.builder().putBytes(DataTransfer.IMAGE_PNG,
                     marked?annotated(shot.view()):shot.png()).build());
-            status.set("PNG copied to the clipboard.");
-            notifications.show(ToastRequest.success("PNG copied to the clipboard."));
-        } catch (RuntimeException error) { status.set("Clipboard unavailable."); }
+            status.set(StudioMessages::deskCopied);
+            notifications.show(ToastRequest.success(state.messages().deskCopied()));
+        } catch (RuntimeException error) { status.set(StudioMessages::deskNoClipboard); }
     }
 
     /// The pin owns a separate resource ledger, preserving its image across new captures.
     private void pin() {
         @Nullable var shot=current;
-        if (shot==null) { status.set("Capture an image before pinning."); return; }
+        if (shot==null) { status.set(StudioMessages::deskNeedPin); return; }
         closePin();
-        var target=host.createWindow(new WindowDescriptor("Pinned capture",new Size(320,248),false,false));
-        var ledger=new ResourceLifecycleTracker();
-        for (var font:fonts.chain().entries()) ledger.registerBorrowed(ResourceKey.of(font.id()),()->{});
+        var messages = state.messages();
+        var target = host.createWindow(new WindowDescriptor(messages.deskPinnedTitle(), new Size(320, 248), false, false));
+        var ledger = new ResourceLifecycleTracker();
+        var chain = fonts.chain(messages.locale());
+        for (var font:chain.entries()) ledger.registerBorrowed(ResourceKey.of(font.id()),()->{});
         ledger.registerBorrowed(ResourceKey.of(shot.id()),()->{});
         var cpu=new CpuSurfacePresenter(fonts.resources(id -> id.equals(shot.id())?shot.view():null));
         var session=new WindowHostSession(host,target,new UiRuntime(),cpu::present,ledger,RenderThreadingMode.INLINE);
@@ -359,11 +378,13 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
             session.setCloseHandler(this::closePin);
             session.setBackgroundColor(Color.WHITE);
             session.mount(Column.create().gap(6).children(new Picture(shot.id(),marked),
-                    ActionButton.of("Close",()->host.eventLoop().post(this::closePin))),
-                    Environment.empty().with(TextWidget.FONTS,fonts.chain()));
+                    ActionButton.of(messages.deskClose(),()->host.eventLoop().post(this::closePin))),
+                    Environment.empty().with(TextWidget.FONTS, chain)
+                            .with(Environment.LOCALE, messages.locale())
+                            .with(Environment.TEXT_DIRECTION, messages.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR));
             target.setVisible(true);
-            status.set("Snapshot pinned.");
-        } catch (RuntimeException failure) { closePin(); status.set("Pin unavailable."); }
+            status.set(StudioMessages::deskPinned);
+        } catch (RuntimeException failure) { closePin(); status.set(StudioMessages::deskNoPin); }
     }
 
     /// Closes the old pin before replacing it.
@@ -379,14 +400,14 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         if (shortcut!=null && shortcut.isActive()) {
             shortcut.close();
             shortcut=null;
-            status.set("Global shortcut released.");
+            status.set(StudioMessages::deskHotkeyReleased);
             return;
         }
         @Nullable var service=host.queryCapability(GlobalShortcutCapability.class);
-        if (service==null) { status.set("Global shortcuts unavailable."); return; }
+        if (service==null) { status.set(StudioMessages::deskNoHotkeys); return; }
         registering=true;
-        status.set("Requesting global shortcut…");
-        service.registerShortcut(new GlobalShortcut("capture","Capture screen region",6,ShortcutKey.F9),this::showAndCapture)
+        status.set(StudioMessages::deskHotkeyRequest);
+        service.registerShortcut(new GlobalShortcut("capture",state.messages().deskHotkeyLabel(),6,ShortcutKey.F9),this::showAndCapture)
                 .whenComplete((key,error)->{
                     if (closed) {
                         if (key!=null) key.close();
@@ -399,7 +420,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
                             return;
                         }
                         shortcut=key;
-                        status.set(key==null?"Shortcut denied or in use.":"Global capture shortcut active.");
+                        status.set(key == null ? StudioMessages::deskHotkeyDenied : StudioMessages::deskHotkeyActive);
                     });
                 });
     }
@@ -424,24 +445,24 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         if (!interactive) return;
         @Nullable var service=host.queryCapability(TrayCapability.class);
         @Nullable var lifecycle=window.queryCapability(HibernationCapability.class);
-        if (service==null || lifecycle==null) { status.set("System tray unavailable."); return; }
+        if (service==null || lifecycle==null) { status.set(StudioMessages::deskNoTray); return; }
         if (tray!=null || capturing) return;
         var spec=new TrayIconSpec("oruto","Oruto Studio",badge(),List.of(
-                new TrayMenuItem.Action("show","Show Window",true,null,this::show),
-                new TrayMenuItem.Action("capture","Capture",true,null,this::showAndCapture),
+                new TrayMenuItem.Action("show",state.messages().deskShow(),true,null,this::show),
+                new TrayMenuItem.Action("capture",state.messages().deskCapture(),true,null,this::showAndCapture),
                 new TrayMenuItem.Separator(),
-                new TrayMenuItem.Action("quit","Quit",true,null,host.eventLoop()::requestExit)),this::show);
+                new TrayMenuItem.Action("quit",state.messages().deskQuit(),true,null,host.eventLoop()::requestExit)),this::show);
         TrayHandle handle;
         try { handle=service.createTrayIcon(spec); }
-        catch (RuntimeException failure) { status.set("Could not create the tray icon."); return; }
+        catch (RuntimeException failure) { status.set(StudioMessages::deskTrayError); return; }
         tray=handle;
-        status.set("Waiting for the system tray…");
+        status.set(StudioMessages::deskTrayWait);
         handle.ready().whenComplete((ready,error)->host.eventLoop().post(()->{
             if (closed || tray!=handle) return;
             if (!Boolean.TRUE.equals(ready)) {
                 handle.close();
                 tray=null;
-                post(()->status.set("No system tray watcher available."));
+                post(()->status.set(StudioMessages::deskTrayUnavailable));
                 return;
             }
             window.setVisible(false);
@@ -455,7 +476,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         @Nullable var lifecycle=window.queryCapability(HibernationCapability.class);
         if (lifecycle!=null) lifecycle.resume();
         window.setVisible(true);
-        if (tray!=null) { tray.close(); tray=null; post(()->status.set("Window restored.")); }
+        if (tray!=null) { tray.close(); tray=null; post(()->status.set(StudioMessages::deskRestored)); }
     }
 
     /// Captures before restoring a hidden window.
@@ -507,48 +528,56 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     }
 
     /// Power readout shared across tab remounts.
-    private final Signal<String> power = Signal.of("Unknown");
+    private final Signal<SystemPowerState> power = Signal.of(SystemPowerState.UNKNOWN);
     /// Number of platform notifications during this session.
     private final cloud.oruto.base.reactive.IntSignal clipboardCount = Signal.ofInt(0);
 
     /// Human-readable energy status.
-    private static String describePower(SystemPowerState state) {
-        String source = switch (state.powerSource()) {
-            case AC_LINE -> "AC Power";
-            case BATTERY -> "Battery";
-            case NO_BATTERY -> "No battery";
-            case UNKNOWN -> "Unknown";
+    private String describePower() {
+        var messages = state.messages();
+        var snapshot = power.get();
+        String source = switch (snapshot.powerSource()) {
+            case AC_LINE -> messages.deskAc();
+            case BATTERY -> messages.deskBattery();
+            case NO_BATTERY -> messages.deskNoBattery();
+            case UNKNOWN -> messages.deskUnknown();
         };
-        return source + (state.batteryPercent() < 0 ? "" : " " + state.batteryPercent() + "%")
-                + (state.charging() ? " · Charging" : "") + (state.powerSaver() ? " · Power Saver" : "");
+        return source + (snapshot.batteryPercent() < 0 ? "" : " " + snapshot.batteryPercent() + "%")
+                + (snapshot.charging() ? " · " + messages.deskCharging() : "")
+                + (snapshot.powerSaver() ? " · " + messages.deskSavingPower() : "");
     }
 
     /// External handlers run only in response to an explicit button action.
     private Widget desktopServices() {
+        var messages = state.messages();
         @Nullable var service = host.queryCapability(DesktopLaunchCapability.class);
-        var docs = ActionButton.of("Open Oruto Docs", () -> {
+        var docs = ActionButton.of(messages.deskDocs(), () -> {
             if (service != null) launched(service.openUri(java.net.URI.create("https://github.com/oruto-ui/oruto/tree/main/docs")));
         });
-        var reveal = ActionButton.of("Reveal Working Dir", () -> {
+        var reveal = ActionButton.of(messages.deskReveal(), () -> {
             if (service != null) launched(service.revealInFileManager(java.nio.file.Path.of(".")));
         });
         docs.disabled(service == null);
         reveal.disabled(service == null);
         return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                StudioComponents.sectionHeader("Live Host Services",
-                        "Battery & power telemetry, clipboard observation, gamepad diagnostics, and shell launch", null),
+                StudioComponents.sectionHeader(messages.deskServicesTitle(),
+                        messages.deskServicesDetails(), null),
                 Row.create().gap(10).children(
-                        StudioComponents.metricTile("Power", power::get, StudioComponents.BadgeTone.NEUTRAL),
-                        StudioComponents.metricTile("Clipboard events", () -> String.valueOf(clipboardCount.get()),
+                        StudioComponents.metricTile(messages.deskPower(), this::describePower, StudioComponents.BadgeTone.NEUTRAL),
+                        StudioComponents.metricTile(messages.deskClipboard(), () -> String.valueOf(clipboardCount.get()),
                                 StudioComponents.BadgeTone.INFORMATIVE),
-                        StudioComponents.metricTile("Controllers", () -> String.valueOf(controllers.get().size()),
+                        StudioComponents.metricTile(messages.deskControllers(), () -> String.valueOf(controllers.get().size()),
                                 StudioComponents.BadgeTone.POSITIVE),
-                        StudioComponents.metricTile("Input mode", () -> inputMode.get().name(),
+                        StudioComponents.metricTile(messages.deskInput(), () -> switch (inputMode.get()) {
+                            case MOUSE_KEYBOARD -> messages.deskMouse();
+                            case GAMEPAD -> messages.deskPad();
+                            case TOUCH -> messages.deskTouch();
+                        },
                                 StudioComponents.BadgeTone.ACCENT)),
                 Row.create().gap(8).children(docs, reveal,
                         cloud.oruto.core.component.Switch.of(controllers, devices -> {
                             var pad = devices.stream().filter(ControllerInfo::hasRumble).findFirst();
-                            return ActionButton.of("Test Rumble", () -> pad.ifPresent(info -> {
+                            return ActionButton.of(messages.deskRumble(), () -> pad.ifPresent(info -> {
                                 if (owner == null) return;
                                 @Nullable var driver = owner.driverFor(info.id());
                                 if (driver != null) driver.setRumble(info.id(), .22f, .4f, 180);
@@ -559,22 +588,31 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     /// Reports failures after asynchronous desktop requests.
     private void launched(CompletableFuture<Boolean> result) {
         result.whenComplete((ok, error) -> {
-            if (error != null || !Boolean.TRUE.equals(ok)) post(() -> status.set("Desktop action unavailable."));
+            if (error != null || !Boolean.TRUE.equals(ok)) post(() -> status.set(StudioMessages::deskNoLaunch));
         });
     }
 
     /// Displays controller-specific prompts only during gamepad navigation.
     Widget promptBar() {
-        return cloud.oruto.core.component.Show.when(() -> inputMode.get() == InputModality.GAMEPAD,
-                () -> Box.create().style(s -> s.bg(Color.argb8(0xff192337)).paddingInline(24).paddingBlock(10))
-                        .child(TextWidget.bind(() -> switch (glyphs.get()) {
-                            case PLAYSTATION -> "[Cross] Confirm    [Circle] Back    [L1/R1]";
-                            case NINTENDO -> "[B] Confirm    [A] Back    [L/R]";
-                            case STEAM_DECK -> "[A] Confirm    [B] Back    [L1/R1]";
-                            case XBOX -> "[A] Confirm    [B] Back    [LB/RB]";
-                            case GENERIC -> "[South] Confirm    [East] Back    [L/R]";
-                        } + " Switch Tabs    [D-Pad/LS] Move    [RS] Scroll").style(s -> s.foreground(Color.WHITE))));
+        return cloud.oruto.core.component.Show.when(() -> inputMode.get() == InputModality.GAMEPAD, () -> {
+            var bar = Box.create().child(TextWidget.bind(this::prompt).style(s -> s.foreground(Color.WHITE)));
+            if (state.vertical()) bar.height(136);
+            return bar.style(s -> s.bg(Color.argb8(0xff192337)).paddingInline(12).paddingBlock(10));
+        });
     }
+
+    /// Localized button names follow the most recently used gamepad.
+    private String prompt() {
+        var messages = state.messages();
+        return switch (glyphs.get()) {
+            case PLAYSTATION -> messages.deskPrompt("[×]", "[○]", "[L1/R1]");
+            case NINTENDO -> messages.deskPrompt("[B]", "[A]", "[L/R]");
+            case STEAM_DECK -> messages.deskPrompt("[A]", "[B]", "[L1/R1]");
+            case XBOX -> messages.deskPrompt("[A]", "[B]", "[LB/RB]");
+            case GENERIC -> messages.deskPrompt(messages.deskPadSouth(), messages.deskPadEast(), "[L/R]");
+        };
+    }
+
     /// Receives successful clipboard notifications.
     ToastController notifications = new ToastController();
 }

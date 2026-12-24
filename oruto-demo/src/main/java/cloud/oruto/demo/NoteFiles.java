@@ -24,14 +24,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// UTF-8 file handoff for the notes page. Only the UI thread edits the live document.
 @NotNullByDefault
 final class NoteFiles {
-    /// Supported picker suffixes.
-    private static final FileFilter FILTER = new FileFilter("Text files", List.of("txt", "java", "md"));
+    /// Resolves picker titles and retained status in the current language.
+    private final StudioState state;
     /// File tasks drained before host staging is retired.
     private final ExecutorService jobs;
     /// Dialog owner.
@@ -47,11 +48,12 @@ final class NoteFiles {
     /// Destination page revealed when a file is dropped.
     private final int notesPage;
     /// Latest operation result.
-    private final Signal<String> status = Signal.of("Drop text or a file here");
+    private final Signal<Function<StudioMessages, String>> status = Signal.of(StudioMessages::deskDrop);
 
     /// Binds file actions without requiring a mounted editor.
     NoteFiles(PlatformHost host, WindowSurface window, WindowHostSession session,
-              PieceTableDocument notes, Signal<Integer> page, int notesPage, ExecutorService jobs) {
+              PieceTableDocument notes, Signal<Integer> page, int notesPage, ExecutorService jobs, StudioState state) {
+        this.state = state;
         this.jobs = jobs;
         this.window = window;
         this.session = session;
@@ -62,7 +64,7 @@ final class NoteFiles {
     }
 
     /// Reactive status label.
-    String status() { return status.get(); }
+    String status() { return status.get().apply(state.messages()); }
 
     /// Environment of the mounted showcase.
     private Environment environment() {
@@ -73,23 +75,25 @@ final class NoteFiles {
     void choose(boolean save) {
         @Nullable var dialogs = environment().get(Environment.FILE_DIALOG);
         if (dialogs == null) {
-            status.set("File picker unavailable");
+            status.set(StudioMessages::deskNoPicker);
             return;
         }
         var snapshot = notes.snapshot();
         var ui = environment().get(Environment.UI_EXECUTOR);
-        var request = save ? FileDialogRequest.save("Save notes", "notes.txt", FILTER)
-                : FileDialogRequest.open("Open notes", FILTER);
+        var messages = state.messages();
+        var filter = new FileFilter(messages.deskTextFiles(), List.of("txt", "java", "md"));
+        var request = save ? FileDialogRequest.save(messages.deskSave(), "notes.txt", filter)
+                : FileDialogRequest.open(messages.deskOpen(), filter);
         dialogs.showFileDialog(window, request).whenCompleteAsync((files, failure) -> {
-            if (failure != null) status.set("File picker failed");
-            else if (files.isEmpty()) status.set("Cancelled");
+            if (failure != null) status.set(StudioMessages::deskPickerFailed);
+            else if (files.isEmpty()) status.set(StudioMessages::deskCancelled);
             else transfer(files.getFirst(), snapshot, save, ui);
         }, ui);
     }
 
     /// Performs disk I/O off the event loop and rejects stale reads.
     private void transfer(Path path, DocumentSnapshot snapshot, boolean save, Executor ui) {
-        status.set(save ? "Saving..." : "Opening...");
+        status.set(save ? StudioMessages::deskSaving : StudioMessages::deskOpening);
         try {
             jobs.execute(() -> {
                 try {
@@ -98,24 +102,26 @@ final class NoteFiles {
                         postUi(ui, () -> {
                             try {
                                 if (downloads != null) downloads.download(path);
-                                status.set(downloads == null ? "Saved " + path.getFileName() : "Download requested");
+                                status.set(downloads == null ? m -> m.deskSaved(path.getFileName().toString())
+                                        : StudioMessages::deskDownload);
                             } catch (IllegalArgumentException | UncheckedIOException unavailable) {
-                                status.set("Download unavailable");
+                                status.set(StudioMessages::deskNoDownload);
                             }
                         });
                     } else {
                         String text = Files.readString(path);
                         postUi(ui, () -> {
-                            if (notes.snapshot() != snapshot) status.set("Notes changed during open");
-                            else replace(text, "Opened " + path.getFileName());
+                            if (notes.snapshot() != snapshot) status.set(StudioMessages::deskChanged);
+                            else replace(text, m -> m.deskOpened(path.getFileName().toString()));
                         });
                     }
                 } catch (IOException | SecurityException ex) {
-                    postUi(ui, () -> status.set("Cannot " + (save ? "save " : "open ") + path.getFileName()));
+                    postUi(ui, () -> status.set(m -> save ? m.deskSaveFailed(path.getFileName().toString())
+                            : m.deskOpenFailed(path.getFileName().toString())));
                 }
             });
         } catch (java.util.concurrent.RejectedExecutionException stopped) {
-            status.set("Editor closed");
+            status.set(StudioMessages::deskClosed);
         }
     }
 
@@ -129,7 +135,7 @@ final class NoteFiles {
     }
 
     /// Keeps replacement undoable as one edit.
-    private void replace(String text, String message) {
+    private void replace(String text, Function<StudioMessages, String> message) {
         notes.replace(0, notes.snapshot().length(), text);
         status.set(message);
     }
@@ -149,14 +155,14 @@ final class NoteFiles {
                     transfer(path, notes.snapshot(), false, environment().get(Environment.UI_EXECUTOR));
                     return DropEffect.COPY;
                 } catch (IllegalArgumentException ex) {
-                    status.set("Invalid file URI");
+                    status.set(StudioMessages::deskInvalidUri);
                     return DropEffect.NONE;
                 }
             }
         }
         @Nullable String text = event.data().getText();
         if (text == null) return DropEffect.NONE;
-        replace(text, "Inserted dropped text");
+        replace(text, StudioMessages::deskInserted);
         return DropEffect.COPY;
     }
 }

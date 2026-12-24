@@ -954,8 +954,15 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Updates language, inline direction and control font fallback without replacing the mounted root.
     public void setLocale(java.util.Locale locale, cloud.oruto.text.TextDirection direction,
                           cloud.oruto.text.FontFallbackChain fonts) {
+        setLocale(locale, direction, environment.get(Environment.WRITING_MODE), fonts);
+    }
+
+    /// Updates the reading axes and language together, including for subsequently opened popups.
+    public void setLocale(java.util.Locale locale, cloud.oruto.text.TextDirection direction,
+                          cloud.oruto.text.WritingMode mode, cloud.oruto.text.FontFallbackChain fonts) {
         requireOpen();
         environment = environment.with(Environment.LOCALE, locale).with(Environment.TEXT_DIRECTION, direction)
+                .with(Environment.WRITING_MODE, mode)
                 .with(cloud.oruto.core.widgets.TextWidget.FONTS, fonts);
         if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
     }
