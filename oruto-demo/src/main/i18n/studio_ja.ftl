@@ -1,0 +1,19 @@
+## Oruto Studio
+workspace = ワークスペース
+studio = クリップスタジオ
+controls = コントロール
+library = ライブラリ
+notes = ノートとコード
+graphics = グラフィックとガラス
+desktop = デスクトップとシステム
+playing = 再生中
+paused = 一時停止
+transport = 再生 / 一時停止
+select-all = すべて選択
+reset = リセット
+export-clip = クリップを書き出す
+gain = ゲイン { NUMBER($value, minimumFractionDigits: 1, maximumFractionDigits: 1) } dB
+ready = 準備完了
+opened = { $page }を開きました
+dev-tools = F12  ·  開発者ツール
+clip-count = { INTEGER($count) } 件のクリップ

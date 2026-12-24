@@ -119,7 +119,7 @@ final class StudioState {
     /// Whether the fluid triangle mesh animates continuously.
     final Signal<Boolean> meshAnimated = Signal.of(false);
     /// Latest contextual message displayed in the shell status bar.
-    final Signal<String> statusMessage = Signal.of("Ready  ·  Press F12 to toggle DevTools");
+    final Signal<String> statusMessage = Signal.of("");
     /// Live mirroring connection indicator shown in the header when enabled.
     final Signal<String> mirrorStatus = Signal.of("");
     /// Effective selection, including device-loss and browser negotiation changes.
@@ -275,5 +275,12 @@ final class StudioState {
         statusMessage.set(message);
         toasts.show(ToastRequest.info(message));
     }
+
+
+    /// Current language, independent of document contents.
+    final Signal<Locale> locale = Signal.of(Locale.ENGLISH);
+
+    /// Subscribes the calling binding to language changes.
+    StudioMessages messages() { return StudioMessages.forLocale(locale.get()); }
 
 }

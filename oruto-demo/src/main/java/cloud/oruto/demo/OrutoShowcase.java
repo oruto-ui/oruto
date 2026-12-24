@@ -1,4 +1,6 @@
 package cloud.oruto.demo;
+import java.util.Locale;
+import cloud.oruto.text.TextDirection;
 import cloud.oruto.widgets.MenuBar;
 import cloud.oruto.widgets.MenuItem;
 import cloud.oruto.widgets.MenuBarMenu;
@@ -189,7 +191,8 @@ final class OrutoShowcase {
                                    boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig,
                                    ResourceLifecycleTracker tracker, DemoFonts fonts) throws IOException {
         var env = Environment.empty().with(TextWidget.FONTS, fonts.chain())
-                .with(Environment.FONT_MANAGER, fonts.manager()).with(Environment.LOCALE, java.util.Locale.getDefault());
+                .with(Environment.FONT_MANAGER, fonts.manager()).with(Environment.LOCALE, Locale.ENGLISH)
+                .with(Environment.TEXT_DIRECTION, TextDirection.LTR);
         var window = host.createWindow(new WindowDescriptor("Oruto Studio", new Size(1180, 780), true, true));
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
@@ -265,6 +268,15 @@ final class OrutoShowcase {
             }
             session.mount(root, env.with(Theme.KEY, Theme.dynamic(app.state.theme))
                     .with(Environment.HIGH_CONTRAST, false));
+            root.mountScope().effect(() -> {
+                var messages = app.state.messages();
+                session.runtime().scheduleAfterCommit(() -> {
+                    if (!root.isMounted()) return;
+                    var language = messages.locale();
+                    var chain = fonts.chain(language);
+                    session.setLocale(language, messages.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR, chain);
+                });
+            });
             var lastBg = new Color[]{app.state.theme.peek().palette().canvas()};
             root.mountScope().effect(() -> {
                 var next = app.state.theme.get().palette().canvas();
@@ -275,6 +287,10 @@ final class OrutoShowcase {
             });
             if (tools != null) {
                 app.state.registerReloadState(tools.reload().registry(), root.mountScope());
+            }
+            if (smoke && Boolean.getBoolean("oruto.i18nSmoke")) {
+                app.checkLanguages(session);
+                return;
             }
             if (smoke && Boolean.getBoolean("oruto.switchSmoke")) {
                 app.checkSwitching(host, session);
@@ -514,7 +530,7 @@ final class OrutoShowcase {
                 + state.rangeLabel() + "\n"
                 + state.format.get() + "  /  " + state.quality.get()
                 + (state.normalize.get() == cloud.oruto.widgets.CheckState.CHECKED ? "  /  Normalized -14 LUFS" : "")
-                + String.format(java.util.Locale.ROOT, "  /  Gain %+.1f dB", state.gainDb.get()));
+                + "  /  " + state.messages().gain(state.gainDb.get()));
         var exportDialog = Dialog.of("Export clip summary", exportSummary).actions("Done", "Back")
                 .onConfirm(() -> state.notifyUser("Export summary confirmed"));
 
@@ -547,6 +563,11 @@ final class OrutoShowcase {
                                 MenuItem.of("Export Summary", exportDialog::open))),
                         new MenuBarMenu("Edit", List.of(MenuItem.of("Insert Cue", state::insertCueInNotes))),
                         new MenuBarMenu("View", List.of(
+                                MenuItem.submenu("Language", List.of(
+                                        MenuItem.of("English", () -> state.locale.set(Locale.ENGLISH)),
+                                        MenuItem.of("简体中文", () -> state.locale.set(Locale.SIMPLIFIED_CHINESE)),
+                                        MenuItem.of("日本語", () -> state.locale.set(Locale.JAPANESE)),
+                                        MenuItem.of("العربية", () -> state.locale.set(Locale.forLanguageTag("ar"))))),
                                 MenuItem.of("Clip Studio", () -> state.page.set(StudioState.PAGE_STUDIO)),
                                 MenuItem.submenu("Workspace", List.of(
                                         MenuItem.of("Notes & Code", () -> state.page.set(StudioState.PAGE_NOTES)),
@@ -650,18 +671,18 @@ final class OrutoShowcase {
     /// Builds the left navigation rail with brand emblem, six pages, and runtime status badge.
     private Widget buildRail(PlatformHost host, WindowHostSession session) {
         var nav = Column.create().gap(4).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                navButton(StudioState.PAGE_STUDIO, "Clip Studio"),
-                navButton(StudioState.PAGE_CONTROLS, "Controls"),
-                navButton(StudioState.PAGE_LIBRARY, "Library"),
-                navButton(StudioState.PAGE_NOTES, "Notes & Code"),
-                navButton(StudioState.PAGE_GRAPHICS, "Graphics & Glass"),
-                navButton(StudioState.PAGE_DESKTOP, "Desktop & System"));
+                navButton(StudioState.PAGE_STUDIO, StudioMessages::studio),
+                navButton(StudioState.PAGE_CONTROLS, StudioMessages::controls),
+                navButton(StudioState.PAGE_LIBRARY, StudioMessages::library),
+                navButton(StudioState.PAGE_NOTES, StudioMessages::notes),
+                navButton(StudioState.PAGE_GRAPHICS, StudioMessages::graphics),
+                navButton(StudioState.PAGE_DESKTOP, StudioMessages::desktop));
 
-        var sectionCaption = TextWidget.of("WORKSPACE").maxLines(1);
+        var sectionCaption = TextWidget.bind(() -> state.messages().workspace()).maxLines(1);
         sectionCaption.style(s -> s.fontSize(10.5f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(sectionCaption.environment()).palette().textSecondary()));
 
-        var footerHint = TextWidget.of("F12  ·  Toggle DevTools").maxLines(1);
+        var footerHint = TextWidget.bind(() -> state.messages().devTools()).maxLines(1);
         footerHint.style(s -> s.fontSize(11f)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(footerHint.environment()).palette().textSecondary()));
         var footer = Column.create().gap(6).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
@@ -711,13 +732,15 @@ final class OrutoShowcase {
     }
 
     /// Creates a navigation rail button synchronized with the active page index without replacing focus.
-    private Widget navButton(int index, String label) {
+    private Widget navButton(int index, java.util.function.Function<StudioMessages, String> caption) {
         var selected = Signal.computed(() -> state.page.get() == index);
-        return new StatefulButton(selected, label, () -> {
+        var button = new StatefulButton(selected, caption.apply(state.messages()), () -> {
             state.page.set(index);
-            state.statusMessage.set("Opened " + label);
+            state.statusMessage.set(state.messages().opened(caption.apply(state.messages())));
         }, ControlSize.M, ControlVariant.ACCENT, ControlStyle.FILL,
                 ControlVariant.PRIMARY, ControlStyle.QUIET);
+        button.localized = () -> caption.apply(state.messages());
+        return button;
     }
 
     /// Persistent button driven by style bindings so state updates paint in the same commit while keeping focus.
@@ -727,6 +750,8 @@ final class OrutoShowcase {
         private final ReadableSignal<Boolean> selected;
         /// Display caption.
         private final String label;
+        /// Optional live navigation label.
+        private java.util.function.@Nullable Supplier<String> localized;
         /// Click handler.
         private final Runnable action;
         /// Visual size.
@@ -758,6 +783,14 @@ final class OrutoShowcase {
         @Override protected Widget build(BuildContext cx) {
             var button = Button.of(label, action);
             button.semanticName(label);
+            if (localized != null) cx.scope().effect(() -> {
+                String next = Objects.requireNonNull(localized).get();
+                if (!next.equals(button.semanticName())) cx.runtime().scheduleAfterCommit(() -> {
+                    if (!button.isMounted()) return;
+                    button.semanticName(next);
+                    button.markDirty(DirtyDomain.LAYOUT);
+                });
+            });
             button.skin(new Skin(this));
             button.style(s -> s
                     .bind(StyleKey.FONT_SIZE, () -> Theme.from(button.environment()).fontSize(size))
@@ -848,7 +881,7 @@ final class OrutoShowcase {
                 var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY,
                         env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
                         TextAlign.START, 0, 64);
-                return new TextLayoutEngine().layout(TextParagraph.of(c.label(), style), limits);
+                return new TextLayoutEngine().layout(TextParagraph.of(Objects.requireNonNullElse(c.semanticName(), c.label()), style), limits);
             }
 
             /// Reports density-aware natural width or height for flex layout sizing.
@@ -929,11 +962,12 @@ final class OrutoShowcase {
 
     /// Builds the compact bottom status strip reporting active clip, message, and library size.
     private Widget buildStatusBar() {
-        var left = TextWidget.bind(state.statusMessage::get).maxLines(1);
+        var left = TextWidget.bind(() -> state.statusMessage.get().isEmpty()
+                ? state.messages().ready() + "  ·  " + state.messages().devTools() : state.statusMessage.get()).maxLines(1);
         left.style(s -> s.fontSize(11.5f)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(left.environment()).palette().textSecondary()));
         var right = TextWidget.bind(() -> state.format.get() + "  ·  " + state.rangeLabel()
-                + "  ·  " + state.filteredClips.get().size() + " clips").maxLines(1);
+                + "  ·  " + state.messages().clipCount(state.filteredClips.get().size())).maxLines(1);
         right.style(s -> s.fontSize(11.5f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(right.environment()).palette().textSecondary()));
         var bar = Box.create().child(Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -1014,4 +1048,45 @@ final class OrutoShowcase {
         long live = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         System.out.println("budget " + measured + " " + live);
     }
+
+    /// Exercises live locale changes in the packaged headless application.
+    private void checkLanguages(WindowHostSession session) {
+        var ui = session.runtime();
+        var root = Objects.requireNonNull(ui.root());
+        var subscription = ui.semanticsBus().subscribe(patch -> {});
+        root.mountScope().onDispose(subscription::close);
+        int page = state.page.peek();
+        ui.runEventBatch(() -> state.title.set("Edited clip"));
+        for (String tag : List.of("en", "zh-CN", "ja", "ar", "en")) {
+            var locale = Locale.forLanguageTag(tag);
+            ui.runEventBatch(() -> state.locale.set(locale));
+            session.commit();
+            session.commit();
+            var messages = state.messages();
+            var direction = tag.equals("ar") ? TextDirection.RTL : TextDirection.LTR;
+            if (ui.root() != root || !root.environment().get(Environment.LOCALE).equals(locale)
+                    || root.environment().get(Environment.TEXT_DIRECTION) != direction
+                    || !state.title.peek().equals("Edited clip") || state.page.peek() != page
+                    || !containsText(root, messages.workspace())
+                    || !containsText(root, messages.clipCount(state.filteredClips.peek().size()))
+                    || ui.semanticsBus().nodes().stream().noneMatch(node -> messages.transport().equals(node.name()))
+                    || ui.semanticsBus().nodes().stream().noneMatch(node -> messages.studio().equals(node.name()))) {
+                throw new AssertionError("Locale switch failed for " + tag + " "
+                        + root.environment().get(Environment.LOCALE) + " " + root.environment().get(Environment.TEXT_DIRECTION)
+                        + " " + ui.semanticsBus().nodes().stream().map(node -> node.name()).limit(55).toList());
+            }
+            if (tag.equals("ar") && java.util.stream.LongStream.of(0, 1, 2, 3, 11, 100)
+                    .mapToObj(messages::clipCount).distinct().count() != 6) throw new AssertionError("Arabic plural forms");
+            System.out.println("Verified language " + tag + " " + direction);
+        }
+    }
+
+
+    /// Checks the actual text snapshots supplied to layout by mounted bindings.
+    private static boolean containsText(Widget widget, String value) {
+        if (widget instanceof TextWidget text && text.text().contains(value)) return true;
+        for (var child : widget.children()) if (containsText(child, value)) return true;
+        return false;
+    }
+
 }

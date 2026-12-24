@@ -17,7 +17,7 @@
 
 ### 1.2 Scope Boundaries
 - **Core Engine**: Reactive UI runtime, layout, typography, 2D rendering, multi-modal input & focus, unified semantics, and host/GPU SPIs.
-- **Optional Modules**: System & JCEF WebViews, DevTools/DCEVM hot reload, Spout2/shared texture outputs, headless test harness, and planned PDF printing (`oruto-print`), build-time localization (`oruto-i18n`), and Terminal UI (`oruto-tui`).
+- **Optional Modules**: System & JCEF WebViews, DevTools/DCEVM hot reload, Spout2/shared texture outputs, headless test harness, build-time localization (`oruto-i18n`), and planned PDF printing (`oruto-print`) and Terminal UI (`oruto-tui`).
 - **Explicit Non-Goals**: Real-time audio DSP/plugins (ASIO/CoreAudio/VST3), cameras/capture cards, video codec/OpenFX engines, and OS-restricted out-of-process widget archives (Apple WidgetKit / Android RemoteViews) belong in separate libraries feeding Oruto via `Signal`s, `ExternalSurface` frames, or deep-link commands.
 
 ### 1.3 Key Design Choices
@@ -57,8 +57,9 @@
 ### 2.2 Acyclic Module Graph
 
 ```text
-Implemented — Core & Linker-Free (16 modules guarded by :oruto-arch-checks):
+Implemented — Core & Linker-Free (17 modules guarded by :oruto-arch-checks):
   spi             ──► base
+  i18n            ──► base                 (build-time MF2/Fluent codegen)
   font / image    ──► base, spi
   text            ──► base, font, spi
   scene           ──► base, spi
@@ -71,7 +72,7 @@ Implemented — Core & Linker-Free (16 modules guarded by :oruto-arch-checks):
   webview         ──► core, spi
   test            ──► core, render-cpu
   platform-web    ──► spi, scene, render-cpu, image
-  demo            ──► core, widgets, devtools, webview, render-cpu, render-gpu, platform-web
+  demo            ──► core, i18n, widgets, devtools, webview, render-cpu, render-gpu, platform-web
 
 Implemented — Native FFM Backends (8 modules guarded by :oruto-arch-checks):
   platform-{win32,macos,xdg}  ──► spi  (image where clipboard/tray needs PNG)
@@ -82,7 +83,6 @@ Implemented — Native FFM Backends (8 modules guarded by :oruto-arch-checks):
 Planned Optional Modules:
   webview-jcef    ──► webview              (JVM-only JBR/jcefmaven OSR bridge; isolated outside AOT/desktop-free set)
   print           ──► scene, font, spi     (widget-free vector PDF backend)
-  i18n            ──► base                 (build-time ICU MF2/Fluent codegen)
   tui             ──► core, widgets        (ANSI/VT terminal skins & cell-diff renderer)
   remote-codec    ──► scene, spi           (portable SceneDelta wire codec)
 ```
@@ -239,7 +239,8 @@ Embedded content exposes one `Linker`-free, `java.desktop`-free **`oruto-webview
 | Optional JCEF / JBR OSR bridge (`:oruto-webview-jcef`) | **Planned (Next)** | `webview-jcef` |
 | Focus Architecture upgrade (Section 7.2: `FOCUS_WITHIN`, `FocusHandle`, `Alt+Tab`, cross-boundary) | **Planned (Next)** | `spi`, `core`, `widgets`, `platform-*`, `webview*` |
 | Browser-grade typography (Section 5: `FontManager`/`mmap`, `GSUB 5–8`/`GPOS 3–8`, Indic/USE, `WOFF2`, `CBDT`/`sbix`, hinting) | **Phases 1–3, web fonts and static subsetting** | `font`, `text`, `core`, `render-*`, `platform-*` |
-| Vector PDF printing (`oruto-print`), build-time i18n (`oruto-i18n`), Terminal UI (`oruto-tui`) | **Planned** | `print`, `i18n`, `tui` |
+| Build-time localization, CLDR plurals and live locale changes | **Implemented** | `i18n`, `demo` |
+| Vector PDF printing (`oruto-print`), Terminal UI (`oruto-tui`) | **Planned** | `print`, `tui` |
 | Full `native-image` CI, HDR / `EXACT_BYPASS` / YUV underlays, `Syphon`/`PipeWire`, `MediaSessionHost`, Tier-3 targets | **Planned / Exploratory** | Optional SPI extensions |
 
 ### 10.2 Engineering Budgets

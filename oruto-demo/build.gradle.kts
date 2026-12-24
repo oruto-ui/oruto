@@ -5,7 +5,27 @@ plugins {
     alias(libs.plugins.shadow) apply false
 }
 
+val i18nCompiler = configurations.create("i18nCompiler") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val generateI18n = tasks.register<GenerateI18nTask>("generateI18n") {
+    catalogs.set(layout.projectDirectory.dir("src/main/i18n"))
+    destination.set(layout.buildDirectory.dir("generated/sources/i18n/main"))
+    compiler.from(i18nCompiler)
+    launcher.set(javaToolchains.launcherFor(java.toolchain))
+    packageName.set("cloud.oruto.demo")
+    className.set("StudioMessages")
+    baseLocale.set("en")
+    strict.set(true)
+}
+
+sourceSets.main { java.srcDir(generateI18n) }
+
 dependencies {
+    i18nCompiler(project(":oruto-i18n"))
+    implementation(project(":oruto-i18n"))
     implementation(project(":oruto-devtools"))
     implementation(project(":oruto-webview"))
     for (module in listOf("platform-web", "core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {

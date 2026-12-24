@@ -50,6 +50,15 @@ public final class DemoFonts implements AutoCloseable {
         }
     }
 
+    /// Reuses the emergency face on machines without an installed system font.
+    FontFallbackChain chain(Locale locale) {
+        try {
+            return manager.resolveChain(List.of("system-ui"), 400, FontSlant.NORMAL, FontSynthesis.ALL, locale);
+        } catch (IllegalStateException unavailable) {
+            return chain;
+        }
+    }
+
     /// Style-aware family and glyph resolver.
     public FontManager manager() { return manager; }
 

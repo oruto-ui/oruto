@@ -113,7 +113,7 @@ public final class OrutoDemoMain {
             else if (arg.equals("--devtools")) devtools = true;
             else if (!arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
         }
-        if (smoke && platform.equals("headless") && Boolean.getBoolean("oruto.switchSmoke")) {
+        if (smoke && platform.equals("headless") && (Boolean.getBoolean("oruto.switchSmoke") || Boolean.getBoolean("oruto.i18nSmoke"))) {
             try (var host = new cloud.oruto.core.host.VirtualOutputHost()) {
                 OrutoShowcase.show(host, null, "cpu", webMode, true, false, null);
             }

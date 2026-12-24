@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class ActionButton extends FormControl<ActionButton> {
     /// Accessible command label.
-    private final String label;
+    private String label;
     /// Command invoked by all activation paths.
     private Runnable click = () -> {};
     /// Color intent.
@@ -233,6 +233,7 @@ public final class ActionButton extends FormControl<ActionButton> {
 
     @Override protected void onMount() {
         super.onMount();
+        if (localized != null) watchLayout(() -> label = Objects.requireNonNull(localized).get());
         if (expansion != null) watchPaint(expansion::getAsBoolean);
     }
 
@@ -243,6 +244,21 @@ public final class ActionButton extends FormControl<ActionButton> {
 
     @Override public int semanticFlags(@Nullable PartId part) {
         return super.semanticFlags(part) | (expansion != null && expansion.getAsBoolean() ? SemanticFlag.EXPANDED.mask() : 0);
+    }
+
+
+    /// Optional label source for language changes without replacing a focused button.
+    private java.util.function.@Nullable Supplier<String> localized;
+
+    /// Binds the visible label and accessible name before mounting.
+    public ActionButton bindLabel(java.util.function.Supplier<String> source) {
+        if (isMounted()) throw new IllegalStateException("Bind the label before mounting");
+        localized = Objects.requireNonNull(source);
+        return this;
+    }
+
+    @Override public @Nullable String semanticName() {
+        return localized == null ? super.semanticName() : label;
     }
 
 }

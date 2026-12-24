@@ -4,6 +4,7 @@ module cloud.oruto.demo {
     requires static jdk.management;
     requires java.net.http;
     requires cloud.oruto.core;
+    requires cloud.oruto.i18n;
     requires cloud.oruto.platform.web;
     requires cloud.oruto.devtools;
     requires cloud.oruto.widgets;

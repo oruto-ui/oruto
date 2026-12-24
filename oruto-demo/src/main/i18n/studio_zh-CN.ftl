@@ -1,0 +1,19 @@
+## Oruto Studio
+workspace = 工作区
+studio = 音频工作室
+controls = 控件
+library = 素材库
+notes = 笔记与代码
+graphics = 图形与玻璃
+desktop = 桌面与系统
+playing = 播放中
+paused = 已暂停
+transport = 播放 / 暂停
+select-all = 全选
+reset = 重置
+export-clip = 导出片段
+gain = 增益 { NUMBER($value, minimumFractionDigits: 1, maximumFractionDigits: 1) } dB
+ready = 就绪
+opened = 已打开{ $page }
+dev-tools = F12  ·  开发者工具
+clip-count = { INTEGER($count) } 个片段

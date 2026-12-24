@@ -1,0 +1,31 @@
+# Oruto localization
+
+Use one UTF-8 file per BCP 47 locale, for example `studio_en.ftl` or
+`studio_zh-CN.mf2`. The default locale defines method names, parameter
+order and types. Translation parameters must match the default signature.
+Missing messages use the base pattern unless strict mode is enabled.
+
+The cacheable `GenerateI18nTask` in `build-logic` supplies the compiler
+classpath, Java toolchain, input directory and generated source directory.
+See `oruto-demo/build.gradle.kts` for a consumer. Run `:oruto-demo:generateI18n`
+to inspect the generated `StudioMessages.java`. In Studio, choose
+**View → Language** to change the active window.
+
+The compiler also accepts positional arguments:
+
+```text
+I18nCompilerMain <input> <output> <base-tag> <package> <class> [strict]
+```
+
+The bundle dialect supports Fluent terms, attributes, nested selectors and
+formatting functions, and MF2 input declarations, single-selector matches,
+escaped text and annotated placeholders. It does not implement arbitrary MF2
+functions or multi-selector matching. A bare variable is a string unless a
+typed use establishes another type. Use `INTEGER` or `:integer` for counts
+and `select=ordinal` on a numeric MF2 input for ordinals.
+
+The runtime implements ordinary-number rules from Unicode CLDR 48
+[cardinals](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-core/supplemental/plurals.json)
+and [ordinals](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-core/supplemental/ordinals.json).
+Mongolian uses the requested single-form convention. The Unicode license
+is included in the JAR under `META-INF/LICENSE-CLDR.txt`.

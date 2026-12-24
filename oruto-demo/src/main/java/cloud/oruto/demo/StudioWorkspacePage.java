@@ -204,12 +204,12 @@ final class StudioWorkspacePage {
 
     /// Builds the OKLab gradient waveform banner whose heading reacts to variable font weight sliders.
     private static Widget heroBanner(StudioState state, Widget waveform) {
-        var kicker = TextWidget.of("ORUTO  /  CLIP STUDIO").maxLines(1);
+        var kicker = TextWidget.bind(() -> "ORUTO  /  " + state.messages().studio().toUpperCase(state.locale.get())).maxLines(1);
         kicker.style(s -> s.fontSize(11f).foreground(Color.argb8(0xffb9dafe))
                 .bind(StyleKey.FONT_WEIGHT, () -> (float) state.weights.get().lower()));
 
         var formatChip = heroChip(state.format::get);
-        var playChip = heroChip(() -> state.playing.get() ? "Playing" : "Paused  ·  "
+        var playChip = heroChip(() -> state.playing.get() ? state.messages().playing() : state.messages().paused() + "  ·  "
                 + StudioState.formatTime((int) Math.floor(state.playhead.get())));
         var topRow = Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(FlexItem.grow(1).applyTo(kicker), formatChip, playChip);
@@ -255,18 +255,22 @@ final class StudioWorkspacePage {
     private static Widget transportStrip(StudioState state, ActionButton detailsButton,
                                          Runnable openResetDialog, Runnable openExportDialog) {
         var playBtn = ActionButton.of("Play / Pause", () -> togglePlayback(state))
+                .bindLabel(() -> state.messages().transport())
                 .size(ControlSize.S)
                 .variant(ControlVariant.ACCENT)
                 .controlStyle(ControlStyle.FILL);
         var selectAllBtn = ActionButton.of("Select all", () -> selectAll(state))
+                .bindLabel(() -> state.messages().selectAll())
                 .size(ControlSize.S)
                 .variant(ControlVariant.PRIMARY)
                 .controlStyle(ControlStyle.OUTLINE);
         var resetBtn = ActionButton.of("Reset", openResetDialog)
+                .bindLabel(() -> state.messages().reset())
                 .size(ControlSize.S)
                 .variant(ControlVariant.NEGATIVE)
                 .controlStyle(ControlStyle.QUIET);
         var exportBtn = ActionButton.of("Export Clip", openExportDialog)
+                .bindLabel(() -> state.messages().exportClip())
                 .size(ControlSize.S)
                 .variant(ControlVariant.ACCENT)
                 .controlStyle(ControlStyle.FILL)
@@ -370,7 +374,7 @@ final class StudioWorkspacePage {
                                 Checkbox.controlled("Normalize loudness (-14 LUFS)",
                                         state.normalize, state.normalize::set),
                                 StudioComponents.sliderRow("Output trim gain", state.gainDb, -12f, 6f, 0.5f,
-                                        v -> String.format(java.util.Locale.ROOT, "%+.1f dB", v)))
+                                        v -> state.messages().gain(v)))
                         .style(s -> s.paddingBlock(10))),
                 TabItem.of(1, "Sharing", () -> {
                     var password = StudioComponents.styledInput(TextInput.controlled(state.sharePassword, state.sharePassword::set)
