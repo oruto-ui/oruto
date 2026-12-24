@@ -37,7 +37,7 @@ public final class MacosObjc {
             Map.entry("IOPSGetPowerSourceDescription","ppp"), Map.entry("NSAccessibilityPostNotification","vpp"));
     /// Objective-C signatures omit self and _cmd.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
-            "p","pp","ppp","pppp","ppl","pl","pd","pR","pRllb","plppb","pdpppb","plPldlpsll",
+            "f","p","pp","ppp","pppp","ppl","pl","pd","pR","pRllb","plppb","pdpppb","plPldlpsll",
             "l","ll","s","d","b","bp","bpp","v","vp","vpp","vppp","vpppp","vl","vd","vb","vpb",
             "vpl","vRb","P","PP","PPp","R","RR","RRp","bl","pRlpp","ppP");
     /// Callback signatures include implicit parameters.
@@ -54,6 +54,7 @@ public final class MacosObjc {
             case 'b' -> JAVA_BYTE;
             case 's' -> JAVA_SHORT;
             case 'i' -> JAVA_INT;
+            case 'f' -> JAVA_FLOAT;
             case 'd' -> JAVA_DOUBLE;
             case 'K' -> MemoryLayout.structLayout(JAVA_INT,JAVA_INT);
             case 'P' -> POINT;
@@ -73,7 +74,7 @@ public final class MacosObjc {
     private static String type(char c) {
         return switch (c) {
             case 'v' -> "void"; case 'p' -> "void*"; case 'l' -> "long long"; case 'b' -> "char";
-            case 's' -> "short"; case 'i' -> "int"; case 'd' -> "double";
+            case 's' -> "short"; case 'i' -> "int"; case 'd' -> "double"; case 'f' -> "float";
             case 'K' -> "struct(int, int)";
             case 'P' -> "struct(double, double)";
             case 'N' -> "struct(long long, long long)";
@@ -115,7 +116,7 @@ public final class MacosObjc {
         static {
             var linker = Linker.nativeLinker();
             var symbols = linker.defaultLookup().or(SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global()));
-            for (var name : List.of("Foundation","CoreGraphics","CoreFoundation","QuartzCore","AppKit","Carbon","IOKit"))
+            for (var name : List.of("Foundation","CoreGraphics","CoreFoundation","QuartzCore","AppKit","Carbon","IOKit","GameController"))
                 symbols = symbols.or(SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name
                         + ".framework/" + name, Arena.global()));
             SYMBOLS = symbols;
@@ -219,5 +220,10 @@ public final class MacosObjc {
     public static MemorySegment notificationName(String name) {
         return Native.SYMBOLS.find(name).map(address -> address.reinterpret(ADDRESS.byteSize()).get(ADDRESS, 0))
                 .orElseGet(() -> str(name));
+    }
+
+    /// Single-precision Objective-C property.
+    public static float floatVal(MemorySegment receiver, String selector) {
+        return (float) msg("f", receiver, selector);
     }
 }

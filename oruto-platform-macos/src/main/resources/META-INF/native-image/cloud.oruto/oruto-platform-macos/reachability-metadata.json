@@ -13,6 +13,7 @@
       {"returnType": "char", "parameterTypes": ["void*", "void*", "void*"]},
       {"returnType": "char", "parameterTypes": ["void*", "void*", "void*", "void*"]},
       {"returnType": "double", "parameterTypes": ["void*", "void*"]},
+      {"returnType": "float", "parameterTypes": ["void*", "void*"]},
       {"returnType": "int", "parameterTypes": []},
       {"returnType": "int", "parameterTypes": ["int", "int", "struct(int, int)", "void*", "int", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*"]},

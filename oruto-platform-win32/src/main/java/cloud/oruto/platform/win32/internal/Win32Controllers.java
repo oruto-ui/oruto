@@ -10,6 +10,8 @@ import static cloud.oruto.platform.win32.internal.Win32XInputParser.*;
 /// Mailbox-timed XInput polling with packet suppression and motor deadlines.
 @NotNullByDefault
 final class Win32Controllers implements ControllerCapability {
+    /// Push-driven non-XInput controllers.
+    final Win32RawInputHid hid = new Win32RawInputHid();
     /// Private mailbox timer.
     static final long TIMER = 0x5849;
     /// Event-loop owner.
@@ -46,7 +48,10 @@ final class Win32Controllers implements ControllerCapability {
 
     /// Snapshot in slot order.
     @Override public @Unmodifiable List<ControllerInfo> connectedControllers() {
-        return Arrays.stream(devices).filter(Objects::nonNull).toList();
+        var result = new ArrayList<ControllerInfo>();
+        for (@Nullable var slot : devices) if (slot != null) result.add(slot);
+        hid.collect(result);
+        return List.copyOf(result);
     }
 
     /// Starts or retires the sole polling timer.
@@ -55,11 +60,11 @@ final class Win32Controllers implements ControllerCapability {
         if (next != null) {
             loop.requireOpen();
             if (api == null) api = Win32XInput.load();
-            if (api == null) return;
-            if (listener == null && Call.SetTimer.result(mailbox, TIMER, 16, MemorySegment.NULL) == 0)
+            if (api != null && listener == null && Call.SetTimer.result(mailbox, TIMER, 16, MemorySegment.NULL) == 0)
                 throw new IllegalStateException("Cannot start controller timer");
         } else if (listener != null) {
-            Call.KillTimer.number(mailbox, TIMER);
+            if (!hid.stop()) loop.report(new IllegalStateException("Cannot remove Raw Input gamepad registrations"));
+            if (api != null) Call.KillTimer.number(mailbox, TIMER);
             for (int i = 0; i < 4; i++) {
                 if (stop[i] != 0) setRumble(i, 0, 0, 0);
                 devices[i] = null;
@@ -67,6 +72,7 @@ final class Win32Controllers implements ControllerCapability {
             }
         }
         listener = next;
+        if (next != null) hid.start(mailbox, next);
     }
 
     /// Applies one motor command on the event thread.

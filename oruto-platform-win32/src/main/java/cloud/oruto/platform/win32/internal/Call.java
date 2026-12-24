@@ -32,6 +32,24 @@ enum Call {
     RemoveClipboardFormatListener(JAVA_INT, ADDRESS),
     /// Reads SYSTEM_POWER_STATUS.
     GetSystemPowerStatus(JAVA_INT, ADDRESS),
+    /// Subscribes or unsubscribes HID usage pairs.
+    RegisterRawInputDevices(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT),
+    /// Enumerates device handles.
+    GetRawInputDeviceList(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT),
+    /// Reads device identity, path or preparsed descriptor.
+    GetRawInputDeviceInfoW(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS),
+    /// Copies one native input packet.
+    GetRawInputData(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT),
+    /// HID collection capabilities.
+    HidP_GetCaps(JAVA_INT, ADDRESS, ADDRESS),
+    /// Digital report fields.
+    HidP_GetButtonCaps(JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// Analog report fields.
+    HidP_GetValueCaps(JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// Active usages on one button page.
+    HidP_GetUsages(JAVA_INT, JAVA_INT, JAVA_SHORT, JAVA_SHORT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT),
+    /// Raw analog sample.
+    HidP_GetUsageValue(JAVA_INT, JAVA_INT, JAVA_SHORT, JAVA_SHORT, JAVA_SHORT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT),
     /// Requests a shell verb.
     ShellExecuteW(ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT),
     /// Allocates an absolute shell item identifier.
@@ -313,15 +331,24 @@ enum Call {
             } catch (IllegalArgumentException unavailable) {
                 // Use 96 DPI without Shcore.
             }
+            try {
+                var hid = java.nio.file.Path.of(System.getenv("SystemRoot"), "System32", "hid.dll");
+                symbols = symbols.or(SymbolLookup.libraryLookup(hid, Arena.global()));
+            } catch (IllegalArgumentException | UnsatisfiedLinkError unavailable) {
+                // XInput remains available.
+            }
             var calls = values();
             var handles = new MethodHandle[calls.length];
             for (var call : calls) {
-                if (call == GetDpiForMonitor && symbols.find(call.name()).isEmpty()) continue;
+                if ((call == GetDpiForMonitor || call.name().startsWith("HidP_")) && symbols.find(call.name()).isEmpty()) continue;
                 handles[call.ordinal()] = linker.downcallHandle(symbols.find(call.name()).orElseThrow(), call.descriptor);
             }
             return handles;
         }
     }
+
+    /// Whether the optional entry point was resolved.
+    boolean available() { return Libraries.HANDLES[ordinal()] != null; }
 
     /// Calls a bound system function, preserving native runtime failures.
     @Nullable Object invoke(Object... arguments) {

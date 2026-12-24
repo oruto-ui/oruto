@@ -118,7 +118,7 @@ public final class XdgCall {
                 () -> new UnsupportedOperationException("Missing function " + symbol)),
                 descriptor(Objects.requireNonNull(signatures.get(symbol), symbol)),
                 capture(symbol) ? new Linker.Option[]{Linker.Option.captureCallState("errno")}
-                        : symbol.equals("fcntl") ? new Linker.Option[]{Linker.Option.firstVariadicArg(2)}
+                        : (symbol.equals("fcntl") || symbol.equals("ioctl") || symbol.equals("open")) ? new Linker.Option[]{Linker.Option.firstVariadicArg(2)}
                         : new Linker.Option[0]);
     }
 
@@ -185,12 +185,13 @@ public final class XdgCall {
     /// Generates metadata without linking any shared object.
     public static String metadata() {
         var down = new ArrayList<>(XdgEventLoop.CALLS.values());
+        down.addAll(List.of("ii", "iipi"));
         down.addAll(XdgKeyboard.signatures().values());
         down.addAll(WaylandHost.signatures().values());
         down.addAll(XcbHost.signatures().values());
         return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + entries(down, "")
                 + ",\n" + entries(List.of("ipli", "ipii", "lipl", "ip"), ", \"options\": {\"captureCallState\": true}")
-                + ",\n" + entries(List.of("iiii"), ", \"options\": {\"firstVariadicArg\": 2}")
+                + ",\n" + entries(List.of("iiii", "iilp", "ipi"), ", \"options\": {\"firstVariadicArg\": 2}")
                 + "\n    ],\n    \"upcalls\": [\n" + entries(WaylandHost.upcalls(), "") + "\n    ]\n  }\n}\n";
     }
 }

@@ -1,5 +1,6 @@
 package cloud.oruto.platform.xdg.internal;
 
+import java.util.List;
 import cloud.oruto.spi.host.HostEventLoop;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -19,6 +20,34 @@ import static java.lang.foreign.ValueLayout.*;
 @SuppressWarnings("restricted")
 @NotNullByDefault
 public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
+    /// Stable callback identities across nested display dispatch.
+    @NotNullByDefault private record Watch(int fd, Runnable callback) {}
+    /// Snapshot replaced only on subscription changes.
+    private @Unmodifiable List<Watch> watches = java.util.List.of();
+
+    /// Adds a readable descriptor on the platform thread.
+    public void watchFd(int fd, Runnable callback) {
+        check();
+        if (fd < 0 || watches.stream().anyMatch(w -> w.fd == fd)) throw new IllegalArgumentException();
+        var copy = new java.util.ArrayList<>(watches);
+        copy.add(new Watch(fd, callback));
+        watches = java.util.List.copyOf(copy);
+    }
+
+    /// Retires a descriptor before closing it.
+    public void unwatchFd(int fd) {
+        check();
+        watches = watches.stream().filter(w -> w.fd != fd).toList();
+    }
+
+    /// Schedules a cancellable platform-thread deadline.
+    Runnable scheduleAt(long time, Runnable callback) {
+        check();
+        var entry = new Deadline(time, callback);
+        deadlines.add(entry);
+        return () -> deadlines.remove(entry);
+    }
+
     /// XDG LP64 libc contracts.
     static final @Unmodifiable Map<String, String> CALLS = Map.of("pipe", "ip", "fcntl", "iiii", "poll", "ipli",
             "read", "lipl", "write", "lipl", "close", "ii", "getuid", "i");
@@ -152,10 +181,22 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
                     deadlines.remove().callback.run();
                 }
                 boolean write = driver.prepare();
+                var snapshot = watches;
+                int count = 2 + snapshot.size();
+                if (fds.byteSize() < 8L * count) {
+                    fds = local.allocate(16L * count, 4);
+                    fds.set(JAVA_INT, 0, driver.fd());
+                    fds.set(JAVA_INT, 8, wakeRead);
+                    fds.set(JAVA_SHORT, 12, (short) 1);
+                }
+                for (int i = 0; i < snapshot.size(); i++) {
+                    fds.set(JAVA_INT, 16 + i * 8L, snapshot.get(i).fd);
+                    fds.set(JAVA_SHORT, 20 + i * 8L, (short) 1);
+                }
                 int ready = -1, error = 0, events = 0;
                 try {
                     fds.set(JAVA_SHORT, 4, (short) (write ? 5 : 1));
-                    ready = libc.i("poll", fds, 2, timeout());
+                    ready = libc.i("poll", fds, count, timeout());
                     if (ready < 0) error = XdgCall.errno();
                     else events = fds.get(JAVA_SHORT, 6);
                 } finally {
@@ -163,6 +204,12 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
                 }
                 if (ready < 0 && error != 4) throw new IllegalStateException("poll failed: " + error);
                 if ((events & 56) != 0) throw new IllegalStateException("XDG display disconnected");
+                for (int i = 0; ready > 0 && i < snapshot.size(); i++) {
+                    var watch = snapshot.get(i);
+                    if (fds.get(JAVA_SHORT, 22 + i * 8L) == 0 || snapshot != watches && !watches.contains(watch)) continue;
+                    try { watch.callback.run(); }
+                    catch (Throwable failure) { report(failure); }
+                }
                 if (ready > 0 && (fds.get(JAVA_SHORT, 14) & 1) != 0) {
                     while (libc.l("read", wakeRead, scratch, 1) < 0) {
                         if (XdgCall.errno() != 4) throw new IllegalStateException("Wake pipe read failed");
@@ -180,6 +227,7 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
         closed = exiting = true;
         tasks.clear();
         deadlines.clear();
+        watches = java.util.List.of();
         libc.i("close", wakeRead);
         libc.i("close", wakeWrite);
         arena.close();

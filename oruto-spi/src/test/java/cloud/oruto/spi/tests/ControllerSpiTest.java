@@ -70,4 +70,33 @@ class ControllerSpiTest {
         assertThrows(IllegalArgumentException.class, () -> new ControllerInfo(1, "", 0, 0, "",
                 ControllerGlyphStyle.GENERIC, false, false, false, 101, false, ""));
     }
+
+    /// Firmware fallback, half axes, hat diagonals and absent inputs.
+    @Test void evaluate() {
+        var db = GameControllerDb.withBuiltins();
+        var pad = db.findByIds(3, 0x57e, 0x2009, 0x9999, "Linux");
+        var keys = new boolean[8];
+        keys[6] = true;
+        float[] values = {-.5f, .75f, 0};
+        int[] hats = {9};
+        assertEquals(1f, pad.evaluateAxis(GamepadAxis.LEFT_TRIGGER, keys, values, hats));
+        assertEquals(0f, pad.evaluateAxis(GamepadAxis.RIGHT_TRIGGER, keys, values, hats));
+        assertTrue(pad.evaluateButton(GamepadButton.DPAD_UP, keys, values, hats));
+        assertTrue(pad.evaluateButton(GamepadButton.DPAD_LEFT, keys, values, hats));
+        assertFalse(pad.evaluateButton(GamepadButton.DPAD_RIGHT, keys, values, hats));
+        var id = GameControllerDb.sdlGuid(3, 1, 2, 3);
+        var custom = db.load(id + ",Custom,a:-a0,b:+a1~,x:a1,y:b6,lefttrigger:a0,righttrigger:-a1~,"
+                + "leftx:a1~,lefty:h0.8,rightx:b6,righty:a9").findByIds(3, 1, 2, 3, "Windows");
+        assertTrue(custom.evaluateButton(GamepadButton.SOUTH, keys, values, hats));
+        assertFalse(custom.evaluateButton(GamepadButton.EAST, keys, values, hats));
+        assertTrue(custom.evaluateButton(GamepadButton.WEST, keys, values, hats));
+        assertTrue(custom.evaluateButton(GamepadButton.NORTH, keys, values, hats));
+        assertEquals(.25f, custom.evaluateAxis(GamepadAxis.LEFT_TRIGGER, keys, values, hats));
+        assertEquals(.75f, custom.evaluateAxis(GamepadAxis.RIGHT_TRIGGER, keys, values, hats));
+        assertEquals(-.75f, custom.evaluateAxis(GamepadAxis.LEFT_X, keys, values, hats));
+        assertEquals(1, custom.evaluateAxis(GamepadAxis.LEFT_Y, keys, values, hats));
+        assertEquals(1, custom.evaluateAxis(GamepadAxis.RIGHT_X, keys, values, hats));
+        assertEquals(0, custom.evaluateAxis(GamepadAxis.RIGHT_Y, keys, values, hats));
+        assertEquals(0, custom.evaluateAxis(GamepadAxis.LEFT_TRIGGER, keys, new float[0], hats));
+    }
 }

@@ -13,6 +13,9 @@ import static cloud.oruto.platform.macos.internal.MacosObjc.*;
 @NotNullByDefault
 @SuppressWarnings({"try","exports"})
 public final class MacosPlatformHost implements PlatformHost {
+    /// On-demand game controller service.
+    private final MacosControllers controllers = new MacosControllers(this);
+
     /// Native dispatch loop.
     final MacosEventLoop loop;
     /// Shared desktop services.
@@ -97,6 +100,7 @@ public final class MacosPlatformHost implements PlatformHost {
         }
         if (type == DisplayTopologyCapability.class) return type.cast(displays);
         if (type == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return type.cast(new MacosScreenCapture(displays));
+        if (type == cloud.oruto.spi.controller.ControllerCapability.class) return type.cast(controllers);
         if (type == SystemPowerCapability.class) return type.cast(desktop.power);
         return type.isInstance(desktop) ? type.cast(desktop) : null;
     }
@@ -106,6 +110,7 @@ public final class MacosPlatformHost implements PlatformHost {
         closed = true;
         try {
             for (var surface : List.copyOf(surfaces).reversed()) surface.close();
+            controllers.close();
             desktop.close();
             send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"removeObserver:",screenObserver);
             MacosClasses.SCREEN_OBSERVERS.remove(screenObserver.address());

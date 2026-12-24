@@ -29,6 +29,9 @@ import static java.lang.foreign.ValueLayout.*;
 public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     /// Lazily allocated XInput state.
     private @Nullable Win32Controllers controllers;
+    /// Indicates whether the mailbox is subscribed to gamepad HID collections.
+    public boolean gamepadHidRegistered() { return controllers != null && controllers.hid.registered(); }
+
     /// Controller service sharing the mailbox.
     public cloud.oruto.spi.controller.ControllerCapability controllers() {
         requireOpen();
@@ -271,6 +274,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                 return 0;
             }
             if (mailbox != null && hwnd.address() == mailbox.address() && !closed) {
+                if (controllers != null && (message == 0xfe || message == 0xff))
+                    controllers.hid.dispatch(message, wParam, lParam);
                 if (message == 0x0113 && wParam == Win32Controllers.TIMER && controllers != null) {
                     controllers.poll();
                     return 0;

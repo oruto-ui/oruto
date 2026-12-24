@@ -1,5 +1,6 @@
 package cloud.oruto.platform.xdg;
 
+import cloud.oruto.platform.xdg.internal.XdgControllers;
 import cloud.oruto.platform.xdg.internal.XdgPower;
 import cloud.oruto.platform.xdg.internal.portal.PortalDesktopLaunch;
 import cloud.oruto.platform.xdg.internal.*;
@@ -22,6 +23,9 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class XdgPlatformHost implements PlatformHost {
+    /// Descriptor-driven controller service.
+    private final XdgControllers controllers;
+
     /// Optional status notifier exports.
     private @Nullable StatusNotifierTray tray;
     /// Optional portal sessions.
@@ -60,6 +64,7 @@ public final class XdgPlatformHost implements PlatformHost {
             loop.attach(display);
             bus = session();
             desktop = new PortalDesktopLaunch(bus);
+            controllers = new XdgControllers(loop);
             power = new XdgPower(loop::post);
             appearance = new PortalAppearance(bus, loop::post);
             dialogs = new PortalFileDialog(bus);
@@ -141,6 +146,7 @@ public final class XdgPlatformHost implements PlatformHost {
         if (type == cloud.oruto.spi.host.DisplayTopologyCapability.class) return type.cast(display.topology());
         if (type == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return type.cast(capture);
         if (type == cloud.oruto.spi.host.DesktopLaunchCapability.class) return type.cast(desktop);
+        if (type == cloud.oruto.spi.controller.ControllerCapability.class) return type.cast(controllers);
         if (type == cloud.oruto.spi.host.SystemPowerCapability.class) return type.cast(power);
         if (type == FileDialogCapability.class) return type.cast(dialogs);
         if (type == SystemAppearanceCapability.class) return type.cast(appearance);
@@ -152,6 +158,7 @@ public final class XdgPlatformHost implements PlatformHost {
         loop.check();
         if (closed) return;
         closed = true;
+        controllers.close();
         power.setListener(null);
         if (tray!=null) tray.close();
         if (shortcuts!=null) shortcuts.close();

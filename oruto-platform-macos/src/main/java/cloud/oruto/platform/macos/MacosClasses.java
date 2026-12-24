@@ -48,6 +48,10 @@ final class MacosClasses {
                 @Nullable MacosSurface surface = null;
                 try {
                     long receiver = ((MemorySegment)args[0]).address();
+                    if (name.startsWith("controller")) {
+                        MacosControllers.callback(receiver, name.equals("controllerTick:"));
+                        return NULL;
+                    }
                     if (name.equals("trayAction:")) {
                         @Nullable var tray = TRAYS.get(receiver);
                         if (tray != null) tray.dispatch((MemorySegment)args[2]);
@@ -93,6 +97,9 @@ final class MacosClasses {
     /// Registers only after the main-thread guard.
     static synchronized void install() {
         if (installed) return;
+        var controller = subclass("NSObject", "OrutoControllerObserver");
+        methods(controller, "vppp", "controllerConnected: controllerDisconnected: controllerTick:");
+        call("objc_registerClassPair", controller);
         var observer = subclass("NSObject","OrutoScreenObserver");
         methods(observer,"vppp","screensChanged: clipboardChanged: powerChanged: trayAction:");
         call("objc_registerClassPair",observer);

@@ -30,6 +30,11 @@ public final class MacosLiveSmoke {
         try (var host=new MacosPlatformHost()) {
             host.setUncaughtUpcallHandler(errors::add);
             assertNotNull(host.queryCapability(SystemAppearanceCapability.class));
+            var controllers = Objects.requireNonNull(host.queryCapability(cloud.oruto.spi.controller.ControllerCapability.class));
+            controllers.setListener(new cloud.oruto.spi.controller.ControllerListener() {});
+            assertFalse(controllers.setRumble(-1, 1, 1, 10));
+            controllers.setListener(null);
+            assertTrue(controllers.connectedControllers().isEmpty());
             var power = Objects.requireNonNull(host.queryCapability(cloud.oruto.spi.host.SystemPowerCapability.class));
             assertNotNull(power.currentPowerState());
             power.setListener(value -> assertNotNull(value));

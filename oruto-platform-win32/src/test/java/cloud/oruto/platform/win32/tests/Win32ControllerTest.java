@@ -36,8 +36,12 @@ class Win32ControllerTest {
         try (var host = new Win32PlatformHost()) {
             var driver = Objects.requireNonNull(host.queryCapability(ControllerCapability.class));
             driver.setListener(new ControllerListener() {});
+            var loop = (cloud.oruto.platform.win32.internal.Win32EventLoop) host.eventLoop();
+            assertTrue(loop.gamepadHidRegistered());
             assertFalse(driver.setRumble(99, 1, 1, 100));
             driver.setListener(null);
+            assertFalse(loop.gamepadHidRegistered());
+            assertTrue(driver.connectedControllers().isEmpty());
             driver.setListener(new ControllerListener() {});
         }
     }

@@ -26,6 +26,36 @@ public final class GameControllerDb {
             buttons = Map.copyOf(buttons);
             axes = Map.copyOf(axes);
         }
+
+        /// Tests a digital, hat or thresholded analog binding. Missing inputs are neutral.
+        public boolean evaluateButton(GamepadButton button, boolean[] rawButtons, float[] rawAxes, int[] rawHats) {
+            return pressed(buttons.get(button), rawButtons, rawAxes, rawHats);
+        }
+
+        /// Resolves the selected half after inversion.
+        private static boolean pressed(@Nullable Binding source, boolean[] keys, float[] values, int[] hats) {
+            return switch (source) {
+                case null -> false;
+                case ButtonBinding(int i) -> i >= 0 && i < keys.length && keys[i];
+                case HatBinding(int i, int mask) -> i >= 0 && i < hats.length && (hats[i] & mask) != 0;
+                case AxisBinding(int i, int direction, boolean inverted) -> {
+                    if (i < 0 || i >= values.length) yield false;
+                    float v = inverted ? -values[i] : values[i];
+                    yield direction == 0 ? Math.abs(v) >= .5f : v * Integer.signum(direction) >= .5f;
+                }
+            };
+        }
+
+        /// Returns a signed stick or unipolar trigger value.
+        public float evaluateAxis(GamepadAxis axis, boolean[] rawButtons, float[] rawAxes, int[] rawHats) {
+            @Nullable var source = axes.get(axis);
+            if (!(source instanceof AxisBinding(int i, int direction, boolean inverted)))
+                return pressed(source, rawButtons, rawAxes, rawHats) ? 1f : 0f;
+            if (i < 0 || i >= rawAxes.length || !Float.isFinite(rawAxes[i])) return 0;
+            float v = Math.clamp(inverted ? -rawAxes[i] : rawAxes[i], -1f, 1f);
+            if (axis != GamepadAxis.LEFT_TRIGGER && axis != GamepadAxis.RIGHT_TRIGGER) return v;
+            return direction == 0 ? (v + 1f) * .5f : Math.max(0f, direction < 0 ? -v : v);
+        }
     }
 
     /// SDL input grammar.
@@ -72,6 +102,13 @@ public final class GameControllerDb {
                                 : vid == 0x054c ? "a:b0,b:b1,x:b3,y:b2,rightx:a2,righty:a5,lefttrigger:a3,righttrigger:a4,back:b8,start:b9,guide:b10,leftstick:b11,rightstick:b12,"
                                 : "a:b0,b:b1,x:b2,y:b3,rightx:a3,righty:a4,lefttrigger:a2,righttrigger:a5,")
                         .append('\n');
+                if (vid == 0x054c) {
+                    text.append(sdlGuid(3, vid, pid, version)).append(',').append(row.substring(9))
+                            .append(",platform:Windows,a:b1,b:b2,x:b0,y:b3,leftshoulder:b4,rightshoulder:b5,")
+                            .append("back:b8,start:b9,leftstick:b10,rightstick:b11,guide:b12,misc1:b13,")
+                            .append("leftx:a0,lefty:a1,rightx:a2,righty:a5,lefttrigger:a3,righttrigger:a4,")
+                            .append("dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8\n");
+                }
             }
         }
         return new GameControllerDb().load(text.toString());
@@ -120,5 +157,11 @@ public final class GameControllerDb {
     public @Nullable Mapping find(String guid, String platform) {
         String id = guid.toLowerCase(Locale.ROOT);
         return rows.getOrDefault(id + platform.toLowerCase(Locale.ROOT), rows.get(id));
+    }
+
+    /// Prefers the exact firmware revision, then the version-independent row.
+    public @Nullable Mapping findByIds(int busType, int vendorId, int productId, int version, String platform) {
+        @Nullable var row = find(sdlGuid(busType, vendorId, productId, version), platform);
+        return row != null || version == 0 ? row : find(sdlGuid(busType, vendorId, productId, 0), platform);
     }
 }

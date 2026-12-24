@@ -97,6 +97,11 @@ final class XdgWaylandAndXcbSmokeTest {
             host.setUncaughtUpcallHandler(errors::add);
             assertEquals(backend, host.activeBackend());
             assertNotNull(host.queryCapability(ClipboardCapability.class));
+            var controllers = Objects.requireNonNull(host.queryCapability(cloud.oruto.spi.controller.ControllerCapability.class));
+            controllers.setListener(new cloud.oruto.spi.controller.ControllerListener() {});
+            assertFalse(controllers.setRumble(-1, 1, 1, 10));
+            controllers.setListener(null);
+            assertTrue(controllers.connectedControllers().isEmpty());
             var power = Objects.requireNonNull(host.queryCapability(cloud.oruto.spi.host.SystemPowerCapability.class));
             assertNotNull(power.currentPowerState());
             power.setListener(value -> assertNotNull(value));
