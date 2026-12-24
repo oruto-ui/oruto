@@ -1,4 +1,9 @@
 package cloud.oruto.demo;
+import cloud.oruto.widgets.Tooltip;
+import cloud.oruto.widgets.SplitPane;
+import cloud.oruto.widgets.Disclosure;
+import cloud.oruto.widgets.SplitPaneItem;
+import cloud.oruto.widgets.SplitOrientation;
 
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.component.EnvironmentProvider;
@@ -98,10 +103,11 @@ final class StudioWorkspacePage {
 
         var hero = heroBanner(state, waveformWithMenu);
         var transport = transportStrip(state, detailsButton, openResetDialog, openExportDialog);
-        var inspector = Row.create().gap(16).crossAxisAlignment(CrossAxisAlignment.START)
-                .children(
-                        FlexItem.grow(1).applyTo(clipInspectorCard(state, detailsButton, openDetailsPopup)),
-                        FlexItem.grow(1).applyTo(outputInspectorCard(state)));
+        var inspector = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+                SplitPaneItem.of(Disclosure.of("Clip Inspector",
+                        clipInspectorCard(state, detailsButton, openDetailsPopup)).initiallyExpanded(true)).minExtent(240),
+                SplitPaneItem.of(Disclosure.of("Output Inspector",
+                        outputInspectorCard(state)).initiallyExpanded(true)).minExtent(240)));
 
         return Column.create().gap(16).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(hero, transport, inspector, typography(state));
@@ -274,9 +280,10 @@ final class StudioWorkspacePage {
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(duration.environment()).palette().textSecondary()));
 
         var left = Row.create().gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(playBtn, selectAllBtn, resetBtn, detailsButton.size(ControlSize.S));
+                .children(Tooltip.of(playBtn, "Play or pause selection").shortcut("Space"), selectAllBtn,
+                        Tooltip.of(resetBtn, "Restore clip defaults"), detailsButton.size(ControlSize.S));
         var right = Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(duration, exportBtn);
+                .children(duration, Tooltip.of(exportBtn, "Review export settings").shortcut("Enter"));
 
         return StudioComponents.card(
                 Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER)

@@ -1,4 +1,6 @@
 package cloud.oruto.widgets;
+import cloud.oruto.core.input.HoverBoundary;
+import java.util.ArrayList;
 
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.widgets.collection.VirtualTable;
@@ -11,7 +13,29 @@ import org.jetbrains.annotations.Unmodifiable;
 /// A button opening a keyboard-navigable command menu.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class Menu extends PopupChoice<Menu> {
+public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
+    /// Parent row for each command, or minus one at the top level.
+    private final int[] parents;
+    /// Number of top-level rows.
+    private final int roots;
+    /// Optional owner for sibling traversal.
+    @Nullable MenuBar bar;
+
+    @Override public void onHoverWithin(boolean hovered) {
+        if (hovered && bar != null) bar.hover(this);
+    }
+
+    @Override boolean sibling(int delta) {
+        if (bar == null) return false;
+        bar.step(this, delta);
+        return true;
+    }
+
+    @Override int parentIndex(int i) { return i < 0 ? -1 : parents[i]; }
+    @Override int rootCount() { return roots; }
+    @Override boolean checked(int i) { return items.get(i).checked(); }
+    @Override boolean branch(int i) { return i >= 0 && !items.get(i).children().isEmpty(); }
+
     /// Displayed command collection.
     private final @Unmodifiable List<MenuItem> items;
     /// Trigger label.
@@ -37,23 +61,34 @@ public final class Menu extends PopupChoice<Menu> {
     }
 
     /// Creates an anchored menu.
-    private Menu(String title, List<MenuItem> items) {
+    private Menu(String title, List<MenuItem> items, int roots) {
         super(items.stream().map(MenuItem::label).toList(), false);
         this.items = List.copyOf(items);
         this.title = title;
+        this.roots = roots;
+        parents = new int[items.size()];
+        java.util.Arrays.fill(parents, -1);
+        int offset = roots;
+        for (int i = 0; i < items.size(); i++) {
+            int end = offset + items.get(i).children().size();
+            java.util.Arrays.fill(parents, offset, end, i);
+            offset = end;
+        }
         semanticName(title);
     }
 
     /// Builds a command group with a trigger.
     public static Menu of(String title, List<MenuItem> items) {
-        return new Menu(title, items);
+        var flat = new ArrayList<>(items);
+        for (int i = 0; i < flat.size(); i++) flat.addAll(flat.get(i).children());
+        return new Menu(title, flat, items.size());
     }
 
     /// Accessible description and visible trigger.
     @Override String caption() { return title; }
 
     /// Separators cannot receive focus.
-    @Override boolean separator(int i) { return items.get(i).action() == null; }
+    @Override boolean separator(int i) { return !branch(i) && items.get(i).action() == null; }
 
     /// Skips unavailable actions during traversal.
     @Override boolean disabledAt(int i) { return items.get(i).disabled() || separator(i); }

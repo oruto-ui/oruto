@@ -1,4 +1,6 @@
 package cloud.oruto.demo;
+import cloud.oruto.widgets.ToastController;
+import cloud.oruto.widgets.ToastRequest;
 
 import cloud.oruto.core.input.InputModality;
 import cloud.oruto.spi.controller.*;
@@ -329,6 +331,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
             board.write(DataTransfer.builder().putBytes(DataTransfer.IMAGE_PNG,
                     marked?annotated(shot.view()):shot.png()).build());
             status.set("PNG copied to the clipboard.");
+            notifications.show(ToastRequest.success("PNG copied to the clipboard."));
         } catch (RuntimeException error) { status.set("Clipboard unavailable."); }
     }
 
@@ -572,4 +575,6 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
                             case GENERIC -> "[South] Confirm    [East] Back    [L/R]";
                         } + " Switch Tabs    [D-Pad/LS] Move    [RS] Scroll").style(s -> s.foreground(Color.WHITE))));
     }
+    /// Receives successful clipboard notifications.
+    ToastController notifications = new ToastController();
 }

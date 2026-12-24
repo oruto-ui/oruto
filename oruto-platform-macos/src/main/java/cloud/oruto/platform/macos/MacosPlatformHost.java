@@ -22,6 +22,8 @@ public final class MacosPlatformHost implements PlatformHost {
     final MacosDesktop desktop;
     /// Optional status bar.
     private @Nullable MacosTray tray;
+    /// Global menu owner, allocated only for hosts that request the capability.
+    private @Nullable MacosAppMenu appMenu;
     /// Optional Carbon registration.
     private @Nullable MacosGlobalShortcuts shortcuts;
     /// AppKit screen coordinates.
@@ -95,6 +97,10 @@ public final class MacosPlatformHost implements PlatformHost {
             if (shortcuts == null) shortcuts = new MacosGlobalShortcuts(this);
             return type.cast(shortcuts);
         }
+        if (type == AppMenuCapability.class) {
+            if (appMenu == null) appMenu = new MacosAppMenu(this);
+            return type.cast(appMenu);
+        }
         if (type == DisplayTopologyCapability.class) return type.cast(displays);
         if (type == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return type.cast(new MacosScreenCapture(displays));
         if (type == cloud.oruto.spi.controller.ControllerCapability.class) return type.cast(controllers);
@@ -108,6 +114,7 @@ public final class MacosPlatformHost implements PlatformHost {
         closed = true;
         try (var scope = pool()) {
             for (var surface : List.copyOf(surfaces).reversed()) surface.close();
+            if (appMenu != null) appMenu.clearApplicationMenu();
             controllers.close();
             desktop.close();
             send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"removeObserver:",screenObserver);

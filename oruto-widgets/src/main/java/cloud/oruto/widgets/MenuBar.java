@@ -1,0 +1,84 @@
+package cloud.oruto.widgets;
+import cloud.oruto.spi.host.AppMenu;
+import cloud.oruto.spi.host.AppMenuItem;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.core.component.*;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.semantics.*;
+import cloud.oruto.core.widgets.*;
+import java.util.List;
+
+import cloud.oruto.core.focus.*;
+import java.util.HashMap;
+import java.util.Map;
+
+/// Application commands hosted by the platform or the widget tree.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class MenuBar extends Component {
+    /// Snapshot of the top-level command groups.
+    private final @Unmodifiable List<MenuBarMenu> menus;
+    /// In-window triggers in traversal order.
+    private @Unmodifiable List<Menu> buttons = List.of();
+    /// Whether to prefer the host menu when available.
+    private boolean useNative = true;
+
+    /// Captures the command groups in display order.
+    private MenuBar(List<MenuBarMenu> menus) { this.menus = List.copyOf(menus); }
+    /// Creates an application menu bar.
+    public static MenuBar of(List<MenuBarMenu> menus) { return new MenuBar(menus); }
+    /// Selects the preferred presentation before mounting.
+    public MenuBar useNativeMenuBarWhenAvailable(boolean value) { useNative = value; return this; }
+    @Override public SemanticRole semanticRole() { return SemanticRole.MENU_BAR; }
+
+    @Override protected Widget build(BuildContext cx) {
+        var app = cx.environment().get(Environment.APP_MENU);
+        if (useNative && app != null) {
+            var actions = new HashMap<String, Runnable>();
+            var tree = java.util.stream.IntStream.range(0, menus.size()).mapToObj(i -> {
+                var menu = menus.get(i);
+                return new AppMenu(menu.title(), descriptors(menu.items(), actions, "menu-" + i));
+            }).toList();
+            var guard = cx.mountGuard();
+            app.setApplicationMenu(tree, id -> {
+                var action = actions.get(id);
+                if (guard.isAlive() && action != null) action.run();
+            });
+            cx.scope().onDispose(app::clearApplicationMenu);
+            return Box.create().height(0);
+        }
+        buttons = menus.stream().map(m -> Menu.of(m.title(), m.items())).toList();
+        for (var button : buttons) button.bar = this;
+        return Row.create().gap(2).children(buttons.toArray(Widget[]::new));
+    }
+
+    /// Assigns path-based command IDs independent of localized labels.
+    private static @Unmodifiable List<AppMenuItem> descriptors(List<MenuItem> items, Map<String, Runnable> actions, String prefix) {
+        return java.util.stream.IntStream.range(0, items.size()).mapToObj(index -> {
+            var item = items.get(index);
+            String id = prefix + "-" + index;
+            if (item.action() != null && !item.disabled()) actions.put(id, item.action());
+            return new AppMenuItem(id, item.label(), item.shortcut(), item.disabled(), item.checked(),
+                    item.action() == null && item.children().isEmpty(), descriptors(item.children(), actions, id));
+        }).toList();
+    }
+
+    /// Switches an already open dropdown without requiring another click.
+    void hover(Menu menu) {
+        for (var other : buttons) if (other != menu && other.isExpanded()) {
+            other.dismiss(false);
+            menu.open(false, false, null);
+            return;
+        }
+    }
+
+    /// Moves keyboard focus, preserving open or closed presentation.
+    void step(Menu menu, int delta) {
+        var next = buttons.get(Math.floorMod(buttons.indexOf(menu) + delta, buttons.size()));
+        if (menu.isExpanded()) {
+            menu.dismiss(false);
+            next.open();
+        } else focusManager().requestFocus(new FocusTarget(next), FocusOrigin.KEYBOARD);
+    }
+}

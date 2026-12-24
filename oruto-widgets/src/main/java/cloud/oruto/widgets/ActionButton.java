@@ -220,11 +220,29 @@ public final class ActionButton extends FormControl<ActionButton> {
             float stroke = c.size == ControlSize.S ? 1.4f : 1.55f;
             canvas.withClip(r, clip -> {
                 float start = (c.length(box) - span) / 2;
-                if (c.leading != null) VectorIcons.paint(clip, c.leading, c.slot(box, start, iconSize, iconSize), ink, stroke);
+                if (c.leading != null) VectorIcons.paint(clip, c.expansion != null && c.expansion.getAsBoolean() ? StandardIcon.CHEVRON_DOWN : c.leading, c.slot(box, start, iconSize, iconSize), ink, stroke);
                 c.text(clip, box, start + (c.leading == null ? 0 : iconSize + iconGap), text, ink);
                 if (c.trailing != null) VectorIcons.paint(clip, c.trailing, c.slot(box, start + span - iconSize, iconSize, iconSize), ink, stroke);
             });
             c.ring(canvas, box, radius, null);
         }
     }
+
+    /// Optional disclosure state for the leading chevron and accessibility tree.
+    private java.util.function.@Nullable BooleanSupplier expansion;
+
+    @Override protected void onMount() {
+        super.onMount();
+        if (expansion != null) watchPaint(expansion::getAsBoolean);
+    }
+
+    ActionButton expansion(java.util.function.BooleanSupplier state) {
+        expansion = state;
+        return leadingIcon(StandardIcon.CHEVRON_RIGHT);
+    }
+
+    @Override public int semanticFlags(@Nullable PartId part) {
+        return super.semanticFlags(part) | (expansion != null && expansion.getAsBoolean() ? SemanticFlag.EXPANDED.mask() : 0);
+    }
+
 }

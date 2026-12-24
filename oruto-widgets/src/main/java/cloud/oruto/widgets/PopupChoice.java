@@ -117,6 +117,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     @Override public final int semanticFlags(@Nullable PartId part) {
         if (part == null) return expanded ? SemanticFlag.EXPANDED.mask() : 0;
         int index = ids.indexOf(part);
+        if (index >= 0 && branch(index) && inPath(index) && active != index) return SemanticFlag.EXPANDED.mask();
+        if (index >= 0 && checked(index)) return SemanticFlag.CHECKED.mask();
         return combo && index >= 0 && index == selectedIndex() ? SemanticFlag.SELECTED.mask() : 0;
     }
 
@@ -225,7 +227,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
 
     /// Cyclic command traversal.
     final int next(int from, int delta) {
-        return Navigation.next(ids.size(), from, delta, this::disabledAt);
+        int parent = parentIndex(active);
+        return Navigation.next(ids.size(), from, delta, i -> parentIndex(i) != parent || disabledAt(i));
     }
 
     /// Changes only the active descendant and scrolls only when it leaves the visible window.
@@ -236,13 +239,13 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     /// Updates the highlight, optionally scrolling it into view for keyboard traversal.
     final void highlight(int index, boolean ensureVisible) {
         if (index < 0 || active == index) return;
+        boolean mayScroll = parentIndex(active) != parentIndex(index);
         active = index;
-        boolean mayScroll = false;
         if (ensureVisible) {
             ensureActiveVisible = true;
             if (scrollIndex >= 0) {
                 int count = Math.max(1, lastVisibleCount);
-                mayScroll = index < scrollIndex || index >= scrollIndex + count;
+                mayScroll |= index < scrollIndex || index >= scrollIndex + count;
             }
         }
         markDirty(DirtyDomain.PAINT);
@@ -261,7 +264,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
 
     /// Shifts the visible popup window by whole rows without changing the active highlight.
     final void scrollByRows(int delta) {
-        int maxFirst = lastMaxFirst > 0 ? lastMaxFirst : Math.max(0, ids.size() - Math.max(1, lastVisibleCount));
+        int maxFirst = lastMaxFirst > 0 ? lastMaxFirst : Math.max(0, rootCount() - Math.max(1, lastVisibleCount));
         int current = scrollIndex < 0 ? 0 : scrollIndex;
         int next = Math.clamp(current + delta, 0, maxFirst);
         if (next == current && scrollIndex >= 0) return;
@@ -274,6 +277,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     /// Accepts a command only while its popup is active.
     final boolean accept(int index) {
         if (!expanded || index < 0 || disabledAt(index)) return false;
+        if (branch(index)) return enter(index);
         close();
         choose(index);
         return true;
@@ -289,7 +293,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         typedAt = time;
         for (int i = 0; i < labels.size(); i++) {
             int index = (active + i + (fresh ? 1 : 0)) % labels.size();
-            if (!disabledAt(index) && labels.get(index).toLowerCase(Locale.ROOT).startsWith(prefix)) {
+            if (parentIndex(index) == parentIndex(active) && !disabledAt(index) && labels.get(index).toLowerCase(Locale.ROOT).startsWith(prefix)) {
                 highlight(index);
                 return;
             }
@@ -325,7 +329,10 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             }
             @Nullable var part = cx.targetPartId();
             int i = part == null ? -1 : c.ids.indexOf(part);
-            if (action == PointerAction.MOVE && i >= 0 && !c.disabledAt(i)) c.highlight(i, false);
+            if (action == PointerAction.MOVE && i >= 0 && !c.disabledAt(i)) {
+                if (c.branch(i)) c.enter(i);
+                else c.highlight(i, false);
+            }
             if (action != PointerAction.DOWN) return;
             if (part != null) c.accept(i);
             else if (c.isExpanded()) c.close();
@@ -342,7 +349,9 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                     if (!c.isExpanded()) return;
                     c.leave((event.modifiersMask() & KeyEvent.SHIFT) != 0);
                 }
-                case ESCAPE -> { if (!c.isExpanded()) return; c.close(); }
+                case ESCAPE -> { if (!c.isExpanded()) return; if (!c.back()) c.close(); }
+                case LEFT -> { if (!c.back() && !c.sibling(-1)) return; }
+                case RIGHT -> { if (!c.enter(active) && !c.sibling(1)) return; }
                 case ENTER, SPACE -> { if (c.isExpanded()) c.accept(active); else c.open(); }
                 case DOWN, UP -> {
                     int delta = event.physicalKey() == PhysicalKey.DOWN ? 1 : -1;
@@ -448,7 +457,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     /// Measures preferred dropdown inline width from labels, hints and checkmark gutter.
     private float preferredWidth(Rect b, boolean vertical) {
         float maxInline = vertical ? 140f : Math.max(140f, b.width());
-        float leading = combo ? 28f : 12f;
+        float leading = 36f;
         for (int i = 0; i < labels.size(); i++) {
             if (separator(i)) continue;
             @Nullable var main = label(labels.get(i));
@@ -478,7 +487,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         float after = (v ? clip.maxX() : clip.maxY()) - start;
         float before = edge - (v ? clip.x() : clip.y()) - 4;
         float total = 0;
-        for (int i = 0; i < ids.size(); i++) total += rowExtent(i);
+        for (int i = 0; i < rootCount(); i++) total += rowExtent(i);
         float available = Math.max(theme().height(ControlSize.M), Math.max(after, before));
         float extent = Math.min(total, available);
         boolean reverse = environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL;
@@ -501,31 +510,32 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         boolean v = mode.isVertical();
         float panelExtent = v ? panel.width() : panel.height();
         float tail = 0;
-        int maxFirst = Math.max(0, ids.size() - 1);
-        for (int i = ids.size() - 1; i >= 0; i--) {
+        int maxFirst = Math.max(0, rootCount() - 1);
+        for (int i = rootCount() - 1; i >= 0; i--) {
             float size = rowExtent(i);
-            if (i < ids.size() - 1 && tail + size > panelExtent + 0.5f) break;
+            if (i < rootCount() - 1 && tail + size > panelExtent + 0.5f) break;
             tail += size;
             maxFirst = i;
         }
         lastMaxFirst = maxFirst;
         float acc = 0;
         int count = 0;
-        for (int i = 0; i < ids.size(); i++) {
+        for (int i = 0; i < rootCount(); i++) {
             float size = rowExtent(i);
             if (count > 0 && acc + size > panelExtent + 0.5f) break;
             acc += size;
             count++;
         }
         int visible = Math.max(1, count);
-        if (scrollIndex < 0) scrollIndex = Math.clamp(active - visible / 2, 0, maxFirst);
+        if (scrollIndex < 0) scrollIndex = Math.clamp(rootIndex(active) - visible / 2, 0, maxFirst);
         else scrollIndex = Math.clamp(scrollIndex, 0, maxFirst);
-        if (ensureActiveVisible && active >= 0 && active < ids.size()) {
+        if (ensureActiveVisible && active >= 0) {
+            int selectedRoot = rootIndex(active);
             // Adjust scrollIndex against actual row/separator heights so active never scrolls out of view.
-            if (active < scrollIndex) scrollIndex = active;
+            if (selectedRoot < scrollIndex) scrollIndex = selectedRoot;
             float span = 0;
-            for (int i = scrollIndex; i <= active; i++) span += rowExtent(i);
-            while (scrollIndex < active && span > panelExtent + 0.5f) {
+            for (int i = scrollIndex; i <= selectedRoot; i++) span += rowExtent(i);
+            while (scrollIndex < selectedRoot && span > panelExtent + 0.5f) {
                 span -= rowExtent(scrollIndex++);
             }
             scrollIndex = Math.clamp(scrollIndex, 0, maxFirst);
@@ -534,7 +544,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         var out = new ArrayList<RowSlot>(visible);
         float offset = 0;
         boolean reverse = mode == WritingMode.VERTICAL_RL;
-        for (int i = scrollIndex; i < ids.size(); i++) {
+        for (int i = scrollIndex; i < rootCount(); i++) {
             float size = rowExtent(i);
             if (!out.isEmpty() && offset + size > panelExtent + 0.5f) break;
             float d = reverse ? panelExtent - offset - size : offset;
@@ -574,6 +584,12 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     private static final class Skin<C extends PopupChoice<C>> implements ControlSkin<C> {
         /// Trigger dimensions reserve room for the longest command.
         @Override public LayoutMetrics measure(C c, LayoutContext cx, BoxConstraints limits) {
+            if (c instanceof Menu menu && menu.bar != null) {
+                var label = c.label(c.caption());
+                float width = label == null ? c.caption().length() * 8 : label.extent().width();
+                var size = limits.constrain(new Size(width + 38, c.theme().height(ControlSize.M)));
+                return LayoutMetrics.of(size.width(), size.height());
+            }
             float width = 132;
             var mode = c.environment().get(Environment.WRITING_MODE);
             for (int i = 0; i < c.labels.size(); i++) {
@@ -596,7 +612,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             var panel = c.popup(b);
             result.add(new SubPart(c.group(), panel, false, false,
                     c.combo ? SemanticRole.LIST : SemanticRole.GROUP, c.caption(), null, null, null));
-            for (var slot : c.visibleRows(panel)) {
+            for (var level : c.panels(b, panel)) for (var slot : level.rows()) {
                 int i = slot.index();
                 if (c.separator(i)) continue;
                 result.add(new SubPart(c.ids.get(i), slot.rect(), false, true,
@@ -641,72 +657,166 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             boolean v = mode.isVertical();
             boolean rtl = !v && c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
             boolean reverse = mode == WritingMode.VERTICAL_RL;
-            var box = c.popup(b);
-            var rows = c.visibleRows(box);
-            var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 7);
-            canvas.drawShadow(shape, c.theme().metrics().elevationMd());
-            canvas.fillRoundedRect(shape, Brush.solid(p.surfaceElevated()));
-            canvas.withClip(shape, clip -> {
-                for (var slot : rows) {
-                    int i = slot.index();
-                    var r = slot.rect();
-                    if (c.separator(i)) {
-                        var line = v ? new Rect(r.centerX() - 0.5f, r.y() + 6, 1, Math.max(0, r.height() - 12))
-                                : new Rect(r.x() + 8, r.centerY() - 0.5f, Math.max(0, r.width() - 16), 1);
-                        clip.fillRect(line, Brush.solid(p.borderSubtle()));
-                        continue;
-                    }
-                    if (i == c.highlightedIndex()) {
-                        var pill = RoundedRect.of(r.inset(3, 2), CornerRadii.all(5));
-                        clip.fillRoundedRect(pill, Brush.solid(p.selectionFill()));
-                    }
-                    var ink = c.disabledAt(i) ? p.textDisabled() : p.textPrimary();
-                    float lead = c.combo ? 28f : 10f;
-                    if (c.combo && i == c.selectedIndex()) {
-                        var checkRect = v
-                                ? new Rect(r.centerX() - 7, r.y() + 6, 14, 14)
-                                : new Rect(rtl ? r.maxX() - 22 : r.x() + 8, r.centerY() - 7, 14, 14);
-                        VectorIcons.paint(clip, StandardIcon.CHECK, checkRect, p.accent(), 1.7f);
-                    }
-                    String shortcut = c.hint(i);
-                    float hintW = 0;
-                    @Nullable TextLayoutResult hintLayout = null;
-                    if (!shortcut.isEmpty()) {
-                        hintLayout = c.label(shortcut);
-                        float measured = hintLayout == null ? shortcut.length() * 8f
-                                : v ? hintLayout.extent().height() : hintLayout.extent().width();
-                        hintW = measured + 14f;
-                    }
-                    var labelArea = v
-                            ? new Rect(r.x(), r.y() + (c.combo ? 24f : 8f), r.width(),
-                                    Math.max(0, r.height() - (c.combo ? 24f : 8f) - 8f - hintW))
-                            : new Rect(r.x() + (rtl ? 10 + hintW : lead), r.y(),
-                                    Math.max(0, r.width() - lead - 10 - hintW), r.height());
-                    drawStart(clip, labelArea, c.label(c.labels.get(i)), ink, v, rtl);
-                    if (hintLayout != null) {
-                        if (v) {
-                            float hy = r.maxY() - 8f - hintLayout.extent().height();
-                            clip.drawGlyphRuns(hintLayout.glyphRuns(),
-                                    r.centerX() - hintLayout.extent().width() / 2, hy, Brush.solid(p.textSecondary()));
-                        } else {
-                            drawEnd(clip, new Rect(r.x() + (rtl ? 10 : lead), r.y(),
-                                    Math.max(0, r.width() - lead - 10), r.height()),
-                                    hintLayout, p.textSecondary(), rtl);
+            for (var level : c.panels(b, c.popup(b))) {
+                var box = level.box();
+                var rows = level.rows();
+                var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 7);
+                canvas.drawShadow(shape, c.theme().metrics().elevationMd());
+                canvas.fillRoundedRect(shape, Brush.solid(p.surfaceElevated()));
+                canvas.withClip(shape, clip -> {
+                    for (var slot : rows) {
+                        int i = slot.index();
+                        var r = slot.rect();
+                        if (c.separator(i)) {
+                            var line = v ? new Rect(r.centerX() - 0.5f, r.y() + 6, 1, Math.max(0, r.height() - 12))
+                                    : new Rect(r.x() + 8, r.centerY() - 0.5f, Math.max(0, r.width() - 16), 1);
+                            clip.fillRect(line, Brush.solid(p.borderSubtle()));
+                            continue;
+                        }
+                        if (c.inPath(i)) {
+                            var pill = RoundedRect.of(r.inset(3, 2), CornerRadii.all(5));
+                            clip.fillRoundedRect(pill, Brush.solid(p.selectionFill()));
+                        }
+                        var ink = c.disabledAt(i) ? p.textDisabled() : p.textPrimary();
+                        float lead = 28f;
+                        if (c.branch(i)) VectorIcons.paint(clip, StandardIcon.CHEVRON_RIGHT,
+                                new Rect(r.maxX() - 20, r.centerY() - 7, 14, 14), ink, 1.5f);
+                        if (c.checked(i) || c.combo && i == c.selectedIndex()) {
+                            var checkRect = v
+                                    ? new Rect(r.centerX() - 7, r.y() + 6, 14, 14)
+                                    : new Rect(rtl ? r.maxX() - 22 : r.x() + 8, r.centerY() - 7, 14, 14);
+                            VectorIcons.paint(clip, StandardIcon.CHECK, checkRect, p.accent(), 1.7f);
+                        }
+                        String shortcut = c.hint(i);
+                        float hintW = 0;
+                        @Nullable TextLayoutResult hintLayout = null;
+                        if (!shortcut.isEmpty()) {
+                            hintLayout = c.label(shortcut);
+                            float measured = hintLayout == null ? shortcut.length() * 8f
+                                    : v ? hintLayout.extent().height() : hintLayout.extent().width();
+                            hintW = measured + 14f;
+                        }
+                        var labelArea = v
+                                ? new Rect(r.x(), r.y() + (c.combo ? 24f : 8f), r.width(),
+                                        Math.max(0, r.height() - (c.combo ? 24f : 8f) - 8f - hintW))
+                                : new Rect(r.x() + (rtl ? 10 + hintW : lead), r.y(),
+                                        Math.max(0, r.width() - lead - 10 - hintW), r.height());
+                        drawStart(clip, labelArea, c.label(c.labels.get(i)), ink, v, rtl);
+                        if (hintLayout != null) {
+                            if (v) {
+                                float hy = r.maxY() - 8f - hintLayout.extent().height();
+                                clip.drawGlyphRuns(hintLayout.glyphRuns(),
+                                        r.centerX() - hintLayout.extent().width() / 2, hy, Brush.solid(p.textSecondary()));
+                            } else {
+                                drawEnd(clip, new Rect(r.x() + (rtl ? 10 : lead), r.y(),
+                                        Math.max(0, r.width() - lead - 10), r.height()),
+                                        hintLayout, p.textSecondary(), rtl);
+                            }
                         }
                     }
-                }
-                if (c.ids.size() > rows.size()) {
-                    float total = c.ids.size();
-                    float track = v ? box.width() : box.height();
-                    float thumb = Math.max(18f, track * rows.size() / total);
-                    float frac = (float) Math.max(0, c.scrollIndex) / Math.max(1, c.lastMaxFirst);
-                    float pos = (reverse ? 1f - frac : frac) * Math.max(0, track - thumb);
-                    var bar = v ? RoundedRect.of(box.x() + pos, box.maxY() - 4, thumb, 3, 1.5f)
-                            : RoundedRect.of(rtl ? box.x() + 1 : box.maxX() - 4, box.y() + pos, 3, thumb, 1.5f);
-                    clip.fillRoundedRect(bar, Brush.solid(p.borderStrong()));
-                }
-            });
-            canvas.strokeRoundedRect(shape, 1 / scale, Brush.solid(p.borderSubtle()));
+                    if (!rows.isEmpty() && c.parentIndex(rows.getFirst().index()) < 0 && c.rootCount() > rows.size()) {
+                        float total = c.rootCount();
+                        float track = v ? box.width() : box.height();
+                        float thumb = Math.max(18f, track * rows.size() / total);
+                        float frac = (float) Math.max(0, c.scrollIndex) / Math.max(1, c.lastMaxFirst);
+                        float pos = (reverse ? 1f - frac : frac) * Math.max(0, track - thumb);
+                        var bar = v ? RoundedRect.of(box.x() + pos, box.maxY() - 4, thumb, 3, 1.5f)
+                                : RoundedRect.of(rtl ? box.x() + 1 : box.maxX() - 4, box.y() + pos, 3, thumb, 1.5f);
+                        clip.fillRoundedRect(bar, Brush.solid(p.borderStrong()));
+                    }
+                });
+                canvas.strokeRoundedRect(shape, 1 / scale, Brush.solid(p.borderSubtle()));
+            }
         }
     }
+
+    /// Returns the enclosing submenu row or minus one.
+    int parentIndex(int index) { return -1; }
+    /// Returns the number of top-level rows.
+    int rootCount() { return ids.size(); }
+    /// Reports a persistent command checkmark.
+    boolean checked(int index) { return false; }
+    /// Reports whether a row has a flyout.
+    boolean branch(int index) { return false; }
+    /// Requests traversal to the adjacent menu trigger.
+    boolean sibling(int delta) { return false; }
+
+    /// Opens a submenu at its first enabled command.
+    final boolean enter(int index) {
+        if (!expanded || !branch(index)) return false;
+        for (int i = 0; i < ids.size(); i++) {
+            if (parentIndex(i) == index && !disabledAt(i)) {
+                highlight(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Returns to the enclosing command without closing the dropdown.
+    final boolean back() {
+        int parent = parentIndex(active);
+        if (parent < 0) return false;
+        highlight(parent);
+        return true;
+    }
+
+    /// Includes open ancestors of the highlighted command.
+    final boolean inPath(int index) {
+        for (int i = active; i >= 0; i = parentIndex(i)) if (i == index) return true;
+        return false;
+    }
+
+    /// Resolves the row that anchors a chain of flyouts.
+    private int rootIndex(int index) {
+        while (parentIndex(index) >= 0) index = parentIndex(index);
+        return index;
+    }
+
+    @NotNullByDefault
+    private record Panel(Rect box, @Unmodifiable List<RowSlot> rows) {}
+
+    /// Uses the same flyout geometry for painting and hit testing.
+    final @Unmodifiable List<Panel> panels(Rect b, Rect root) {
+        var rows = visibleRows(root);
+        var first = new Panel(root, List.copyOf(rows));
+        if (parentIndex(active) < 0) return List.of(first);
+        var levels = new ArrayList<Panel>();
+        levels.add(first);
+        var bounds = worldAndClip(b);
+        var world = bounds[0];
+        var clip = bounds[1];
+        for (var anchor : rows) {
+            if (!inPath(anchor.index()) || anchor.index() == active) continue;
+            for (int parent = anchor.index(); parent != active;) {
+                float h = 0;
+                int next = -1;
+                for (int i = 0; i < ids.size(); i++) if (parentIndex(i) == parent) {
+                    h += rowExtent(i);
+                    if (inPath(i)) next = i;
+                }
+                var row = anchor.rect();
+                float w = root.width();
+                float x = row.maxX() + world.x();
+                if (x + w > clip.maxX()) x = row.x() + world.x() - w;
+                h = Math.min(h, clip.height());
+                float y = Math.max(clip.y(), Math.min(row.y() + world.y(), clip.maxY() - h)) - world.y();
+                x = Math.max(clip.x(), x) - world.x();
+                var panel = new Rect(x, y, w, h);
+                var children = new ArrayList<RowSlot>();
+                for (int i = 0; i < ids.size(); i++) if (parentIndex(i) == parent) {
+                    var child = new RowSlot(i, new Rect(x, y, w, rowExtent(i)));
+                    children.add(child);
+                    if (i == next) anchor = child;
+                    y += rowExtent(i);
+                }
+                levels.add(new Panel(panel, List.copyOf(children)));
+                if (next < 0) break;
+                parent = next;
+            }
+            break;
+        }
+        return List.copyOf(levels);
+    }
+
 }

@@ -368,6 +368,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         requireOpen();
         environment = env.with(CURRENT, this).with(Environment.WINDOW_FOCUSED, windowFocused).with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
                 .with(Environment.INPUT_MODALITY, modality).with(Environment.CONTROLLER_GLYPH_STYLE, glyphs);
+        @Nullable var menu = host.queryCapability(cloud.oruto.spi.host.AppMenuCapability.class);
+        if (menu != null) environment = environment.with(Environment.APP_MENU, menu);
         if (desktop != null) environment = environment.with(Environment.DESKTOP_LAUNCH, desktop);
         environment = environment.with(Environment.SYSTEM_POWER, powerState);
         if (clipboard != null) environment = environment.with(Environment.CLIPBOARD, clipboard);

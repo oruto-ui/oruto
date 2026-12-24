@@ -1,4 +1,5 @@
 package cloud.oruto.core.environment;
+import cloud.oruto.spi.host.AppMenuCapability;
 
 import cloud.oruto.scene.SubpixelLayout;
 import cloud.oruto.scene.GlyphHintingMode;
@@ -118,4 +119,8 @@ public final class Environment {
     public static final EnvironmentKey<SubpixelLayout> SUBPIXEL_LAYOUT = EnvironmentKey.of(() -> SubpixelLayout.NONE);
     /// Low-resolution text grid fitting.
     public static final EnvironmentKey<GlyphHintingMode> GLYPH_HINTING = EnvironmentKey.of(() -> GlyphHintingMode.NONE);
+
+    /// Optional system-wide application menu on the platform thread.
+    public static final EnvironmentKey<@Nullable AppMenuCapability> APP_MENU =
+            EnvironmentKey.of(() -> null);
 }

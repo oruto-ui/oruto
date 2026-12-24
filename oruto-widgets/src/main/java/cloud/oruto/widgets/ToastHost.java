@@ -1,0 +1,184 @@
+package cloud.oruto.widgets;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.reactive.*;
+import cloud.oruto.core.*;
+import cloud.oruto.core.component.*;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.environment.EnvironmentKey;
+import cloud.oruto.core.input.*;
+import cloud.oruto.core.layout.*;
+import cloud.oruto.core.semantics.*;
+import cloud.oruto.core.style.*;
+import cloud.oruto.core.widgets.*;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.widgets.icon.*;
+import cloud.oruto.widgets.theme.*;
+import java.util.Objects;
+
+/// Non-modal overlay. Only visible cards consume their countdown.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class ToastHost extends ContainerWidget {
+    /// Notification queue inherited by the hosted application.
+    public static final EnvironmentKey<@Nullable ToastController> CONTROLLER = EnvironmentKey.of(() -> null);
+    /// Queue shared by the cards.
+    private final ToastController controller;
+    /// Application subtree with the queue in its environment.
+    private final Widget body;
+    /// Stable keyed slots in arrival order.
+    private final Widget stack;
+    /// Configures the stack anchor before mounting.
+    private ToastPosition position = ToastPosition.BOTTOM_END;
+    /// Maximum number of simultaneous countdowns and sticky cards.
+    private int limit = 4;
+
+    /// Keeps queued notifications outside the layout until promoted.
+    private ToastHost(ToastController controller, Widget child) {
+        this.controller = controller;
+        body = new EnvironmentProvider(Environment.empty().with(CONTROLLER, controller), child);
+        stack = KeyedEach.of(controller.activeToasts(), ToastEntry::id, (value, index) ->
+                Show.when(() -> index.get() < limit, () -> new Slot(value.peek(), index)));
+        children(body, stack);
+    }
+
+    /// Hosts notifications above the supplied application subtree.
+    public static ToastHost of(ToastController controller, Widget child) { return new ToastHost(controller, child); }
+    /// Configures the stack anchor before mounting.
+    public ToastHost position(ToastPosition value) { position = Objects.requireNonNull(value); return this; }
+    /// Sets a positive visible limit before mounting.
+    public ToastHost maxVisible(int count) {
+        if (count < 1) throw new IllegalArgumentException("Expected a positive count");
+        limit = count;
+        return this;
+    }
+
+    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+        var result = cx.layout(body, limits, cx.parentUsesBaseline());
+        cx.place(body, 0, 0);
+        cx.layout(stack, BoxConstraints.tightFor(result.width(), result.height()), false);
+        cx.place(stack, 0, 0);
+        return result;
+    }
+
+    @NotNullByDefault
+    private final class Slot extends ContainerWidget {
+        /// Current FIFO position.
+        private final ReadableIntSignal index;
+        /// Visible notification.
+        private final Card card;
+
+        /// Positions a card without blocking the surrounding viewport.
+        Slot(ToastEntry entry, ReadableIntSignal index) {
+            this.index = index;
+            card = new Card(entry);
+            children(card);
+            hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+        }
+
+        @Override public boolean isOverlay() { return true; }
+        @Override protected void onMount() { watchLayout(index::get); }
+        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            float w = limits.maxWidth(), h = limits.maxHeight();
+            var metrics = cx.layout(card, BoxConstraints.loose(new Size(Math.max(0, w - 24), 52)), false);
+            boolean center = position == ToastPosition.TOP_CENTER || position == ToastPosition.BOTTOM_CENTER;
+            boolean top = position == ToastPosition.TOP_CENTER || position == ToastPosition.TOP_END;
+            float inset = 12 + 60 * index.peek();
+            cx.place(card, center ? (w - metrics.width()) / 2 : Math.max(0, w - metrics.width() - 12),
+                    top ? inset : h - inset - metrics.height());
+            return LayoutMetrics.of(w, h);
+        }
+    }
+
+    @NotNullByDefault
+    private final class Card extends ContainerWidget implements HoverBoundary, FrameTicker {
+        /// Notification and dismissal identity.
+        private final ToastEntry entry;
+        /// Unpaused lifetime in nanoseconds at the last transition.
+        private long remaining;
+        /// Logical frame time when the current active interval began.
+        private long start;
+        /// Whether the pointer is over this card.
+        private boolean hover;
+        /// Whether a descendant owns focus.
+        private boolean focus;
+
+        /// Builds the message and optional commands.
+        Card(ToastEntry entry) {
+            this.entry = entry;
+            var request = entry.request();
+            semanticName(request.message());
+            var parts = new java.util.ArrayList<Widget>();
+            var icon = switch (request.tone()) {
+                case POSITIVE -> StandardIcon.SUCCESS;
+                case WARNING -> StandardIcon.WARNING;
+                case NEGATIVE -> StandardIcon.ERROR;
+                default -> StandardIcon.INFO;
+            };
+            hitTestPolicy(HitTestPolicy.OPAQUE);
+            parts.add(new Component() {
+                @Override protected Widget build(BuildContext cx) {
+                    var palette = Theme.from(cx.environment()).palette();
+                    return IconWidget.of(icon).size(18).color(switch (request.tone()) {
+                        case WARNING -> palette.notice();
+                        case POSITIVE -> palette.positive();
+                        case NEGATIVE -> palette.negative();
+                        case INFORMATIVE -> palette.informative();
+                        default -> palette.textPrimary();
+                    });
+                }
+            });
+            parts.add(new Component() {
+                @Override protected Widget build(BuildContext cx) {
+                    if (!cx.environment().containsLocal(TextWidget.FONTS) && cx.environment().get(Environment.FONT_MANAGER) == null)
+                        return Box.create().size(request.message().length() * 8, 20);
+                    return TextWidget.of(request.message()).maxLines(1).overflow(cloud.oruto.text.TextOverflow.ELLIPSIS);
+                }
+            });
+            if (request.onAction() != null) parts.add(ActionButton.of(Objects.requireNonNull(request.actionLabel()), () -> {
+                controller.dismiss(entry.id());
+                Objects.requireNonNull(request.onAction()).run();
+            }));
+            if (request.dismissible()) parts.add(ActionButton.of("×", () -> controller.dismiss(entry.id())).controlStyle(ControlStyle.QUIET));
+            children(Box.create().child(Row.create().gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER).children(parts.toArray(Widget[]::new)))
+                    .style(s -> s.rounded(8).paddingInline(6).paddingBlock(4)
+                            .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))));
+            onFocusIn(e -> pause(hover, true));
+            onFocusOut(e -> { if (isMounted()) pause(hover, false); });
+        }
+
+        @Override public SemanticRole semanticRole() {
+            return switch (entry.request().tone()) {
+                case NEGATIVE, WARNING -> SemanticRole.ALERT;
+                default -> SemanticRole.STATUS;
+            };
+        }
+
+        @Override protected void onMount() {
+            remaining = entry.request().durationMillis() * 1_000_000;
+            start = runtime().frameTimeNanos();
+            if (remaining > 0) runtime().addTicker(mountScope(), this);
+        }
+
+        @Override public void onHoverWithin(boolean inside) { pause(inside, focus); }
+
+        /// Freezes elapsed time while either interaction remains active.
+        private void pause(boolean hovered, boolean focused) {
+            long now = runtime().frameTimeNanos();
+            if (isActive()) remaining = Math.max(1, remaining - Math.max(0, now - start));
+            start = now;
+            hover = hovered;
+            focus = focused;
+            if (isActive()) runtime().requestCommit(DirtyDomain.PAINT);
+        }
+
+        @Override public boolean isActive() { return remaining > 0 && !focus && !hover; }
+        @Override public void tick(long now) {
+            if (isActive() && now - start >= remaining) {
+                remaining = 0;
+                runtime().scheduleAfterCommit(() -> controller.dismiss(entry.id()));
+            }
+        }
+    }
+}

@@ -65,5 +65,15 @@ public enum SemanticRole {
     /// Table row.
     ROW,
     /// Table data cell.
-    CELL
+    CELL,
+    /// Adjustable splitter.
+    SEPARATOR,
+    /// Non-interactive contextual help.
+    TOOLTIP,
+    /// Polite notification.
+    STATUS,
+    /// Urgent notification.
+    ALERT,
+    /// Application command strip.
+    MENU_BAR
 }

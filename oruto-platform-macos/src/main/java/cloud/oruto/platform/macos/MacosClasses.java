@@ -14,6 +14,9 @@ final class MacosClasses {
     /// Screen observers live independently of visible windows.
     static final Map<Long,MacosPlatformHost> SCREEN_OBSERVERS = new HashMap<>();
     /// Targets retained by their status items.
+    /// Live application menu targets indexed by receiver.
+    static final Map<Long,MacosAppMenu> MENUS = new HashMap<>();
+    /// Live tray targets.
     static final Map<Long,MacosTray> TRAYS = new HashMap<>();
     /// Zero-filled fallback for stale aggregate queries.
     private static final MemorySegment ZERO = Arena.global().allocate(32,8);
@@ -50,6 +53,11 @@ final class MacosClasses {
                     long receiver = ((MemorySegment)args[0]).address();
                     if (name.startsWith("controller")) {
                         MacosControllers.callback(receiver, name.equals("controllerTick:"));
+                        return NULL;
+                    }
+                    if (name.equals("appMenuAction:")) {
+                        @Nullable var owner = MENUS.get(receiver);
+                        if (owner != null) owner.dispatch((MemorySegment) args[2]);
                         return NULL;
                     }
                     if (name.equals("trayAction:")) {
@@ -101,7 +109,7 @@ final class MacosClasses {
         methods(controller, "vppp", "controllerConnected: controllerDisconnected: controllerTick:");
         call("objc_registerClassPair", controller);
         var observer = subclass("NSObject","OrutoScreenObserver");
-        methods(observer,"vppp","screensChanged: clipboardChanged: powerChanged: trayAction:");
+        methods(observer,"vppp","screensChanged: clipboardChanged: powerChanged: trayAction: appMenuAction:");
         call("objc_registerClassPair",observer);
         var view = subclass("NSView","OrutoContentView");
         call("class_addProtocol",view,lookup("objc_getProtocol","NSTextInputClient"));

@@ -1,4 +1,8 @@
 package cloud.oruto.demo;
+import cloud.oruto.widgets.MenuBar;
+import cloud.oruto.widgets.MenuItem;
+import cloud.oruto.widgets.MenuBarMenu;
+import cloud.oruto.widgets.ToastHost;
 
 import cloud.oruto.core.focus.FocusOrigin;
 import cloud.oruto.core.focus.FocusTarget;
@@ -142,7 +146,7 @@ final class OrutoShowcase {
                 var result = switchTo(session, option.id());
                 session.runtime().runEventBatch(() -> {
                     reflectBackend(result.active());
-                    if (result.message() != null) state.statusMessage.set(result.message());
+                    if (result.message() != null) state.notifyUser(result.message());
                     if (restore != null && restore.widget().isMounted() && Objects.equals(trigger, focus.currentFocus())) {
                         focus.requestFocus(restore, FocusOrigin.PROGRAMMATIC);
                     }
@@ -168,6 +172,7 @@ final class OrutoShowcase {
         this.presenter = presenter;
         this.options = options;
         this.utility = utility;
+        utility.notifications = state.toasts;
     }
 
     /// Launches one showcase window, presenter, font lifetime, and optional DevTools or mirror session.
@@ -510,7 +515,8 @@ final class OrutoShowcase {
                 + state.format.get() + "  /  " + state.quality.get()
                 + (state.normalize.get() == cloud.oruto.widgets.CheckState.CHECKED ? "  /  Normalized -14 LUFS" : "")
                 + String.format(java.util.Locale.ROOT, "  /  Gain %+.1f dB", state.gainDb.get()));
-        var exportDialog = Dialog.of("Export clip summary", exportSummary).actions("Done", "Back");
+        var exportDialog = Dialog.of("Export clip summary", exportSummary).actions("Done", "Back")
+                .onConfirm(() -> state.notifyUser("Export summary confirmed"));
 
         var header = buildHeader(host, session, window, tools);
         var rail = buildRail(host, session);
@@ -536,6 +542,26 @@ final class OrutoShowcase {
 
         var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 header,
+                MenuBar.of(List.of(
+                        new MenuBarMenu("File", List.of(MenuItem.of("Reset Clip", confirmReset::open),
+                                MenuItem.of("Export Summary", exportDialog::open))),
+                        new MenuBarMenu("Edit", List.of(MenuItem.of("Insert Cue", state::insertCueInNotes))),
+                        new MenuBarMenu("View", List.of(
+                                MenuItem.of("Clip Studio", () -> state.page.set(StudioState.PAGE_STUDIO)),
+                                MenuItem.submenu("Workspace", List.of(
+                                        MenuItem.of("Notes & Code", () -> state.page.set(StudioState.PAGE_NOTES)),
+                                        MenuItem.of("Graphics & Glass", () -> state.page.set(StudioState.PAGE_GRAPHICS)))))),
+                        new MenuBarMenu("Renderer", options.stream().map(option -> MenuItem.of(option.label(),
+                                () -> host.eventLoop().post(() -> {
+                                    if (session.runtime().isClosed()) return;
+                                    var result = switchTo(session, option.id());
+                                    session.runtime().runEventBatch(() -> {
+                                        reflectBackend(result.active());
+                                        if (result.message() != null) state.notifyUser(result.message());
+                                    });
+                                }))).toList()),
+                        new MenuBarMenu("Help", List.of(MenuItem.of("Controls Gallery",
+                                () -> state.page.set(StudioState.PAGE_CONTROLS)))))),
                 StudioComponents.divider(false),
                 FlexItem.grow(1).applyTo(center),
                 StudioComponents.divider(false),
@@ -559,7 +585,7 @@ final class OrutoShowcase {
         var canvas = Box.create().child(body);
         canvas.style(s -> s.bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(canvas.environment()).palette().canvas())));
-        return Stack.create().children(canvas, confirmReset, exportDialog);
+        return ToastHost.of(state.toasts, Stack.create().children(canvas, confirmReset, exportDialog));
     }
 
     /// Builds the merged native titlebar or fallback header with theme, density, and inspector controls.

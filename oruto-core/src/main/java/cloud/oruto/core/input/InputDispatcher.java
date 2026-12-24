@@ -331,6 +331,7 @@ public final class InputDispatcher {
             boolean leave = event.action() == PointerAction.LEAVE || event.action() == PointerAction.CANCEL;
             hover(!leave && index >= 0 ? frame.entries().get(index) : null, event);
         }
+        if (event.action() == PointerAction.DOWN || event.action() == PointerAction.SCROLL) dismissHints();
         if (active != null) {
             active.last = event;
             boolean end = event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL;
@@ -400,6 +401,10 @@ public final class InputDispatcher {
         }
         hovered = next;
         hoveredPart = part;
+        if (previous != next) {
+            boundary(previous, next, false);
+            boundary(next, previous, true);
+        }
     }
 
     /// Returns true when the target sits inside a modal barrier or focus-trapped scope.
@@ -480,6 +485,7 @@ public final class InputDispatcher {
 
     /// Semantic cancel needs to distinguish consumed keys from merely delivered ones.
     private boolean keyEvent(KeyEvent event, boolean requireConsumption) {
+        if (event.action() == KeyAction.DOWN && event.physicalKey() == PhysicalKey.ESCAPE) dismissHints();
         if (keyFilter != null && keyFilter.test(event)) return true;
         int key = event.physicalKey().ordinal();
         if (composingKeys[key]) {
@@ -599,4 +605,29 @@ public final class InputDispatcher {
         keyEvent(new KeyEvent(KeyAction.UP, key, null, 0, event.timestampNanos()));
         return consumed;
     }
+
+    /// Mounted non-activating hints that respond to global dismissal.
+    private final java.util.ArrayList<Runnable> dismissals = new java.util.ArrayList<>();
+
+    /// Registers dismissal of non-activating hints without replacing application filters.
+    public void onTransientDismiss(cloud.oruto.base.reactive.EffectScope scope, Runnable listener) {
+        dismissals.add(listener);
+        scope.onDispose(() -> dismissals.remove(listener));
+    }
+
+    /// Closes transient hints without consuming the triggering event.
+    private void dismissHints() {
+        for (int i = dismissals.size() - 1; i >= 0; i--) dismissals.get(i).run();
+    }
+
+    /// Reports changes only below the common ancestor.
+    private static void boundary(@Nullable Widget start, @Nullable Widget other, boolean entered) {
+        for (@Nullable Widget w = start; w != null; w = w.parent()) {
+            if (w instanceof HoverBoundary observer) {
+                for (@Nullable Widget p = other; p != null; p = p.parent()) if (p == w) return;
+                observer.onHoverWithin(entered);
+            }
+        }
+    }
+
 }

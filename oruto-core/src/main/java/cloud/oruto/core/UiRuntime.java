@@ -458,4 +458,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             phase = IDLE;
         }
     }
+
+    /// Current logical frame clock, including any virtual clock adjustment.
+    public long frameTimeNanos() { return frameTime; }
+
 }

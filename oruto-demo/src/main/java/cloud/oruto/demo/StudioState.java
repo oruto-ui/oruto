@@ -1,4 +1,6 @@
 package cloud.oruto.demo;
+import cloud.oruto.widgets.ToastController;
+import cloud.oruto.widgets.ToastRequest;
 
 import cloud.oruto.base.reactive.IntSignal;
 import cloud.oruto.base.reactive.ReadableSignal;
@@ -225,7 +227,7 @@ final class StudioState {
         title.set(DEFAULT_TITLE);
         range.set(DEFAULT_RANGE);
         playhead.set((float) DEFAULT_RANGE.lower());
-        statusMessage.set("Restored default clip");
+        notifyUser("Restored default clip");
     }
 
     /// Appends a timestamped cue line for the active selection into the notes document.
@@ -265,4 +267,13 @@ final class StudioState {
     Runnable refreshText = () -> {};
     final cloud.oruto.base.reactive.BooleanSignal lcd = Signal.ofBoolean(false);
     final cloud.oruto.base.reactive.BooleanSignal hinting = Signal.ofBoolean(false);
+
+    /// Studio-wide notification queue.
+    final ToastController toasts = new ToastController();
+    /// Publishes feedback in both the status strip and the notification stack.
+    void notifyUser(String message) {
+        statusMessage.set(message);
+        toasts.show(ToastRequest.info(message));
+    }
+
 }
