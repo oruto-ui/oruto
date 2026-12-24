@@ -1,0 +1,124 @@
+package cloud.oruto.spi.controller;
+
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+import java.util.*;
+import java.util.regex.Pattern;
+
+/// Immutable SDL controller mappings. Later rows override earlier rows on the same platform.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class GameControllerDb {
+    /// Physical source.
+    @NotNullByDefault public sealed interface Binding permits ButtonBinding, AxisBinding, HatBinding {}
+    /// Digital button index.
+    @NotNullByDefault public record ButtonBinding(int index) implements Binding {}
+    /// Axis with optional negative or positive half selection.
+    @NotNullByDefault public record AxisBinding(int index, int direction, boolean inverted) implements Binding {}
+    /// Hat direction mask.
+    @NotNullByDefault public record HatBinding(int hatIndex, int mask) implements Binding {}
+    /// Logical controls for a single device.
+    @NotNullByDefault public record Mapping(String guid, String name, @Nullable String platform,
+            @Unmodifiable Map<GamepadButton, Binding> buttons, @Unmodifiable Map<GamepadAxis, Binding> axes) {
+        /// Takes independent immutable snapshots.
+        public Mapping {
+            buttons = Map.copyOf(buttons);
+            axes = Map.copyOf(axes);
+        }
+    }
+
+    /// SDL input grammar.
+    private static final Pattern SOURCE = Pattern.compile("b([0-9]+)|([+-]?)a([0-9]+)(~?)|h([0-9]+)\\.([0-9]+)");
+    /// Names in positional button order.
+    private static final String @Unmodifiable [] BUTTONS = ("a b x y dpup dpdown dpleft dpright leftshoulder "
+            + "rightshoulder leftstick rightstick back start guide misc1 paddle1 paddle2 paddle3 paddle4").split(" ");
+    /// Names in axis order.
+    private static final String @Unmodifiable [] AXES = "leftx lefty rightx righty lefttrigger righttrigger".split(" ");
+    /// GUID and platform index.
+    private final @Unmodifiable Map<String, Mapping> rows;
+
+    /// Empty mapping collection.
+    public GameControllerDb() { this(Map.of()); }
+    /// Snapshots a merged index.
+    private GameControllerDb(Map<String, Mapping> rows) { this.rows = Map.copyOf(rows); }
+
+    /// Encodes four little-endian USB identity words.
+    public static String sdlGuid(int busType, int vendorId, int productId, int version) {
+        byte[] bytes = new byte[16];
+        int i = 0;
+        for (int word : new int[]{busType, vendorId, productId, version}) {
+            bytes[i] = (byte) word;
+            bytes[i + 1] = (byte) (word >>> 8);
+            i += 4;
+        }
+        return HexFormat.of().formatHex(bytes);
+    }
+
+    /// Common USB identities and positional layouts.
+    public static GameControllerDb withBuiltins() {
+        var text = new StringBuilder();
+        for (String row : List.of("045e028e Xbox 360", "045e02d1 Xbox One", "045e02ea Xbox One S",
+                "045e0b12 Xbox Series", "045e0b13 Xbox Series Wireless", "045e02dd Xbox One", "054c05c4 DualShock 4", "054c09cc DualShock 4", "054c0ce6 DualSense",
+                "057e2009 Switch Pro", "28de1205 Steam Deck", "28de1206 Steam Deck", "28de11ff Steam Virtual", "2dc86001 8BitDo",
+                "2dc83106 8BitDo Ultimate", "2dc86003 8BitDo Pro 2", "046dc21d Logitech F310", "046dc21f Logitech F710")) {
+            int vid = Integer.parseInt(row, 0, 4, 16);
+            int pid = Integer.parseInt(row, 4, 8, 16);
+            for (int version : new int[]{0, 0x100, 0x110, 0x111, 0x114, 0x200, 0x8111}) {
+                text.append(sdlGuid(3, vid, pid, version)).append(',').append(row.substring(9))
+                        .append(",dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,leftx:a0,lefty:a1,")
+                        .append("leftshoulder:b4,rightshoulder:b5,back:b6,start:b7,guide:b8,leftstick:b9,rightstick:b10,")
+                        .append(vid == 0x057e ? "a:b1,b:b0,x:b3,y:b2,rightx:a2,righty:a3,lefttrigger:b6,righttrigger:b7,back:b8,start:b9,leftstick:b10,rightstick:b11,guide:b12,"
+                                : vid == 0x054c ? "a:b0,b:b1,x:b3,y:b2,rightx:a2,righty:a5,lefttrigger:a3,righttrigger:a4,back:b8,start:b9,guide:b10,leftstick:b11,rightstick:b12,"
+                                : "a:b0,b:b1,x:b2,y:b3,rightx:a3,righty:a4,lefttrigger:a2,righttrigger:a5,")
+                        .append('\n');
+            }
+        }
+        return new GameControllerDb().load(text.toString());
+    }
+
+    /// Decodes a single source, skipping unsupported extensions.
+    private static @Nullable Binding parse(String value) {
+        var m = SOURCE.matcher(value);
+        if (!m.matches()) return null;
+        try {
+            if (m.group(1) != null) return new ButtonBinding(Integer.parseInt(m.group(1)));
+            if (m.group(3) != null) return new AxisBinding(Integer.parseInt(m.group(3)),
+                    switch (m.group(2)) { case "-" -> -1; case "+" -> 1; default -> 0; }, !m.group(4).isEmpty());
+            return new HatBinding(Integer.parseInt(m.group(5)), Integer.parseInt(m.group(6)));
+        } catch (NumberFormatException ignored) { return null; }
+    }
+
+    /// Merges a mapping file without mutating the original.
+    public GameControllerDb load(String dbText) {
+        var result = new HashMap<>(rows);
+        dbText.lines().map(String::strip).filter(line -> !line.startsWith("#")).forEach(line -> {
+            var fields = line.split(",");
+            if (fields.length < 3 || !fields[0].matches("[a-fA-F0-9]{32}")) return;
+            var guid = fields[0].toLowerCase(Locale.ROOT);
+            @Nullable String platform = null;
+            var buttons = new EnumMap<GamepadButton, Binding>(GamepadButton.class);
+            var axes = new EnumMap<GamepadAxis, Binding>(GamepadAxis.class);
+            for (int i = 2; i < fields.length; i++) {
+                var pair = fields[i].strip().split(":", 2);
+                if (pair.length != 2) continue;
+                if (pair[0].equals("platform")) { platform = pair[1].strip(); continue; }
+                @Nullable var source = parse(pair[1]);
+                if (source == null) continue;
+                int b = Arrays.asList(BUTTONS).indexOf(pair[0]);
+                int a = Arrays.asList(AXES).indexOf(pair[0]);
+                if (b >= 0) buttons.put(GamepadButton.values()[b], source);
+                if (a >= 0) axes.put(GamepadAxis.values()[a], source);
+            }
+            result.put(guid + Objects.toString(platform, "").toLowerCase(Locale.ROOT),
+                    new Mapping(guid, fields[1], platform, buttons, axes));
+        });
+        return new GameControllerDb(result);
+    }
+
+    /// Prefers an exact platform match over a generic mapping.
+    public @Nullable Mapping find(String guid, String platform) {
+        String id = guid.toLowerCase(Locale.ROOT);
+        return rows.getOrDefault(id + platform.toLowerCase(Locale.ROOT), rows.get(id));
+    }
+}

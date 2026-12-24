@@ -1,5 +1,7 @@
 package cloud.oruto.core.focus;
 
+import cloud.oruto.core.widgets.ScrollView;
+import cloud.oruto.core.widgets.VirtualList;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.component.Widget;
@@ -162,7 +164,7 @@ public final class FocusManager {
             Widget w = e.widget();
             if (scope != null && !within(w, scope) || sequential && (w.focusScope().tabIndex() < 0 || !w.isTabStop(e.partId()))) continue;
             if (enabled(w, e.partId()) && !snapshot.isBlocked(w, e.partId())
-                    && e.worldBounds().intersects(e.clipBounds())) {
+                    && (e.worldBounds().intersects(e.clipBounds()) || scrollable(w))) {
                 result.add(new FocusTarget(w, e.partId()));
             }
         }
@@ -194,7 +196,7 @@ public final class FocusManager {
         targets.sort(Comparator.comparingLong(FocusManager::rank));
         int index = targets.indexOf(focused);
         if (index < 0 && delta < 0) index = 0;
-        return requestFocus(targets.get(Math.floorMod(index + delta, targets.size())), true);
+        return moveTo(snapshot, targets.get(Math.floorMod(index + delta, targets.size())));
     }
 
     /// Chooses a forward candidate, penalizing perpendicular distance to the navigation axis.
@@ -221,6 +223,60 @@ public final class FocusManager {
                 chosen = candidate;
             }
         }
-        return chosen != null && requestFocus(chosen, true);
+        return chosen != null && moveTo(snapshot, chosen);
+    }
+
+    /// Only traversal scrolls. Programmatic restoration preserves explicit offsets.
+    private boolean moveTo(HitTestSnapshot snapshot, FocusTarget target) {
+        if (!requestFocus(target, true)) return false;
+        reveal(snapshot, target);
+        return true;
+    }
+
+    /// Routes unfocused intents to the active trap before the application root.
+    public @Nullable Widget navigationRoot(HitTestSnapshot snapshot) {
+        @Nullable var scope = trap(snapshot);
+        return scope == null ? runtime.root() : scope;
+    }
+
+    /// Offscreen mounted descendants can be revealed by focus traversal.
+    private static boolean scrollable(Widget widget) {
+        for (@Nullable var p = widget.parent(); p != null; p = p.parent()) {
+            if (p instanceof ScrollView || p instanceof VirtualList<?>) return true;
+        }
+        return false;
+    }
+
+    /// Scrolls nested viewports from inside out.
+    private static void reveal(HitTestSnapshot snapshot, FocusTarget target) {
+        @Nullable var entry = snapshot.entry(target.widget(), target.partId());
+        if (entry == null) return;
+        var r = entry.worldBounds();
+        double x = r.x(), y = r.y();
+        for (@Nullable var p = target.widget().parent(); p != null; p = p.parent()) {
+            if (!(p instanceof ScrollView || p instanceof VirtualList<?>)) continue;
+            @Nullable var viewport = snapshot.entry(p, null);
+            if (viewport == null) continue;
+            var v = viewport.worldBounds();
+            double dx = shift(x, r.width(), v.x(), v.width());
+            double dy = shift(y, r.height(), v.y(), v.height());
+            if (p instanceof ScrollView scroll) {
+                dx = Math.max(-scroll.scrollX(), dx);
+                dy = Math.max(-scroll.scrollY(), dy);
+                scroll.scrollBy(dx, dy);
+                x -= dx;
+            } else if (p instanceof VirtualList<?> list) {
+                dy = Math.max(-list.scrollOffset(), dy);
+                if (dy != 0) list.scrollBy(dy);
+            }
+            y -= dy;
+        }
+    }
+
+    /// Minimizes movement with up to four logical pixels of padding.
+    private static double shift(double start, double size, double origin, double extent) {
+        double margin = Math.clamp((extent - size) / 2, 0, 4);
+        double offset = start - origin;
+        return offset < margin ? offset - margin : Math.max(0, offset + size + margin - extent);
     }
 }

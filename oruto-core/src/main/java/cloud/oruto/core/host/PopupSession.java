@@ -50,4 +50,12 @@ public final class PopupSession implements AutoCloseable {
     void detach() {
         siblings.remove(this);
     }
+
+    /// Only the newest open sibling receives controller navigation.
+    boolean frontmost() { return !siblings.isEmpty() && siblings.getLast() == this; }
+
+    /// Borrows the owner's interactive controller stream.
+    void remoteControllers(@Nullable cloud.oruto.spi.controller.ControllerCapability capability) {
+        session.borrowControllers(capability);
+    }
 }

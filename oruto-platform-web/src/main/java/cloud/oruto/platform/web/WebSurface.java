@@ -95,6 +95,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     @Override public void setEventListener(@Nullable SurfaceEventListener listener) { this.listener = listener; }
     /// Offers software presentation, IME and accessibility.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == cloud.oruto.spi.controller.ControllerCapability.class) return host.queryCapability(type);
         if (type == HibernationCapability.class || type == CursorCapability.class || type == DropTargetCapability.class) return type.cast(this);
         if (type == RemoteGpuCapability.class) return type.cast(gpu);
         if (type == SoftwarePresentCapability.class) return type.cast(frames);

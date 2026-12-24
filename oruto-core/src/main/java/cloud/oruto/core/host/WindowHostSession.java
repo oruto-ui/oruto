@@ -1,5 +1,8 @@
 package cloud.oruto.core.host;
 
+import cloud.oruto.spi.controller.*;
+import cloud.oruto.core.input.InputModality;
+import org.jetbrains.annotations.Unmodifiable;
 import cloud.oruto.spi.host.DesktopLaunchCapability;
 import cloud.oruto.spi.host.SystemPowerCapability;
 import cloud.oruto.spi.host.SystemPowerState;
@@ -59,6 +62,21 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class WindowHostSession implements AutoCloseable, SurfaceEventListener {
+    /// Window-local controller state.
+    private final ControllerRouter router = new ControllerRouter(this);
+    /// Shared hardware subscription.
+    private final ControllerSubscriptions pads;
+    /// Ticker lifetime survives root replacement.
+    private final cloud.oruto.base.reactive.EffectScope controllerScope = new cloud.oruto.base.reactive.EffectScope();
+    /// Optional interactive mirror input.
+    private @Nullable ControllerCapability remotePads;
+    /// Current prompt mode.
+    private InputModality modality = InputModality.MOUSE_KEYBOARD;
+    /// Active device glyphs.
+    private ControllerGlyphStyle glyphs = ControllerGlyphStyle.GENERIC;
+    /// Application prompt observer.
+    private @Nullable Consumer<InputModality> modalityListener;
+
     /// A cleanup step with unchecked failures, ordered by try-with-resources.
     @FunctionalInterface
     @NotNullByDefault
@@ -187,6 +205,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         @Nullable var bridge = surface.queryCapability(AccessibilityCapability.class);
         pump = new FramePump(surface, presenter, tracker, mode);
         try {
+            ui.addTicker(controllerScope, router);
             surface.setEventListener(this);
             accessibility = bridge == null ? null : new HostAccessibility(this, bridge);
             if (ime != null) {
@@ -206,11 +225,14 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                             if (ui.root() != null) ui.updateEnvironment(withAppearance(value));
                             if (appearanceListener != null) appearanceListener.accept(value);
                         }));
+                try { pads = ControllerSubscriptions.attach(host, router); }
+                catch (RuntimeException | Error failure) { unsubscribe.run(); throw failure; }
             } catch (RuntimeException | Error failure) {
                 unsubscribePower.run();
                 throw failure;
             }
         } catch (RuntimeException | Error ex) {
+            controllerScope.close();
             pump.close();
             throw ex;
         }
@@ -278,6 +300,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         requireOpen();
         if (remoteDrop != null) remoteDrop.setDropHandler(null);
         if (remoteIme != null) disconnectEditor(remoteIme);
+        if (registration == null && remotePads != null && remotePads != pads.capability) remotePads.setListener(null);
+        remotePads = remote == null ? null : remote.queryCapability(ControllerCapability.class);
+        if (remotePads != null && remotePads != controllerCapability()) remotePads.setListener(new ControllerSubscriptions(pads));
+        for (var popup : popups) popup.remoteControllers(remotePads);
         remoteDrop = remote == null ? null : remote.queryCapability(DropTargetCapability.class);
         remoteIme = remote == null ? null : remote.queryCapability(ImeInputCapability.class);
         if (remoteDrop != null) remoteDrop.setDropHandler(dropDispatch);
@@ -310,7 +336,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Mounts with inherited logical settings and this target's physical scale.
     public void mount(Widget root, Environment env) {
         requireOpen();
-        environment = env.with(Environment.RENDER_SCALE, surface.metrics().scaleFactor());
+        environment = env.with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
+                .with(Environment.INPUT_MODALITY, modality).with(Environment.CONTROLLER_GLYPH_STYLE, glyphs);
         if (desktop != null) environment = environment.with(Environment.DESKTOP_LAUNCH, desktop);
         environment = environment.with(Environment.SYSTEM_POWER, powerState);
         if (clipboard != null) environment = environment.with(Environment.CLIPBOARD, clipboard);
@@ -360,8 +387,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             }
         }
         var session = new PopupSession(child, popup, popups);
+        router.reset();
         popups.add(session);
         child.registration = session;
+        child.remotePads = remotePads;
         try {
             if (observer != null) {
                 child.observer = observer;
@@ -390,7 +419,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     }
 
     /// An occluded host still commits input without scheduling visual work.
-    private void input(Runnable action) {
+    void input(Runnable action) {
         whenIdle(() -> {
             ui.runEventBatch(action);
             if (ui.hasPendingWork()) {
@@ -415,6 +444,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 event.modifiersMask(), event.timestampNanos(), surface.surfaceGeneration(), version,
                 0, hits == null ? 0 : hits.scrollEpoch());
         input(() -> {
+            router.pointer(kind, action, event.logicalX(), event.logicalY());
             ui.inputDispatcher().dispatch(sample);
             if (cursor != null && kind != PointerKind.TOUCH) {
                 hover = action == PointerAction.LEAVE || action == PointerAction.CANCEL ? null : sample;
@@ -528,6 +558,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         var key = new KeyEvent(KeyAction.valueOf(event.action().name()), physicalKey(event.virtualKeyCode()),
                 event.text(), event.modifiersMask(), event.timestampNanos());
         input(() -> {
+            modality(InputModality.MOUSE_KEYBOARD, null);
             if (!shortcut(key)) ui.inputDispatcher().dispatch(key);
         });
     }
@@ -575,6 +606,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Drops logical focus on deactivation.
     @Override
     public void onFocusChanged(boolean focused) {
+        router.focused = focused;
+        if (!focused) router.reset();
         if (!focused) input(() -> ui.focusManager().clearFocus());
     }
 
@@ -593,6 +626,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public void onLifecycleChanged(SurfaceLifecycleState state) {
         whenIdle(() -> {
             active = state == SurfaceLifecycleState.ACTIVE;
+            if (!active) router.reset();
             if (state == SurfaceLifecycleState.CLOSED) close();
             if (state == SurfaceLifecycleState.HIBERNATED && !hibernated) {
                 hibernated = true;
@@ -655,7 +689,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (registration != null) registration.detach();
         try (surface; Cleanup release = pump::releasePins; ui; Cleanup detach = this::detachObserver; pump; Cleanup children = this::closeChildren;
              accessibility; Cleanup preferences = unsubscribe::run; Cleanup energy = unsubscribePower::run;
-             Cleanup changes = this::detachClipboard) {
+             Cleanup changes = this::detachClipboard; Cleanup controllers = this::detachControllers) {
             if (dropTarget != null && surface.lifecycleState() != SurfaceLifecycleState.CLOSED) {
                 dropTarget.setDropHandler(null);
             }
@@ -694,5 +728,68 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         powerListener = null;
         clipboardRemovals.forEach(Runnable::run);
         clipboardRemovals.clear();
+    }
+
+    /// Local driver, when available.
+    public @Nullable ControllerCapability controllerCapability() { return pads.capability; }
+    /// Only the frontmost popup receives its owner's navigation.
+    boolean acceptsNavigation() {
+        return active && popups.isEmpty() && (registration == null || registration.frontmost());
+    }
+    /// Dismisses an unhandled popup cancel after the active event batch.
+    void cancelPopup() {
+        if (registration != null) host.eventLoop().post(registration::close);
+    }
+    /// Host clock for analog navigation.
+    long controllerTime() { return host.nanoTime(); }
+    /// Combined local and interactive mirror snapshot.
+    public @Unmodifiable List<ControllerInfo> connectedControllers() {
+        var local = pads.capability == null ? List.<ControllerInfo>of() : pads.capability.connectedControllers();
+        if (remotePads == null || remotePads == pads.capability) return local;
+        return java.util.stream.Stream.concat(local.stream(), remotePads.connectedControllers().stream()).toList();
+    }
+    /// Selects the driver owning a feedback request.
+    public @Nullable ControllerCapability driverFor(long id) {
+        if (remotePads != null) for (var pad : remotePads.connectedControllers()) if (pad.id() == id) return remotePads;
+        return controllerCapability();
+    }
+    /// Most recent input family.
+    public InputModality inputModality() { return modality; }
+    /// Active controller prompt family.
+    public ControllerGlyphStyle controllerGlyphStyle() { return glyphs; }
+    /// Receives prompt changes including active glyph changes.
+    public void setInputModalityListener(@Nullable Consumer<InputModality> listener) { requireOpen(); modalityListener = listener; }
+    /// Selects the physical confirm button.
+    public void setConfirmButtonPolicy(ConfirmButtonPolicy policy) { requireOpen(); router.policy = Objects.requireNonNull(policy); }
+    /// Observes input in addition to built-in navigation.
+    public void setControllerListener(@Nullable ControllerListener listener) { requireOpen(); router.observer = listener; }
+    /// Disables defaults for application-controlled gameplay.
+    public void setControllerNavigationEnabled(boolean enabled) { requireOpen(); router.enabled = enabled; router.reset(); }
+    /// Opts into confirmation and boundary feedback.
+    public void setControllerHapticsEnabled(boolean enabled) { requireOpen(); router.haptics = enabled; }
+
+    /// Publishes prompt changes in the current event batch.
+    void modality(InputModality next, @Nullable ControllerGlyphStyle style) {
+        if (next == modality && (style == null || style == glyphs)) return;
+        modality = next;
+        if (style != null) glyphs = style;
+        if (next != InputModality.GAMEPAD) router.reset();
+        environment = environment.with(Environment.INPUT_MODALITY, next).with(Environment.CONTROLLER_GLYPH_STYLE, glyphs);
+        if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+        if (modalityListener != null) modalityListener.accept(next);
+    }
+
+    /// Stops repeated navigation before closing surfaces.
+    private void detachControllers() {
+        router.reset();
+        if (registration == null && remotePads != null && remotePads != pads.capability) remotePads.setListener(null);
+        controllerScope.close();
+        pads.remove(router);
+    }
+
+    /// Popups borrow the owner's controller stream without owning a subscription.
+    void borrowControllers(@Nullable ControllerCapability capability) {
+        router.reset();
+        remotePads = capability;
     }
 }

@@ -380,7 +380,8 @@ final class OrutoShowcase {
                         .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())
                         .rounded(20).paddingInline(26).paddingBlock(24).shadow(Themes.light().metrics().elevationMd()));
         var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(caption, FlexItem.grow(1).applyTo(Stack.create().alignment(Alignment.CENTER).children(card)));
+                .children(caption, FlexItem.grow(1).applyTo(Stack.create().alignment(Alignment.CENTER).children(card)),
+                        utility.promptBar());
         var background = Box.create().child(body)
                 .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().canvas())));
         return Stack.create().children(background, confirm, review);

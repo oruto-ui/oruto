@@ -123,6 +123,7 @@ public final class InputDispatcher {
     /// Processes the active sample under event-phase permissions.
     private void processPending() {
         delivered = pending instanceof PointerEvent event ? pointerEvent(event)
+                : pending instanceof UiNavigationEvent intent ? navigation(intent)
                 : keyEvent((KeyEvent) Objects.requireNonNull(pending));
     }
 
@@ -370,7 +371,10 @@ public final class InputDispatcher {
     }
 
     /// Composition commands belong exclusively to the active IME target.
-    private boolean keyEvent(KeyEvent event) {
+    private boolean keyEvent(KeyEvent event) { return keyEvent(event, false); }
+
+    /// Semantic cancel needs to distinguish consumed keys from merely delivered ones.
+    private boolean keyEvent(KeyEvent event, boolean requireConsumption) {
         if (keyFilter != null && keyFilter.test(event)) return true;
         int key = event.physicalKey().ordinal();
         if (composingKeys[key]) {
@@ -399,7 +403,7 @@ public final class InputDispatcher {
                 control.handleKey(keyboard);
             }
             if (!keyboard.isDefaultPrevented()) navigate(event);
-            return true;
+            return !requireConsumption || keyboard.isDefaultPrevented();
         } finally {
             keyboard.end();
         }
@@ -444,5 +448,42 @@ public final class InputDispatcher {
         } finally {
             Arrays.fill(path, 0, count, null);
         }
+    }
+
+    /// Routes a semantic intent within the current focus scope.
+    public boolean dispatch(UiNavigationEvent event) { return dispatchEvent(event); }
+
+    /// Allows routed handlers to replace defaults before focus or activation changes.
+    private boolean navigation(UiNavigationEvent event) {
+        var manager = runtime.focusManager();
+        @Nullable var frame = runtime.lastHitTestSnapshot();
+        if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return false;
+        manager.validateFocus();
+        @Nullable var focus = manager.currentFocus();
+        @Nullable var target = focus == null ? manager.navigationRoot(frame) : focus.widget();
+        if (target == null || frame.isBlocked(target, focus == null ? null : focus.partId())) return false;
+        var context = new RoutedEventContext<UiNavigationEvent>();
+        context.begin(event, target, focus == null ? null : focus.partId());
+        try {
+            traverse(context, Widget::deliverNavigation);
+            if (context.isDefaultPrevented()) return true;
+        } finally { context.end(); }
+        return switch (event.action()) {
+            case UP, DOWN, LEFT, RIGHT -> manager.moveFocusDirection(FocusDirection.valueOf(event.action().name()));
+            case CONFIRM -> focus == null ? manager.moveFocusNext() : activate(PhysicalKey.ENTER, event);
+            case CANCEL -> {
+                boolean handled = activate(PhysicalKey.ESCAPE, event);
+                if (!handled && target instanceof TextInputClient) manager.clearFocus();
+                yield handled || target instanceof TextInputClient;
+            }
+            default -> false;
+        };
+    }
+
+    /// Reuses control behavior without changing host input modality.
+    private boolean activate(PhysicalKey key, UiNavigationEvent event) {
+        boolean consumed = keyEvent(new KeyEvent(KeyAction.DOWN, key, null, 0, event.timestampNanos()), true);
+        keyEvent(new KeyEvent(KeyAction.UP, key, null, 0, event.timestampNanos()));
+        return consumed;
     }
 }

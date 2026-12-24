@@ -1,5 +1,7 @@
 package cloud.oruto.core.environment;
 
+import cloud.oruto.core.input.InputModality;
+import cloud.oruto.spi.controller.ControllerGlyphStyle;
 import cloud.oruto.spi.host.DesktopLaunchCapability;
 import cloud.oruto.spi.host.SystemPowerState;
 import cloud.oruto.spi.clipboard.ClipboardCapability;
@@ -19,6 +21,11 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Environment {
+    /// Most recent input family.
+    public static final EnvironmentKey<InputModality> INPUT_MODALITY = EnvironmentKey.of(() -> InputModality.MOUSE_KEYBOARD);
+    /// Prompt family for the most recent controller.
+    public static final EnvironmentKey<ControllerGlyphStyle> CONTROLLER_GLYPH_STYLE = EnvironmentKey.of(() -> ControllerGlyphStyle.GENERIC);
+
     /// Host shell actions, if available.
     public static final EnvironmentKey<@Nullable DesktopLaunchCapability> DESKTOP_LAUNCH = EnvironmentKey.of(() -> null);
     /// Current system energy preferences.

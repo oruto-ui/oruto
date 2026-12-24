@@ -27,6 +27,15 @@ import static java.lang.foreign.ValueLayout.*;
 /// Thread-affine message pump. Each instance owns a distinct window class.
 @NotNullByDefault
 public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
+    /// Lazily allocated XInput state.
+    private @Nullable Win32Controllers controllers;
+    /// Controller service sharing the mailbox.
+    public cloud.oruto.spi.controller.ControllerCapability controllers() {
+        requireOpen();
+        if (controllers == null) controllers = new Win32Controllers(this, mailbox, arena);
+        return controllers;
+    }
+
     /// Optional desktop integrations.
     private @Nullable Win32Tray tray;
     /// Global reservations.
@@ -262,6 +271,10 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                 return 0;
             }
             if (mailbox != null && hwnd.address() == mailbox.address() && !closed) {
+                if (message == 0x0113 && wParam == Win32Controllers.TIMER && controllers != null) {
+                    controllers.poll();
+                    return 0;
+                }
                 if (message == Win32Tray.MESSAGE && tray != null) {
                     tray.dispatch((int)wParam,(int)lParam);
                     return 0;
@@ -402,6 +415,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             closed = true;
         }
         tasks.clear();
+        if (controllers != null) controllers.setListener(null);
         power.setListener(null);
         if (clipboard != null) clipboard.setChangeListener(null);
         displays.setListener(null);

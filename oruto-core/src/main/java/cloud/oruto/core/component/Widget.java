@@ -1,5 +1,6 @@
 package cloud.oruto.core.component;
 
+import cloud.oruto.core.input.UiNavigationEvent;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.EffectScope;
@@ -49,6 +50,9 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public abstract class Widget implements LayoutParticipant {
+    /// Optional semantic handlers share the sparse event store.
+    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<UiNavigationEvent>>>> NAVIGATION = new PropertyKey<>();
+
     /// Optional policy registration.
     private static final PropertyKey<HitTestPolicy> POLICY = new PropertyKey<>();
     /// Optional slop registration.
@@ -662,5 +666,21 @@ public abstract class Widget implements LayoutParticipant {
     /// Providers override the environment inherited by immediate descendants.
     Environment childEnvironment() {
         return environment;
+    }
+
+    /// Listens at the target or as an ancestor during bubbling.
+    public final Widget onNavigation(Consumer<RoutedEventContext<UiNavigationEvent>> listener) {
+        onNavigation(EventPhase.AT_TARGET, listener);
+        return onNavigation(EventPhase.BUBBLING, listener);
+    }
+
+    /// Installs a semantic handler for one routing phase.
+    public final Widget onNavigation(EventPhase phase, Consumer<RoutedEventContext<UiNavigationEvent>> listener) {
+        return listen(NAVIGATION, phase, listener);
+    }
+
+    /// Delivers the current navigation phase.
+    public final void deliverNavigation(RoutedEventContext<UiNavigationEvent> context) {
+        deliver(NAVIGATION, context);
     }
 }

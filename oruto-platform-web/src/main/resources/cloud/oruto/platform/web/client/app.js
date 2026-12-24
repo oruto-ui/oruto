@@ -1,6 +1,6 @@
 import {probeGpu, WebGpuRenderer} from "./webgpu.js";
 
-import {fit, logicalPoint} from "./mirror.js";
+import {fit, logicalPoint, controllerDelta} from "./mirror.js";
 
 const role = document.body?.dataset.role;
 let mirror = null, scale = 1, interactive = true;
@@ -641,6 +641,17 @@ function message(m) {
         case "open_uri":
             if (interactive && /^(?:https?:|mailto:)/i.test(m.uri)) window.open(m.uri, "_blank", "noopener,noreferrer");
             break;
+        case "controller_watch":
+            watchGamepads(interactive && m.enabled);
+            break;
+        case "controller_rumble":
+            if (interactive && activeGamepads.has(m.id)) {
+                const actuator = navigator.getGamepads()[m.id]?.vibrationActuator;
+                const effect = m.durationMs === 0 ? actuator?.reset?.() : actuator?.playEffect?.("dual-rumble",
+                    {duration: m.durationMs, weakMagnitude: m.high, strongMagnitude: m.low});
+                effect?.catch(() => {});
+            }
+            break;
         case "clipboard_watch":
             watchClipboard(interactive && m.enabled);
             break;
@@ -654,6 +665,56 @@ function message(m) {
     }
 }
 
+const activeGamepads = new Map();
+let padFrame = null;
+function sampleGamepads() {
+    padFrame = null;
+    const pads = navigator.getGamepads();
+    for (const [index, last] of activeGamepads) {
+        const pad = pads[index];
+        if (!pad?.connected) {
+            forgetPad(index);
+            continue;
+        }
+        const next = controllerDelta(pad, last);
+        if (next) {
+            send("controller_state", next);
+            activeGamepads.set(index, next);
+        }
+    }
+    if (activeGamepads.size) padFrame = requestAnimationFrame(sampleGamepads);
+}
+function addPad(pad) {
+    if (!pad?.connected || pad.mapping !== "standard" || activeGamepads.has(pad.index)) return;
+    activeGamepads.set(pad.index, null);
+    send("controller_connected", {id: pad.index, name: pad.id, mapping: pad.mapping,
+        hasRumble: !!pad.vibrationActuator?.playEffect});
+    if (padFrame === null) padFrame = requestAnimationFrame(sampleGamepads);
+}
+function forgetPad(id) {
+    if (activeGamepads.delete(id)) send("controller_disconnected", {id});
+    if (!activeGamepads.size && padFrame !== null) {
+        cancelAnimationFrame(padFrame);
+        padFrame = null;
+    }
+}
+const padConnected = e => addPad(e.gamepad);
+const padDisconnected = e => forgetPad(e.gamepad.index);
+function watchGamepads(enabled) {
+    if (enabled && navigator.getGamepads) {
+        try { Array.from(navigator.getGamepads()).forEach(addPad); }
+        catch { return; }
+        window.addEventListener("gamepadconnected", padConnected);
+        window.addEventListener("gamepaddisconnected", padDisconnected);
+    } else {
+        window.removeEventListener("gamepadconnected", padConnected);
+        window.removeEventListener("gamepaddisconnected", padDisconnected);
+        activeGamepads.clear();
+        if (padFrame !== null) cancelAnimationFrame(padFrame);
+        padFrame = null;
+    }
+}
+
 function connect() {
     const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" + (role ? "?role=" + role : ""));
     socket = ws;
@@ -664,6 +725,7 @@ function connect() {
         retry = 300;
     };
     ws.onclose = () => {
+        watchGamepads(false);
         watchClipboard(false);
         status.textContent = "Disconnected · Reconnecting…";
         status.hidden = false;

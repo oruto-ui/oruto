@@ -372,6 +372,8 @@ enum Call {
     static String metadata() {
         var downcalls = new LinkedHashSet<String>();
         for (var call : values()) downcalls.add(entry(call.descriptor));
+        downcalls.add(entry(Win32XInput.STATE));
+        downcalls.add(entry(Win32XInput.BATTERY));
         for (var method : DialogMethod.values()) downcalls.add(entry(method.signature));
         var upcalls = new LinkedHashSet<String>();
         upcalls.add(entry(PROCEDURE));
@@ -394,6 +396,7 @@ enum Call {
     /// Maps exact Java layouts to canonical C names on Windows.
     private static String type(MemoryLayout layout) {
         if (layout.equals(ADDRESS)) return "\"void*\"";
+        if (layout.equals(JAVA_BYTE)) return "\"char\"";
         if (layout.equals(JAVA_INT)) return "\"int\"";
         if (layout.equals(JAVA_LONG)) return "\"long long\"";
         if (layout.equals(JAVA_SHORT)) return "\"short\"";

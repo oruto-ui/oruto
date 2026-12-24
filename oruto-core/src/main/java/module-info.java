@@ -7,6 +7,7 @@ module cloud.oruto.core {
     requires transitive cloud.oruto.image;
     requires transitive cloud.oruto.scene;
 
+    uses cloud.oruto.spi.controller.ControllerProvider;
     exports cloud.oruto.core;
     exports cloud.oruto.core.host;
     exports cloud.oruto.core.component;

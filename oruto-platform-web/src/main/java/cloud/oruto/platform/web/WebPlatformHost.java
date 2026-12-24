@@ -1,5 +1,6 @@
 package cloud.oruto.platform.web;
 
+import cloud.oruto.spi.controller.ControllerCapability;
 import cloud.oruto.spi.host.DesktopLaunchCapability;
 import java.util.concurrent.CompletableFuture;
 import cloud.oruto.base.geometry.Size;
@@ -22,6 +23,11 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapability, RemoteEndpointCapability, SystemAppearanceCapability {
+    /// Shared controller stream or independent tab stream during session creation.
+    private final WebControllers gamepads = new WebControllers();
+    /// Independent input scope.
+    private @Nullable WebControllers currentPads;
+
     /// Host-scoped staging area and pending dialogs.
     final WebFiles files;
     /// Latest browser preferences.
@@ -133,13 +139,15 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         final Map<Integer, Runnable> captures = new HashMap<>();
         /// Clipboard shared with the window session.
         final WebClipboard clipboard;
+        /// Input stream for this session.
+        final WebControllers pads;
         /// Surface joined by this tab, if already available.
         @Nullable WebWindowSurface window;
         /// Application resources owned by an independent tab.
         @Nullable AutoCloseable scope;
 
         /// Associates a tab with its clipboard before the window opens.
-        Tab(WebClipboard clipboard) { this.clipboard = clipboard; }
+        Tab(WebClipboard clipboard, WebControllers pads) { this.clipboard = clipboard; this.pads = pads; }
     }
 
     /// Listens on a random loopback port with a random token.
@@ -177,7 +185,8 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
             if (mirror != null) {
                 boolean allowed = switch (wire.type()) {
                     case "client_caps", "frame_ack", "gpu_ack" -> true;
-                    case "pointer", "key", "ime", "drop", "close_request" -> peer.role() == WebMirrorRole.INTERACTIVE;
+                    case "controller_connected", "controller_disconnected", "controller_state",
+                            "pointer", "key", "ime", "drop", "close_request" -> peer.role() == WebMirrorRole.INTERACTIVE;
                     case "metrics" -> mirror.allowRemoteResize() && peer.role() == WebMirrorRole.INTERACTIVE;
                     default -> false;
                 };
@@ -218,6 +227,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         if (type == FileDialogCapability.class || type == FileDownloadCapability.class) return type.cast(files);
         if (type == DesktopLaunchCapability.class) return type.cast(this);
         if (type == SystemAppearanceCapability.class || type == RemoteEndpointCapability.class) return type.cast(this);
+        if (type == ControllerCapability.class) return type.cast(currentPads == null ? gamepads : currentPads);
         if (type == ClipboardCapability.class) return type.cast(current == null ? shared : current);
         return null;
     }
@@ -244,10 +254,12 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
     /// Starts a tab session or joins the mirrored window when available.
     private void open(Connection peer) {
         if (closed) return;
-        Tab tab = new Tab(handler == null ? shared : new WebClipboard(config, peer::text));
+        Tab tab = new Tab(handler == null ? shared : new WebClipboard(config, peer::text),
+                handler == null ? gamepads : new WebControllers());
         tabs.put(peer, tab);
         active = peer;
         current = tab.clipboard;
+        currentPads = tab.pads;
         try {
             if (handler != null) {
                 var window = new WebWindowSurface(this, "Oruto", new Size(1024, 768));
@@ -255,6 +267,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
                 tab.scope = handler.onSessionOpened(this, window);
             } else if (primary != null && !primary.closed()) connect(peer, tab, primary);
             else peer.text(Wire.message("hello", 0, "title", "Oruto"));
+            tab.pads.join(peer);
             if (handler == null && tab.clipboard.observing() && peer.role() == WebMirrorRole.INTERACTIVE)
                 peer.text(Wire.message("clipboard_watch", 0, "enabled", true));
             if (peer.role() == WebMirrorRole.INTERACTIVE) controllers++;
@@ -262,6 +275,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
             if (viewerListener != null) viewerListener.run();
         } finally {
             current = null;
+            currentPads = null;
         }
     }
 
@@ -270,9 +284,11 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         @Nullable Tab tab = tabs.get(peer);
         if (tab == null) return;
         current = tab.clipboard;
+        currentPads = tab.pads;
         try {
             if (wire.type().equals("pointer") || wire.type().equals("key") || wire.flag("focused")) active = peer;
-            if (wire.type().equals("appearance")) appearance(wire);
+            if (wire.type().startsWith("controller_")) tab.pads.receive(peer, wire);
+            else if (wire.type().equals("appearance")) appearance(wire);
             else if (wire.type().equals("file_dialog_result")) files.result(peer, wire);
             else if (wire.type().equals("clipboard_changed")) tab.clipboard.changed();
             else if (wire.type().equals("clipboard_data")) tab.clipboard.receive(wire);
@@ -281,6 +297,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
             peer.close();
         } finally {
             current = null;
+            currentPads = null;
         }
     }
 
@@ -291,6 +308,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         if (peer.role() == WebMirrorRole.INTERACTIVE) controllers--;
         connected = tabs.size();
         if (active == peer) active = tabs.keySet().stream().findFirst().orElse(null);
+        tab.pads.leave(peer);
         files.disconnect(peer);
         if (tab.window == null) return;
         if (!closed) tab.captures.values().forEach(Runnable::run);
@@ -324,6 +342,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         }
         appearanceListener = null;
         try {
+            gamepads.setListener(null);
             shared.close();
             if (primary != null) primary.close();
         } finally {

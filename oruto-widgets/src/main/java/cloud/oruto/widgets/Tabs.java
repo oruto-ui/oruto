@@ -60,6 +60,25 @@ public final class Tabs<K> extends Component {
             var item = this.items.get(index(key));
             return new Panel().children(item.content().get()).semanticName(item.label());
         }));
+        body.onNavigation(cx -> {
+            if (cx.isDefaultPrevented()) return;
+            int step = switch (cx.event().action()) {
+                case PAGE_PREV -> -1;
+                case PAGE_NEXT -> 1;
+                default -> 0;
+            };
+            if (step == 0) return;
+            int from = index(selectedKey());
+            for (int i = 1; i <= this.items.size(); i++) {
+                int next = Math.floorMod(from + step * i, this.items.size());
+                if (!this.items.get(next).disabled()) {
+                    bar.move(next, true, true);
+                    cx.preventDefault();
+                    cx.stopPropagation();
+                    return;
+                }
+            }
+        });
     }
 
     /// Creates locally managed tabs.

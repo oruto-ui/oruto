@@ -1,5 +1,7 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.core.input.InputModality;
+import cloud.oruto.spi.controller.*;
 import org.jetbrains.annotations.*;
 import cloud.oruto.base.color.*;
 import cloud.oruto.base.geometry.*;
@@ -31,6 +33,13 @@ import java.util.concurrent.*;
 /// In-memory captures shared by the studio and an independently pinned preview.
 @NotNullByDefault
 final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
+    /// Last active input family.
+    private final Signal<InputModality> inputMode = Signal.of(InputModality.MOUSE_KEYBOARD);
+    /// Device-dependent prompt layout.
+    private final Signal<ControllerGlyphStyle> glyphs = Signal.of(ControllerGlyphStyle.GENERIC);
+    /// Connected gamepads for live diagnostics.
+    private final Signal<@Unmodifiable List<ControllerInfo>> controllers = Signal.of(List.of());
+
     /// Desktop services.
     private final PlatformHost host;
     /// Studio window.
@@ -94,6 +103,17 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         power.set(describePower(session.systemPowerState()));
         session.setPowerStateListener(value -> power.set(describePower(value)));
         session.observeClipboardChanges(clipboardCount::inc);
+        controllers.set(session.connectedControllers());
+        session.setInputModalityListener(mode -> {
+            inputMode.set(mode);
+            glyphs.set(session.controllerGlyphStyle());
+        });
+        session.setControllerListener(new ControllerListener() {
+            /// Refreshes the list when a device arrives.
+            @Override public void onConnected(ControllerInfo info) { controllers.set(session.connectedControllers()); }
+            /// Retires unavailable motors.
+            @Override public void onDisconnected(long id) { controllers.set(session.connectedControllers()); }
+        });
         this.jobs=jobs;
         if (displays!=null) {
             updateMonitors();
@@ -452,7 +472,16 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         return Column.create().gap(6).children(
                 TextWidget.of("Desktop Services").style(s -> s.fontSize(17)),
                 TextWidget.bind(() -> power.get() + "    Clipboard changes: " + clipboardCount.get()),
-                Row.create().gap(8).children(docs, reveal));
+                TextWidget.bind(() -> "Controllers: " + controllers.get().size() + "    Input: " + inputMode.get()),
+                Row.create().gap(8).children(docs, reveal,
+                        cloud.oruto.core.component.Switch.of(controllers, devices -> {
+                            var pad = devices.stream().filter(ControllerInfo::hasRumble).findFirst();
+                            return ActionButton.of("Test Rumble", () -> pad.ifPresent(info -> {
+                                if (owner == null) return;
+                                @Nullable var driver = owner.driverFor(info.id());
+                                if (driver != null) driver.setRumble(info.id(), .22f, .4f, 180);
+                            })).disabled(pad.isEmpty());
+                        })));
     }
 
     /// Reports failures after asynchronous desktop requests.
@@ -460,5 +489,18 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         result.whenComplete((ok, error) -> {
             if (error != null || !Boolean.TRUE.equals(ok)) post(() -> status.set("Desktop action unavailable."));
         });
+    }
+
+    /// Displays controller-specific prompts only during gamepad navigation.
+    Widget promptBar() {
+        return cloud.oruto.core.component.Show.when(() -> inputMode.get() == InputModality.GAMEPAD,
+                () -> Box.create().style(s -> s.bg(Color.argb8(0xff192337)).paddingInline(24).paddingBlock(10))
+                        .child(TextWidget.bind(() -> switch (glyphs.get()) {
+                            case PLAYSTATION -> "[Cross] Confirm    [Circle] Back    [L1/R1]";
+                            case NINTENDO -> "[B] Confirm    [A] Back    [L/R]";
+                            case STEAM_DECK -> "[A] Confirm    [B] Back    [L1/R1]";
+                            case XBOX -> "[A] Confirm    [B] Back    [LB/RB]";
+                            case GENERIC -> "[South] Confirm    [East] Back    [L/R]";
+                        } + " Switch Tabs    [D-Pad/LS] Move    [RS] Scroll").style(s -> s.foreground(Color.WHITE))));
     }
 }

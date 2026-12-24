@@ -10,6 +10,14 @@ import java.util.function.LongSupplier;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
+    /// Hardware-free input for the owner thread.
+    private final VirtualControllerCapability controllers = new VirtualControllerCapability(this::nanoTime);
+    /// Exposes deterministic controller injection.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == cloud.oruto.spi.controller.ControllerCapability.class || type == VirtualControllerCapability.class
+                ? type.cast(controllers) : null;
+    }
+
     /// Single UI writer.
     private final Thread owner = Thread.currentThread();
     /// Clock may advance independently of wall time.
@@ -96,6 +104,7 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
         check();
         if (closed) return;
         closed = true;
+        controllers.setListener(null);
         requestExit();
         work.clear();
         for (var window : List.copyOf(windows)) window.close();

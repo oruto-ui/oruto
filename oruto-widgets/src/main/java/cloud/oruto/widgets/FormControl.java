@@ -138,7 +138,7 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
             var event = cx.event();
             if (event.action() == KeyAction.UP) return;
             var key = event.physicalKey();
-            if (key == PhysicalKey.SPACE || key == PhysicalKey.ENTER && c instanceof ActionButton) {
+            if (key == PhysicalKey.SPACE || key == PhysicalKey.ENTER) {
                 if (event.action() == KeyAction.DOWN) c.activate(cx.targetPartId());
             } else if (!c.navigate(key, cx.targetPartId())) return;
             cx.preventDefault();
