@@ -13,6 +13,7 @@ import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.host.*;
 import cloud.oruto.core.layout.*;
 import cloud.oruto.core.scene.OverlayPainter;
+import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.*;
 import cloud.oruto.image.*;
 import cloud.oruto.render.cpu.*;
@@ -140,30 +141,67 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
                 +"   "+d.scaleFactor()+"×").collect(java.util.stream.Collectors.joining("\n")));
     }
 
-    /// Builds the tab without requesting screen access or global keys.
+    /// Builds the Desktop & System page without requesting screen access or global keys.
     Widget card() {
-        preview=Box.create().size(320,200);
+        preview = Box.create().size(320, 200);
         refresh();
-        return Box.create().style(s -> s.paddingBlock(14)).child(Column.create().gap(14).children(
-                TextWidget.of("Desktop tools").style(s -> s.fontSize(22)),
-                TextWidget.bind(monitors::get).maxLines(4),
-                Row.create().gap(24).crossAxisAlignment(CrossAxisAlignment.CENTER).children(preview,Column.create().gap(10).children(
-                        ActionButton.of("Capture 320 × 200 Region",this::capture),
-                        ToggleSwitch.of("Highlight selection",marked).onChange(value -> { marked=value; refresh(); }),
-                        ActionButton.of("Copy Capture as PNG",this::copy),
-                        ActionButton.of("Pin Floating Snapshot",this::pin))),
-                Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        ActionButton.of("Tray & Hide (Hibernate)",this::hide),
-                        ActionButton.of("Toggle Ctrl + Alt + F9",this::toggleShortcut)),
-                TextWidget.bind(status::get).maxLines(2), desktopServices()));
+        var captureCard = StudioComponents.card(Column.create().gap(14).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                StudioComponents.sectionHeader("Screen Capture & Floating Pin",
+                        "In-memory region capture, vector highlight overlay, PNG clipboard export, and always-on-top pin",
+                        StudioComponents.badge(() -> current == null ? "Empty" : "Snapshot ready",
+                                current == null ? StudioComponents.BadgeTone.NEUTRAL : StudioComponents.BadgeTone.POSITIVE)),
+                Row.create().gap(20).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                        preview,
+                        FlexItem.grow(1).applyTo(Column.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                                cloud.oruto.widgets.ActionButton.of("Capture 320 × 200 Region", this::capture)
+                                        .variant(cloud.oruto.widgets.theme.ControlVariant.ACCENT),
+                                ToggleSwitch.of("Highlight selection", marked).onChange(value -> {
+                                    marked = value;
+                                    refresh();
+                                }),
+                                cloud.oruto.widgets.ActionButton.of("Copy Capture as PNG", this::copy)
+                                        .variant(cloud.oruto.widgets.theme.ControlVariant.SECONDARY)
+                                        .controlStyle(cloud.oruto.widgets.theme.ControlStyle.OUTLINE),
+                                cloud.oruto.widgets.ActionButton.of("Pin Floating Snapshot", this::pin)
+                                        .variant(cloud.oruto.widgets.theme.ControlVariant.SECONDARY)
+                                        .controlStyle(cloud.oruto.widgets.theme.ControlStyle.OUTLINE)))),
+                StudioComponents.subtleCard(TextWidget.bind(status::get).maxLines(2).style(s -> s.fontSize(12.5f)))));
+
+        var lifecycleCard = StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                StudioComponents.sectionHeader("Displays, Tray & Global Keys",
+                        "Multi-monitor topology, system tray hibernation, and optional global shortcut registration", null),
+                StudioComponents.subtleCard(TextWidget.bind(monitors::get).maxLines(4).style(s -> s.fontSize(12.5f))),
+                Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                        cloud.oruto.widgets.ActionButton.of("Tray & Hide (Hibernate)", this::hide)
+                                .variant(cloud.oruto.widgets.theme.ControlVariant.SECONDARY)
+                                .controlStyle(cloud.oruto.widgets.theme.ControlStyle.OUTLINE),
+                        cloud.oruto.widgets.ActionButton.of("Toggle Ctrl + Alt + F9", this::toggleShortcut)
+                                .variant(cloud.oruto.widgets.theme.ControlVariant.SECONDARY)
+                                .controlStyle(cloud.oruto.widgets.theme.ControlStyle.OUTLINE))));
+
+        return Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(captureCard, lifecycleCard, desktopServices());
     }
 
     /// A new widget records each annotation state as a vector overlay.
     private void refresh() {
-        if (preview==null) return;
-        @Nullable var shot=current;
-        preview.child(shot==null ? Box.create().style(s -> s.bg(Brush.solid(Color.argb8(0xff243653)))
-                .rounded(12)) : new Picture(shot.id(),marked));
+        if (preview == null) return;
+        @Nullable var shot = current;
+        if (shot == null) {
+            var empty = Box.create().size(320, 200).child(
+                    Stack.create().alignment(Alignment.CENTER).children(
+                            Column.create().gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                    TextWidget.of("No capture yet").style(s -> s.fontSize(13f).fontWeight(600)),
+                                    TextWidget.of("320 × 200 in-memory region").style(s -> s.fontSize(11.5f)))));
+            empty.style(s -> s.rounded(12).borderWidth(1)
+                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(
+                            cloud.oruto.widgets.theme.Theme.from(empty.environment()).palette().surfaceSubtle()))
+                    .bind(StyleKey.BORDER_COLOR, () ->
+                            cloud.oruto.widgets.theme.Theme.from(empty.environment()).palette().border()));
+            preview.child(empty);
+        } else {
+            preview.child(new Picture(shot.id(), marked));
+        }
     }
 
     /// Resolves retained snapshots for native and mirror presenters.
@@ -481,10 +519,17 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         });
         docs.disabled(service == null);
         reveal.disabled(service == null);
-        return Column.create().gap(6).children(
-                TextWidget.of("Desktop Services").style(s -> s.fontSize(17)),
-                TextWidget.bind(() -> power.get() + "    Clipboard changes: " + clipboardCount.get()),
-                TextWidget.bind(() -> "Controllers: " + controllers.get().size() + "    Input: " + inputMode.get()),
+        return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                StudioComponents.sectionHeader("Live Host Services",
+                        "Battery & power telemetry, clipboard observation, gamepad diagnostics, and shell launch", null),
+                Row.create().gap(10).children(
+                        StudioComponents.metricTile("Power", power::get, StudioComponents.BadgeTone.NEUTRAL),
+                        StudioComponents.metricTile("Clipboard events", () -> String.valueOf(clipboardCount.get()),
+                                StudioComponents.BadgeTone.INFORMATIVE),
+                        StudioComponents.metricTile("Controllers", () -> String.valueOf(controllers.get().size()),
+                                StudioComponents.BadgeTone.POSITIVE),
+                        StudioComponents.metricTile("Input mode", () -> inputMode.get().name(),
+                                StudioComponents.BadgeTone.ACCENT)),
                 Row.create().gap(8).children(docs, reveal,
                         cloud.oruto.core.component.Switch.of(controllers, devices -> {
                             var pad = devices.stream().filter(ControllerInfo::hasRumble).findFirst();
@@ -493,7 +538,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
                                 @Nullable var driver = owner.driverFor(info.id());
                                 if (driver != null) driver.setRumble(info.id(), .22f, .4f, 180);
                             })).disabled(pad.isEmpty());
-                        })));
+                        }))));
     }
 
     /// Reports failures after asynchronous desktop requests.

@@ -44,17 +44,20 @@ final class NoteFiles {
     private final PieceTableDocument notes;
     /// Active showcase page.
     private final Signal<Integer> page;
+    /// Destination page revealed when a file is dropped.
+    private final int notesPage;
     /// Latest operation result.
     private final Signal<String> status = Signal.of("Drop text or a file here");
 
     /// Binds file actions without requiring a mounted editor.
     NoteFiles(PlatformHost host, WindowSurface window, WindowHostSession session,
-              PieceTableDocument notes, Signal<Integer> page, ExecutorService jobs) {
+              PieceTableDocument notes, Signal<Integer> page, int notesPage, ExecutorService jobs) {
         this.jobs = jobs;
         this.window = window;
         this.session = session;
         this.notes = notes;
         this.page = page;
+        this.notesPage = notesPage;
         downloads = host.queryCapability(FileDownloadCapability.class);
     }
 
@@ -135,7 +138,7 @@ final class NoteFiles {
     DropEffect drop(HostDropEvent event) {
         if (event.action() == DropAction.LEAVE) return DropEffect.NONE;
         if (event.action() != DropAction.DROP) return DropEffect.COPY;
-        page.set(2);
+        page.set(notesPage);
         byte @Nullable [] paths = event.data().getBytes(DataTransfer.TEXT_URI_LIST);
         if (paths != null) {
             var file = new String(paths, StandardCharsets.UTF_8).lines()
