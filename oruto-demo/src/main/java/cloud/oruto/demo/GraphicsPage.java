@@ -39,7 +39,6 @@ import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.ImageFit;
 import cloud.oruto.core.widgets.ImageWidget;
 import cloud.oruto.core.widgets.MeshWidget;
-import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.Stack;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.image.ImageFormat;
@@ -95,27 +94,19 @@ final class GraphicsPage {
     private static Widget opticalGlassCard(GalleryState state) {
         var m = state.messages();
         var mesh = new FluidMeshCanvas(state);
-        var readout = TextWidget.bind(() -> m.grGlassReadout(
-                state.glassBlur.get(), state.glassRefraction.get(), state.glassDispersion.get())).maxLines(1)
-                .style(s -> s.fontSize(11.5f).foreground(Color.argb8(0xe0ffffff)));
 
-        var lensBody = Box.create().size(336f, 92f).style(s -> s
+        var lensBody = Box.create().size(220f, 104f).style(s -> s
                 .cursor(CursorShape.GRAB)
-                .set(StyleKey.CORNER_RADII, CornerRadii.all(46f))
+                .set(StyleKey.CORNER_RADII, CornerRadii.all(52f))
                 .bind(StyleKey.OPTICAL_GLASS, () -> Optional.of(OpticalGlassSpec.liquid(
                         state.glassBlur.get(), state.glassRefraction.get(), state.glassDispersion.get(),
-                        0.76f, Color.argb8(0x5616203a))))
-                .borderWidth(1f).borderColor(Color.argb8(0x6effffff)))
-                .child(Stack.create().alignment(Alignment.CENTER).children(
-                        Flex.create(FlexDirection.BLOCK).gap(3f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                TextWidget.of(m.grGlassTitle()).style(s -> s.fontSize(18f).fontWeight(700).foreground(Color.WHITE)),
-                                readout,
-                                TextWidget.of(m.grGlassDrag()).style(s -> s.fontSize(10.5f).foreground(Color.argb8(0xd6eaf2ff))))));
+                        0.80f, Color.argb8(0x1cffffff))))
+                .borderWidth(1f).borderColor(Color.argb8(0x78ffffff)));
 
         var stage = Box.create().height(236f).clipContent(true).style(s -> s.rounded(14f)).child(
                 new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                         new GlassStage(mesh, TextWidget.of(m.grFluidBg()).maxLines(1)
-                                .style(s -> s.fontSize(52f).fontWeight(700).foreground(Color.argb8(0x58ffffff))),
+                                .style(s -> s.fontSize(52f).fontWeight(700).foreground(Color.argb8(0x72ffffff))),
                                 lensBody)));
 
         var animate = ToggleSwitch.controlled(m.grAnimate(), state.meshAnimated, enabled -> {
