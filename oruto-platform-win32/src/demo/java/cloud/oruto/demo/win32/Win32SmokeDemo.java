@@ -22,6 +22,7 @@ import cloud.oruto.render.cpu.CpuAlphaMode;
 import cloud.oruto.render.cpu.CpuPixelFormat;
 import cloud.oruto.render.cpu.ImageView;
 import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.nativeview.NativeViewHostCapability;
 import cloud.oruto.spi.resource.ResourceKey;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.NativeHandleCapability;
@@ -93,7 +94,9 @@ public final class Win32SmokeDemo {
             host.setUncaughtUpcallHandler(error -> callbacks.compareAndSet(null, error));
             var window = host.createWindow(new WindowDescriptor("Oruto smoke", new Size(200, 100), false, false));
             var runtime = new UiRuntime();
-            var presenter = new DemoPresenter(window, resources, d3d11 ? D3D11GpuHal::createDefault : null);
+            long hwnd = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class)).parentNativeHandle();
+            var target = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class));
+            var presenter = new DemoPresenter(window, resources, d3d11 ? new D3D11GpuHal() : null);
             // DXGI may synchronously send messages to the owner thread during presentation.
             var mode = d3d11 ? RenderThreadingMode.INLINE : RenderThreadingMode.DEDICATED_RENDER_THREAD;
             try (fonts; presenter; var session = new WindowHostSession(host, window, runtime, (surface, scene, damage) -> {
@@ -125,7 +128,6 @@ public final class Win32SmokeDemo {
                     popup.surface().reposition(anchor, new Size(56, 28));
                 }
 
-                long hwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
                 var bounds = Objects.requireNonNull(button.layoutGeometry()).snappedLogicalBounds();
                 float scale = window.metrics().scaleFactor();
                 long xy = Math.round(bounds.centerX() * scale) | (long) Math.round(bounds.centerY() * scale) << 16;
@@ -138,6 +140,19 @@ public final class Win32SmokeDemo {
                 if (d3d11 && !presenter.usingGpu()) throw new AssertionError("DXGI did not present");
                 if (clicks.get() != 1 || runtime.commitVersion() <= version || releases.get() != 0) {
                     throw new AssertionError("Mouse activation or resource lifetime failed");
+                }
+                if (d3d11) {
+                    // A GDI blit can succeed without updating the screen if DXGI ever owned the parent.
+                    long gpuTarget = target.nativeHandle();
+                    if (gpuTarget == hwnd) throw new AssertionError("DXGI presented to the top-level HWND");
+                    session.runOnPresentBarrier(() -> {
+                        if (!presenter.switchBackend("cpu").switched()) throw new AssertionError("CPU switch failed");
+                    });
+                    session.commit();
+                    if (target.nativeHandle() == gpuTarget || presenter.usingGpu()) {
+                        throw new AssertionError("CPU retained the flip-model target");
+                    }
+                    checkPixels(window);
                 }
             }
             if (window.lifecycleState() != SurfaceLifecycleState.CLOSED || releases.get() != 1

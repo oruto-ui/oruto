@@ -83,6 +83,9 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         active = BackendOption.of(remote != null ? "raster" : hal == null ? "cpu" : hal.backendId());
         this.hal = hal;
         this.window = window;
+        // The first flip-model Present permanently disables GDI on its HWND, even after
+        // swapchain destruction. Keep the top-level HWND out of the GPU path from frame one.
+        if (hal != null && remote == null) resetSurface();
         cpu = ThreadLocal.withInitial(() -> {
             var presenter = new CpuSurfacePresenter(new RenderResources(
                     data.images(), data.glyphs(), data.colors(), this::externalImage));
@@ -134,7 +137,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         activate(factory == null ? "cpu" : factory.backendId());
     }
 
-    /// Retires the native binding before opening a new device.
+    /// Obtains a fresh presentation target for initial GPU use or a backend change.
     private void resetSurface() {
         @Nullable var reset = window.queryCapability(PresentationSurfaceResetCapability.class);
         if (reset != null) reset.resetPresentationSurface();

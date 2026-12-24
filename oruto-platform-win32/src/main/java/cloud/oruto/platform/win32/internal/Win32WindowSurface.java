@@ -174,7 +174,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         @Override protected void destroySlot() { DestroyWindow.number(child); }
     }
 
-    /// Allocated only on the first API handoff.
+    /// Optional presentation child, requested before the first flip-model frame for switchable windows.
     private volatile @Nullable MemorySegment renderHwnd;
     /// A render worker may need the waiting platform thread to replace its child.
     private volatile @Nullable FutureTask<Boolean> pendingReset;
