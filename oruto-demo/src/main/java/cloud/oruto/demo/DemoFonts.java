@@ -34,8 +34,7 @@ public final class DemoFonts {
 
     /// Ordered faces for the root environment.
     public FontFallbackChain chain() { return chain; }
-    /// Monochrome outline workspace.
-    private final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
+
     /// Reused vector emoji fragments.
     private final Map<Key, DisplayList> cache = new LinkedHashMap<>();
 
@@ -101,6 +100,8 @@ public final class DemoFonts {
     /// Shares the most recent instance across a run without retaining past animation frames.
     @NotNullByDefault
     private final class Outlines implements GlyphOutlineResolver, GpuGlyphOutlineResolver {
+        /// Private workspace for this rendering consumer.
+        private final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
         /// Last resolved resource and coordinate tuple.
         private @Nullable FontFace source, instance;
 
@@ -125,7 +126,7 @@ public final class DemoFonts {
     private FontFace face(FontResourceId id) { return chain.entries().get((int) id.value()-1).face(); }
 
     /// Resolves COLR only for fonts declaring color outlines.
-    private @Nullable DisplayList color(FontResourceId id, int gid, float size, Color foreground) {
+    private synchronized @Nullable DisplayList color(FontResourceId id, int gid, float size, Color foreground) {
         var face = face(id);
         if (!face.hasColorOutlines() || !face.hasColorGlyph(gid)) return null;
         if (cache.size() >= 256) cache.clear();

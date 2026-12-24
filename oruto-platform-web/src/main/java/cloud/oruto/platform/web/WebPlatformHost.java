@@ -9,7 +9,7 @@ import cloud.oruto.spi.host.*;
 import cloud.oruto.spi.dialog.FileDialogCapability;
 import cloud.oruto.spi.dialog.FileDownloadCapability;
 import java.util.function.Consumer;
-import cloud.oruto.spi.surface.WindowSurface;
+import cloud.oruto.spi.surface.*;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.*;
@@ -61,7 +61,50 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
     /// Session policy and resource limits shared by the surfaces.
     final WebServerConfig config;
     /// Serializes UI changes on the creating thread.
-    final WebEventLoop loop = new WebEventLoop();
+    final HostEventLoop loop;
+    /// Role policy for a native-owned mirror.
+    final @Nullable WebMirrorConfig mirror;
+    /// First unused remote pointer identity.
+    private int nextPointer = 0x40000000;
+    /// Attached peers with input authority.
+    private volatile int controllers;
+    /// Platform-thread membership notification.
+    @Nullable Runnable viewerListener;
+
+    /// Number of interactive connections.
+    int controllers() { return controllers; }
+
+    /// Rejects mutations outside the owning loop.
+    void check() {
+        if (!loop.isPlatformThread()) throw new IllegalStateException("Not the platform thread");
+    }
+
+    /// Cancels unfinished remote gestures without affecting native pointers.
+    void track(Connection peer, SurfaceEventListener events, HostPointerEvent event) {
+        var captures = tabs.get(peer).captures;
+        int id = event.pointerId();
+        switch (event.action()) {
+            case DOWN -> captures.put(id, () -> events.onPointerEvent(new HostPointerEvent(id, event.kind(),
+                    HostPointerAction.CANCEL, event.logicalX(), event.logicalY(), 0, 0, 0, 0, 0, nanoTime())));
+            case CANCEL -> captures.remove(id);
+            case UP -> { if (event.buttonsMask() == 0) captures.remove(id); }
+            default -> {}
+        }
+    }
+
+    /// Allocates distinct high-range identities even for peers using identical pointer IDs.
+    int pointer(Connection peer, Wire message) {
+        int id = message.integer("pointerId");
+        if (mirror == null) return id;
+        var ids = tabs.get(peer).pointers;
+        if (ids.size() >= 1024 && !ids.containsKey(id)) throw new IllegalArgumentException("Too many pointers");
+        if (nextPointer < 0) throw new IllegalArgumentException("Remote pointer namespace exhausted");
+        int mapped = ids.computeIfAbsent(id, _ -> nextPointer++);
+        String action = message.text("action", "");
+        if (action.equals("CANCEL") || action.equals("UP") && message.text("kind","").equals("TOUCH"))
+            ids.remove(id);
+        return mapped;
+    }
     /// Factory for independent tab sessions, absent for mirroring.
     private final @Nullable WebSessionHandler handler;
     /// Tabs attached to the event loop.
@@ -82,6 +125,10 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
     /// One independently disposable browser connection.
     @NotNullByDefault
     private static final class Tab {
+        /// Stable remote input identities until contact ends.
+        final Map<Integer, Integer> pointers = new HashMap<>();
+        /// Gesture captures requiring cancellation on disconnect.
+        final Map<Integer, Runnable> captures = new HashMap<>();
         /// Clipboard shared with the window session.
         final WebClipboard clipboard;
         /// Surface joined by this tab, if already available.
@@ -101,14 +148,43 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
 
     /// Independent tabs require a session factory.
     public WebPlatformHost(WebServerConfig config, @Nullable WebSessionHandler sessionHandler) {
+        this(config, sessionHandler, new WebEventLoop(), null);
+    }
+
+    /// Borrows an existing loop for a native mirror.
+    WebPlatformHost(WebServerConfig config, @Nullable WebSessionHandler sessionHandler, HostEventLoop loop,
+                    @Nullable WebMirrorConfig mirror) {
+        this.loop = loop;
+        this.mirror = mirror;
+        check();
         this.config = config;
         files = new WebFiles(this);
         handler = config.sessionMode() == WebSessionMode.PER_TAB_INDEPENDENT
                 ? Objects.requireNonNull(sessionHandler, "Independent tabs require a session handler") : null;
         shared = new WebClipboard(config, text -> tabs.keySet().forEach(peer -> peer.text(text)));
         server = new WebServer(config, peer -> loop.post(() -> open(peer)),
-                (peer, text) -> loop.post(() -> receive(peer, text)), peer -> loop.post(() -> disconnect(peer)));
+                this::route, peer -> loop.post(() -> disconnect(peer)), mirror);
         server.start();
+    }
+
+    /// Parse once on the reader. Observers may only negotiate transport and acknowledge frames.
+    private void route(Connection peer, String text) {
+        try {
+            if (!(JsonCodec.parse(text) instanceof Map<?, ?> map)) return;
+            Wire wire = new Wire(map);
+            if (mirror != null) {
+                boolean allowed = switch (wire.type()) {
+                    case "client_caps", "frame_ack", "gpu_ack" -> true;
+                    case "pointer", "key", "ime", "drop", "close_request" -> peer.role() == WebMirrorRole.INTERACTIVE;
+                    case "metrics" -> mirror.allowRemoteResize() && peer.role() == WebMirrorRole.INTERACTIVE;
+                    default -> false;
+                };
+                if (!allowed) return;
+            }
+            loop.post(() -> receive(peer, wire));
+        } catch (IllegalArgumentException malformed) {
+            peer.close();
+        }
     }
 
     /// Stable browser backend identifier.
@@ -148,7 +224,7 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
 
     /// Creates the primary window in mirrored mode on the host thread.
     @Override public WindowSurface createWindow(WindowDescriptor descriptor) {
-        loop.check();
+        check();
         if (closed || handler != null || primary != null && !primary.closed())
             throw new IllegalStateException("Cannot create another primary window");
         primary = new WebWindowSurface(this, descriptor.title(), descriptor.initialLogicalSize());
@@ -176,20 +252,20 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
                 tab.scope = handler.onSessionOpened(this, window);
             } else if (primary != null && !primary.closed()) connect(peer, tab, primary);
             else peer.text(Wire.message("hello", 0, "title", "Oruto"));
+            if (peer.role() == WebMirrorRole.INTERACTIVE) controllers++;
             connected = tabs.size();
+            if (viewerListener != null) viewerListener.run();
         } finally {
             current = null;
         }
     }
 
     /// Routes a browser message within its originating clipboard context.
-    private void receive(Connection peer, String text) {
+    private void receive(Connection peer, Wire wire) {
         @Nullable Tab tab = tabs.get(peer);
         if (tab == null) return;
         current = tab.clipboard;
         try {
-            if (!(JsonCodec.parse(text) instanceof Map<?, ?> map)) return;
-            Wire wire = new Wire(map);
             if (wire.type().equals("pointer") || wire.type().equals("key") || wire.flag("focused")) active = peer;
             if (wire.type().equals("appearance")) appearance(wire);
             else if (wire.type().equals("file_dialog_result")) files.result(peer, wire);
@@ -206,11 +282,14 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
     private void disconnect(Connection peer) {
         @Nullable Tab tab = tabs.remove(peer);
         if (tab == null) return;
+        if (peer.role() == WebMirrorRole.INTERACTIVE) controllers--;
         connected = tabs.size();
         if (active == peer) active = tabs.keySet().stream().findFirst().orElse(null);
         files.disconnect(peer);
         if (tab.window == null) return;
+        if (!closed) tab.captures.values().forEach(Runnable::run);
         tab.window.leave(peer);
+        if (viewerListener != null) viewerListener.run();
         if (handler == null) return;
         try {
             if (tab.scope != null) tab.scope.close();
@@ -224,10 +303,10 @@ public final class WebPlatformHost implements PlatformHost, RemoteEndpointCapabi
 
     /// Stops the listener and disposes every session on the host thread.
     @Override public void close() {
-        loop.check();
+        check();
         if (closed) return;
         closed = true;
-        loop.requestExit();
+        if (mirror == null) loop.requestExit();
         server.close();
         @Nullable RuntimeException failure = null;
         for (Connection peer : List.copyOf(tabs.keySet())) {

@@ -45,6 +45,10 @@ final class FramePump implements AutoCloseable {
     private @Nullable Scene previous;
     /// One UI writer may request a synchronous barrier after its last publication.
     private volatile boolean trimming;
+    /// A fresh browser baseline is needed even without a new commit.
+    private volatile boolean replay;
+    /// Last version submitted to the mirror channel.
+    private long enqueued = -1;
     /// Set when no more producers can publish.
     private volatile boolean stopping;
     /// Latest successfully displayed commit, including after shutdown.
@@ -54,6 +58,12 @@ final class FramePump implements AutoCloseable {
 
     /// Starts an idle worker only for asynchronous sessions.
     FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
+        this(surface, presenter, tracker, mode, false);
+    }
+
+    /// Mirror workers share the native consumer ID allocator.
+    FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode,
+              boolean mirror) {
         this.surface = surface;
         this.presenter = presenter;
         this.tracker = tracker;
@@ -63,7 +73,7 @@ final class FramePump implements AutoCloseable {
         } else {
             var mailbox = new SlowConsumerChannel(consumer, surface.surfaceGeneration(), 1 << 20, tracker);
             channel = mailbox;
-            worker = Thread.ofPlatform().name("Oruto-Render-" + consumer.value()).unstarted(() -> drain(mailbox));
+            worker = Thread.ofPlatform().name((mirror ? "Oruto-Mirror-" : "Oruto-Render-") + consumer.value()).unstarted(() -> drain(mailbox));
             worker.start();
         }
     }
@@ -88,13 +98,48 @@ final class FramePump implements AutoCloseable {
         }
     }
 
-    /// Polls only on demand. A stop request still drains the latest queued scene.
+    /// Drops logical pins while in-flight frames retain their own leases.
+    synchronized void suspendMirror() {
+        replay = false;
+        trimming = true;
+        releasePins();
+        LockSupport.unpark(worker);
+    }
+
+    /// A negotiation change can require another full draw of the same commit.
+    synchronized void mirror(Scene scene, boolean refresh) {
+        if (scene.commitVersion() < enqueued) return;
+        trimming = false;
+        if (refresh) replay = true;
+        if (scene.commitVersion() > enqueued) {
+            publish(scene, true);
+            enqueued = scene.commitVersion();
+        } else if (refresh) {
+            publish(scene, false);
+            LockSupport.unpark(worker);
+        }
+    }
+
+    /// Reacquires a completed commit only if no newer frame is queued.
+    private synchronized boolean replay(SlowConsumerChannel mailbox, Scene scene) {
+        if (!replay || mailbox.hasPending()) return false;
+        replay = false;
+        previous = null;
+        tracker.applyFrameLease(consumer, scene.commitVersion(), pins);
+        return true;
+    }
+
+    /// Parks between requests and drains pending work on shutdown.
     private void drain(SlowConsumerChannel mailbox) {
         try {
             @Nullable Scene base = null;
             while (true) {
                 var delta = mailbox.poll();
                 if (delta == null) {
+                    if (replay && base != null && replay(mailbox, base)) {
+                        render(base);
+                        continue;
+                    }
                     if (trimming) {
                         if (mailbox.hasPending()) continue;
                         trim();
@@ -109,6 +154,10 @@ final class FramePump implements AutoCloseable {
                     continue;
                 }
                 base = base == null ? Objects.requireNonNull(delta.fullSnapshot()) : SceneDeltaEngine.apply(base, delta);
+                if (replay) {
+                    replay = false;
+                    previous = null;
+                }
                 render(base);
             }
         } catch (Throwable cause) {

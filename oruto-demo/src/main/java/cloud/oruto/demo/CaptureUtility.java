@@ -51,6 +51,8 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     private @Nullable Box preview;
     /// Most recent immutable snapshot.
     private volatile @Nullable Snapshot current;
+    /// Scenes retain older snapshots until the last presentation lease expires.
+    private final ConcurrentMap<ImageResourceId, ImageView> images = new ConcurrentHashMap<>();
     /// Unique texture identities.
     private long sequence;
     /// Highlight visibility.
@@ -140,10 +142,9 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
                 .rounded(12)) : new Picture(shot.id(),marked));
     }
 
-    /// Resolves the latest snapshot for the main presenter.
+    /// Resolves retained snapshots for native and mirror presenters.
     @Override public @Nullable ImageView resolve(ImageResourceId id) {
-        @Nullable var shot=current;
-        return shot!=null && id.equals(shot.id()) ? shot.view() : null;
+        return images.get(id);
     }
 
     /// Copies the native lease once before releasing its OS memory.
@@ -185,7 +186,9 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     /// Pins the new image before retiring the old scene's reference.
     private void publish(Snapshot shot) {
         @Nullable var previous=current;
-        tracker.registerBorrowed(ResourceKey.of(shot.id()),()->{});
+        var id = shot.id();
+        images.put(id, shot.view());
+        tracker.registerBorrowed(ResourceKey.of(id), () -> images.remove(id));
         tracker.pin(ResourceKey.of(shot.id()));
         current=shot;
         if (previous!=null) tracker.unpin(ResourceKey.of(previous.id()));
@@ -391,6 +394,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         closePin();
         if (current!=null) tracker.unpin(ResourceKey.of(current.id()));
         for (var font:fonts.chain().entries()) tracker.unpin(ResourceKey.of(font.id()));
+        tracker.collectReclaimable();
     }
 
     /// Immutable preview with an optional logical vector outline.

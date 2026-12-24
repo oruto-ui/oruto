@@ -69,7 +69,9 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
         var size = metrics().logicalSize();
         peer.text(Wire.message("hello", id, "title", title, "width", size.width(), "height", size.height(),
                 "scaleFactor", metrics().scaleFactor(), "maxUploadBytes", host.config.maxUploadBytes(),
-                "webgpu", host.config.webGpuEnabled()));
+                "webgpu", host.config.webGpuEnabled(), "mirror", host.mirror != null,
+                "interactive", peer.role() == WebMirrorRole.INTERACTIVE,
+                "allowRemoteResize", host.mirror != null && host.mirror.allowRemoteResize()));
         super.join(peer);
         popups.values().forEach(popup -> popup.join(peer));
         refreshVisibility();

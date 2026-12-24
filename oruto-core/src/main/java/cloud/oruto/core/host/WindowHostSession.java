@@ -38,6 +38,7 @@ import cloud.oruto.spi.surface.HostPointerEvent;
 import cloud.oruto.spi.surface.CursorCapability;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.spi.surface.PopupAnchor;
+import cloud.oruto.spi.surface.PopupSurface;
 import cloud.oruto.spi.surface.Surface;
 import cloud.oruto.spi.surface.SurfaceEventListener;
 import cloud.oruto.spi.surface.SurfaceLifecycleState;
@@ -60,6 +61,26 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private interface Cleanup extends AutoCloseable {
         /// Performs the step even if an earlier step failed.
         @Override void close();
+    }
+
+    /// Optional observer for adapters replicating native geometry and child surfaces.
+    @NotNullByDefault
+    public interface SurfaceObserver {
+        /// Reports changes in native logical and physical geometry.
+        void metricsChanged(Surface surface, SurfaceMetrics metrics);
+        /// Publishes the child before mounting.
+        void popupOpened(PopupSurface popup, WindowHostSession child);
+        /// Called after draining the child frame queue.
+        void popupClosed(PopupSurface popup);
+    }
+
+    /// Optional replication target shared with owned popups.
+    private @Nullable SurfaceObserver observer;
+
+    /// Installs an observer for future geometry and child changes.
+    public void setSurfaceObserver(@Nullable SurfaceObserver observer) {
+        requireOpen();
+        this.observer = observer;
     }
 
     /// Owner of the clock and event queue.
@@ -102,6 +123,12 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private @Nullable Consumer<SystemAppearance> appearanceListener;
     /// Optional native drop registration owned by this session.
     private @Nullable DropTargetCapability dropTarget;
+    /// Optional browser editor and drop target, detached with the last controller.
+    private @Nullable ImeInputCapability remoteIme;
+    /// Remote drop forwarding is enabled only while explicitly attached.
+    private @Nullable DropTargetCapability remoteDrop;
+    /// Shared guarded dispatch for native and browser drops.
+    private @Nullable DropTargetHandler dropDispatch;
     /// Suppresses repeated trims while the surface remains asleep.
     private boolean hibernated;
     /// Root bindings inherited by popups.
@@ -208,12 +235,30 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public void setDropHandler(@Nullable DropTargetHandler handler) {
         requireOpen();
         dropTarget = surface.queryCapability(DropTargetCapability.class);
-        if (dropTarget == null) return;
-        dropTarget.setDropHandler(handler == null ? null : event -> {
+        dropDispatch = handler == null ? null : event -> {
             var result = new DropEffect[] { DropEffect.NONE };
             input(() -> result[0] = handler.onDropEvent(event));
             return result[0];
-        });
+        };
+        if (dropTarget != null) dropTarget.setDropHandler(dropDispatch);
+        if (remoteDrop != null) remoteDrop.setDropHandler(dropDispatch);
+    }
+
+    /// Associates a trusted input adapter without changing the native clipboard or focus owner.
+    public void setRemoteInputSurface(@Nullable Surface remote) {
+        requireOpen();
+        if (remoteDrop != null) remoteDrop.setDropHandler(null);
+        if (remoteIme != null) disconnectEditor(remoteIme);
+        remoteDrop = remote == null ? null : remote.queryCapability(DropTargetCapability.class);
+        remoteIme = remote == null ? null : remote.queryCapability(ImeInputCapability.class);
+        if (remoteDrop != null) remoteDrop.setDropHandler(dropDispatch);
+        if (ime == null) ui.focusManager().setFocusListener(remoteIme == null ? null : this::syncEditor);
+        if (remoteIme == null && ime == null) editor = null;
+        if (remoteIme != null) {
+            if (editor != null && editor == focusedEditor()) connectEditor(remoteIme, editor, imeSession);
+            else syncEditor();
+            if (editor != null) remoteIme.updateAnchor(editor.imeAnchor());
+        }
     }
 
     /// Changes the clear color for the next logical commit.
@@ -254,11 +299,12 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (ui.commitVersion() != before) {
             pump.publish(Objects.requireNonNull(ui.lastScene()), active);
             syncCursor();
-            if (ime != null) {
+            if (ime != null || remoteIme != null) {
                 syncEditor();
                 if (editor != null) {
-                    if (!editor.isPassword() && ime.needsSurroundingText()) editor.supplySurroundingText(ime);
-                    ime.updateAnchor(editor.imeAnchor());
+                    if (ime != null && !editor.isPassword() && ime.needsSurroundingText()) editor.supplySurroundingText(ime);
+                    if (ime != null) ime.updateAnchor(editor.imeAnchor());
+                    if (remoteIme != null) remoteIme.updateAnchor(editor.imeAnchor());
                 }
             }
         }
@@ -283,6 +329,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         popups.add(session);
         child.registration = session;
         try {
+            if (observer != null) {
+                child.observer = observer;
+                observer.popupOpened(popup, child);
+            }
             child.mount(popupRoot, environment);
             return session;
         } catch (RuntimeException | Error ex) {
@@ -369,23 +419,35 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Disconnects the old listener before cancellation can send synchronous messages.
     private void syncEditor() {
-        if (ime == null) return;
+        if (ime == null && remoteIme == null) return;
         @Nullable TextInputClient next = closed ? null : focusedEditor();
         if (editor == next && (next == null || next.isPassword() == password && next.sessionId() == imeSession)) return;
         if (editor != null) {
-            ime.setListener(null);
-            ime.cancelComposition();
-            ime.setActive(false, ImeInputMode.TEXT);
+            if (ime != null) disconnectEditor(ime);
+            if (remoteIme != null) disconnectEditor(remoteIme);
         }
         editor = next;
         if (next == null) return;
         password = next.isPassword();
         long connection = next.sessionId();
         imeSession = connection;
-        ime.setListener(event -> input(() -> {
+        if (ime != null) connectEditor(ime, next, connection);
+        if (remoteIme != null) connectEditor(remoteIme, next, connection);
+    }
+
+    /// Cancels only after detaching callbacks from the previous editor.
+    private static void disconnectEditor(ImeInputCapability adapter) {
+        adapter.setListener(null);
+        adapter.cancelComposition();
+        adapter.setActive(false, ImeInputMode.TEXT);
+    }
+
+    /// Rejects edits that outlive the focused editor session.
+    private void connectEditor(ImeInputCapability adapter, TextInputClient next, long connection) {
+        adapter.setListener(event -> input(() -> {
             if (next == focusedEditor() && next.sessionId() == connection) next.applyImeEvent(event);
         }));
-        ime.setActive(true, password ? ImeInputMode.PASSWORD : ImeInputMode.TEXT);
+        adapter.setActive(true, password ? ImeInputMode.PASSWORD : ImeInputMode.TEXT);
     }
 
     /// Retains the source selection until the platform accepts the copy.
@@ -485,6 +547,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public void onMetricsChanged(SurfaceMetrics metrics) {
         whenIdle(() -> {
             configure(metrics);
+            if (observer != null) observer.metricsChanged(surface, metrics);
             if (active && ui.hasPendingWork()) surface.requestWakeup();
         });
     }
@@ -521,6 +584,12 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         whenIdle(closeHandler);
     }
 
+    /// Retires the observer before closing the native surface.
+    private void detachObserver() {
+        if (observer != null && surface instanceof PopupSurface popup) observer.popupClosed(popup);
+        observer = null;
+    }
+
     /// Retires all child renderers even when one presenter or disposal callback fails.
     private void closeChildren() {
         @Nullable Throwable failure = null;
@@ -548,12 +617,13 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         }
         closed = true;
         if (registration != null) registration.detach();
-        try (surface; Cleanup release = pump::releasePins; ui; pump; Cleanup children = this::closeChildren;
+        try (surface; Cleanup release = pump::releasePins; ui; Cleanup detach = this::detachObserver; pump; Cleanup children = this::closeChildren;
              accessibility; Cleanup preferences = unsubscribe::run) {
             if (dropTarget != null && surface.lifecycleState() != SurfaceLifecycleState.CLOSED) {
                 dropTarget.setDropHandler(null);
             }
-            if (ime != null) {
+            if (remoteDrop != null) remoteDrop.setDropHandler(null);
+            if (ime != null || remoteIme != null) {
                 ui.focusManager().setFocusListener(null);
                 if (surface.lifecycleState() != SurfaceLifecycleState.CLOSED) syncEditor();
             }

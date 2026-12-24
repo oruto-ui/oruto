@@ -60,7 +60,7 @@ final class WebGpuSession implements RemoteGpuCapability {
 
     /// Installs the platform-side invalidation hook.
     @Override public void setRemoteGpuStateListener(@Nullable Runnable callback) {
-        surface.host.loop.check();
+        surface.host.check();
         listener = callback;
     }
 

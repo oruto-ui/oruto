@@ -5,6 +5,7 @@ open module cloud.oruto.platform.web.tests {
     requires java.net.http;
     requires cloud.oruto.platform.web;
     requires cloud.oruto.widgets;
+    requires cloud.oruto.test;
     requires cloud.oruto.core;
     requires cloud.oruto.render.cpu;
     requires cloud.oruto.render.gpu;

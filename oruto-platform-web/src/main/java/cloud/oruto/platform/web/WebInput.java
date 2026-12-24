@@ -39,17 +39,22 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
     @Override public void setActive(boolean active, ImeInputMode mode) {
         this.active = active;
         this.mode = mode;
-        surface.broadcast(state());
+        broadcastEdit(state());
     }
 
     /// Publishes changed geometry while the editor is active.
     @Override public void updateAnchor(ImeAnchor next) {
         if (next.equals(anchor)) return;
         anchor = next;
-        if (active) surface.broadcast(state());
+        if (active) broadcastEdit(state());
     }
 
-    /// Encodes the input mode and optional caret geometry.
+    /// Excludes observers from all input-context notifications.
+    private void broadcastEdit(String message) {
+        for (var peer : surface.viewers) if (peer.role() == WebMirrorRole.INTERACTIVE) peer.text(message);
+    }
+
+    /// Caret geometry excludes editor contents.
     private String state() {
         return Wire.message("ime_state", surface.id, "active", active, "mode", mode.name(),
                 "orientation", anchor == null ? "HORIZONTAL" : anchor.orientation().name(),
@@ -59,11 +64,11 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
 
     /// Restores the active input context for a newly connected peer.
     void replay(Connection peer) {
-        if (active) peer.text(state());
+        if (active && peer.role() == WebMirrorRole.INTERACTIVE) peer.text(state());
     }
 
     /// Requests cancellation of browser composition.
-    @Override public void cancelComposition() { surface.broadcast(Wire.message("ime_cancel", surface.id)); }
+    @Override public void cancelComposition() { broadcastEdit(Wire.message("ime_cancel", surface.id)); }
 
     /// Delivers composition updates only for active non-password editors.
     private void edit(Wire m) {

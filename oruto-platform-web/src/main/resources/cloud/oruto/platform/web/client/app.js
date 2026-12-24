@@ -1,8 +1,24 @@
 import {probeGpu, WebGpuRenderer} from "./webgpu.js";
 
+import {fit, logicalPoint} from "./mirror.js";
+
+const role = document.body?.dataset.role;
+let mirror = null, scale = 1, interactive = true;
+
+function fitMirror() {
+    if (!mirror) return;
+    const {width, height} = mirror;
+    const layout = fit(width, height, window.innerWidth, window.innerHeight);
+    scale = layout.scale || 1;
+    Object.assign(document.querySelector("#oruto-stage").style, {
+        width: width + "px", height: height + "px",
+        transform: `translate(${layout.x}px, ${layout.y}px) scale(${scale})`
+    });
+}
+
 const rasterOnly = new URLSearchParams(location.search).get("mode") === "raster";
 // Authentication is carried by the host's HttpOnly cookie after the initial navigation.
-history.replaceState(null, "", location.pathname);
+history.replaceState(null, "", location.pathname + (role ? "?role=" + role : ""));
 let main = document.querySelector("#oruto-main");
 const popups = document.querySelector("#oruto-popups");
 const ime = document.querySelector("#oruto-ime");
@@ -16,6 +32,7 @@ let retry = 300;
 let metricsKey = "";
 
 function send(type, fields = {}, surfaceId = primary) {
+    if (!interactive && !["client_caps", "gpu_ack", "frame_ack"].includes(type)) return;
     if (socket.readyState === WebSocket.OPEN && surfaceId != null) {
         socket.send(JSON.stringify({type, surfaceId, ...fields}));
     }
@@ -55,7 +72,10 @@ function pointer(sample, id) {
 
 function metrics() {
     if (primary == null) return;
-    const {width, height} = main.getBoundingClientRect();
+    fitMirror();
+    if (mirror && !mirror.allowRemoteResize) return;
+    const {width, height} = mirror ? {width: window.innerWidth, height: window.innerHeight}
+        : main.getBoundingClientRect();
     const scaleFactor = devicePixelRatio;
     const key = [width, height, scaleFactor].join("/");
     if (width && height && key !== metricsKey) {
@@ -102,7 +122,8 @@ function updateInput(m) {
     ime.style.webkitTextSecurity = password ? "disc" : "none";
     if (m.caret) {
         const box = surface.canvas.getBoundingClientRect();
-        place(ime, {...m.caret, x: m.caret.x + box.left, y: m.caret.y + box.top});
+        place(ime, {x: m.caret.x * scale + box.left, y: m.caret.y * scale + box.top,
+            width: m.caret.width * scale, height: m.caret.height * scale});
         ime.style.writingMode = m.orientation.toLowerCase().replace("_", "-");
     }
     if (entering && document.hasFocus() && !aria.contains(document.activeElement)) {
@@ -266,10 +287,11 @@ function register(id, canvas) {
         canvas.addEventListener(event, async e => {
             flushInput();
             e.preventDefault();
+            if (!interactive) return;
             const current = socket;
             const surfaceId = Number(canvas.dataset.surface);
             const box = canvas.getBoundingClientRect();
-            const fields = {action, x: e.clientX - box.left, y: e.clientY - box.top, modifiersMask: modifiers(e)};
+            const fields = {action, ...logicalPoint(e, box, scale), modifiersMask: modifiers(e)};
             if (action === "OVER") e.dataTransfer.dropEffect = "copy";
             if (action === "DROP") {
                 fields.text = e.dataTransfer.getData("text/plain");
@@ -289,6 +311,7 @@ function register(id, canvas) {
     })) {
         canvas.addEventListener(event, e => {
             const surfaceId = Number(canvas.dataset.surface);
+            if (!interactive) return;
             if (action === "DOWN") {
                 if (active !== surfaceId) releaseInput(active);
                 active = surfaceId;
@@ -302,7 +325,7 @@ function register(id, canvas) {
             const factor = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.height : 1;
             pointer({
                 pointerId: e.pointerId ?? 1, kind: (e.pointerType || "mouse").toUpperCase(),
-                action, x: e.clientX - box.left, y: e.clientY - box.top,
+                action, ...logicalPoint(e, box, scale),
                 scrollDeltaX: (e.deltaX || 0) * factor, scrollDeltaY: (e.deltaY || 0) * factor,
                 button: [1, 4, 2, 8, 16][e.button] ?? 0,
                 buttonsMask: e.buttons, modifiersMask: modifiers(e)
@@ -383,6 +406,7 @@ function setAccessibility(enabled) {
 access.addEventListener("click", () => setAccessibility(!accessible));
 
 function keyboard(e) {
+    if (!interactive) return;
     flushInput();
     if (e.isComposing || e.keyCode === 229 || composing || e.target === access || aria.contains(e.target)) return;
     // Closing one browser tab should not terminate every mirrored session.
@@ -522,7 +546,21 @@ async function clipboard(m) {
 function message(m) {
     const id = m.surfaceId;
     switch (m.type) {
+        case "mirror_metrics":
+            if (mirror) {
+                Object.assign(mirror, m);
+                fitMirror();
+            }
+            break;
         case "hello":
+            if (m.mirror) {
+                mirror = m;
+                interactive = m.interactive;
+                document.body.classList.add("oruto-mirror");
+                const badge = document.querySelector("#oruto-mirror-badge");
+                badge.hidden = false;
+                badge.textContent = interactive ? "Remote Control" : "Observing";
+            }
             if (primary !== id) {
                 surfaces.delete(primary);
                 metricsKey = "";
@@ -583,7 +621,7 @@ function message(m) {
 }
 
 function connect() {
-    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" + (role ? "?role=" + role : ""));
     socket = ws;
     ws.binaryType = "arraybuffer";
     ws.onmessage = e => {
@@ -617,5 +655,6 @@ window.addEventListener("blur", () => send("focus", {focused: false}, active));
 window.addEventListener("pagehide", () => socket.close(1000));
 const sizes = new ResizeObserver(metrics);
 sizes.observe(main);
+window.addEventListener("resize", metrics);
 watchScale();
 connect();

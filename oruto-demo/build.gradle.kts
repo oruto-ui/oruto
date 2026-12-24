@@ -7,10 +7,10 @@ plugins {
 
 dependencies {
     implementation(project(":oruto-devtools"))
-    for (module in listOf("core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {
+    for (module in listOf("platform-web", "core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {
         implementation(project(":oruto-$module"))
     }
-    for (backend in listOf("platform-web", "platform-macos", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal")) {
+    for (backend in listOf("platform-macos", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal")) {
         runtimeOnly(project(":oruto-$backend"))
     }
 }
@@ -77,6 +77,9 @@ val smokeChecks = listOf(
     launch("shadowJarWebSmoke", "web", bundled = true),
     launch("shadowJarDevToolsSmoke", "web", bundled = true).also { task ->
         task.configure { args("--devtools") }
+    },
+    launch("win32MirrorSmoke", "win32", "cpu").also { task ->
+        task.configure { args("--mirror-web") }
     },
     launch("win32DemoSmoke", "win32", "cpu"),
     launch("d3d11DemoSmoke", "win32", "d3d11"),

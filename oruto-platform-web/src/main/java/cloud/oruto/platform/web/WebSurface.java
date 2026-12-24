@@ -145,7 +145,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
 
     /// Releases this canvas independently from child surfaces.
     private void suspendStorage() {
-        host.loop.check();
+        host.check();
         if (closed() || state == SurfaceLifecycleState.HIBERNATED) return;
         state = SurfaceLifecycleState.HIBERNATED;
         gpu.reset();
@@ -158,11 +158,19 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
 
     /// Allows a fresh presentation after idle hibernation.
     @Override public void resume() {
-        host.loop.check();
+        host.check();
         visible(true);
     }
 
     /// Publishes changed logical dimensions or pixel density.
+    void syncMetrics(SurfaceMetrics next) {
+        if (next.equals(metrics)) return;
+        metrics = next;
+        broadcast(Wire.message("mirror_metrics", id, "width", next.logicalSize().width(),
+                "height", next.logicalSize().height(), "scaleFactor", next.scaleFactor()));
+    }
+
+    /// Applies client-controlled viewport changes.
     void resize(Size size, float scale) {
         var next = dimensions(size, scale);
         if (next.equals(metrics)) return;
@@ -199,11 +207,15 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
         switch (m.type()) {
             case "focus" -> events.onFocusChanged(m.flag("focused"));
             case "close_request" -> events.onCloseRequested();
-            case "pointer" -> events.onPointerEvent(new HostPointerEvent(m.integer("pointerId"),
+            case "pointer" -> {
+                var event = new HostPointerEvent(host.pointer(peer, m),
                     HostPointerKind.valueOf(m.text("kind", "MOUSE")), HostPointerAction.valueOf(m.text("action", "MOVE")),
                     m.coordinate("x", 0), m.coordinate("y", 0), m.coordinate("scrollDeltaX", 0),
                     m.coordinate("scrollDeltaY", 0), m.integer("button"), m.integer("buttonsMask"),
-                    m.integer("modifiersMask"), host.nanoTime()));
+                    m.integer("modifiersMask"), host.nanoTime());
+                if (host.mirror != null) host.track(peer, events, event);
+                events.onPointerEvent(event);
+            }
             case "key" -> events.onKeyEvent(new HostKeyEvent(HostKeyAction.valueOf(m.text("action", "DOWN")),
                     m.integer("virtualKeyCode"), m.integer("scanCode"), m.fields().get("text") instanceof String s ? s : null,
                     m.integer("modifiersMask"), host.nanoTime()));
@@ -213,7 +225,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
 
     /// Stops delivery and detaches all remaining viewers on the host thread.
     @Override public void close() {
-        host.loop.check();
+        host.check();
         if (closed()) return;
         state = SurfaceLifecycleState.CLOSED;
         dropHandler = null;

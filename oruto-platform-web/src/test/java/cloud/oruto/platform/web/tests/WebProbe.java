@@ -39,12 +39,16 @@ final class WebProbe implements WebSocket.Listener, AutoCloseable {
 
     /// Opens a same-origin WebSocket using the server's published endpoint.
     WebProbe(WebPlatformHost host) {
-        URI base = Objects.requireNonNull(host.baseUri());
+        this(Objects.requireNonNull(host.baseUri()), host.authToken() == null ? null : "oruto_session=" + host.authToken());
+    }
+
+    /// Connects using the specified navigation credential or session cookie.
+    WebProbe(URI base, @Nullable String cookie) {
         String origin = base.getScheme() + "://" + base.getRawAuthority();
         var builder = client.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(5)).header("Origin", origin);
-        if (host.authToken() != null) builder.header("Cookie", "oruto_session=" + host.authToken());
+        if (cookie != null) builder.header("Cookie", cookie);
         try {
-            socket = builder.buildAsync(URI.create("ws://" + base.getRawAuthority() + "/ws"), this)
+            socket = builder.buildAsync(URI.create("ws://" + base.getRawAuthority() + "/ws" + (base.getRawQuery() == null ? "" : "?" + base.getRawQuery())), this)
                     .orTimeout(8, TimeUnit.SECONDS).join();
         } catch (RuntimeException failure) {
             client.shutdownNow();

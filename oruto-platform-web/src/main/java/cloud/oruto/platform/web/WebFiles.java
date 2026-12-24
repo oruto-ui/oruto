@@ -62,7 +62,7 @@ final class WebFiles implements FileDialogCapability, FileDownloadCapability, Au
     /// Opens a browser picker or reserves a private local save target.
     @Override public CompletableFuture<@Unmodifiable List<Path>> showFileDialog(
             @Nullable WindowSurface owner, FileDialogRequest request) {
-        host.loop.check();
+        host.check();
         @Nullable Connection peer = host.viewer(owner);
         if (peer == null || request.mode() == FileDialogMode.SELECT_DIRECTORY)
             return CompletableFuture.completedFuture(List.of());
@@ -89,7 +89,7 @@ final class WebFiles implements FileDialogCapability, FileDownloadCapability, Au
 
     /// Sends a bounded snapshot to the original browser only, never following symbolic links.
     @Override public void download(Path stagedFile) {
-        host.loop.check();
+        host.check();
         @Nullable Download target = downloads.remove(stagedFile);
         if (target == null) throw new IllegalArgumentException("Unknown staging file");
         try (var input = Files.newInputStream(stagedFile, LinkOption.NOFOLLOW_LINKS)) {

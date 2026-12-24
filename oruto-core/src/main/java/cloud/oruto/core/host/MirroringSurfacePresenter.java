@@ -1,0 +1,114 @@
+package cloud.oruto.core.host;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.scene.tree.Scene;
+import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import cloud.oruto.spi.surface.Surface;
+import java.util.function.BooleanSupplier;
+
+/// Fans immutable scenes out to an independently leased, coalescing render worker.
+/// The caller owns the native presenter and both surfaces.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCloseable {
+    /// Native owner and corresponding browser target.
+    private final Surface source, destination;
+    /// Independent rendering state for each consumer.
+    private final SurfacePresenter primary, mirror;
+    /// Shared device and scene lifetimes.
+    private final ResourceLifecycleTracker tracker;
+    /// Thread-safe demand check.
+    private final BooleanSupplier viewers;
+    /// Most recent immutable commit for late joins.
+    private volatile @Nullable Scene latest;
+    /// Allocated only on the first observed frame.
+    private @Nullable FramePump pump;
+    /// Prevents late callbacks from restarting rendering.
+    private boolean closed;
+
+    /// Attaches a secondary presenter owned by this wrapper.
+    public MirroringSurfacePresenter(Surface primarySurface, SurfacePresenter primary, Surface mirrorSurface,
+                                      SurfacePresenter mirror, ResourceLifecycleTracker tracker,
+                                      BooleanSupplier hasViewers) {
+        source = primarySurface;
+        this.primary = primary;
+        destination = mirrorSurface;
+        this.mirror = mirror;
+        this.tracker = tracker;
+        viewers = hasViewers;
+    }
+
+    /// Returns native presentation success independently of the mirror.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
+        boolean result = primary.present(surface, scene, damage);
+        if (surface == source) {
+            latest = scene;
+            if (viewers.getAsBoolean()) publish(false);
+        }
+        return result;
+    }
+
+    /// Replays a full scene on join, backend transition or recovery from backpressure.
+    public void requestMirrorRefresh() { publish(true); }
+
+    /// Serializes joins and renegotiations with native submissions.
+    private synchronized void publish(boolean refresh) {
+        if (closed) return;
+        if (!viewers.getAsBoolean()) {
+            if (pump != null) pump.suspendMirror();
+            return;
+        }
+        @Nullable var scene = latest;
+        if (scene == null) return;
+        if (pump == null) {
+            pump = new FramePump(destination, new SurfacePresenter() {
+                @Override public boolean present(Surface surface, Scene frame, @Nullable Rect damage) {
+                    if (!viewers.getAsBoolean()) return false;
+                    try {
+                        return mirror.present(surface, frame, damage);
+                    } catch (RuntimeException failure) {
+                        System.getLogger(getClass().getName()).log(System.Logger.Level.WARNING, "Mirror frame failed", failure);
+                        return false;
+                    }
+                }
+
+                @Override public void hibernate() { mirror.hibernate(); }
+            }, tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD, true);
+        }
+        pump.mirror(scene, refresh);
+    }
+
+    /// Drains the worker before dropping resource holds.
+    private void retire() {
+        @Nullable var worker = pump;
+        pump = null;
+        if (worker == null) return;
+        try (worker) {
+            worker.hibernate();
+        } finally {
+            worker.releasePins();
+        }
+    }
+
+    /// Suspends both renderers until the next native frame.
+    @Override public synchronized void hibernate() {
+        latest = null;
+        try { retire(); }
+        finally { primary.hibernate(); }
+    }
+
+    /// Releases the secondary presenter and outstanding leases.
+    @Override public synchronized void close() {
+        if (closed) return;
+        closed = true;
+        latest = null;
+        try { retire(); }
+        finally {
+            if (mirror instanceof AutoCloseable resource) {
+                try { resource.close(); }
+                catch (Exception failure) { throw new IllegalStateException("Mirror cleanup failed", failure); }
+            }
+        }
+    }
+}

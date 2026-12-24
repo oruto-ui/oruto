@@ -1,5 +1,8 @@
 package cloud.oruto.platform.web.internal.net;
 
+import cloud.oruto.platform.web.WebMirrorRole;
+import cloud.oruto.platform.web.WebMirrorConfig;
+
 import cloud.oruto.platform.web.WebServerConfig;
 import java.io.*;
 import java.net.*;
@@ -43,9 +46,31 @@ public final class WebServer implements AutoCloseable {
     /// Prevents acceptance during teardown.
     private volatile boolean stopping;
 
+    /// Additional role policy for native mirroring.
+    private final @Nullable WebMirrorConfig mirror;
+    /// Separate from navigation tokens, unique to this server lifetime.
+    private final @Nullable String observerSession, controllerSession;
+
+    /// Creates a session credential independent of other listeners on the same host.
+    private static String sessionSecret() {
+        byte[] bytes = new byte[32];
+        new java.security.SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
     /// Binds before returning so callers can discover the actual endpoint.
     public WebServer(WebServerConfig config, Consumer<Connection> opened,
                      BiConsumer<Connection, String> message, Consumer<Connection> closed) {
+        this(config, opened, message, closed, null);
+    }
+
+    /// Optional mirror policy is fixed for the lifetime of the listener.
+    public WebServer(WebServerConfig config, Consumer<Connection> opened,
+                     BiConsumer<Connection, String> message, Consumer<Connection> closed,
+                     @Nullable WebMirrorConfig mirror) {
+        this.mirror = mirror;
+        observerSession = mirror == null ? null : sessionSecret();
+        controllerSession = mirror == null || !mirror.allowInteractive() ? null : sessionSecret();
         this.config = config;
         this.opened = opened;
         this.message = message;
@@ -188,6 +213,7 @@ public final class WebServer implements AutoCloseable {
         int mark = request[1].indexOf('?');
         String route = mark < 0 ? request[1] : request[1].substring(0, mark);
         String query = mark < 0 ? "" : request[1].substring(mark + 1);
+        @Nullable WebMirrorRole role = mirror == null ? WebMirrorRole.INTERACTIVE : authenticateMirror(query, headers);
         if (route.equals("/ws")) {
             String key = headers.getOrDefault("sec-websocket-key", "");
             if (!"websocket".equalsIgnoreCase(headers.get("upgrade"))
@@ -200,10 +226,10 @@ public final class WebServer implements AutoCloseable {
                 error(peer, "403 Forbidden");
                 return;
             }
-            if (!authenticated(query, headers)) { error(peer, "401 Unauthorized"); return; }
+            if (role == null || mirror == null && !authenticated(query, headers)) { error(peer, "401 Unauthorized"); return; }
             send(peer, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                     + "Sec-WebSocket-Accept: " + acceptKey(key) + "\r\n\r\n");
-            var connection = new WebSocketPeer(peer, config.maxWebSocketPayloadBytes());
+            var connection = new WebSocketPeer(peer, config.maxWebSocketPayloadBytes(), role);
             writers.execute(connection::writeLoop);
             try {
                 opened.accept(connection);
@@ -218,20 +244,28 @@ public final class WebServer implements AutoCloseable {
         String type;
         switch (route) {
             case "/", "/index.html" -> {
-                if (!authenticated(query, headers)) { error(peer, "401 Unauthorized"); return; }
-                if (config.requireAuthToken()) {
+                if (role == null || mirror == null && !authenticated(query, headers)) { error(peer, "401 Unauthorized"); return; }
+                if (mirror != null) {
+                    boolean control = role == WebMirrorRole.INTERACTIVE;
+                    cookie = "Set-Cookie: " + cookiePrefix(control) + (control ? controllerSession : observerSession)
+                            + "; HttpOnly; SameSite=Strict; Path=/\r\n";
+                } else if (config.requireAuthToken()) {
                     cookie = "Set-Cookie: oruto_session=" + config.authToken() + "; HttpOnly; SameSite=Strict; Path=/\r\n";
                 }
                 route = "/index.html";
                 type = "text/html";
             }
-            case "/app.js", "/webgpu.js" -> type = "text/javascript";
+            case "/app.js", "/webgpu.js", "/mirror.js" -> type = "text/javascript";
             case "/style.css" -> type = "text/css";
             default -> { error(peer, "404 Not Found"); return; }
         }
         try (var resource = WebServer.class.getResourceAsStream("/cloud/oruto/platform/web/client" + route)) {
             if (resource == null) { error(peer, "404 Not Found"); return; }
             var body = resource.readAllBytes();
+            if (mirror != null && route.equals("/index.html")) {
+                String mode = role == WebMirrorRole.INTERACTIVE ? "control" : "observe";
+                body = new String(body, UTF_8).replace("<body>", "<body data-role='" + mode + "'>").getBytes(UTF_8);
+            }
             send(peer, "HTTP/1.1 200 OK\r\nContent-Length: " + body.length + "\r\nContent-Type: " + type
                     + "; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
                     + "Referrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; "
@@ -257,6 +291,40 @@ public final class WebServer implements AutoCloseable {
         return config.listenAddress() instanceof cloud.oruto.platform.web.WebListenAddress.Tcp tcp
                 && tcp.bindAddress().isLoopbackAddress()
                 && (origin.equals("http://localhost:" + port()) || origin.equals("http://127.0.0.1:" + port()));
+    }
+
+    /// Cookies are shared across TCP ports by the browser.
+    private String cookiePrefix(boolean control) {
+        return "oruto_" + (control ? "control_" : "observe_") + Math.max(0, port()) + "=";
+    }
+
+    /// Explicit credentials take precedence over cookies from other tabs.
+    private @Nullable WebMirrorRole authenticateMirror(String query, Map<String, String> headers) {
+        var settings = Objects.requireNonNull(mirror);
+        byte[] observe = settings.observeToken().getBytes(UTF_8);
+        byte[] control = Objects.requireNonNullElse(settings.controlToken(), "").getBytes(UTF_8);
+        boolean read = false, write = false;
+        for (String part : query.split("&")) {
+            if (part.startsWith("token=")) {
+                byte[] token = part.substring(6).getBytes(UTF_8);
+                boolean viewer = MessageDigest.isEqual(observe, token);
+                boolean operator = MessageDigest.isEqual(control, token);
+                if (viewer) return WebMirrorRole.OBSERVE_ONLY;
+                return operator && settings.allowInteractive() ? WebMirrorRole.INTERACTIVE : null;
+            }
+        }
+        String observer = cookiePrefix(false), controller = cookiePrefix(true);
+        for (String pair : headers.getOrDefault("cookie", "").split(";")) {
+            String cookie = pair.trim();
+            if (cookie.startsWith(observer))
+                read |= MessageDigest.isEqual(Objects.requireNonNull(observerSession).getBytes(UTF_8),
+                        cookie.substring(observer.length()).getBytes(UTF_8));
+            if (controllerSession != null && cookie.startsWith(controller))
+                write |= MessageDigest.isEqual(controllerSession.getBytes(UTF_8),
+                        cookie.substring(controller.length()).getBytes(UTF_8));
+        }
+        if (read && !query.equals("role=control")) return WebMirrorRole.OBSERVE_ONLY;
+        return write && settings.allowInteractive() && !query.equals("role=observe") ? WebMirrorRole.INTERACTIVE : null;
     }
 
     /// Query and cookie credentials are compared without prefix-dependent timing.

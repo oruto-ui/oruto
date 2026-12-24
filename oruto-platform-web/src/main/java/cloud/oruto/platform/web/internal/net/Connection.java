@@ -1,11 +1,16 @@
 package cloud.oruto.platform.web.internal.net;
 
+import cloud.oruto.platform.web.WebMirrorRole;
+
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// One full-duplex WebSocket. Enqueueing never waits on a slow peer.
 @NotNullByDefault
 public interface Connection extends AutoCloseable {
+    /// Ordinary web sessions accept input.
+    default WebMirrorRole role() { return WebMirrorRole.INTERACTIVE; }
+
     /// Sends a UTF-8 control message.
     void text(String message);
 

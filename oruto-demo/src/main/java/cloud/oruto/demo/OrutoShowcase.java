@@ -108,6 +108,10 @@ final class OrutoShowcase {
 
     /// Desktop tools shared across tabs.
     private final CaptureUtility utility;
+    /// Visible while observers or controllers are attached.
+    private final Signal<String> mirrorStatus = Signal.of("");
+    /// Whether to reserve the header indicator.
+    private boolean mirroring;
     /// Shared across tab switches and hot remounts.
     private OrutoShowcase(CaptureUtility utility) { this.utility = utility; }
 
@@ -119,7 +123,7 @@ final class OrutoShowcase {
 
     /// Owns one showcase window, presenter and font lifetime.
     static void show(PlatformHost host, @Nullable Path preview, String backend, String webMode,
-                     boolean smoke, boolean devtools) throws IOException {
+                     boolean smoke, boolean devtools, @Nullable cloud.oruto.platform.web.WebMirrorConfig mirrorConfig) throws IOException {
         var tracker = new ResourceLifecycleTracker();
         var fonts = new DemoFonts(tracker);
         var env = Environment.empty().with(TextWidget.FONTS, fonts.chain());
@@ -142,8 +146,14 @@ final class OrutoShowcase {
         @Nullable var tools = devtools || (!smoke && preview == null)
                 ? DevToolsSession.attach(runtime, presenter,
                         () -> app.view(host, Objects.requireNonNull(owner.get()), window, jobs)) : null;
-        try (var session = new WindowHostSession(host, window, runtime,
-                tools == null ? presenter : tools.presenter(), tracker, mode); presenter; jobs; tools; utility) {
+        var primary = tools == null ? presenter : tools.presenter();
+        app.mirroring = mirrorConfig != null;
+        try (presenter; jobs; tools; utility;
+             @Nullable var mirror = mirrorConfig == null ? null : new NativeMirror(mirrorConfig, host, window, primary,
+                     tracker, fonts, utility, text -> runtime.runEventBatch(() -> app.mirrorStatus.set(text)));
+             var session = new WindowHostSession(host, window, runtime,
+                     mirror == null ? primary : mirror, tracker, mode)) {
+            if (mirror != null) mirror.attach(session);
             owner.set(session);
             utility.attach(session,jobs,() -> app.page.set(4));
             if (browser) System.out.println("Browser renderer: Raster PNG" +
@@ -218,6 +228,7 @@ final class OrutoShowcase {
                 if (first == 0 || session.presentedCommitVersion() <= first || session.runtime().lastFailure() != null) {
                     throw new IllegalStateException("Showcase did not update", session.runtime().lastFailure());
                 }
+                if (mirror != null) mirror.smoke(host, Objects.requireNonNull(mirrorConfig).webGpuEnabled());
                 if (endpoint != null && endpoint.endpointUri() != null) {
                     runBrowser(session, remote, () ->
                             WebDemoProbe.run(host, Objects.requireNonNull(endpoint.endpointUri()), accelerate));
@@ -296,7 +307,9 @@ final class OrutoShowcase {
             case COMFORTABLE -> "Comfortable";
             case TOUCH -> "Touch";
         }, theme.peek().density()).onChange(d -> theme.set(theme.peek().withDensity(d)));
-        var switches = Row.create().gap(12).children(appearance, density);
+        var switches = mirroring ? Row.create().gap(12).children(
+                TextWidget.bind(mirrorStatus::get).style(s -> s.foreground(Color.argb8(0xffe04b38))),
+                appearance, density) : Row.create().gap(12).children(appearance, density);
         @Nullable var capability = window.queryCapability(TitlebarCapability.class);
         Widget caption = capability == null
                 ? Box.create().style(s -> s.paddingBlock(12).paddingInline(24)).child(

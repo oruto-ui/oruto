@@ -60,7 +60,7 @@ public final class WebServerConfig {
     }
 
     /// Generates 256 bits of entropy safe for cookies and URLs.
-    private static String newToken() {
+    static String newToken() {
         var bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

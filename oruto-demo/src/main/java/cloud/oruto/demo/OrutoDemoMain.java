@@ -77,12 +77,21 @@ public final class OrutoDemoMain {
         String platform = "auto", backend = "auto", webMode = "auto", xdgBackend = "auto";
         @Nullable Path preview = null;
         boolean smoke = false, devtools = false;
+        boolean mirror = false, interactive = false;
+        String mirrorHost = "127.0.0.1";
+        int mirrorPort = 0;
         for (String arg : args) {
             if (arg.startsWith("--platform=")) platform = arg.substring(11);
             else if (arg.startsWith("--xdg-backend=")) xdgBackend = arg.substring(14);
             else if (arg.startsWith("--backend=")) backend = arg.substring(10);
             else if (arg.startsWith("--web-mode=")) webMode = arg.substring(11);
             else if (arg.startsWith("--preview=")) preview = Path.of(arg.substring(10));
+            else if (arg.equals("--mirror-web") || arg.equals("--mirror-web=interactive") || arg.equals("--mirror-web=observe")) {
+                mirror = true;
+                interactive = !arg.endsWith("=observe");
+            }
+            else if (arg.startsWith("--mirror-port=")) mirrorPort = Integer.parseInt(arg.substring(14));
+            else if (arg.startsWith("--mirror-host=")) mirrorHost = arg.substring(14);
             else if (arg.equals("--smoke")) smoke = true;
             else if (arg.equals("--devtools")) devtools = true;
             else if (!arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
@@ -97,6 +106,11 @@ public final class OrutoDemoMain {
         }
         var provider = selectPlatform(platform, ServiceLoader.load(PlatformHostProvider.class).stream()
                 .map(ServiceLoader.Provider::get).toList());
+        if (mirror && (provider.kind() == PlatformHostKind.WEB || preview != null))
+            throw new IllegalArgumentException("Mirroring requires a native desktop window");
+        @Nullable var mirrorConfig = mirror ? cloud.oruto.platform.web.WebMirrorConfig.builder()
+                .listenAddress(new cloud.oruto.platform.web.WebListenAddress.Tcp(java.net.InetAddress.ofLiteral(mirrorHost), mirrorPort))
+                .allowInteractive(interactive).webGpuEnabled(!webMode.equals("raster")).build() : null;
         var options = webOptions(args);
         if (platform.equals("auto") && provider.kind() == PlatformHostKind.WEB) {
             System.out.println("No native desktop available in this session. Falling back to the browser.");
@@ -116,7 +130,7 @@ public final class OrutoDemoMain {
                 if (endpoint.endpointUri() != null) System.out.println("Open " + endpoint.endpointUri());
                 else System.out.println("Unix socket: " + endpoint.unixSocketPath());
             }
-            OrutoShowcase.show(host, preview, backend, webMode, smoke, devtools);
+            OrutoShowcase.show(host, preview, backend, webMode, smoke, devtools, mirrorConfig);
         }
         if (smoke) System.out.println("Oruto demo smoke OK (" + provider.id() + ", " + backend + ")");
     }

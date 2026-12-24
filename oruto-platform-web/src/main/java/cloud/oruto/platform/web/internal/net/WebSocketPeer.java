@@ -1,5 +1,7 @@
 package cloud.oruto.platform.web.internal.net;
 
+import cloud.oruto.platform.web.WebMirrorRole;
+
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -32,10 +34,22 @@ final class WebSocketPeer implements Connection {
     /// Stops further deliveries and writes.
     private volatile boolean stopped;
 
-    /// Creates an upgraded connection.
-    WebSocketPeer(ByteTransport peer, int limit) {
+    /// Immutable upgrade authority.
+    private final WebMirrorRole role;
+
+    /// Role established by the authenticated upgrade.
+    @Override public WebMirrorRole role() { return role; }
+
+    /// Creates a role-bound connection.
+    WebSocketPeer(ByteTransport peer, int limit, WebMirrorRole role) {
         this.peer = peer;
         this.limit = limit;
+        this.role = role;
+    }
+
+    /// Creates an upgraded connection.
+    WebSocketPeer(ByteTransport peer, int limit) {
+        this(peer, limit, WebMirrorRole.INTERACTIVE);
     }
 
     /// Never waits for the writer to catch up.
