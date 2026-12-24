@@ -20,6 +20,7 @@ import cloud.oruto.core.semantics.SemanticAction;
 import cloud.oruto.core.style.PseudoState;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.font.TableTag;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.text.FontFallbackChain;
 import cloud.oruto.text.TextAlign;
@@ -31,6 +32,7 @@ import cloud.oruto.text.TextStyle;
 import cloud.oruto.text.WritingMode;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -118,10 +120,27 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
             if (!environment().containsLocal(TextWidget.FONTS)) return null;
             chain = environment().get(TextWidget.FONTS);
         }
-        var style = TextStyle.builder(chain, fontSize).build();
+        var style = TextStyle.builder(chain, fontSize).language(language(environment().get(Environment.LOCALE))).build();
+        float weight = presented(StyleKey.FONT_WEIGHT);
+        if (weight != 400f || chain.entries().getFirst().face().isVariable()) style = style.withWeight(weight);
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, mode,
                 environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64);
         return new TextLayoutEngine().layout(TextParagraph.of(text, style), limits);
+    }
+
+    /// Maps common locale-specific OpenType language systems.
+    private static @Nullable TableTag language(Locale locale) {
+        return switch (locale.getLanguage()) {
+            case "mn" -> TableTag.of("MNG ");
+            case "ja" -> TableTag.of("JAN ");
+            case "zh" -> TableTag.of("Hant".equals(locale.getScript()) || "TW".equals(locale.getCountry())
+                    || "HK".equals(locale.getCountry()) ? "ZHT " : "ZHS ");
+            case "ko" -> TableTag.of("KOR ");
+            case "ar" -> TableTag.of("ARA ");
+            case "he" -> TableTag.of("IWR ");
+            case "en" -> TableTag.of("ENG ");
+            default -> null;
+        };
     }
 
     /// Current region of the widget before ancestor clipping.

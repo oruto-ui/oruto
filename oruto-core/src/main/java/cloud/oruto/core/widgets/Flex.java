@@ -119,11 +119,13 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
     }
 
     /// Applies the final allocation once, forwarding the first baseline when required.
-    private float measureChild(LayoutContext cx, Widget child, boolean row, float min, float max, float cross) {
+    private float measureChild(LayoutContext cx, Widget child, boolean row, float min, float max,
+                               float minCross, float cross) {
         var align = alignment(child);
-        float lower = align == CrossAxisAlignment.STRETCH && Float.isFinite(cross) ? cross : 0;
+        float lower = align == CrossAxisAlignment.STRETCH ? (Float.isFinite(cross) ? cross : minCross) : 0;
         var limits = row ? new BoxConstraints(min, max, lower, cross) : new BoxConstraints(lower, cross, min, max);
-        boolean baseline = align == CrossAxisAlignment.BASELINE || cx.parentUsesBaseline() && child == children().getFirst();
+        boolean baseline = align == CrossAxisAlignment.BASELINE && row != cx.writingMode().isVertical()
+                || cx.parentUsesBaseline() && child == children().getFirst();
         var size = cx.layout(child, limits, baseline);
         return row ? size.width() : size.height();
     }
@@ -157,7 +159,7 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
     }
 
     /// Non-flexible children are measured before assigning the remaining space.
-    private void allocate(LayoutContext cx, boolean row, float main, float cross) {
+    private void allocate(LayoutContext cx, boolean row, float main, float minCross, float cross) {
         float @Nullable [] bases = null;
         double free = main - (double) gap() * Math.max(0, children().size() - 1);
         double grow = 0, shrink = 0, maxFactor = 0;
@@ -165,7 +167,8 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
             var child = children().get(i);
             var item = FlexItem.get(child);
             if (!Float.isFinite(main) || item.flexGrow() == 0 && item.flexShrink() == 0) {
-                free -= measureChild(cx, child, row, 0, main, cross);
+                float childMax = Float.isFinite(main) ? Math.max(0f, (float) free) : main;
+                free -= measureChild(cx, child, row, 0, childMax, minCross, cross);
                 continue;
             }
             if (bases == null) bases = new float[children().size()];
@@ -190,7 +193,7 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
             if (item.flexGrow() == 0 && item.flexShrink() == 0) continue;
             float size = (float) (bases[i] * Math.max(0, 1 - item.flexShrink() * reduction)
                     + item.flexGrow() * expansion);
-            measureChild(cx, child, row, size, size, cross);
+            measureChild(cx, child, row, size, size, minCross, cross);
         }
     }
 
@@ -204,8 +207,10 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
         boolean row = horizontal(cx.writingMode());
         float mainLimit = row ? constraints.maxWidth() : constraints.maxHeight();
+        float minCross = row ? constraints.minHeight() : constraints.minWidth();
         float crossLimit = row ? constraints.maxHeight() : constraints.maxWidth();
-        allocate(cx, row, mainLimit, crossLimit);
+        boolean useBaselineAxis = row != cx.writingMode().isVertical();
+        allocate(cx, row, mainLimit, minCross, crossLimit);
         var kind = BaselineKind.defaultFor(cx.writingMode());
         float total = gap() * Math.max(0, children().size() - 1);
         float cross = 0, above = 0, below = 0;
@@ -214,7 +219,7 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
             total += row ? metrics.width() : metrics.height();
             float extent = row ? metrics.height() : metrics.width();
             cross = Math.max(cross, extent);
-            if (alignment(child) == CrossAxisAlignment.BASELINE) {
+            if (useBaselineAxis && alignment(child) == CrossAxisAlignment.BASELINE) {
                 float base = baseline(metrics, kind, extent);
                 above = Math.max(above, base);
                 below = Math.max(below, extent - base);
@@ -222,11 +227,12 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
         }
         cross = Math.max(cross, above + below);
         var size = constraints.constrain(row ? new Size(total, cross) : new Size(cross, total));
-        return position(cx, row, size, total, kind, above);
+        return position(cx, row, size, total, kind, above, useBaselineAxis);
     }
 
     /// Distributes excess space and records physical offsets relative to this container.
-    private LayoutMetrics position(LayoutContext cx, boolean row, Size size, float total, BaselineKind kind, float above) {
+    private LayoutMetrics position(LayoutContext cx, boolean row, Size size, float total, BaselineKind kind,
+                                   float above, boolean useBaselineAxis) {
         int count = children().size();
         if (count == 0) return LayoutMetrics.of(size.width(), size.height());
         float main = row ? size.width() : size.height();
@@ -257,7 +263,7 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
                 case START, STRETCH -> 0;
                 case END -> cross - extent;
                 case CENTER -> (cross - extent) / 2;
-                case BASELINE -> above - baseline(metrics, kind, extent);
+                case BASELINE -> useBaselineAxis ? above - baseline(metrics, kind, extent) : 0;
             };
             float x = row ? cursor : offset;
             float y = row ? offset : cursor;

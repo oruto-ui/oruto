@@ -9,14 +9,32 @@ import org.jetbrains.annotations.NotNullByDefault;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class OffscreenLayerPool implements AutoCloseable {
+    /// Tracks occupancy and last-used frame for one pooled attachment.
+    @NotNullByDefault
+    private static final class Entry {
+        /// Pooled GPU texture.
+        final GpuTexture texture;
+        /// True while leased to an active pass in the current frame.
+        boolean busy;
+        /// Frame index in which this attachment was most recently acquired.
+        long lastFrame;
+
+        /// Wraps a newly allocated attachment as busy in the specified frame.
+        Entry(GpuTexture texture, boolean busy, long lastFrame) {
+            this.texture = texture;
+            this.busy = busy;
+            this.lastFrame = lastFrame;
+        }
+    }
+
     /// Device owning the attachments.
     private final GpuDevice device;
     /// Deferred cleanup.
     private final ResourceLifecycleTracker tracker;
-    /// Targets before the cursor are reserved by the current submission.
-    private final ArrayList<GpuTexture> targets = new ArrayList<>();
-    /// Number reserved.
-    private int used;
+    /// All live pooled attachments across every size bucket used recently.
+    private final ArrayList<Entry> entries = new ArrayList<>();
+    /// Current frame counter used to trim only buckets unused in the finished frame.
+    private long frame;
     /// Latest submission.
     private long fence;
 
@@ -33,34 +51,55 @@ public final class OffscreenLayerPool implements AutoCloseable {
         return (int) Math.min(max, (value + 63L) & ~63L);
     }
 
-    /// Borrows an attachment through the end of this frame.
+    /// Borrows an attachment through release or the end of this frame.
     public GpuTexture acquire(int width, int height) {
         int w = bucket(width), h = bucket(height);
-        for (int i = used; i < targets.size(); i++) {
-            GpuTexture target = targets.get(i);
-            if (target.width() == w && target.height() == h) {
-                targets.set(i, targets.get(used));
-                targets.set(used++, target);
-                return target;
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            if (!entry.busy && entry.texture.width() == w && entry.texture.height() == h) {
+                entry.busy = true;
+                entry.lastFrame = frame;
+                return entry.texture;
             }
         }
         var target = device.createTexture(new GpuTextureDescriptor(w, h, GpuTextureFormat.RGBA8_UNORM,
                 GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask(), "Layer"));
-        targets.add(used++, target);
+        entries.add(new Entry(target, true, frame));
         return target;
     }
 
-    /// Returns frame reservations and trims unused size buckets.
+    /// Returns a completed intermediate attachment for immediate reuse later in the same frame.
+    public void release(GpuTexture texture) {
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            if (entry.texture == texture) {
+                entry.busy = false;
+                return;
+            }
+        }
+    }
+
+    /// Returns frame reservations and trims size buckets unused during this frame.
     public void endFrame(long submittedFence) {
         fence = Math.max(fence, submittedFence);
-        while (targets.size() > used) tracker.retireOwned(device.primaryQueue(), fence, targets.removeLast()::close);
-        used = 0;
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            Entry entry = entries.get(i);
+            entry.busy = false;
+            if (entry.lastFrame < frame) {
+                entries.remove(i);
+                tracker.retireOwned(device.primaryQueue(), fence, entry.texture::close);
+            }
+        }
+        frame++;
     }
 
     /// Retires every attachment behind its queue fence.
     public void purgeAll() {
-        used = 0;
-        endFrame(0);
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            tracker.retireOwned(device.primaryQueue(), fence, entries.get(i).texture::close);
+        }
+        entries.clear();
+        frame++;
     }
 
     /// Releases completed allocations.

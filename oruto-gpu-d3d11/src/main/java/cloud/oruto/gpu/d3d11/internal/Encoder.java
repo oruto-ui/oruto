@@ -134,7 +134,8 @@ final class Encoder implements GpuCommandEncoder {
         if (advanced != 0 && pipeline != GpuPipelineKind.LAYER_COMPOSITE && pipeline != GpuPipelineKind.TRIANGLE_MESH) {
             throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
         }
-        if (pipeline == GpuPipelineKind.LAYER_COMPOSITE && blend == GpuBlendState.CLEAR) {
+        if ((pipeline == GpuPipelineKind.LAYER_COMPOSITE || pipeline == GpuPipelineKind.TRIANGLE_MESH)
+                && blend == GpuBlendState.CLEAR) {
             // A partially opaque clear attenuates the destination independently of source alpha.
             advanced = -1;
             blend = GpuBlendState.DST_OUT;

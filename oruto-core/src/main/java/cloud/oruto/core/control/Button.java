@@ -16,6 +16,7 @@ import cloud.oruto.core.input.PointerAction;
 import cloud.oruto.core.input.PointerEvent;
 import cloud.oruto.core.input.RoutedEventContext;
 import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.IntrinsicKind;
 import cloud.oruto.core.layout.LayoutContext;
 import cloud.oruto.core.layout.LayoutMetrics;
 import cloud.oruto.core.semantics.SemanticAction;
@@ -94,6 +95,9 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
         @Override
         public void pointer(Button c, RoutedEventContext<PointerEvent> cx) {
             var event = cx.event();
+            if (event.button() > 1 && (event.action() == PointerAction.DOWN || event.action() == PointerAction.UP)) {
+                return;
+            }
             int id = event.pointerId();
             if (event.action() == PointerAction.DOWN && !c.pressed()) {
                 c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
@@ -142,6 +146,16 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
     /// Minimal rounded button with a centered single-line label.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<Button> {
+        /// Natural extent so shrinkable flex layouts preserve button dimensions.
+        @Override
+        public float intrinsic(Button c, IntrinsicKind kind, float crossExtent) {
+            var layout = c.shape(c.label, 0);
+            var text = layout == null ? Size.ZERO : layout.extent();
+            boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+            return inline != c.environment().get(cloud.oruto.core.environment.Environment.WRITING_MODE).isVertical()
+                    ? Math.max(72, text.width() + 24) : Math.max(32, text.height() + 12);
+        }
+
         /// Reserves label padding and reports the centered baseline.
         @Override
         public LayoutMetrics measure(Button c, LayoutContext cx, BoxConstraints limits) {
@@ -161,16 +175,23 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
             if (fill instanceof SolidBrush solid && solid.color().alpha() == 0) {
                 fill = Brush.solid(Color.srgb(0.83f, 0.88f, 0.99f));
             }
-            canvas.fillRoundedRect(shape, fill);
-            if (c.pressed()) canvas.fillRoundedRect(shape, Brush.solid(Color.srgb(0, 0, 0, 0.14f)));
+            boolean disabled = c.isDisabled();
+            boolean hovered = (c.pseudoStateMask() & PseudoState.HOVERED.mask()) != 0;
+            canvas.fillRoundedRect(shape, disabled ? Brush.solid(Color.srgb(0.88f, 0.89f, 0.91f)) : fill);
+            if (!disabled && c.pressed()) canvas.fillRoundedRect(shape, Brush.solid(Color.srgb(0, 0, 0, 0.14f)));
+            else if (!disabled && hovered) canvas.fillRoundedRect(shape, Brush.solid(Color.srgb(0, 0, 0, 0.06f)));
+            var ink = c.presented(StyleKey.FOREGROUND);
+            if (disabled) ink = Color.of(ink.space(), ink.c0(), ink.c1(), ink.c2(), ink.alpha() * 0.45f);
             if (c.layout != null) {
                 var text = c.layout;
+                var textBrush = Brush.solid(ink);
                 canvas.withClip(shape, clip -> clip.drawGlyphRuns(text.glyphRuns(),
                         box.centerX() - text.extent().width() / 2, box.centerY() - text.extent().height() / 2,
-                        Brush.solid(c.presented(StyleKey.FOREGROUND))));
+                        textBrush));
             }
-            if ((c.pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
-                canvas.strokeRoundedRect(shape, 1 / scale, Brush.solid(Color.BLACK));
+            if ((c.pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0 && !disabled) {
+                var ring = RoundedRect.of(box.inset(0.75f, 0.75f), cloud.oruto.base.geometry.CornerRadii.all(5.25f));
+                canvas.strokeRoundedRect(ring, 1.5f, Brush.solid(c.presented(StyleKey.FOREGROUND)));
             }
         }
     }

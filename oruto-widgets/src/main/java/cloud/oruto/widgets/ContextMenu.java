@@ -2,6 +2,7 @@ package cloud.oruto.widgets;
 
 import cloud.oruto.base.geometry.Point;
 import cloud.oruto.core.component.*;
+import cloud.oruto.core.focus.FocusScopeConfig;
 import cloud.oruto.core.input.EventPhase;
 import cloud.oruto.core.input.PointerAction;
 import cloud.oruto.core.widgets.Stack;
@@ -22,6 +23,8 @@ public final class ContextMenu extends Component {
     public ContextMenu(Widget content, List<MenuItem> items) {
         menu = Menu.of("Context menu", items);
         menu.fixedSize(0, 0);
+        // Keep the popup programmatically focusable while excluding it from sequential Tab order.
+        menu.focusScope(new FocusScopeConfig(false, -1));
         menu.touchSlopEnabled(false);
         stack = Stack.create().children(content, menu);
         stack.onPointer(EventPhase.CAPTURING, event -> {
@@ -30,6 +33,7 @@ public final class ContextMenu extends Component {
                     .worldBounds();
             event.preventDefault();
             event.stopPropagation();
+            if (menu.isExpanded()) menu.dismiss(false);
             menu.showAt(new Point(event.event().x() - box.x(), event.event().y() - box.y()));
             menu.retainRow(event.target());
         });

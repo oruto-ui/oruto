@@ -32,28 +32,30 @@ final class WindowInput {
     boolean dispatch(int message, long wParam, long lParam, SurfaceEventListener listener) {
         switch (message) {
             case 0x0100, 0x0101, 0x0104, 0x0105 -> {
-                // Alt combinations arrive as system keys. Reserve OS shortcuts such as Alt+F4.
+                // Forward Alt combinations except OS-owned shortcuts (Alt+F4, Alt+Space, Alt+Tab, Alt+Esc).
                 int mask = modifiers();
-                if (message >= 0x0104 && (mask != 5 || wParam < 'A' || wParam > 'Z')) return false;
+                if (message >= 0x0104 && ((mask & 4) == 0 || wParam == 0x73 || wParam == 0x20
+                        || wParam == 0x09 || wParam == 0x1B)) return false;
                 var action = (message & 1) != 0 ? HostKeyAction.UP
                         : (lParam & 0x40000000L) != 0 ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
                 listener.onKeyEvent(new HostKeyEvent(action, (int) wParam, (int) (lParam >>> 16) & 0x1ff,
                         null, mask, System.nanoTime()));
             }
             case 0x0106 -> {
-                // TranslateMessage also posts WM_SYSCHAR for handled Alt+Shift letters.
-                return modifiers() == 5 && wParam >= 'A' && wParam <= 'Z';
+                // TranslateMessage posts WM_SYSCHAR for handled Alt combinations; keep Alt+Space for system menu.
+                return (modifiers() & 4) != 0 && wParam != 0x20;
             }
             case 0x0102 -> character((char) wParam, (int) (lParam >>> 16) & 0x1ff, listener);
-            case 0x0200, 0x0201, 0x0202, 0x0204, 0x0205, 0x020A -> mouse(message, wParam, lParam, listener);
+            case 0x0200, 0x0201, 0x0202, 0x0204, 0x0205, 0x0207, 0x0208, 0x020A, 0x020B, 0x020C, 0x020E ->
+                    mouse(message, wParam, lParam, listener);
             case 0x02A3 -> {
                 tracking = false;
-                emit(HostPointerAction.LEAVE, 0, 0, listener);
+                emit(HostPointerAction.LEAVE, 0, 0, 0, listener);
             }
             case 0x0215 -> { // WM_CAPTURECHANGED
                 if (buttons != 0) {
                     buttons = 0;
-                    emit(HostPointerAction.CANCEL, 0, 0, listener);
+                    emit(HostPointerAction.CANCEL, 0, 0, 0, listener);
                 }
             }
             default -> {
@@ -83,7 +85,7 @@ final class WindowInput {
     private void mouse(int message, long wParam, long lParam, SurfaceEventListener listener) {
         int px = (short) lParam;
         int py = (short) (lParam >>> 16);
-        if (message == 0x020A) {
+        if (message == 0x020A || message == 0x020E) {
             try (var temp = Arena.ofConfined()) {
                 var point = temp.allocate(8, 4);
                 point.set(JAVA_INT, 0, px);
@@ -95,7 +97,14 @@ final class WindowInput {
         }
         x = px / window.metrics().scaleFactor();
         y = py / window.metrics().scaleFactor();
-        int button = message == 0x0201 || message == 0x0202 ? 1 : 2;
+        int button = switch (message) {
+            case 0x0201, 0x0202 -> 1;
+            case 0x0204, 0x0205 -> 2;
+            case 0x0207, 0x0208 -> 3;
+            case 0x020B, 0x020C -> ((short) (wParam >>> 16)) == 1 ? 4 : 5;
+            default -> 0;
+        };
+        int buttonBit = button > 0 ? 1 << (button - 1) : 0;
         switch (message) {
             case 0x0200 -> {
                 if (!tracking) {
@@ -106,32 +115,33 @@ final class WindowInput {
                         request.set(ADDRESS, 8, window.hwnd);
                         tracking = TrackMouseEvent.number(request) != 0;
                     }
-                    emit(HostPointerAction.ENTER, 0, 0, listener);
+                    emit(HostPointerAction.ENTER, 0, 0, 0, listener);
                 }
-                emit(HostPointerAction.MOVE, 0, 0, listener);
+                emit(HostPointerAction.MOVE, 0, 0, 0, listener);
             }
-            case 0x0201, 0x0204 -> {
-                buttons |= button;
+            case 0x0201, 0x0204, 0x0207, 0x020B -> {
+                buttons |= buttonBit;
                 if (IsWindowVisible.number(window.hwnd) != 0) SetCapture.pointer(window.hwnd);
-                emit(HostPointerAction.DOWN, button, 0, listener);
+                emit(HostPointerAction.DOWN, button, 0, 0, listener);
             }
-            case 0x0202, 0x0205 -> {
-                buttons &= ~button;
+            case 0x0202, 0x0205, 0x0208, 0x020C -> {
+                buttons &= ~buttonBit;
                 try {
-                    emit(HostPointerAction.UP, button, 0, listener);
+                    emit(HostPointerAction.UP, button, 0, 0, listener);
                 } finally {
                     if (buttons == 0 && GetCapture.pointer().address() == window.nativeHandle()
                             && window.nativeHandle() != 0) ReleaseCapture.number();
                 }
             }
-            case 0x020A -> emit(HostPointerAction.SCROLL, 0, -(short) (wParam >>> 16) / 120f, listener);
+            case 0x020A -> emit(HostPointerAction.SCROLL, 0, 0, -(short) (wParam >>> 16) / 120f * 48f, listener);
+            case 0x020E -> emit(HostPointerAction.SCROLL, 0, (short) (wParam >>> 16) / 120f * 48f, 0, listener);
             default -> throw new IllegalArgumentException("Unexpected mouse message");
         }
     }
 
     /// Emits one logical mouse transition.
-    private void emit(HostPointerAction action, int button, float wheel, SurfaceEventListener listener) {
-        listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y, 0, wheel,
+    private void emit(HostPointerAction action, int button, float dx, float dy, SurfaceEventListener listener) {
+        listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y, dx, dy,
                 button, buttons, modifiers(), System.nanoTime()));
     }
 

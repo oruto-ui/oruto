@@ -8,7 +8,13 @@ import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.ContainerWidget;
 import cloud.oruto.core.component.VirtualizationScope;
 import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.input.EventPhase;
+import cloud.oruto.core.input.PointerAction;
+import cloud.oruto.core.input.PointerEvent;
+import cloud.oruto.core.input.RoutedEventContext;
 import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.IntrinsicContext;
+import cloud.oruto.core.layout.IntrinsicKind;
 import cloud.oruto.core.layout.LayoutContext;
 import cloud.oruto.core.layout.LayoutMetrics;
 import java.util.ArrayList;
@@ -161,6 +167,26 @@ public final class VirtualList<T> extends ContainerWidget {
         gravity = Objects.requireNonNull(anchorGravity);
         pinned = gravity == AnchorGravity.END;
         heights = new Heights(values, key, estimate, null);
+        onPointer(EventPhase.AT_TARGET, this::onScroll);
+        onPointer(EventPhase.BUBBLING, this::onScroll);
+    }
+
+    /// Consumes wheel and trackpad scrolling clamped to the virtualized content extent.
+    private void onScroll(RoutedEventContext<PointerEvent> cx) {
+        var event = cx.event();
+        if (event.action() != PointerAction.SCROLL || cx.isDefaultPrevented()) return;
+        double before = offset;
+        scrollBy(event.scrollDeltaY());
+        if (offset != before) {
+            cx.preventDefault();
+            cx.stopPropagation();
+        }
+    }
+
+    /// Viewport intrinsic contribution is decoupled from whichever rows are realized.
+    @Override
+    public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        return 0;
     }
 
     /// Only viewport realization can change this list's slots.

@@ -95,4 +95,10 @@ public final class NativeViewWidget extends Widget {
         var size = constraints.constrain(new Size(320, 180));
         return LayoutMetrics.of(size.width(), size.height());
     }
+
+    /// Matches the default viewport size so shrinkable flex layouts never collapse to zero.
+    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+        return inline != cx.writingMode().isVertical() ? 320 : 180;
+    }
 }

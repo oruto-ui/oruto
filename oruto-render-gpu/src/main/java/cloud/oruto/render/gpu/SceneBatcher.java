@@ -371,6 +371,7 @@ final class SceneBatcher extends SceneTraversal {
         float pad = spec.halo() + 2 / Math.max(0.001f, scale());
         intersect(r.x()-pad, r.y()-pad, r.width()+2*pad, r.height()+2*pad);
         if (empty()) {
+            pool.release(snapshot);
             popClip();
             return;
         }
@@ -384,6 +385,7 @@ final class SceneBatcher extends SceneTraversal {
         color(i+8, spec.tint());
         stream.put(i+12, spec.refractionStrength()*scale(), spec.dispersion()*scale(), spec.rimHighlight(),
                 Math.max(6*scale(), Math.min(stream.data[i+2], stream.data[i+3])*0.25f));
+        pool.release(snapshot);
     }
 
     /// Packs a parallelogram and source texel edges. Bicubic requests use linear filtering.
@@ -590,6 +592,8 @@ final class SceneBatcher extends SceneTraversal {
                 s.blend = GpuBlendState.PLUS;
             }
             composite(src, s.mask, stream.left, stream.top, s.opacity, 0, s.blend);
+            pool.release(src);
+            if (s.mask != null) pool.release(s.mask);
             s.parent = s.mask = null;
         }
         stream.left = s.left;

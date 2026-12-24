@@ -37,11 +37,28 @@ public final class FontFallbackChain {
         return entries.getFirst();
     }
 
-    /// Prefer a single face covering all visible characters of one grapheme.
+    /// Prefer a single face covering all visible characters of one grapheme,
+    /// selecting a color emoji face when the cluster requests emoji presentation (U+FE0F).
     FontEntry cluster(String text, int start, int end, boolean rtl) {
         int first = text.codePointAt(start);
         if (rtl) first = UnicodeProperties.bidiMirror(first);
         if (end - start == Character.charCount(first)) return resolve(first);
+        boolean emojiPresentation = false;
+        for (int p = start; p < end;) {
+            int cp = text.codePointAt(p);
+            if (cp == 0xFE0F) {
+                emojiPresentation = true;
+                break;
+            }
+            p += Character.charCount(cp);
+        }
+        if (emojiPresentation) {
+            for (int i = 0; i < entries.size(); i++) {
+                var font = entries.get(i);
+                int gid = font.face().glyphId(first);
+                if (gid != 0 && font.face().hasColorGlyph(gid)) return font;
+            }
+        }
         fonts:
         for (int i = 0; i < entries.size(); i++) {
             var font = entries.get(i);

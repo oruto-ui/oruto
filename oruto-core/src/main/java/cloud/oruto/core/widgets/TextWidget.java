@@ -38,9 +38,9 @@ public final class TextWidget extends Widget {
 
     /// All inputs that affect immutable paragraph output.
     @NotNullByDefault
-    private record Input(String text, float limit, WritingMode mode, TextDirection direction, Locale locale,
-                         FontFallbackChain fonts, float size, float weight, Color ink, TextAlign align,
-                         float lineHeight, float spacing, int maxLines) {}
+    private record Input(String text, float minInline, float maxInline, WritingMode mode, TextDirection direction,
+                         Locale locale, FontFallbackChain fonts, float size, float weight, Color ink,
+                         TextAlign align, float lineHeight, float spacing, int maxLines) {}
 
     /// Optional live binding, evaluated only by the mount effect.
     private final @Nullable Supplier<String> supplier;
@@ -179,11 +179,12 @@ public final class TextWidget extends Widget {
     }
 
     /// Captures the local writing axes and resolved presentation.
-    private Input input(float limit) {
+    private Input input(float minInline, float maxInline) {
         var env = environment();
-        return new Input(text, limit, env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
-                env.get(Environment.LOCALE), fonts == null ? env.get(FONTS) : fonts, presented(StyleKey.FONT_SIZE), presented(StyleKey.FONT_WEIGHT),
-                presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines);
+        return new Input(text, minInline, maxInline, env.get(Environment.WRITING_MODE),
+                env.get(Environment.TEXT_DIRECTION), env.get(Environment.LOCALE),
+                fonts == null ? env.get(FONTS) : fonts, presented(StyleKey.FONT_SIZE),
+                presented(StyleKey.FONT_WEIGHT), presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines);
     }
 
     /// Intrinsic requests never replace the final renderable result.
@@ -192,22 +193,53 @@ public final class TextWidget extends Widget {
         var style = TextStyle.builder(in.fonts, in.size).color(in.ink).language(language(in.locale))
                 .lineHeightMultiplier(in.lineHeight).letterSpacing(in.spacing).build();
         if (in.weight != 400f || in.fonts.entries().getFirst().face().isVariable()) style = style.withWeight(in.weight);
-        var limits = new TextLayoutConstraints(in.limit, in.mode, in.direction, in.align, revision, 64);
+        var limits = new TextLayoutConstraints(in.maxInline, in.mode, in.direction, in.align, revision, 64);
         var engine = new TextLayoutEngine();
         var layout = engine.layout(TextParagraph.of(in.text, style), limits);
-        if (layout.lines().size() <= in.maxLines) return layout;
-        int end = layout.lines().get(in.maxLines - 1).endUtf16();
-        return engine.layout(TextParagraph.of(in.text.substring(0, end), style), limits);
+        if (layout.lines().size() > in.maxLines) {
+            int end = layout.lines().get(in.maxLines - 1).endUtf16();
+            layout = engine.layout(TextParagraph.of(in.text.substring(0, end), style), limits);
+        }
+        // Shrink loose inline boxes to the widest shaped line, then re-align inside that box when needed.
+        if (Float.isFinite(in.maxInline) && in.minInline < in.maxInline) {
+            boolean vertical = in.mode.isVertical();
+            float contentInline = 0;
+            boolean shifted = false;
+            for (var line : layout.lines()) {
+                var b = line.bounds();
+                contentInline = Math.max(contentInline, vertical ? b.height() : b.width());
+                if ((vertical ? b.y() : b.x()) != 0f) shifted = true;
+            }
+            float chosenInline = Math.clamp(contentInline, in.minInline, in.maxInline);
+            if (chosenInline < in.maxInline && shifted) {
+                var alignedLimits = new TextLayoutConstraints(chosenInline, in.mode, in.direction, in.align, revision, 64);
+                var sourceText = layout.lines().size() == in.maxLines && in.maxLines < Integer.MAX_VALUE
+                        ? in.text.substring(0, layout.lines().getLast().endUtf16()) : in.text;
+                layout = engine.layout(TextParagraph.of(sourceText, style), alignedLimits);
+            }
+        }
+        return layout;
     }
 
     /// Exports the alphabetic or central baseline in local coordinates.
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
-        var next = input(constraints.maxInline(cx.writingMode()));
+        boolean vertical = cx.writingMode().isVertical();
+        float minInline = vertical ? constraints.minHeight() : constraints.minWidth();
+        float maxInline = constraints.maxInline(cx.writingMode());
+        var next = input(minInline, maxInline);
         var layout = shape(next);
         key = next;
         result = layout;
-        var size = constraints.constrain(layout.extent());
+        float contentInline = 0;
+        for (var line : layout.lines()) {
+            var b = line.bounds();
+            contentInline = Math.max(contentInline, vertical ? b.height() : b.width());
+        }
+        float chosenInline = Math.clamp(contentInline, minInline, maxInline);
+        float block = vertical ? layout.extent().width() : layout.extent().height();
+        var size = constraints.constrain(vertical ? new cloud.oruto.base.geometry.Size(block, chosenInline)
+                : new cloud.oruto.base.geometry.Size(chosenInline, block));
         float baseline = layout.firstBaseline();
         return new LayoutMetrics(size.width(), size.height(), next.mode.isVertical() ? Float.NaN : baseline,
                 next.mode.isVertical() ? baseline : Float.NaN);
@@ -218,7 +250,7 @@ public final class TextWidget extends Widget {
     public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
         boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
         float limit = inline ? (kind == IntrinsicKind.MIN_INLINE ? 0 : Float.POSITIVE_INFINITY) : crossExtent;
-        var size = shape(input(limit)).extent();
+        var size = shape(input(limit, limit)).extent();
         return inline != cx.writingMode().isVertical() ? size.width() : size.height();
     }
 

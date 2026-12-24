@@ -21,18 +21,40 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
     /// Current logical placement request.
     private PopupAnchor anchor;
 
-    /// Creates WS_POPUP with WS_EX_TOOLWINDOW and preserves hidden owner visibility.
+    /// Creates WS_POPUP with WS_EX_TOOLWINDOW and WS_EX_NOACTIVATE directly at target monitor bounds.
     Win32PopupSurface(Win32WindowSurface owner, PopupAnchor anchor, Size size) {
-        super(owner.loop, owner.loop.createHandle(0x80, 0x80000000, "", 0, 0, 1, 1, owner.hwnd));
+        super(owner.loop, createPopupHandle(owner, anchor, size));
         this.owner = owner;
         this.anchor = anchor;
         owner.popups.add(this);
         try {
-            reposition(anchor, size);
             if (IsWindowVisible.number(owner.hwnd) != 0) ShowWindow.number(hwnd, 4);
         } catch (Throwable failure) {
             close();
             throw failure;
+        }
+    }
+
+    /// Computes initial physical monitor bounds before HWND creation to avoid secondary-monitor DPI jumps.
+    private static java.lang.foreign.MemorySegment createPopupHandle(Win32WindowSurface owner, PopupAnchor anchor, Size size) {
+        var rect = computeBounds(owner, anchor, size);
+        return owner.loop.createHandle(0x08000080, 0x80000000, "", rect.x(), rect.y(), rect.width(), rect.height(), owner.hwnd);
+    }
+
+    /// Computes physical popup bounds clamped to the owner's monitor work area.
+    private static IntRect computeBounds(Win32WindowSurface owner, PopupAnchor anchor, Size logicalSize) {
+        try (var temp = Arena.ofConfined()) {
+            var point = temp.allocate(8, 4);
+            ClientToScreen.check(owner.hwnd, point);
+            var origin = new IntPoint(point.get(JAVA_INT, 0), point.get(JAVA_INT, 4));
+            var monitor = MonitorFromWindow.handle(owner.hwnd, 2);
+            var info = temp.allocate(40, 4);
+            info.set(JAVA_INT, 0, 40);
+            GetMonitorInfoW.check(monitor, info);
+            int x = info.get(JAVA_INT, 20);
+            int y = info.get(JAVA_INT, 24);
+            var work = new IntRect(x, y, info.get(JAVA_INT, 28) - x, info.get(JAVA_INT, 32) - y);
+            return PopupPositioner.position(anchor, logicalSize, owner.metrics().scaleFactor(), origin, work);
         }
     }
 
@@ -46,21 +68,9 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
     @Override
     public void reposition(PopupAnchor anchor, Size logicalSize) {
         requireLive();
-        try (var temp = Arena.ofConfined()) {
-            var point = temp.allocate(8, 4);
-            ClientToScreen.check(owner.hwnd, point);
-            var origin = new IntPoint(point.get(JAVA_INT, 0), point.get(JAVA_INT, 4));
-            var monitor = MonitorFromWindow.handle(owner.hwnd, 2);
-            var info = temp.allocate(40, 4);
-            info.set(JAVA_INT, 0, 40);
-            GetMonitorInfoW.check(monitor, info);
-            int x = info.get(JAVA_INT, 20);
-            int y = info.get(JAVA_INT, 24);
-            var work = new IntRect(x, y, info.get(JAVA_INT, 28) - x, info.get(JAVA_INT, 32) - y);
-            var rect = PopupPositioner.position(anchor, logicalSize, owner.metrics().scaleFactor(), origin, work);
-            this.anchor = anchor;
-            SetWindowPos.check(hwnd, NULL, rect.x(), rect.y(), rect.width(), rect.height(), 0x14);
-        }
+        var rect = computeBounds(owner, anchor, logicalSize);
+        this.anchor = anchor;
+        SetWindowPos.check(hwnd, NULL, rect.x(), rect.y(), rect.width(), rect.height(), 0x14);
     }
 
     /// Stops participating in the owner's visibility and close cascade.

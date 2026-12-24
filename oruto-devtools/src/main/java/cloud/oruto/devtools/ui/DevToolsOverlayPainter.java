@@ -49,8 +49,10 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
             var frames = session.telemetry().frames();
             if (!frames.isEmpty()) {
                 var last = frames.getFirst();
-                String label = String.format(Locale.ROOT, "%d FPS   Commit %.2f ms   Present %.2f ms   %.0f%%   %d nodes   %d tickers",
-                        session.telemetry().fps(), last.commitMicros() / 1000d, last.presentMicros() / 1000d,
+                String present = last.presentMicros() < 0 ? "--"
+                        : String.format(Locale.ROOT, "%.2f ms", last.presentMicros() / 1000d);
+                String label = String.format(Locale.ROOT, "%d FPS   Commit %.2f ms   Present %s   %.0f%%   %d nodes   %d tickers",
+                        session.telemetry().fps(), last.commitMicros() / 1000d, present,
                         last.damageRatio() * 100, last.nodes(), last.tickers());
                 pill(canvas, area, 10, area.maxY() - 34, label);
             }
@@ -83,39 +85,55 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
         return new Rect((float) x, (float) y, r.width(), r.height());
     }
 
-    /// Marks physical insets, touch expansion and line baselines.
+    /// Resolves clipped bounds across nested viewport coordinate spaces.
+    private static Rect clipBounds(Widget widget, Rect area) {
+        Rect clip = area;
+        for (@Nullable Widget p = widget.parent(); p != null; p = p.parent()) {
+            if (p.layoutGeometry() == null) continue;
+            if (!p.isViewportClipBoundary() && !(p instanceof cloud.oruto.core.widgets.Box box && box.clipContent())) continue;
+            var pb = worldBounds(p, p.layoutGeometry().snappedLogicalBounds());
+            clip = clip.intersect(pb);
+        }
+        return clip;
+    }
+
+    /// Marks physical insets, touch expansion and line baselines clipped to ancestor viewports.
     private void highlight(Canvas canvas, Rect area, Widget widget) {
         @Nullable var geometry = widget.layoutGeometry();
         if (geometry == null) return;
         var box = worldBounds(widget, geometry.snappedLogicalBounds());
-        if (!box.intersects(area) || box.isEmpty()) return;
+        var visible = clipBounds(widget, area);
+        if (!box.intersects(visible) || box.isEmpty() || visible.isEmpty()) return;
         boolean vertical = widget.environment().get(Environment.WRITING_MODE).isVertical();
-        float dx = Math.min(box.width() / 2, widget.presented(vertical ? StyleKey.PADDING_BLOCK : StyleKey.PADDING_INLINE));
-        float dy = Math.min(box.height() / 2, widget.presented(vertical ? StyleKey.PADDING_INLINE : StyleKey.PADDING_BLOCK));
-        var green = Brush.solid(Color.srgb8(35, 211, 142, 85));
-        if (dy > 0) {
-            canvas.fillRect(new Rect(box.x(), box.y(), box.width(), dy), green);
-            canvas.fillRect(new Rect(box.x(), box.maxY() - dy, box.width(), dy), green);
-        }
-        if (dx > 0 && box.height() > dy * 2) {
-            canvas.fillRect(new Rect(box.x(), box.y() + dy, dx, box.height() - dy * 2), green);
-            canvas.fillRect(new Rect(box.maxX() - dx, box.y() + dy, dx, box.height() - dy * 2), green);
-        }
-        if (widget.touchSlopEnabled() && (box.width() < 44 || box.height() < 44)) {
-            Rect slop = box.outset(Math.max(0, 22 - box.width() / 2), Math.max(0, 22 - box.height() / 2));
-            canvas.strokeRoundedRect(RoundedRect.of(slop.x(), slop.y(), slop.width(), slop.height(), 4),
-                    1, Brush.solid(Color.srgb8(250, 20, 185, 185)));
-        }
-        canvas.strokeRoundedRect(RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 0),
-                2, Brush.solid(Color.srgb8(25, 128, 255, 255)));
-        @Nullable var lines = widget instanceof TextWidget text ? text.lastLayoutResult() : null;
-        if (lines != null && !lines.lines().isEmpty()) {
-            baseline(canvas, box, vertical, lines.firstBaseline());
-            if (lines.lastBaseline() != lines.firstBaseline()) baseline(canvas, box, vertical, lines.lastBaseline());
-        } else {
-            baseline(canvas, box, vertical, vertical ? geometry.metrics().centralBaseline() : geometry.metrics().alphabeticBaseline());
-        }
-        pill(canvas, area, box.x(), box.y() < 27 ? box.maxY() + 3 : box.y() - 27,
+        canvas.withClip(visible, clip -> {
+            float dx = Math.min(box.width() / 2, widget.presented(vertical ? StyleKey.PADDING_BLOCK : StyleKey.PADDING_INLINE));
+            float dy = Math.min(box.height() / 2, widget.presented(vertical ? StyleKey.PADDING_INLINE : StyleKey.PADDING_BLOCK));
+            var green = Brush.solid(Color.srgb8(35, 211, 142, 85));
+            if (dy > 0) {
+                clip.fillRect(new Rect(box.x(), box.y(), box.width(), dy), green);
+                clip.fillRect(new Rect(box.x(), box.maxY() - dy, box.width(), dy), green);
+            }
+            if (dx > 0 && box.height() > dy * 2) {
+                clip.fillRect(new Rect(box.x(), box.y() + dy, dx, box.height() - dy * 2), green);
+                clip.fillRect(new Rect(box.maxX() - dx, box.y() + dy, dx, box.height() - dy * 2), green);
+            }
+            if (widget.touchSlopEnabled() && (box.width() < 44 || box.height() < 44)) {
+                Rect slop = box.outset(Math.max(0, 22 - box.width() / 2), Math.max(0, 22 - box.height() / 2));
+                clip.strokeRoundedRect(RoundedRect.of(slop.x(), slop.y(), slop.width(), slop.height(), 4),
+                        1, Brush.solid(Color.srgb8(250, 20, 185, 185)));
+            }
+            clip.strokeRoundedRect(RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 0),
+                    2, Brush.solid(Color.srgb8(25, 128, 255, 255)));
+            @Nullable var lines = widget instanceof TextWidget text ? text.lastLayoutResult() : null;
+            if (lines != null && !lines.lines().isEmpty()) {
+                baseline(clip, box, vertical, lines.firstBaseline());
+                if (lines.lastBaseline() != lines.firstBaseline()) baseline(clip, box, vertical, lines.lastBaseline());
+            } else {
+                baseline(clip, box, vertical, vertical ? geometry.metrics().centralBaseline() : geometry.metrics().alphabeticBaseline());
+            }
+        });
+        var anchor = box.intersect(visible);
+        pill(canvas, area, anchor.x(), anchor.y() < 27 ? anchor.maxY() + 3 : anchor.y() - 27,
                 String.format(Locale.ROOT, "%s#%d   %.1f, %.1f   %.1f x %.1f%s%s", widget.getClass().getSimpleName(),
                         widget.nodeId(), box.x(), box.y(), box.width(), box.height(),
                         geometry.relayoutBoundary() ? "  [Layout]" : "", widget.isRepaintBoundary() ? "  [Repaint]" : ""));

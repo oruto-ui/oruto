@@ -49,8 +49,8 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
         return this;
     }
 
-    /// Overrides the theme foreground.
-    public IconWidget color(Color value) {
+    /// Overrides the theme foreground, or passes null to revert to theme coloring.
+    public IconWidget color(@Nullable Color value) {
         checkMutation();
         color = value;
         markDirty(DirtyDomain.PAINT);
@@ -77,12 +77,13 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Uses the local override when present.
+        /// Uses the local override when present and scales stroke width with icon size.
         @Override
         public void paint(IconWidget icon, Canvas canvas, Rect box, float scale) {
             var palette = Theme.from(icon.environment()).palette();
             Color ink = icon.isDisabled() ? palette.textDisabled() : icon.color == null ? palette.textPrimary() : icon.color;
-            VectorIcons.paint(canvas, icon.icon, box, ink, 1.5f);
+            float stroke = Math.clamp(Math.min(box.width(), box.height()) * (1.5f / 16f), 1.0f, 2.5f);
+            VectorIcons.paint(canvas, icon.icon, box, ink, stroke);
         }
     }
 }

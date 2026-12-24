@@ -154,19 +154,33 @@ public final class ActionButton extends FormControl<ActionButton> {
         @Override public LayoutMetrics measure(ActionButton c, LayoutContext cx, BoxConstraints limits) {
             var theme = c.theme();
             text = c.labelLayout(c.label, c.size);
+            float iconSize = iconSize(c.size);
+            float iconGap = Math.round(iconSize * 0.375f);
             int count = (c.leading == null ? 0 : 1) + (c.trailing == null ? 0 : 1);
-            span = c.advance(text) + count * 16 + Math.max(0, count - (c.label.isEmpty() ? 1 : 0)) * 6;
+            span = c.advance(text) + count * iconSize + Math.max(0, count - (c.label.isEmpty() ? 1 : 0)) * iconGap;
             float height = theme.height(c.size);
             return c.preferred(limits, c.label.isEmpty() && count == 1 ? height
                     : Math.max(height, span + 2 * theme.padding(c.size)), height);
         }
 
+        /// Scales vector icon edge slightly with control size.
+        private static float iconSize(ControlSize size) {
+            return switch (size) {
+                case S -> 14f;
+                case M -> 15f;
+                case L -> 17f;
+                case XL -> 18f;
+            };
+        }
+
         /// Resolves semantic colors without changing the behavior.
         @Override public void paint(ActionButton c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
-            var p = c.theme().palette();
-            boolean pressed = c.state(PseudoState.PRESSED);
-            boolean hover = c.state(PseudoState.HOVERED);
+            var theme = c.theme();
+            var p = theme.palette();
+            boolean disabled = c.isEffectivelyDisabled();
+            boolean pressed = !disabled && c.state(PseudoState.PRESSED);
+            boolean hover = !disabled && c.state(PseudoState.HOVERED);
             boolean fill = c.treatment == ControlStyle.FILL;
             var tone = switch (c.variant) {
                 case ACCENT -> pressed ? p.accentActive() : hover ? p.accentHover() : p.accent();
@@ -174,21 +188,41 @@ public final class ActionButton extends FormControl<ActionButton> {
                 case PRIMARY -> p.textPrimary();
                 case SECONDARY -> p.textSecondary();
             };
-            var ink = c.isDisabled() ? p.textDisabled() : !fill ? tone : switch (c.variant) {
+            var ink = disabled ? p.textDisabled() : !fill ? tone : switch (c.variant) {
                 case ACCENT -> p.onAccent();
                 case NEGATIVE -> p.onNegative();
                 default -> p.surface();
             };
-            float radius = c.theme().metrics().radiusMd();
+            float radius = theme.metrics().radiusMd();
             var r = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
-            if (fill || hover || pressed) canvas.fillRoundedRect(r, Brush.solid(c.isDisabled() ? p.surfaceSubtle()
-                    : fill ? tone : pressed ? p.surfaceActive() : p.surfaceHover()));
-            if (c.treatment == ControlStyle.OUTLINE) canvas.strokeRoundedRect(r, 1 / scale, Brush.solid(ink));
+            if (fill || hover || pressed) {
+                var bg = disabled ? p.surfaceSubtle()
+                        : fill ? tone : pressed ? p.surfaceActive() : p.surfaceHover();
+                canvas.fillRoundedRect(r, Brush.solid(bg));
+                if (fill && !disabled && (c.variant == ControlVariant.PRIMARY || c.variant == ControlVariant.SECONDARY)
+                        && (hover || pressed)) {
+                    var tint = p.surface();
+                    canvas.fillRoundedRect(r, Brush.solid(cloud.oruto.base.color.Color.of(
+                            tint.space(), tint.c0(), tint.c1(), tint.c2(), pressed ? 0.22f : 0.12f)));
+                } else if (fill && !disabled && c.variant == ControlVariant.NEGATIVE && pressed) {
+                    canvas.fillRoundedRect(r, Brush.solid(cloud.oruto.base.color.Color.srgb(0, 0, 0, 0.16f)));
+                }
+            }
+            if (c.treatment == ControlStyle.OUTLINE
+                    || (fill && disabled && theme.appearance() == ThemeAppearance.HIGH_CONTRAST)) {
+                var inset = box.inset(0.5f, 0.5f);
+                var outline = RoundedRect.of(inset, cloud.oruto.base.geometry.CornerRadii.all(Math.max(0, radius - 0.5f)));
+                canvas.strokeRoundedRect(outline, 1f, Brush.solid(disabled ? p.textDisabled()
+                        : c.variant == ControlVariant.SECONDARY ? p.borderStrong() : ink));
+            }
+            float iconSize = iconSize(c.size);
+            float iconGap = Math.round(iconSize * 0.375f);
+            float stroke = c.size == ControlSize.S ? 1.4f : 1.55f;
             canvas.withClip(r, clip -> {
                 float start = (c.length(box) - span) / 2;
-                if (c.leading != null) VectorIcons.paint(clip, c.leading, c.slot(box, start, 16, 16), ink, 1.7f);
-                c.text(clip, box, start + (c.leading == null ? 0 : 22), text, ink);
-                if (c.trailing != null) VectorIcons.paint(clip, c.trailing, c.slot(box, start + span - 16, 16, 16), ink, 1.7f);
+                if (c.leading != null) VectorIcons.paint(clip, c.leading, c.slot(box, start, iconSize, iconSize), ink, stroke);
+                c.text(clip, box, start + (c.leading == null ? 0 : iconSize + iconGap), text, ink);
+                if (c.trailing != null) VectorIcons.paint(clip, c.trailing, c.slot(box, start + span - iconSize, iconSize, iconSize), ink, stroke);
             });
             c.ring(canvas, box, radius, null);
         }

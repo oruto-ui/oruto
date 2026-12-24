@@ -58,7 +58,7 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
     private record Paragraph(TextWidget text, TextLayoutResult layout, Rect bounds, Rect clip) {
         /// Restricts selection to rendered text when a line limit is present.
         int length() {
-            return layout.lines().getLast().endUtf16();
+            return layout.lines().isEmpty() ? 0 : layout.lines().getLast().endUtf16();
         }
 
         /// Resolves an endpoint after the paragraph was edited or truncated.
@@ -186,11 +186,19 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
         return List.copyOf(out);
     }
 
-    /// Paints above paragraph backgrounds without affecting hit testing.
+    /// Paints a translucent tint above paragraphs without obscuring glyphs or affecting hit testing.
     @Override
     public void paintOverlay(Canvas canvas, Rect localBounds) {
         if (anchor == null) return;
-        var brush = new SolidBrush(Theme.from(environment()).palette().selectionFill());
+        var theme = Theme.from(environment());
+        var accent = theme.palette().accent();
+        float alpha = switch (theme.appearance()) {
+            case LIGHT -> 0.24f;
+            case DARK -> 0.32f;
+            case HIGH_CONTRAST -> 0.40f;
+        };
+        var brush = new SolidBrush(cloud.oruto.base.color.Color.of(
+                accent.space(), accent.c0(), accent.c1(), accent.c2(), alpha));
         for (var r : selectionRects()) canvas.fillRect(r, brush);
     }
 
@@ -210,9 +218,10 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
         return stop;
     }
 
-    /// Captures only presses starting inside selectable text.
+    /// Captures only primary presses starting inside selectable text.
     private void pointer(RoutedEventContext<PointerEvent> cx) {
         var event = cx.event();
+        if (event.button() > 1 && (event.action() == PointerAction.DOWN || event.action() == PointerAction.UP)) return;
         boolean down = event.action() == PointerAction.DOWN;
         if (down ? pointer != -1 : pointer != event.pointerId()) return;
         if (event.action() == PointerAction.CANCEL) {

@@ -24,6 +24,7 @@ import cloud.oruto.core.widgets.CrossAxisAlignment;
 import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.MainAxisAlignment;
 import cloud.oruto.core.widgets.Row;
+import cloud.oruto.core.widgets.ScrollView;
 import cloud.oruto.core.widgets.Stack;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.devtools.DevToolsSession;
@@ -83,10 +84,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// An editable selection over a synthetic waveform. All controls are ordinary Oruto widgets.
 @NotNullByDefault
 final class OrutoShowcase {
-    /// Primary text and action ink.
-    private static final Color INK = Color.argb8(0xff142645);
-    /// Secondary label ink.
-    private static final Color MUTED = Color.argb8(0xff546583);
     /// Selected samples against the gradient.
     private static final Brush SELECTED = Brush.solid(Color.argb8(0xff93ffe0));
     /// Unselected samples.
@@ -168,7 +165,7 @@ final class OrutoShowcase {
                 });
             }
             session.setCloseHandler(host.eventLoop()::requestExit);
-            session.setBackgroundColor(Color.argb8(0xffedf2fa));
+            session.setBackgroundColor(app.theme.peek().palette().canvas());
             var root = tools == null ? app.view(host, session, window, jobs) : tools.rootWidget();
             if (tools != null) {
                 tools.setHibernateAction(() -> host.eventLoop().post(() -> {
@@ -181,6 +178,14 @@ final class OrutoShowcase {
                 tools.setOpen(devtools);
             }
             session.mount(root, env.with(Theme.KEY, Theme.dynamic(app.theme)).with(Environment.HIGH_CONTRAST, false));
+            var lastBg = new Color[]{app.theme.peek().palette().canvas()};
+            root.mountScope().effect(() -> {
+                var next = app.theme.get().palette().canvas();
+                if (!next.equals(lastBg[0])) {
+                    lastBg[0] = next;
+                    session.runtime().scheduleAfterCommit(() -> session.setBackgroundColor(next));
+                }
+            });
             if (tools != null) {
                 var registry = tools.reload().registry();
                 registry.register(root.mountScope(), "title", app.title::peek, app.title::set);
@@ -359,7 +364,9 @@ final class OrutoShowcase {
                     TabItem.of(1, "Sharing", () -> Box.create().style(s -> s.paddingBlock(10))
                             .child(Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                                     ToggleSwitch.of("Private link"), TextWidget.of("Password"),
-                                    TextInput.create().passwordMode(true).fixedSize(144, 32),
+                                    TextInput.create().passwordMode(true).fixedSize(144, 32).style(s -> s
+                                            .bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceSubtle()))
+                                            .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())),
                                     ProgressBar.of(0.6f), Spinner.create())))), 0);
             var actions = Row.create().gap(10).mainAxisAlignment(MainAxisAlignment.END).children(
                     ActionButton.of("Select all", () -> range.set(new RangeSlider.Range(0, 60))).variant(ControlVariant.PRIMARY),
@@ -379,9 +386,18 @@ final class OrutoShowcase {
         var card = Box.create().width(792).child(sections)
                 .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surface()))
                         .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())
-                        .rounded(20).paddingInline(26).paddingBlock(24).shadow(Themes.light().metrics().elevationMd()));
+                        .bind(StyleKey.SHADOW, () -> theme.get().metrics().elevationMd())
+                        .borderWidth(1)
+                        .bind(StyleKey.BORDER_COLOR, () -> {
+                            var current = theme.get();
+                            return current.appearance() == ThemeAppearance.HIGH_CONTRAST
+                                    ? current.palette().border() : current.palette().borderSubtle();
+                        })
+                        .rounded(20).paddingInline(26).paddingBlock(24));
+        var scrollable = ScrollView.of(Box.create().style(s -> s.paddingInline(16).paddingBlock(24))
+                .child(Stack.create().alignment(Alignment.CENTER).children(card))).fitWidth(true);
         var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(caption, FlexItem.grow(1).applyTo(Stack.create().alignment(Alignment.CENTER).children(card)),
+                .children(caption, FlexItem.grow(1).applyTo(scrollable),
                         utility.promptBar());
         var background = Box.create().child(body)
                 .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().canvas())));
@@ -440,6 +456,7 @@ final class OrutoShowcase {
             if (active) {
                 current = fluid(nanos * 1.5e-9);
                 preview.engine().paint((int) (nanos / 12_000_000L));
+                runtime().scheduleAfterCommit(() -> markDirty(DirtyDomain.PAINT));
             }
         }
         /// Records this frame's geometry during projection.
@@ -476,17 +493,18 @@ final class OrutoShowcase {
         }, backdrop == null ? WindowBackdrop.NONE : backdrop.backdrop()).onChange(value ->
                 status.set(backdrop != null && backdrop.setBackdrop(value) ? "Window backdrop" : "Material unavailable"));
         selector.disabled(backdrop == null || !backdrop.isBackdropSupported(WindowBackdrop.ACRYLIC));
-        return Column.create().gap(12).children(canvas,
-                Row.create().gap(16).children(ToggleSwitch.of("Animate Mesh").onChange(enabled -> {
+        return Box.create().style(s -> s.paddingBlock(14)).child(Column.create().gap(12).children(canvas,
+                Row.create().gap(16).crossAxisAlignment(CrossAxisAlignment.CENTER).children(ToggleSwitch.of("Animate Mesh").onChange(enabled -> {
                     mesh.active = enabled;
                     mesh.markDirty(DirtyDomain.PAINT);
                 }), TextWidget.bind(status::get), selector),
-                parameter("Blur", blur, 32), parameter("Refraction", bend, 40), parameter("Dispersion", dispersion, 10));
+                parameter("Blur", blur, 32), parameter("Refraction", bend, 40), parameter("Dispersion", dispersion, 10)));
     }
 
     /// The highlighted interval sets the strength of an optical parameter.
     private static Widget parameter(String name, Signal<Float> value, int max) {
-        return Row.create().gap(12).children(Box.create().width(160).child(TextWidget.bind(() -> name+"  "+value.get())),
+        return Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(Box.create().width(160).child(TextWidget.bind(() -> name+"  "+value.get())),
                 FlexItem.grow(1).applyTo(RangeSlider.of(0, max, 0.5, 0, value.peek())
                         .onChange(range -> value.set((float)(range.upper()-range.lower())))));
     }
@@ -495,12 +513,12 @@ final class OrutoShowcase {
     private Widget collections() {
         var clips = Signal.of(IntStream.rangeClosed(1, 5000).boxed().toList());
         var table = new VirtualTable<>(clips, id -> id, List.of(
-                new TableColumn<Integer>("take", "Take", 190, 80, 300, true, Comparator.naturalOrder(),
+                new TableColumn<Integer>("take", "Take", 210, 80, 300, true, Comparator.naturalOrder(),
                         (id, index) -> TextWidget.bind(() -> "Recording " + id.get())),
-                new TableColumn<Integer>("duration", "Length", 140, 80, 240, true,
+                new TableColumn<Integer>("duration", "Length", 145, 80, 240, true,
                         Comparator.comparingInt(id -> id % 60),
                         (id, index) -> TextWidget.bind(() -> time(id.get() % 60))),
-                new TableColumn<Integer>("tempo", "Tempo", 140, 80, 240, true,
+                new TableColumn<Integer>("tempo", "Tempo", 145, 80, 240, true,
                         Comparator.comparingInt(id -> id % 90),
                         (id, index) -> TextWidget.bind(() -> (70 + id.get() % 90) + " BPM"))));
         var grid = new VirtualGrid<>(clips, id -> id, (id, index) ->
@@ -508,9 +526,9 @@ final class OrutoShowcase {
                         s.paddingBlock(10).paddingInline(10).rounded(8)
                                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceSubtle()))),
                 110, 46, 10, 10, 0, 0, 48, new SelectionModel<>(SelectionMode.MULTIPLE));
-        return Column.create().gap(16).children(TextWidget.of("5,000 recordings"),
+        return Box.create().style(s -> s.paddingBlock(14)).child(Column.create().gap(16).children(TextWidget.of("5,000 recordings"),
                 Row.create().gap(20).children(new VirtualTree<>(new Folders()).fixedSize(200, 260),
-                        table.fixedSize(500, 260)), TextWidget.of("Select takes"), grid.fixedSize(720, 190));
+                        table.fixedSize(500, 260)), TextWidget.of("Select takes"), grid.fixedSize(720, 190)));
     }
 
     /// Sample folder hierarchy.
@@ -535,8 +553,9 @@ final class OrutoShowcase {
             return line.startsWith("#") ? List.of(new HighlightSpan(0, line.length(),
                     theme.peek().palette().accent(), true, false)) : List.of();
         });
-        return Column.create().gap(16).children(
-                Row.create().gap(10).children(ActionButton.of("Open...", () -> files.choose(false)),
+        return Box.create().style(s -> s.paddingBlock(14)).child(Column.create().gap(16).children(
+                Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                        ActionButton.of("Open...", () -> files.choose(false)),
                         ActionButton.of("Save...", () -> files.choose(true)),
                         ActionButton.of("Undo", notes::undo), ActionButton.of("Redo", notes::redo),
                         FlexItem.grow(1).applyTo(TextWidget.bind(files::status).maxLines(1))),
@@ -544,7 +563,7 @@ final class OrutoShowcase {
                 new SelectionRegion(Column.create().gap(6).children(
                         TextWidget.of("Night train  /  Platform 3"),
                         TextWidget.of("Stereo    /    48 kHz    /    24 bit"),
-                        TextWidget.of("Select across these lines to copy session details."))));
+                        TextWidget.of("Select across these lines to copy session details.")))));
     }
 
     /// Highlights each sample independently as the two slider thumbs move.
@@ -587,13 +606,16 @@ final class OrutoShowcase {
         var rate = Signal.of(48);
         var rates = ComboBox.controlled(List.of(24, 48, 96), khz -> khz + " kHz", rate, rate::set);
         var content = Column.create().gap(12).children(
-                TextWidget.of(rangeLabel()).style(s -> s.fontSize(19).foreground(INK)),
-                TextWidget.of(seconds + " seconds selected").style(s -> s.foreground(MUTED)),
+                TextWidget.of(rangeLabel()).style(s -> s.fontSize(19)
+                        .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())),
+                TextWidget.of(seconds + " seconds selected").style(s -> s
+                        .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textSecondary())),
                 rates, TextWidget.bind(() -> (rate.get() * 1000 * seconds) + " samples")
-                        .style(s -> s.foreground(INK)), close);
+                        .style(s -> s.bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())), close);
         popup = session.openPopup(anchor, new Size(248, 264), Box.create().child(content)
-                .style(s -> s.bg(Color.WHITE).paddingInline(18).paddingBlock(16)
-                        .borderWidth(1).borderColor(Color.argb8(0xffcad5ec))));
+                .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceElevated()))
+                        .paddingInline(18).paddingBlock(16).borderWidth(1)
+                        .bind(StyleKey.BORDER_COLOR, () -> theme.get().palette().border())));
     }
 
     /// Closes the popup outside the input dispatch that requested dismissal.

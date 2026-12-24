@@ -83,7 +83,7 @@ public final class StyleResolver implements AutoCloseable {
 
         /// Samples a configured transition, or follows the inherited presentation directly.
         int present(StyleResolver resolver, long now, boolean reduced) {
-            @Nullable TransitionSpec spec = reduced ? null : resolver.sheet.transitions.get(key);
+            @Nullable TransitionSpec spec = reduced ? null : resolver.transition(key);
             T instant = winner == null && !reduced ? resolver.inherited(key, true) : next;
             return track.update(next, instant, spec, now);
         }
@@ -121,7 +121,19 @@ public final class StyleResolver implements AutoCloseable {
         this.sheet = Objects.requireNonNull(sheet);
         this.owner = Objects.requireNonNull(scope);
         this.invalidate = Objects.requireNonNull(invalidate);
+        for (var key : defaults.transitions.keySet()) slot(key);
         for (var key : sheet.transitions.keySet()) slot(key);
+    }
+
+    /// Resolves a transition spec from local sheet, active theme, or control defaults.
+    private @Nullable TransitionSpec transition(StyleKey<?> key) {
+        @Nullable TransitionSpec local = sheet.transitions.get(key);
+        if (local != null) return local;
+        if (environment != null) {
+            @Nullable TransitionSpec themed = environment.get(StyleSheet.THEME).transitions.get(key);
+            if (themed != null) return themed;
+        }
+        return defaults.transitions.get(key);
     }
 
     /// Disconnects outgoing bindings immediately and retains presentation until the next resolution.
@@ -134,6 +146,7 @@ public final class StyleResolver implements AutoCloseable {
             slot.detach();
             slot.winner = null;
         }
+        for (var key : defaults.transitions.keySet()) slot(key);
         for (var key : sheet.transitions.keySet()) slot(key);
     }
 
@@ -182,8 +195,13 @@ public final class StyleResolver implements AutoCloseable {
         // Cache inherited layout and ink inputs once per node, including intermediate wrappers.
         if (parent != null) {
             slot(StyleKey.FONT_SIZE);
+            slot(StyleKey.FONT_WEIGHT);
             slot(StyleKey.FOREGROUND);
+            for (var key : parent.slots.keySet()) {
+                if (key.inherited()) slot(key);
+            }
         }
+        for (var key : env.get(StyleSheet.THEME).transitions.keySet()) slot(key);
         for (var slot : slots.values()) slot.evaluate(this);
         boolean reduced = env.get(Environment.REDUCED_MOTION);
         int mask = 0;
@@ -192,7 +210,7 @@ public final class StyleResolver implements AutoCloseable {
             var slot = entries.next();
             mask |= slot.present(this, frameTimeNanos, reduced);
             animating |= slot.track.active();
-            if (slot.winner == null && !slot.key.inherited() && !sheet.transitions.containsKey(slot.key)) {
+            if (slot.winner == null && !slot.key.inherited() && transition(slot.key) == null) {
                 entries.remove();
             }
         }

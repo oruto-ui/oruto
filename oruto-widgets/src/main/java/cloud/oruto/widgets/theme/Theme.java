@@ -27,6 +27,10 @@ public final class Theme {
     private final SkinRegistry skins;
     /// Optional live binding at a provider boundary.
     private final @Nullable ReadableSignal<Theme> binding;
+    /// Cached high-contrast variant for steady-state lookups.
+    private volatile @Nullable Theme cachedHighContrast;
+    /// Cached reduced-motion variant for steady-state lookups.
+    private volatile @Nullable Theme cachedReducedMotion;
 
     /// Creates a standalone token set.
     public Theme(ThemeAppearance appearance, ThemePalette palette, Density density, ThemeMetrics metrics,
@@ -56,9 +60,22 @@ public final class Theme {
     public static Theme from(Environment environment) {
         var theme = environment.get(KEY);
         if (theme.binding != null) theme = theme.binding.get();
-        if (environment.get(Environment.HIGH_CONTRAST)) theme = theme.withAppearance(ThemeAppearance.HIGH_CONTRAST);
+        if (environment.get(Environment.HIGH_CONTRAST) && theme.appearance != ThemeAppearance.HIGH_CONTRAST) {
+            @Nullable Theme cached = theme.cachedHighContrast;
+            if (cached == null) {
+                cached = theme.withAppearance(ThemeAppearance.HIGH_CONTRAST);
+                theme.cachedHighContrast = cached;
+            }
+            theme = cached;
+        }
         if (environment.get(Environment.REDUCED_MOTION) && theme.motion != ThemeMotion.REDUCED) {
-            theme = new Theme(theme.appearance, theme.palette, theme.density, theme.metrics, ThemeMotion.REDUCED, theme.skins);
+            @Nullable Theme cached = theme.cachedReducedMotion;
+            if (cached == null) {
+                cached = new Theme(theme.appearance, theme.palette, theme.density, theme.metrics,
+                        ThemeMotion.REDUCED, theme.skins);
+                theme.cachedReducedMotion = cached;
+            }
+            theme = cached;
         }
         return theme;
     }

@@ -110,7 +110,8 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
                 from = position;
                 target = next;
                 start = Long.MIN_VALUE;
-                if (environment().get(Environment.REDUCED_MOTION)) position = target;
+                if (environment().get(Environment.REDUCED_MOTION)
+                        || theme().motion().tween().durationNanos() == 0) position = target;
             }
         });
         runtime().addTicker(mountScope(), this);
@@ -129,10 +130,11 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
     /// Retargets from the presented position without jumping.
     @Override public void tick(long time) {
         if (start == Long.MIN_VALUE) start = time;
+        float previous = position;
         var tween = theme().motion().tween();
         float t = tween.durationNanos() == 0 ? 1 : Math.clamp((time - start) / (float) tween.durationNanos(), 0, 1);
         position = t == 1 ? target : from + (target - from) * tween.easing().apply(t);
-        runtime().scheduleAfterCommit(() -> markDirty(DirtyDomain.PAINT));
+        if (position != previous) runtime().scheduleAfterCommit(() -> markDirty(DirtyDomain.PAINT));
     }
 
     /// Proposes one state transition.
@@ -158,14 +160,20 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
         @Override public void paint(ToggleSwitch c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
-            var active = c.isDisabled() ? p.textDisabled() : c.state(PseudoState.PRESSED) ? p.accentActive()
-                    : c.state(PseudoState.HOVERED) ? p.accentHover() : p.accent();
+            boolean disabled = c.isEffectivelyDisabled();
+            boolean pressed = !disabled && c.state(PseudoState.PRESSED);
+            boolean hover = !disabled && c.state(PseudoState.HOVERED);
+            var active = disabled ? p.textDisabled() : pressed ? p.accentActive()
+                    : hover ? p.accentHover() : p.accent();
+            var inactive = disabled ? p.surfaceSubtle() : pressed ? p.textSecondary()
+                    : hover ? p.textSecondary() : p.borderStrong();
             var slot = c.slot(box, 0, 32, 18);
             var track = RoundedRect.of(slot.x(), slot.y(), slot.width(), slot.height(), 9);
-            canvas.fillRoundedRect(track, Brush.solid(c.checked() ? active : p.borderStrong()));
+            canvas.fillRoundedRect(track, Brush.solid(c.checked() ? active : inactive));
             var center = c.slot(box, 2 + 14 * c.position, 14, 14);
-            canvas.fillCircle(center.centerX(), center.centerY(), 7, Brush.solid(c.checked() ? p.onAccent() : p.surface()));
-            canvas.withClip(box, clip -> c.text(clip, box, 40, text, c.isDisabled() ? p.textDisabled() : p.textPrimary()));
+            canvas.fillCircle(center.centerX(), center.centerY(), 7,
+                    Brush.solid(c.checked() ? p.onAccent() : disabled ? p.surfaceActive() : p.surface()));
+            canvas.withClip(box, clip -> c.text(clip, box, 40, text, disabled ? p.textDisabled() : p.textPrimary()));
             c.ring(canvas, slot, 9, null);
         }
     }

@@ -57,6 +57,10 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     private long nextFrameNanos = System.nanoTime();
     /// Whether the per-window wakeup timer is armed.
     private boolean timerPending;
+    /// Non-client caption button hit region currently pressed (8/9/20), or 0.
+    private int pressedNcButton;
+    /// Whether non-client leave tracking is armed.
+    private boolean ncTracking;
     /// Private HWND-local timer identifier.
     private static final long TIMER = 0x4F52;
 
@@ -81,7 +85,8 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             GetClientRect.check(hwnd, rect);
             int w = rect.get(JAVA_INT, 8);
             int h = rect.get(JAVA_INT, 12);
-            float scale = GetDpiForWindow.number(hwnd) / 96f;
+            int dpi = GetDpiForWindow.number(hwnd);
+            float scale = (dpi == 0 ? 96 : dpi) / 96f;
             return new SurfaceMetrics(new Size(w / scale, h / scale), new IntSize(w, h), scale, Rect.EMPTY);
         }
     }
@@ -149,6 +154,9 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
                 if (listener == null) close();
                 else listener.onCloseRequested();
             }
+            case 0x00A0, 0x00A1, 0x00A2, 0x02A2 -> {
+                return frame.titlebarMode() == TitlebarMode.MERGED && nonClientPointer(message, wParam, lParam);
+            }
             case 0x0007, 0x0008 -> {
                 if (listener != null) listener.onFocusChanged(message == 7);
             }
@@ -160,14 +168,78 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         return true;
     }
 
+    /// Forwards merged-titlebar caption button pointer transitions and executes standard window commands.
+    private boolean nonClientPointer(int message, long wParam, long lParam) {
+        if (message == 0x02A2) { // WM_NCMOUSELEAVE
+            if (!ncTracking && pressedNcButton == 0) return false;
+            ncTracking = false;
+            pressedNcButton = 0;
+            if (listener != null) {
+                listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.LEAVE,
+                        0, 0, 0, 0, 0, 0, input.modifiers(), System.nanoTime()));
+            }
+            return true;
+        }
+        int hit = (int) wParam;
+        if (hit != 8 && hit != 9 && hit != 20) return false;
+        int px = (short) lParam;
+        int py = (short) (lParam >>> 16);
+        try (var temp = Arena.ofConfined()) {
+            var point = temp.allocate(8, 4);
+            point.set(JAVA_INT, 0, px);
+            point.set(JAVA_INT, 4, py);
+            ScreenToClient.check(hwnd, point);
+            px = point.get(JAVA_INT, 0);
+            py = point.get(JAVA_INT, 4);
+        }
+        float scale = metrics.scaleFactor();
+        float lx = px / scale, ly = py / scale;
+        int mods = input.modifiers();
+        long now = System.nanoTime();
+        switch (message) {
+            case 0x00A0 -> { // WM_NCMOUSEMOVE
+                if (!ncTracking) {
+                    try (var temp = Arena.ofConfined()) {
+                        var req = temp.allocate(24, 8);
+                        req.set(JAVA_INT, 0, 24);
+                        req.set(JAVA_INT, 4, 0x12); // TME_NONCLIENT | TME_LEAVE
+                        req.set(ADDRESS, 8, hwnd);
+                        ncTracking = TrackMouseEvent.number(req) != 0;
+                    }
+                }
+                if (listener != null) listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE,
+                        HostPointerAction.MOVE, lx, ly, 0, 0, 0, pressedNcButton != 0 ? 1 : 0, mods, now));
+            }
+            case 0x00A1 -> { // WM_NCLBUTTONDOWN
+                pressedNcButton = hit;
+                if (listener != null) listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE,
+                        HostPointerAction.DOWN, lx, ly, 0, 0, 1, 1, mods, now));
+            }
+            case 0x00A2 -> { // WM_NCLBUTTONUP
+                int down = pressedNcButton;
+                pressedNcButton = 0;
+                if (listener != null) listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE,
+                        HostPointerAction.UP, lx, ly, 0, 0, 1, 0, mods, now));
+                if (down == hit) {
+                    if (hit == 8) ShowWindow.number(hwnd, 6);
+                    else if (hit == 9) ShowWindow.number(hwnd, IsZoomed.number(hwnd) != 0 ? 9 : 3);
+                    else PostMessageW.check(hwnd, 0x0010, 0, 0);
+                }
+            }
+            default -> { return false; }
+        }
+        return true;
+    }
+
     /// Validates the update region even if a client callback fails.
     private void paint() {
         try (var temp = Arena.ofConfined()) {
             var paint = temp.allocate(72, 8);
             var dc = BeginPaint.handle(hwnd, paint);
             try {
+                long before = presenter.sequence();
                 if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onPaintRequested();
-                presenter.repaint(dc);
+                if (presenter.sequence() == before) presenter.repaint(dc);
             } finally {
                 EndPaint.number(hwnd, paint);
             }

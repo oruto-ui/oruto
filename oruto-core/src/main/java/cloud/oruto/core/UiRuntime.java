@@ -77,8 +77,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     private @Nullable Scene scene;
     /// Geometry accepted atomically with the latest scene.
     private @Nullable HitTestSnapshot hits;
-    /// One publication of history accommodates a delayed presentation.
-    private @Nullable HitTestSnapshot previousHits;
+    /// Small ring of recent publications accommodates delayed asynchronous presentation.
+    private final ArrayDeque<HitTestSnapshot> hitHistory = new ArrayDeque<>(4);
     /// Input path and capture storage, reused across commits.
     private final InputDispatcher input = new InputDispatcher(this);
     /// Resolves focus using the currently presented tree.
@@ -108,6 +108,16 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         surfaceGeneration = generation;
     }
 
+    /// Synchronizes surface generation after a native resize or DPI transition without remounting.
+    public void updateSurfaceGeneration(long generation) {
+        checkExternalMutation();
+        if (generation < 0) throw new IllegalArgumentException("Negative surface generation");
+        if (surfaceGeneration != generation) {
+            surfaceGeneration = generation;
+            pending |= DirtyDomain.PAINT.mask();
+        }
+    }
+
     /// Last accepted geometric input snapshot.
     public @Nullable HitTestSnapshot lastHitTestSnapshot() {
         checkThread();
@@ -124,7 +134,10 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     public @Nullable HitTestSnapshot hitTestSnapshot(long version) {
         checkThread();
         if (hits != null && hits.commitVersion() == version) return hits;
-        return previousHits != null && previousHits.commitVersion() == version ? previousHits : null;
+        for (var historical : hitHistory) {
+            if (historical.commitVersion() == version) return historical;
+        }
+        return null;
     }
 
     /// Single-writer input router.
@@ -331,13 +344,14 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             @Nullable HitTestSnapshot geometry = null;
             if (size != null) {
                 while (true) {
-                    candidate = project(size);
                     try {
-                        geometry = new HitTestSnapshot(candidate.commitVersion(), surfaceGeneration, size, scale, root, hits);
-                        break;
+                        geometry = new HitTestSnapshot(commitVersion() + 1, surfaceGeneration, size, scale, root, hits);
                     } catch (HitTestSnapshot.PartFailure failure) {
                         handle(failure.owner(), failure.failure());
+                        continue;
                     }
+                    candidate = project(size);
+                    break;
                 }
                 if (semantics.isSubscribed()) semantics.stage(geometry);
             }
@@ -345,7 +359,10 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             publishTree();
             projector.acceptProjection();
             scene = candidate;
-            previousHits = hits;
+            if (hits != null) {
+                hitHistory.addFirst(hits);
+                while (hitHistory.size() > 4) hitHistory.removeLast();
+            }
             hits = geometry;
             semantics.acceptProjection();
             snapshot = new CommitSnapshot(commitVersion() + 1, surfaceGeneration, frameTime, pending);
@@ -433,7 +450,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             closeTree();
         } finally {
             semantics.close();
-            previousHits = hits = null;
+            hitHistory.clear();
+            hits = null;
             scene = null;
             after.clear();
             commitListener = null;

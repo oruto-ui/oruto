@@ -126,7 +126,7 @@ public final class RadioGroup<T> extends FormControl<RadioGroup<T>> {
             case RIGHT, DOWN -> 1;
             default -> 0;
         };
-        if (step == 0 || part == null) return false;
+        if (step == 0 || part == null || options.isEmpty()) return false;
         int cursor = parts.indexOf(part);
         for (int n = 0; n < options.size(); n++) {
             cursor = Math.floorMod(cursor + step, parts.size());
@@ -190,11 +190,15 @@ public final class RadioGroup<T> extends FormControl<RadioGroup<T>> {
                 var cell = cell(c, box, i);
                 var dot = c.slot(cell, 4, 16, 16);
                 boolean checked = c.semanticFlags(id) != 0;
-                boolean disabled = c.isDisabled() || c.options.get(i).disabled();
-                boolean hover = (c.partPseudoStateMask(id) & PseudoState.HOVERED.mask()) != 0;
-                var color = disabled ? p.textDisabled() : hover ? p.accentHover() : checked ? p.accent() : p.borderStrong();
+                boolean disabled = c.isEffectivelyDisabled() || c.options.get(i).disabled();
+                int partState = c.partPseudoStateMask(id);
+                boolean hover = !disabled && (partState & PseudoState.HOVERED.mask()) != 0;
+                boolean pressed = !disabled && (partState & PseudoState.PRESSED.mask()) != 0;
+                var color = disabled ? p.textDisabled() : pressed ? p.accentActive()
+                        : hover ? p.accentHover() : checked ? p.accent() : p.borderStrong();
                 canvas.fillCircle(dot.centerX(), dot.centerY(), 8, Brush.solid(color));
-                canvas.fillCircle(dot.centerX(), dot.centerY(), checked ? 3.5f : 6.5f, Brush.solid(p.surface()));
+                canvas.fillCircle(dot.centerX(), dot.centerY(), checked ? 3.5f : 6.5f,
+                        Brush.solid(checked ? p.onAccent() : p.surface()));
                 @Nullable var label = labels.get(i);
                 canvas.withClip(cell, clip -> c.text(clip, cell, 26, label, disabled ? p.textDisabled() : p.textPrimary()));
                 c.ring(canvas, dot, 8, id);

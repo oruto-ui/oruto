@@ -60,13 +60,8 @@ public final class FocusManager {
         return false;
     }
 
-    /// The nearest enclosing trap governs traversal. An unentered modal has priority over background content.
+    /// The topmost unblocked trap governs traversal, falling back to an enclosing trap on focus.
     private @Nullable Widget trap(HitTestSnapshot snapshot) {
-        if (focused != null) {
-            for (@Nullable Widget w = focused.widget(); w != null; w = w.parent()) {
-                if (w.focusScope().trapFocus()) return w;
-            }
-        }
         var entries = snapshot.entries();
         for (int i = entries.size() - 1; i >= 0; i--) {
             var e = entries.get(i);
@@ -74,13 +69,18 @@ public final class FocusManager {
                 return e.widget();
             }
         }
+        if (focused != null && !snapshot.isBlocked(focused.widget(), focused.partId())) {
+            for (@Nullable Widget w = focused.widget(); w != null; w = w.parent()) {
+                if (w.focusScope().trapFocus()) return w;
+            }
+        }
         return null;
     }
 
     /// Tests the part's own focus policy, independently of the host's.
-    private boolean enabled(Widget widget, @Nullable PartId part) {
+    private boolean enabled(HitTestSnapshot snapshot, Widget widget, @Nullable PartId part) {
         if (part == null) return widget.isFocusable();
-        @Nullable SubPart descriptor = Objects.requireNonNull(runtime.lastHitTestSnapshot()).part(widget, part);
+        @Nullable SubPart descriptor = snapshot.part(widget, part);
         return descriptor != null && descriptor.focusable();
     }
 
@@ -103,13 +103,20 @@ public final class FocusManager {
         Objects.requireNonNull(target);
         @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
         Widget widget = target.widget();
-        if (snapshot == null || snapshot.isBlocked(widget, target.partId()) || !enabled(widget, target.partId())) {
+        if (snapshot == null || snapshot.isBlocked(widget, target.partId())
+                || !enabled(snapshot, widget, target.partId())) {
             return false;
         }
         @Nullable Widget scope = trap(snapshot);
         if (scope != null && !within(widget, scope)) return false;
-        if (!target.equals(focused)) clearFocus();
-        else if (keyboardOrigin == visible) return true;
+        if (target.equals(focused) && keyboardOrigin == visible) return true;
+        @Nullable FocusTarget old = focused;
+        if (old != null && !old.equals(target)) {
+            flags(old, false, false);
+            focused = null;
+            visible = false;
+            if (old.widget() instanceof TextInputClient field) field.focusLost();
+        }
         flags(target, true, keyboardOrigin);
         focused = target;
         visible = keyboardOrigin;
@@ -132,18 +139,31 @@ public final class FocusManager {
     /// Drops focus when the published tree no longer accepts the existing target.
     public void validateFocus() {
         @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
-        if (snapshot == null || focused == null) return;
+        if (snapshot != null) validateFocus(snapshot);
+    }
+
+    /// Drops focus against a candidate or published hit snapshot.
+    public void validateFocus(HitTestSnapshot snapshot) {
+        if (focused == null) return;
         var widget = focused.widget();
-        if (snapshot.isBlocked(widget, focused.partId()) || !enabled(widget, focused.partId())) clearFocus();
+        if (snapshot.isBlocked(widget, focused.partId()) || !enabled(snapshot, widget, focused.partId())) {
+            clearFocus();
+        }
     }
 
     /// Retires an entire branch at once so focus cannot briefly land on another dying ancestor.
     public void onUnmount(Widget branch) {
         runtime.checkThread();
         if (focused == null || !within(focused.widget(), branch)) return;
+        @Nullable FocusTarget old = focused;
         focused = null;
+        if (old.widget() instanceof TextInputClient field) field.focusLost();
+        @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
+        @Nullable Widget scope = snapshot == null ? null : trap(snapshot);
         for (@Nullable Widget parent = branch.parent(); parent != null; parent = parent.parent()) {
             if (!parent.isFocusable() || !parent.isMounted()) continue;
+            if (scope != null && !within(parent, scope)) continue;
+            if (snapshot != null && snapshot.entry(parent, null) != null && snapshot.isBlocked(parent, null)) continue;
             boolean disabled = false;
             for (@Nullable Widget p = parent; p != null; p = p.parent()) disabled |= p.isDisabled();
             if (disabled) continue;
@@ -163,7 +183,7 @@ public final class FocusManager {
         for (var e : snapshot.entries()) {
             Widget w = e.widget();
             if (scope != null && !within(w, scope) || sequential && (w.focusScope().tabIndex() < 0 || !w.isTabStop(e.partId()))) continue;
-            if (enabled(w, e.partId()) && !snapshot.isBlocked(w, e.partId())
+            if (!e.worldBounds().isEmpty() && enabled(snapshot, w, e.partId()) && !snapshot.isBlocked(w, e.partId())
                     && (e.worldBounds().intersects(e.clipBounds()) || scrollable(w))) {
                 result.add(new FocusTarget(w, e.partId()));
             }
@@ -203,7 +223,9 @@ public final class FocusManager {
     public boolean moveFocusDirection(FocusDirection direction) {
         @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
         if (snapshot == null || focused == null) return moveFocusNext();
-        var origin = Objects.requireNonNull(snapshot.entry(focused.widget(), focused.partId())).worldBounds();
+        @Nullable var current = snapshot.entry(focused.widget(), focused.partId());
+        if (current == null || snapshot.isBlocked(focused.widget(), focused.partId())) return moveFocusNext();
+        var origin = current.worldBounds();
         double best = Double.POSITIVE_INFINITY;
         @Nullable FocusTarget chosen = null;
         for (var candidate : candidates(snapshot, false)) {

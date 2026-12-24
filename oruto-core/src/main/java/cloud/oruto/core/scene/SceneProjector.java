@@ -136,11 +136,24 @@ public final class SceneProjector {
         long id = widget.nodeId();
         @Nullable Consumer<Canvas> paint = drawing(widget, bounds, scale);
         DisplayList tape = DisplayList.EMPTY;
+        DisplayList foregroundTape = DisplayList.EMPTY;
         if (paint != null) {
             boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0
                     || widget instanceof Control<?, ?> && widget.subtreePaintDirty();
             tape = !repaint && prior != null && paint.equals(prior.paint())
                     ? prior.tape() : DisplayList.record(paint);
+        }
+        if (widget instanceof Box box && !widget.children().isEmpty()) {
+            var shadow = box.presented(SHADOW);
+            float bw = box.borderWidth().toLogical(scale);
+            var borderColor = box.presented(BORDER_COLOR);
+            boolean insetShadow = shadow.inset() && shadow.color().alpha() > 0;
+            boolean hasBorder = bw > 0 && borderColor.alpha() > 0;
+            if (insetShadow || hasBorder) {
+                var area = new Rect(0, 0, bounds.width(), bounds.height());
+                var shape = RoundedRect.of(area, box.presented(CORNER_RADII));
+                foregroundTape = DisplayList.record(new ForegroundDecoration(shape, shadow, bw, borderColor));
+            }
         }
 
         SceneNode result;
@@ -157,24 +170,36 @@ public final class SceneProjector {
             } else if (widget.isViewportClipBoundary()) {
                 content = new ScrollNode(id, bounds, 0, 0, content);
             } else if (widget instanceof Box box && box.clipContent()) {
-                var radii = box.presented(CORNER_RADII);
-                var clip = radii.isZero() ? new RectClip(bounds) : new RoundedRectClip(RoundedRect.of(bounds, radii));
+                float bw = box.borderWidth().toLogical(scale);
+                var inner = bw > 0 ? bounds.inset(bw, bw) : bounds;
+                var r = box.presented(CORNER_RADII);
+                var radii = bw > 0 ? new CornerRadii(Math.max(0, r.topLeft() - bw), Math.max(0, r.topRight() - bw),
+                        Math.max(0, r.bottomRight() - bw), Math.max(0, r.bottomLeft() - bw)) : r;
+                var clip = radii.isZero() ? new RectClip(inner) : new RoundedRectClip(RoundedRect.of(inner, radii));
                 content = new ClipNode(id, clip, content);
             }
-            if (tape.isEmpty()) {
+            if (tape.isEmpty() && foregroundTape.isEmpty()) {
                 result = content;
             } else {
+                var parts = new ArrayList<SceneNode>(3);
                 // Decoration is outside the content clip so the outer shadow remains visible.
-                var surface = new DisplayListNode(-id, new Point(bounds.x(), bounds.y()), tape);
-                result = new GroupNode(id, List.of(surface, content));
+                if (!tape.isEmpty()) parts.add(new DisplayListNode(-id, new Point(bounds.x(), bounds.y()), tape));
+                parts.add(content);
+                if (!foregroundTape.isEmpty()) {
+                    parts.add(new DisplayListNode(Long.MIN_VALUE + (id ^ 0x55555555L),
+                            new Point(bounds.x(), bounds.y()), foregroundTape));
+                }
+                result = new GroupNode(id, parts);
             }
         }
         if (widget instanceof OverlayPainter painter) {
             var area = new Rect(0, 0, bounds.width(), bounds.height());
             var overlay = DisplayList.record(canvas -> painter.paintOverlay(canvas, area));
             if (!overlay.isEmpty()) {
-                var node = new DisplayListNode(Long.MIN_VALUE + id, new Point(bounds.x(), bounds.y()), overlay);
-                result = new GroupNode(id, List.of(result, new ClipNode(id, new RectClip(bounds), node)));
+                long overlayNodeId = Long.MIN_VALUE + id;
+                long clipNodeId = ~id;
+                var node = new DisplayListNode(overlayNodeId, new Point(bounds.x(), bounds.y()), overlay);
+                result = new GroupNode(id, List.of(result, new ClipNode(clipNodeId, new RectClip(bounds), node)));
             }
         }
         float opacity = widget.presented(OPACITY);
@@ -189,8 +214,9 @@ public final class SceneProjector {
         return switch (widget) {
             case Control<?, ?> control -> new SkinDrawing(control, area, scale);
             case Box box -> new Decoration(RoundedRect.of(area, box.presented(CORNER_RADII)),
-                    box.opticalGlass(), box.presented(SHADOW), box.presented(BACKGROUND), box.borderWidth().toLogical(scale),
-                    box.presented(BORDER_COLOR));
+                    box.opticalGlass(), box.presented(SHADOW), box.presented(BACKGROUND),
+                    box.children().isEmpty() ? box.borderWidth().toLogical(scale) : 0f,
+                    box.presented(BORDER_COLOR), box.children().isEmpty());
             case TextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult(), "Missing text layout"),
                     text.presented(FOREGROUND));
             case ImageWidget image -> new Image(area, image.imageId(), image.intrinsicSize(),
@@ -211,7 +237,8 @@ public final class SceneProjector {
 
     /// Rounded decoration with a border entirely inside the snapped outer bounds.
     @NotNullByDefault
-    private record Decoration(RoundedRect shape, @Nullable cloud.oruto.scene.OpticalGlassSpec glass, Shadow shadow, Brush background, float width, Color border)
+    private record Decoration(RoundedRect shape, @Nullable cloud.oruto.scene.OpticalGlassSpec glass, Shadow shadow,
+                              Brush background, float width, Color border, boolean includeForeground)
             implements Consumer<Canvas> {
         /// Keeps inset shadows above the background and outside shadows below it.
         @Override
@@ -222,19 +249,36 @@ public final class SceneProjector {
             if (!(background instanceof SolidBrush solid) || solid.color().alpha() > 0) {
                 canvas.fillRoundedRect(shape, background);
             }
-            if (shadow.inset() && shadow.color().alpha() > 0) canvas.drawShadow(shape, shadow);
-            if (width > 0 && border.alpha() > 0) {
-                var inner = shape.bounds().inset(width / 2, width / 2);
-                if (inner.isEmpty()) {
-                    canvas.fillRoundedRect(shape, Brush.solid(border));
-                    return;
-                }
-                var r = shape.normalizedRadii();
-                var radii = new CornerRadii(Math.max(0, r.topLeft() - width / 2),
-                        Math.max(0, r.topRight() - width / 2), Math.max(0, r.bottomRight() - width / 2),
-                        Math.max(0, r.bottomLeft() - width / 2));
-                canvas.strokeRoundedRect(RoundedRect.of(inner, radii), width, Brush.solid(border));
+            if (includeForeground) paintForeground(canvas, shape, shadow, width, border);
+        }
+    }
+
+    /// Foreground inset shadow and border rendered above clipped box children.
+    @NotNullByDefault
+    private record ForegroundDecoration(RoundedRect shape, Shadow shadow, float width, Color border)
+            implements Consumer<Canvas> {
+        /// Records the inset shadow followed by the inner-aligned border.
+        @Override
+        public void accept(Canvas canvas) {
+            if (shape.bounds().isEmpty()) return;
+            paintForeground(canvas, shape, shadow, width, border);
+        }
+    }
+
+    /// Draws inset shadows and borders entirely within the rounded box outline.
+    private static void paintForeground(Canvas canvas, RoundedRect shape, Shadow shadow, float width, Color border) {
+        if (shadow.inset() && shadow.color().alpha() > 0) canvas.drawShadow(shape, shadow);
+        if (width > 0 && border.alpha() > 0) {
+            var inner = shape.bounds().inset(width / 2, width / 2);
+            if (inner.isEmpty()) {
+                canvas.fillRoundedRect(shape, Brush.solid(border));
+                return;
             }
+            var r = shape.normalizedRadii();
+            var radii = new CornerRadii(Math.max(0, r.topLeft() - width / 2),
+                    Math.max(0, r.topRight() - width / 2), Math.max(0, r.bottomRight() - width / 2),
+                    Math.max(0, r.bottomLeft() - width / 2));
+            canvas.strokeRoundedRect(RoundedRect.of(inner, radii), width, Brush.solid(border));
         }
     }
 

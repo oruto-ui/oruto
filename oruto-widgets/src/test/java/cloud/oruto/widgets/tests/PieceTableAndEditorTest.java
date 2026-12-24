@@ -122,7 +122,7 @@ final class PieceTableAndEditorTest {
             var e = TextEditor.of("abcd\nx\n1234").fonts(TestFonts.chain());
             h.mount(e, Environment.empty().with(Environment.CLIPBOARD, clipboard)
                     .with(PlatformEtiquette.KEY, PlatformEtiquette.MACOS));
-            h.drag(6, 5, 18, 25, 4, PointerKind.MOUSE);
+            h.drag(14, 5, 26, 25, 4, PointerKind.MOUSE);
             assertEquals(0, e.selectionStartUtf16());
             assertEquals(6, e.selectionEndUtf16());
             e.select(3, 3);

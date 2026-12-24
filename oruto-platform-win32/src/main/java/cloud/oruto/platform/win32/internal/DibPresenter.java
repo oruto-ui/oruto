@@ -1,5 +1,6 @@
 package cloud.oruto.platform.win32.internal;
 
+import cloud.oruto.base.geometry.IntRect;
 import cloud.oruto.spi.surface.SoftwareFrame;
 import cloud.oruto.spi.surface.SoftwarePresentCapability;
 import cloud.oruto.spi.surface.SurfaceLifecycleState;
@@ -47,7 +48,12 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
 
     /// Repaints exposed pixels unless a concurrent frame will replace them.
     synchronized void repaint(MemorySegment dc) {
-        if (acquired == null && bitmap != null) bitmap.blit(dc, window.hwnd);
+        if (acquired == null && bitmap != null) bitmap.blit(dc, window.hwnd, 0, 0, bitmap.width, bitmap.height);
+    }
+
+    /// Monotonic count of frames acquired on this surface.
+    synchronized long sequence() {
+        return sequence;
     }
 
     /// Retires the DC immediately or when the last active writer returns its lease.
@@ -125,9 +131,10 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
         }
 
         /// Completes all GDI access before returning the writable DIB to Java.
-        void blit(MemorySegment destination, MemorySegment hwnd) {
+        void blit(MemorySegment destination, MemorySegment hwnd, int x, int y, int w, int h) {
+            if (w <= 0 || h <= 0) return;
             // A hidden HWND can have no drawable DC region. Its DIB remains valid for WM_PAINT.
-            int copied = BitBlt.number(destination, 0, 0, width, height, dc, 0, 0, 0x00CC0020);
+            int copied = BitBlt.number(destination, x, y, w, h, dc, x, y, 0x00CC0020);
             GdiFlush.check();
             if (copied == 0 && IsWindowVisible.number(hwnd) != 0) {
                 try (var temp = Arena.ofConfined()) {
@@ -213,13 +220,28 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
         /// Copies to the window DC on the presenting thread.
         @Override
         public void present() {
+            present(null);
+        }
+
+        /// Copies only the clamped dirty rectangle to the window DC, or the full frame when null.
+        @Override
+        public void present(@Nullable IntRect physicalDamage) {
             synchronized (DibPresenter.this) {
                 if (closed || acquired != this || submitted) throw new IllegalStateException("Inactive frame");
                 submitted = true;
                 if (retired) return;
+                int x = 0, y = 0, w = buffer.width, h = buffer.height;
+                if (physicalDamage != null) {
+                    var clamped = physicalDamage.intersect(new IntRect(0, 0, buffer.width, buffer.height));
+                    if (clamped.isEmpty()) return;
+                    x = clamped.x();
+                    y = clamped.y();
+                    w = clamped.width();
+                    h = clamped.height();
+                }
                 var dc = GetDC.handle(window.hwnd);
                 try {
-                    buffer.blit(dc, window.hwnd);
+                    buffer.blit(dc, window.hwnd, x, y, w, h);
                 } finally {
                     ReleaseDC.check(window.hwnd, dc);
                 }

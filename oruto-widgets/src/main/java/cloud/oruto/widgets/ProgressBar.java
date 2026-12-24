@@ -49,10 +49,31 @@ public final class ProgressBar extends Indicator<ProgressBar> {
         return new ProgressBar(0, null, true);
     }
 
-    /// Tracks progress while attached.
+    /// Tracks progress while attached, invalidating only paint and semantics on value changes.
     @Override protected void onMount() {
         super.onMount();
-        if (!cycles) watchLayout(() -> validate(source.get()));
+        if (!cycles) {
+            float[] last = {validate(source.peek())};
+            mountScope().effect(() -> {
+                float next = validate(source.get());
+                if (next == last[0]) return;
+                last[0] = next;
+                var phase = runtime().currentPhase();
+                if (phase == cloud.oruto.core.CommitPhase.IDLE
+                        || phase == cloud.oruto.core.CommitPhase.EVENT_BATCH
+                        || phase == cloud.oruto.core.CommitPhase.POST_COMMIT_EFFECTS) {
+                    markDirty(cloud.oruto.core.DirtyDomain.PAINT);
+                    markDirty(cloud.oruto.core.DirtyDomain.SEMANTICS);
+                } else {
+                    runtime().scheduleAfterCommit(() -> {
+                        if (isMounted()) {
+                            markDirty(cloud.oruto.core.DirtyDomain.PAINT);
+                            markDirty(cloud.oruto.core.DirtyDomain.SEMANTICS);
+                        }
+                    });
+                }
+            });
+        }
     }
 
     /// Changes locally owned determinate progress.
@@ -98,10 +119,11 @@ public final class ProgressBar extends Indicator<ProgressBar> {
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Paints a moving segment or an exact fraction.
+        /// Paints a moving segment or an exact fraction clipped to the rounded track.
         @Override public void paint(ProgressBar c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
-            var p = c.theme().palette();
+            var theme = c.theme();
+            var p = theme.palette();
             boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
             float h = Math.min(6, vertical ? box.width() : box.height());
             float span = vertical ? box.height() : box.width();
@@ -109,11 +131,18 @@ public final class ProgressBar extends Indicator<ProgressBar> {
             float end = span * (c.cycles ? .34f : c.value());
             float x = box.centerX() - h / 2;
             float y = box.centerY() - h / 2;
-            canvas.fillRoundedRect(vertical ? RoundedRect.of(x, box.y(), h, span, h / 2)
-                    : RoundedRect.of(box.x(), y, span, h, h / 2), Brush.solid(p.surfaceActive()));
-            if (end > 0) canvas.fillRoundedRect(vertical ? RoundedRect.of(x, box.y() + offset, h, end, h / 2)
-                    : RoundedRect.of(box.x() + offset, y, end, h, h / 2),
-                    Brush.solid(c.isDisabled() ? p.textDisabled() : p.accent()));
+            var track = vertical ? RoundedRect.of(x, box.y(), h, span, h / 2)
+                    : RoundedRect.of(box.x(), y, span, h, h / 2);
+            canvas.fillRoundedRect(track, Brush.solid(p.surfaceActive()));
+            if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) {
+                canvas.strokeRoundedRect(track, 1f, Brush.solid(p.border()));
+            }
+            if (end > 0) {
+                var fill = vertical ? RoundedRect.of(x, box.y() + offset, h, end, h / 2)
+                        : RoundedRect.of(box.x() + offset, y, end, h, h / 2);
+                var fillBrush = Brush.solid(c.isEffectivelyDisabled() ? p.textDisabled() : p.accent());
+                canvas.withClip(track, clip -> clip.fillRoundedRect(fill, fillBrush));
+            }
         }
     }
 }

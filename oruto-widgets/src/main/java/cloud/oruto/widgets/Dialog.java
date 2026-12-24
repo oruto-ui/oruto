@@ -59,6 +59,8 @@ public final class Dialog extends Component {
     private String cancel = "Cancel";
     /// Previously focused widget or subpart.
     private @Nullable FocusTarget previous;
+    /// Whether the previous target had keyboard focus ring visible.
+    private boolean previousVisible;
     /// Prevents focus restoration to a recycled target.
     private @Nullable MountGuard guard;
 
@@ -143,16 +145,20 @@ public final class Dialog extends Component {
             if (visible.get()) {
                 previous = focus.currentFocus();
                 guard = previous == null ? null : previous.widget().mountGuard();
+                previousVisible = previous != null
+                        && (previous.widget().pseudoStateMask() & cloud.oruto.core.style.PseudoState.FOCUS_VISIBLE.mask()) != 0;
                 ui.scheduleAfterCommit(() -> {
                     if (isMounted() && isOpen()) focus.moveFocusNext();
                 });
             } else if (previous != null) {
                 FocusTarget target = previous;
                 @Nullable MountGuard mount = guard;
+                boolean showRing = previousVisible;
                 previous = null;
                 guard = null;
+                previousVisible = false;
                 ui.scheduleAfterCommit(() -> {
-                    if (!isOpen() && mount != null && mount.isAlive()) focus.requestFocus(target, true);
+                    if (!isOpen() && mount != null && mount.isAlive()) focus.requestFocus(target, showRing);
                 });
             }
         });
@@ -165,20 +171,29 @@ public final class Dialog extends Component {
         var primary = ActionButton.of(accept, () -> {
             if (close()) confirm.run();
         }).variant(ControlVariant.ACCENT);
-        var secondary = ActionButton.of(cancel, this::close).controlStyle(ControlStyle.OUTLINE);
+        var secondary = ActionButton.of(cancel, this::close)
+                .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE);
         boolean first = env.get(PlatformEtiquette.KEY).confirmButtonFirst();
         var actions = Row.create().gap(10).mainAxisAlignment(MainAxisAlignment.END)
                 .children(first ? primary : secondary, first ? secondary : primary);
         Widget heading = env.containsLocal(TextWidget.FONTS)
-                ? TextWidget.of(title).style(s -> s.fontSize(19)
+                ? TextWidget.of(title).style(s -> s.bind(StyleKey.FONT_SIZE,
+                        () -> Theme.from(env).fontSize(cloud.oruto.widgets.theme.ControlSize.XL))
                     .bind(StyleKey.FOREGROUND, () -> Theme.from(env).palette().textPrimary()))
                 : Box.create();
-        var card = Box.create().width(380).style(s -> s.paddingInline(24).paddingBlock(24)
-                .bind(StyleKey.FOREGROUND, () -> Theme.from(env).palette().textPrimary())
-                .rounded(Theme.from(env).metrics().radiusLg())
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(env).palette().surfaceElevated()))
-                .bind(StyleKey.SHADOW, () -> Theme.from(env).metrics().elevationLg()))
-                .child(Column.create().gap(18).children(heading, new ContentSlot(body), actions));
+        var card = Box.create().width(400).borderWidth(cloud.oruto.core.layout.BorderWidth.dp(1))
+                .style(s -> s.paddingInline(24).paddingBlock(24)
+                        .bind(StyleKey.FOREGROUND, () -> Theme.from(env).palette().textPrimary())
+                        .rounded(Theme.from(env).metrics().radiusLg())
+                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(env).palette().surfaceElevated()))
+                        .bind(StyleKey.BORDER_COLOR, () -> {
+                            var current = Theme.from(env);
+                            return current.appearance() == cloud.oruto.widgets.theme.ThemeAppearance.HIGH_CONTRAST
+                                    ? current.palette().border() : current.palette().borderSubtle();
+                        })
+                        .bind(StyleKey.SHADOW, () -> Theme.from(env).metrics().elevationLg()))
+                .child(Column.create().crossAxisAlignment(cloud.oruto.core.widgets.CrossAxisAlignment.STRETCH)
+                        .gap(18).children(heading, new ContentSlot(body), actions));
         var scrim = Box.create().style(s -> s.bind(StyleKey.BACKGROUND,
                         () -> Brush.solid(Theme.from(env).palette().overlayScrim())))
                 .child(Stack.create().alignment(Alignment.CENTER).children(card));

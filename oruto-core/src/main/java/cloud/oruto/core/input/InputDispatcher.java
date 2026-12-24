@@ -190,6 +190,34 @@ public final class InputDispatcher {
         if (failure instanceof Error ex) throw ex;
     }
 
+    /// Re-evaluates hover state for a stationary pointer after layout, scroll, or overlay changes.
+    public void refreshHover(float x, float y, PointerKind kind, long timestampNanos) {
+        runtime.checkThread();
+        if (kind == PointerKind.TOUCH || pending != null) return;
+        @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
+        if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return;
+        int index = frame.hitIndex(x, y, kind, frame.entries().size());
+        var sample = new PointerEvent(1, kind, PointerAction.MOVE, x, y, timestampNanos,
+                frame.surfaceGeneration(), frame.commitVersion());
+        pending = sample;
+        try {
+            var entry = index >= 0 ? frame.entries().get(index) : null;
+            if (runtime.currentPhase() == CommitPhase.IDLE) runtime.runEventBatch(() -> hover(entry, sample));
+            else hover(entry, sample);
+        } finally {
+            pending = null;
+        }
+    }
+
+    /// Clears hover and cancels all active pointer captures (for example on window deactivation).
+    public void cancelAllInteractions() {
+        runtime.checkThread();
+        if (hovered != null) hover(null, null);
+        for (int i = captures.size() - 1; i >= 0; i--) {
+            if (i < captures.size()) abort(captures.get(i));
+        }
+    }
+
     /// Keeps the captured part addressable until the control has disarmed.
     private void abort(Capture active) {
         try {
@@ -217,12 +245,13 @@ public final class InputDispatcher {
 
     /// Rejects input that would resolve to a different receiver in the current frame.
     private boolean presented(PointerEvent event, HitTestSnapshot frame, int index) {
+        if (event.action() == PointerAction.LEAVE || event.action() == PointerAction.CANCEL) return true;
         if (index >= 0 && speculativeClick(event, frame, frame.entries().get(index).widget())) return false;
         if (frame.commitVersion() == event.presentedCommitVersion()) return true;
         @Nullable HitTestSnapshot old = runtime.hitTestSnapshot(event.presentedCommitVersion());
-        if (old == null || old.surfaceGeneration() != event.surfaceGeneration()
-                || index < 0) return false;
+        if (old == null || old.surfaceGeneration() != event.surfaceGeneration()) return false;
         @Nullable HitTestEntry prior = old.hitTest(event.x(), event.y(), event.kind());
+        if (index < 0) return prior == null;
         var next = frame.entries().get(index);
         return prior != null && prior.widget() == next.widget() && prior.mountId().equals(next.mountId())
                 && prior.partId() == next.partId() && !prior.disabled()
@@ -239,8 +268,10 @@ public final class InputDispatcher {
                 || !frame.sameScrollContext(old, capture.target.widget())) return false;
         @Nullable HitTestEntry prior = old.hitTest(event.x(), event.y(), event.kind());
         @Nullable HitTestEntry now = index < 0 ? null : frame.entries().get(index);
-        if ((prior != null && prior.widget() == capture.target.widget())
-                || (now != null && now.widget() == capture.target.widget())) {
+        if (now != null && now.widget() == capture.target.widget()) {
+            return prior != null && prior.widget() == capture.target.widget();
+        }
+        if (prior != null && prior.widget() == capture.target.widget()) {
             return presented(event, frame, index);
         }
         return now == null || now.policy() != HitTestPolicy.MODAL_BARRIER;
@@ -280,7 +311,7 @@ public final class InputDispatcher {
         }
         if (event.kind() != PointerKind.TOUCH) {
             boolean leave = event.action() == PointerAction.LEAVE || event.action() == PointerAction.CANCEL;
-            hover(!leave && index >= 0 ? frame.entries().get(index) : null);
+            hover(!leave && index >= 0 ? frame.entries().get(index) : null, event);
         }
         if (active != null) {
             active.last = event;
@@ -291,6 +322,9 @@ public final class InputDispatcher {
             } finally {
                 if (end) captures.remove(active);
             }
+        }
+        if (index < 0 && event.action() == PointerAction.DOWN && event.button() <= 1) {
+            runtime.focusManager().clearFocus();
         }
         boolean routed = false;
         while (index >= 0) {
@@ -317,16 +351,18 @@ public final class InputDispatcher {
     }
 
     /// Hover tracks only the physical mouse or pen target, including independent subparts.
-    private void hover(@Nullable HitTestEntry entry) {
+    private void hover(@Nullable HitTestEntry entry, @Nullable PointerEvent sample) {
         if (entry != null && !enabled(entry)) entry = null;
         @Nullable Widget next = entry == null ? null : entry.widget();
         @Nullable PartId part = entry == null ? null : entry.partId();
         if (hovered == next && hoveredPart == part) return;
-        if (hovered instanceof Control<?, ?> control && hoveredPart != null) {
-            control.setPartPseudoState(hoveredPart, PseudoState.HOVERED, false);
+        @Nullable Widget previous = hovered;
+        @Nullable PartId previousPart = hoveredPart;
+        if (previous instanceof Control<?, ?> control && previousPart != null) {
+            control.setPartPseudoState(previousPart, PseudoState.HOVERED, false);
         }
-        if (hovered != null && hovered != next) hovered.setPseudoState(PseudoState.HOVERED, false);
-        if (next != null && hovered != next) next.setPseudoState(PseudoState.HOVERED, true);
+        if (previous != null && previous != next) previous.setPseudoState(PseudoState.HOVERED, false);
+        if (next != null && previous != next) next.setPseudoState(PseudoState.HOVERED, true);
         if (next instanceof Control<?, ?> control && part != null) {
             control.setPartPseudoState(part, PseudoState.HOVERED, true);
         }
@@ -360,9 +396,19 @@ public final class InputDispatcher {
                     pointer.begin(cancel, target, part);
                     control.handlePointer(pointer);
                 }
-            } else if (defaults && event.action() == PointerAction.DOWN && target.isFocusable()
+            } else if (defaults && event.action() == PointerAction.DOWN && event.button() <= 1
                     && !pointer.isDefaultPrevented()) {
-                runtime.focusManager().requestFocus(new FocusTarget(target, part), false);
+                @Nullable Widget focusable = target;
+                @Nullable PartId focusPart = part;
+                while (focusable != null && !focusable.isFocusable()) {
+                    focusable = focusable.parent();
+                    focusPart = null;
+                }
+                if (focusable != null) {
+                    runtime.focusManager().requestFocus(new FocusTarget(focusable, focusPart), false);
+                } else if (target.hitTestPolicy() != HitTestPolicy.MODAL_BARRIER) {
+                    runtime.focusManager().clearFocus();
+                }
             }
             return stopped || pointer.isPropagationStopped();
         } finally {

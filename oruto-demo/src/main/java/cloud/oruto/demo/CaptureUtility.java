@@ -144,17 +144,18 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     Widget card() {
         preview=Box.create().size(320,200);
         refresh();
-        return Column.create().gap(14).children(
+        return Box.create().style(s -> s.paddingBlock(14)).child(Column.create().gap(14).children(
                 TextWidget.of("Desktop tools").style(s -> s.fontSize(22)),
                 TextWidget.bind(monitors::get).maxLines(4),
-                Row.create().gap(24).children(preview,Column.create().gap(10).children(
+                Row.create().gap(24).crossAxisAlignment(CrossAxisAlignment.CENTER).children(preview,Column.create().gap(10).children(
                         ActionButton.of("Capture 320 × 200 Region",this::capture),
                         ToggleSwitch.of("Highlight selection",marked).onChange(value -> { marked=value; refresh(); }),
                         ActionButton.of("Copy Capture as PNG",this::copy),
                         ActionButton.of("Pin Floating Snapshot",this::pin))),
-                Row.create().gap(12).children(ActionButton.of("Tray & Hide (Hibernate)",this::hide),
+                Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                        ActionButton.of("Tray & Hide (Hibernate)",this::hide),
                         ActionButton.of("Toggle Ctrl + Alt + F9",this::toggleShortcut)),
-                TextWidget.bind(status::get).maxLines(2), desktopServices());
+                TextWidget.bind(status::get).maxLines(2), desktopServices()));
     }
 
     /// A new widget records each annotation state as a vector overlay.

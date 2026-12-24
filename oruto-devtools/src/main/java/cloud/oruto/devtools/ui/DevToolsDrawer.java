@@ -40,11 +40,17 @@ import static cloud.oruto.core.style.StyleKey.*;
 /// A docked inspector. Live rows are projected at paint time without scheduling another frame.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class DevToolsDrawer extends ContainerWidget {
+public final class DevToolsDrawer extends ContainerWidget implements OverlayPainter {
     /// Session shared by controls and diagnostics.
     private final DevToolsSession session;
     /// Index of the currently mounted page.
     private int page = -1;
+    /// Toolbar toggle buttons updated in place.
+    private @Nullable ActionButton pickButton;
+    /// Dirty-flash toolbar toggle button.
+    private @Nullable ActionButton flashButton;
+    /// Performance-HUD toolbar toggle button.
+    private @Nullable ActionButton hudButton;
 
     /// Creates the panel in its own environment, independent of app simulation.
     public DevToolsDrawer(DevToolsSession session) {
@@ -54,21 +60,58 @@ public final class DevToolsDrawer extends ContainerWidget {
         refresh();
     }
 
+    /// Updates visual active state on toolbar toggles without rebuilding the page.
+    private void syncToggles() {
+        applyToggle(pickButton, session.isPickerActive());
+        applyToggle(flashButton, session.isDirtyFlashEnabled());
+        applyToggle(hudButton, session.isHudVisible());
+    }
+
+    /// Switches a button between quiet and filled accent appearance.
+    private static void applyToggle(@Nullable ActionButton button, boolean active) {
+        if (button == null) return;
+        button.variant(active ? ControlVariant.ACCENT : ControlVariant.PRIMARY)
+                .controlStyle(active ? ControlStyle.FILL : ControlStyle.QUIET);
+    }
+
+    /// Draws the drawer's left divider edge.
+    @Override public void paintOverlay(Canvas canvas, Rect area) {
+        var palette = Theme.from(environment()).palette();
+        canvas.fillRect(new Rect(0, 0, 1, area.height()), Brush.solid(palette.borderSubtle()));
+    }
+
     /// Replaces controls only on a tab transition, preserving hover, focus and scroll between frames.
     public void refresh() {
-        if (page == session.activeTab()) return;
+        if (page == session.activeTab()) {
+            syncToggles();
+            return;
+        }
         page = session.activeTab();
-        var toolbar = row(button("Pick", () -> session.setPickerActive(!session.isPickerActive())),
-                button("Flash", () -> session.setDirtyFlashEnabled(!session.isDirtyFlashEnabled())),
-                button("HUD", () -> session.setHudVisible(!session.isHudVisible())),
+        pickButton = button("Pick", () -> {
+            session.setPickerActive(!session.isPickerActive());
+            syncToggles();
+        });
+        flashButton = button("Flash", () -> {
+            session.setDirtyFlashEnabled(!session.isDirtyFlashEnabled());
+            syncToggles();
+        });
+        hudButton = button("HUD", () -> {
+            session.setHudVisible(!session.isHudVisible());
+            syncToggles();
+        });
+        syncToggles();
+        var toolbar = row(pickButton, flashButton, hudButton,
                 button("Reload", session::triggerHotRemount), button("Close", () -> session.setOpen(false)));
         var tabs = row(tab(0, "Tree"), tab(1, "Styles"), tab(2, "Signals"), tab(3, "Simulate"));
         if (page == 3) children(toolbar, tabs, simulators());
-        else if (page == 2) children(toolbar, tabs, row(button("Clear", () -> {
-            session.telemetry().clear();
-            markDirty(DirtyDomain.PAINT);
-        })), new Rows(page));
-        else children(toolbar, tabs, new Rows(page));
+        else if (page == 2) {
+            var rows = new Rows(page);
+            children(toolbar, tabs, row(button("Clear", () -> {
+                session.telemetry().clear();
+                rows.resetScrollWidth();
+                markDirty(DirtyDomain.PAINT);
+            })), rows);
+        } else children(toolbar, tabs, new Rows(page));
     }
 
     /// Compact command with an accessible label.
@@ -124,16 +167,20 @@ public final class DevToolsDrawer extends ContainerWidget {
                 })),
                 row(button("Hibernate / Resume", session::hibernateAndResume),
                         button("Hot remount", session::triggerHotRemount)),
-                new Rows(3).fixedSize(336, 100));
-        list.fixedSize(336, 340).hitTestPolicy(HitTestPolicy.OPAQUE);
-        var scroll = ScrollView.of(list);
+                cloud.oruto.core.widgets.Box.create().height(100).child(new Rows(3)));
+        list.hitTestPolicy(HitTestPolicy.OPAQUE);
+        var scroll = ScrollView.of(list).fitWidth(true);
         scroll.hitTestPolicy(HitTestPolicy.OPAQUE);
         scroll.onPointer(EventPhase.CAPTURING, route -> {
-            if (route.event().action() == PointerAction.SCROLL && scroll.layoutGeometry() != null) {
+            if (route.event().action() == PointerAction.SCROLL && scroll.layoutGeometry() != null
+                    && list.layoutGeometry() != null) {
                 var extent = scroll.layoutGeometry().metrics();
-                scroll.scrollTo(Math.clamp(scroll.scrollX() + route.event().scrollDeltaX(), 0, Math.max(0, 336 - extent.width())),
-                        Math.clamp(scroll.scrollY() + route.event().scrollDeltaY(), 0, Math.max(0, 340 - extent.height())));
+                var content = list.layoutGeometry().snappedLogicalBounds();
+                scroll.scrollTo(
+                        Math.clamp(scroll.scrollX() + route.event().scrollDeltaX(), 0, Math.max(0, content.width() - extent.width())),
+                        Math.clamp(scroll.scrollY() + route.event().scrollDeltaY(), 0, Math.max(0, content.height() - extent.height())));
                 route.preventDefault();
+                route.stopPropagation();
             }
         });
         return scroll;
@@ -180,6 +227,13 @@ public final class DevToolsDrawer extends ContainerWidget {
         /// Font environment for cached rows.
         private @Nullable Environment fonts;
 
+        /// Resets cached horizontal scroll extent after clearing rows.
+        void resetScrollWidth() {
+            width = 0;
+            x = 0;
+            y = 0;
+        }
+
         /// Handles selection without mounting an interactive control for each node.
         Rows(int tab) {
             this.tab = tab;
@@ -193,6 +247,7 @@ public final class DevToolsDrawer extends ContainerWidget {
                     if (!horizontal) y = Math.clamp(y + e.scrollDeltaY(), 0, Math.max(0, height - box.height()));
                     markDirty(DirtyDomain.PAINT);
                     route.preventDefault();
+                    route.stopPropagation();
                 } else if (e.action() == PointerAction.DOWN && tab == 0) {
                     int index = (int) ((e.y() - box.y() + y) / PITCH);
                     var rows = project();
@@ -208,25 +263,29 @@ public final class DevToolsDrawer extends ContainerWidget {
         @Override public void paintOverlay(Canvas canvas, Rect area) {
             var rows = project();
             var palette = Theme.from(environment()).palette();
-            var env = environment();
-            if (fonts != env) {
+            var localEnv = environment();
+            var fontEnv = localEnv.containsLocal(cloud.oruto.core.widgets.TextWidget.FONTS)
+                    ? localEnv : session.appRoot().environment();
+            if (fonts != fontEnv) {
                 layouts.clear();
-                fonts = env;
+                fonts = fontEnv;
             }
             height = rows.size() * PITCH;
+            width = 0;
             y = Math.min(y, Math.max(0, height - area.height()));
             int first = (int) (y / PITCH);
             for (int i = first; i < rows.size() && i * PITCH - y < area.height(); i++) {
                 var line = rows.get(i);
                 float top = i * PITCH - y;
                 if (line.accent()) canvas.fillRect(new Rect(0, top, area.width(), PITCH), Brush.solid(palette.surfaceSubtle()));
-                @Nullable var layout = layouts.computeIfAbsent(line.text(), label -> DevToolsOverlayPainter.shape(env, label));
+                @Nullable var layout = layouts.computeIfAbsent(line.text(), label -> DevToolsOverlayPainter.shape(fontEnv, label));
                 if (layouts.size() > 128) layouts.pollFirstEntry();
                 if (layout == null) continue;
                 width = Math.max(width, layout.extent().width() + 12 + line.indent());
                 canvas.drawGlyphRuns(layout.glyphRuns(), line.indent() + 6 - x, top + 3,
                         Brush.solid(line.accent() ? palette.accent() : palette.textPrimary()));
             }
+            x = Math.min(x, Math.max(0, width - area.width()));
             if (height > area.height() && area.width() > 3) {
                 float fraction = area.height() / height;
                 canvas.fillRect(new Rect(area.width() - 3, y * fraction, 3, area.height() * fraction),

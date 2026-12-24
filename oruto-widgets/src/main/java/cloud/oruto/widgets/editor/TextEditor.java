@@ -6,7 +6,9 @@ import cloud.oruto.core.style.StyleSheet;
 import cloud.oruto.core.style.StyleBuilder;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.geometry.Affine;
+import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.control.Control;
@@ -47,6 +49,8 @@ import cloud.oruto.text.TextPosition;
 import cloud.oruto.text.unicode.GraphemeBreaker;
 import cloud.oruto.widgets.theme.PlatformEtiquette;
 import cloud.oruto.widgets.theme.Theme;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +88,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     private int cursor, clauseStart, clauseEnd;
     /// Active selection pointer.
     private int drag = -1;
+    /// Left margin between gutter divider and text body.
+    private static final float TEXT_INSET = 8;
     /// Visible geometry in logical units.
     private float lineHeight = 20, gutter = 6, height, width;
     /// Unsnapped content origin.
@@ -110,6 +116,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     private final Map<Integer, Object> pending = new HashMap<>();
     /// Last skin registry consulted.
     private @Nullable Theme theme;
+    /// Last theme observed by the layout effect.
+    private @Nullable Theme lastTheme;
     /// Cached skin instance.
     private @Nullable ControlSkin<TextEditor> resolved;
 
@@ -202,10 +210,15 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         });
     }
 
-    /// Observes document changes only while mounted.
+    /// Observes document and theme changes only while mounted.
     @Override
     protected void onMount() {
-        watchLayout(() -> Theme.from(environment()));
+        lastTheme = null;
+        watchLayout(() -> {
+            var current = Theme.from(environment());
+            if (lastTheme != null && lastTheme != current) invalidateColors();
+            lastTheme = current;
+        });
         mountScope().onDispose(document.onChange(() -> {
             invalidateColors();
             rows.clear();
@@ -234,7 +247,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     @Override
     protected ControlSkin<TextEditor> resolveSkin(ControlSkin<TextEditor> fallback) {
         var current = Theme.from(environment());
-        if (theme != current) {
+        if (theme == null || theme.skins() != current.skins()) {
             theme = current;
             resolved = current.skins().create(this, fallback);
         }
@@ -430,7 +443,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                         @Nullable String text = data.getText();
                         if (text != null && acceptsEdits() && !hasPreedit() && sessionId() == connection
                                 && editRevision() == revision && a == selectionStartUtf16() && b == selectionEndUtf16()) {
-                            replace(a, b, text);
+                            replace(a, b, text.replace("\r\n", "\n").replace('\r', '\n'));
                         }
                     }, ui);
                 } else if (key != PhysicalKey.V && a != b) {
@@ -498,7 +511,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     public ImeAnchor imeAnchor() {
         var bounds = hitEntry().worldBounds();
         var pos = position();
-        float x = bounds.x() + gutter - scrollX, y = bounds.y() + yAt(pos.line());
+        float x = bounds.x() + gutter + TEXT_INSET - scrollX, y = bounds.y() + yAt(pos.line());
         var insertion = new Rect(x + caretX(pos), y, 1, lineHeight);
         Rect target = insertion;
         if (hasPreedit() && clauseEnd > clauseStart) {
@@ -527,8 +540,11 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             if (key == PhysicalKey.ESCAPE) document.clearPreedit();
             return true;
         }
+        int mods = event.modifiersMask();
         int primary = environment().get(PlatformEtiquette.KEY).primaryModifierMask();
-        if ((event.modifiersMask() & primary) != 0) return shortcut(key, shift);
+        boolean altGr = (mods & (KeyEvent.CTRL | KeyEvent.ALT)) == (KeyEvent.CTRL | KeyEvent.ALT);
+        if ((mods & primary) != 0 && !altGr) return shortcut(key, shift);
+        if ((mods & KeyEvent.ALT) != 0 && !altGr) return false;
         var s = document.snapshot();
         int a = selectionStartUtf16(), b = selectionEndUtf16();
         int target;
@@ -539,6 +555,11 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             case END -> target = s.lineEndOffset(position().line());
             case UP, DOWN -> {
                 vertical(key == PhysicalKey.UP ? -1 : 1, shift);
+                return true;
+            }
+            case PAGE_UP, PAGE_DOWN -> {
+                int page = Math.max(1, (int) (height / lineHeight));
+                vertical(key == PhysicalKey.PAGE_UP ? -page : page, shift);
                 return true;
             }
             default -> {
@@ -572,7 +593,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         /// Consumes handled keys, including IME-owned transitions.
         @Override
         public void key(TextEditor c, RoutedEventContext<KeyEvent> cx) {
-            if (cx.event().action() == KeyAction.UP) return;
+            if (cx.event().action() == KeyAction.UP || c.isDisabled()) return;
             if (c.hasPreedit()) cx.stopPropagation();
             if (c.key(cx.event())) cx.preventDefault();
         }
@@ -581,14 +602,18 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         @Override
         public void pointer(TextEditor c, RoutedEventContext<PointerEvent> cx) {
             var e = cx.event();
+            if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) return;
             var dispatcher = c.runtime().inputDispatcher();
+            var bounds = c.hitEntry().worldBounds();
             switch (e.action()) {
                 case SCROLL -> {
+                    c.scrollX = Math.max(0, c.scrollX + e.scrollDeltaX());
                     c.scrollTo(c.scrollY + e.scrollDeltaY());
+                    cx.preventDefault();
                     return;
                 }
                 case DOWN -> {
-                    if (c.drag != -1 || c.hasPreedit()) return;
+                    if (c.drag != -1 || c.hasPreedit() || e.x() - bounds.x() < c.gutter) return;
                     c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
                     c.drag = e.pointerId();
                     dispatcher.setPointerCapture(c.drag, c, null);
@@ -603,10 +628,9 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                 }
                 default -> { return; }
             }
-            var bounds = c.hitEntry().worldBounds();
-            int line = Math.clamp((int) ((e.y() - bounds.y() + c.scrollY) / c.lineHeight),
+            int line = Math.clamp((int) Math.floor((e.y() - bounds.y() + c.scrollY) / c.lineHeight),
                     0, c.document.snapshot().lineCount() - 1);
-            int hit = c.hit(line, e.x() - bounds.x() - c.gutter + c.scrollX);
+            int hit = c.hit(line, e.x() - bounds.x() - c.gutter - TEXT_INSET + c.scrollX);
             boolean extend = e.action() != PointerAction.DOWN || (e.modifiersMask() & KeyEvent.SHIFT) != 0;
             c.select(extend ? c.anchor : hit, hit);
         }
@@ -645,9 +669,10 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         }
         if (reveal) {
             float x = caretX(p);
-            scrollX = Math.max(0, Math.min(x, Math.max(scrollX, x - width + gutter + 4)));
+            scrollX = Math.max(0, Math.min(x, Math.max(scrollX, x - width + gutter + TEXT_INSET + 4)));
             reveal = false;
         }
+        scrollX = Math.max(0, scrollX);
     }
 
     /// Built-in viewport skin.
@@ -664,55 +689,112 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         /// Keeps the line numbers fixed during horizontal scrolling.
         @Override
         public void paint(TextEditor c, Canvas canvas, Rect box, float scale) {
+            if (box.isEmpty()) return;
             var palette = Theme.from(c.environment()).palette();
-            canvas.fillRect(box, Brush.solid(palette.surface()));
-            canvas.withClip(box, clip -> {
+            boolean focused = (c.pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
+            var outer = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 6);
+            canvas.fillRoundedRect(outer, Brush.solid(palette.surface()));
+            canvas.withClip(outer, clip -> {
                 if (c.numbers) {
                     clip.fillRect(new Rect(0, 0, c.gutter, box.height()), Brush.solid(palette.surfaceSubtle()));
+                    clip.fillRect(new Rect(c.gutter - 1, 0, 1, box.height()), Brush.solid(palette.borderSubtle()));
                     c.rows.forEach((line, row) -> {
-                        if (row.number() != null) clip.drawGlyphRuns(row.number().glyphRuns(), 4, c.yAt(line),
-                                Brush.solid(palette.textSecondary()));
+                        @Nullable var num = row.number();
+                        if (num != null) {
+                            float nx = Math.max(2, c.gutter - 6 - num.extent().width());
+                            float ny = c.yAt(line) + (c.lineHeight - num.extent().height()) / 2;
+                            clip.drawGlyphRuns(num.glyphRuns(), nx, ny, Brush.solid(palette.textSecondary()));
+                        }
                     });
                 }
-                if (box.width() <= c.gutter) return;
-                clip.withClip(new Rect(c.gutter, 0, box.width() - c.gutter, box.height()),
-                        body -> c.rows.forEach((line, row) -> c.paintLine(body, line, row.text(), scale)));
+                if (box.width() > c.gutter) {
+                    clip.withClip(new Rect(c.gutter, 0, box.width() - c.gutter, box.height()),
+                            body -> c.rows.forEach((line, row) -> c.paintLine(body, line, row.text(), scale)));
+                }
+                double contentH = c.document.snapshot().lineCount() * (double) c.lineHeight;
+                if (contentH > box.height() && box.height() > 0 && box.width() > 6) {
+                    double maxOffset = contentH - box.height();
+                    float thumbH = Math.max(20f, (float) (box.height() * box.height() / contentH));
+                    float thumbY = (float) ((c.scrollY / maxOffset) * Math.max(0, box.height() - thumbH));
+                    clip.fillRoundedRect(RoundedRect.of(box.width() - 5, thumbY, 4, thumbH, 2),
+                            Brush.solid(palette.borderStrong()));
+                }
             });
+            float stroke = focused && !c.isDisabled() ? 2f : 1f;
+            var border = focused && !c.isDisabled() ? palette.accent() : palette.border();
+            var inset = box.inset(stroke / 2, stroke / 2);
+            canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(0, 6 - stroke / 2))),
+                    stroke, Brush.solid(border));
         }
     }
 
-    /// Paints decorations against exactly the same layout used for hit testing.
+    /// Paints decorations in a single non-overlapping pass against the hit-test layout.
     private void paintLine(Canvas canvas, int line, @Nullable TextLayoutResult layout, float scale) {
         var s = document.snapshot();
         var palette = Theme.from(environment()).palette();
         int start = s.lineStartOffset(line), end = s.lineEndOffset(line);
-        float x = gutter - scrollX, y = yAt(line);
+        int len = end - start;
+        float x = gutter + TEXT_INSET - scrollX, y = yAt(line);
+        float textY = layout == null ? y : y + (lineHeight - layout.extent().height()) / 2;
         var pos = position();
-        if (layout != null) {
-            if (!hasPreedit()) {
-                int a = Math.max(selectionStartUtf16(), start), b = Math.min(selectionEndUtf16(), end);
+        if (!hasPreedit()) {
+            int selA = selectionStartUtf16(), selB = selectionEndUtf16();
+            if (len == 0 && selA <= start && selB > start) {
+                canvas.fillRect(new Rect(x, y, 6, lineHeight), Brush.solid(palette.selectionFill()));
+            } else if (layout != null) {
+                int a = Math.max(selA, start), b = Math.min(selB, end);
                 if (a < b) {
                     for (var rect : layout.selectionRects(a - start, b - start)) {
-                        canvas.fillRect(new Rect(x + rect.x(), y + rect.y(), rect.width(), rect.height()),
+                        canvas.fillRect(new Rect(x + rect.x(), y + rect.y(), rect.width(), lineHeight),
                                 Brush.solid(palette.selectionFill()));
                     }
                 }
             }
-            canvas.drawGlyphRuns(layout.glyphRuns(), x, y, Brush.solid(isDisabled()
-                    ? palette.textDisabled() : palette.textPrimary()));
-            if (!hasPreedit() && !isDisabled()) {
-                for (var span : highlights(line)) {
-                    if (span.endUtf16InLine() > end - start) continue;
-                    for (var rect : layout.selectionRects(span.startUtf16InLine(), span.endUtf16InLine())) {
-                        canvas.withClip(new Rect(x + rect.x(), y + rect.y(), rect.width(), rect.height()), clip -> {
-                            var ink = Brush.solid(span.color());
-                            float shear = span.italic() ? -0.16f : 0;
-                            clip.withTransform(new Affine(1, shear, -shear * (y + layout.firstBaseline()), 0, 1, 0),
-                                    transformed -> {
-                                        transformed.drawGlyphRuns(layout.glyphRuns(), x, y, ink);
-                                        if (span.bold()) transformed.drawGlyphRuns(layout.glyphRuns(), x + 0.6f, y, ink);
-                                    });
+        }
+        if (layout != null) {
+            var baseInk = Brush.solid(isDisabled() ? palette.textDisabled() : palette.textPrimary());
+            var raw = !hasPreedit() && !isDisabled() ? highlights(line) : List.<HighlightSpan>of();
+            if (raw.isEmpty()) {
+                canvas.drawGlyphRuns(layout.glyphRuns(), x, textY, baseInk);
+            } else {
+                var spans = new ArrayList<HighlightSpan>(raw.size());
+                for (var span : raw) {
+                    if (span.startUtf16InLine() < span.endUtf16InLine() && span.endUtf16InLine() <= len) spans.add(span);
+                }
+                spans.sort(Comparator.comparingInt(HighlightSpan::startUtf16InLine));
+                int cursor = 0;
+                for (var span : spans) {
+                    int spanStart = Math.max(cursor, span.startUtf16InLine());
+                    int spanEnd = span.endUtf16InLine();
+                    if (spanStart >= spanEnd) continue;
+                    if (spanStart > cursor) {
+                        for (var rect : layout.selectionRects(cursor, spanStart)) {
+                            canvas.withClip(new Rect(x + rect.x(), y, rect.width(), lineHeight),
+                                    clip -> clip.drawGlyphRuns(layout.glyphRuns(), x, textY, baseInk));
+                        }
+                    }
+                    var ink = Brush.solid(span.color());
+                    float shear = span.italic() ? -0.16f : 0;
+                    for (var rect : layout.selectionRects(spanStart, spanEnd)) {
+                        canvas.withClip(new Rect(x + rect.x(), y, rect.width(), lineHeight), clip -> {
+                            if (shear != 0) {
+                                clip.withTransform(new Affine(1, shear, -shear * (textY + layout.firstBaseline()), 0, 1, 0),
+                                        transformed -> {
+                                            transformed.drawGlyphRuns(layout.glyphRuns(), x, textY, ink);
+                                            if (span.bold()) transformed.drawGlyphRuns(layout.glyphRuns(), x + 0.55f, textY, ink);
+                                        });
+                            } else {
+                                clip.drawGlyphRuns(layout.glyphRuns(), x, textY, ink);
+                                if (span.bold()) clip.drawGlyphRuns(layout.glyphRuns(), x + 0.55f, textY, ink);
+                            }
                         });
+                    }
+                    cursor = spanEnd;
+                }
+                if (cursor < len) {
+                    for (var rect : layout.selectionRects(cursor, len)) {
+                        canvas.withClip(new Rect(x + rect.x(), y, rect.width(), lineHeight),
+                                clip -> clip.drawGlyphRuns(layout.glyphRuns(), x, textY, baseInk));
                     }
                 }
             }
@@ -720,11 +802,12 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         if (line != pos.line()) return;
         if (hasPreedit()) {
             float a = xAt(line, pos.columnUtf16()), b = xAt(line, pos.columnUtf16() + document.preeditText().length());
-            canvas.fillRect(new Rect(x + Math.min(a, b), y + lineHeight - 2, Math.abs(a - b), 1),
+            canvas.fillRect(new Rect(x + Math.min(a, b), y + lineHeight - 2, Math.abs(a - b), 1.5f),
                     Brush.solid(palette.accent()));
         }
         if ((pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0) {
-            canvas.fillRect(new Rect(x + caretX(pos), y, 1 / scale, lineHeight), Brush.solid(palette.textPrimary()));
+            canvas.fillRect(new Rect(x + caretX(pos), y + 1, Math.max(1.5f, 1 / scale), Math.max(0, lineHeight - 2)),
+                    Brush.solid(palette.textPrimary()));
         }
     }
 }

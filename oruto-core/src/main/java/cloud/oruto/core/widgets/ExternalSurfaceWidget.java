@@ -62,6 +62,12 @@ public class ExternalSurfaceWidget extends Widget implements OverlayPainter {
         return LayoutMetrics.of(size.width(), size.height());
     }
 
+    /// Matches the default viewport size so shrinkable flex layouts never collapse to zero.
+    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+        return inline != cx.writingMode().isVertical() ? 320 : 180;
+    }
+
     /// Popup coordinates are local to the view.
     @Override public void paintOverlay(Canvas canvas, Rect area) {
         long revision = channel.viewRevision();

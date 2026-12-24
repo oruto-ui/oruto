@@ -246,4 +246,63 @@ final class ControlsTest {
             assertEquals(2, count.peek());
         }
     }
+
+    /// Overlapping thumbs at max remain draggable downward, track clicks jump nearest thumb, and right-clicks are ignored.
+    @Test
+    void sliderOverlapTrackClickAndPrimaryButtonOnly() {
+        var slider = RangeSlider.of(0, 100, 5, 100, 100);
+        try (var ui = mount(slider)) {
+            // Right click must not move thumbs.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, cloud.oruto.core.input.StylusTool.NONE,
+                    PointerAction.DOWN, 20, 20, 1, 0, 0, false, 2, 2, 0, 1,
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            assertEquals(100, slider.lower());
+            assertEquals(100, slider.upper());
+            // Lower thumb sits on top when both overlap at max, so dragging left lowers it.
+            pointer(ui, 1, PointerAction.DOWN, 208);
+            pointer(ui, 1, PointerAction.MOVE, 108);
+            pointer(ui, 1, PointerAction.UP, 108);
+            assertEquals(50, slider.lower());
+            assertEquals(100, slider.upper());
+            // Clicking the track jumps and captures the nearest thumb.
+            pointer(ui, 2, PointerAction.DOWN, 48);
+            pointer(ui, 2, PointerAction.UP, 48);
+            assertEquals(20, slider.lower());
+        }
+    }
+
+    /// Verifies selection shortcuts, newline sanitization, drag selection and controlled validator rejection caret preservation.
+    @Test
+    void textInputSelectionSanitizationAndRejection() {
+        var field = TextInput.of("ABCDEF").fonts(TestFonts.chain());
+        field.style(s -> s.fontSize(20));
+        try (var ui = mount(field)) {
+            assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.A, null, KeyEvent.CTRL, 1));
+            assertEquals(0, field.selectionStartUtf16());
+            assertEquals(6, field.selectionEndUtf16());
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.HOME, null, 0, 2));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.RIGHT, null, KeyEvent.SHIFT, 3));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.RIGHT, null, KeyEvent.SHIFT, 4));
+            assertEquals(0, field.selectionStartUtf16());
+            assertEquals(2, field.selectionEndUtf16());
+            assertTrue(field.performAction(null, SemanticAction.SET_TEXT, "line1\r\nline2"));
+            assertEquals("line1 line2", field.text());
+            pointer(ui, 1, PointerAction.DOWN, 8);
+            pointer(ui, 1, PointerAction.MOVE, 8 + 3 * 12);
+            pointer(ui, 1, PointerAction.UP, 8 + 3 * 12);
+            assertEquals(0, field.selectionStartUtf16());
+            assertEquals(3, field.selectionEndUtf16());
+        }
+        var locked = Signal.of("ok");
+        var controlled = TextInput.controlled(locked, ignored -> {}).fonts(TestFonts.chain());
+        try (var ui = mount(controlled)) {
+            assertNotNull(ui.lastScene());
+            controlled.select(1, 1);
+            assertTrue(controlled.performAction(null, SemanticAction.SET_TEXT, "rejected"));
+            assertEquals("ok", controlled.text());
+            assertEquals(1, controlled.selectionStartUtf16());
+            assertEquals(1, controlled.selectionEndUtf16());
+        }
+    }
 }

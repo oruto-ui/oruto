@@ -35,6 +35,13 @@ public class MeshWidget extends Widget implements OverlayPainter {
         return LayoutMetrics.of(size.width(), size.height());
     }
 
+    /// Reports the positive mesh extent so shrinkable flex items retain their natural size.
+    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        var r = mesh.bounds();
+        boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+        return Math.max(0, inline != cx.writingMode().isVertical() ? r.maxX() : r.maxY());
+    }
+
     /// Records the current snapshot.
     @Override public void paintOverlay(Canvas canvas, Rect area) { canvas.drawTriangleMesh(mesh); }
 }

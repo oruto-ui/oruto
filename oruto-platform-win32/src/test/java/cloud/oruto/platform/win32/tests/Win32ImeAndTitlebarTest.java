@@ -111,6 +111,10 @@ final class Win32ImeAndTitlebarTest {
                 assertEquals("\u4E2D", field.text());
                 host.sendMessage(hwnd, 0x100, 13, 1);
                 assertEquals(1, submits.get());
+                // Standalone GCS_RESULTSTR without active composition must not lock WM_CHAR delivery.
+                host.sendMessage(hwnd, 0x10F, 0, 0x800);
+                host.sendMessage(hwnd, 0x102, 'z', 1);
+                assertEquals("\u4E2Dz", field.text());
             }
         }
         assertTrue(failures.isEmpty(), failures::toString);

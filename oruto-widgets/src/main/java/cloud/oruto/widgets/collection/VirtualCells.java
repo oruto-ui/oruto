@@ -279,6 +279,9 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
     private void pointer(RoutedEventContext<PointerEvent> cx) {
         if (isDisabled() || cx.isDefaultPrevented()) return;
         var event = cx.event();
+        if (event.action() == PointerAction.DOWN || event.action() == PointerAction.UP) {
+            if (event.button() > 1) return;
+        }
         if (event.action() == PointerAction.SCROLL) {
             scrollBy(event.scrollDeltaY());
             cx.preventDefault();
@@ -294,10 +297,10 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
         if (event.action() == PointerAction.DOWN) {
             runtime().focusManager().requestFocus(new FocusTarget(this, null), false);
             beforePress(event);
-            int row = (int) ((offset + y) / pitch);
-            int col = (int) (x / stride);
+            int row = (int) Math.floor((offset + y) / pitch);
+            int col = (int) Math.floor(x / stride);
             int i = row * columns + col;
-            if (col >= 0 && col < columns && i >= 0 && i < keys.size() && x - col * stride < cellWidth()
+            if (col >= 0 && col < columns && row >= 0 && i >= 0 && i < keys.size() && x - col * stride < cellWidth()
                     && offset + y - row * pitch < height) {
                 Object id = keys.get(i);
                 if ((event.modifiersMask() & KeyEvent.SHIFT) != 0) selection.selectRange(keys, id);
@@ -320,20 +323,41 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
     /// Tracks any pointer gesture.
     void sample(PointerEvent event, float x, float y) {}
 
-    /// Draws selected slots and the keyboard cursor over arbitrary cell content.
+    /// Draws selected slots, keyboard focus outline, and scrollbar without obscuring cell content.
     @Override
     public void paintOverlay(Canvas canvas, Rect localBounds) {
-        var palette = Theme.from(environment()).palette();
+        var theme = Theme.from(environment());
+        var palette = theme.palette();
+        boolean tree = this instanceof VirtualTree<?>;
+        var selected = selection.selectedKeys().peek();
+        @Nullable Object activeKey = selection.activeKey();
+        float alpha = switch (theme.appearance()) {
+            case LIGHT -> 0.24f;
+            case DARK -> 0.32f;
+            case HIGH_CONTRAST -> 0.40f;
+        };
+        var accent = palette.accent();
+        var tint = Brush.solid(cloud.oruto.base.color.Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), alpha));
         for (var entry : slots.entrySet()) {
             var slot = entry.getValue();
             int i = slot.binding().index().peek();
             float x = (float) ((i % columns) * stride), y = (float) ((i / columns) * pitch - offset);
-            if (selection.isSelected(entry.getKey())) {
-                canvas.fillRect(new Rect(x, y, cellWidth(), height), Brush.solid(palette.selectionFill()));
+            if (!tree && selected.contains(entry.getKey())) {
+                canvas.fillRect(new Rect(x, y, cellWidth(), height), tint);
             }
-            if (entry.getKey().equals(selection.activeKey())) {
-                canvas.strokeRoundedRect(RoundedRect.of(x, y, cellWidth(), height, 0), 1, Brush.solid(palette.accent()));
+            if (entry.getKey().equals(activeKey)) {
+                canvas.strokeRoundedRect(RoundedRect.of(x + 0.5f, y + 0.5f,
+                        Math.max(0, cellWidth() - 1), Math.max(0, height - 1), 0), 1, Brush.solid(accent));
             }
+        }
+        int rows = Math.ceilDiv(values.size(), columns);
+        double total = Math.max(0, (rows - 1) * pitch + height);
+        if (total > viewport && viewport > 0 && width > 6) {
+            double maxOffset = total - viewport;
+            float thumbH = Math.max(20f, (float) (viewport * viewport / total));
+            float thumbY = (float) ((offset / maxOffset) * Math.max(0, viewport - thumbH));
+            canvas.fillRoundedRect(RoundedRect.of(width - 5, thumbY, 4, thumbH, 2),
+                    Brush.solid(palette.borderStrong()));
         }
     }
 }

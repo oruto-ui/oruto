@@ -10,8 +10,12 @@ import cloud.oruto.core.component.ErrorBoundary;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Box;
+import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.Row;
+import cloud.oruto.core.widgets.Stack;
 import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.core.widgets.Alignment;
+import cloud.oruto.core.control.RangeSlider;
 import cloud.oruto.font.TableTag;
 import cloud.oruto.text.TextAlign;
 import java.util.Locale;
@@ -91,6 +95,28 @@ final class TextWidgetTest {
             assertEquals(new Rect(0, 0, 40, 30),
                     Objects.requireNonNull(fallback.layoutGeometry()).logicalBounds());
             assertTrue(Objects.requireNonNull(ui.lastScene()).fontDependencies().isEmpty());
+        }
+    }
+
+    /// Loose inline text shrinks beside a flexible slider and centers cleanly inside a Stack.
+    @Test
+    void looseInlineShrinkAndCentering() {
+        try (var ui = new UiRuntime()) {
+            var label = TextWidget.of("Font weight  300 / 600");
+            var slider = RangeSlider.of(100, 900, 1, 300, 600);
+            var row = Row.create().gap(16).children(label, FlexItem.grow(1).applyTo(slider));
+            var centered = TextWidget.of("Optical Glass");
+            var glass = Box.create().size(392, 80).child(Stack.create().alignment(Alignment.CENTER).children(centered));
+            var root = cloud.oruto.core.widgets.Column.create().children(row, glass);
+            var context = Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
+            ui.configureViewport(new Size(740, 200), 1, Color.WHITE);
+            ui.mount(root, context);
+            ui.commitFrame(0);
+            var sliderBounds = Objects.requireNonNull(slider.layoutGeometry()).snappedLogicalBounds();
+            assertTrue(sliderBounds.width() > 200f, "Expected non-zero slider width, got " + sliderBounds.width());
+            var labelBounds = Objects.requireNonNull(centered.layoutGeometry()).snappedLogicalBounds();
+            assertTrue(labelBounds.width() < 392f);
+            assertEquals(196f, labelBounds.centerX(), 1.5f);
         }
     }
 }

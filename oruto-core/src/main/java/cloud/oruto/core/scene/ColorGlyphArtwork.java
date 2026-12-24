@@ -24,6 +24,8 @@ public final class ColorGlyphArtwork implements ColrPainter {
     private final Deque<List<Consumer<Canvas>>> frames = new ArrayDeque<>();
     /// Clip, layer or transform wrappers.
     private final Deque<BiConsumer<Canvas, Consumer<Canvas>>> wraps = new ArrayDeque<>();
+    /// Cumulative design-space transform stack for computing inverse-mapped fill bounds.
+    private final Deque<Affine> transforms = new ArrayDeque<>();
     /// Unbounded paints are constrained to the face design envelope.
     private final Rect bounds;
 
@@ -33,6 +35,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
         float em = face.unitsPerEm();
         bounds = face.metrics().boundingBox().union(new Rect(-em, -em, 3*em, 3*em));
         frames.push(new ArrayList<>());
+        transforms.push(Affine.IDENTITY);
     }
 
     /// Records COLR art. Unsupported scene blend modes use source-over. Two-circle gradients
@@ -69,11 +72,17 @@ public final class ColorGlyphArtwork implements ColrPainter {
         frames.element().add(c -> wrap.accept(c, child -> body.forEach(op -> op.accept(child))));
     }
 
-    /// Applies a local matrix.
-    public void pushTransform(Affine m) { push((c, body) -> c.withTransform(m, body)); }
+    /// Applies a local matrix and tracks the cumulative transform for inverse-mapped fill bounds.
+    public void pushTransform(Affine m) {
+        transforms.push(transforms.element().multiply(m));
+        push((c, body) -> c.withTransform(m, body));
+    }
 
     /// Restores the parent matrix.
-    public void popTransform() { pop(); }
+    public void popTransform() {
+        transforms.pop();
+        pop();
+    }
 
     /// Records a design-space outline clip.
     public void pushClipGlyph(int id) {
@@ -105,21 +114,65 @@ public final class ColorGlyphArtwork implements ColrPainter {
     /// Finishes an isolated group.
     public void popLayer() { pop(); }
 
-    /// Applies a clipped fill.
-    private void fill(Brush brush) { frames.element().add(c -> c.fillRect(bounds, brush)); }
+    /// Applies a clipped fill mapped back through the active design-space transform.
+    private void fill(Brush brush) {
+        @Nullable Affine inverse = transforms.element().invert();
+        Rect area = bounds;
+        if (inverse != null && Math.abs(transforms.element().determinant()) > 1e-12) {
+            Rect mapped = inverse.transformBounds(bounds);
+            float pad = face.unitsPerEm() * 0.25f;
+            area = new Rect(mapped.x() - pad, mapped.y() - pad, mapped.width() + 2 * pad, mapped.height() + 2 * pad);
+        }
+        Rect fillBounds = area;
+        frames.element().add(c -> c.fillRect(fillBounds, brush));
+    }
 
     /// Fills the active clip.
     public void fillSolid(Color color) { fill(Brush.solid(color)); }
 
-    /// Converts a stop interval to scene coordinates.
-    private static List<ColorStop> stops(ColrColorLine line) {
+    /// Normalizes stop offsets into `[0, 1]` and returns the original `[min, max]` interval.
+    private static List<ColorStop> stops(ColrColorLine line, float[] range, boolean reverse) {
         var list = new ArrayList<ColorStop>();
-        for (int i = 0; i < line.stopCount(); i++) {
-            list.add(new ColorStop(Math.clamp(line.stopOffset(i), 0, 1), line.stopColor(i)));
+        int count = line.stopCount();
+        if (count == 0) {
+            range[0] = 0;
+            range[1] = 1;
+            list.add(new ColorStop(0, Color.TRANSPARENT));
+            list.add(new ColorStop(1, Color.TRANSPARENT));
+            return list;
         }
-        if (list.isEmpty()) list.add(new ColorStop(0, Color.TRANSPARENT));
+        float min = Float.POSITIVE_INFINITY, max = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < count; i++) {
+            float offset = line.stopOffset(i);
+            min = Math.min(min, offset);
+            max = Math.max(max, offset);
+        }
+        boolean normalize = min < 0f || max > 1f;
+        float lo = normalize ? min : 0f;
+        float hi = normalize ? max : 1f;
+        float span = hi - lo;
+        range[0] = lo;
+        range[1] = hi;
+        if (span <= 0f) {
+            var color = line.stopColor(reverse ? 0 : count - 1);
+            list.add(new ColorStop(0, color));
+            list.add(new ColorStop(1, color));
+            return list;
+        }
+        for (int i = 0; i < count; i++) {
+            int idx = reverse ? count - 1 - i : i;
+            float t = Math.clamp((line.stopOffset(idx) - lo) / span, 0f, 1f);
+            if (reverse) t = 1f - t;
+            list.add(new ColorStop(t, line.stopColor(idx)));
+        }
+        list.sort(java.util.Comparator.comparingDouble(ColorStop::offset));
         if (list.size() == 1) list.add(new ColorStop(1, list.getFirst().color()));
         return list;
+    }
+
+    /// Interpolates two points along the segment parameter.
+    private static Point lerp(Point a, Point b, float t) {
+        return new Point(a.x() + (b.x() - a.x()) * t, a.y() + (b.y() - a.y()) * t);
     }
 
     /// Converts extend modes.
@@ -139,12 +192,37 @@ public final class ColorGlyphArtwork implements ColrPainter {
             float k = ((b.x()-a.x())*x + (b.y()-a.y())*y) / norm;
             b = new Point(b.x()-x*k, b.y()-y*k);
         }
-        fill(Gradient.linear(a, b, stops(line), spread(mode), GradientInterpolation.SRGB));
+        float[] range = new float[2];
+        var stops = stops(line, range, false);
+        Point p0 = range[0] == 0f ? a : lerp(a, b, range[0]);
+        Point p1 = range[1] == 1f ? b : lerp(a, b, range[1]);
+        fill(Gradient.linear(p0, p1, stops, spread(mode), GradientInterpolation.SRGB));
     }
 
-    /// Paints a radial ramp.
+    /// Paints a radial ramp, honoring inner radius and reversed radii when concentric.
     public void fillRadialGradient(Point a, float r0, Point b, float r1, ColrExtend mode, ColrColorLine line) {
-        fill(Gradient.radial(b, r1, stops(line), spread(mode), GradientInterpolation.SRGB));
+        boolean reverse = r0 > r1;
+        if (reverse) {
+            Point tp = a; a = b; b = tp;
+            float tr = r0; r0 = r1; r1 = tr;
+        }
+        float[] range = new float[2];
+        var stops = stops(line, range, reverse);
+        if (range[0] != 0f || range[1] != 1f) {
+            float baseR0 = r0, baseR1 = r1;
+            Point baseA = a, baseB = b;
+            a = lerp(baseA, baseB, range[0]);
+            b = lerp(baseA, baseB, range[1]);
+            r0 = Math.max(0f, baseR0 + (baseR1 - baseR0) * range[0]);
+            r1 = Math.max(0f, baseR0 + (baseR1 - baseR0) * range[1]);
+        }
+        if (r0 > 0f && r1 > r0 && a.equals(b)) {
+            float inner = r0 / r1;
+            var mapped = new ArrayList<ColorStop>(stops.size());
+            for (var s : stops) mapped.add(new ColorStop(Math.clamp(inner + s.offset() * (1f - inner), 0f, 1f), s.color()));
+            stops = mapped;
+        }
+        fill(Gradient.radial(b, Math.max(0f, r1), stops, spread(mode), GradientInterpolation.SRGB));
     }
 
     /// Approximates a sweep with adjacent colored wedges.

@@ -48,14 +48,24 @@ public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Cont
         return Objects.requireNonNull(registered);
     }
 
-    /// Draws keyboard focus outside the target with a clear gap.
+    /// Checks whether this control or any ancestor is disabled for visual and animation state.
+    final boolean isEffectivelyDisabled() {
+        for (cloud.oruto.core.component.@Nullable Widget w = this; w != null; w = w.parent()) {
+            if (w.isDisabled()) return true;
+        }
+        return false;
+    }
+
+    /// Draws keyboard focus ring without overflowing clipped origins.
     final void ring(Canvas canvas, Rect bounds, float radius, @Nullable PartId part) {
         int state = part == null ? pseudoStateMask() : partPseudoStateMask(part);
         if ((state & PseudoState.FOCUS_VISIBLE.mask()) == 0) return;
         var m = current.metrics();
         float offset = m.focusRingOffset() + m.focusRingWidth() / 2;
         var r = bounds.outset(offset, offset);
-        canvas.strokeRoundedRect(RoundedRect.of(r.x(), r.y(), r.width(), r.height(), radius + offset),
+        if (r.x() < 0 || r.y() < 0) r = bounds.inset(m.focusRingWidth() / 2, m.focusRingWidth() / 2);
+        canvas.strokeRoundedRect(RoundedRect.of(r.x(), r.y(), r.width(), r.height(),
+                Math.max(0, radius + (r.width() > bounds.width() ? offset : -m.focusRingWidth() / 2))),
                 m.focusRingWidth(), Brush.solid(current.palette().focusRing()));
     }
 }

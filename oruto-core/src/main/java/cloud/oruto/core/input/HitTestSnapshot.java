@@ -272,7 +272,21 @@ public final class HitTestSnapshot {
             if (node.isDisabled()) return true;
         }
         var bounds = entry.worldBounds();
-        return covered(index, bounds.centerX(), bounds.centerY());
+        if (covered(index, bounds.centerX(), bounds.centerY())) return true;
+        // A scrolled-offscreen widget behind a modal barrier must still be blocked.
+        if (bounds.intersect(entry.clipBounds()).isEmpty() && !barriers.isEmpty()) {
+            for (int i = barriers.size() - 1; i >= 0; i--) {
+                int next = barriers.get(i);
+                if (next <= index) break;
+                var barrier = entries.get(next);
+                var clip = entry.clipBounds();
+                if (!clip.isEmpty() && barrier.worldBounds().contains(clip.centerX(), clip.centerY())
+                        && barrier.clipBounds().contains(clip.centerX(), clip.centerY())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// Tests clipped geometry without allocating expanded rectangles.
@@ -288,7 +302,7 @@ public final class HitTestSnapshot {
         return dx >= -halfW && dx < halfW && dy >= -halfH && dy < halfH;
     }
 
-    /// Searches below a prior translucent hit. Tied touch distances favor the topmost part.
+    /// Searches below a prior translucent hit. Direct hits always win over touch-slop hits.
     public int hitIndex(float x, float y, PointerKind kind, int beforeExclusive) {
         int best = -1;
         double distance = Double.POSITIVE_INFINITY;
@@ -296,8 +310,9 @@ public final class HitTestSnapshot {
             var e = entries.get(i);
             if (e.policy() == HitTestPolicy.PASSTHROUGH || !inside(e, x, y, kind)) continue;
             var b = e.worldBounds();
-            if (kind != PointerKind.TOUCH || !e.touchSlopEnabled() || e.policy() == HitTestPolicy.MODAL_BARRIER) {
-                return best < 0 ? i : best;
+            if (kind != PointerKind.TOUCH || !e.touchSlopEnabled()
+                    || e.policy() == HitTestPolicy.MODAL_BARRIER || b.contains(x, y)) {
+                return i;
             }
             if (!b.contains(x, y) && covered(i, b.centerX(), b.centerY())) continue;
             double dx = x - b.centerX(), dy = y - b.centerY();

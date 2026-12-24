@@ -28,22 +28,34 @@ public final class SceneDamage {
         }
         var world = new Space(1, 0, 0, 0, 1, 0, viewport);
         Rect damage = compare(previous.root(), current.root(), world);
-        if (current.hasGlass && !damage.isEmpty()) damage = lenses(current.root(), world, damage);
+        if (!damage.isEmpty()) damage = lenses(current.root(), world, damage);
         return damage.intersect(viewport);
     }
 
-    /// An unchanged lens still depends on earlier siblings. Propagate in paint order.
+    /// An unchanged lens or blurred layer still depends on earlier siblings. Propagate in paint order.
     private static Rect lenses(SceneNode node, Space space, Rect damage) {
+        if (space.clip.isEmpty()) return damage;
         return switch (node) {
             case GroupNode group -> {
                 for (var child : group.children()) damage = lenses(child, space, damage);
                 yield damage;
             }
             case TransformNode n -> lenses(n.child(), space.transform(n.transform()), damage);
-            case ClipNode n -> lenses(n.child(), space, damage);
-            case LayerNode n -> lenses(n.child(), space, damage);
-            case ScrollNode n -> lenses(n.child(), space.translate(n.viewport().x()-n.scrollX(),
-                    n.viewport().y()-n.scrollY()), damage);
+            case ClipNode n -> lenses(n.child(), space.clip(n.clip().bounds()), damage);
+            case LayerNode n -> {
+                var inner = space.clip(n.spec().bounds());
+                float blur = n.spec().backdropBlurRadius();
+                if (blur > 0 && !inner.clip.isEmpty()) {
+                    var halo = new Rect(inner.clip.x() - blur, inner.clip.y() - blur,
+                            inner.clip.width() + 2 * blur, inner.clip.height() + 2 * blur);
+                    if (!damage.intersect(halo).isEmpty()) damage = damage.union(inner.clip);
+                }
+                yield lenses(n.child(), inner, damage);
+            }
+            case ScrollNode n -> {
+                var v = n.viewport();
+                yield lenses(n.child(), space.clip(v).translate(v.x() - n.scrollX(), v.y() - n.scrollY()), damage);
+            }
             case DisplayListNode n -> {
                 var area = n.displayList().lensArea();
                 if (area.isEmpty()) yield damage;

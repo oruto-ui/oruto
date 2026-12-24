@@ -122,20 +122,26 @@ public final class Checkbox extends FormControl<Checkbox> {
         @Override public void paint(Checkbox c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
-            var active = c.isDisabled() ? p.textDisabled() : c.state(PseudoState.PRESSED) ? p.accentActive()
-                    : c.state(PseudoState.HOVERED) ? p.accentHover() : p.accent();
+            boolean disabled = c.isEffectivelyDisabled();
+            boolean pressed = !disabled && c.state(PseudoState.PRESSED);
+            boolean hover = !disabled && c.state(PseudoState.HOVERED);
+            var active = disabled ? p.textDisabled() : pressed ? p.accentActive()
+                    : hover ? p.accentHover() : p.accent();
             var slot = c.slot(box, 0, 16, 16);
             var shape = RoundedRect.of(slot.x(), slot.y(), 16, 16, 4);
             if (c.state() == CheckState.UNCHECKED) {
-                canvas.fillRoundedRect(shape, Brush.solid(p.surface()));
-                canvas.strokeRoundedRect(shape, 1.5f, Brush.solid(c.isDisabled() ? p.textDisabled()
-                        : c.state(PseudoState.HOVERED) ? active : p.borderStrong()));
+                canvas.fillRoundedRect(shape, Brush.solid(pressed ? p.surfaceActive()
+                        : hover ? p.surfaceHover() : p.surface()));
+                var inset = slot.inset(0.75f, 0.75f);
+                canvas.strokeRoundedRect(RoundedRect.of(inset.x(), inset.y(), inset.width(), inset.height(), 3.25f),
+                        1.5f, Brush.solid(disabled ? p.textDisabled()
+                                : (hover || pressed) ? active : p.borderStrong()));
             } else {
                 canvas.fillRoundedRect(shape, Brush.solid(active));
                 VectorIcons.paint(canvas, c.state() == CheckState.CHECKED ? StandardIcon.CHECK : StandardIcon.MINUS,
                         slot.inset(1, 1), p.onAccent(), 2);
             }
-            canvas.withClip(box, clip -> c.text(clip, box, 24, text, c.isDisabled() ? p.textDisabled() : p.textPrimary()));
+            canvas.withClip(box, clip -> c.text(clip, box, 24, text, disabled ? p.textDisabled() : p.textPrimary()));
             c.ring(canvas, slot, 4, null);
         }
     }

@@ -8,7 +8,9 @@ import cloud.oruto.core.input.*;
 import cloud.oruto.core.layout.*;
 import cloud.oruto.core.semantics.*;
 import cloud.oruto.scene.*;
+import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.icon.*;
+import cloud.oruto.widgets.theme.ControlSize;
 import cloud.oruto.widgets.theme.Theme;
 import java.util.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -49,13 +51,18 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>> {
     /// Current preorder excluding collapsed descendants.
     public @Unmodifiable List<TreeRow<T>> visibleRows() { return projection.get(); }
 
-    /// Changes a single disclosure state.
+    /// Changes a single disclosure state and clears hidden selection entries when collapsing.
     public void setExpanded(Object key, boolean open) {
         checkMutation();
         var keys = new HashSet<>(expanded.peek());
         if (open) keys.add(key);
         else keys.remove(key);
         expanded.set(Set.copyOf(keys));
+        if (!open) {
+            var visible = new HashSet<Object>();
+            for (var row : projection.peek()) visible.add(row.key());
+            selection.retainExisting(visible);
+        }
     }
 
     /// Iterative traversal supports very deep trees.
@@ -141,9 +148,14 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>> {
             hitTestPolicy(HitTestPolicy.PASSTHROUGH);
         }
 
-        /// Invalidates the presentation when disclosure changes.
+        /// Invalidates the presentation when disclosure or theme changes.
         @Override
-        protected void onMount() { watchLayout(value::get); }
+        protected void onMount() {
+            watchLayout(() -> {
+                value.get();
+                Theme.from(environment());
+            });
+        }
 
         /// Live labels follow same-key item replacements.
         @Override
@@ -153,19 +165,23 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>> {
         @Override
         public SemanticRole semanticRole() { return SemanticRole.TREE_ITEM; }
 
-        /// Reports expansion independently of selection.
+        /// Reports expansion independently of selection without reactive tracking.
         @Override
         public int semanticFlags(@Nullable PartId part) {
             var row = value.peek();
             return (row.expanded() ? SemanticFlag.EXPANDED.mask() : 0)
-                    | (selection.isSelected(row.key()) ? SemanticFlag.SELECTED.mask() : 0);
+                    | (selection.selectedKeys().peek().contains(row.key()) ? SemanticFlag.SELECTED.mask() : 0);
         }
 
-        /// Shapes the current label.
-        void label(Canvas canvas, float x, float h) {
-            @Nullable var text = shape(value.peek().item().toString(), 0);
-            if (text != null) canvas.drawGlyphRuns(text.glyphRuns(), x, (h - text.extent().height()) / 2,
-                    Brush.solid(Theme.from(environment()).palette().textPrimary()));
+        /// Shapes and clips the current label at the active theme size.
+        void label(Canvas canvas, float x, float w, float h) {
+            var theme = Theme.from(environment());
+            @Nullable var text = shape(value.peek().item().toString(), 0, WritingMode.HORIZONTAL_TB,
+                    theme.fontSize(ControlSize.M));
+            if (text == null || w <= x) return;
+            var area = new Rect(x, 0, w - x, h);
+            canvas.withClip(area, clip -> clip.drawGlyphRuns(text.glyphRuns(), x,
+                    (h - text.extent().height()) / 2, Brush.solid(theme.palette().textPrimary())));
         }
     }
 
@@ -182,17 +198,21 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>> {
             return LayoutMetrics.of(limits.minWidth(), limits.minHeight());
         }
 
-        /// Paints only visible rows.
+        /// Paints selection behind the chevron and label so text stays legible.
         @Override
         public void paint(Row row, Canvas canvas, Rect bounds, float scale) {
             var item = row.value.peek();
+            var palette = Theme.from(row.environment()).palette();
+            if (selection.selectedKeys().peek().contains(item.key())) {
+                canvas.fillRect(bounds, Brush.solid(palette.selectionFill()));
+            }
             float x = 16f * item.depth();
             if (item.expandable()) {
                 var icon = item.expanded() ? StandardIcon.CHEVRON_DOWN : StandardIcon.CHEVRON_RIGHT;
                 VectorIcons.paint(canvas, icon, new Rect(x + 4, bounds.centerY() - 8, 16, 16),
-                        Theme.from(row.environment()).palette().textPrimary(), 1.5f);
+                        palette.textPrimary(), 1.5f);
             }
-            row.label(canvas, x + 24, bounds.height());
+            row.label(canvas, x + 24, bounds.width(), bounds.height());
         }
     }
 }

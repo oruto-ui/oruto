@@ -110,10 +110,10 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
         @Override
         public SemanticRole semanticRole() { return SemanticRole.GRID_CELL; }
 
-        /// Live selection state.
+        /// Live selection state without reactive tracking during semantic projection.
         @Override
         public int semanticFlags(@Nullable PartId part) {
-            return selection.isSelected(id) ? SemanticFlag.SELECTED.mask() : 0;
+            return selection.selectedKeys().peek().contains(id) ? SemanticFlag.SELECTED.mask() : 0;
         }
     }
 
@@ -123,10 +123,11 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
         if (pointer < 0 && additive(event)) retained = selection.selectedKeys().peek();
     }
 
-    /// Starts a marquee when dragging over the grid or non-interactive cell content.
+    /// Starts a marquee when dragging in multiple-selection mode.
     @Override
     void sample(PointerEvent event, float px, float py) {
         if (event.action() == PointerAction.DOWN && pointer < 0) {
+            if (selection.mode() != SelectionMode.MULTIPLE) return;
             pointer = event.pointerId();
             anchorX = x = px;
             anchorY = offset + py;
@@ -141,10 +142,11 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
                 }
                 scrolled();
             } else if (event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL) {
+                boolean wasDragging = dragging;
                 if (event.action() == PointerAction.UP) scrolled();
-                if (dragging) runtime().inputDispatcher().releasePointerCapture(pointer);
+                if (wasDragging) runtime().inputDispatcher().releasePointerCapture(pointer);
                 reset();
-                if (isMounted() && event.action() == PointerAction.UP) markDirty(DirtyDomain.PAINT);
+                if (isMounted() && (event.action() == PointerAction.UP || wasDragging)) markDirty(DirtyDomain.PAINT);
             }
         }
     }
@@ -188,10 +190,12 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
         super.paintOverlay(canvas, localBounds);
         if (!dragging) return;
         var palette = Theme.from(environment()).palette();
+        var accent = palette.accent();
         float ax = (float) anchorX, ay = (float) (anchorY - offset);
         var box = Rect.ofLTRB(Math.min(x, ax), Math.min(y, ay), Math.max(x, ax), Math.max(y, ay));
-        canvas.fillRect(box, Brush.solid(palette.selectionFill()));
+        canvas.fillRect(box, Brush.solid(cloud.oruto.base.color.Color.of(
+                accent.space(), accent.c0(), accent.c1(), accent.c2(), 0.20f)));
         canvas.strokeRoundedRect(RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 0),
-                1 / Objects.requireNonNull(runtime().lastHitTestSnapshot()).scaleFactor(), Brush.solid(palette.accent()));
+                1 / Objects.requireNonNull(runtime().lastHitTestSnapshot()).scaleFactor(), Brush.solid(accent));
     }
 }

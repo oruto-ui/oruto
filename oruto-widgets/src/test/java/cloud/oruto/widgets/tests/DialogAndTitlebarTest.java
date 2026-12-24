@@ -135,4 +135,40 @@ class DialogAndTitlebarTest {
             }
         }
     }
+
+    /// Dialog buttons align to the trailing edge of the card and titlebar window buttons use neutral primary ink.
+    @Test void dialogAlignmentAndTitlebarNeutralVariant() {
+        var dialog = Dialog.of("Confirm", Box.create().size(200, 20));
+        try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
+            h.mount(Stack.create().children(dialog));
+            h.runtime().runEventBatch(dialog::open);
+            h.commit();
+            var ok = requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "OK"));
+            var cancel = requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Cancel"));
+            // Card is 400px wide centered in 640px (120..520) with 24px inline padding and 1px border (right ~495).
+            float trailing = Math.max(ok.bounds().maxX(), cancel.bounds().maxX());
+            assertTrue(trailing > 490f && trailing <= 496f, "Expected trailing edge near 495, got " + trailing);
+        }
+        var bar = Titlebar.of("Studio");
+        try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
+            h.mount(Column.create().children(bar));
+            var closeNode = requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Close"));
+            assertTrue(closeNode.bounds().height() >= 40f);
+            assertEquals(cloud.oruto.widgets.theme.ControlVariant.PRIMARY,
+                    findCloseButton(bar).variant());
+        }
+    }
+
+    /// Locates the mounted close ActionButton inside a titlebar for variant verification.
+    private static ActionButton findCloseButton(cloud.oruto.core.component.Widget root) {
+        if (root instanceof ActionButton button && "Close".equals(button.semanticName())) return button;
+        for (var child : root.children()) {
+            try {
+                return findCloseButton(child);
+            } catch (IllegalStateException ignored) {
+                // Keep searching sibling subtrees.
+            }
+        }
+        throw new IllegalStateException("Close button not found");
+    }
 }

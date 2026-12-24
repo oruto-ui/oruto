@@ -119,6 +119,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Owner of the clock and event queue.
     private final PlatformHost host;
+    /// Host window owning this surface and any nested popups.
+    private final WindowSurface ownerWindow;
     /// Primary or anchored target.
     private final Surface surface;
     /// Optional feedback for hover-capable pointers.
@@ -191,14 +193,15 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Takes ownership of the supplied window and UI runtime.
     public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
                              ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
-        this(host, (Surface) window, runtime, presenter, tracker, mode);
+        this(host, window, window, runtime, presenter, tracker, mode);
     }
 
     /// Configures a new writer for either a primary window or a popup.
-    private WindowHostSession(PlatformHost host, Surface surface, UiRuntime runtime, SurfacePresenter presenter,
-                              ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
+    private WindowHostSession(PlatformHost host, WindowSurface ownerWindow, Surface surface, UiRuntime runtime,
+                              SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
         this.host = Objects.requireNonNull(host);
         if (!host.eventLoop().isPlatformThread()) throw new IllegalStateException("Expected platform thread");
+        this.ownerWindow = Objects.requireNonNull(ownerWindow);
         this.surface = Objects.requireNonNull(surface);
         cursor = surface.queryCapability(CursorCapability.class);
         this.ui = Objects.requireNonNull(runtime);
@@ -369,6 +372,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (ui.commitVersion() != before) {
             if (!embeddingHooks.isEmpty()) for (var hook : java.util.List.copyOf(embeddingHooks)) hook.run();
             pump.publish(Objects.requireNonNull(ui.lastScene()), active);
+            if (hover != null) {
+                ui.inputDispatcher().refreshHover(hover.x(), hover.y(), hover.kind(), host.nanoTime());
+            }
             syncCursor();
             if (ime != null || remoteIme != null) {
                 syncEditor();
@@ -389,11 +395,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Creates a separate UI writer with the owner's logical environment.
     public PopupSession openPopup(PopupAnchor anchor, Size logicalSize, Widget popupRoot) {
         requireOpen();
-        if (!(surface instanceof WindowSurface window)) throw new IllegalStateException("Expected owner window");
-        var popup = window.createPopup(anchor, logicalSize);
+        var popup = ownerWindow.createPopup(anchor, logicalSize);
         WindowHostSession child;
         try {
-            child = new WindowHostSession(host, popup, new UiRuntime(), presenter, tracker, mode);
+            child = new WindowHostSession(host, ownerWindow, popup, new UiRuntime(), presenter, tracker, mode);
         } catch (RuntimeException | Error ex) {
             try (popup) {
                 throw ex;
@@ -404,6 +409,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         popups.add(session);
         child.registration = session;
         child.remotePads = remotePads;
+        child.background = background;
+        child.modality = modality;
+        child.glyphs = glyphs;
+        child.configure(popup.metrics());
         try {
             if (observer != null) {
                 child.observer = observer;
@@ -457,9 +466,12 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 event.modifiersMask(), event.timestampNanos(), surface.surfaceGeneration(), version,
                 0, hits == null ? 0 : hits.scrollEpoch());
         input(() -> {
+            if (action == PointerAction.DOWN && !popups.isEmpty()) {
+                for (var child : List.copyOf(popups)) child.close();
+            }
             router.pointer(kind, action, event.logicalX(), event.logicalY());
             ui.inputDispatcher().dispatch(sample);
-            if (cursor != null && kind != PointerKind.TOUCH) {
+            if (kind != PointerKind.TOUCH) {
                 hover = action == PointerAction.LEAVE || action == PointerAction.CANCEL ? null : sample;
                 syncCursor();
             }
@@ -527,16 +539,30 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             if (next == focusedEditor() && next.sessionId() == connection) next.applyImeEvent(event);
         }));
         adapter.setActive(true, Objects.requireNonNull(imeOptions));
+        if (next instanceof Widget widget && widget.layoutGeometry() != null && ui.lastHitTestSnapshot() != null
+                && ui.lastHitTestSnapshot().entry(widget, null) != null) {
+            adapter.updateAnchor(next.imeAnchor());
+        }
     }
+
+    /// Detects macOS command shortcuts independently of Linux/Windows Control.
+    private static final boolean MAC_OS = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
 
     /// Retains the source selection until the platform accepts the copy.
     private boolean shortcut(KeyEvent event) {
-        if (clipboard == null || event.action() == KeyAction.UP || event.modifiersMask() != KeyEvent.CTRL) return false;
+        if (event.action() == KeyAction.UP) return false;
+        int primary = MAC_OS ? KeyEvent.META : KeyEvent.CTRL;
+        if (event.modifiersMask() != primary) return false;
         if (!(focusedEditor() instanceof TextInput field) || field.hasPreedit()) return false;
         int start = field.selectionStartUtf16(), end = field.selectionEndUtf16();
         long revision = field.editRevision(), connection = field.sessionId();
         switch (event.physicalKey()) {
+            case A -> {
+                field.select(0, field.text().length());
+                return true;
+            }
             case C, X -> {
+                if (clipboard == null) return false;
                 if (!field.isPassword() && start < end) {
                     clipboard.write(DataTransfer.ofText(field.text().substring(start, end)));
                     if (event.physicalKey() == PhysicalKey.X) {
@@ -544,11 +570,14 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                     }
                 }
             }
-            case V -> clipboard.readAsync().thenAccept(data -> {
-                @Nullable String text = data.getText();
-                if (text != null) host.eventLoop().post(() ->
-                        input(() -> paste(field, connection, revision, start, end, text)));
-            });
+            case V -> {
+                if (clipboard == null) return false;
+                clipboard.readAsync().thenAccept(data -> {
+                    @Nullable String text = data.getText();
+                    if (text != null) host.eventLoop().post(() ->
+                            input(() -> paste(field, connection, revision, start, end, text)));
+                });
+            }
             default -> { return false; }
         }
         return true;
@@ -558,21 +587,30 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private void paste(TextInput field, long connection, long revision, int start, int end, String value) {
         if (focusedEditor() != field || connection != field.sessionId() || revision != field.editRevision()
                 || start != field.selectionStartUtf16() || end != field.selectionEndUtf16()) return;
-        int caret = start + value.length();
+        String singleLine = value.replace("\r\n", " ").replace('\r', ' ').replace('\n', ' ');
+        int caret = start + singleLine.length();
         field.applyTextEdit(new TextEditTransaction(connection, revision, field.session().nextSequence(),
-                start, end, value, "", caret, caret));
+                start, end, singleLine, "", caret, caret));
     }
 
     /// Printable text may arrive separately from its physical transition.
     @Override
     public void onKeyEvent(HostKeyEvent event) {
-        // TextInput already inserts a space on physical SPACE.
-        if (event.virtualKeyCode() == 0 && " ".equals(event.text())) return;
         var key = new KeyEvent(KeyAction.valueOf(event.action().name()), physicalKey(event.virtualKeyCode()),
                 event.text(), event.modifiersMask(), event.timestampNanos());
         input(() -> {
+            // Text editors already insert a space on physical SPACE.
+            if (event.virtualKeyCode() == 0 && " ".equals(event.text()) && focusedEditor() != null) {
+                return;
+            }
             modality(InputModality.MOUSE_KEYBOARD, null);
-            if (!shortcut(key)) ui.inputDispatcher().dispatch(key);
+            if (!shortcut(key)) {
+                boolean handled = ui.inputDispatcher().dispatch(key);
+                if (!handled && registration != null && key.action() == KeyAction.DOWN
+                        && key.physicalKey() == PhysicalKey.ESCAPE) {
+                    cancelPopup();
+                }
+            }
         });
     }
 
@@ -616,18 +654,31 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         };
     }
 
-    /// Drops logical focus on deactivation.
+    /// Drops logical focus and cancels active pointer gestures on deactivation.
     @Override
     public void onFocusChanged(boolean focused) {
         router.focused = focused;
         if (!focused) router.reset();
-        if (!focused) input(() -> ui.focusManager().clearFocus());
+        if (!focused) input(() -> {
+            hover = null;
+            ui.inputDispatcher().cancelAllInteractions();
+            ui.focusManager().clearFocus();
+        });
     }
 
     /// Applies new client geometry and schedules a repaint even inside a modal resize loop.
     @Override
     public void onMetricsChanged(SurfaceMetrics metrics) {
         whenIdle(() -> {
+            long gen = surface.surfaceGeneration();
+            if (gen != ui.surfaceGeneration()) ui.updateSurfaceGeneration(gen);
+            if (ui.root() != null && environment.get(Environment.RENDER_SCALE) != metrics.scaleFactor()) {
+                environment = environment.with(Environment.RENDER_SCALE, metrics.scaleFactor());
+                ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+            }
+            if (!popups.isEmpty()) {
+                for (var child : List.copyOf(popups)) child.close();
+            }
             configure(metrics);
             if (observer != null) observer.metricsChanged(surface, metrics);
             if (active && ui.hasPendingWork()) surface.requestWakeup();
@@ -647,6 +698,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             }
             if (active) hibernated = false;
             if (active) {
+                pump.invalidateDamage();
                 ui.requestCommit(DirtyDomain.PAINT);
                 surface.requestWakeup();
             }
@@ -657,7 +709,13 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     @Override
     public void onPaintRequested() {
         whenIdle(() -> {
-            if (active) commit();
+            if (!active) return;
+            long before = ui.commitVersion();
+            commit();
+            if (ui.commitVersion() == before && ui.lastScene() != null && pump.presented() == 0) {
+                pump.invalidateDamage();
+                pump.publish(Objects.requireNonNull(ui.lastScene()), true);
+            }
         });
     }
 

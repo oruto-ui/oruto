@@ -405,6 +405,15 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
             throw new IllegalArgumentException("Move requires two live containers in the same runtime");
         }
         if (from == destination) return;
+        if (destination instanceof cloud.oruto.core.widgets.Box && !destination.children.isEmpty()) {
+            throw new IllegalArgumentException("A box accepts only one child");
+        }
+        if (destination instanceof cloud.oruto.core.widgets.ScrollView && !destination.children.isEmpty()) {
+            throw new IllegalArgumentException("Only one scroll child is supported");
+        }
+        if (destination.isViewportClipBoundary() && !(destination instanceof cloud.oruto.core.widgets.ScrollView)) {
+            throw new IllegalArgumentException("Cannot move content into a virtualized viewport");
+        }
         for (@Nullable Widget p = destination; p != null; p = p.parent) {
             if (p == node) throw new IllegalArgumentException("Tree cycle");
         }

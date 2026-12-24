@@ -257,8 +257,8 @@ final class ParagraphLayout {
                     float height = style.fontSize() * style.lineHeightMultiplier();
                     float mid = constraints.writingMode().isVertical() ? 0
                             : (metrics.ascent() + metrics.descent()) * (style.fontSize() / metrics.unitsPerEm()) / 2;
-                    before = Math.max(before, height / 2 + mid);
-                    after = Math.max(after, height / 2 - mid);
+                    before = Math.max(before, Math.max(0f, height / 2 + mid));
+                    after = Math.max(after, Math.max(0f, height / 2 - mid));
                 }
             }
             index++;

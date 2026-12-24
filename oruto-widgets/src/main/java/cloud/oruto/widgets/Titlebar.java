@@ -102,27 +102,30 @@ public final class Titlebar extends Component {
     }
 
     /// Uses published hit geometry so failed or pending layouts never alter native hit regions.
-    private boolean contains(@Nullable Widget widget, float x, float y) {
+    private boolean contains(@Nullable Widget widget, float x, float y, boolean allowBlocked) {
         if (widget == null || !isMounted()) return false;
         @Nullable var hits = runtime().lastHitTestSnapshot();
         @Nullable var entry = hits == null ? null : hits.entry(widget, null);
         return entry != null && entry.worldBounds().contains(x, y) && entry.clipBounds().contains(x, y)
-                && !hits.isBlocked(widget, null);
+                && (allowBlocked || !hits.isBlocked(widget, null));
     }
 
     /// Maps window client coordinates to native caption semantics.
     public NonClientHitRegion hitTest(float logicalX, float logicalY) {
-        if (!contains(this, logicalX, logicalY) || contains(leading, logicalX, logicalY)
-                || contains(trailing, logicalX, logicalY)) return NonClientHitRegion.CLIENT;
-        if (contains(minimizeButton, logicalX, logicalY)) return NonClientHitRegion.MINIMIZE_BUTTON;
-        if (contains(maximizeButton, logicalX, logicalY)) return NonClientHitRegion.MAXIMIZE_BUTTON;
-        if (contains(closeButton, logicalX, logicalY)) return NonClientHitRegion.CLOSE_BUTTON;
+        if (!contains(this, logicalX, logicalY, false) || contains(leading, logicalX, logicalY, true)
+                || contains(trailing, logicalX, logicalY, true)) return NonClientHitRegion.CLIENT;
+        if (contains(minimizeButton, logicalX, logicalY, false)) return NonClientHitRegion.MINIMIZE_BUTTON;
+        if (contains(maximizeButton, logicalX, logicalY, false)) return NonClientHitRegion.MAXIMIZE_BUTTON;
+        if (contains(closeButton, logicalX, logicalY, false)) return NonClientHitRegion.CLOSE_BUTTON;
         return NonClientHitRegion.DRAG_AREA;
     }
 
-    /// Makes the native button independently keyboard accessible.
+    /// Makes the native button independently keyboard accessible with neutral theme ink.
     private static Widget button(StandardIcon icon, String name, Runnable action, float width, float height) {
-        return ActionButton.of("", action).leadingIcon(icon).controlStyle(ControlStyle.QUIET)
+        return ActionButton.of("", action).leadingIcon(icon)
+                .variant(cloud.oruto.widgets.theme.ControlVariant.PRIMARY)
+                .controlStyle(ControlStyle.QUIET)
+                .size(cloud.oruto.widgets.theme.ControlSize.S)
                 .semanticName(name).fixedSize(width, height);
     }
 
@@ -134,6 +137,7 @@ public final class Titlebar extends Component {
         var reserved = adapter == null ? Rect.EMPTY : adapter.captionControlsInset();
         if (adapter != null) {
             cx.runtime().scheduleAfterCommit(() -> {
+                if (!isMounted()) return;
                 adapter.setHitTestHandler(this::hitTest);
                 adapter.setTitlebarMode(TitlebarMode.MERGED);
                 cx.scope().onDispose(() -> {
@@ -146,8 +150,10 @@ public final class Titlebar extends Component {
                 });
             });
         }
+        var activeTheme = Theme.from(env);
         float w = Math.max(44, reserved.width() / 3);
-        float h = Math.max(40, reserved.height());
+        float h = Math.max(40, Math.max(reserved.height(),
+                activeTheme.height(cloud.oruto.widgets.theme.ControlSize.M) + 8));
         minimizeButton = button(StandardIcon.WINDOW_MINIMIZE, "Minimize", () -> minimize.run(), w, h);
         maximizeButton = button(maximized ? StandardIcon.WINDOW_RESTORE : StandardIcon.WINDOW_MAXIMIZE,
                 maximized ? "Restore" : "Maximize", () -> maximize.run(), w, h);
@@ -157,18 +163,27 @@ public final class Titlebar extends Component {
                 : Row.create().children(closeButton, minimizeButton, maximizeButton);
         var content = new ArrayList<Widget>();
         if (!right) content.add(buttons);
-        if (leading != null) content.add(new ContentSlot(leading));
-        var caption = Box.create().style(s -> s.paddingInline(12).foreground(Theme.from(env).palette().textPrimary()));
+        if (leading != null) content.add(Box.create().style(s -> s.paddingInline(4).paddingBlock(4))
+                .child(new ContentSlot(leading)));
+        var caption = Box.create().clipContent(true).style(s -> s.paddingInline(14));
         if (env.containsLocal(TextWidget.FONTS)) {
-            caption.child(TextWidget.of(title).style(s ->
+            caption.child(TextWidget.of(title).maxLines(1).style(s ->
                     s.bind(StyleKey.FOREGROUND, () -> Theme.from(env).palette().textPrimary())));
         }
         content.add(FlexItem.grow(1).applyTo(caption));
-        if (trailing != null) content.add(new ContentSlot(trailing));
+        if (trailing != null) content.add(Box.create().style(s -> s.paddingInline(8).paddingBlock(4))
+                .child(new ContentSlot(trailing)));
         if (right) content.add(buttons);
+        var divider = Box.create().height(1).style(s -> s.bind(StyleKey.BACKGROUND, () -> {
+            var current = Theme.from(env);
+            return Brush.solid(current.appearance() == cloud.oruto.widgets.theme.ThemeAppearance.HIGH_CONTRAST
+                    ? current.palette().border() : current.palette().borderSubtle());
+        }));
+        var bar = Row.create().gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(content.toArray(Widget[]::new));
         return Box.create().style(s -> s.bind(StyleKey.BACKGROUND,
                         () -> Brush.solid(Theme.from(env).palette().surface())))
-                .child(Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(content.toArray(Widget[]::new)));
+                .child(cloud.oruto.core.widgets.Column.create()
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(bar, divider));
     }
 }

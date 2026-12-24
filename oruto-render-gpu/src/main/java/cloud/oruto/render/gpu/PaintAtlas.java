@@ -104,14 +104,19 @@ final class PaintAtlas {
         }
     }
 
-    /// Maps the selected interpolation space back to linear RGB.
+    /// Maps the selected interpolation space back to linear RGB using premultiplied alpha.
     private static Color mix(Color a, Color b, float t, GradientInterpolation space) {
         if (space == GradientInterpolation.OKLAB) return a.lerpOklab(b, t);
         boolean encoded = space == GradientInterpolation.SRGB;
         a = encoded ? a.toSrgb() : a.toLinearSrgb();
         b = encoded ? b.toSrgb() : b.toLinearSrgb();
-        return Color.of(a.space(), a.c0() + t * (b.c0() - a.c0()), a.c1() + t * (b.c1() - a.c1()),
-                a.c2() + t * (b.c2() - a.c2()), a.alpha() + t * (b.alpha() - a.alpha())).toLinearSrgb();
+        float la = a.alpha(), ra = b.alpha();
+        float alpha = la + t * (ra - la);
+        if (alpha <= 1e-8f) return Color.TRANSPARENT.toLinearSrgb();
+        float c0 = (a.c0() * la + t * (b.c0() * ra - a.c0() * la)) / alpha;
+        float c1 = (a.c1() * la + t * (b.c1() * ra - a.c1() * la)) / alpha;
+        float c2 = (a.c2() * la + t * (b.c2() * ra - a.c2() * la)) / alpha;
+        return Color.of(a.space(), c0, c1, c2, alpha).toLinearSrgb();
     }
 
     /// Quantizes one UNORM component.

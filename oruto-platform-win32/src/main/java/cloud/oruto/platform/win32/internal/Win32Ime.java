@@ -133,7 +133,9 @@ public final class Win32Ime implements ImeInputCapability {
 
     /// Reads the complete new state before invoking any potentially reentrant listeners.
     private void read(int flags) {
-        composing = true;
+        // Standalone GCS_RESULTSTR commits (e.g. emoji picker) must not lock WM_CHAR delivery.
+        boolean hasComposition = (flags & 0xB8) != 0 || flags == 0;
+        if (hasComposition) composing = true;
         var context = ImmGetContext.pointer(window.hwnd);
         if (context.address() == 0) return;
         @Nullable String result = null;
@@ -142,7 +144,7 @@ public final class Win32Ime implements ImeInputCapability {
         int cursor = 0;
         try (var arena = Arena.ofConfined()) {
             if ((flags & 0x800) != 0) result = new String(bytes(arena, context, 0x800), StandardCharsets.UTF_16LE);
-            if ((flags & 0xB8) != 0 || flags == 0) {
+            if (hasComposition) {
                 text = new String(bytes(arena, context, 8), StandardCharsets.UTF_16LE);
                 attributes = bytes(arena, context, 16);
                 cursor = ImmGetCompositionStringW.number(context, 128, NULL, 0);

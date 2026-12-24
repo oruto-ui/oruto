@@ -15,10 +15,11 @@ final class DevToolsController {
     /// Binds this controller to one runtime.
     DevToolsController(DevToolsSession session) { this.session = session; }
 
-    /// F12 is also available without keyboard focus.
+    /// Unmodified F12 or Alt+Shift+D toggles the inspector; Alt+Shift+P toggles picking.
     boolean key(KeyEvent event) {
         boolean chord = event.modifiersMask() == (KeyEvent.ALT | KeyEvent.SHIFT);
-        boolean toggle = event.physicalKey() == PhysicalKey.F12 || chord && event.physicalKey() == PhysicalKey.D;
+        boolean toggle = event.physicalKey() == PhysicalKey.F12 && event.modifiersMask() == 0
+                || chord && event.physicalKey() == PhysicalKey.D;
         if (!toggle && !(chord && event.physicalKey() == PhysicalKey.P)) return false;
         if (event.action() == KeyAction.DOWN) {
             if (toggle) session.toggle();

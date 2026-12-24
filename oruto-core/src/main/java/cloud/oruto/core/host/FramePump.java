@@ -216,6 +216,12 @@ final class FramePump implements AutoCloseable {
         checkFailure();
     }
 
+    /// Forces the next submission to repaint the full surface rather than reusing prior damage.
+    void invalidateDamage() {
+        if (worker == null) previous = null;
+        else replay = true;
+    }
+
     /// Retains the delta base but forces full damage after reactivation.
     private void trim() {
         previous = null;

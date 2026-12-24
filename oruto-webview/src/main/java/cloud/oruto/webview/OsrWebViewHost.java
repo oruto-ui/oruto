@@ -35,6 +35,10 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
     private float scale;
     /// Focus and composition flags.
     private boolean focused, composing;
+    /// Active drag pointer captured by this browser surface, or -1.
+    private int dragPointer = -1;
+    /// Owner UI thread recorded during mount for synchronous same-thread cursor updates.
+    private @Nullable Thread uiThread;
     /// Candidate placement.
     ImeAnchor anchor = new ImeAnchor(Rect.EMPTY, Rect.EMPTY, ImeTextOrientation.HORIZONTAL);
 
@@ -46,6 +50,14 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
         focusable(true);
         onPointer(EventPhase.AT_TARGET, context -> {
             var p = context.event();
+            if (p.action() == PointerAction.DOWN && p.button() == 1 && dragPointer == -1) {
+                dragPointer = p.pointerId();
+                runtime().inputDispatcher().setPointerCapture(dragPointer, this, null);
+            } else if ((p.action() == PointerAction.UP || p.action() == PointerAction.CANCEL)
+                    && p.pointerId() == dragPointer) {
+                runtime().inputDispatcher().releasePointerCapture(dragPointer);
+                dragPointer = -1;
+            }
             engine.sendPointerEvent(new PointerEvent(p.pointerId(), p.kind(), p.tool(), p.action(),
                     p.x() - bounds.x(), p.y() - bounds.y(), p.pressure(), p.scrollDeltaX(), p.scrollDeltaY(),
                     p.momentumScroll(), p.button(), p.buttonsMask(), p.modifiersMask(), p.timestampNanos(),
@@ -58,6 +70,7 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
     /// Attaches both the input and rendering endpoints.
     @Override protected void onMount() {
         super.onMount();
+        uiThread = Thread.currentThread();
         controller.osr = this;
         engine.attach(channel);
         remove = Objects.requireNonNull(environment().get(WindowHostSession.CURRENT)).observeEmbedding(this::sync);
@@ -70,13 +83,14 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
         @Nullable var hits = runtime().hitTestSnapshot(runtime().commitVersion());
         @Nullable var entry = hits == null ? null : hits.entry(this, null);
         if (entry == null) return;
-        if (scale == 0) controller.start();
+        boolean initial = scale == 0;
         var r = entry.worldBounds();
         float next = Objects.requireNonNull(environment().get(WindowHostSession.CURRENT)).surfaceScaleFactor();
         boolean resize = bounds.width() != r.width() || bounds.height() != r.height() || next != scale;
         bounds = r;
         scale = next;
         if (resize && !r.isEmpty()) engine.resize(r.width(), r.height(), next);
+        if (initial) controller.start();
         @Nullable var target = runtime().focusManager().currentFocus();
         boolean active = target != null && target.widget() == this;
         if (active != focused) engine.setFocused(focused = active);
@@ -85,20 +99,37 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
     /// Removes all producer endpoints.
     @Override protected void onUnmount() {
         if (remove != null) remove.run();
+        dragPointer = -1;
+        uiThread = null;
         super.onUnmount();
         controller.disconnect();
         channel.close();
     }
-    /// Updates the browser cursor.
-    public void cursorShape(CursorShape value) { style(s -> s.cursor(value)); }
+    /// Updates the browser cursor synchronously on the UI thread, or marshals from worker threads.
+    public void cursorShape(CursorShape value) {
+        if (!isMounted()) {
+            style(s -> s.cursor(value));
+            return;
+        }
+        var phase = runtime().currentPhase();
+        if (Thread.currentThread() == uiThread && (phase == cloud.oruto.core.CommitPhase.IDLE
+                || phase == cloud.oruto.core.CommitPhase.EVENT_BATCH
+                || phase == cloud.oruto.core.CommitPhase.POST_COMMIT_EFFECTS)) {
+            style(s -> s.cursor(value));
+            return;
+        }
+        environment().get(cloud.oruto.core.environment.Environment.UI_EXECUTOR).execute(() -> {
+            if (isMounted()) style(s -> s.cursor(value));
+        });
+    }
     /// Browser accepts native edits.
     @Override public boolean acceptsEdits() { return true; }
     /// Current preedit status.
     @Override public boolean hasPreedit() { return composing; }
-    /// Delivers physical keys exactly once.
+    /// Delivers physical keys exactly once while letting Tab traverse focus.
     @Override public void handleKey(RoutedEventContext<KeyEvent> context) {
         engine.sendKeyEvent(context.event());
-        context.preventDefault();
+        if (context.event().physicalKey() != PhysicalKey.TAB) context.preventDefault();
     }
     /// Cancels transient input on blur.
     @Override public void focusLost() { composing = focused = false; engine.setFocused(false); }
@@ -124,6 +155,13 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
                 tx.preeditText(), -1, -1, List.of(), 0, 0));
         return EditApplyResult.APPLIED;
     }
-    /// Last engine-provided window-relative caret.
-    @Override public ImeAnchor imeAnchor() { return anchor; }
+    /// Last engine-provided caret translated into window coordinates.
+    @Override public ImeAnchor imeAnchor() {
+        var caret = anchor.caretLogical();
+        var clause = anchor.targetClauseLogical();
+        return new ImeAnchor(
+                clause.isEmpty() ? Rect.EMPTY : new Rect(bounds.x() + clause.x(), bounds.y() + clause.y(), clause.width(), clause.height()),
+                caret.isEmpty() ? Rect.EMPTY : new Rect(bounds.x() + caret.x(), bounds.y() + caret.y(), caret.width(), caret.height()),
+                anchor.orientation());
+    }
 }

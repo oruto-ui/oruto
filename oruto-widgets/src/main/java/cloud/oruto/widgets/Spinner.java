@@ -47,7 +47,7 @@ public final class Spinner extends Indicator<Spinner> {
                 else arc.lineTo(x, y);
             }
             canvas.strokePath(arc.build(), Stroke.width(width).capRound(),
-                    Brush.solid(c.isDisabled() ? p.textDisabled() : p.accent()));
+                    Brush.solid(c.isEffectivelyDisabled() ? p.textDisabled() : p.accent()));
         }
     }
 }

@@ -3,7 +3,13 @@ package cloud.oruto.core.widgets;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.ContainerWidget;
 import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.input.EventPhase;
+import cloud.oruto.core.input.PointerAction;
+import cloud.oruto.core.input.RoutedEventContext;
+import cloud.oruto.core.input.PointerEvent;
 import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.IntrinsicContext;
+import cloud.oruto.core.layout.IntrinsicKind;
 import cloud.oruto.core.layout.LayoutContext;
 import cloud.oruto.core.layout.LayoutMetrics;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -16,13 +22,48 @@ public final class ScrollView extends ContainerWidget {
     private double scrollX;
     /// Vertical content coordinate at the viewport origin.
     private double scrollY;
+    /// Last measured child extents for clamping interactive scroll input.
+    private float contentWidth, contentHeight;
+    /// Last measured viewport extents for clamping interactive scroll input.
+    private float viewportWidth, viewportHeight;
+    /// Whether the child width is constrained to the viewport width for vertical-only scrolling.
+    private boolean fitWidth;
 
     /// Starts with empty content.
-    public ScrollView() {}
+    public ScrollView() {
+        onPointer(EventPhase.AT_TARGET, this::onScroll);
+        onPointer(EventPhase.BUBBLING, this::onScroll);
+    }
 
     /// Starts at the origin of the given content.
     public ScrollView(Widget child) {
+        this();
         child(child);
+    }
+
+    /// Consumes wheel and trackpad scrolling clamped to the measured content extent.
+    private void onScroll(RoutedEventContext<PointerEvent> cx) {
+        var event = cx.event();
+        if (event.action() != PointerAction.SCROLL || cx.isDefaultPrevented()) return;
+        double maxX = Math.max(0d, contentWidth - viewportWidth);
+        double maxY = Math.max(0d, contentHeight - viewportHeight);
+        double nextX = Math.clamp(scrollX + event.scrollDeltaX(), 0d, maxX);
+        double nextY = Math.clamp(scrollY + event.scrollDeltaY(), 0d, maxY);
+        if (nextX != scrollX || nextY != scrollY) {
+            scrollTo(nextX, nextY);
+            cx.preventDefault();
+            cx.stopPropagation();
+        }
+    }
+
+    /// Constrains the child's width to the viewport width when enabled for vertical scrolling.
+    public ScrollView fitWidth(boolean value) {
+        checkMutation();
+        if (fitWidth != value) {
+            fitWidth = value;
+            markDirty(DirtyDomain.LAYOUT);
+        }
+        return this;
     }
 
     /// Creates a viewport for a single content subtree.
@@ -86,11 +127,26 @@ public final class ScrollView extends ContainerWidget {
     /// Fills bounded axes and uses the requested minimum along unbounded axes.
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
+        contentWidth = contentHeight = 0;
+        var childLimits = fitWidth && Float.isFinite(constraints.maxWidth())
+                ? new BoxConstraints(constraints.maxWidth(), constraints.maxWidth(), 0, Float.POSITIVE_INFINITY)
+                : BoxConstraints.unbounded();
         for (var child : children()) {
-            cx.layout(child, BoxConstraints.unbounded(), false);
+            var measured = cx.layout(child, childLimits, false);
+            contentWidth = Math.max(contentWidth, measured.width());
+            contentHeight = Math.max(contentHeight, measured.height());
             cx.place(child, 0, 0);
         }
-        return viewport(constraints);
+        var size = viewport(constraints);
+        viewportWidth = size.width();
+        viewportHeight = size.height();
+        return size;
+    }
+
+    /// Clipped viewports decouple ancestor intrinsic sizing from unbounded content.
+    @Override
+    public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        return 0;
     }
 
     /// A clipped viewport's own size is independent of its contents.

@@ -41,9 +41,18 @@ final class D3D11Swapchain implements GpuSwapchain {
         try (var arena = Arena.ofConfined();
              var factory = create(CreateDXGIFactory1, ints(arena, 0x50c83a1c, 0x4c48e072, 0x3036b087, 0xd0a636fa))) {
             // DXGI_USAGE_SHADER_INPUT | DXGI_USAGE_RENDER_TARGET_OUTPUT permits direct backdrop reads.
-            var desc = ints(arena, width, height, 87, 0, 1, 0, 0x30, 2, 0, 4, 3, 0);
-            chain = create(CreateSwapChainForHwnd, factory.ptr(), device.ptr(),
-                    MemorySegment.ofAddress(handle.nativeHandle()), desc, NULL, NULL);
+            // Prefer DXGI_SCALING_NONE (1) to avoid stretching old frames during resize.
+            var desc = ints(arena, width, height, 87, 0, 1, 0, 0x30, 2, 1, 4, 3, 0);
+            Com created;
+            try {
+                created = create(CreateSwapChainForHwnd, factory.ptr(), device.ptr(),
+                        MemorySegment.ofAddress(handle.nativeHandle()), desc, NULL, NULL);
+            } catch (RuntimeException unavailable) {
+                desc.set(JAVA_INT, 8 * 4, 0);
+                created = create(CreateSwapChainForHwnd, factory.ptr(), device.ptr(),
+                        MemorySegment.ofAddress(handle.nativeHandle()), desc, NULL, NULL);
+            }
+            chain = created;
         }
         try {
             buffer(width, height);

@@ -79,6 +79,30 @@ final class SelectionRegionTest {
             assertEquals("", region.selectedText());
             host.pressKey(PhysicalKey.LEFT, KeyEvent.SHIFT, null);
             assertEquals("b", region.selectedText());
+            var alphas = new java.util.ArrayList<Float>();
+            region.paintOverlay(new cloud.oruto.scene.Canvas() {
+                @Override public void withTransform(cloud.oruto.base.geometry.Affine t, java.util.function.Consumer<cloud.oruto.scene.Canvas> b) {}
+                @Override public void withClip(cloud.oruto.base.geometry.Rect r, java.util.function.Consumer<cloud.oruto.scene.Canvas> b) {}
+                @Override public void withClip(cloud.oruto.base.geometry.RoundedRect r, java.util.function.Consumer<cloud.oruto.scene.Canvas> b) {}
+                @Override public void withClip(cloud.oruto.scene.Path p, cloud.oruto.scene.FillRule f, java.util.function.Consumer<cloud.oruto.scene.Canvas> b) {}
+                @Override public void withLayer(cloud.oruto.scene.LayerSpec s, java.util.function.Consumer<cloud.oruto.scene.Canvas> b) {}
+                @Override public void fillRect(cloud.oruto.base.geometry.Rect r, cloud.oruto.scene.Brush brush) {
+                    if (brush instanceof cloud.oruto.scene.SolidBrush s) alphas.add(s.color().alpha());
+                }
+                @Override public void fillRoundedRect(cloud.oruto.base.geometry.RoundedRect r, cloud.oruto.scene.Brush brush) {}
+                @Override public void strokeRoundedRect(cloud.oruto.base.geometry.RoundedRect r, float w, cloud.oruto.scene.Brush brush) {}
+                @Override public void drawTriangleMesh(cloud.oruto.scene.TriangleMesh m) {}
+                @Override public void drawOpticalGlass(cloud.oruto.base.geometry.RoundedRect r, cloud.oruto.scene.OpticalGlassSpec s) {}
+                @Override public void drawShadow(cloud.oruto.base.geometry.RoundedRect r, cloud.oruto.scene.Shadow s) {}
+                @Override public void fillPath(cloud.oruto.scene.Path p, cloud.oruto.scene.FillRule f, cloud.oruto.scene.Brush b) {}
+                @Override public void strokePath(cloud.oruto.scene.Path p, cloud.oruto.scene.Stroke s, cloud.oruto.scene.Brush b) {}
+                @Override public void drawImage(cloud.oruto.base.resource.ImageResourceId id, cloud.oruto.base.geometry.Rect d, @org.jetbrains.annotations.Nullable cloud.oruto.base.geometry.Rect s, cloud.oruto.scene.ImageSampling sm, float o) {}
+                @Override public void drawGlyphRun(cloud.oruto.base.resource.GlyphRun run, float x, float y, cloud.oruto.scene.Brush b) {}
+                @Override public void drawDisplayList(cloud.oruto.scene.DisplayList child) {}
+                @Override public void drawExternalSurface(cloud.oruto.base.resource.ExternalSurfaceId id, long rev, cloud.oruto.base.geometry.Rect d, cloud.oruto.scene.ImageSampling sm, float o) {}
+            }, new cloud.oruto.base.geometry.Rect(0, 0, 360, 240));
+            assertFalse(alphas.isEmpty());
+            assertTrue(alphas.stream().allMatch(alpha -> alpha > 0f && alpha < 0.6f), "Expected translucent selection tint: " + alphas);
         }
     }
 }

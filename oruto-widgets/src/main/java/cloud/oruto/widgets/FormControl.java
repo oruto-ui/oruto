@@ -57,10 +57,12 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
         return LayoutMetrics.of(size.width(), size.height());
     }
 
-    /// Positions an inline accessory relative to the start of a local box.
+    /// Positions an inline accessory relative to the start of a local box, respecting RTL horizontal layout.
     final Rect slot(Rect box, float start, float length, float thickness) {
-        return vertical() ? new Rect(box.centerX() - thickness / 2, box.y() + start, thickness, length)
-                : new Rect(box.x() + start, box.centerY() - thickness / 2, length, thickness);
+        if (vertical()) return new Rect(box.centerX() - thickness / 2, box.y() + start, thickness, length);
+        boolean rtl = environment().get(Environment.TEXT_DIRECTION) == cloud.oruto.text.TextDirection.RTL;
+        float x = rtl ? box.maxX() - start - length : box.x() + start;
+        return new Rect(x, box.centerY() - thickness / 2, length, thickness);
     }
 
     /// Inline length of the box.
@@ -74,12 +76,17 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
         return vertical() ? label.extent().height() : label.extent().width();
     }
 
-    /// Centers text on the block axis.
+    /// Centers text on the block axis and respects RTL horizontal direction.
     final void text(Canvas canvas, Rect box, float start, @Nullable TextLayoutResult label, Color ink) {
         if (label == null) return;
         var extent = label.extent();
-        canvas.drawGlyphRuns(label.glyphRuns(), vertical() ? box.centerX() - extent.width() / 2 : box.x() + start,
-                vertical() ? box.y() + start : box.centerY() - extent.height() / 2, Brush.solid(ink));
+        if (vertical()) {
+            canvas.drawGlyphRuns(label.glyphRuns(), box.centerX() - extent.width() / 2, box.y() + start, Brush.solid(ink));
+            return;
+        }
+        boolean rtl = environment().get(Environment.TEXT_DIRECTION) == cloud.oruto.text.TextDirection.RTL;
+        float x = rtl ? box.maxX() - start - extent.width() : box.x() + start;
+        canvas.drawGlyphRuns(label.glyphRuns(), x, box.centerY() - extent.height() / 2, Brush.solid(ink));
     }
 
     /// Tests one of the control's own transient states.
@@ -101,9 +108,12 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
         /// Captured pointer.
         private int pointer;
 
-        /// Handles cancellation on removal and release outside a target.
+        /// Handles cancellation on removal, drag-outside feedback, and release over the same live part.
         @Override public void pointer(C c, RoutedEventContext<PointerEvent> cx) {
             var event = cx.event();
+            if (event.button() > 1 && (event.action() == PointerAction.DOWN || event.action() == PointerAction.UP)) {
+                return;
+            }
             @Nullable var part = cx.targetPartId();
             if (event.action() == PointerAction.DOWN && !armed) {
                 if (part != null && c.isPartDisabled(part)) return;
@@ -113,6 +123,11 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
                 armed = true;
                 if (part == null) c.setPseudoState(PseudoState.PRESSED, true);
                 else c.setPartPseudoState(part, PseudoState.PRESSED, true);
+            } else if (armed && pointer == event.pointerId() && event.action() == PointerAction.MOVE) {
+                var hits = c.runtime().lastHitTestSnapshot();
+                boolean inside = hits != null && isOverTarget(hits, event, c, part);
+                if (part == null) c.setPseudoState(PseudoState.PRESSED, inside);
+                else c.setPartPseudoState(part, PseudoState.PRESSED, inside);
             } else if (armed && pointer == event.pointerId()
                     && (event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL)) {
                 armed = false;
@@ -133,12 +148,27 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
             }
         }
 
-        /// Leaves unclaimed keys to default navigation.
+        /// Checks whether the pointer sample lies over the armed control or subpart.
+        private static <C extends FormControl<C>> boolean isOverTarget(HitTestSnapshot hits, PointerEvent event,
+                                                                        C c, @Nullable PartId part) {
+            int i = hits.entries().size();
+            while ((i = hits.hitIndex(event.x(), event.y(), event.kind(), i)) >= 0) {
+                var hit = hits.entries().get(i);
+                if (hit.widget() == c && hit.partId() == part) return !hit.disabled();
+                if (hit.policy() != HitTestPolicy.TRANSLUCENT) return false;
+            }
+            return false;
+        }
+
+        /// Leaves unclaimed keys and modified activation keys to default navigation.
         @Override public void key(C c, RoutedEventContext<KeyEvent> cx) {
             var event = cx.event();
             if (event.action() == KeyAction.UP) return;
             var key = event.physicalKey();
             if (key == PhysicalKey.SPACE || key == PhysicalKey.ENTER) {
+                if ((event.modifiersMask() & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META | KeyEvent.SHIFT)) != 0) {
+                    return;
+                }
                 if (event.action() == KeyAction.DOWN) c.activate(cx.targetPartId());
             } else if (!c.navigate(key, cx.targetPartId())) return;
             cx.preventDefault();

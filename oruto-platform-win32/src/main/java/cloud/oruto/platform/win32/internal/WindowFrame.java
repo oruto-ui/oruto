@@ -196,11 +196,32 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
             if (mode == TitlebarMode.SYSTEM) return Long.MIN_VALUE;
             if ((GetWindowLongW.number(window.hwnd, -16) & 0x40000) != 0 && IsZoomed.number(window.hwnd) == 0) {
                 int dpi = GetDpiForWindow.number(window.hwnd);
+                if (dpi == 0) dpi = 96;
                 int edge = GetSystemMetricsForDpi.number(32, dpi) + GetSystemMetricsForDpi.number(92, dpi);
                 var size = window.metrics().physicalSize();
                 boolean left = x < edge;
                 boolean right = x >= size.width() - edge;
-                if (y < edge) return left ? 13 : right ? 14 : 12;
+                if (y < edge) {
+                    if (left) return 13;
+                    if (right) return 14;
+                    if (handler != null) {
+                        var region = handler.apply(x / scale, y / scale);
+                        if (region == NonClientHitRegion.MINIMIZE_BUTTON
+                                || region == NonClientHitRegion.MAXIMIZE_BUTTON
+                                || region == NonClientHitRegion.CLOSE_BUTTON) {
+                            int thin = Math.min(edge, Math.round(4 * scale));
+                            if (y >= thin) {
+                                return switch (region) {
+                                    case MINIMIZE_BUTTON -> 8;
+                                    case MAXIMIZE_BUTTON -> 9;
+                                    case CLOSE_BUTTON -> 20;
+                                    default -> 12;
+                                };
+                            }
+                        }
+                    }
+                    return 12;
+                }
                 if (y >= size.height() - edge) return left ? 16 : right ? 17 : 15;
                 if (left) return 10;
                 if (right) return 11;

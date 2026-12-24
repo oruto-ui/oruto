@@ -132,4 +132,64 @@ final class NavigationAndOverlayControlsTest {
             assertFalse(menu.isExpanded());
         }
     }
+
+    /// Overflowing ComboBox scrolls via wheel without recentering on hover, and ignores right-click activation.
+    @Test void comboWheelScrollAndRightClickIgnored() {
+        var items = java.util.stream.IntStream.rangeClosed(1, 20).mapToObj(i -> "Item " + i).toList();
+        var combo = ComboBox.of(items, "Item 1");
+        try (var app = host()) {
+            app.mount(Column.create().children(combo.testTag("combo")));
+            var trigger = app.requireByTestTag("combo").bounds();
+            var ui = app.runtime();
+            // Right-click must not open the dropdown.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
+                    trigger.centerX(), trigger.centerY(), 1, 0, 0, false, 2, 2, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            app.commit();
+            assertFalse(combo.isExpanded());
+            app.click(app.requireByTestTag("combo"));
+            assertTrue(combo.isExpanded());
+            // Scroll down so early items move out of view.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.SCROLL,
+                    trigger.centerX(), trigger.maxY() + 20, 0, 0, 120, false, 0, 0, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            app.commit();
+            assertNull(app.findByRoleAndName(SemanticRole.LIST_ITEM, "Item 1"));
+            var visibleItem = requireNonNull(app.findAll(n -> n.role() == SemanticRole.LIST_ITEM).getFirst());
+            String firstLabel = visibleItem.name();
+            // Hovering the first visible item must not recenter/scroll back toward Item 1.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.MOVE,
+                    visibleItem.bounds().centerX(), visibleItem.bounds().centerY(), 0, 0, 0, false, 0, 0, 0,
+                    app.nowNanos(), ui.surfaceGeneration(), ui.commitVersion()));
+            app.commit();
+            assertEquals(firstLabel, app.findAll(n -> n.role() == SemanticRole.LIST_ITEM).getFirst().name());
+        }
+    }
+
+    /// Tabs body remains bounded to its parent container height without overflowing.
+    @Test void tabsBoundedHeight() {
+        var tabs = Tabs.of(List.of(TabItem.of(0, "One", () -> Box.create().size(200, 100))), 0);
+        try (var app = host()) {
+            // Wrap in Column so the root's tight viewport constraint does not override the 180px box.
+            app.mount(Column.create().children(Box.create().size(300, 180).child(tabs)));
+            var bounds = requireNonNull(tabs.layoutGeometry()).snappedLogicalBounds();
+            assertTrue(bounds.height() <= 180f, "Expected tabs height <= 180, got " + bounds.height());
+            var panel = requireNonNull(app.findByRoleAndName(SemanticRole.TAB_PANEL, "One"));
+            assertTrue(panel.bounds().maxY() <= 180f, "Expected panel maxY <= 180, got " + panel.bounds().maxY());
+        }
+    }
+
+    /// A ComboBox inside nested containers opens its dropdown directly below the trigger without double-counting offsets.
+    @Test void comboPopupAlignedUnderNestedTrigger() {
+        var combo = ComboBox.of(List.of("Follow OS", "Light", "Dark"), "Follow OS").testTag("nested");
+        try (var app = host()) {
+            app.mount(Column.create().children(Box.create().child(
+                    Row.create().children(Box.create().width(180), combo))));
+            var trigger = app.requireByTestTag("nested").bounds();
+            app.click(app.requireByTestTag("nested"));
+            var item = requireNonNull(app.findByRoleAndName(SemanticRole.LIST_ITEM, "Light"));
+            assertTrue(item.bounds().x() >= trigger.x() - 1f && item.bounds().x() <= trigger.x() + 1f,
+                    "Expected dropdown x near " + trigger.x() + ", got " + item.bounds().x());
+        }
+    }
 }

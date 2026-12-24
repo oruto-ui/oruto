@@ -244,4 +244,20 @@ final class StyleTest {
             assertFalse(resolver.isAnimating());
         }
     }
+
+    /// Inherited font weight propagates through intermediate unstyled containers.
+    @Test
+    void inheritedFontWeightPropagatesThroughContainers() {
+        var leaf = new ContainerWidget();
+        var middle = new ContainerWidget().children(leaf);
+        var root = new ContainerWidget().children(middle).style(s -> s.fontWeight(700f));
+        try (var runtime = new UiRuntime()) {
+            runtime.mount(root);
+            runtime.commitFrame(1);
+            assertEquals(700f, leaf.presented(StyleKey.FONT_WEIGHT));
+            runtime.runEventBatch(() -> root.style(s -> s.fontWeight(300f)));
+            runtime.commitFrame(2);
+            assertEquals(300f, leaf.presented(StyleKey.FONT_WEIGHT));
+        }
+    }
 }

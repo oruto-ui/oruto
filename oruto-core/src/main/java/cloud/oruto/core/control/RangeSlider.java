@@ -16,11 +16,13 @@ import cloud.oruto.core.input.PointerAction;
 import cloud.oruto.core.input.PointerEvent;
 import cloud.oruto.core.input.RoutedEventContext;
 import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.IntrinsicKind;
 import cloud.oruto.core.layout.LayoutContext;
 import cloud.oruto.core.layout.LayoutMetrics;
 import cloud.oruto.core.semantics.SemanticAction;
 import cloud.oruto.core.semantics.SemanticRole;
 import cloud.oruto.core.style.PseudoState;
+import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import java.util.List;
@@ -164,30 +166,57 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
         /// Keeps the original grab point relative to the thumb center.
         private float lowerGrab, upperGrab;
 
+        /// Chooses the nearest thumb when pressing directly on the rail.
+        private static PartId nearestThumb(RangeSlider c, double value) {
+            double low = c.lower(), high = c.upper();
+            if (low == high) return value < high ? LOWER_THUMB : UPPER_THUMB;
+            return Math.abs(value - low) <= Math.abs(value - high) ? LOWER_THUMB : UPPER_THUMB;
+        }
+
         /// Handles drag state independently for each endpoint.
         @Override
         public void pointer(RangeSlider c, RoutedEventContext<PointerEvent> cx) {
-            @Nullable PartId part = cx.targetPartId();
-            if (part != LOWER_THUMB && part != UPPER_THUMB) return;
             var event = cx.event();
+            if (event.button() > 1 && (event.action() == PointerAction.DOWN || event.action() == PointerAction.UP)) {
+                return;
+            }
+            @Nullable PartId part = cx.targetPartId();
             int id = event.pointerId();
+            var dispatcher = c.runtime().inputDispatcher();
+            if (event.action() == PointerAction.DOWN && (part == null || part == TRACK)) {
+                var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
+                @Nullable HitTestEntry rail = hits.entry(c, TRACK);
+                var bounds = rail == null ? c.hitEntry().worldBounds() : rail.worldBounds();
+                if (bounds.width() <= 0) return;
+                double fraction = Math.clamp((event.x() - bounds.x()) / bounds.width(), 0f, 1f);
+                double next = c.min + fraction * (c.max - c.min);
+                PartId chosen = nearestThumb(c, next);
+                c.adjust(chosen, next);
+                if (chosen == LOWER_THUMB) lowerGrab = 0;
+                else upperGrab = 0;
+                c.runtime().focusManager().requestFocus(new FocusTarget(c, chosen), false);
+                dispatcher.setPointerCapture(id, c, chosen);
+                c.setPartPseudoState(chosen, PseudoState.PRESSED, true);
+                return;
+            }
+            if (part != LOWER_THUMB && part != UPPER_THUMB) return;
             boolean pressed = (c.partPseudoStateMask(part) & PseudoState.PRESSED.mask()) != 0;
             if (event.action() == PointerAction.DOWN && !pressed) {
                 c.runtime().focusManager().requestFocus(new FocusTarget(c, part), false);
-                c.runtime().inputDispatcher().setPointerCapture(id, c, part);
+                dispatcher.setPointerCapture(id, c, part);
                 var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
                 float grab = event.x() - Objects.requireNonNull(hits.entry(c, part)).worldBounds().centerX();
                 if (part == LOWER_THUMB) lowerGrab = grab;
                 else upperGrab = grab;
                 c.setPartPseudoState(part, PseudoState.PRESSED, true);
             } else if (pressed) {
-                var dispatcher = c.runtime().inputDispatcher();
+                @Nullable FocusTarget target = dispatcher.capturedTarget(id);
+                if (target == null || target.widget() != c || target.partId() != part) return;
                 if (event.action() == PointerAction.CANCEL) {
+                    dispatcher.releasePointerCapture(id);
                     c.setPartPseudoState(part, PseudoState.PRESSED, false);
                     return;
                 }
-                @Nullable FocusTarget target = dispatcher.capturedTarget(id);
-                if (target == null || target.widget() != c || target.partId() != part) return;
                 if (event.action() == PointerAction.MOVE || event.action() == PointerAction.UP) {
                     var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
                     @Nullable HitTestEntry rail = hits.entry(c, TRACK);
@@ -250,47 +279,67 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
             return LayoutMetrics.of(size.width(), size.height());
         }
 
+        /// Natural extent so shrinkable flex layouts preserve slider size.
+        @Override
+        public float intrinsic(RangeSlider c, IntrinsicKind kind, float crossExtent) {
+            boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+            return inline != c.environment().get(cloud.oruto.core.environment.Environment.WRITING_MODE).isVertical()
+                    ? 180 : 32;
+        }
+
         /// Positions both thumb centers on the same track used for input.
+        /// When both thumbs meet at max, place the lower thumb last so pointer dragging never deadlocks.
         @Override
         public @Unmodifiable List<SubPart> subParts(RangeSlider c, Rect area) {
             float radius = Math.min(8, Math.min(area.height(), area.width()) / 2);
-            float length = area.width() - radius * 2;
-            var track = new Rect(radius, area.centerY() - 2, length, 4);
+            float length = Math.max(0, area.width() - radius * 2);
+            float trackH = Math.min(4, area.height());
+            var track = new Rect(radius, area.centerY() - trackH / 2, length, trackH);
             float low = (float) ((c.lower() - c.min) / (c.max - c.min) * length);
             float high = (float) ((c.upper() - c.min) / (c.max - c.min) * length);
             float top = area.centerY() - radius;
-            return List.of(new SubPart(TRACK, track, false, false, SemanticRole.GROUP, "Track", null, null, null),
-                    new SubPart(LOWER_THUMB, new Rect(low, top, radius * 2, radius * 2), true, true,
-                            SemanticRole.SLIDER, "Lower", c.min, c.upper(), c.lower()),
-                    new SubPart(UPPER_THUMB, new Rect(high, top, radius * 2, radius * 2), true, true,
-                            SemanticRole.SLIDER, "Upper", c.lower(), c.max, c.upper()));
+            var trackPart = new SubPart(TRACK, track, false, false, SemanticRole.GROUP, "Track", null, null, null);
+            var lowerPart = new SubPart(LOWER_THUMB, new Rect(low, top, radius * 2, radius * 2), true, true,
+                    SemanticRole.SLIDER, "Lower", c.min, c.upper(), c.lower());
+            var upperPart = new SubPart(UPPER_THUMB, new Rect(high, top, radius * 2, radius * 2), true, true,
+                    SemanticRole.SLIDER, "Upper", c.lower(), c.max, c.upper());
+            if (c.lower() == c.upper() && c.upper() >= c.max()) {
+                return List.of(trackPart, upperPart, lowerPart);
+            }
+            return List.of(trackPart, lowerPart, upperPart);
         }
 
         /// Draws the rail before the independently styled thumbs.
         @Override
         public void paint(RangeSlider c, Canvas canvas, Rect area, float scale) {
+            if (area.isEmpty()) return;
             var parts = subParts(c, area);
-            var low = parts.get(1).localBounds();
-            var high = parts.get(2).localBounds();
             var rail = parts.getFirst().localBounds();
-            canvas.fillRect(rail, Brush.solid(Color.srgb(0.75f, 0.78f, 0.85f)));
-            canvas.fillRect(new Rect(low.centerX(), rail.y(), high.centerX() - low.centerX(), rail.height()),
-                    Brush.solid(Color.srgb(0.25f, 0.5f, 1)));
-            draw(c.partPseudoStateMask(LOWER_THUMB), canvas, low);
-            draw(c.partPseudoStateMask(UPPER_THUMB), canvas, high);
+            var low = parts.get(1).id() == LOWER_THUMB ? parts.get(1).localBounds() : parts.get(2).localBounds();
+            var high = parts.get(1).id() == UPPER_THUMB ? parts.get(1).localBounds() : parts.get(2).localBounds();
+            boolean disabled = c.isDisabled();
+            var trackColor = disabled ? Color.srgb(0.75f, 0.78f, 0.85f, 0.45f) : Color.srgb(0.75f, 0.78f, 0.85f);
+            var activeColor = disabled ? Color.srgb(0.45f, 0.55f, 0.75f, 0.55f) : Color.srgb(0.25f, 0.5f, 1);
+            var ringColor = c.presented(StyleKey.FOREGROUND);
+            canvas.fillRect(rail, Brush.solid(trackColor));
+            canvas.fillRect(new Rect(low.centerX(), rail.y(), Math.max(0, high.centerX() - low.centerX()), rail.height()),
+                    Brush.solid(activeColor));
+            draw(c.partPseudoStateMask(LOWER_THUMB), disabled, ringColor, canvas, low);
+            draw(c.partPseudoStateMask(UPPER_THUMB), disabled, ringColor, canvas, high);
         }
 
         /// A focus ring is independent of press and hover feedback.
-        private static void draw(int state, Canvas canvas, Rect box) {
+        private static void draw(int state, boolean disabled, Color ringColor, Canvas canvas, Rect box) {
             float radius = box.width() / 2;
             if (radius == 0) return;
             boolean down = (state & PseudoState.PRESSED.mask()) != 0;
             boolean hover = (state & PseudoState.HOVERED.mask()) != 0;
-            if ((state & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
-                canvas.strokeCircle(box.centerX(), box.centerY(), radius + 2, 1, Brush.solid(Color.BLACK));
+            if ((state & PseudoState.FOCUS_VISIBLE.mask()) != 0 && !disabled) {
+                canvas.strokeCircle(box.centerX(), box.centerY(), radius + 1.5f, 1.5f, Brush.solid(ringColor));
             }
-            canvas.fillCircle(box.centerX(), box.centerY(), radius, Brush.solid(
-                    Color.srgb(0.1f, down ? 0.24f : hover ? 0.6f : 0.42f, 0.84f)));
+            var fill = disabled ? Color.srgb(0.55f, 0.6f, 0.7f, 0.6f)
+                    : Color.srgb(0.1f, down ? 0.24f : hover ? 0.6f : 0.42f, 0.84f);
+            canvas.fillCircle(box.centerX(), box.centerY(), radius, Brush.solid(fill));
         }
     }
 }

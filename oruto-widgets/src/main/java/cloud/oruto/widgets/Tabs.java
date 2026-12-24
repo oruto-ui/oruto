@@ -56,10 +56,12 @@ public final class Tabs<K> extends Component {
         selected = external == null ? local : external;
         this.listener = listener;
         bar = new Bar<>(this);
-        body = Flex.create(FlexDirection.BLOCK).children(bar, Switch.of(selected, key -> {
-            var item = this.items.get(index(key));
-            return new Panel().children(item.content().get()).semanticName(item.label());
-        }));
+        body = Flex.create(FlexDirection.BLOCK)
+                .crossAxisAlignment(cloud.oruto.core.widgets.CrossAxisAlignment.STRETCH)
+                .children(bar, cloud.oruto.core.widgets.FlexItem.grow(1).applyTo(Switch.of(selected, key -> {
+                    var item = this.items.get(index(key));
+                    return new Panel().children(item.content().get()).semanticName(item.label());
+                })));
         body.onNavigation(cx -> {
             if (cx.isDefaultPrevented()) return;
             int step = switch (cx.event().action()) {
@@ -172,10 +174,19 @@ public final class Tabs<K> extends Component {
         /// Returns the part associated with one tab.
         public PartId part(int index) { return ids.get(index); }
 
-        /// Watches externally controlled page changes.
+        /// Watches externally controlled page changes safely.
         @Override protected void onMount() {
             super.onMount();
-            watchLayout(() -> active = owner.index(owner.selected.get()));
+            watchLayout(() -> {
+                K key = owner.selected.get();
+                for (int i = 0; i < owner.items.size(); i++) {
+                    var item = owner.items.get(i);
+                    if (item.key().equals(key) && !item.disabled()) {
+                        active = i;
+                        return;
+                    }
+                }
+            });
         }
 
         /// Identifies the parent of all tab buttons.
@@ -222,8 +233,9 @@ public final class Tabs<K> extends Component {
     /// Logical keyboard, pointer and assistive activation.
     @NotNullByDefault
     private static final class Behavior<K> implements ControlBehavior<Bar<K>> {
-        /// Selects the pressed tab.
+        /// Selects the pressed tab on primary pointer press only.
         @Override public void pointer(Bar<K> c, RoutedEventContext<PointerEvent> cx) {
+            if (cx.event().button() > 1) return;
             if (cx.event().action() == PointerAction.DOWN && cx.targetPartId() != null)
                 c.move(c.ids.indexOf(cx.targetPartId()), true, false);
         }
@@ -293,8 +305,8 @@ public final class Tabs<K> extends Component {
         private Rect segment(Bar<K> c, Rect box, int i) {
             int n = c.ids.size();
             float length = (c.vertical() ? box.height() : box.width()) / n;
-            return c.vertical() ? new Rect(0, i * length, box.width(), length)
-                    : new Rect((c.rtl() ? n - 1 - i : i) * length, 0, length, box.height());
+            return c.vertical() ? new Rect(box.x(), box.y() + i * length, box.width(), length)
+                    : new Rect(box.x() + (c.rtl() ? n - 1 - i : i) * length, box.y(), length, box.height());
         }
 
         /// Emits a tab part even for a disabled item.
@@ -308,30 +320,58 @@ public final class Tabs<K> extends Component {
             return List.copyOf(result);
         }
 
-        /// Paints labels, optional icons and an independent keyboard ring.
+        /// Paints baseline divider, labels, optional icons and an independent keyboard ring.
         @Override public void paint(Bar<K> c, Canvas canvas, Rect b, float scale) {
-            var p = c.theme().palette();
+            var theme = c.theme();
+            var p = theme.palette();
+            var dividerColor = theme.appearance() == ThemeAppearance.HIGH_CONTRAST ? p.border() : p.borderSubtle();
+            if (c.vertical()) {
+                float dx = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
+                        ? b.x() : b.maxX() - 1;
+                canvas.fillRect(new Rect(dx, b.y(), 1, b.height()), Brush.solid(dividerColor));
+            } else {
+                canvas.fillRect(new Rect(b.x(), b.maxY() - 1, b.width(), 1), Brush.solid(dividerColor));
+            }
             for (int i = 0; i < c.ids.size(); i++) {
                 var item = c.items().get(i);
                 Rect r = segment(c, b, i);
                 boolean selected = c.owner.selectedKey().equals(item.key());
-                Color color = c.isDisabled() || item.disabled() ? p.textDisabled() : selected ? p.accent() : p.textPrimary();
-                if ((c.partPseudoStateMask(c.part(i)) & PseudoState.HOVERED.mask()) != 0)
+                int mask = c.partPseudoStateMask(c.part(i));
+                boolean disabled = c.isEffectivelyDisabled() || item.disabled();
+                Color color = disabled ? p.textDisabled() : selected ? p.accent() : p.textPrimary();
+                if (!disabled && (mask & PseudoState.PRESSED.mask()) != 0)
+                    canvas.fillRect(r, Brush.solid(p.surfaceActive()));
+                else if (!disabled && (mask & PseudoState.HOVERED.mask()) != 0)
                     canvas.fillRect(r, Brush.solid(p.surfaceHover()));
                 if (selected) {
-                    float x = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL ? 0 : r.maxX() - 2;
+                    float x = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
+                            ? r.x() : r.maxX() - 2;
                     canvas.fillRect(c.vertical() ? new Rect(x, r.y(), 2, r.height())
                             : new Rect(r.x(), r.maxY() - 2, r.width(), 2), Brush.solid(color));
                 }
-                var text = r;
+                @Nullable var shape = labels.get(i);
                 if (item.icon() != null) {
-                    var icon = c.vertical() ? new Rect(r.centerX() - 7, r.y() + 5, 14, 14)
-                            : new Rect(c.rtl() ? r.maxX() - 20 : r.x() + 6, r.centerY() - 7, 14, 14);
-                    VectorIcons.paint(canvas, item.icon(), icon, color, 1.5f);
-                    text = c.vertical() ? new Rect(r.x(), r.y() + 20, r.width(), Math.max(0, r.height() - 20))
-                            : new Rect(r.x() + (c.rtl() ? 0 : 20), r.y(), Math.max(0, r.width() - 20), r.height());
+                    float labelExtent = shape == null ? 0
+                            : c.vertical() ? shape.extent().height() : shape.extent().width();
+                    float total = 14 + (labelExtent > 0 ? 6 + labelExtent : 0);
+                    if (c.vertical()) {
+                        float start = r.centerY() - total / 2;
+                        VectorIcons.paint(canvas, item.icon(), new Rect(r.centerX() - 7, start, 14, 14), color, 1.5f);
+                        if (shape != null) {
+                            Navigation.label(canvas, new Rect(r.x(), start + 20, r.width(), labelExtent), shape, color);
+                        }
+                    } else {
+                        float start = r.centerX() - total / 2;
+                        var iconRect = new Rect(c.rtl() ? r.centerX() + total / 2 - 14 : start, r.centerY() - 7, 14, 14);
+                        VectorIcons.paint(canvas, item.icon(), iconRect, color, 1.5f);
+                        if (shape != null) {
+                            float textX = c.rtl() ? start : start + 20;
+                            Navigation.label(canvas, new Rect(textX, r.y(), labelExtent, r.height()), shape, color);
+                        }
+                    }
+                } else {
+                    Navigation.label(canvas, r, shape, color);
                 }
-                Navigation.label(canvas, text, labels.get(i), color);
                 c.ring(canvas, r, 5, c.part(i));
             }
         }

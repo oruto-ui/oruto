@@ -3,6 +3,7 @@ package cloud.oruto.widgets.collection;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.reactive.*;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.CommitPhase;
@@ -15,6 +16,8 @@ import cloud.oruto.core.scene.OverlayPainter;
 import cloud.oruto.core.semantics.*;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Box;
+import cloud.oruto.core.widgets.CrossAxisAlignment;
+import cloud.oruto.core.widgets.Row;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.widgets.ActionButton;
@@ -248,12 +251,13 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         } else runtime().scheduleAfterCommit(refresh::inc);
     }
 
-    /// Only input changes trigger indexing, never ordinary scrolling.
+    /// Tracks input changes and active theme updates without reordering during scrolling.
     @Override protected void onMount() {
         watchLayout(() -> {
             items.get();
             sort.get();
             refresh.get();
+            Theme.from(environment());
         });
     }
 
@@ -331,16 +335,18 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         /// Announces a table row.
         @Override public SemanticRole semanticRole() { return SemanticRole.ROW; }
 
-        /// Projects selection independently of keyboard focus.
+        /// Projects selection independently of keyboard focus without reactive tracking.
         @Override public int semanticFlags(@Nullable PartId part) {
-            return selection.isSelected(id) ? SemanticFlag.SELECTED.mask() : 0;
+            return selection.selectedKeys().peek().contains(id) ? SemanticFlag.SELECTED.mask() : 0;
         }
 
-        /// Creates the application content only on entry into the horizontal window.
+        /// Creates vertically centered, padded cell content on entry into the horizontal window.
         private Slot cell(int column) {
             var child = columns.get(column).cellBuilder().apply(binding.value(), binding.index());
-            var box = Box.create().child(child).style(s -> s.bind(StyleKey.BACKGROUND,
-                    () -> Brush.solid(selection.isSelected(id)
+            var content = cloud.oruto.core.widgets.Row.create()
+                    .crossAxisAlignment(CrossAxisAlignment.CENTER).children(child);
+            var box = Box.create().child(content).style(s -> s.paddingInline(10).bind(StyleKey.BACKGROUND,
+                    () -> Brush.solid(selection.selectedKeys().peek().contains(id)
                             ? Theme.from(environment()).palette().selectionFill() : Color.TRANSPARENT)));
             return new Slot(SemanticRole.CELL, box);
         }
@@ -378,8 +384,13 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         if (column.comparator() == null) caption.style(s -> s.cursor(CursorShape.DEFAULT));
         caption.focusable(false);
         caption.touchSlopEnabled(false);
-        var box = Box.create().child(caption).style(s -> s.bind(StyleKey.BACKGROUND,
-                () -> Brush.solid(Theme.from(environment()).palette().surfaceSubtle())));
+        float rightPad = column.comparator() == null ? 0f : 18f;
+        var box = Box.create().child(rightPad > 0
+                ? cloud.oruto.core.widgets.Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                        cloud.oruto.core.widgets.FlexItem.grow(1).applyTo(caption), Box.create().size(rightPad, 1))
+                : caption)
+                .style(s -> s.paddingInline(rightPad > 0 ? 4f : 0f)
+                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceSubtle())));
         var slot = new Slot(SemanticRole.COLUMN_HEADER, box);
         slot.semanticName(column.title());
         return slot;
@@ -432,10 +443,14 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         return LayoutMetrics.of(w, h);
     }
 
-    /// Marks visible resize grips and the selected ordering direction.
+    /// Marks visible resize grips, sort arrows, header divider, border and scrollbar thumb.
     @Override public void paintOverlay(Canvas canvas, Rect bounds) {
         var palette = Theme.from(environment()).palette();
         var spec = sort.peek();
+        float totalW = (float) (edges[widths.length] - x);
+        if (totalW < bounds.width()) {
+            canvas.fillRect(new Rect(totalW, 0, bounds.width() - totalW, height), Brush.solid(palette.surfaceSubtle()));
+        }
         for (int i = first; i < limit; i++) {
             var column = columns.get(i);
             float right = (float) (edges[i + 1] - x);
@@ -450,6 +465,19 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
                 VectorIcons.paint(canvas, icon, new Rect(right - 5 - side, (height - side) / 2, side, side),
                         palette.accent(), 1.5f);
             }
+        }
+        canvas.fillRect(new Rect(0, height - 1, bounds.width(), 1), Brush.solid(palette.borderSubtle()));
+        double contentH = order.size() * (double) height;
+        if (contentH > body && body > 0 && bounds.width() > 6) {
+            double maxOffset = contentH - body;
+            float thumbH = Math.max(20f, (float) (body * body / contentH));
+            float thumbY = height + (float) ((y / maxOffset) * Math.max(0, body - thumbH));
+            canvas.fillRoundedRect(RoundedRect.of(bounds.width() - 5, thumbY, 4, thumbH, 2),
+                    Brush.solid(palette.borderStrong()));
+        }
+        if (!bounds.isEmpty()) {
+            canvas.strokeRoundedRect(RoundedRect.of(bounds.inset(0.5f, 0.5f),
+                    cloud.oruto.base.geometry.CornerRadii.ZERO), 1, Brush.solid(palette.borderSubtle()));
         }
     }
 
@@ -469,6 +497,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     /// Handles presses in viewport coordinates, even inside an enclosing scroll view.
     private void pointerEvent(RoutedEventContext<PointerEvent> cx) {
         var e = cx.event();
+        if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) return;
         if (cx.target().isOverlay() && !presses.contains(e.pointerId())) return;
         if (e.action() == PointerAction.CANCEL) {
             if (pointer == e.pointerId()) pressed = -1;
@@ -493,8 +522,8 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
                     sizing = columns.get(i).resizable() && edges[i + 1] - px <= 5;
                     cx.preventDefault();
                 } else {
-                    int row = (int) ((py - height + y) / height);
-                    if (row >= order.size()) return;
+                    int row = (int) Math.floor((py - height + y) / height);
+                    if (row < 0 || row >= order.size()) return;
                     presses.add(id);
                     choose(order.get(row), e.modifiersMask());
                 }
@@ -507,6 +536,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
                 }
             }
             case UP -> {
+                runtime().inputDispatcher().releasePointerCapture(id);
                 if (pressed >= 0 && id == pointer) {
                     int i = pressed;
                     pressed = -1;
@@ -514,7 +544,10 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
                 }
                 if (presses.remove(id)) release();
             }
-            case SCROLL -> scrollBy(e.scrollDeltaX(), e.scrollDeltaY());
+            case SCROLL -> {
+                scrollBy(e.scrollDeltaX(), e.scrollDeltaY());
+                cx.preventDefault();
+            }
             default -> {}
         }
     }
@@ -529,12 +562,15 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     /// Moves focus and scrolls the new row completely into the body.
     private void keyEvent(RoutedEventContext<KeyEvent> cx) {
         var e = cx.event();
-        if (order.isEmpty() || e.action() == KeyAction.UP) return;
+        if (order.isEmpty() || e.action() == KeyAction.UP || isDisabled()) return;
         @Nullable Object active = selection.activeKey();
         int current = active == null ? -1 : order.indexOf(active);
+        int page = Math.max(1, (int) (body / height));
         int next = switch (e.physicalKey()) {
             case UP -> Math.max(0, current - 1);
             case DOWN -> Math.min(order.size() - 1, current + 1);
+            case PAGE_UP -> Math.max(0, current - page);
+            case PAGE_DOWN -> Math.min(order.size() - 1, current + page);
             case HOME -> 0;
             case END -> order.size() - 1;
             default -> -1;

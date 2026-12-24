@@ -89,8 +89,24 @@ public final class BrushEvaluator {
                 boolean encoded = mode == GradientInterpolation.SRGB;
                 var l = encoded ? a.color().toSrgb() : a.color().toLinearSrgb();
                 var r = encoded ? b.color().toSrgb() : b.color().toLinearSrgb();
-                store(i * 4, Color.of(l.space(), l.c0() + u*(r.c0()-l.c0()), l.c1() + u*(r.c1()-l.c1()),
-                        l.c2() + u*(r.c2()-l.c2()), l.alpha() + u*(r.alpha()-l.alpha())).toLinearSrgb());
+                float la = l.alpha(), ra = r.alpha();
+                float alpha = la + u * (ra - la);
+                if (alpha <= 1e-8f) {
+                    samples[i * 4] = samples[i * 4 + 1] = samples[i * 4 + 2] = samples[i * 4 + 3] = 0;
+                } else {
+                    // Interpolate in premultiplied alpha so transparent stops never bleed RGB tint.
+                    float c0 = (l.c0() * la + u * (r.c0() * ra - l.c0() * la));
+                    float c1 = (l.c1() * la + u * (r.c1() * ra - l.c1() * la));
+                    float c2 = (l.c2() * la + u * (r.c2() * ra - l.c2() * la));
+                    if (encoded) {
+                        store(i * 4, Color.of(l.space(), c0 / alpha, c1 / alpha, c2 / alpha, alpha).toLinearSrgb());
+                    } else {
+                        samples[i * 4] = c0;
+                        samples[i * 4 + 1] = c1;
+                        samples[i * 4 + 2] = c2;
+                        samples[i * 4 + 3] = alpha;
+                    }
+                }
             }
         }
     }

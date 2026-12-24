@@ -45,7 +45,7 @@ abstract class Indicator<C extends Indicator<C>> extends SpectrumControl<C> impl
 
     /// Stops when disabled or detached.
     @Override public boolean isActive() {
-        return cycles && isMounted() && !isDisabled() && !environment().get(Environment.REDUCED_MOTION);
+        return cycles && isMounted() && !isEffectivelyDisabled() && !environment().get(Environment.REDUCED_MOTION);
     }
 
     /// Current cycle progress for replacement skins.
