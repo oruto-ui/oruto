@@ -10,4 +10,6 @@ open module cloud.oruto.platform.web.tests {
     requires cloud.oruto.render.cpu;
     requires cloud.oruto.render.gpu;
     requires cloud.oruto.image;
+
+    requires cloud.oruto.webview;
 }

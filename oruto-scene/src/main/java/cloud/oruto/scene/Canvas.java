@@ -1,5 +1,6 @@
 package cloud.oruto.scene;
 
+import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
@@ -89,4 +90,12 @@ public interface Canvas {
 
     /// Reuses an immutable fragment without copying its commands.
     void drawDisplayList(DisplayList child);
+
+    /// Samples an independently updated surface.
+    void drawExternalSurface(ExternalSurfaceId id, long revision, cloud.oruto.base.geometry.Rect destination,
+                             ImageSampling sampling, float opacity);
+    /// Samples a full-opacity external surface.
+    default void drawExternalSurface(ExternalSurfaceId id, long revision, cloud.oruto.base.geometry.Rect destination) {
+        drawExternalSurface(id, revision, destination, ImageSampling.LINEAR, 1f);
+    }
 }

@@ -10,6 +10,15 @@ import org.jetbrains.annotations.Nullable;
 /// A browser viewport shared by one or more tabs.
 @NotNullByDefault
 final class WebWindowSurface extends WebSurface implements WindowSurface {
+    /// DOM children share this window's tab set.
+    private final WebNativeViewHost nativeViews = new WebNativeViewHost(this);
+
+    /// Exposes optional browser child slots.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == cloud.oruto.spi.nativeview.NativeViewHostCapability.class ? type.cast(nativeViews)
+                : super.queryCapability(type);
+    }
+
     /// Open popups in creation order.
     final Map<Long, WebPopupSurface> popups = new LinkedHashMap<>();
     /// Attached tabs reporting a hidden document.
@@ -73,6 +82,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
                 "interactive", peer.role() == WebMirrorRole.INTERACTIVE,
                 "allowRemoteResize", host.mirror != null && host.mirror.allowRemoteResize()));
         super.join(peer);
+        nativeViews.join(peer);
         popups.values().forEach(popup -> popup.join(peer));
         refreshVisibility();
     }
@@ -95,6 +105,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
             return;
         }
         switch (m.type()) {
+            case "native_view_message" -> nativeViews.receive(peer, m);
             case "metrics" -> {
                 resize(new Size(m.coordinate("width", 0), m.coordinate("height", 0)), m.coordinate("scaleFactor", 1));
                 for (var popup : popups.values()) popup.reflow();
@@ -111,6 +122,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
     /// Closes all child canvases before retiring the window.
     @Override public void close() {
         for (var popup : List.copyOf(popups.values())) popup.close();
+        nativeViews.close();
         hidden.clear();
         super.close();
     }

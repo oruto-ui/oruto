@@ -7,6 +7,7 @@ plugins {
 
 dependencies {
     implementation(project(":oruto-devtools"))
+    implementation(project(":oruto-webview"))
     for (module in listOf("platform-web", "core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {
         implementation(project(":oruto-$module"))
     }

@@ -115,6 +115,10 @@ public final class DisplayList {
                 case STROKE_ROUNDED_RECT -> sink.strokeRoundedRect(floats[f++], floats[f++], floats[f++],
                         floats[f++], floats[f++], floats[f++], floats[f++], floats[f++], floats[f++],
                         (Brush) refs[r++]);
+                case EXTERNAL -> {
+                    var draw = (Tape.External) refs[r++];
+                    sink.drawExternalSurface(draw.id(), draw.revision(), draw.destination(), draw.sampling(), draw.opacity());
+                }
                 case MESH -> sink.drawTriangleMesh((TriangleMesh) refs[r++]);
                 case GLASS -> sink.drawOpticalGlass((cloud.oruto.base.geometry.RoundedRect) refs[r++], (OpticalGlassSpec) refs[r++]);
                 case DRAW_SHADOW -> sink.drawShadow(floats[f++], floats[f++], floats[f++], floats[f++],
@@ -153,5 +157,18 @@ public final class DisplayList {
     @Override
     public int hashCode() {
         return 31 * (31 * Arrays.hashCode(ops) + Arrays.hashCode(floats)) + Arrays.hashCode(refs);
+    }
+
+    /// Narrows damage when only external commands changed. Null requests conservative comparison.
+    public @Nullable Rect externalDamage(DisplayList next) {
+        if (refs.length != next.refs.length || !Arrays.equals(ops, next.ops)
+                || !Arrays.equals(floats, next.floats)) return null;
+        Rect area = Rect.EMPTY;
+        for (int i = 0; i < refs.length; i++) {
+            if (Objects.equals(refs[i], next.refs[i])) continue;
+            if (!(refs[i] instanceof Tape.External a && next.refs[i] instanceof Tape.External b)) return null;
+            area = area.union(a.area()).union(b.area());
+        }
+        return area;
     }
 }

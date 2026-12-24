@@ -2,6 +2,8 @@ package cloud.oruto.gpu.vulkan.tests;
 
 import org.jetbrains.annotations.*;
 import cloud.oruto.base.color.Color;
+import cloud.oruto.base.resource.ExternalSurfaceId;
+import cloud.oruto.spi.external.ExternalSharedFrame;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.render.gpu.*;
 import cloud.oruto.scene.*;
@@ -23,8 +25,13 @@ class VulkanSharedExportTest {
         try (var device = (VulkanDevice) VulkanGpuHal.createDefault()) {
             var cap = device.queryCapability(SharedTextureExportCapability.class);
             assertNotNull(cap);
+            var imports = device.queryCapability(cloud.oruto.spi.external.SharedTextureImportCapability.class);
+            assertNotNull(imports);
+            assertEquals(cap.supportsSharedExport(), imports.supportsSharedImport());
             assertEquals(SharedTextureHandleKind.LINUX_DMA_BUF_FD, cap.handleKind());
             if (!cap.supportsSharedExport()) {
+                assertThrows(UnsupportedOperationException.class, () -> imports.importSharedTexture(
+                        new SharedTextureDescriptor(cap.handleKind(), 1, 64, 64, GpuTextureFormat.BGRA8_UNORM, 0, 256)));
                 assertThrows(UnsupportedOperationException.class, () ->
                         cap.createSharedRenderTarget(64, 64, GpuTextureFormat.BGRA8_UNORM, "Disabled"));
                 return;
@@ -33,12 +40,30 @@ class VulkanSharedExportTest {
                  var target = cap.createSharedRenderTarget(256, 160, GpuTextureFormat.BGRA8_UNORM, "Export")) {
                 renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GpuRenderResources.EMPTY, null);
                 var desc = target.descriptor();
+                try (var imported = imports.importSharedTexture(desc)) {
+                    assertEquals(desc, imported.descriptor());
+                    assertEquals(256, imported.texture().width());
+                    assertTrue((imported.texture().usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0);
+                }
                 assertEquals(cap.handleKind(), desc.kind());
                 assertTrue(desc.handleValue() >= 0);
                 assertEquals(0x34325241, desc.nativeFormatCode());
                 assertTrue(desc.rowStrideBytes() >= 1024);
                 var pixels = MemorySegment.ofArray(new byte[160 * 1024]);
-                device.readback(target.texture(), pixels, 1024);
+                var source = new GpuExternalSurface.SharedSurface(new ExternalSharedFrame(1, desc, true, null));
+                var empty = GpuRenderResources.EMPTY;
+                var resources = new GpuRenderResources(empty.images(), empty.glyphs(), empty.colors(), id -> source);
+                var display = DisplayList.record(c -> c.drawExternalSurface(new ExternalSurfaceId(1), 1,
+                        new Rect(0, 0, 256, 160)));
+                var composite = Scene.of(2, new Size(256, 160), 1, Color.TRANSPARENT,
+                        new DisplayListNode(1, Point.ZERO, display));
+                try (var output = device.createTexture(SharedTextureExportCapability.renderDescriptor(
+                        256, 160, GpuTextureFormat.BGRA8_UNORM, "Imported pixels"));
+                     var receiver = new GpuRenderer(device)) {
+                    receiver.renderToTexture(composite, output, resources, null);
+                    device.readback(output, pixels, 1024);
+                }
+                assertEquals(-1, pixels.get(ValueLayout.JAVA_INT_UNALIGNED, 100 * 1024 + 128 * 4));
                 assertEquals(0, pixels.get(ValueLayout.JAVA_BYTE, 3));
                 assertEquals(-1, pixels.get(ValueLayout.JAVA_BYTE, 1024 * 40 + 163));
             }

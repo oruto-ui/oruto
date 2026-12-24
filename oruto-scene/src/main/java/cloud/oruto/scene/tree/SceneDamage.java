@@ -76,8 +76,10 @@ public final class SceneDamage {
                 var v = a.viewport();
                 return compare(a.child(), b.child(), space.clip(v).translate(v.x() - a.scrollX(), v.y() - a.scrollY()));
             }
-            if (old instanceof DisplayListNode a && next instanceof DisplayListNode b && a.equals(b)) {
-                return Rect.EMPTY;
+            if (old instanceof DisplayListNode a && next instanceof DisplayListNode b && a.offset().equals(b.offset())) {
+                if (a.equals(b)) return Rect.EMPTY;
+                @org.jetbrains.annotations.Nullable var delta = a.displayList().externalDamage(b.displayList());
+                if (delta != null) return space.translate(a.offset().x(), a.offset().y()).project(delta);
             }
         }
         return extent(old, space).union(extent(next, space));

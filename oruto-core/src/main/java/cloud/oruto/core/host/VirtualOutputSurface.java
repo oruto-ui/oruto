@@ -1,5 +1,6 @@
 package cloud.oruto.core.host;
 
+import cloud.oruto.spi.nativeview.NativeViewHostCapability;
 import org.jetbrains.annotations.*;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.spi.output.RawFrameSink;
@@ -12,6 +13,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePresentCapability {
+    /// Optional adapter for headless embedding tests.
+    private @Nullable NativeViewHostCapability slots;
+
+    /// Installs a caller-owned adapter before mounting.
+    public void setNativeViewHost(@Nullable NativeViewHostCapability value) { host.check(); slots = value; }
+
     /// UI scheduler.
     private final VirtualOutputHost host;
     /// Stable host-local identifier.
@@ -77,6 +84,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     }
     /// Exposes software rendering only.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == NativeViewHostCapability.class) return type.cast(slots);
         return type == SoftwarePresentCapability.class ? type.cast(this) : null;
     }
     /// Replaces the synchronous receiver.

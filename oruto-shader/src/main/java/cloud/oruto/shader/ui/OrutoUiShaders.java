@@ -440,13 +440,15 @@ public final class OrutoUiShaders {
     /// Decodes the source texel before bilinear interpolation.
     private static ShaderFunction imageTap() {
         var b = new Body();
-        Expr texel = b.param("texel", IVEC2), straight = b.param("straight", BOOL);
+        Expr texel = b.param("texel", IVEC2), flags = b.param("flags", UINT);
+        Expr straight = has(flags, 1);
         var c = b.let("c", new Expr.TexLoad(SOURCE, texel));
         b.guard(has(cast(UINT, w(PARAMS)), 2), choose(straight, v4(mul(rgb(c), a(c)), a(c)), c));
         var color = b.let("rgb", choose(straight, rgb(c), saturate(div(rgb(c), max(a(c), f(1e-8f))))));
         Expr gamma = pow(abs(div(add(color, f(0.055f)), f(1.055f))), f(2.4f));
         var decoded = b.let("decoded", mix(div(color, f(12.92f)), gamma, step(f(0.04045f), color)));
-        return b.helper("imageTap", v4(mul(decoded, a(c)), a(c)));
+        // Shared sRGB render targets encode RGB after linear premultiplication.
+        return b.helper("imageTap", v4(choose(has(flags, 2), decoded, mul(decoded, a(c))), a(c)));
     }
 
     /// Physical source dimensions for texel addressing.
@@ -457,7 +459,7 @@ public final class OrutoUiShaders {
         var b = new Body();
         Expr shape = b.param("shape", VEC4), uv = b.param("uv", VEC2);
         Expr paint = b.param("paint", VEC4), extra = b.param("extra", VEC4);
-        var straight = b.let("straight", has(cast(UINT, y(extra)), 1));
+        var flags = b.let("flags", cast(UINT, y(extra)));
         var size = b.let("size", dimensions());
         var p = b.let("p", mul(call("safeUV", VEC2, shape, uv, size), size));
         var tint = b.let("tint", mul(paint, x(extra)));
@@ -468,13 +470,13 @@ public final class OrutoUiShaders {
         var lo = linear.let("lo", cast(IVEC2, floor(p)));
         var hi = linear.let("hi", cast(IVEC2, ceil(p)));
         var fraction = linear.let("fraction", fract(p));
-        Expr top = mix(call("imageTap", VEC4, lo, straight),
-                call("imageTap", VEC4, i2(x(hi), y(lo)), straight), x(fraction));
-        Expr bottom = mix(call("imageTap", VEC4, i2(x(lo), y(hi)), straight),
-                call("imageTap", VEC4, hi, straight), x(fraction));
+        Expr top = mix(call("imageTap", VEC4, lo, flags),
+                call("imageTap", VEC4, i2(x(hi), y(lo)), flags), x(fraction));
+        Expr bottom = mix(call("imageTap", VEC4, i2(x(lo), y(hi)), flags),
+                call("imageTap", VEC4, hi, flags), x(fraction));
         linear.add(set(result, mix(top, bottom, y(fraction))));
         b.add(new Stmt.If(eq(bits(cast(UINT, w(PARAMS)), u(1)), u(0)),
-                List.of(set(result, call("imageTap", VEC4, cast(IVEC2, p), straight))), linear.body));
+                List.of(set(result, call("imageTap", VEC4, cast(IVEC2, p), flags))), linear.body));
         return b.helper("sampleImage", mul(result, tint));
     }
 

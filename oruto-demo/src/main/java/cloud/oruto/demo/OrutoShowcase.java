@@ -153,6 +153,7 @@ final class OrutoShowcase {
                      tracker, fonts, utility, text -> runtime.runEventBatch(() -> app.mirrorStatus.set(text)));
              var session = new WindowHostSession(host, window, runtime,
                      mirror == null ? primary : mirror, tracker, mode)) {
+            presenter.session = session;
             if (mirror != null) mirror.attach(session);
             owner.set(session);
             utility.attach(session,jobs,() -> app.page.set(4));
@@ -423,6 +424,9 @@ final class OrutoShowcase {
     private static final class Fluid extends cloud.oruto.core.widgets.MeshWidget implements cloud.oruto.core.FrameTicker {
         /// Off by default for deterministic previews.
         private boolean active;
+        /// In-window OSR preview sharing the mesh animation switch.
+        final cloud.oruto.webview.spi.MockOsrWebViewEngine.Provider preview =
+                new cloud.oruto.webview.spi.MockOsrWebViewEngine.Provider();
         /// Snapshot published by the ticker without mutating the mounted widget tree.
         private TriangleMesh current = fluid(0);
         /// Initial still.
@@ -432,7 +436,12 @@ final class OrutoShowcase {
         /// Idle while disabled.
         @Override public boolean isActive() { return active; }
         /// Updates the moving vertices.
-        @Override public void tick(long nanos) { if (active) current = fluid(nanos*1.5e-9); }
+        @Override public void tick(long nanos) {
+            if (active) {
+                current = fluid(nanos * 1.5e-9);
+                preview.engine().paint((int) (nanos / 12_000_000L));
+            }
+        }
         /// Records this frame's geometry during projection.
         @Override public void paintOverlay(cloud.oruto.scene.Canvas canvas, cloud.oruto.base.geometry.Rect area) {
             canvas.drawTriangleMesh(current);
@@ -451,7 +460,10 @@ final class OrutoShowcase {
                         blur.get(), bend.get(), dispersion.get(), 0.7f, Color.argb8(0x38ffffff)))))
                 .child(Stack.create().alignment(Alignment.CENTER).children(TextWidget.of("Optical Glass")
                         .style(s -> s.fontSize(24).foreground(Color.WHITE))));
-        var canvas = Stack.create().alignment(Alignment.CENTER).children(mesh,
+        var embedded = Box.create().size(496, 136).clipContent(true).style(s -> s.rounded(26))
+                .child(new cloud.oruto.webview.WebViewWidget(cloud.oruto.webview.WebViewConfig.builder()
+                        .initialHtml("<title>Offscreen preview</title>").build(), mesh.preview));
+        var canvas = Stack.create().alignment(Alignment.CENTER).children(mesh, embedded,
                 TextWidget.of("ORUTO   /   FLUID").style(s -> s.fontSize(66).foreground(Color.argb8(0x99ffffff))), glass);
         @Nullable var backdrop = window.queryCapability(WindowBackdropCapability.class);
         var status = Signal.of(backdrop == null ? "Window backdrop unavailable" : "Window backdrop");

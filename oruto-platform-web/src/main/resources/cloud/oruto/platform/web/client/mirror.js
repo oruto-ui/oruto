@@ -19,3 +19,12 @@ export function controllerDelta(pad, previous) {
         && buttons.every((v, i) => v === previous.buttons[i])) return null;
     return {id: pad.index, axes, buttons};
 }
+
+// The common stage already applies viewport scaling to these logical coordinates.
+export function nativeViewPlacement(m) {
+    const inset = [m.clipY - m.y, m.x + m.w - m.clipX - m.clipW,
+        m.y + m.h - m.clipY - m.clipH, m.clipX - m.x];
+    return {left: m.x + "px", top: m.y + "px", width: m.w + "px", height: m.h + "px",
+        clipPath: "inset(" + inset.map(x => Math.max(0, x) + "px").join(" ") + ")",
+        display: m.visible && !m.occluded ? "grid" : "none"};
+}

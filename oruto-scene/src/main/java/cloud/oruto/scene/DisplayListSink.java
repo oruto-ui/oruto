@@ -1,5 +1,6 @@
 package cloud.oruto.scene;
 
+import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.resource.GlyphRun;
 import cloud.oruto.base.resource.ImageResourceId;
@@ -74,4 +75,12 @@ public interface DisplayListSink {
 
     /// References an immutable child fragment.
     void drawDisplayList(DisplayList child);
+
+    /// Samples an independently updated surface.
+    default void drawExternalSurface(ExternalSurfaceId id, long revision, cloud.oruto.base.geometry.Rect destination,
+                             ImageSampling sampling, float opacity) { throw new UnsupportedOperationException(); }
+    /// Samples a full-opacity external surface.
+    default void drawExternalSurface(ExternalSurfaceId id, long revision, cloud.oruto.base.geometry.Rect destination) {
+        drawExternalSurface(id, revision, destination, ImageSampling.LINEAR, 1f);
+    }
 }

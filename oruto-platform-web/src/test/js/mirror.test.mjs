@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {fit, logicalPoint, controllerDelta} from "../../main/resources/cloud/oruto/platform/web/client/mirror.js";
+import {fit, logicalPoint, controllerDelta, nativeViewPlacement} from "../../main/resources/cloud/oruto/platform/web/client/mirror.js";
 
 test("letterboxed main and popup pointers share the inverse transform", () => {
     for (const [width, height] of [[400, 800], [1600, 200], [2000, 1000]]) {
@@ -25,4 +25,13 @@ test("standard controller snapshots suppress jitter and idle traffic", () => {
     assert.equal(pressed.buttons[0], 1);
     assert.equal(pressed.buttons[6], .7);
     assert.equal(controllerDelta(pad, pressed), null);
+});
+
+test("native placeholders share the stage transform and clip to the owner", () => {
+    const m = {x:10, y:20, w:100, h:60, clipX:15, clipY:22, clipW:90, clipH:50, visible:true};
+    const css = nativeViewPlacement(m);
+    assert.equal(css.clipPath, "inset(2px 5px 8px 5px)");
+    const stage = fit(400, 300, 1000, 600);
+    assert.equal(stage.x + parseFloat(css.left) * stage.scale, 120);
+    assert.equal(nativeViewPlacement({...m, occluded:true}).display, "none");
 });

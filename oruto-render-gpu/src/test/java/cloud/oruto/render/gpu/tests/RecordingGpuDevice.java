@@ -19,6 +19,8 @@ final class RecordingGpuDevice implements GpuDevice {
     final Encoder encoder = new Encoder();
     /// Counts live private allocations.
     int textures, buffers;
+    /// Number of pixels transferred to standalone external textures.
+    int externalPixels;
     /// Peak size of an isolated target.
     int maxWidth, maxHeight;
     /// Queue cursors.
@@ -163,6 +165,7 @@ final class RecordingGpuDevice implements GpuDevice {
         /// Copies rows without making segment slices.
         @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment src, int stride) {
             if (closed) throw new AssertionError("Upload after retirement");
+            if (desc.label().equals("External surface")) externalPixels += w * h;
             int bpp = format().bytesPerPixel();
             if (bytes == MemorySegment.NULL) bytes = MemorySegment.ofArray(new byte[width() * height() * bpp]);
             for (int i = 0; i < h; i++) {

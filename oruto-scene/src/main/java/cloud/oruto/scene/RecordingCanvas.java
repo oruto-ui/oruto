@@ -1,5 +1,6 @@
 package cloud.oruto.scene;
 
+import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
@@ -309,5 +310,16 @@ final class RecordingCanvas implements Canvas {
     public void drawGlyphRuns(List<GlyphRun> runs, float x, float y, Brush brush) {
         check();
         Canvas.super.drawGlyphRuns(runs, x, y, brush);
+    }
+
+    /// Records the version without retaining producer memory.
+    @Override public void drawExternalSurface(ExternalSurfaceId id, long revision, cloud.oruto.base.geometry.Rect destination,
+                             ImageSampling sampling, float opacity) {
+        check();
+        if (!(opacity >= 0 && opacity <= 1)) throw new IllegalArgumentException("Invalid opacity");
+        include(destination);
+        tape.emit(EXTERNAL);
+        tape.ref(new Tape.External(Objects.requireNonNull(id), revision, destination,
+                Objects.requireNonNull(sampling), opacity, visible(destination)));
     }
 }

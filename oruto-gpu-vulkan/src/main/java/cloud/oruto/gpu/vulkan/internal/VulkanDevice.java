@@ -1,5 +1,7 @@
 package cloud.oruto.gpu.vulkan.internal;
 
+import cloud.oruto.spi.external.*;
+import cloud.oruto.spi.output.SharedTextureDescriptor;
 import cloud.oruto.spi.output.*;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.resource.QueueKey;
@@ -16,7 +18,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Single-owner logical device with ordered graphics and transfer submissions.
 @NotNullByDefault
-public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability {
+public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
     /// Reports support for the current adapter.
     @Override public boolean supportsSharedExport() { return !isLost() && dmaBufExport && !closed; }
 
@@ -208,7 +210,8 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
 
     /// Exposes synchronous staging readback.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class ? type.cast(this) : null;
+        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class
+                || type == SharedTextureImportCapability.class ? type.cast(this) : null;
     }
 
     /// Allocates caller-owned shadow storage.
@@ -423,6 +426,35 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
             pending.forEach(VulkanFrameSlot::close);
             free.forEach(VulkanFrameSlot::close);
             vk.close();
+        }
+    }
+
+    /// Import and export share a native protocol on this adapter.
+    @Override public boolean supportsSharedImport() { return supportsSharedExport(); }
+
+    /// Acquires a producer-released, linear DMA-BUF image from GENERAL layout.
+    @Override public ImportedTexture importSharedTexture(SharedTextureDescriptor source) {
+        validateImport(source);
+        int code = switch (source.format()) {
+            case BGRA8_UNORM -> 44;
+            case RGBA8_UNORM -> 37;
+            case RGBA16_FLOAT -> 97;
+            default -> throw new UnsupportedOperationException();
+        };
+        int drm = code == 44 ? 0x34325241 : code == 37 ? 0x34324241 : 0x48344241;
+        if (source.handleValue() < 0 || source.handleValue() > Integer.MAX_VALUE || drm != source.nativeFormatCode())
+            throw new IllegalArgumentException("Invalid DMA-BUF descriptor");
+        var desc = new GpuTextureDescriptor(source.width(), source.height(), source.format(),
+                GpuTextureUsage.SAMPLED.mask(), "DMA-BUF import");
+        var texture = new VulkanTexture(this, desc, 0, code, true, (int) source.handleValue(), source.rowStrideBytes());
+        live.add(texture);
+        try {
+            texture.layout = 1;
+            transfer(cmd -> texture.transition(cmd, 5));
+            return ImportedTexture.of(source, texture);
+        } catch (RuntimeException | Error failure) {
+            texture.close();
+            throw failure;
         }
     }
 }

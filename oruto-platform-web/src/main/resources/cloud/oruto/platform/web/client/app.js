@@ -1,6 +1,6 @@
 import {probeGpu, WebGpuRenderer} from "./webgpu.js";
 
-import {fit, logicalPoint, controllerDelta} from "./mirror.js";
+import {fit, logicalPoint, controllerDelta, nativeViewPlacement} from "./mirror.js";
 
 const role = document.body?.dataset.role;
 let mirror = null, scale = 1, interactive = true;
@@ -15,6 +15,57 @@ function fitMirror() {
         transform: `translate(${layout.x}px, ${layout.y}px) scale(${scale})`
     });
 }
+
+const nativeViews = new Map();
+function nativeView(m) {
+    let view = nativeViews.get(m.id);
+    if (m.type === "native_view_remove") {
+        view?.remove();
+        nativeViews.delete(m.id);
+        return;
+    }
+    if (!view) {
+        view = document.createElement(mirror ? "div" : "iframe");
+        view.className = "oruto-native-view";
+        if (mirror) view.textContent = "Native embedded view";
+        else {
+            view.referrerPolicy = "no-referrer";
+            view.name = String(m.id);
+        }
+        document.querySelector("#oruto-stage").append(view);
+        nativeViews.set(m.id, view);
+    }
+    if (m.type === "native_view_update") {
+        Object.assign(view.style, nativeViewPlacement(m));
+        view.title = m.label;
+        if (!mirror && m.transparent) view.style.background = "transparent";
+    } else if (!mirror) {
+        if (m.url != null || m.html != null) {
+            const url = new URL(m.url ?? "about:blank");
+            if (url.href !== "about:blank" && !["http:", "https:"].includes(url.protocol)) return;
+            // Keep inline and same-origin pages isolated from the authenticated host document.
+            const external = url.origin !== location.origin && url.origin !== "null";
+            view.setAttribute("sandbox", external ? "allow-scripts allow-forms allow-same-origin" : "allow-scripts allow-forms");
+            view.dataset.origin = external ? url.origin : "null";
+            if (m.html != null) view.srcdoc = m.html;
+            else {
+                view.removeAttribute("srcdoc");
+                view.src = url.href;
+            }
+        } else if (m.focus) view.focus();
+        else if (typeof m.channel === "string") {
+            const origin = view.dataset.origin;
+            view.contentWindow?.postMessage({id:m.id, channel:m.channel, payload:m.payload}, origin === "null" ? "*" : origin);
+        }
+    }
+}
+window.addEventListener("message", event => {
+    const m = event.data;
+    if (mirror || !m || typeof m.channel !== "string" || typeof m.payload !== "string") return;
+    const view = nativeViews.get(m.id);
+    if (view && event.source === view.contentWindow && event.origin === view.dataset.origin)
+        send("native_view_message", {id:m.id, channel:m.channel, payload:m.payload});
+});
 
 const rasterOnly = new URLSearchParams(location.search).get("mode") === "raster";
 // Authentication is carried by the host's HttpOnly cookie after the initial navigation.
@@ -580,6 +631,11 @@ function message(m) {
                 fitMirror();
             }
             break;
+        case "native_view_update":
+        case "native_view_iframe":
+        case "native_view_remove":
+            nativeView(m);
+            break;
         case "hello":
             if (m.mirror) {
                 mirror = m;
@@ -725,6 +781,8 @@ function connect() {
         retry = 300;
     };
     ws.onclose = () => {
+        for (const view of nativeViews.values()) view.remove();
+        nativeViews.clear();
         watchGamepads(false);
         watchClipboard(false);
         status.textContent = "Disconnected · Reconnecting…";

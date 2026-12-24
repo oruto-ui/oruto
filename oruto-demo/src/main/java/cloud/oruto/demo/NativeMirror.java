@@ -14,6 +14,9 @@ import java.util.function.Consumer;
 /// One independent browser renderer per native window or owned popup.
 @NotNullByDefault
 final class NativeMirror implements SurfacePresenter, SurfaceEventListener, WindowHostSession.SurfaceObserver, AutoCloseable {
+    /// Secondary presenters use the owner's immutable external snapshots.
+    private final Map<Surface, DemoPresenter> secondaryViews = new IdentityHashMap<>();
+
     /// Authenticated listener shared by owner and popups.
     private final WebMirrorEndpoint endpoint;
     /// Existing native presentation path.
@@ -62,6 +65,8 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
     /// Connects the native UI writer and popup lifecycle.
     void attach(WindowHostSession session) {
         owner = session;
+        secondaryViews.values().forEach(view -> view.session = session);
+        session.setNativeViewMirror(endpoint.mirrorSurface());
         session.setSurfaceObserver(this);
     }
 
@@ -69,6 +74,8 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
     private void add(Surface nativeSurface, Surface browser) {
         var remote = Objects.requireNonNull(browser.queryCapability(RemoteGpuCapability.class));
         var secondary = new DemoPresenter(browser, fonts.resources(images), null, remote);
+        secondary.session = owner;
+        secondaryViews.put(nativeSurface, secondary);
         var stream = new MirroringSurfacePresenter(nativeSurface, primary, browser, secondary, tracker, endpoint::hasViewers);
         streams.put(nativeSurface, stream);
         remote.setRemoteGpuStateListener(stream::requestMirrorRefresh);
@@ -96,6 +103,7 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
 
     /// Drains the child before retiring its canvas.
     @Override public void popupClosed(PopupSurface popup) {
+        secondaryViews.remove(popup);
         @Nullable var stream = streams.remove(popup);
         if (stream != null) stream.close();
         endpoint.closeMirrorPopup(popup.surfaceId());

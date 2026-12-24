@@ -29,10 +29,11 @@ final class MetalTexture implements GpuTexture {
     MetalTexture(MetalDevice device, GpuTextureDescriptor descriptor, MemorySegment image) {
         this.device = device;
         this.descriptor = descriptor;
-        borrowed = image.address() != 0;
+        borrowed = image.address() != 0 && (descriptor.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0;
         if (width() > 16384 || height() > 16384) throw new IllegalArgumentException("Texture too large");
-        if (borrowed) {
+        if (image.address() != 0) {
             handle = image;
+            if (!borrowed) device.live.add(this);
         } else {
             try (var pool = pool()) {
                 var spec = ptr(cls("MTLTextureDescriptor"), "new");

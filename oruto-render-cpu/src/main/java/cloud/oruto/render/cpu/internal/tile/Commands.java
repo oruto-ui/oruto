@@ -1,5 +1,6 @@
 package cloud.oruto.render.cpu.internal.tile;
 
+import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.resource.GlyphRun;
 import cloud.oruto.base.resource.ImageResourceId;
@@ -319,7 +320,21 @@ final class Commands extends CommandTable {
     public void drawImage(ImageResourceId imageId, float dstX, float dstY, float dstW, float dstH,
                 boolean hasSourceRect, float srcX, float srcY, float srcW, float srcH,
                 ImageSampling sampling, float opacity) {
-        @Nullable ImageView view = resources.images().resolve(imageId);
+        image(resources.images().resolve(imageId), dstX, dstY, dstW, dstH, hasSourceRect,
+                srcX, srcY, srcW, srcH, sampling, opacity);
+    }
+
+    /// Uses ordinary image filtering and clip coverage.
+    @Override public void drawExternalSurface(ExternalSurfaceId id, long revision, cloud.oruto.base.geometry.Rect destination,
+                             ImageSampling sampling, float opacity) {
+        image(resources.externals().resolve(id), destination.x(), destination.y(), destination.width(),
+                destination.height(), false, 0, 0, 0, 0, sampling, opacity);
+    }
+
+    /// Queues borrowed rows for rasterization.
+    private void image(@Nullable ImageView view, float dstX, float dstY, float dstW, float dstH,
+                       boolean hasSourceRect, float srcX, float srcY, float srcW, float srcH,
+                       ImageSampling sampling, float opacity) {
         if (view == null || dstW <= 0 || dstH <= 0 || (hasSourceRect && (srcW <= 0 || srcH <= 0))) return;
         int i = box(IMAGE, dstX, dstY, dstW, dstH, 0, 0, 0, 0, 0, 0);
         image[i] = view;

@@ -1,5 +1,7 @@
 package cloud.oruto.gpu.d3d11.internal;
 
+import cloud.oruto.spi.external.*;
+import cloud.oruto.spi.output.SharedTextureDescriptor;
 import cloud.oruto.spi.output.*;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.resource.QueueKey;
@@ -21,7 +23,7 @@ import static java.lang.foreign.ValueLayout.*;
 /// One immediate context. Serialize all calls, including destruction, on the rendering thread.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class D3D11Device implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability {
+public final class D3D11Device implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
     /// Cached adapter probe.
     private @Nullable Boolean exportable;
 
@@ -40,7 +42,13 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
 
     /// Imports a legacy shared handle on a second device for interoperability tests.
     public GpuTexture openSharedTextureForTest(long sharedHandle, int width, int height, GpuTextureFormat format) {
-        var desc = new GpuTextureDescriptor(width, height, format, GpuTextureUsage.COPY_SRC.mask(), "Receiver");
+        return openShared(sharedHandle, width, height, format);
+    }
+
+    /// Opens a typed DXGI resource with a sampled view.
+    private GpuTexture openShared(long sharedHandle, int width, int height, GpuTextureFormat format) {
+        var desc = new GpuTextureDescriptor(width, height, format,
+                GpuTextureUsage.COPY_SRC.mask() | GpuTextureUsage.SAMPLED.mask(), "Receiver");
         D3D11SharedRenderTarget.format(format);
         if (width > 16384 || height > 16384) throw new IllegalArgumentException("Texture too large");
         try (var arena = Arena.ofConfined()) {
@@ -120,7 +128,8 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
 
     /// Exposes synchronous staging readback.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class ? type.cast(this) : null;
+        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class
+                || type == SharedTextureImportCapability.class ? type.cast(this) : null;
     }
 
     /// Copies encoded texture bytes in top-down order.
@@ -215,5 +224,16 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
             immediate.close();
             device.close();
         }
+    }
+
+    /// Import and export share a native protocol on this adapter.
+    @Override public boolean supportsSharedImport() { return supportsSharedExport(); }
+
+    /// Opens an independent reference to a legacy shared resource.
+    @Override public ImportedTexture importSharedTexture(SharedTextureDescriptor source) {
+        validateImport(source);
+        if (source.handleValue() == 0 || source.nativeFormatCode() != D3D11SharedRenderTarget.format(source.format()))
+            throw new IllegalArgumentException("Invalid DXGI descriptor");
+        return ImportedTexture.of(source, openShared(source.handleValue(), source.width(), source.height(), source.format()));
     }
 }

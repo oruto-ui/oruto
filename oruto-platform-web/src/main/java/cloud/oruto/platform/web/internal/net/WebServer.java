@@ -269,7 +269,7 @@ public final class WebServer implements AutoCloseable {
             send(peer, "HTTP/1.1 200 OK\r\nContent-Length: " + body.length + "\r\nContent-Type: " + type
                     + "; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
                     + "Referrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; "
-                    + "script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; "
+                    + "script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; frame-src https: http: 'self'; "
                     + "frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n" + cookie + "Connection: close\r\n\r\n");
             peer.write(body, 0, body.length);
         }

@@ -41,7 +41,7 @@ final class MslEmitterTest {
     /// Helper arguments include transitive dependencies in declaration order.
     @Test void helperResources() {
         var source = OrutoUiShaders.mslSource();
-        assertTrue(source.contains("imageTap(int2 v_texel, bool v_straight, constant FrameUniforms& frameUniforms, texture2d<float> texture0)"));
+        assertTrue(source.contains("imageTap(int2 v_texel, uint v_flags, constant FrameUniforms& frameUniforms, texture2d<float> texture0)"));
         assertTrue(source.lines().anyMatch(line -> line.startsWith("inline float4 sampleImage(")
                 && line.endsWith("constant FrameUniforms& frameUniforms, texture2d<float> texture0) {")));
         assertTrue(source.lines().anyMatch(line -> line.contains("imageTap(") && line.contains(", frameUniforms, texture0)")));

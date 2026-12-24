@@ -18,4 +18,8 @@ module cloud.oruto.spi {
     exports cloud.oruto.spi.surface;
     exports cloud.oruto.spi.resource;
     exports cloud.oruto.spi.session;
+
+    exports cloud.oruto.spi.nativeview;
+
+    exports cloud.oruto.spi.external;
 }

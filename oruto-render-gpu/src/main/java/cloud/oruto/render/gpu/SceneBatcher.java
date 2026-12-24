@@ -1,5 +1,6 @@
 package cloud.oruto.render.gpu;
 
+import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.resource.*;
@@ -50,6 +51,8 @@ final class SceneBatcher extends SceneTraversal {
     final PaintAtlas paint;
     /// Image pages shared across surfaces.
     final PagedAtlasCache atlas;
+    /// Standalone streaming allocations.
+    final ExternalTextureCache external;
     /// Isolated layer attachments.
     final OffscreenLayerPool pool;
     /// Borrowed frame callbacks.
@@ -97,6 +100,7 @@ final class SceneBatcher extends SceneTraversal {
     /// Allocates frame workspaces without creating GPU storage.
     SceneBatcher(PagedAtlasCache atlas) {
         this.atlas = atlas;
+        external = new ExternalTextureCache(atlas);
         stream = new BatchStream(atlas.device, atlas.tracker);
         paint = new PaintAtlas(atlas.device);
         pool = new OffscreenLayerPool(atlas.device, atlas.tracker);
@@ -128,6 +132,7 @@ final class SceneBatcher extends SceneTraversal {
             stream.begin(target, background, 0, 0);
         }
         visit(scene.root());
+        if (damage == null) external.sweep();
         return stream.submit(strips);
     }
 
@@ -137,11 +142,13 @@ final class SceneBatcher extends SceneTraversal {
         resources = GpuRenderResources.EMPTY;
         for (int i = 0; i < depth; i++) scopes[i].parent = scopes[i].mask = null;
         stream.reset();
+        external.finish(stream.fence);
         pool.endFrame(stream.fence);
     }
 
     /// Defers all GPU storage reclamation behind the latest successful submission.
     void purge() {
+        external.purge(stream.fence);
         pool.purgeAll();
         paint.purge(stream.tracker, stream.fence);
         stream.purge();
@@ -627,5 +634,23 @@ final class SceneBatcher extends SceneTraversal {
     @Override
     public void popLayer() {
         popClip();
+    }
+
+    /// Samples the entire standalone texture using the image pipeline.
+    @Override public void drawExternalSurface(ExternalSurfaceId id, long revision, cloud.oruto.base.geometry.Rect dst,
+                                               ImageSampling sampling, float opacity) {
+        if (empty() || dst.isEmpty()) return;
+        @Nullable var frame = external.resolve(id, resources.externals().resolve(id));
+        if (frame == null) return;
+        int i = stream.add(IMAGE_QUAD, SRC_OVER_PREMULTIPLIED, frame.texture(),
+                sampling == ImageSampling.NEAREST ? NEAREST : LINEAR, null);
+        box(i, dst.x(), dst.y(), dst.width(), dst.height(), 0, 0, 0, 0);
+        stream.put(i + 4, 0, 0, 1, 1);
+        stream.put(i + 8, 1, 1, 1, 1);
+        int encoding = !frame.premultiplied() ? GpuInstanceLayout.STRAIGHT_ALPHA
+                : frame.imported() != null && frame.texture().format() != cloud.oruto.spi.gpu.GpuTextureFormat.RGBA16_FLOAT
+                ? 3 : 0;
+        stream.put(i + 12, opacity, encoding,
+                (float) (matrix[m + 1] * dst.height()), (float) (matrix[m + 3] * dst.width()));
     }
 }

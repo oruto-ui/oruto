@@ -1,5 +1,8 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.core.host.WindowHostSession;
+import cloud.oruto.base.resource.ExternalSurfaceId;
+import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.core.host.FallbackSurfacePresenter;
 import cloud.oruto.core.host.SurfacePresenter;
@@ -17,6 +20,31 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
+    /// Session lookup shared by CPU and GPU rendering threads.
+    volatile @Nullable WindowHostSession session;
+
+    /// Borrows an immutable snapshot for the software renderer.
+    private @Nullable ImageView externalImage(ExternalSurfaceId id) {
+        @Nullable var frame = session == null ? null : session.resolveExternalPixelFrame(id);
+        if (frame == null) return null;
+        @Nullable var format = switch (frame.format()) {
+            case RGBA8_UNORM -> CpuPixelFormat.RGBA8_UNORM;
+            case BGRA8_UNORM -> CpuPixelFormat.BGRA8_UNORM;
+            default -> null;
+        };
+        return format == null ? null : new ImageView(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
+                format, frame.premultipliedAlpha() ? CpuAlphaMode.PREMULTIPLIED : CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+    }
+
+    /// Resolves imported handles before falling back to pixel rows.
+    private @Nullable GpuExternalSurface externalTexture(ExternalSurfaceId id) {
+        if (session == null) return null;
+        @Nullable var shared = session.resolveExternalSharedFrame(id);
+        if (shared != null) return new GpuExternalSurface.SharedSurface(shared);
+        @Nullable var frame = session.resolveExternalPixelFrame(id);
+        return frame == null ? null : new GpuExternalSurface.PixelSurface(frame);
+    }
+
     /// Primary surface, shared with the UI session.
     private final Surface window;
     /// Optional device factory selected by the application.
@@ -46,7 +74,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         this.remote = remote;
         this.hal = hal;
         this.window = window;
-        cpu = new CpuSurfacePresenter(data);
+        cpu = new CpuSurfacePresenter(new RenderResources(data.images(), data.glyphs(), data.colors(), this::externalImage));
         resources = new GpuRenderResources(id -> {
             @Nullable var image = data.images().resolve(id);
             if (image == null) return null;
@@ -55,7 +83,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             return new GpuImageData(image.segment(), image.width(), image.height(), image.strideBytes(),
                     format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
         }, data.glyphs() instanceof GpuGlyphOutlineResolver shared ? shared : data.glyphs()::emitOutline,
-                data.colors());
+                data.colors(), this::externalTexture);
         fallback = hal != null ? new FallbackSurfacePresenter(this::gpu, this::recover) : null;
     }
 

@@ -103,13 +103,13 @@ final class VulkanSharedRenderTarget implements SharedRenderTarget {
     }
     /// POSIX symbols are resolved only on an exporting device.
     @SuppressWarnings("restricted")
-    private static void closeFd(int fd) {
+    static int fdOperation(String operation, int fd) {
         try {
             var linker = Linker.nativeLinker();
-            int ignored = (int) linker.downcallHandle(linker.defaultLookup().find("close").orElseThrow(),
+            return (int) linker.downcallHandle(linker.defaultLookup().find(operation).orElseThrow(),
                     POSIX_CLOSE.signature).invokeExact(fd);
         } catch (Throwable error) {
-            throw new IllegalStateException("Failed to close DMA-BUF", error);
+            throw new IllegalStateException("DMA-BUF descriptor operation failed", error);
         }
     }
     /// Retires both images and their external reference.
@@ -124,4 +124,7 @@ final class VulkanSharedRenderTarget implements SharedRenderTarget {
             d.releaseResource(this);
         }
     }
+
+    /// Closes a locally owned descriptor.
+    static void closeFd(int fd) { fdOperation("close", fd); }
 }

@@ -1,5 +1,7 @@
 package cloud.oruto.gpu.metal.internal;
 
+import cloud.oruto.spi.external.*;
+import cloud.oruto.spi.output.SharedTextureDescriptor;
 import cloud.oruto.gpu.metal.MetalGpuHalProvider;
 import cloud.oruto.spi.output.*;
 import cloud.oruto.spi.gpu.*;
@@ -17,7 +19,7 @@ import static java.lang.foreign.MemorySegment.NULL;
 /// Single ordered Metal queue. Retained command buffers are the queue's completion fences.
 @NotNullByDefault
 @SuppressWarnings("try")
-public final class MetalDevice implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability {
+public final class MetalDevice implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
     /// Reports support for the current adapter.
     @Override public boolean supportsSharedExport() { return !isLost(); }
 
@@ -100,7 +102,8 @@ public final class MetalDevice implements GpuDevice, GpuReadbackCapability, Shar
 
     /// Exposes synchronous texture transfer.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class ? type.cast(this) : null;
+        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class
+                || type == SharedTextureImportCapability.class ? type.cast(this) : null;
     }
 
     /// Whether the pipeline cache was restored from an existing file.
@@ -234,6 +237,41 @@ public final class MetalDevice implements GpuDevice, GpuReadbackCapability, Shar
                 release(queue);
                 release(device);
             }
+        }
+    }
+
+    /// Import and export share a native protocol on this adapter.
+    @Override public boolean supportsSharedImport() { return supportsSharedExport(); }
+
+    /// The new Metal texture retains its backing IOSurface.
+    @Override public ImportedTexture importSharedTexture(SharedTextureDescriptor source) {
+        validateImport(source);
+        var layout = MetalIoSurfaceSpec.of(source.width(), source.format());
+        if (source.handleValue() <= 0 || source.handleValue() > 0xffffffffL
+                || source.nativeFormatCode() != layout.pixelFormatFourCC()
+                || source.width() > 16384 || source.height() > 16384)
+            throw new IllegalArgumentException("Invalid IOSurface descriptor");
+        var desc = new GpuTextureDescriptor(source.width(), source.height(), source.format(),
+                GpuTextureUsage.SAMPLED.mask(), "IOSurface import");
+        try (var scope = pool()) {
+            var surface = ioSurfaceLookup((int) source.handleValue());
+            if (surface.address() == 0) throw new IllegalArgumentException("Unknown IOSurface");
+            try {
+                if (source.rowStrideBytes() != ioSurfaceGetBytesPerRow(surface))
+                    throw new IllegalArgumentException("IOSurface pitch mismatch");
+                var spec = ptr(cls("MTLTextureDescriptor"), "new");
+                try {
+                    send(spec, "setTextureType:", 2L);
+                    send(spec, "setWidth:", (long) source.width());
+                    send(spec, "setHeight:", (long) source.height());
+                    send(spec, "setPixelFormat:", layout.metalExportPixelFormat());
+                    send(spec, "setStorageMode:", unified ? 0L : 1L);
+                    send(spec, "setUsage:", 1L);
+                    var image = ptr(device, "newTextureWithDescriptor:iosurface:plane:", spec, surface, 0L);
+                    if (image.address() == 0) throw new UnsupportedOperationException("Unsupported IOSurface");
+                    return ImportedTexture.of(source, new MetalTexture(this, desc, image));
+                } finally { release(spec); }
+            } finally { cfRelease(surface); }
         }
     }
 }

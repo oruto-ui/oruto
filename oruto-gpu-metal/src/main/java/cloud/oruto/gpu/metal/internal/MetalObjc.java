@@ -16,7 +16,7 @@ public final class MetalObjc {
     private static final @Unmodifiable Map<String, String> FUNCTIONS = Map.of(
             "objc_getClass", "pp", "sel_registerName", "pp", "objc_autoreleasePoolPush", "p",
             "objc_autoreleasePoolPop", "vp", "MTLCreateSystemDefaultDevice", "p",
-            "IOSurfaceCreate", "pp", "IOSurfaceGetID", "ip", "IOSurfaceGetBytesPerRow", "lp", "CFRelease", "vp");
+            "IOSurfaceLookup", "pi", "IOSurfaceCreate", "pp", "IOSurfaceGetID", "ip", "IOSurfaceGetBytesPerRow", "lp", "CFRelease", "vp");
     /// Message signatures omit the implicit receiver and selector.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "p", "pp", "ppp", "pppp", "pl", "pll", "l", "ll", "b", "bp", "bpp",
@@ -256,4 +256,7 @@ public final class MetalObjc {
         /// Drains objects autoreleased since push.
         @Override public void close() { call("objc_autoreleasePoolPop", token); }
     }
+
+    /// Returns an owned IOSurface reference.
+    static MemorySegment ioSurfaceLookup(int id) { return (MemorySegment) call("IOSurfaceLookup", id); }
 }

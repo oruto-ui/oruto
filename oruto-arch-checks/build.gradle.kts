@@ -22,7 +22,7 @@ dependencies {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     for (module in listOf("base", "spi", "font", "text", "image", "scene", "shader", "render-cpu", "render-gpu",
-            "core", "widgets", "devtools", "test", "platform-web", "demo")) {
+            "core", "widgets", "devtools", "webview", "test", "platform-web", "demo")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     testCompileOnly(libs.jetbrains.annotations)

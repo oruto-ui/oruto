@@ -67,3 +67,11 @@ canvas {
     pointer-events: none;
     z-index: 3;
 }
+
+.oruto-native-view { position: absolute; display: none; border: 0; }
+.oruto-mirror .oruto-native-view {
+    place-items: center;
+    background: #202940;
+    color: #dce6fa;
+    pointer-events: none;
+}

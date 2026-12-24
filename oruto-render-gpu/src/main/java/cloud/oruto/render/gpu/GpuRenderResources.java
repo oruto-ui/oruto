@@ -8,7 +8,12 @@ import org.jetbrains.annotations.NotNullByDefault;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public record GpuRenderResources(GpuImageResolver images, GpuGlyphOutlineResolver glyphs,
-        GlyphColorResolver colors) {
+        GlyphColorResolver colors, GpuExternalSurfaceResolver externals) {
+    /// Keeps external surfaces disabled.
+    public GpuRenderResources(GpuImageResolver images, GpuGlyphOutlineResolver glyphs, GlyphColorResolver colors) {
+        this(images, glyphs, colors, GpuExternalSurfaceResolver.EMPTY);
+    }
+
     /// Uses monochrome outlines only.
     public GpuRenderResources(GpuImageResolver images, GpuGlyphOutlineResolver glyphs) {
         this(images, glyphs, GlyphColorResolver.EMPTY);
@@ -22,5 +27,6 @@ public record GpuRenderResources(GpuImageResolver images, GpuGlyphOutlineResolve
         Objects.requireNonNull(images);
         Objects.requireNonNull(glyphs);
         Objects.requireNonNull(colors);
+        Objects.requireNonNull(externals);
     }
 }

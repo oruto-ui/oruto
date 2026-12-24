@@ -59,6 +59,12 @@ final class VulkanTexture implements GpuTexture {
 
     /// Export images use linear tiling and dedicated external memory.
     VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc, long borrowed, int format, boolean export) {
+        this(d, desc, borrowed, format, export, -1, 0);
+    }
+
+    /// Imports a single-plane DMA-BUF, transferring only a duplicated fd to the driver.
+    VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc, long borrowed, int format, boolean export,
+                  int sourceFd, int pitch) {
         this.d = d;
         this.desc = desc;
         this.format = format;
@@ -88,17 +94,42 @@ final class VulkanTexture implements GpuTexture {
                 var req = a.allocate(24, 8);
                 d.vk.call(IMAGE_REQUIREMENTS, d.handle, image, req);
                 var alloc = struct(a, 32, 5);
+                int types = req.get(JAVA_INT, 16);
+                int duplicate = -1;
+                var importInfo = MemorySegment.NULL;
                 if (export) {
                     var dedicated = struct(a, 32, 1000127001);
                     put(dedicated, 16, image);
-                    var external = struct(a, 24, 1000072002);
+                    var external = struct(a, 24, sourceFd < 0 ? 1000072002 : 1000074000);
+                    importInfo = external;
+                    if (sourceFd >= 0) {
+                        var properties = struct(a, 24, 1000074001);
+                        d.check(d.vk.call(MEMORY_FD_PROPERTIES, d.handle, 0x200, sourceFd, properties));
+                        types &= properties.get(JAVA_INT, 16);
+                        var sub = a.allocate(12, 4);
+                        i(sub, 0, 1);
+                        var row = a.allocate(40, 8);
+                        d.vk.call(GET_IMAGE_SUBRESOURCE_LAYOUT, d.handle, image, sub, row);
+                        if (row.get(JAVA_LONG, 0) != 0 || row.get(JAVA_LONG, 16) != pitch)
+                            throw new UnsupportedOperationException("Incompatible DMA-BUF plane layout");
+                    }
                     i(external, 16, 0x200);
                     ptr(external, 8, dedicated);
                     ptr(alloc, 8, external);
                 }
                 put(alloc, 16, req.get(JAVA_LONG, 0));
-                i(alloc, 24, d.memoryType(req.get(JAVA_INT, 16), 1));
-                d.check(d.vk.call(ALLOCATE_MEMORY, d.handle, alloc, 0L, out));
+                i(alloc, 24, d.memoryType(types, 1));
+                if (sourceFd >= 0) {
+                    duplicate = VulkanSharedRenderTarget.fdOperation("dup", sourceFd);
+                    if (duplicate < 0) throw new IllegalStateException("Cannot duplicate DMA-BUF");
+                }
+                try {
+                    if (duplicate >= 0) i(importInfo, 20, duplicate);
+                    d.check(d.vk.call(ALLOCATE_MEMORY, d.handle, alloc, 0L, out));
+                    duplicate = -1;
+                } finally {
+                    if (duplicate >= 0) VulkanSharedRenderTarget.closeFd(duplicate);
+                }
                 memory = out.get(JAVA_LONG, 0);
                 d.check(d.vk.call(BIND_IMAGE, d.handle, image, memory, 0L));
             }

@@ -1,0 +1,22 @@
+package cloud.oruto.spi.external;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.spi.gpu.*;
+import cloud.oruto.spi.output.*;
+
+/// Optional GPU interop without a CPU readback.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public interface SharedTextureImportCapability {
+    /// Whether imports are currently available.
+    boolean supportsSharedImport();
+    /// Native sharing protocol.
+    SharedTextureHandleKind handleKind();
+    /// Imports a borrowed descriptor.
+    ImportedTexture importSharedTexture(SharedTextureDescriptor descriptor);
+    /// Rejects mismatched handles before touching a native resource.
+    default void validateImport(SharedTextureDescriptor descriptor) {
+        if (!supportsSharedImport() || descriptor.kind() != handleKind() || descriptor.format() == GpuTextureFormat.R8_UNORM)
+            throw new UnsupportedOperationException("Unsupported shared texture");
+    }
+}

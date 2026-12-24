@@ -1,5 +1,9 @@
 package cloud.oruto.core.host;
 
+import cloud.oruto.core.environment.EnvironmentKey;
+import cloud.oruto.spi.external.*;
+import cloud.oruto.base.resource.ExternalSurfaceId;
+import cloud.oruto.spi.nativeview.*;
 import cloud.oruto.spi.controller.*;
 import cloud.oruto.core.input.InputModality;
 import org.jetbrains.annotations.Unmodifiable;
@@ -62,6 +66,14 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class WindowHostSession implements AutoCloseable, SurfaceEventListener {
+    /// Per-window embedding context, also replaced when mounting a popup.
+    public static final EnvironmentKey<@Nullable WindowHostSession> CURRENT = EnvironmentKey.of(() -> null);
+    /// Render-thread lookups by stable external identity.
+    private final java.util.Map<ExternalSurfaceId, ExternalSurfaceChannel> externalChannels =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /// Commit-time hooks for native placement and focus.
+    private final java.util.List<Runnable> embeddingHooks = new java.util.ArrayList<>();
+
     /// Window-local controller state.
     private final ControllerRouter router = new ControllerRouter(this);
     /// Shared hardware subscription.
@@ -336,7 +348,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Mounts with inherited logical settings and this target's physical scale.
     public void mount(Widget root, Environment env) {
         requireOpen();
-        environment = env.with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
+        environment = env.with(CURRENT, this).with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
                 .with(Environment.INPUT_MODALITY, modality).with(Environment.CONTROLLER_GLYPH_STYLE, glyphs);
         if (desktop != null) environment = environment.with(Environment.DESKTOP_LAUNCH, desktop);
         environment = environment.with(Environment.SYSTEM_POWER, powerState);
@@ -355,6 +367,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         long before = ui.commitVersion();
         @Nullable CommitSnapshot result = ui.commitFrame(host.nanoTime());
         if (ui.commitVersion() != before) {
+            if (!embeddingHooks.isEmpty()) for (var hook : java.util.List.copyOf(embeddingHooks)) hook.run();
             pump.publish(Objects.requireNonNull(ui.lastScene()), active);
             syncCursor();
             if (ime != null || remoteIme != null) {
@@ -792,4 +805,56 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         router.reset();
         remotePads = capability;
     }
+
+    /// Host for engine provider selection.
+    public PlatformHost platformHost() { return host; }
+
+    /// Optional native slot factory for this window.
+    public @Nullable NativeViewHostCapability nativeViews() {
+        return surface.queryCapability(NativeViewHostCapability.class);
+    }
+
+    /// Runs after layout publication. The returned action removes this hook.
+    public Runnable observeEmbedding(Runnable hook) {
+        embeddingHooks.add(hook);
+        return () -> embeddingHooks.remove(hook);
+    }
+
+    /// Registers both external planes for the mount lifetime.
+    public Runnable registerExternalSurface(ExternalSurfaceChannel channel) {
+        if (externalChannels.putIfAbsent(channel.viewId(), channel) != null)
+            throw new IllegalStateException("Surface already mounted");
+        externalChannels.put(channel.popupId(), channel);
+        return () -> {
+            externalChannels.remove(channel.viewId(), channel);
+            externalChannels.remove(channel.popupId(), channel);
+        };
+    }
+
+    /// Resolves an immutable view or popup snapshot on a rendering thread.
+    public @Nullable ExternalPixelFrame resolveExternalPixelFrame(ExternalSurfaceId id) {
+        @Nullable var channel = externalChannels.get(id);
+        if (channel == null) return null;
+        if (id.equals(channel.viewId())) return channel.pixelFrame();
+        @Nullable var popup = channel.popupFrame();
+        return popup == null ? null : popup.asPixels();
+    }
+
+    /// Transfers the GPU lease for an accelerated main view.
+    public @Nullable ExternalSharedFrame resolveExternalSharedFrame(ExternalSurfaceId id) {
+        @Nullable var channel = externalChannels.get(id);
+        return channel != null && id.equals(channel.viewId()) ? channel.sharedFrame() : null;
+    }
+
+    /// Optional geometry-only mirror, independent of input permissions.
+    private @Nullable NativeViewHostCapability viewMirror;
+
+    /// Sets the geometry destination before mounting child views.
+    public void setNativeViewMirror(Surface mirror) { viewMirror = mirror.queryCapability(NativeViewHostCapability.class); }
+
+    /// Geometry-only mirror slot provider.
+    public @Nullable NativeViewHostCapability nativeViewMirror() { return viewMirror; }
+
+    /// Physical pixel scale of the current host surface.
+    public float surfaceScaleFactor() { return surface.metrics().scaleFactor(); }
 }

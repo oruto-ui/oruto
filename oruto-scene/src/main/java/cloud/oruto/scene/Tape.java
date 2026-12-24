@@ -1,5 +1,6 @@
 package cloud.oruto.scene;
 
+import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.resource.FontResourceId;
@@ -95,4 +96,11 @@ final class Tape {
         }
         refs[references++] = value;
     }
+
+    /// External content version and fragment-local damage.
+    static final int EXTERNAL = 19;
+    /// Immutable external draw operand.
+    @NotNullByDefault
+    record External(ExternalSurfaceId id, long revision, Rect destination, ImageSampling sampling,
+                    float opacity, Rect area) {}
 }
