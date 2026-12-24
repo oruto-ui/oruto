@@ -20,6 +20,10 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class XdgPlatformHost implements PlatformHost {
+    /// Optional status notifier exports.
+    private @Nullable StatusNotifierTray tray;
+    /// Optional portal sessions.
+    private @Nullable cloud.oruto.platform.xdg.internal.portal.PortalGlobalShortcuts shortcuts;
     /// Shared queue and file descriptor monitor.
     private final XdgEventLoop loop;
     /// Selected native transport.
@@ -115,6 +119,17 @@ public final class XdgPlatformHost implements PlatformHost {
 
     /// Exposes protocol clipboard services and shared desktop portals.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (closed) return null;
+        if (type == cloud.oruto.spi.tray.TrayCapability.class && bus!=null) {
+            if (tray==null) tray=new StatusNotifierTray(bus,loop::post);
+            return type.cast(tray);
+        }
+        if (type == cloud.oruto.spi.shortcut.GlobalShortcutCapability.class) {
+            @Nullable var x11 = display instanceof XcbHost xcb ? xcb : null;
+            if (bus==null || bus.disconnected().isDone()) return type.cast(x11);
+            if (shortcuts==null) shortcuts=new cloud.oruto.platform.xdg.internal.portal.PortalGlobalShortcuts(bus,loop::post,x11);
+            return type.cast(shortcuts);
+        }
         if (type == cloud.oruto.spi.host.DisplayTopologyCapability.class) return type.cast(display.topology());
         if (type == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return type.cast(capture);
         if (type == FileDialogCapability.class) return type.cast(dialogs);
@@ -127,6 +142,8 @@ public final class XdgPlatformHost implements PlatformHost {
         loop.check();
         if (closed) return;
         closed = true;
+        if (tray!=null) tray.close();
+        if (shortcuts!=null) shortcuts.close();
         display.topology().setListener(null);
         try { display.close(); } finally {
             if (bus != null) bus.close();

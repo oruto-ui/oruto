@@ -16,6 +16,9 @@ import static cloud.oruto.platform.macos.internal.MacosStructs.*;
 public final class MacosObjc {
     /// Absolute framework symbols with their result and parameter types.
     private static final @Unmodifiable Map<String,String> FUNCTIONS = Map.ofEntries(
+            Map.entry("GetApplicationEventTarget","p"), Map.entry("InstallEventHandler","ippippp"),
+            Map.entry("RegisterEventHotKey","iiiKpip"), Map.entry("UnregisterEventHotKey","ip"),
+            Map.entry("GetEventParameter","ipiipipp"), Map.entry("RemoveEventHandler","ip"),
             Map.entry("pthread_main_np","i"), Map.entry("objc_getClass","pp"),
             Map.entry("sel_registerName","pp"), Map.entry("objc_allocateClassPair","pppl"),
             Map.entry("class_addMethod","bpppp"), Map.entry("objc_registerClassPair","vp"),
@@ -35,11 +38,11 @@ public final class MacosObjc {
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "p","pp","ppp","pppp","ppl","pl","pd","pR","pRllb","plppb","plPldlpsll",
             "l","ll","s","d","b","bp","bpp","v","vp","vpp","vppp","vpppp","vl","vd","vb","vpb",
-            "vpl","vRb","P","PP","PPp","R","RR","RRp","bl","pRlpp");
+            "vpl","vRb","P","PP","PPp","R","RR","RRp","bl","pRlpp","ppP");
     /// Callback signatures include implicit parameters.
     private static final @Unmodifiable List<String> CALLBACKS = List.of(
             "bpp","bppp","vpp","vppp","ppp","pppP","pppl","lppp","lppP",
-            "vpppNN","vpppN","Npp","RppNp","pppNp","vppb","vpl","ppppll","Rpp");
+            "vpppNN","vpppN","Npp","RppNp","pppNp","vppb","vpl","ppppll","Rpp","ippp");
     /// Static bridge only.
     private MacosObjc() {}
     /// Native type for one signature character.
@@ -51,6 +54,7 @@ public final class MacosObjc {
             case 's' -> JAVA_SHORT;
             case 'i' -> JAVA_INT;
             case 'd' -> JAVA_DOUBLE;
+            case 'K' -> MemoryLayout.structLayout(JAVA_INT,JAVA_INT);
             case 'P' -> POINT;
             case 'R' -> RECT;
             case 'N' -> RANGE;
@@ -69,6 +73,7 @@ public final class MacosObjc {
         return switch (c) {
             case 'v' -> "void"; case 'p' -> "void*"; case 'l' -> "long long"; case 'b' -> "char";
             case 's' -> "short"; case 'i' -> "int"; case 'd' -> "double";
+            case 'K' -> "struct(int, int)";
             case 'P' -> "struct(double, double)";
             case 'N' -> "struct(long long, long long)";
             case 'R' -> "struct(" + type('P') + ", " + type('P') + ")";
@@ -109,7 +114,7 @@ public final class MacosObjc {
         static {
             var linker = Linker.nativeLinker();
             var symbols = linker.defaultLookup().or(SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global()));
-            for (var name : List.of("Foundation","CoreGraphics","CoreFoundation","QuartzCore","AppKit"))
+            for (var name : List.of("Foundation","CoreGraphics","CoreFoundation","QuartzCore","AppKit","Carbon"))
                 symbols = symbols.or(SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name
                         + ".framework/" + name, Arena.global()));
             SYMBOLS = symbols;

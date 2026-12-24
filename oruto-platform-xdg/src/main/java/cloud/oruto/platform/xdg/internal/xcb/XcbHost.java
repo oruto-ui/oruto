@@ -2,6 +2,7 @@ package cloud.oruto.platform.xdg.internal.xcb;
 
 import cloud.oruto.platform.xdg.internal.*;
 import cloud.oruto.spi.clipboard.DataTransfer;
+import cloud.oruto.spi.shortcut.*;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.surface.*;
 import java.lang.foreign.*;
@@ -17,7 +18,63 @@ import static cloud.oruto.platform.xdg.internal.xcb.XcbApi.*;
 /// One XCB display and its platform-thread event stream.
 @SuppressWarnings("restricted")
 @NotNullByDefault
-public final class XcbHost implements XdgDisplay {
+public final class XcbHost implements XdgDisplay, GlobalShortcutCapability {
+    /// Passive key grabs by keycode and modifier mask.
+    private final Map<Integer,Grab> grabs = new HashMap<>();
+    /// Host lifetime.
+    private boolean closed;
+
+    /// Grabs all lock combinations atomically with rollback on BadAccess.
+    @Override public CompletableFuture<@Nullable GlobalShortcutHandle> registerShortcut(GlobalShortcut s,Runnable action) {
+        loop.check();
+        if (closed) return CompletableFuture.completedFuture(null);
+        int sym = XdgShortcutMapper.symbol(s.key());
+        int code = 8;
+        while (code<=255 && symbol(code,0)!=sym) code++;
+        int mask = XdgShortcutMapper.modifiers(s.modifiersMask());
+        if (code>255 || grabs.containsKey(code<<8|mask)) return CompletableFuture.completedFuture(null);
+        var grab = new Grab(s,code,mask,Objects.requireNonNull(action));
+        grabs.put(code<<8|mask,grab);
+        for (int locks : LOCKS) {
+            int cookie = api.request("grab_key_checked",0,api.root,mask|locks,code,1,1);
+            var error = api.x.p("xcb_request_check",api.connection,cookie);
+            if (error.address()!=0) {
+                api.free(error);
+                grab.close();
+                return CompletableFuture.completedFuture(null);
+            }
+        }
+        return CompletableFuture.completedFuture(grab);
+    }
+
+    /// Caps Lock and Num Lock permutations.
+    private static final int @Unmodifiable [] LOCKS = {0,2,16,18};
+
+    /// One passive chord on the root window.
+    @NotNullByDefault
+    private final class Grab implements GlobalShortcutHandle {
+        /// Original request.
+        final GlobalShortcut spec;
+        /// X keycode and unlocked state.
+        final int code, mask;
+        /// Platform-thread callback.
+        final Runnable action;
+        /// Captures the matched hardware keycode.
+        Grab(GlobalShortcut spec,int code,int mask,Runnable action) {
+            this.spec=spec; this.code=code; this.mask=mask; this.action=action;
+        }
+        /// Requested chord.
+        @Override public GlobalShortcut shortcut() { return spec; }
+        /// Whether the root still owns this grab.
+        @Override public boolean isActive() { return grabs.get(code<<8|mask)==this; }
+        /// Releases all permutations.
+        @Override public void close() {
+            if (!grabs.remove(code<<8|mask,this)) return;
+            for (int locks : LOCKS) api.request("ungrab_key",code,api.root,mask|locks);
+            api.request("flush");
+        }
+    }
+
     /// Published desktop geometry.
     private final cloud.oruto.platform.xdg.internal.XdgDisplays topology = new cloud.oruto.platform.xdg.internal.XdgDisplays();
 
@@ -167,6 +224,11 @@ public final class XcbHost implements XdgDisplay {
             resizeRoot(u16(event,20),u16(event,22));
             return;
         }
+        if (type == 2 && event.get(JAVA_INT,12)==api.root) {
+            @Nullable var grab=grabs.get(u8(event,1)<<8 | (u16(event,28)&0xed));
+            if (grab!=null) grab.action.run();
+            return;
+        }
         if (type == 28) selection.propertyChanged(event);
         if (type == 34) { keymap.clear(); return; }
         if (type >= 29 && type <= 31) { selection.event(type, event); return; }
@@ -190,6 +252,8 @@ public final class XcbHost implements XdgDisplay {
     @Override public void close() {
         try {
             for (var window : List.copyOf(windows.values())) window.close();
+            closed=true;
+            List.copyOf(grabs.values()).forEach(Grab::close);
             selection.close();
         } finally { api.close(); }
     }

@@ -1,0 +1,56 @@
+package cloud.oruto.platform.xdg.internal;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.spi.shortcut.*;
+
+/// XKB key symbols, X11 masks and portal trigger names.
+@NotNullByDefault
+public final class XdgShortcutMapper {
+    /// Static translations.
+    private XdgShortcutMapper() {}
+
+    /// Accelerator syntax used by the desktop portal.
+    public static String trigger(GlobalShortcut shortcut) {
+        int m = shortcut.modifiersMask();
+        var key = shortcut.key();
+        return ((m&8)!=0?"LOGO+":"") + ((m&2)!=0?"CTRL+":"") + ((m&4)!=0?"ALT+":"")
+                + ((m&1)!=0?"SHIFT+":"") + switch (key) {
+            case PRINT_SCREEN -> "Print";
+            case ENTER -> "Return";
+            case BACKSPACE -> "BackSpace";
+            case SPACE -> "space";
+            case PAGE_UP -> "Page_Up";
+            case PAGE_DOWN -> "Page_Down";
+            default -> {
+                int code = key.virtualKey();
+                if (code >= 48 && code <= 90) yield Character.toString(symbol(key));
+                yield key.name().charAt(0)+key.name().substring(1).toLowerCase(java.util.Locale.ROOT);
+            }
+        };
+    }
+
+    /// Unshifted keysym.
+    public static int symbol(ShortcutKey key) {
+        return switch (key) {
+            case ENTER -> 0xff0d;
+            case ESCAPE -> 0xff1b;
+            case TAB -> 0xff09;
+            case BACKSPACE -> 0xff08;
+            case DELETE -> 0xffff;
+            case INSERT -> 0xff63;
+            case HOME -> 0xff50;
+            case END -> 0xff57;
+            case PAGE_UP -> 0xff55;
+            case PAGE_DOWN -> 0xff56;
+            case LEFT -> 0xff51;
+            case UP -> 0xff52;
+            case RIGHT -> 0xff53;
+            case DOWN -> 0xff54;
+            case PRINT_SCREEN -> 0xff61;
+            default -> key.virtualKey()>=112 ? 0xffbe+key.virtualKey()-112 : Character.toLowerCase(key.virtualKey());
+        };
+    }
+
+    /// Shift, Control, Mod1 and Mod4.
+    public static int modifiers(int mask) { return (mask&1) | ((mask&6)<<1) | ((mask&8)<<3); }
+}

@@ -38,6 +38,8 @@ public final class Win32PlatformHost implements PlatformHost {
     /// Returns optional desktop services on the platform thread.
     @Override
     public <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (capabilityType == cloud.oruto.spi.tray.TrayCapability.class) return capabilityType.cast(loop.tray());
+        if (capabilityType == cloud.oruto.spi.shortcut.GlobalShortcutCapability.class) return capabilityType.cast(loop.shortcuts());
         if (capabilityType == cloud.oruto.spi.host.DisplayTopologyCapability.class) return capabilityType.cast(loop.displays());
         if (capabilityType == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return capabilityType.cast(loop.capture());
         if (capabilityType == SystemAppearanceCapability.class) return capabilityType.cast(loop.appearance());

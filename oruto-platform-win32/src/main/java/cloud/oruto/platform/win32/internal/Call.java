@@ -210,6 +210,28 @@ enum Call {
     SetCursor(ADDRESS, ADDRESS),
     /// Gets the mouse position on the desktop.
     GetCursorPos(JAVA_INT, ADDRESS),
+    /// Global shortcut registration.
+    RegisterHotKey(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT),
+    /// Releases a shortcut.
+    UnregisterHotKey(JAVA_INT, ADDRESS, JAVA_INT),
+    /// Monochrome icon mask.
+    CreateBitmap(ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS),
+    /// Copies icon bitmaps.
+    CreateIconIndirect(ADDRESS, ADDRESS),
+    /// Releases a private icon.
+    DestroyIcon(JAVA_INT, ADDRESS),
+    /// Shell notification area.
+    Shell_NotifyIconW(JAVA_INT, JAVA_INT, ADDRESS),
+    /// Native context menu.
+    CreatePopupMenu(ADDRESS),
+    /// Appends a command.
+    AppendMenuW(JAVA_INT, ADDRESS, JAVA_INT, JAVA_LONG, ADDRESS),
+    /// Activates the popup owner.
+    SetForegroundWindow(JAVA_INT, ADDRESS),
+    /// Returns the selected command.
+    TrackPopupMenuEx(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS),
+    /// Releases a popup menu.
+    DestroyMenu(JAVA_INT, ADDRESS),
     /// Finds the topmost window under a packed Win64 POINT.
     WindowFromPoint(ADDRESS, JAVA_LONG),
     /// Reads a registry value with type constraints.

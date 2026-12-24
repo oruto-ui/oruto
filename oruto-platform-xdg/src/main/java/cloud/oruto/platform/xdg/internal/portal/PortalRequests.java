@@ -34,6 +34,12 @@ final class PortalRequests {
     /// Accepts results only from the service that returned the request handle.
     CompletableFuture<@Nullable DbusMessage> invoke(String iface, String method,
             java.util.function.Function<String,DbusValue[]> arguments) {
+        return invoke(iface,method,arguments,false);
+    }
+
+    /// Optionally preserves service absence for native fallback decisions.
+    CompletableFuture<@Nullable DbusMessage> invoke(String iface, String method,
+            java.util.function.Function<String,DbusValue[]> arguments, boolean reportUnavailable) {
         if (bus == null) return CompletableFuture.completedFuture(null);
         var result = new CompletableFuture<@Nullable DbusMessage>();
         pending.add(result);
@@ -59,7 +65,12 @@ final class PortalRequests {
             result.whenComplete((_, _) -> remove.run());
             return bus.call(SERVICE, DESKTOP, iface, method, arguments.apply(token));
         }).whenComplete((message, error) -> {
-            if (error != null || message.type() != 2 || message.body().size() != 1
+            if (reportUnavailable && error == null && message.type() == 3
+                    && Set.of("org.freedesktop.DBus.Error.UnknownMethod","org.freedesktop.DBus.Error.ServiceUnknown",
+                            "org.freedesktop.DBus.Error.UnknownInterface","org.freedesktop.DBus.Error.UnknownObject",
+                            "org.freedesktop.DBus.Error.NameHasNoOwner").contains(message.errorName())) {
+                result.completeExceptionally(new UnsupportedOperationException(message.errorName()));
+            } else if (error != null || message.type() != 2 || message.body().size() != 1
                     || !"o".equals(message.body().getFirst().signature())) {
                 result.complete(null);
             } else {

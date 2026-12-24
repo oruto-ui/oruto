@@ -13,6 +13,8 @@ final class MacosClasses {
     static final Map<Long,MacosSurface> ROUTES = new HashMap<>();
     /// Screen observers live independently of visible windows.
     static final Map<Long,MacosPlatformHost> SCREEN_OBSERVERS = new HashMap<>();
+    /// Targets retained by their status items.
+    static final Map<Long,MacosTray> TRAYS = new HashMap<>();
     /// Zero-filled fallback for stale aggregate queries.
     private static final MemorySegment ZERO = Arena.global().allocate(32,8);
     /// Class registration is permanent.
@@ -46,6 +48,11 @@ final class MacosClasses {
                 @Nullable MacosSurface surface = null;
                 try {
                     long receiver = ((MemorySegment)args[0]).address();
+                    if (name.equals("trayAction:")) {
+                        @Nullable var tray = TRAYS.get(receiver);
+                        if (tray != null) tray.dispatch((MemorySegment)args[2]);
+                        return NULL;
+                    }
                     if (name.equals("screensChanged:")) {
                         @Nullable var host = SCREEN_OBSERVERS.get(receiver);
                         if (host != null) {
@@ -83,7 +90,7 @@ final class MacosClasses {
     static synchronized void install() {
         if (installed) return;
         var observer = subclass("NSObject","OrutoScreenObserver");
-        methods(observer,"vppp","screensChanged:");
+        methods(observer,"vppp","screensChanged: trayAction:");
         call("objc_registerClassPair",observer);
         var view = subclass("NSView","OrutoContentView");
         call("class_addProtocol",view,lookup("objc_getProtocol","NSTextInputClient"));

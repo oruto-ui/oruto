@@ -1,0 +1,416 @@
+package cloud.oruto.demo;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.base.color.*;
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.base.resource.ImageResourceId;
+import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.host.*;
+import cloud.oruto.core.layout.*;
+import cloud.oruto.core.scene.OverlayPainter;
+import cloud.oruto.core.widgets.*;
+import cloud.oruto.image.*;
+import cloud.oruto.render.cpu.*;
+import cloud.oruto.scene.*;
+import cloud.oruto.spi.capture.*;
+import cloud.oruto.spi.clipboard.*;
+import cloud.oruto.spi.host.*;
+import cloud.oruto.spi.resource.*;
+import cloud.oruto.spi.shortcut.*;
+import cloud.oruto.spi.surface.*;
+import cloud.oruto.spi.tray.*;
+import cloud.oruto.widgets.*;
+import java.lang.foreign.*;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.*;
+
+/// In-memory captures shared by the studio and an independently pinned preview.
+@NotNullByDefault
+final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
+    /// Desktop services.
+    private final PlatformHost host;
+    /// Studio window.
+    private final WindowSurface window;
+    /// Shared font collection.
+    private final DemoFonts fonts;
+    /// Studio resource lifetime.
+    private final ResourceLifecycleTracker tracker;
+    /// Prevents unattended registration or capture.
+    private final boolean interactive;
+    /// Live topology, when supported.
+    private final @Nullable DisplayTopologyCapability displays;
+    /// Status line.
+    private final Signal<String> status=Signal.of("Capture the top-left corner of the primary display.");
+    /// Live display labels.
+    private final Signal<String> monitors=Signal.of("No desktop displays available");
+    /// Preview slot for the current tab.
+    private @Nullable Box preview;
+    /// Most recent immutable snapshot.
+    private volatile @Nullable Snapshot current;
+    /// Unique texture identities.
+    private long sequence;
+    /// Highlight visibility.
+    private boolean marked;
+    /// Only one pending OS authorization.
+    private boolean capturing;
+    /// Secondary session.
+    private @Nullable WindowHostSession pin;
+    /// Notification area ownership.
+    private @Nullable TrayHandle tray;
+    /// Optional user-initiated registration.
+    private @Nullable GlobalShortcutHandle shortcut;
+    /// Pending shortcut authorization.
+    private boolean registering;
+    /// Lifetime guard for async completions.
+    private volatile boolean closed;
+    /// Reveals captures triggered outside the card.
+    private Runnable selectTab=()->{};
+    /// Main session.
+    private @Nullable WindowHostSession owner;
+    /// Screenshot encoding executor.
+    private @Nullable Executor jobs;
+
+    /// Keeps captured images off disk.
+    CaptureUtility(PlatformHost host,WindowSurface window,DemoFonts fonts,ResourceLifecycleTracker tracker,boolean interactive) {
+        this.host=host;
+        this.window=window;
+        this.fonts=fonts;
+        this.tracker=tracker;
+        this.interactive=interactive;
+        displays=host.queryCapability(DisplayTopologyCapability.class);
+        for (var font:fonts.chain().entries()) tracker.pin(ResourceKey.of(font.id()));
+    }
+
+    /// Listens once per host, independent of tab mount state.
+    void attach(WindowHostSession session,Executor jobs,Runnable selectTab) {
+        this.selectTab=selectTab;
+        this.owner=session;
+        this.jobs=jobs;
+        if (displays!=null) {
+            updateMonitors();
+            displays.setListener(() -> post(this::updateMonitors));
+        }
+    }
+
+    /// Publishes asynchronous changes through the mounted runtime.
+    private void post(Runnable action) {
+        if (closed) return;
+        host.eventLoop().post(() -> {
+            if (closed || owner==null || owner.runtime().root()==null) return;
+            owner.runtime().root().environment().get(Environment.UI_EXECUTOR).execute(() -> {
+                if (!closed) action.run();
+            });
+        });
+    }
+
+    /// Summarizes connected screens in desktop points.
+    private void updateMonitors() {
+        if (displays==null) return;
+        monitors.set(displays.displays().stream().map(d -> d.name()+(d.primary()?"  [Primary]":"")
+                +"   "+Math.round(d.logicalBounds().width())+" × "+Math.round(d.logicalBounds().height())
+                +"   "+d.scaleFactor()+"×").collect(java.util.stream.Collectors.joining("\n")));
+    }
+
+    /// Builds the tab without requesting screen access or global keys.
+    Widget card() {
+        preview=Box.create().size(320,200);
+        refresh();
+        return Column.create().gap(14).children(
+                TextWidget.of("Desktop tools").style(s -> s.fontSize(22)),
+                TextWidget.bind(monitors::get).maxLines(4),
+                Row.create().gap(24).children(preview,Column.create().gap(10).children(
+                        ActionButton.of("Capture 320 × 200 Region",this::capture),
+                        ToggleSwitch.of("Highlight selection",marked).onChange(value -> { marked=value; refresh(); }),
+                        ActionButton.of("Copy Capture as PNG",this::copy),
+                        ActionButton.of("Pin Floating Snapshot",this::pin))),
+                Row.create().gap(12).children(ActionButton.of("Tray & Hide (Hibernate)",this::hide),
+                        ActionButton.of("Toggle Ctrl + Alt + F9",this::toggleShortcut)),
+                TextWidget.bind(status::get).maxLines(2));
+    }
+
+    /// A new widget records each annotation state as a vector overlay.
+    private void refresh() {
+        if (preview==null) return;
+        @Nullable var shot=current;
+        preview.child(shot==null ? Box.create().style(s -> s.bg(Brush.solid(Color.argb8(0xff243653)))
+                .rounded(12)) : new Picture(shot.id(),marked));
+    }
+
+    /// Resolves the latest snapshot for the main presenter.
+    @Override public @Nullable ImageView resolve(ImageResourceId id) {
+        @Nullable var shot=current;
+        return shot!=null && id.equals(shot.id()) ? shot.view() : null;
+    }
+
+    /// Copies the native lease once before releasing its OS memory.
+    @NotNullByDefault
+    private record Snapshot(ImageResourceId id,ImageView view,byte @Unmodifiable [] png) {}
+
+    /// Encodes a straight-alpha snapshot for the clipboard.
+    private static byte[] encode(ImageView image) {
+        var format=image.pixelFormat()==CpuPixelFormat.BGRA8_UNORM ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM;
+        try (var pixels=PixelBuffer.wrapBorrowed(image.segment(),image.width(),image.height(),image.strideBytes(),
+                format,AlphaMode.STRAIGHT,ColorSpace.SRGB)) {
+            return ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG,pixels,EncodeOptions.defaults());
+        }
+    }
+
+    /// Converts the capture on a worker and closes its lease even on encoder failure.
+    private static @Nullable Snapshot snapshot(ImageResourceId id,@Nullable CapturedFrame frame) {
+        if (frame==null) return null;
+        try (frame) {
+            var bytes=frame.pixels().toArray(ValueLayout.JAVA_BYTE);
+            var view=new ImageView(MemorySegment.ofArray(bytes),frame.width(),frame.height(),frame.strideBytes(),
+                    frame.bgraOrder()?CpuPixelFormat.BGRA8_UNORM:CpuPixelFormat.RGBA8_UNORM,CpuAlphaMode.STRAIGHT,ColorSpace.SRGB);
+            return new Snapshot(id,view,encode(view));
+        }
+    }
+
+    /// Exercises the real preview and PNG paths without desktop access.
+    void checkPreview() {
+        if (interactive) throw new IllegalStateException("Expected smoke mode");
+        var frame=CapturedFrame.allocate(320,200,true,1);
+        frame.pixels().fill((byte)255);
+        var shot=Objects.requireNonNull(snapshot(new ImageResourceId(++sequence),frame));
+        if (frame.pixels().scope().isAlive() || annotated(shot.view()).length==0)
+            throw new IllegalStateException("Invalid screenshot preview");
+        marked=true;
+        publish(shot);
+    }
+
+    /// Pins the new image before retiring the old scene's reference.
+    private void publish(Snapshot shot) {
+        @Nullable var previous=current;
+        tracker.registerBorrowed(ResourceKey.of(shot.id()),()->{});
+        tracker.pin(ResourceKey.of(shot.id()));
+        current=shot;
+        if (previous!=null) tracker.unpin(ResourceKey.of(previous.id()));
+        tracker.collectReclaimable();
+        refresh();
+    }
+
+    /// Captures only after an explicit command.
+    private void capture() { capture(false); }
+
+    /// Waits for the desktop pixels before restoring a hidden window.
+    private void capture(boolean restore) {
+        if (!interactive || capturing || closed) return;
+        @Nullable var service=host.queryCapability(ScreenCaptureCapability.class);
+        if (service==null || displays==null || displays.displays().isEmpty()) {
+            if (restore) show();
+            status.set("Screen capture unavailable on this host.");
+            return;
+        }
+        var display=displays.displays().stream().filter(DisplayInfo::primary).findFirst().orElse(displays.displays().getFirst());
+        var bounds=display.logicalBounds();
+        var id=new ImageResourceId(++sequence);
+        status.set("Capturing…");
+        capturing=true;
+        var result=new CompletableFuture<@Nullable Snapshot>();
+        result.whenComplete((shot,error) -> post(() -> {
+            capturing=false;
+            if (restore) { selectTab.run(); show(); }
+            if (error!=null || shot==null) { status.set("Capture unavailable or permission denied."); return; }
+            publish(shot);
+            status.set("Captured "+shot.view().width()+" × "+shot.view().height()+" pixels in memory.");
+        }));
+        try {
+            service.captureRegion(new Rect(bounds.x(),bounds.y(),320,200)).whenComplete((frame,error)->{
+                if (frame==null) { result.complete(null); return; }
+                try {
+                    Objects.requireNonNull(jobs).execute(()->{
+                        try { result.complete(snapshot(id,frame)); }
+                        catch (RuntimeException failure) { result.completeExceptionally(failure); }
+                    });
+                } catch (RejectedExecutionException stopped) {
+                    frame.close();
+                    result.complete(null);
+                }
+            });
+        } catch (RuntimeException failure) { result.completeExceptionally(failure); }
+    }
+
+    /// Flattens the same two-point highlight into a disposable clipboard copy.
+    private static byte[] annotated(ImageView view) {
+        var bytes=view.segment().toArray(ValueLayout.JAVA_BYTE);
+        for (int y=0;y<view.height();y++) for (int x=0;x<view.width();x++) {
+            double dx=Math.abs((x+0.5)*320/view.width()-160);
+            double dy=Math.abs((y+0.5)*200/view.height()-100);
+            if (dx>105 || dy>59 || dx<103 && dy<57) continue;
+            int p=y*view.strideBytes()+x*4;
+            boolean bgra=view.pixelFormat()==CpuPixelFormat.BGRA8_UNORM;
+            bytes[p]=(byte)(bgra?0:255);
+            bytes[p+1]=(byte)178;
+            bytes[p+2]=(byte)(bgra?255:0);
+            bytes[p+3]=(byte)255;
+        }
+        return encode(new ImageView(MemorySegment.ofArray(bytes),view.width(),view.height(),view.strideBytes(),
+                view.pixelFormat(),view.alphaMode(),view.colorSpace()));
+    }
+
+    /// Writes only when the user selects Copy.
+    private void copy() {
+        @Nullable var shot=current;
+        @Nullable var board=host.queryCapability(ClipboardCapability.class);
+        if (shot==null || board==null) { status.set("Capture an image before copying."); return; }
+        try {
+            board.write(DataTransfer.builder().putBytes(DataTransfer.IMAGE_PNG,
+                    marked?annotated(shot.view()):shot.png()).build());
+            status.set("PNG copied to the clipboard.");
+        } catch (RuntimeException error) { status.set("Clipboard unavailable."); }
+    }
+
+    /// The pin owns a separate resource ledger, preserving its image across new captures.
+    private void pin() {
+        @Nullable var shot=current;
+        if (shot==null) { status.set("Capture an image before pinning."); return; }
+        closePin();
+        var target=host.createWindow(new WindowDescriptor("Pinned capture",new Size(320,248),false,false));
+        var ledger=new ResourceLifecycleTracker();
+        for (var font:fonts.chain().entries()) ledger.registerBorrowed(ResourceKey.of(font.id()),()->{});
+        ledger.registerBorrowed(ResourceKey.of(shot.id()),()->{});
+        var cpu=new CpuSurfacePresenter(fonts.resources(id -> id.equals(shot.id())?shot.view():null));
+        var session=new WindowHostSession(host,target,new UiRuntime(),cpu::present,ledger,RenderThreadingMode.INLINE);
+        pin=session;
+        try {
+            @Nullable var overlay=target.queryCapability(OverlayCapability.class);
+            if (overlay!=null) overlay.setAlwaysOnTop(true);
+            @Nullable var placement=target.queryCapability(WindowPlacementCapability.class);
+            if (placement!=null && displays!=null && !displays.displays().isEmpty()) {
+                var work=displays.displays().stream().filter(DisplayInfo::primary).findFirst()
+                        .orElse(displays.displays().getFirst()).logicalWorkArea();
+                placement.setScreenBounds(new Rect(work.maxX()-344,work.y()+24,320,248));
+            }
+            session.setCloseHandler(this::closePin);
+            session.setBackgroundColor(Color.WHITE);
+            session.mount(Column.create().gap(6).children(new Picture(shot.id(),marked),
+                    ActionButton.of("Close",()->host.eventLoop().post(this::closePin))),
+                    Environment.empty().with(TextWidget.FONTS,fonts.chain()));
+            target.setVisible(true);
+            status.set("Snapshot pinned.");
+        } catch (RuntimeException failure) { closePin(); status.set("Pin unavailable."); }
+    }
+
+    /// Closes the old pin before replacing it.
+    private void closePin() {
+        @Nullable var previous=pin;
+        pin=null;
+        if (previous!=null) previous.close();
+    }
+
+    /// User-triggered optional capture key.
+    private void toggleShortcut() {
+        if (!interactive || registering) return;
+        if (shortcut!=null && shortcut.isActive()) {
+            shortcut.close();
+            shortcut=null;
+            status.set("Global shortcut released.");
+            return;
+        }
+        @Nullable var service=host.queryCapability(GlobalShortcutCapability.class);
+        if (service==null) { status.set("Global shortcuts unavailable."); return; }
+        registering=true;
+        status.set("Requesting global shortcut…");
+        service.registerShortcut(new GlobalShortcut("capture","Capture screen region",6,ShortcutKey.F9),this::showAndCapture)
+                .whenComplete((key,error)->post(()->{
+                    registering=false;
+                    shortcut=key;
+                    status.set(key==null?"Shortcut denied or in use.":"Global capture shortcut active.");
+                }));
+    }
+
+    /// A small transparent badge with a teal ring.
+    static TrayIconImage badge() {
+        byte[] rgba=new byte[16*16*4];
+        for (int y=0;y<16;y++) for (int x=0;x<16;x++) {
+            int n=(2*x-15)*(2*x-15)+(2*y-15)*(2*y-15);
+            if (n>225) continue;
+            int p=(y*16+x)*4;
+            rgba[p]=(byte)(n<49?19:22);
+            rgba[p+1]=(byte)(n<49?34:207);
+            rgba[p+2]=(byte)(n<49?61:178);
+            rgba[p+3]=(byte)255;
+        }
+        return new TrayIconImage(16,16,rgba);
+    }
+
+    /// Never hide the last window before a shell accepts the icon.
+    private void hide() {
+        if (!interactive) return;
+        @Nullable var service=host.queryCapability(TrayCapability.class);
+        @Nullable var lifecycle=window.queryCapability(HibernationCapability.class);
+        if (service==null || lifecycle==null) { status.set("System tray unavailable."); return; }
+        if (tray!=null || capturing) return;
+        var spec=new TrayIconSpec("oruto","Oruto Studio",badge(),List.of(
+                new TrayMenuItem.Action("show","Show Window",true,null,this::show),
+                new TrayMenuItem.Action("capture","Capture",true,null,this::showAndCapture),
+                new TrayMenuItem.Separator(),
+                new TrayMenuItem.Action("quit","Quit",true,null,host.eventLoop()::requestExit)),this::show);
+        TrayHandle handle;
+        try { handle=service.createTrayIcon(spec); }
+        catch (RuntimeException failure) { status.set("Could not create the tray icon."); return; }
+        tray=handle;
+        status.set("Waiting for the system tray…");
+        handle.ready().whenComplete((ready,error)->host.eventLoop().post(()->{
+            if (closed || tray!=handle) return;
+            if (!Boolean.TRUE.equals(ready)) {
+                handle.close();
+                tray=null;
+                post(()->status.set("No system tray watcher available."));
+                return;
+            }
+            window.setVisible(false);
+            lifecycle.hibernate();
+        }));
+    }
+
+    /// Restores the main session before removing its recovery command.
+    private void show() {
+        if (closed) return;
+        @Nullable var lifecycle=window.queryCapability(HibernationCapability.class);
+        if (lifecycle!=null) lifecycle.resume();
+        window.setVisible(true);
+        if (tray!=null) { tray.close(); tray=null; post(()->status.set("Window restored.")); }
+    }
+
+    /// Captures before restoring a hidden window.
+    private void showAndCapture() {
+        post(()->capture(true));
+    }
+
+    /// Releases user registrations before closing the platform host.
+    @Override public void close() {
+        closed=true;
+        if (displays!=null) displays.setListener(null);
+        if (tray!=null) tray.close();
+        if (shortcut!=null) shortcut.close();
+        closePin();
+        if (current!=null) tracker.unpin(ResourceKey.of(current.id()));
+        for (var font:fonts.chain().entries()) tracker.unpin(ResourceKey.of(font.id()));
+    }
+
+    /// Immutable preview with an optional logical vector outline.
+    @NotNullByDefault
+    private static final class Picture extends Widget implements OverlayPainter {
+        /// Image resource.
+        final ImageResourceId id;
+        /// Highlight state.
+        final boolean marked;
+        /// Snapshots the preview.
+        Picture(ImageResourceId id,boolean marked) { this.id=id; this.marked=marked; }
+        /// Fixed logical preview size.
+        @Override public LayoutMetrics measure(LayoutContext cx,BoxConstraints limits) {
+            var size=limits.constrain(new Size(320,200));
+            return LayoutMetrics.of(size.width(),size.height());
+        }
+        /// Draws the native image and the highlight as separate operations.
+        @Override public void paintOverlay(Canvas canvas,Rect area) {
+            canvas.drawImage(id,new Rect(0,0,320,200));
+            if (marked) canvas.strokeRoundedRect(RoundedRect.of(56,42,208,116,0),2,Brush.solid(Color.argb8(0xffffb200)));
+        }
+    }
+}

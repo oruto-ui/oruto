@@ -17,6 +17,10 @@ public final class MacosPlatformHost implements PlatformHost {
     final MacosEventLoop loop;
     /// Shared desktop services.
     final MacosDesktop desktop;
+    /// Optional status bar.
+    private @Nullable MacosTray tray;
+    /// Optional Carbon registration.
+    private @Nullable MacosGlobalShortcuts shortcuts;
     /// AppKit screen coordinates.
     final MacosDisplays displays = new MacosDisplays();
     /// Independent of window lifetimes.
@@ -82,6 +86,15 @@ public final class MacosPlatformHost implements PlatformHost {
     }
     /// Host services.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (closed) return null;
+        if (type == cloud.oruto.spi.tray.TrayCapability.class) {
+            if (tray == null) tray = new MacosTray(this);
+            return type.cast(tray);
+        }
+        if (type == cloud.oruto.spi.shortcut.GlobalShortcutCapability.class) {
+            if (shortcuts == null) shortcuts = new MacosGlobalShortcuts(this);
+            return type.cast(shortcuts);
+        }
         if (type == DisplayTopologyCapability.class) return type.cast(displays);
         if (type == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return type.cast(new MacosScreenCapture(displays));
         return type.isInstance(desktop) ? type.cast(desktop) : null;
@@ -96,6 +109,8 @@ public final class MacosPlatformHost implements PlatformHost {
             MacosClasses.SCREEN_OBSERVERS.remove(screenObserver.address());
             send(screenObserver,"release");
             displays.setListener(null);
+            if (tray != null) tray.close();
+            if (shortcuts != null) shortcuts.close();
             desktop.close();
             loop.requestExit();
         } finally {

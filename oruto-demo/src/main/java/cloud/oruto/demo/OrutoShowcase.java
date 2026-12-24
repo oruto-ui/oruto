@@ -33,7 +33,6 @@ import cloud.oruto.image.ImageCodecRegistry;
 import cloud.oruto.image.ImageFormat;
 import cloud.oruto.image.PixelBuffer;
 import cloud.oruto.image.PixelFormat;
-import cloud.oruto.render.cpu.ImageResourceResolver;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Gradient;
 import cloud.oruto.scene.Shadow;
@@ -107,8 +106,10 @@ final class OrutoShowcase {
     /// The single owned popup, replaced on subsequent requests.
     private @Nullable PopupSession popup;
 
-    /// Starts a fresh editing model.
-    private OrutoShowcase() {}
+    /// Desktop tools shared across tabs.
+    private final CaptureUtility utility;
+    /// Shared across tab switches and hot remounts.
+    private OrutoShowcase(CaptureUtility utility) { this.utility = utility; }
 
     /// Selected showcase page.
     private final Signal<Integer> page = Signal.of(0);
@@ -122,7 +123,6 @@ final class OrutoShowcase {
         var tracker = new ResourceLifecycleTracker();
         var fonts = new DemoFonts(tracker);
         var env = Environment.empty().with(TextWidget.FONTS, fonts.chain());
-        var resources = fonts.resources(ImageResourceResolver.EMPTY);
         var window = host.createWindow(new WindowDescriptor("Oruto  /  Clip studio", new Size(1040, 804), true, true));
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
@@ -132,18 +132,20 @@ final class OrutoShowcase {
         boolean browser = endpoint != null && preview == null;
         boolean accelerate = browser && !webMode.equals("raster") && !backend.equals("cpu");
         @Nullable var remote = accelerate ? window.queryCapability(RemoteGpuCapability.class) : null;
-        var presenter = new DemoPresenter(window, resources, hal, remote);
+        var utility = new CaptureUtility(host,window,fonts,tracker,!smoke && preview == null);
+        var presenter = new DemoPresenter(window, fonts.resources(utility), hal, remote);
         var mode = browser ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
         var runtime = new UiRuntime();
-        var app = new OrutoShowcase();
+        var app = new OrutoShowcase(utility);
         var owner = new AtomicReference<@Nullable WindowHostSession>();
         var jobs = Executors.newVirtualThreadPerTaskExecutor();
         @Nullable var tools = devtools || (!smoke && preview == null)
                 ? DevToolsSession.attach(runtime, presenter,
                         () -> app.view(host, Objects.requireNonNull(owner.get()), window, jobs)) : null;
         try (var session = new WindowHostSession(host, window, runtime,
-                tools == null ? presenter : tools.presenter(), tracker, mode); presenter; jobs; tools) {
+                tools == null ? presenter : tools.presenter(), tracker, mode); presenter; jobs; tools; utility) {
             owner.set(session);
+            utility.attach(session,jobs,() -> app.page.set(4));
             if (browser) System.out.println("Browser renderer: Raster PNG" +
                     (remote == null ? "" : " (awaiting WebGPU negotiation)"));
             if (remote != null) {
@@ -191,7 +193,8 @@ final class OrutoShowcase {
                 }
                 session.runtime().runEventBatch(() -> app.theme.set(Themes.dark().withDensity(Density.COMPACT)));
                 session.commit();
-                for (int tab : List.of(1, 2, 3, 0)) {
+                utility.checkPreview();
+                for (int tab : List.of(1, 2, 3, 4, 0)) {
                     session.runtime().runEventBatch(() -> app.page.set(tab));
                     session.commit();
                     if (session.runtime().lastFailure() != null) {
@@ -355,7 +358,8 @@ final class OrutoShowcase {
                             TextWidget.of("Clip name"), tools, tabs, actions);
             return Box.create().width(740).child(content).style(s -> s.paddingBlock(14));
         }), TabItem.of(1, "Library", this::collections), TabItem.of(2, "Session notes", () -> editor(files)),
-                TabItem.of(3, "Visual Effects", () -> effects(window))),
+                TabItem.of(3, "Visual Effects", () -> effects(window)),
+                TabItem.of(4, "Capture & Utility", utility::card)),
                 page, page::set);
         var card = Box.create().width(792).child(sections)
                 .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surface()))

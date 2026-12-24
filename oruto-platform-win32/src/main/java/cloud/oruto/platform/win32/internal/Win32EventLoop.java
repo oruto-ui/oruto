@@ -27,6 +27,25 @@ import static java.lang.foreign.ValueLayout.*;
 /// Thread-affine message pump. Each instance owns a distinct window class.
 @NotNullByDefault
 public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
+    /// Optional desktop integrations.
+    private @Nullable Win32Tray tray;
+    /// Global reservations.
+    private @Nullable Win32GlobalShortcuts shortcuts;
+
+    /// Host-scoped notification icons.
+    public cloud.oruto.spi.tray.TrayCapability tray() {
+        requireOpen();
+        if (tray == null) tray = new Win32Tray(mailbox);
+        return tray;
+    }
+
+    /// Host-scoped global keys.
+    public cloud.oruto.spi.shortcut.GlobalShortcutCapability shortcuts() {
+        requireOpen();
+        if (shortcuts == null) shortcuts = new Win32GlobalShortcuts(mailbox);
+        return shortcuts;
+    }
+
     /// Monitor coordinates for this thread.
     final Win32Displays displays = new Win32Displays();
 
@@ -237,6 +256,16 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                 if (!closed) drainTasks();
                 return 0;
             }
+            if (mailbox != null && hwnd.address() == mailbox.address() && !closed) {
+                if (message == Win32Tray.MESSAGE && tray != null) {
+                    tray.dispatch((int)wParam,(int)lParam);
+                    return 0;
+                }
+                if (message == 0x0312 && shortcuts != null) {
+                    shortcuts.trigger((int)wParam);
+                    return 0;
+                }
+            }
             if (clipboard != null && hwnd.address() == mailbox.address() && clipboard.dispatch(message, wParam)) return 0;
             @Nullable Win32Surface window = windows.get(hwnd.address());
             if (window != null) {
@@ -378,6 +407,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             }
         }
         if (monitorWindow.address() != 0) DestroyWindow.check(monitorWindow);
+        if (tray != null) tray.close();
+        if (shortcuts != null) shortcuts.close();
         DestroyWindow.check(mailbox);
         if (clipboard != null) clipboard.close();
         UnregisterClassW.check(className, instance);
