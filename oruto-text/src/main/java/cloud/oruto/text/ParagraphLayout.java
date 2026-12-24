@@ -233,14 +233,37 @@ final class ParagraphLayout {
     /// Re-shapes clipped runs, then rechecks fit because losing ligatures can increase width.
     private void wrap() {
         int p = 0;
+        int reshapedEnd = 0;
         while (p < text.length()) {
+            // Restore widths polluted by tentative line-break shaping or changed run-start joining context.
+            if (reshapedEnd > p || p > 0) {
+                int startItem = indexAt(p);
+                Item firstItem = items.get(startItem);
+                if (p > firstItem.start || reshapedEnd > p) {
+                    int endItem = reshapedEnd > p ? indexAt(Math.min(reshapedEnd, text.length()) - 1) : startItem;
+                    for (int idx = startItem; idx <= endItem; idx++) {
+                        Item item = items.get(idx);
+                        if (item.end > p && (idx > startItem || p > item.start || item.start < reshapedEnd)) {
+                            measure(item, Math.max(p, item.start), item.end);
+                        }
+                    }
+                    reshapedEnd = 0;
+                }
+            }
             int limit = (int) Math.min(text.length(), p + (long) CHUNK * constraints.maxLineChunks());
             int end = fit(p, limit);
             while (end > p) {
                 int first = indexAt(p), last = indexAt(end - 1);
                 Item left = items.get(first), right = items.get(last);
-                if (p != left.start || first == last && end != left.end) measure(left, p, Math.min(end, left.end));
-                if (last != first && end != right.end) measure(right, right.start, end);
+                if (p != left.start || first == last && end != left.end) {
+                    int pieceEnd = Math.min(end, left.end);
+                    measure(left, p, pieceEnd);
+                    if (pieceEnd < left.end) reshapedEnd = Math.max(reshapedEnd, pieceEnd);
+                }
+                if (last != first && end != right.end) {
+                    measure(right, right.start, end);
+                    reshapedEnd = Math.max(reshapedEnd, end);
+                }
                 int shorter = fit(p, end);
                 if (shorter == end) break;
                 end = shorter;

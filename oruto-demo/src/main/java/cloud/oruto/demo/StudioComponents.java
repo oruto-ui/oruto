@@ -192,14 +192,15 @@ final class StudioComponents {
         ThemePalette p = theme.palette();
         if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) return p.surface();
         Color base = toneColor(p, tone);
-        return tint(base, tone == BadgeTone.NEUTRAL ? 0.10f : theme.appearance() == ThemeAppearance.DARK ? 0.22f : 0.12f);
+        return tint(base, tone == BadgeTone.NEUTRAL ? 0.10f : theme.appearance() == ThemeAppearance.DARK ? 0.06f : 0.12f);
     }
 
     /// Resolves a badge border color for the requested tone and theme appearance.
     static Color badgeBorder(Theme theme, BadgeTone tone) {
         ThemePalette p = theme.palette();
         if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) return tone == BadgeTone.NEUTRAL ? p.border() : toneColor(p, tone);
-        return tone == BadgeTone.NEUTRAL ? p.borderSubtle() : tint(toneColor(p, tone), 0.30f);
+        return tone == BadgeTone.NEUTRAL ? p.borderSubtle()
+                : tint(toneColor(p, tone), theme.appearance() == ThemeAppearance.DARK ? 0.20f : 0.30f);
     }
 
     /// Resolves a legible badge foreground ink for the requested tone.

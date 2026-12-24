@@ -197,9 +197,14 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
         try (var a = Arena.ofConfined()) {
             var owner = LIVE.get(id.address());
             if (owner == null || owner.closed || request.address() == 0) return;
-            @Nullable var response = owner.host.resolveScheme(new WebResourceRequest(
-                    URI.create(utf8(ptr("webkit_uri_scheme_request_get_uri", request)))));
-            if (response == null) response = new WebResourceResponse(404, "text/plain", new byte[0]);
+            WebResourceResponse response;
+            try {
+                @Nullable var resolved = owner.host.resolveScheme(new WebResourceRequest(
+                        URI.create(utf8(ptr("webkit_uri_scheme_request_get_uri", request)))));
+                response = resolved != null ? resolved : new WebResourceResponse(404, "text/plain", new byte[0]);
+            } catch (RuntimeException failure) {
+                response = new WebResourceResponse(500, "text/plain", new byte[0]);
+            }
             var data = response.body();
             var bytes = (MemorySegment)call("ppl", fn("g_bytes_new"), data.length == 0 ? NULL :
                     a.allocateFrom(JAVA_BYTE, data), (long)data.length);

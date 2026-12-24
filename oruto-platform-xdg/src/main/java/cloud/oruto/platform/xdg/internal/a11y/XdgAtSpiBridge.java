@@ -105,7 +105,10 @@ public final class XdgAtSpiBridge implements AccessibilityCapability, AutoClosea
         connection.addSignalListener("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
                 + "member='NameOwnerChanged'", event -> {
             if (!event.sender().equals("org.freedesktop.DBus") || !event.member().equals("NameOwnerChanged")
-                    || event.body().size() != 3 || !event.body().get(2).text().isEmpty()) return;
+                    || event.body().size() != 3
+                    || !event.body().get(0).signature().equals("s")
+                    || !event.body().get(2).signature().equals("s")
+                    || !event.body().get(2).text().isEmpty()) return;
             writer.execute(() -> {
                 if (connection != bus || !clients.contains(event.body().getFirst().text())) return;
                 if (clients.size() == 1) detach();

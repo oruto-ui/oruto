@@ -78,13 +78,13 @@ final class MetalSharedRenderTarget implements SharedRenderTarget {
         try (var arena = Arena.ofConfined(); var pool = pool()) {
             var command = ptr(device.queue, "commandBuffer");
             var blit = ptr(command, "blitCommandEncoder");
-            if (blit.address() == 0) throw new GpuDeviceLostException("Metal blit unavailable");
+            if (blit.address() == 0) throw device.markLost("Metal blit unavailable");
             render.copyTo(blit, arena, destination);
             if (!device.unified) send(blit, "synchronizeResource:", shared);
             send(blit, "endEncoding");
             send(command, "commit");
             send(command, "waitUntilCompleted");
-            if (number(command, "status") != 4) throw new IllegalStateException("IOSurface export failed");
+            if (number(command, "status") != 4) throw device.markLost("IOSurface export failed");
         }
     }
     /// Releases the Metal reference before its backing surface.

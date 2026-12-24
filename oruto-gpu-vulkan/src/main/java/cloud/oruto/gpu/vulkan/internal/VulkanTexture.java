@@ -27,6 +27,8 @@ final class VulkanTexture implements GpuTexture {
     private long framebuffer;
     /// Last ordered image layout.
     int layout;
+    /// Whether this image includes VK_IMAGE_USAGE_TRANSFER_SRC_BIT for staging readback.
+    private final boolean transferSrc;
     /// Prevents future recordings.
     boolean closed;
 
@@ -70,6 +72,7 @@ final class VulkanTexture implements GpuTexture {
         this.d = d;
         this.desc = desc;
         this.format = format;
+        this.transferSrc = !export;
         image = borrowed;
         int usage = 3;
         if ((usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0) usage |= 4;
@@ -264,6 +267,9 @@ final class VulkanTexture implements GpuTexture {
     @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment bytes, int stride) {
         int row = validate(x, y, w, h, bytes, stride);
         if (memory == 0) throw new IllegalArgumentException("Borrowed image");
+        if ((usageMask() & GpuTextureUsage.COPY_DST.mask()) == 0) {
+            throw new IllegalArgumentException("Texture lacks COPY_DST usage");
+        }
         d.requireTransferable(this);
         try (var a = Arena.ofConfined(); var staging = new MappedBuffer(d, (long) row * h, 1)) {
             for (long n = 0; n < h; n++) MemorySegment.copy(bytes, n * stride, staging.pixels, n * row, row);
@@ -279,6 +285,7 @@ final class VulkanTexture implements GpuTexture {
     void read(MemorySegment bytes, int stride) {
         int row = validate(0, 0, width(), height(), bytes, stride);
         if (memory == 0) throw new IllegalArgumentException("Presentation images require WSI synchronization");
+        if (!transferSrc) throw new IllegalArgumentException("DMA-BUF image lacks TRANSFER_SRC usage");
         d.requireTransferable(this);
         if (layout == 0) throw new IllegalStateException("Undefined image");
         try (var a = Arena.ofConfined(); var staging = new MappedBuffer(d, (long) row * height(), 2)) {

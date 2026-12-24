@@ -250,7 +250,12 @@ function download(m) {
 }
 
 let gpu;
+let capsPayload = null;
+function sendCaps(surfaceId) {
+    if (capsPayload) send("client_caps", capsPayload, surfaceId);
+}
 async function negotiate(ws, id) {
+    capsPayload = null;
     try {
         const candidate = rasterOnly ? null : await probeGpu();
         if (socket !== ws || ws.readyState !== WebSocket.OPEN || primary !== id) {
@@ -268,9 +273,12 @@ async function negotiate(ws, id) {
             device.addEventListener("uncapturederror", e => {
                 if (gpu === candidate) fallback(e.error);
             });
-            send("client_caps", {webgpu: true, preferredFormat,
-                maxTextureDimension: device.limits.maxTextureDimension2D}, id);
-        } else send("client_caps", {webgpu: false}, id);
+            capsPayload = {webgpu: true, preferredFormat,
+                maxTextureDimension: device.limits.maxTextureDimension2D};
+        } else {
+            capsPayload = {webgpu: false};
+        }
+        for (const sid of surfaces.keys()) sendCaps(sid);
     } catch (error) {
         if (socket === ws && primary === id) fallback(error);
     }
@@ -481,7 +489,10 @@ for (const field of [singleLine, multiLine]) {
 function setAccessibility(enabled) {
     accessible = enabled;
     access.setAttribute("aria-pressed", String(enabled));
-    if (!enabled) aria.replaceChildren();
+    if (!enabled) {
+        aria.replaceChildren();
+        elements.clear();
+    }
     send(enabled ? "a11y_attach" : "a11y_detach");
 }
 access.addEventListener("click", () => setAccessibility(!accessible));
@@ -682,7 +693,8 @@ function message(m) {
                 const previousGpu = gpu;
                 gpu = null;
                 previousGpu?.device.destroy();
-                send("client_caps", {webgpu: false}, id);
+                capsPayload = {webgpu: false};
+                sendCaps(id);
             } else negotiate(socket, id);
             appearance();
             document.title = m.title || "Oruto";
@@ -710,6 +722,7 @@ function message(m) {
             place(canvas, m);
             register(id, canvas);
             popups.append(canvas);
+            sendCaps(id);
             break;
         }
         case "popup_reposition":

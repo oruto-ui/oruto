@@ -132,11 +132,13 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             }
             case 0x0005 -> { // WM_SIZE
                 if (wParam == 1) {
-                    transition(SurfaceLifecycleState.OCCLUDED);
+                    if (state != SurfaceLifecycleState.HIBERNATED) transition(SurfaceLifecycleState.OCCLUDED);
                 } else {
                     refreshMetrics();
-                    transition(SurfaceLifecycleState.ACTIVE);
-                    if (listener != null) listener.onPaintRequested();
+                    if (state != SurfaceLifecycleState.HIBERNATED) {
+                        transition(SurfaceLifecycleState.ACTIVE);
+                        if (listener != null) listener.onPaintRequested();
+                    }
                 }
             }
             case 0x001A, 0x031A -> {

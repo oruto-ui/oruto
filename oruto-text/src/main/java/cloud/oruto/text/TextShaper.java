@@ -88,7 +88,7 @@ final class TextShaper {
                             last = i;
                         }
                     }
-                    case 4 -> last = ligature(table, sub, i, gdef, vert);
+                    case 4 -> last = ligature(table, sub, lookup, i, gdef, vert);
                     default -> throw new AssertionError(type);
                 }
             }
@@ -98,7 +98,7 @@ final class TextShaper {
     }
 
     /// Returns the last consumed index on a match. Ignored marks survive in the merged cluster.
-    private int ligature(GsubTable table, int sub, int start, @Nullable GdefTable gdef, boolean vert) {
+    private int ligature(GsubTable table, int sub, int lookup, int start, @Nullable GdefTable gdef, boolean vert) {
         int first = input.glyphIds[start];
         candidates:
         for (int k = 0, n = table.ligatureCount(sub, first); k < n; k++) {
@@ -109,12 +109,22 @@ final class TextShaper {
             if (count >= input.size - start) continue;
             for (int j = 0; j < count; j++) {
                 last = plan.next(input, last, gdef);
-                if (last < 0 || input.glyphIds[last] != table.componentGlyph(lig, j)) continue candidates;
+                if (last < 0 || (plan.masks[lookup] & input.featureMasks[last]) == 0
+                        || input.glyphIds[last] != table.componentGlyph(lig, j)) continue candidates;
                 components += input.ligatureComponentCount[last];
             }
             if (components > Integer.MAX_VALUE) throw new CorruptFontException("Ligature component overflow");
             int begin = input.clusters[start], end = input.clusterEnds[last];
-            output.add(table.ligatureGlyph(lig), begin, end, (int) components, input.featureMasks[start],
+            int sm = input.featureMasks[start], lm = input.featureMasks[last];
+            int joinBits = ISOL | INIT | MEDI | FINA;
+            int joinMask = 0;
+            if (((sm | lm) & joinBits) != 0) {
+                boolean back = (sm & (MEDI | FINA)) != 0;
+                boolean fwd = (lm & (INIT | MEDI)) != 0;
+                joinMask = back && fwd ? MEDI : back ? FINA : fwd ? INIT : ISOL;
+            }
+            int mergedMask = (sm & ~joinBits) | joinMask;
+            output.add(table.ligatureGlyph(lig), begin, end, (int) components, mergedMask,
                     vert ? GlyphOrientation.HORIZONTAL_0 : input.orientations[start]);
             for (int j = start + 1; j < last; j++) {
                 if (plan.ignored(input, j, gdef)) {

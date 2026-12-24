@@ -80,10 +80,14 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
     public void setVisible(boolean visible) {
         requireLive();
         ShowWindow.number(hwnd, visible ? 5 : 0);
-        transition(visible ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED);
+        if (lifecycleState() != SurfaceLifecycleState.HIBERNATED) {
+            transition(visible ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED);
+        }
         for (var popup : popups.toArray(Win32PopupSurface[]::new)) {
             ShowWindow.number(popup.hwnd, visible ? 4 : 0);
-            popup.transition(visible ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED);
+            if (popup.lifecycleState() != SurfaceLifecycleState.HIBERNATED) {
+                popup.transition(visible ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED);
+            }
         }
     }
 

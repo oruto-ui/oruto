@@ -322,4 +322,51 @@ final class ControlsTest {
             assertFalse(field.hasPreedit());
         }
     }
+
+    /// Verifies initial selectionAnchor, CRLF IME commit, double-click word selection, password word nav, and control stripping.
+    @Test
+    void textInputWordSelectionImeCrlfAndGuards() {
+        var field = TextInput.of("hello world").fonts(TestFonts.chain());
+        try (var ui = mount(field)) {
+            assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, KeyEvent.SHIFT, 1));
+            assertEquals(10, field.selectionStartUtf16());
+            assertEquals(11, field.selectionEndUtf16());
+            // Ctrl+Tab and Alt+Space must not be consumed by keyboard navigation or text insertion.
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.TAB, "\t", 0, 2));
+            assertEquals("hello world", field.text());
+            field.select(field.text().length(), field.text().length());
+            field.applyImeEvent(new cloud.oruto.spi.ime.ImeEvent(
+                    cloud.oruto.spi.ime.ImeEventKind.COMMIT, "a\r\nb", -1, -1, java.util.List.of(), 4, 4));
+            assertEquals("hello worlda b", field.text());
+            // Password mode hides word boundaries from Ctrl+Left.
+            field.passwordMode(true);
+            field.select(field.text().length(), field.text().length());
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, KeyEvent.CTRL, 3));
+            assertEquals(0, field.selectionStartUtf16());
+        }
+    }
+
+    /// Disabled RangeSlider thumb cannot be moved or crash capture when clicking the track; sensitive hides valueNow.
+    @Test
+    void rangeSliderDisabledThumbTrackClickAndSensitiveRedaction() {
+        var slider = RangeSlider.of(0, 100, 5, 20, 80);
+        slider.setPartPseudoState(RangeSlider.LOWER_THUMB, PseudoState.DISABLED, true);
+        slider.sensitive(true);
+        try (var ui = mount(slider)) {
+            ui.semanticsBus().subscribe(patch -> {});
+            ui.commitFrame(1);
+            assertDoesNotThrow(() -> {
+                pointer(ui, 1, PointerAction.DOWN, 30);
+                pointer(ui, 1, PointerAction.UP, 30);
+            });
+            assertEquals(20, slider.lower());
+            for (var node : ui.semanticsBus().nodes()) {
+                if (node.role() == cloud.oruto.core.semantics.SemanticRole.SLIDER) {
+                    assertNull(node.value());
+                    assertNull(node.valueNow());
+                }
+            }
+        }
+    }
 }

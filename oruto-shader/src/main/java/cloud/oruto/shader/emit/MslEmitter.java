@@ -19,8 +19,16 @@ public final class MslEmitter {
     private final StringBuilder body = new StringBuilder();
     /// Shared stage layouts by field list.
     private final Map<String, String> layouts = new HashMap<>();
+    /// Entry-point parameter names that resources must not collide with.
+    private static final Set<String> RESERVED = Set.of("v", "a", "id", "iid", "instances", "stageOut");
     /// Resource declaration order defines helper argument order.
     private final Map<String, Resource> resources = new LinkedHashMap<>();
+    /// Disambiguated parameter names for uniform blocks.
+    private final Map<UniformBlock, String> uniformNames = new IdentityHashMap<>();
+    /// Disambiguated parameter names for texture bindings.
+    private final Map<TextureBinding, String> textureNames = new IdentityHashMap<>();
+    /// Disambiguated parameter names for sampler bindings.
+    private final Map<SamplerBinding, String> samplerNames = new IdentityHashMap<>();
     /// Transitive dependencies of each previously emitted helper.
     private final Map<String, @Unmodifiable List<String>> dependencies = new HashMap<>();
     /// Dependencies found while rendering the current function.
@@ -59,14 +67,33 @@ public final class MslEmitter {
             }
             source.append("};\n");
             int index = block.hlslRegister();
-            resource(instance(block), "constant " + block.name() + "&", "buffer", index == 0 ? 0 : index + 1);
+            String mapped = uniqueName(instance(block), "ub_");
+            uniformNames.put(block, mapped);
+            resource(mapped, "constant " + block.name() + "&", "buffer", index == 0 ? 0 : index + 1);
         }
         for (var t : module.textures()) {
             String access = t.componentType().isFloat() ? "" : ", access::read";
-            resource(t.name(), "texture2d<" + type(t.componentType()) + access + ">", "texture", t.hlslRegister());
+            String mapped = uniqueName(t.name(), "tex_");
+            textureNames.put(t, mapped);
+            resource(mapped, "texture2d<" + type(t.componentType()) + access + ">", "texture", t.hlslRegister());
         }
-        for (var s : module.samplers()) resource(s.name(), "sampler", "sampler", s.hlslRegister());
+        for (var s : module.samplers()) {
+            String mapped = uniqueName(s.name(), "smp_");
+            samplerNames.put(s, mapped);
+            resource(mapped, "sampler", "sampler", s.hlslRegister());
+        }
         for (var f : functions) function(f);
+    }
+
+    /// Preserves non-colliding identifiers while disambiguating reserved or duplicate resource names.
+    private String uniqueName(String preferred, String prefix) {
+        if (!RESERVED.contains(preferred) && !resources.containsKey(preferred)) return preferred;
+        String candidate = prefix + preferred;
+        int suffix = 0;
+        while (RESERVED.contains(candidate) || resources.containsKey(candidate)) {
+            candidate = prefix + preferred + "_" + suffix++;
+        }
+        return candidate;
     }
 
     /// Uniform object name in helper and entry signatures.
@@ -90,10 +117,12 @@ public final class MslEmitter {
         return t.name().toLowerCase(Locale.ROOT);
     }
 
-    /// Matching vertex outputs and fragment inputs use identical user attributes.
-    private static String port(@Nullable ShaderBuiltIn builtin, int location, boolean flat, String name, ShaderType t) {
+    /// Matching vertex outputs and fragment inputs use user attributes; fragment outputs use color attachments.
+    private static String port(@Nullable ShaderBuiltIn builtin, int location, boolean flat, String name, ShaderType t,
+                               boolean fragmentOutput) {
         String attribute = switch (builtin) {
-            case null -> "[[user(loc" + location + ")]]" + (flat ? " [[flat]]" : "");
+            case null -> fragmentOutput ? "[[color(" + location + ")]]"
+                    : "[[user(loc" + location + ")]]" + (flat ? " [[flat]]" : "");
             case FRAG_COLOR -> "[[color(0)]]";
             case POSITION, FRAG_COORD -> "[[position]]";
             case VERTEX_INDEX -> throw new IllegalArgumentException("Vertex index is a direct argument");
@@ -121,7 +150,7 @@ public final class MslEmitter {
         var params = new StringJoiner(", ");
         for (var p : f.parameters()) params.add(type(p.type()) + " v_" + p.name());
         if (fragment && !f.inputs().isEmpty()) {
-            String fields = f.inputs().stream().map(p -> port(p.builtIn(), p.location(), p.flat(), p.name(), p.type()))
+            String fields = f.inputs().stream().map(p -> port(p.builtIn(), p.location(), p.flat(), p.name(), p.type(), false))
                     .collect(Collectors.joining());
             params.add(layout(fields, "VertexOut") + " v [[stage_in]]");
         }
@@ -133,7 +162,7 @@ public final class MslEmitter {
         }
         if (color) result = "float4";
         else if (outputs) {
-            String fields = f.outputs().stream().map(p -> port(p.builtIn(), p.location(), p.flat(), p.name(), p.type()))
+            String fields = f.outputs().stream().map(p -> port(p.builtIn(), p.location(), p.flat(), p.name(), p.type(), fragment))
                     .collect(Collectors.joining());
             result = layout(fields, vertex ? "VertexOut" : "FragmentOut");
         }
@@ -143,7 +172,8 @@ public final class MslEmitter {
         used.clear();
         if (outputs) line(result + " stageOut = {};");
         String fields = vertex ? f.inputs().stream().filter(p -> p.builtIn() == null && p.perInstance())
-                .map(p -> "    " + type(p.type()) + " " + p.name() + ";\n").collect(Collectors.joining()) : "";
+                .map(p -> "    " + (p.type().isVector() ? "packed_" : "") + type(p.type()) + " " + p.name() + ";\n")
+                .collect(Collectors.joining()) : "";
         if (!fields.isEmpty()) line("const " + layout(fields, "Instance") + " a = instances[iid];");
         if (!statements(f.body(), outputs, color) && outputs) line("return stageOut;");
 
@@ -235,7 +265,7 @@ public final class MslEmitter {
 
     /// Recovers the logical value from the std140 storage type.
     private String uniform(UniformFieldRef u) {
-        String member = use(instance(u.block())) + "." + u.field().name();
+        String member = use(Objects.requireNonNull(uniformNames.get(u.block()))) + "." + u.field().name();
         var t = u.type();
         if (t == ShaderType.MAT2) return "float2x2(" + member + "[0].xy, " + member + "[1].xy)";
         if (t.isBool() || t.componentCount() == 3) return type(t) + "(" + member + ")";
@@ -283,7 +313,10 @@ public final class MslEmitter {
             case VarRef v -> "v_" + v.name();
             case UniformFieldRef v -> uniform(v);
             case StageInputRef v -> v.input().builtIn() == ShaderBuiltIn.VERTEX_INDEX ? "id"
-                    : (vertex && v.input().perInstance() ? "a." : "v.") + v.input().name();
+                    : vertex && v.input().perInstance()
+                            ? (v.type().isVector() ? type(v.type()) + "(a." + v.input().name() + ")"
+                                    : "a." + v.input().name())
+                            : "v." + v.input().name();
             case Construct c -> construct(c);
             case Swizzle s -> "(" + expr(s.value()) + ")." + s.mask();
             case Cast c -> type(c.type()) + "(" + expr(c.value()) + ")";
@@ -301,10 +334,14 @@ public final class MslEmitter {
                     : "select(" + expr(s.whenFalse()) + ", " + expr(s.whenTrue()) + ", " + expr(s.condition()) + ")";
             case IntrinsicCall i -> i.op().name().toLowerCase(Locale.ROOT) + "("
                     + args(i.args(), i.type().componentCount()) + ")";
-            case TexLoad t -> use(t.texture().name()) + ".read(uint2(" + expr(t.coord()) + "), 0)";
-            case TexDimensions t -> "uint2(" + use(t.texture().name()) + ".get_width(), "
-                    + t.texture().name() + ".get_height())";
-            case TexSampleLod t -> use(t.texture().name()) + ".sample(" + use(t.sampler().name())
+            case TexLoad t -> use(Objects.requireNonNull(textureNames.get(t.texture())))
+                    + ".read(uint2(" + expr(t.coord()) + "), 0)";
+            case TexDimensions t -> {
+                String tex = use(Objects.requireNonNull(textureNames.get(t.texture())));
+                yield "uint2(" + tex + ".get_width(), " + tex + ".get_height())";
+            }
+            case TexSampleLod t -> use(Objects.requireNonNull(textureNames.get(t.texture())))
+                    + ".sample(" + use(Objects.requireNonNull(samplerNames.get(t.sampler())))
                     + ", " + expr(t.uv()) + ", level(" + expr(t.lod()) + "))";
             case Call c -> call(c);
         };

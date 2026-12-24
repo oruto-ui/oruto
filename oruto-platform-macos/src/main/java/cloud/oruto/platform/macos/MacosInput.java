@@ -151,7 +151,7 @@ final class MacosInput {
             if (action!=HostPointerAction.LEAVE && action!=HostPointerAction.UP && !surface.accepts(x,y)) return;
             if (action==HostPointerAction.ENTER || action==HostPointerAction.LEAVE)
                 surface.applyCursor(action==HostPointerAction.ENTER);
-            if (name.equals("mouseDown:") && surface.hit!=null &&
+            if (name.equals("mouseDown:") && surface.titlebarMode()==TitlebarMode.MERGED && surface.hit!=null &&
                     surface.hit.apply(x,y)==NonClientHitRegion.DRAG_AREA) {
                 send(surface.window,"performWindowDragWithEvent:",event);
                 return;

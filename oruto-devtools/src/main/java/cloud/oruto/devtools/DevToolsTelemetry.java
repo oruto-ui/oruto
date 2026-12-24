@@ -104,7 +104,7 @@ public final class DevToolsTelemetry {
         var list = new ArrayList<Frame>();
         for (int i = 0; i < 64; i++) {
             @Nullable var f = frames[(int) (latest - i) & 63];
-            if (f != null) list.add(f);
+            if (f != null && f.version() == latest - i) list.add(f);
         }
         return List.copyOf(list);
     }

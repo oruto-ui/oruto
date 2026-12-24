@@ -53,6 +53,7 @@ final class MetalSwapchain implements GpuSwapchain {
 
     /// Applies the new physical size to subsequent acquisitions.
     @Override public void resize(int w, int h) {
+        device.checkLive();
         if (closed || image != null) throw new IllegalStateException("Cannot resize swapchain");
         if (w <= 0 || h <= 0 || w > 16384 || h > 16384) throw new IllegalArgumentException("Invalid drawable size");
         try (var arena = Arena.ofConfined(); var pool = pool()) {
@@ -64,15 +65,21 @@ final class MetalSwapchain implements GpuSwapchain {
 
     /// A temporarily unavailable layer does not imply device loss.
     @Override public @Nullable GpuTexture acquireNextBackbuffer() {
+        device.checkLive();
         if (closed || image != null) throw new IllegalStateException("Cannot acquire drawable");
         try (var pool = pool()) {
             var next = ptr(layer, "nextDrawable");
             if (next.address() == 0) return null;
             var texture = ptr(next, "texture");
             if (texture.address() == 0) return null;
+            int w = (int) number(texture, "width");
+            int h = (int) number(texture, "height");
+            if (w <= 0 || h <= 0) return null;
+            width = w;
+            height = h;
             int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask()
                     | GpuTextureUsage.SAMPLED.mask();
-            image = new MetalTexture(device, new GpuTextureDescriptor(width, height, format(), usage, "Drawable"), texture);
+            image = new MetalTexture(device, new GpuTextureDescriptor(w, h, format(), usage, "Drawable"), texture);
             drawable = retain(next);
             return image;
         }
@@ -80,10 +87,11 @@ final class MetalSwapchain implements GpuSwapchain {
 
     /// Enqueues presentation immediately after the rendering submission on the same queue.
     @Override public PresentationFeedback present(long commitVersion) {
+        device.checkLive();
         if (image == null) throw new IllegalStateException("No acquired drawable");
         try (var pool = pool()) {
             var command = ptr(device.queue, "commandBuffer");
-            if (command.address() == 0) throw new GpuDeviceLostException("Metal presentation unavailable");
+            if (command.address() == 0) throw device.markLost("Metal presentation unavailable");
             send(command, "presentDrawable:", drawable);
             send(command, "commit");
             return new PresentationFeedback(surface.surfaceGeneration(), commitVersion, System.nanoTime(), 0, 0);

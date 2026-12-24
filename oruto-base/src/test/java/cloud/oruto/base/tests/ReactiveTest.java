@@ -201,6 +201,31 @@ class ReactiveTest {
         assertEquals(7, recovered.get());
     }
 
+    /// Deferred effect execution runs inside a batch without false cycle errors or torn multi-writes.
+    @Test
+    void deferredEffectBatchesWritesWithoutFalseCycle() {
+        var jobs = new ArrayList<Runnable>();
+        var a = Signal.ofInt(1);
+        var b = Signal.ofInt(10);
+        var snapshots = new ArrayList<String>();
+        try (var scope = new EffectScope(jobs::add)) {
+            scope.effect(() -> {
+                if (a.get() == 2) {
+                    a.set(3);
+                    b.set(20);
+                }
+            });
+            scope.effect(() -> snapshots.add(a.get() + ":" + b.get()));
+            jobs.clear();
+            a.set(2);
+            while (!jobs.isEmpty()) jobs.removeFirst().run();
+            assertFalse(snapshots.contains("3:10"), "Observed torn write: " + snapshots);
+            assertEquals("3:20", snapshots.getLast());
+        }
+        var hue = cloud.oruto.base.color.Color.oklab(0.5f, 1.0f, -1e-7f, 1f).toOklch().hueDegrees();
+        assertTrue(hue >= 0f && hue < 360f, "Expected hue in [0, 360), got " + hue);
+    }
+
     /// Cleanup continues in LIFO order after failure. Uncommitted work never runs again.
     @Test
     void lifetimesAndRollback() {

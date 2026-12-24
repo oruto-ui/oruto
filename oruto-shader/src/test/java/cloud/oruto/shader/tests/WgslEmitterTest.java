@@ -60,4 +60,12 @@ final class WgslEmitterTest {
         var step = emit(new IntrinsicCall(Intrinsic.STEP, List.of(scalar, vector)));
         assertTrue(step.contains("step(vec2<f32>(2.0f), vec2<f32>(1.0f))"));
     }
+
+    /// WGSL discard does not terminate control flow, so typed helpers and fragments emit a fallback return.
+    @Test void discardEmitsReturn() {
+        var helper = new ShaderFunction("clipOrOne", null, List.of(), FLOAT, List.of(), List.of(),
+                List.of(new Stmt.If(new BoolLit(true), List.of(new Stmt.Discard()), List.of(new Stmt.Return(new FloatLit(1f))))));
+        var code = WgslEmitter.emit(new ShaderModule("Test", List.of(), List.of(), List.of(), List.of(helper)));
+        assertTrue(code.contains("discard;\n        return f32();"), code);
+    }
 }

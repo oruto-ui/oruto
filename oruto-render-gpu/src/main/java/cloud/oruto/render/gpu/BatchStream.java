@@ -80,8 +80,8 @@ final class BatchStream {
         count = passCount = 0;
     }
 
-    /// Reserves one pass, including attachment clears with no draws.
-    void begin(GpuTexture target, GpuLoadOp load, int x, int y) {
+    /// Reserves one pass using explicit valid viewport dimensions rather than bucket padding size.
+    void begin(GpuTexture target, GpuLoadOp load, int x, int y, int vw, int vh) {
         if (passCount == passes.length) passes = Arrays.copyOf(passes, passCount * 2);
         if (passes[passCount] == null) passes[passCount] = new Pass();
         Pass p = passes[passCount++];
@@ -90,8 +90,8 @@ final class BatchStream {
         p.load = load;
         p.x = x;
         p.y = y;
-        if (p.viewport.width() != target.width() || p.viewport.height() != target.height()) {
-            p.viewport = new GpuViewport(0, 0, target.width(), target.height());
+        if (p.viewport.width() != vw || p.viewport.height() != vh) {
+            p.viewport = new GpuViewport(0, 0, vw, vh);
         }
     }
 

@@ -49,6 +49,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     private int lastVisibleCount = 1;
     /// Maximum first row index computed from actual separator and row heights in the last layout.
     int lastMaxFirst;
+    /// Whether the next visibleRows layout should adjust scrollIndex to keep active inside the panel.
+    private boolean ensureActiveVisible;
     /// Whether the active popup was opened by keyboard interaction.
     private boolean openedByKeyboard;
     /// Prefix accumulated between printable key presses.
@@ -154,6 +156,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         anchor = origin;
         openedByKeyboard = keyboard;
         scrollIndex = -1;
+        ensureActiveVisible = true;
         expanded = true;
         prefix = "";
         markDirty(DirtyDomain.PAINT);
@@ -168,12 +171,14 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
 
     /// Restores document order before tabbing beyond the transient top layer.
     final void leave(boolean reverse) {
+        @Nullable FocusTarget originTarget = anchor != null ? previous : null;
         dismiss(false);
         runtime().scheduleAfterCommit(() -> {
             if (!isMounted() || expanded) return;
             var focus = runtime().focusManager();
             @Nullable var target = focus.currentFocus();
             if (target == null || target.widget() != this) return;
+            if (originTarget != null) focus.requestFocus(originTarget, true);
             if (reverse) focus.moveFocusPrevious();
             else focus.moveFocusNext();
         });
@@ -187,12 +192,16 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         onDismiss();
         active = -1;
         scrollIndex = -1;
+        ensureActiveVisible = false;
+        boolean contextual = anchor != null;
         anchor = null;
         if (restore && isMounted()) {
             lastDismissedPrevious = null;
             var focus = runtime().focusManager();
-            if (previous == null || !focus.requestFocus(previous, openedByKeyboard))
-                focus.requestFocus(new FocusTarget(this), openedByKeyboard);
+            if (previous == null || !focus.requestFocus(previous, openedByKeyboard)) {
+                if (contextual) focus.clearFocus();
+                else focus.requestFocus(new FocusTarget(this), openedByKeyboard);
+            }
         } else {
             lastDismissedPrevious = previous;
         }
@@ -210,6 +219,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         anchor = null;
         active = -1;
         scrollIndex = -1;
+        ensureActiveVisible = false;
         super.onUnmount();
     }
 
@@ -227,14 +237,16 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     final void highlight(int index, boolean ensureVisible) {
         if (index < 0 || active == index) return;
         active = index;
-        int oldScroll = scrollIndex;
-        if (ensureVisible && scrollIndex >= 0) {
-            int count = Math.max(1, lastVisibleCount);
-            if (index < scrollIndex) scrollIndex = index;
-            else if (index >= scrollIndex + count) scrollIndex = index - count + 1;
+        boolean mayScroll = false;
+        if (ensureVisible) {
+            ensureActiveVisible = true;
+            if (scrollIndex >= 0) {
+                int count = Math.max(1, lastVisibleCount);
+                mayScroll = index < scrollIndex || index >= scrollIndex + count;
+            }
         }
         markDirty(DirtyDomain.PAINT);
-        if (scrollIndex != oldScroll) markDirty(DirtyDomain.SEMANTICS);
+        if (mayScroll) markDirty(DirtyDomain.SEMANTICS);
     }
 
     /// Re-opens the popup at a new contextual origin while retaining the original focus target.
@@ -254,6 +266,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         int next = Math.clamp(current + delta, 0, maxFirst);
         if (next == current && scrollIndex >= 0) return;
         scrollIndex = next;
+        ensureActiveVisible = false;
         markDirty(DirtyDomain.PAINT);
         markDirty(DirtyDomain.SEMANTICS);
     }
@@ -507,6 +520,17 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         int visible = Math.max(1, count);
         if (scrollIndex < 0) scrollIndex = Math.clamp(active - visible / 2, 0, maxFirst);
         else scrollIndex = Math.clamp(scrollIndex, 0, maxFirst);
+        if (ensureActiveVisible && active >= 0 && active < ids.size()) {
+            // Adjust scrollIndex against actual row/separator heights so active never scrolls out of view.
+            if (active < scrollIndex) scrollIndex = active;
+            float span = 0;
+            for (int i = scrollIndex; i <= active; i++) span += rowExtent(i);
+            while (scrollIndex < active && span > panelExtent + 0.5f) {
+                span -= rowExtent(scrollIndex++);
+            }
+            scrollIndex = Math.clamp(scrollIndex, 0, maxFirst);
+            ensureActiveVisible = false;
+        }
         var out = new ArrayList<RowSlot>(visible);
         float offset = 0;
         boolean reverse = mode == WritingMode.VERTICAL_RL;
@@ -570,8 +594,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             if (!c.isExpanded()) return List.of();
             var result = new ArrayList<SubPart>();
             var panel = c.popup(b);
-            if (c.combo) result.add(new SubPart(c.group(), panel, false, false, SemanticRole.LIST,
-                    c.caption(), null, null, null));
+            result.add(new SubPart(c.group(), panel, false, false,
+                    c.combo ? SemanticRole.LIST : SemanticRole.GROUP, c.caption(), null, null, null));
             for (var slot : c.visibleRows(panel)) {
                 int i = slot.index();
                 if (c.separator(i)) continue;

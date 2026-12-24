@@ -163,8 +163,8 @@ final class OrutoShowcase {
                 });
             }
             session.setCloseHandler(host.eventLoop()::requestExit);
-            session.setBackgroundColor(app.state.theme.peek().palette().canvas());
             var root = tools == null ? app.view(host, session, window, jobs, null) : tools.rootWidget();
+            session.setBackgroundColor(app.state.theme.peek().palette().canvas());
             if (tools != null) {
                 tools.setHibernateAction(() -> host.eventLoop().post(() -> {
                     @Nullable var lifecycle = window.queryCapability(HibernationCapability.class);
@@ -632,21 +632,25 @@ final class OrutoShowcase {
             @Override public float intrinsic(Button c, IntrinsicKind kind, float crossExtent) {
                 var theme = Theme.from(c.environment());
                 var layout = shapeLabel(c);
-                boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
-                float height = theme.height(owner.size);
-                return inline != c.environment().get(Environment.WRITING_MODE).isVertical()
-                        ? Math.max(height, layout.extent().width() + 2f * theme.padding(owner.size))
-                        : height;
+                boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
+                boolean inlineKind = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+                float block = theme.height(owner.size);
+                float inline = Math.max(block,
+                        (vertical ? layout.extent().height() : layout.extent().width()) + 2f * theme.padding(owner.size));
+                return inlineKind ? inline : block;
             }
 
-            /// Reserves symmetric horizontal padding around the centered single-line label.
+            /// Reserves symmetric padding around the centered single-line label along the active writing axis.
             @Override public LayoutMetrics measure(Button c, LayoutContext cx, BoxConstraints limits) {
                 var theme = Theme.from(c.environment());
+                boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
                 text = shapeLabel(c);
-                float height = theme.height(owner.size);
-                float width = Math.max(height, text.extent().width() + 2f * theme.padding(owner.size));
-                var constrained = limits.constrain(new Size(width, height));
-                float baseline = text.firstBaseline() + (constrained.height() - text.extent().height()) / 2f;
+                float block = theme.height(owner.size);
+                float inline = Math.max(block,
+                        (vertical ? text.extent().height() : text.extent().width()) + 2f * theme.padding(owner.size));
+                var constrained = limits.constrain(vertical ? new Size(block, inline) : new Size(inline, block));
+                float baseline = vertical ? Float.NaN
+                        : text.firstBaseline() + (constrained.height() - text.extent().height()) / 2f;
                 return new LayoutMetrics(constrained.width(), constrained.height(), baseline, Float.NaN);
             }
 
@@ -725,7 +729,8 @@ final class OrutoShowcase {
         var bounds = hitEntry != null ? hitEntry.worldBounds()
                 : Objects.requireNonNull(owner.layoutGeometry()).snappedLogicalBounds();
         var anchor = new PopupAnchor(bounds, new Point(0, 6), PopupFlipRule.FLIP_BOTH);
-        var close = Button.of("Done", () -> host.eventLoop().post(this::dismiss));
+        var close = ActionButton.of("Done", () -> host.eventLoop().post(this::dismiss))
+                .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
         var seconds = (int) Math.round(state.range.peek().upper() - state.range.peek().lower());
         var rate = Signal.of(48);
         var rates = ComboBox.controlled(List.of(24, 48, 96), khz -> khz + " kHz", rate, rate::set);

@@ -385,11 +385,21 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         registering=true;
         status.set("Requesting global shortcut…");
         service.registerShortcut(new GlobalShortcut("capture","Capture screen region",6,ShortcutKey.F9),this::showAndCapture)
-                .whenComplete((key,error)->post(()->{
-                    registering=false;
-                    shortcut=key;
-                    status.set(key==null?"Shortcut denied or in use.":"Global capture shortcut active.");
-                }));
+                .whenComplete((key,error)->{
+                    if (closed) {
+                        if (key!=null) key.close();
+                        return;
+                    }
+                    post(()->{
+                        registering=false;
+                        if (closed) {
+                            if (key!=null) key.close();
+                            return;
+                        }
+                        shortcut=key;
+                        status.set(key==null?"Shortcut denied or in use.":"Global capture shortcut active.");
+                    });
+                });
     }
 
     /// A small transparent badge with a teal ring.

@@ -154,20 +154,33 @@ public final class Spout2Sender implements SharedTextureSender {
             acquire(registryLock);
             try {
                 unregisterSender(names, name);
-                acquire(activeLock);
                 try {
-                    if (name.equals(readActiveSender(active))) {
-                        @Unmodifiable List<String> remaining = listSenders(names);
-                        writeActiveSender(active, remaining.isEmpty() ? null : remaining.getFirst());
+                    acquire(activeLock);
+                    try {
+                        if (name.equals(readActiveSender(active))) {
+                            @Unmodifiable List<String> remaining = listSenders(names);
+                            @Nullable String next = null;
+                            for (var candidate : remaining) {
+                                try {
+                                    validateSenderName(candidate);
+                                    next = candidate;
+                                    break;
+                                } catch (IllegalArgumentException ignored) {
+                                    // Skip external sender names outside Oruto's strict naming rules.
+                                }
+                            }
+                            writeActiveSender(active, next);
+                        }
+                    } finally {
+                        ReleaseMutex.invoke(activeLock);
                     }
                 } finally {
-                    ReleaseMutex.invoke(activeLock);
-                }
-                acquire(infoLock);
-                try {
-                    info.fill((byte) 0);
-                } finally {
-                    ReleaseMutex.invoke(infoLock);
+                    acquire(infoLock);
+                    try {
+                        info.fill((byte) 0);
+                    } finally {
+                        ReleaseMutex.invoke(infoLock);
+                    }
                 }
             } finally {
                 ReleaseMutex.invoke(registryLock);

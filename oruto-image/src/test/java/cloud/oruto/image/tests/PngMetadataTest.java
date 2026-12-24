@@ -64,6 +64,10 @@ class PngMetadataTest {
                 assertEquals(0x49444154, ByteBuffer.wrap(plain).getInt(37));
             }
         }
+        try (var ext = PixelBuffer.allocateHeap(1, 1, RGBA8_UNORM, OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB)) {
+            assertThrows(cloud.oruto.image.UnsupportedImageFormatException.class,
+                    () -> CODECS.encodeToBytes(ImageFormat.PNG, ext, EncodeOptions.defaults()));
+        }
     }
 
     /// Both pre- and post-IDAT Exif ranges are borrowed from the original segment.

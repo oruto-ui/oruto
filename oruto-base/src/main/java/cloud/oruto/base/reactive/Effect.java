@@ -47,10 +47,19 @@ final class Effect extends Computation implements Runnable {
         }
     }
 
-    /// Executes on the writer, ignoring stale jobs after disposal.
+    /// Executes on the writer inside a batch, ignoring stale jobs after disposal.
     @Override
     public void run() {
         context.checkThread();
+        if (body == null) {
+            queued = false;
+            return;
+        }
+        context.batch(this::execute);
+    }
+
+    /// Pulls this effect's dependencies while guarding against re-entrant execution.
+    private void execute() {
         queued = false;
         if (body == null) return;
         if (running) throw new ReactiveCycleException();

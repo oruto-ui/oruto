@@ -50,6 +50,7 @@ final class MacosControllers implements ControllerCapability, AutoCloseable {
     /// No CoreHaptics backend.
     @Override public boolean setRumble(long id, float low, float high, int duration) {
         ControllerCapability.strength(low, duration);
+        ControllerCapability.strength(high, duration);
         return false;
     }
 
@@ -119,7 +120,7 @@ final class MacosControllers implements ControllerCapability, AutoCloseable {
         long now = System.nanoTime();
         for (var pad : List.copyOf(pads.values())) {
             if (listener == null) break;
-            pad.read(now, listener);
+            pad.read(now, listener, () -> this.listener == listener);
         }
     }
 
@@ -176,19 +177,22 @@ final class MacosControllers implements ControllerCapability, AutoCloseable {
             refresh = now + 5_000_000_000L;
         }
 
-        /// Holds the device across reentrant listener removal.
-        void read(long now, ControllerListener listener) {
+        /// Holds the device across reentrant listener removal and stops immediately if unbound.
+        void read(long now, ControllerListener listener, java.util.function.BooleanSupplier active) {
             ptr(device, "retain");
             try {
                 var keys = GamepadButton.values();
-                for (int i = 0; i < buttons.length; i++)
+                for (int i = 0; i < buttons.length; i++) {
+                    if (!active.getAsBoolean()) return;
                     transitions.button(keys[i], flag(buttons[i], "isPressed"), now, listener);
+                }
                 for (var axis : GamepadAxis.values()) {
+                    if (!active.getAsBoolean()) return;
                     float value = floatVal(axes[axis.ordinal()], "value");
                     transitions.axis(axis, axis == GamepadAxis.LEFT_Y || axis == GamepadAxis.RIGHT_Y
                             ? normalizeStickY(value) : value, now, listener);
                 }
-                if (now - refresh >= 0) {
+                if (active.getAsBoolean() && now - refresh >= 0) {
                     var old = info;
                     battery(now);
                     if (!old.equals(info)) listener.onBatteryChanged(info.id(), info.batteryPercent(), info.charging());

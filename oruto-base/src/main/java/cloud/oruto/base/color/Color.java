@@ -179,7 +179,9 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     public Oklch toOklch() {
         Oklab lab = toOklab();
         double hue = Math.toDegrees(Math.atan2(lab.b, lab.a));
-        return new Oklch(lab.l, (float) Math.hypot(lab.a, lab.b), (float) ((hue + 360) % 360));
+        float hueDegrees = (float) ((hue + 360) % 360);
+        if (hueDegrees >= 360f) hueDegrees = 0f;
+        return new Oklch(lab.l, (float) Math.hypot(lab.a, lab.b), hueDegrees);
     }
 
     /// Maps polar OKLCH to linear sRGB.

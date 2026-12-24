@@ -66,8 +66,9 @@ public final class SceneDamage {
                 }
                 var area = list.lensArea();
                 if (area.isEmpty()) yield damage;
-                var projected = space.translate(n.offset().x(), n.offset().y()).project(area);
-                yield damage.intersect(projected).isEmpty() ? damage : damage.union(projected);
+                var moved = space.translate(n.offset().x(), n.offset().y());
+                if (damage.intersect(moved.projectUnclipped(area)).isEmpty()) yield damage;
+                yield damage.union(moved.project(area));
             }
         };
     }
@@ -230,6 +231,25 @@ public final class SceneDamage {
         private static float upper(double value) {
             float f = (float) value;
             return f < value ? Math.nextUp(f) : f;
+        }
+
+        /// Bounds the two transformed axis vectors without intersecting the active clip.
+        Rect projectUnclipped(Rect box) {
+            if (box.isEmpty()) {
+                return Rect.EMPTY;
+            }
+            double x = tx + a * box.x() + b * box.y();
+            double y = ty + c * box.x() + d * box.y();
+            double ax = a * box.width(), bx = b * box.height();
+            double cy = c * box.width(), dy = d * box.height();
+            double left = x + Math.min(0, ax) + Math.min(0, bx);
+            double right = x + Math.max(0, ax) + Math.max(0, bx);
+            double top = y + Math.min(0, cy) + Math.min(0, dy);
+            double bottom = y + Math.max(0, cy) + Math.max(0, dy);
+            if (right <= left || bottom <= top) {
+                return Rect.EMPTY;
+            }
+            return Rect.ofLTRB(lower(left), lower(top), upper(right), upper(bottom));
         }
 
         /// Bounds the two transformed axis vectors and intersects before narrowing.

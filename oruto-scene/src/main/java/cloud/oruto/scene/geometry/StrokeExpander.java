@@ -159,8 +159,8 @@ public final class StrokeExpander implements LineSegmentSink {
     private void join(double x, double y, double u, double v, double nx, double ny, double available) {
         double cross = u * ny - v * nx, dot = u * nx + v * ny;
         if (cross > 0) {
-            // Trim overlap on smooth bends. Beyond either segment the vertex prevents a bowtie.
-            if (1 + dot > 0 && radius * cross <= available * (1 + dot)) {
+            // Trim overlap on smooth bends. Beyond half the shorter segment the vertex prevents a bowtie.
+            if (1 + dot > 0 && 2 * radius * cross <= available * (1 + dot)) {
                 double scale = radius / (1 + dot);
                 line(x + (u + nx) * scale, y + (v + ny) * scale);
             } else {

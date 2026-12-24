@@ -172,7 +172,13 @@ public final class DbusConnection implements AutoCloseable {
                 switch (message.type()) {
                     case 1 -> invoke(message);
                     case 4 -> {
-                        for (var listener : listeners) listener.accept(message);
+                        for (var listener : listeners) {
+                            try {
+                                listener.accept(message);
+                            } catch (RuntimeException ignored) {
+                                // Isolate malformed signals from tearing down the shared session bus.
+                            }
+                        }
                     }
                     default -> {
                         @Nullable var future = pending.remove(message.replySerial());

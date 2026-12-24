@@ -145,8 +145,11 @@ public final class Dialog extends Component {
             if (visible.get()) {
                 previous = focus.currentFocus();
                 guard = previous == null ? null : previous.widget().mountGuard();
-                previousVisible = previous != null
-                        && (previous.widget().pseudoStateMask() & cloud.oruto.core.style.PseudoState.FOCUS_VISIBLE.mask()) != 0;
+                int prevMask = previous == null ? 0
+                        : previous.partId() != null && previous.widget() instanceof cloud.oruto.core.control.Control<?, ?> ctrl
+                                ? ctrl.partPseudoStateMask(previous.partId())
+                                : previous.widget().pseudoStateMask();
+                previousVisible = (prevMask & cloud.oruto.core.style.PseudoState.FOCUS_VISIBLE.mask()) != 0;
                 ui.scheduleAfterCommit(() -> {
                     if (isMounted() && isOpen()) focus.moveFocusNext();
                 });
@@ -178,24 +181,25 @@ public final class Dialog extends Component {
                 .children(first ? primary : secondary, first ? secondary : primary);
         Widget heading = env.containsLocal(TextWidget.FONTS)
                 ? TextWidget.of(title).style(s -> s.bind(StyleKey.FONT_SIZE,
-                        () -> Theme.from(env).fontSize(cloud.oruto.widgets.theme.ControlSize.XL))
-                    .bind(StyleKey.FOREGROUND, () -> Theme.from(env).palette().textPrimary()))
+                        () -> Theme.from(environment()).fontSize(cloud.oruto.widgets.theme.ControlSize.XL))
+                    .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()))
                 : Box.create();
         var card = Box.create().width(400).borderWidth(cloud.oruto.core.layout.BorderWidth.dp(1))
                 .style(s -> s.paddingInline(24).paddingBlock(24)
-                        .bind(StyleKey.FOREGROUND, () -> Theme.from(env).palette().textPrimary())
-                        .rounded(Theme.from(env).metrics().radiusLg())
-                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(env).palette().surfaceElevated()))
+                        .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary())
+                        .bind(StyleKey.CORNER_RADII, () -> cloud.oruto.base.geometry.CornerRadii.all(
+                                Theme.from(environment()).metrics().radiusLg()))
+                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))
                         .bind(StyleKey.BORDER_COLOR, () -> {
-                            var current = Theme.from(env);
+                            var current = Theme.from(environment());
                             return current.appearance() == cloud.oruto.widgets.theme.ThemeAppearance.HIGH_CONTRAST
                                     ? current.palette().border() : current.palette().borderSubtle();
                         })
-                        .bind(StyleKey.SHADOW, () -> Theme.from(env).metrics().elevationLg()))
+                        .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg()))
                 .child(Column.create().crossAxisAlignment(cloud.oruto.core.widgets.CrossAxisAlignment.STRETCH)
                         .gap(18).children(heading, new ContentSlot(body), actions));
         var scrim = Box.create().style(s -> s.bind(StyleKey.BACKGROUND,
-                        () -> Brush.solid(Theme.from(env).palette().overlayScrim())))
+                        () -> Brush.solid(Theme.from(environment()).palette().overlayScrim())))
                 .child(Stack.create().alignment(Alignment.CENTER).children(card));
         return scrim.semanticName(title).focusScope(new FocusScopeConfig(true, 0))
                 .hitTestPolicy(HitTestPolicy.MODAL_BARRIER).onKey(EventPhase.BUBBLING, event -> {

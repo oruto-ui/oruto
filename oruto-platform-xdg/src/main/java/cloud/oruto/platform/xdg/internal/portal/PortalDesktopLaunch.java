@@ -29,10 +29,10 @@ public final class PortalDesktopLaunch implements DesktopLaunchCapability {
         return open(DesktopLaunchCapability.validateExternalUri(uri).toASCIIString());
     }
 
-    /// Converts a validated path to an escaped file URI.
+    /// Converts a validated path to an escaped file URI and invokes xdg-open directly because OpenURI rejects file:.
     @Override public CompletableFuture<Boolean> openPath(Path path) {
         var item = DesktopLaunchCapability.validateLocalPath(path);
-        return Files.exists(item) ? open(item.toUri().toASCIIString()) : CompletableFuture.completedFuture(false);
+        return Files.exists(item) ? fallback(item.toUri().toASCIIString()) : CompletableFuture.completedFuture(false);
     }
 
     /// Requests selection, falling back to opening the containing directory.

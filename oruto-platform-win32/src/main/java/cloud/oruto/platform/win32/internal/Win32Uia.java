@@ -258,10 +258,15 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
             if (method == UiaMethod.REALIZE)
                 return source.realizeVirtualItem(key.id, key.row) ? 0 : FAILED;
             if (method == UiaMethod.INVOKE) return source.invokeDefaultAction(key.id) ? 0 : FAILED;
-            if (method == UiaMethod.SET_NUMBER) return source.setNumericValue(key.id, (double) args[1]) ? 0 : FAILED;
-            if (method == UiaMethod.SET_TEXT)
+            if (method == UiaMethod.SET_NUMBER) {
+                if ((node.flags() & A11yFlag.READ_ONLY.mask()) != 0) return FAILED;
+                return source.setNumericValue(key.id, (double) args[1]) ? 0 : FAILED;
+            }
+            if (method == UiaMethod.SET_TEXT) {
+                if ((node.flags() & A11yFlag.READ_ONLY.mask()) != 0) return FAILED;
                 return source.setTextValue(key.id, ((MemorySegment) args[1]).address() == 0 ? ""
                         : pointer(args[1], Integer.MAX_VALUE).getString(0, StandardCharsets.UTF_16LE)) ? 0 : FAILED;
+            }
             var out = switch (method) {
                 case FOCUS -> NULL;
                 case BOUNDS -> pointer(args[1], 32);
@@ -315,9 +320,15 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
                     out.set(JAVA_DOUBLE, 24, bounds.height() * scale);
                 }
                 case NAVIGATE -> { return provide(navigate(source, node, (int) args[1]), FRAGMENT, out); }
-                case TEXT -> out.set(ADDRESS, 0, string(arena, Objects.requireNonNullElse(node.value(), "")));
+                case TEXT -> {
+                    boolean redacted = (node.flags() & (A11yFlag.PASSWORD.mask() | A11yFlag.SENSITIVE.mask())) != 0;
+                    out.set(ADDRESS, 0, string(arena, redacted ? "" : Objects.requireNonNullElse(node.value(), "")));
+                }
                 case READ_ONLY -> out.set(JAVA_INT, 0, (node.flags() & A11yFlag.READ_ONLY.mask()) == 0 ? 0 : 1);
-                case NUMBER -> out.set(JAVA_DOUBLE, 0, Objects.requireNonNullElse(node.valueNow(), 0d));
+                case NUMBER -> {
+                    boolean redacted = (node.flags() & (A11yFlag.PASSWORD.mask() | A11yFlag.SENSITIVE.mask())) != 0;
+                    out.set(JAVA_DOUBLE, 0, redacted ? 0d : Objects.requireNonNullElse(node.valueNow(), 0d));
+                }
                 case MINIMUM -> out.set(JAVA_DOUBLE, 0, Objects.requireNonNullElse(node.valueMin(), 0d));
                 case MAXIMUM -> out.set(JAVA_DOUBLE, 0, Objects.requireNonNullElse(node.valueMax(), 0d));
                 case LARGE_CHANGE, SMALL_CHANGE -> out.set(JAVA_DOUBLE, 0, Double.NaN);

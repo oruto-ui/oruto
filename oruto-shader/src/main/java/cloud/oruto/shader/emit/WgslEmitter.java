@@ -133,13 +133,13 @@ public final class WgslEmitter {
         depth++;
         if (outputs) line("var stageOut: " + result + ";");
         for (var p : f.parameters()) line("var v_" + p.name() + " = arg_" + p.name() + ";");
-        if (!body(f.body(), outputs, color) && outputs) line("return stageOut;");
+        if (!body(f.body(), outputs, color, result) && outputs) line("return stageOut;");
         depth--;
         line("}");
     }
 
     /// Returns whether every path leaves the function.
-    private boolean body(List<Stmt> statements, boolean outputs, boolean color) {
+    private boolean body(List<Stmt> statements, boolean outputs, boolean color, String returnType) {
         for (var stmt : statements) {
             switch (stmt) {
                 case VarDecl d -> line("var v_" + d.name() + ": " + type(d.type())
@@ -150,13 +150,13 @@ public final class WgslEmitter {
                 case If i -> {
                     line("if (" + expr(i.condition()) + ") {");
                     depth++;
-                    boolean left = body(i.thenBody(), outputs, color);
+                    boolean left = body(i.thenBody(), outputs, color, returnType);
                     depth--;
                     boolean right = false;
                     if (!i.elseBody().isEmpty()) {
                         line("} else {");
                         depth++;
-                        right = body(i.elseBody(), outputs, color);
+                        right = body(i.elseBody(), outputs, color, returnType);
                         depth--;
                     }
                     line("}");
@@ -167,7 +167,7 @@ public final class WgslEmitter {
                     line("for (var " + name + ": i32 = " + integer(loop.startInclusive()) + "; " + name
                             + " < " + integer(loop.endExclusive()) + "; " + name + " = " + name + " + 1i) {");
                     depth++;
-                    body(loop.body(), outputs, color);
+                    body(loop.body(), outputs, color, returnType);
                     depth--;
                     line("}");
                 }
@@ -177,6 +177,7 @@ public final class WgslEmitter {
                 }
                 case Discard _ -> {
                     line("discard;");
+                    line("return" + (outputs ? " stageOut" : !returnType.isEmpty() ? " " + returnType + "()" : "") + ";");
                     return true;
                 }
             }

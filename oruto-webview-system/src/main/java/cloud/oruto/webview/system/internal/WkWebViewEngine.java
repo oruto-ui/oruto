@@ -163,8 +163,13 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
     /// Completes a scheme task synchronously on the main thread.
     private void resource(MemorySegment task) {
         var uri = ptr(ptr(task, "request"), "URL");
-        @Nullable var response = host.resolveScheme(new WebResourceRequest(URI.create(text(ptr(uri, "absoluteString")))));
-        if (response == null) response = new WebResourceResponse(404, "text/plain", new byte[0]);
+        WebResourceResponse response;
+        try {
+            @Nullable var resolved = host.resolveScheme(new WebResourceRequest(URI.create(text(ptr(uri, "absoluteString")))));
+            response = resolved != null ? resolved : new WebResourceResponse(404, "text/plain", new byte[0]);
+        } catch (RuntimeException failure) {
+            response = new WebResourceResponse(500, "text/plain", new byte[0]);
+        }
         try (var a = Arena.ofConfined()) {
             var body = response.body();
             var data = (MemorySegment)call("ppppl", SEND, cls("NSData"), sel("dataWithBytes:length:"),

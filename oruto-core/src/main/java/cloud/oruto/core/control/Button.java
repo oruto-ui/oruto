@@ -7,6 +7,7 @@ import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Size;
+import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.focus.FocusTarget;
 import cloud.oruto.core.input.HitTestPolicy;
 import cloud.oruto.core.input.KeyAction;
@@ -25,6 +26,7 @@ import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.SolidBrush;
+import cloud.oruto.spi.host.ColorScheme;
 import cloud.oruto.text.TextLayoutResult;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -127,6 +129,7 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
         @Override
         public void key(Button c, RoutedEventContext<KeyEvent> cx) {
             var event = cx.event();
+            if ((event.modifiersMask() & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META)) != 0) return;
             if (event.action() == KeyAction.DOWN
                     && (event.physicalKey() == PhysicalKey.ENTER || event.physicalKey() == PhysicalKey.SPACE)) {
                 cx.preventDefault();
@@ -177,9 +180,26 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
             }
             boolean disabled = c.isDisabled();
             boolean hovered = (c.pseudoStateMask() & PseudoState.HOVERED.mask()) != 0;
-            canvas.fillRoundedRect(shape, disabled ? Brush.solid(Color.srgb(0.88f, 0.89f, 0.91f)) : fill);
-            if (!disabled && c.pressed()) canvas.fillRoundedRect(shape, Brush.solid(Color.srgb(0, 0, 0, 0.14f)));
-            else if (!disabled && hovered) canvas.fillRoundedRect(shape, Brush.solid(Color.srgb(0, 0, 0, 0.06f)));
+            boolean hc = c.environment().get(Environment.HIGH_CONTRAST);
+            boolean dark = c.environment().get(Environment.SYSTEM_APPEARANCE).colorScheme() == ColorScheme.DARK;
+            var bgBrush = fill;
+            if (disabled) {
+                if (hc || dark) {
+                    var base = fill instanceof SolidBrush sb ? sb.color() : Color.srgb(0.22f, 0.24f, 0.28f);
+                    bgBrush = Brush.solid(Color.of(base.space(), base.c0(), base.c1(), base.c2(),
+                            base.alpha() * (hc ? 0.6f : 0.45f)));
+                } else {
+                    bgBrush = Brush.solid(Color.srgb(0.88f, 0.89f, 0.91f));
+                }
+            }
+            canvas.fillRoundedRect(shape, bgBrush);
+            if (!disabled && c.pressed()) {
+                canvas.fillRoundedRect(shape, Brush.solid(dark || hc
+                        ? Color.srgb(1, 1, 1, 0.16f) : Color.srgb(0, 0, 0, 0.14f)));
+            } else if (!disabled && hovered) {
+                canvas.fillRoundedRect(shape, Brush.solid(dark || hc
+                        ? Color.srgb(1, 1, 1, 0.08f) : Color.srgb(0, 0, 0, 0.06f)));
+            }
             var ink = c.presented(StyleKey.FOREGROUND);
             if (disabled) ink = Color.of(ink.space(), ink.c0(), ink.c1(), ink.c2(), ink.alpha() * 0.45f);
             if (c.layout != null) {

@@ -167,6 +167,11 @@ public final class GposTable {
         return true;
     }
 
+    /// Whether a PairPos subtable defines a non-empty value record for the second glyph.
+    public boolean pairPosHasSecondValue(int subtableOffset) {
+        return u16(data, subtableOffset + 6L) != 0;
+    }
+
     /// Reports anchors of a covered mark and base sharing the mark class.
     public boolean lookupMarkBasePos(int subtableOffset, int baseGlyph, int markGlyph, MarkBaseSink sink) {
         int p = subtableOffset;

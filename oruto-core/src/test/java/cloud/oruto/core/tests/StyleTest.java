@@ -273,4 +273,24 @@ final class StyleTest {
             assertEquals(0.95f, resolver.presented(StyleKey.OPACITY));
         }
     }
+
+    /// Inherited properties with a local hover override still animate smoothly when exiting hover.
+    @Test
+    void inheritedPropertyAnimatesOnHoverExit() {
+        var sheet = new StyleBuilder()
+                .transition(StyleKey.FOREGROUND, new TweenTransition(100_000_000L, Easing.LINEAR))
+                .pseudo(PseudoState.HOVERED, s -> s.foreground(Color.WHITE))
+                .build();
+        var env = Environment.empty();
+        try (var scope = new EffectScope();
+             var resolver = new StyleResolver(sheet, scope, () -> {})) {
+            resolver.resolve(env, PseudoState.HOVERED.mask(), 0, null);
+            resolver.resolve(env, PseudoState.HOVERED.mask(), 200_000_000L, null);
+            assertEquals(Color.WHITE, resolver.presented(StyleKey.FOREGROUND));
+            resolver.resolve(env, 0, 200_000_000L, null);
+            resolver.resolve(env, 0, 250_000_000L, null);
+            assertNotEquals(StyleKey.FOREGROUND.defaultValue(), resolver.presented(StyleKey.FOREGROUND));
+            assertNotEquals(Color.WHITE, resolver.presented(StyleKey.FOREGROUND));
+        }
+    }
 }

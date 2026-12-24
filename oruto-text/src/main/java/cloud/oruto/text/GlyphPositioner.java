@@ -56,7 +56,7 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
             }
         }
         if ((gpos == null || !plan.hasKern) && kernEnabled(style) && face.hasTable(TableTag.KERN)) {
-            legacyKern(b, face);
+            legacyKern(b, face, rtl);
         }
         float pen = 0, cross = 0;
         int clusterEnd = 0, spacingTarget = -1;
@@ -94,15 +94,16 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
         }
     }
 
-    /// Traditional horizontal kerning skips combining marks.
-    private void legacyKern(ShapingBuffer b, FontFace face) {
+    /// Traditional horizontal kerning skips combining marks and queries visual left-to-right pairs.
+    private void legacyKern(ShapingBuffer b, FontFace face, boolean rtl) {
         int previous = -1;
         for (int i = 0; i < b.size; i++) {
             if ((b.featureMasks[i] & BARRIER) != 0) previous = -1;
             if (glyphClass(b, i, face.gdef()) == 3) continue;
             if (previous >= 0 && (!vertical || b.orientations[i] == GlyphOrientation.ROTATED_90_CW)
                     && b.orientations[i] == b.orientations[previous]) {
-                b.advances[previous] += face.kerning(b.glyphIds[previous], b.glyphIds[i]) * scale;
+                if (rtl) b.advances[i] += face.kerning(b.glyphIds[i], b.glyphIds[previous]) * scale;
+                else b.advances[previous] += face.kerning(b.glyphIds[previous], b.glyphIds[i]) * scale;
             }
             previous = i;
         }
@@ -126,9 +127,11 @@ final class GlyphPositioner implements GposTable.MarkBaseSink {
                     adjust(b, i, first);
                     break;
                 }
-                if (type == 2 && next >= 0 && table.lookupPairPos(sub, id, b.glyphIds[next], first, second)) {
+                if (type == 2 && next >= 0 && (plan.masks[lookup] & b.featureMasks[next]) != 0
+                        && table.lookupPairPos(sub, id, b.glyphIds[next], first, second)) {
                     adjust(b, i, first);
                     adjust(b, next, second);
+                    if (table.pairPosHasSecondValue(sub)) i = next;
                     break;
                 }
                 if (type == 4 && base >= 0 && table.lookupMarkBasePos(sub, b.glyphIds[base], id, this)) {

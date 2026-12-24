@@ -147,14 +147,21 @@ final class GraphicsLabPage {
             }
         }
         var status = Signal.of(supported ? "Supported" : "Unavailable");
-        var selector = ComboBox.of(List.of(WindowBackdrop.values()), value -> switch (value) {
+        var currentBackdrop = Signal.of(backdrop == null ? WindowBackdrop.NONE : backdrop.backdrop());
+        var selector = ComboBox.controlled(List.of(WindowBackdrop.values()), value -> switch (value) {
             case NONE -> "None";
             case MICA -> "Mica";
             case MICA_ALT -> "Mica Alt";
             case ACRYLIC -> "Acrylic";
             case LIQUID_GLASS -> "Liquid Glass";
-        }, backdrop == null ? WindowBackdrop.NONE : backdrop.backdrop()).onChange(value ->
-                status.set(backdrop != null && backdrop.setBackdrop(value) ? "Active: " + value : "Material unavailable"));
+        }, currentBackdrop, value -> {
+            if (backdrop != null && backdrop.setBackdrop(value)) {
+                currentBackdrop.set(value);
+                status.set("Active: " + value);
+            } else {
+                status.set("Material unavailable");
+            }
+        });
         selector.disabled(!supported);
 
         return StudioComponents.card(Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(

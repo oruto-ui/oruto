@@ -29,6 +29,8 @@ public final class StyleResolver implements AutoCloseable {
         private int priority;
         /// Last subscribed rule.
         private @Nullable Rule<T> binding;
+        /// Whether the previous resolution had a local winning declaration.
+        private boolean hadLocalWinner;
         /// Value to publish after all binding expressions succeed.
         private T next;
         /// Reactive subscriptions for this expression.
@@ -83,9 +85,10 @@ public final class StyleResolver implements AutoCloseable {
 
         /// Samples a configured transition, or follows the inherited presentation directly.
         int present(StyleResolver resolver, long now, boolean reduced) {
-            @Nullable TransitionSpec spec = reduced || winner == null && key.inherited() && !track.active()
+            @Nullable TransitionSpec spec = reduced || winner == null && key.inherited() && !track.active() && !hadLocalWinner
                     ? null : resolver.transition(key);
             T instant = winner == null && !reduced ? resolver.inherited(key, true) : next;
+            hadLocalWinner = winner != null;
             return track.update(next, instant, spec, now);
         }
     }

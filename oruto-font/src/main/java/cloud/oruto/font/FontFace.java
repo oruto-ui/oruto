@@ -463,7 +463,7 @@ public final class FontFace {
     public boolean paintColorGlyph(int glyphId, int paletteIndex, Color foreground, ColrPainter painter) {
         Objects.checkIndex(glyphId, glyphCount);
         @Nullable MemorySegment table = tableData(COLR);
-        return table != null && new Colr(table, colorPalette(), paletteIndex, foreground, painter).glyph(glyphId, 0);
+        return table != null && new Colr(table, glyphCount, colorPalette(), paletteIndex, foreground, painter).glyph(glyphId, 0);
     }
 
     /// Prefers downsampling for CBDT and the closest strike for sbix.

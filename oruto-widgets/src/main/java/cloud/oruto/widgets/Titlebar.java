@@ -186,23 +186,26 @@ public final class Titlebar extends Component {
                 .child(new ContentSlot(leading)));
         var caption = Box.create().clipContent(true).style(s -> s.paddingInline(14));
         if (env.containsLocal(TextWidget.FONTS)) {
-            caption.child(TextWidget.of(title).maxLines(1).style(s ->
-                    s.bind(StyleKey.FOREGROUND, () -> Theme.from(env).palette().textPrimary())));
+            var label = TextWidget.of(title).maxLines(1);
+            label.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(label.environment()).palette().textPrimary()));
+            caption.child(label);
         }
         content.add(FlexItem.grow(1).applyTo(caption));
         if (trailing != null) content.add(Box.create().style(s -> s.paddingInline(8).paddingBlock(4))
                 .child(new ContentSlot(trailing)));
         if (right) content.add(buttons);
-        var divider = Box.create().height(1).style(s -> s.bind(StyleKey.BACKGROUND, () -> {
-            var current = Theme.from(env);
+        var divider = Box.create().height(1);
+        divider.style(s -> s.bind(StyleKey.BACKGROUND, () -> {
+            var current = Theme.from(divider.environment());
             return Brush.solid(current.appearance() == cloud.oruto.widgets.theme.ThemeAppearance.HIGH_CONTRAST
                     ? current.palette().border() : current.palette().borderSubtle());
         }));
         var bar = Row.create().gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(content.toArray(Widget[]::new));
-        return Box.create().style(s -> s.bind(StyleKey.BACKGROUND,
-                        () -> Brush.solid(Theme.from(env).palette().surface())))
-                .child(cloud.oruto.core.widgets.Column.create()
-                        .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(bar, divider));
+        var root = Box.create().child(cloud.oruto.core.widgets.Column.create()
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(bar, divider));
+        root.style(s -> s.bind(StyleKey.BACKGROUND,
+                () -> Brush.solid(Theme.from(root.environment()).palette().surface())));
+        return root;
     }
 }

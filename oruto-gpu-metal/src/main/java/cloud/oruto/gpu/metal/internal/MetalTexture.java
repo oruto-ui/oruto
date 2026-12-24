@@ -117,13 +117,13 @@ final class MetalTexture implements GpuTexture {
             if (borrowed || !device.unified) {
                 var command = ptr(device.queue, "commandBuffer");
                 var blit = ptr(command, "blitCommandEncoder");
-                if (blit.address() == 0) throw new GpuDeviceLostException("Metal synchronization failed");
+                if (blit.address() == 0) throw device.markLost("Metal synchronization failed");
                 if (snapshot != null) copyTo(blit, arena, snapshot);
                 if (!device.unified) send(blit, "synchronizeResource:", readable);
                 send(blit, "endEncoding");
                 send(command, "commit");
                 send(command, "waitUntilCompleted");
-                if (number(command, "status") != 4) throw new GpuDeviceLostException("Metal readback failed");
+                if (number(command, "status") != 4) throw device.markLost("Metal readback failed");
             }
             var staging = arena.allocate((long) row * height(), 8);
             send(readable, "getBytes:bytesPerRow:fromRegion:mipmapLevel:", staging, (long) row,

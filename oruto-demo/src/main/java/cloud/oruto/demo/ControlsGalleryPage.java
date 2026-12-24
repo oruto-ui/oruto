@@ -217,7 +217,6 @@ final class ControlsGalleryPage {
                 .bind(StyleKey.FOREGROUND, () -> {
                     var p = Theme.from(previewText.environment()).palette();
                     return switch (preset.get()) {
-                        case 1, 3 -> Color.argb8(0xff08131d);
                         case 2 -> p.textPrimary();
                         default -> p.onAccent();
                     };

@@ -56,8 +56,10 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     private final GpuCapabilities caps;
     /// Whether window presentation was enabled.
     private final boolean presentation;
-    /// Single-plane linear DMA-BUF support.
+    /// Single-plane linear DMA-BUF export support.
     private final boolean dmaBufExport;
+    /// Single-plane linear DMA-BUF import support.
+    private final boolean dmaBufImport;
     /// Shared pipeline state.
     final VulkanPipelines pipelines;
     /// Transparent descriptor fallback.
@@ -118,11 +120,10 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
         vk.call(MEMORY_PROPERTIES, physical, memory);
         var features = a.allocate(256, 4);
         vk.call(FEATURES, physical, features);
-        int dual = features.get(JAVA_INT, 28);
         features.fill((byte) 0);
-        i(features, 28, dual);
+        // Report dual-source blending false until pipelines and shaders emit a secondary blend output.
         caps = new GpuCapabilities(GpuBackendKind.VULKAN, properties.get(JAVA_INT, 300),
-                dual != 0, true, properties.getString(20));
+                false, true, properties.getString(20));
         uniformAlignment = Math.toIntExact(properties.get(JAVA_LONG, 616));
         var familyInfo = struct(a, 40, 2);
         i(familyInfo, 20, family);
@@ -138,8 +139,11 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
         String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
         dmaBufExport = (os.contains("linux") || os.contains("bsd"))
                 && available.contains("VK_KHR_external_memory_fd") && available.contains("VK_EXT_external_memory_dma_buf")
-                && VulkanSharedRenderTarget.supports(this, 44);
-        if (dmaBufExport) {
+                && VulkanSharedRenderTarget.supports(this, 44, 2);
+        dmaBufImport = (os.contains("linux") || os.contains("bsd"))
+                && available.contains("VK_KHR_external_memory_fd") && available.contains("VK_EXT_external_memory_dma_buf")
+                && VulkanSharedRenderTarget.supports(this, 44, 4);
+        if (dmaBufExport || dmaBufImport) {
             if (available.contains("VK_KHR_external_memory")) names.add("VK_KHR_external_memory");
             names.add("VK_KHR_external_memory_fd");
             names.add("VK_EXT_external_memory_dma_buf");
@@ -155,7 +159,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
         pipelines = new VulkanPipelines(this);
         try {
             dummy = new VulkanTexture(this, new GpuTextureDescriptor(1, 1, GpuTextureFormat.RGBA8_UNORM,
-                    GpuTextureUsage.SAMPLED.mask(), "Transparent"));
+                    GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_DST.mask(), "Transparent"));
             try {
                 dummy.uploadRegion(0, 0, 1, 1, a.allocate(4), 4);
             } catch (RuntimeException | Error failure) {
@@ -328,13 +332,14 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
         ensureOpen();
         if (!(encoder instanceof VulkanEncoder e) || e != active) throw new IllegalArgumentException("Inactive encoder");
         e.finish();
-        if (acquired != null) acquired.current().transition(e.slot.cmd, 1000001002);
-        enqueue(e.slot, acquired);
+        @Nullable VulkanSwapchain targetSwap = acquired != null && e.references(acquired.current()) ? acquired : null;
+        if (targetSwap != null) targetSwap.current().transition(e.slot.cmd, 1000001002);
+        enqueue(e.slot, targetSwap);
         e.submitted = true;
         active = null;
         e.slot.serial = ++submitted;
-        if (acquired != null) {
-            acquired.submitted();
+        if (targetSwap != null) {
+            targetSwap.submitted();
             acquired = null;
         }
         return submitted;
@@ -429,8 +434,8 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
         }
     }
 
-    /// Import and export share a native protocol on this adapter.
-    @Override public boolean supportsSharedImport() { return supportsSharedExport(); }
+    /// Whether linear DMA-BUF external memory import is supported for BGRA8.
+    @Override public boolean supportsSharedImport() { return dmaBufImport; }
 
     /// Acquires a producer-released, linear DMA-BUF image from GENERAL layout.
     @Override public ImportedTexture importSharedTexture(SharedTextureDescriptor source) {
@@ -441,6 +446,9 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
             case RGBA16_FLOAT -> 97;
             default -> throw new UnsupportedOperationException();
         };
+        if (!VulkanSharedRenderTarget.supports(this, code, 4)) {
+            throw new UnsupportedOperationException("Unsupported DMA-BUF import format");
+        }
         int drm = code == 44 ? 0x34325241 : code == 37 ? 0x34324241 : 0x48344241;
         if (source.handleValue() < 0 || source.handleValue() > Integer.MAX_VALUE || drm != source.nativeFormatCode())
             throw new IllegalArgumentException("Invalid DMA-BUF descriptor");

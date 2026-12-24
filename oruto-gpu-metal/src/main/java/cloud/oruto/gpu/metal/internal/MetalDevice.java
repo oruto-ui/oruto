@@ -120,9 +120,15 @@ public final class MetalDevice implements GpuDevice, GpuReadbackCapability, Shar
     /// Permanent loss after any command buffer error.
     @Override public boolean isLost() { return lost || closed; }
 
-    /// Rejects use after shutdown.
-    private void checkLive() {
+    /// Rejects use after shutdown or device loss.
+    void checkLive() {
         if (isLost()) throw new GpuDeviceLostException("Metal device unavailable");
+    }
+
+    /// Records permanent device loss and returns the exception to throw.
+    GpuDeviceLostException markLost(String message) {
+        lost = true;
+        return new GpuDeviceLostException(message);
     }
 
     /// Validates ownership before native access.

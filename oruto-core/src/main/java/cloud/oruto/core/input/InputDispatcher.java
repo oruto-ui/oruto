@@ -515,14 +515,16 @@ public final class InputDispatcher {
     /// Unclaimed physical navigation keys move the keyboard focus.
     private boolean navigate(KeyEvent event) {
         if (event.action() == KeyAction.UP) return false;
+        int mods = event.modifiersMask();
+        if ((mods & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META)) != 0) return false;
+        boolean shift = (mods & KeyEvent.SHIFT) != 0;
         var focus = runtime.focusManager();
         return switch (event.physicalKey()) {
-            case TAB -> (event.modifiersMask() & KeyEvent.SHIFT) == 0
-                    ? focus.moveFocusNext() : focus.moveFocusPrevious();
-            case LEFT -> focus.moveFocusDirection(FocusDirection.LEFT);
-            case RIGHT -> focus.moveFocusDirection(FocusDirection.RIGHT);
-            case UP -> focus.moveFocusDirection(FocusDirection.UP);
-            case DOWN -> focus.moveFocusDirection(FocusDirection.DOWN);
+            case TAB -> !shift ? focus.moveFocusNext() : focus.moveFocusPrevious();
+            case LEFT -> !shift && focus.moveFocusDirection(FocusDirection.LEFT);
+            case RIGHT -> !shift && focus.moveFocusDirection(FocusDirection.RIGHT);
+            case UP -> !shift && focus.moveFocusDirection(FocusDirection.UP);
+            case DOWN -> !shift && focus.moveFocusDirection(FocusDirection.DOWN);
             default -> false;
         };
     }

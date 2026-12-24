@@ -72,7 +72,7 @@ final class MetalEncoder implements GpuCommandEncoder {
                 send(color, "setClearColor:", doubles(MetalStructs.clearColor(arena, c.c0()*a, c.c1()*a, c.c2()*a, a)));
             }
             var encoder = ptr(slot.command, "renderCommandEncoderWithDescriptor:", descriptor);
-            if (encoder.address() == 0) throw new GpuDeviceLostException("Metal render encoder unavailable");
+            if (encoder.address() == 0) throw device.markLost("Metal render encoder unavailable");
             pass = retain(encoder);
             boundUniforms = NULL;
             send(pass, "setViewport:", doubles(MetalStructs.viewport(arena, Objects.requireNonNull(viewport))));
@@ -119,7 +119,7 @@ final class MetalEncoder implements GpuCommandEncoder {
         }
         try (var arena = Arena.ofConfined(); var pool = pool()) {
             var blit = ptr(slot.command, "blitCommandEncoder");
-            if (blit.address() == 0) throw new GpuDeviceLostException("Metal blit encoder unavailable");
+            if (blit.address() == 0) throw device.markLost("Metal blit encoder unavailable");
             try {
                 source.copyTo(blit, arena, result);
             } finally {

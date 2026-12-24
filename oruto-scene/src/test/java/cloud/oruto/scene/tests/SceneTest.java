@@ -157,4 +157,21 @@ class SceneTest {
         var after = scene(new GroupNode(0, List.of(leaf(1, 5, 0), new DisplayListNode(2, Point.ZERO, lensList))));
         assertEquals(new Rect(0, 0, 100, 80), SceneDamage.computeDamage(before, after));
     }
+
+    /// Clipped unbounded backdrop blur layers report their clip bounds and preserve unclipped halo detection.
+    @Test
+    void clippedBackdropBlurAndUnclippedLensHalo() {
+        var clipBox = new Rect(10, 10, 30, 20);
+        var clipped = DisplayList.record(c -> c.withClip(clipBox, inner ->
+                inner.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, null, 8), body -> {})));
+        assertFalse(clipped.hasUnboundedLens());
+        assertEquals(clipBox, clipped.bounds());
+        assertEquals(new Rect(2, 2, 46, 36), clipped.lensArea());
+        var lensNode = new ClipNode(2, new RectClip(clipBox), new DisplayListNode(3, Point.ZERO, clipped));
+        var before = scene(new GroupNode(0, List.of(leaf(1, 0, 0), lensNode)));
+        var after = scene(new GroupNode(0, List.of(leaf(1, 4, 0), lensNode)));
+        // Change inside the unclipped halo (x=4..9) must expand damage to cover the clipped blur surface.
+        var damage = SceneDamage.computeDamage(before, after);
+        assertTrue(damage.maxX() >= 40f, "Expected damage to cover clipped blur surface, got " + damage);
+    }
 }

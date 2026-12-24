@@ -43,7 +43,7 @@ public final class TilePipeline {
     /// One output row.
     private final byte[] row = new byte[128];
     /// Current work rectangle including the optional blur halo.
-    private int x0, y0, width, height, pixels;
+    private int x0, y0, width, height, pixels, channels;
     /// Stack depths.
     private int layer, clip;
 
@@ -99,7 +99,7 @@ public final class TilePipeline {
             masks = Arrays.copyOf(masks, clip*2);
             bounds = Arrays.copyOf(bounds, clip*8);
         }
-        if (layers[layer] == null || layers[layer].length < 4*pixels) layers[layer] = new float[4*pixels];
+        if (layers[layer] == null || layers[layer].length < channels) layers[layer] = new float[channels];
         if (masks[clip] == null || masks[clip].length < pixels) masks[clip] = new float[pixels];
     }
 
@@ -120,12 +120,13 @@ public final class TilePipeline {
         width = Math.min(t.width, x+32+t.halo)-x0;
         height = Math.min(t.height, y+32+t.halo)-y0;
         pixels = Math.multiplyExact(width, height);
+        channels = Math.multiplyExact(pixels, 4);
         if (coverage.length < pixels) coverage = new float[pixels];
         layer = clip = 0;
         ensure();
         fullMask();
         float[] dst = layers[0], color = background.samples;
-        for (int p = 0; p < 4*pixels; p += 4) {
+        for (int p = 0; p < channels; p += 4) {
             dst[p] = color[0];
             dst[p+1] = color[1];
             dst[p+2] = color[2];
@@ -141,18 +142,33 @@ public final class TilePipeline {
                     ensure();
                     fullMask();
                     if (t.radius[i] > 0) {
-                        if (scratch.length < 4*pixels) scratch = new float[4*pixels];
-                        System.arraycopy(layers[layer-1], 0, layers[layer], 0, 4*pixels);
+                        if (scratch.length < channels) scratch = new float[channels];
+                        System.arraycopy(layers[layer-1], 0, layers[layer], 0, channels);
                         Blender.blur(layers[layer], scratch, width, height, t.radius[i]);
                     } else {
-                        Arrays.fill(layers[layer], 0, 4*pixels, 0);
+                        Arrays.fill(layers[layer], 0, channels, 0);
                     }
                 }
                 case END -> {
                     int j = t.first[i];
                     clip--;
-                    for (int p = 0; p < pixels; p++) {
-                        Blender.layer(layers[layer-1], layers[layer], p*4, t.opacity[j], t.mode[j], masks[clip][p]);
+                    if (t.radius[j] > 0 && t.mode[j] == cloud.oruto.scene.BlendMode.SRC_OVER) {
+                        // A backdrop-blurred layer already holds the blurred backdrop; interpolate instead of double-blending.
+                        float[] below = layers[layer - 1], src = layers[layer];
+                        float op = t.opacity[j];
+                        for (int p = 0; p < pixels; p++) {
+                            float k = op * masks[clip][p];
+                            if (k == 0) continue;
+                            int o = p * 4;
+                            below[o] += k * (src[o] - below[o]);
+                            below[o + 1] += k * (src[o + 1] - below[o + 1]);
+                            below[o + 2] += k * (src[o + 2] - below[o + 2]);
+                            below[o + 3] += k * (src[o + 3] - below[o + 3]);
+                        }
+                    } else {
+                        for (int p = 0; p < pixels; p++) {
+                            Blender.layer(layers[layer-1], layers[layer], p*4, t.opacity[j], t.mode[j], masks[clip][p]);
+                        }
                     }
                     layer--;
                 }
@@ -250,7 +266,7 @@ public final class TilePipeline {
             b = tmp;
             area = -area;
         }
-        if (source.length < pixels*4) source = new float[pixels*4];
+        if (source.length < channels) source = new float[channels];
         boolean textured = t.image[i] != null;
         if (textured) sampler.bind(t, i);
         for (int y = top; y < bottom; y++) for (int x = l; x < r; x++) {
@@ -279,7 +295,7 @@ public final class TilePipeline {
 
     /// Five-tap Kawase snapshot before any lens pixels are written.
     private void snapshot(float radius) {
-        if (scratch.length < pixels*4) scratch = new float[pixels*4];
+        if (scratch.length < channels) scratch = new float[channels];
         float[] data = layers[layer];
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) for (int k = 0; k < 4; k++) {
             int p = (y*width+x)*4+k;
@@ -297,7 +313,10 @@ public final class TilePipeline {
     private void lens(int i, int p, double u, double v, float coverage) {
         double h = 0.5/t.scale[i];
         float d = distance(i,u,v);
-        float nx = distance(i,u+h,v)-distance(i,u-h,v), ny = distance(i,u,v+h)-distance(i,u,v-h);
+        float gx = distance(i,u+h,v)-distance(i,u-h,v), gy = distance(i,u,v+h)-distance(i,u,v-h);
+        // Transform local SDF gradient to device space via the Jacobian transpose of the inverse affine.
+        float nx = (float) (gx * t.a[i] + gy * t.d[i]);
+        float ny = (float) (gx * t.b[i] + gy * t.e[i]);
         float length = Math.max(1e-5f, (float)Math.sqrt(nx*nx+ny*ny));
         nx /= length;
         ny /= length;
@@ -308,7 +327,14 @@ public final class TilePipeline {
             float bend = rim*rim*(t.ox[i]+(k == 0 ? t.oy[i] : k == 2 ? -t.oy[i] : 0));
             result[k] = tint[k]+(1-tint[3])*tap(scratch,p%width-nx*bend,p/width-ny*bend,k)+(k == 3 ? 0 : sheen);
         }
-        Blender.over(layers[layer], p*4, result, 0, coverage);
+        // Replace background proportionally to coverage because result already includes the refracted backdrop.
+        float[] dst = layers[layer];
+        int o = p * 4;
+        float inv = 1f - coverage;
+        dst[o] = dst[o] * inv + result[0] * coverage;
+        dst[o + 1] = dst[o + 1] * inv + result[1] * coverage;
+        dst[o + 2] = dst[o + 2] * inv + result[2] * coverage;
+        dst[o + 3] = dst[o + 3] * inv + result[3] * coverage;
     }
 
     /// Evaluates one command only over its intersection with the active clip.
@@ -391,6 +417,14 @@ public final class TilePipeline {
         return ENCODE[Math.round(v*65535)];
     }
 
+    /// Encodes a linear premultiplied channel while continuously preserving additive emissive excess above alpha.
+    private static byte encodePremul(float premul, float alpha, boolean srgb) {
+        if (!srgb) return encode(premul, 1, false);
+        if (alpha > 0 && premul <= alpha) return encode(premul / alpha, alpha, true);
+        float encoded = Math.clamp(alpha + Color.linearToSrgb(Math.max(0f, premul - alpha)), 0f, 1f);
+        return (byte) Math.round(encoded * 255);
+    }
+
     /// Copies only the central 32x32 result to the borrowed strided target.
     private void write(CpuRenderTarget target, int x, int y) {
         int red = target.pixelFormat() == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
@@ -409,16 +443,9 @@ public final class TilePipeline {
                     row[i+2-red] = encode(data[p+2], 1, srgb);
                     row[i+3] = (byte) 255;
                 } else if (premultiply) {
-                    if (alpha == 0 && (data[p] > 0 || data[p+1] > 0 || data[p+2] > 0)) {
-                        row[i+red] = encode(data[p], 1, srgb);
-                        row[i+1] = encode(data[p+1], 1, srgb);
-                        row[i+2-red] = encode(data[p+2], 1, srgb);
-                    } else {
-                        float factor = alpha == 0 ? 0 : 1/alpha;
-                        row[i+red] = encode(data[p]*factor, alpha, srgb);
-                        row[i+1] = encode(data[p+1]*factor, alpha, srgb);
-                        row[i+2-red] = encode(data[p+2]*factor, alpha, srgb);
-                    }
+                    row[i+red] = encodePremul(data[p], alpha, srgb);
+                    row[i+1] = encodePremul(data[p+1], alpha, srgb);
+                    row[i+2-red] = encodePremul(data[p+2], alpha, srgb);
                     row[i+3] = (byte) Math.round(alpha*255);
                 } else {
                     float factor = alpha == 0 ? 0 : 1/alpha;

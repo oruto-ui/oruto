@@ -61,7 +61,8 @@ public final class PortalAppearance implements SystemAppearanceCapability {
         var body = signal.body();
         if (signal.sender().equals(sender) && signal.path().equals(DESKTOP)
                 && signal.iface().equals(SETTINGS) && signal.member().equals("SettingChanged")
-                && body.size() == 3 && body.get(0).signature().equals("s") && body.get(1).signature().equals("s")) {
+                && body.size() == 3 && body.get(0).signature().equals("s") && body.get(1).signature().equals("s")
+                && body.get(2).signature().equals("v")) {
             update(body.get(0).text(), body.get(1).text(), body.get(2).unwrap());
         }
     }

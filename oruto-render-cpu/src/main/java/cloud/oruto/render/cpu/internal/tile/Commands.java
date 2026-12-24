@@ -185,7 +185,9 @@ final class Commands extends CommandTable {
                 bottom[i] = high;
             }
         }
-        if (matrix[m+1] != 0 || matrix[m+3] != 0) {
+        boolean nonUniform = Math.abs(Math.abs(matrix[m]) - Math.abs(matrix[m + 4]))
+                > 1e-5 * Math.max(Math.abs(matrix[m]), Math.abs(matrix[m + 4]));
+        if (matrix[m + 1] != 0 || matrix[m + 3] != 0 || (stroke > 0 && nonUniform)) {
             int l = left[i], t = top[i], r = right[i], bot = bottom[i];
             start();
             contour(i, stroke/2);

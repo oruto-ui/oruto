@@ -8,8 +8,10 @@ import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.focus.FocusTarget;
 import cloud.oruto.core.input.HitTestEntry;
+import cloud.oruto.core.input.HitTestSnapshot;
 import cloud.oruto.core.input.KeyAction;
 import cloud.oruto.core.input.KeyEvent;
 import cloud.oruto.core.input.PointerAction;
@@ -25,6 +27,8 @@ import cloud.oruto.core.style.PseudoState;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
+import cloud.oruto.scene.SolidBrush;
+import cloud.oruto.spi.host.ColorScheme;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -166,8 +170,20 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
         /// Keeps the original grab point relative to the thumb center.
         private float lowerGrab, upperGrab;
 
-        /// Chooses the nearest thumb when pressing directly on the rail.
-        private static PartId nearestThumb(RangeSlider c, double value) {
+        /// Whether an individual thumb part is disabled or blocked from pointer capture.
+        private static boolean isThumbDisabled(RangeSlider c, HitTestSnapshot hits, PartId thumb) {
+            return c.isPartDisabled(thumb)
+                    || (c.partPseudoStateMask(thumb) & PseudoState.DISABLED.mask()) != 0
+                    || hits.isBlocked(c, thumb);
+        }
+
+        /// Chooses the nearest enabled thumb when pressing directly on the rail.
+        private static @Nullable PartId nearestThumb(RangeSlider c, HitTestSnapshot hits, double value) {
+            boolean lowOff = isThumbDisabled(c, hits, LOWER_THUMB);
+            boolean highOff = isThumbDisabled(c, hits, UPPER_THUMB);
+            if (lowOff && highOff) return null;
+            if (lowOff) return UPPER_THUMB;
+            if (highOff) return LOWER_THUMB;
             double low = c.lower(), high = c.upper();
             if (low == high) return value < high ? LOWER_THUMB : UPPER_THUMB;
             return Math.abs(value - low) <= Math.abs(value - high) ? LOWER_THUMB : UPPER_THUMB;
@@ -196,7 +212,8 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
                 if (bounds.width() <= 0) return;
                 double fraction = Math.clamp((event.x() - bounds.x()) / bounds.width(), 0f, 1f);
                 double next = c.min + fraction * (c.max - c.min);
-                PartId chosen = nearestThumb(c, next);
+                @Nullable PartId chosen = nearestThumb(c, hits, next);
+                if (chosen == null || isThumbDisabled(c, hits, chosen)) return;
                 c.adjust(chosen, next);
                 if (chosen == LOWER_THUMB) lowerGrab = 0;
                 else upperGrab = 0;
@@ -244,6 +261,7 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
         @Override
         public void key(RangeSlider c, RoutedEventContext<KeyEvent> cx) {
             if (cx.event().action() == KeyAction.UP) return;
+            if ((cx.event().modifiersMask() & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META)) != 0) return;
             @Nullable PartId part = cx.targetPartId();
             if (part != LOWER_THUMB && part != UPPER_THUMB) return;
             switch (cx.event().physicalKey()) {
@@ -323,19 +341,38 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
             var rail = parts.getFirst().localBounds();
             var low = parts.get(1).id() == LOWER_THUMB ? parts.get(1).localBounds() : parts.get(2).localBounds();
             var high = parts.get(1).id() == UPPER_THUMB ? parts.get(1).localBounds() : parts.get(2).localBounds();
+            int lowMask = c.partPseudoStateMask(LOWER_THUMB);
+            int highMask = c.partPseudoStateMask(UPPER_THUMB);
             boolean disabled = c.isDisabled();
-            var trackColor = disabled ? Color.srgb(0.75f, 0.78f, 0.85f, 0.45f) : Color.srgb(0.75f, 0.78f, 0.85f);
-            var activeColor = disabled ? Color.srgb(0.45f, 0.55f, 0.75f, 0.55f) : Color.srgb(0.25f, 0.5f, 1);
+            boolean lowDisabled = disabled || c.isPartDisabled(LOWER_THUMB)
+                    || (lowMask & PseudoState.DISABLED.mask()) != 0;
+            boolean highDisabled = disabled || c.isPartDisabled(UPPER_THUMB)
+                    || (highMask & PseudoState.DISABLED.mask()) != 0;
+            var env = c.environment();
+            boolean hc = env.get(Environment.HIGH_CONTRAST);
+            boolean dark = env.get(Environment.SYSTEM_APPEARANCE).colorScheme() == ColorScheme.DARK;
+            var bgBrush = c.presented(StyleKey.BACKGROUND);
+            var border = c.presented(StyleKey.BORDER_COLOR);
             var ringColor = c.presented(StyleKey.FOREGROUND);
+            var accent = border.alpha() > 0f ? border
+                    : hc ? Color.argb8(0xFFFFEC50) : Color.srgb(0.25f, 0.5f, 1f);
+            var trackBase = bgBrush instanceof SolidBrush sb && sb.color().alpha() > 0f ? sb.color()
+                    : hc ? Color.srgb(0.45f, 0.45f, 0.45f)
+                    : dark ? Color.srgb(0.32f, 0.34f, 0.38f) : Color.srgb(0.75f, 0.78f, 0.85f);
+            var trackColor = disabled ? Color.of(trackBase.space(), trackBase.c0(), trackBase.c1(), trackBase.c2(),
+                    trackBase.alpha() * 0.45f) : trackBase;
+            var activeColor = disabled ? Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), 0.45f)
+                    : accent;
             canvas.fillRect(rail, Brush.solid(trackColor));
             canvas.fillRect(new Rect(low.centerX(), rail.y(), Math.max(0, high.centerX() - low.centerX()), rail.height()),
                     Brush.solid(activeColor));
-            draw(c.partPseudoStateMask(LOWER_THUMB), disabled, ringColor, canvas, low);
-            draw(c.partPseudoStateMask(UPPER_THUMB), disabled, ringColor, canvas, high);
+            draw(lowMask, lowDisabled, hc, accent, ringColor, canvas, low);
+            draw(highMask, highDisabled, hc, accent, ringColor, canvas, high);
         }
 
         /// A focus ring is independent of press and hover feedback.
-        private static void draw(int state, boolean disabled, Color ringColor, Canvas canvas, Rect box) {
+        private static void draw(int state, boolean disabled, boolean hc, Color accent, Color ringColor,
+                                 Canvas canvas, Rect box) {
             float radius = box.width() / 2;
             if (radius == 0) return;
             boolean down = (state & PseudoState.PRESSED.mask()) != 0;
@@ -344,8 +381,21 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
                 canvas.strokeCircle(box.centerX(), box.centerY(), radius + 1.5f, 1.5f, Brush.solid(ringColor));
             }
             var fill = disabled ? Color.srgb(0.55f, 0.6f, 0.7f, 0.6f)
-                    : Color.srgb(0.1f, down ? 0.24f : hover ? 0.6f : 0.42f, 0.84f);
+                    : down ? shade(accent, 0.72f)
+                    : hover ? shade(accent, 1.15f)
+                    : accent;
             canvas.fillCircle(box.centerX(), box.centerY(), radius, Brush.solid(fill));
+            if (hc && !disabled) {
+                canvas.strokeCircle(box.centerX(), box.centerY(), radius, 1f, Brush.solid(ringColor));
+            }
+        }
+
+        /// Adjusts brightness while staying inside the source color space.
+        private static Color shade(Color c, float factor) {
+            var s = c.toSrgb();
+            return Color.srgb(Math.clamp(s.c0() * factor, 0f, 1f),
+                    Math.clamp(s.c1() * factor, 0f, 1f),
+                    Math.clamp(s.c2() * factor, 0f, 1f), s.alpha());
         }
     }
 }

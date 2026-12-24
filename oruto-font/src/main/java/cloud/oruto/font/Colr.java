@@ -14,6 +14,8 @@ import org.jetbrains.annotations.Unmodifiable;
 final class Colr {
     /// Shared source and palette selection.
     private final MemorySegment t;
+    /// Total glyph count from maxp for validating referenced layer and clip glyph IDs.
+    private final int glyphCount;
     /// Optional palette for foreground-only fonts.
     private final @Nullable ColorPalette palette;
     /// Caller-selected palette.
@@ -28,8 +30,9 @@ final class Colr {
     private int remaining = 100_000;
 
     /// Starts an independent traversal.
-    Colr(MemorySegment t, @Nullable ColorPalette palette, int choice, Color foreground, ColrPainter out) {
+    Colr(MemorySegment t, int glyphCount, @Nullable ColorPalette palette, int choice, Color foreground, ColrPainter out) {
         this.t = t;
+        this.glyphCount = glyphCount;
         this.palette = palette;
         this.choice = choice;
         this.foreground = foreground;
@@ -51,7 +54,14 @@ final class Colr {
                 int key = u16(t, p);
                 if (key < id) lo = mid + 1;
                 else if (key > id) hi = mid;
-                else return v == 1 ? base + u32(t, p+2) : -p;
+                else {
+                    if (v == 1) {
+                        long delta = u32(t, p + 2);
+                        require(delta > 0);
+                        return base + delta;
+                    }
+                    return -p;
+                }
             }
         }
         return 0;
@@ -88,7 +98,7 @@ final class Colr {
             require(first + n <= u16(t, 12));
             for (int i = 0; i < n; i++) {
                 long q = u32(t, 8) + 4L * (first+i);
-                out.pushClipGlyph(u16(t, q));
+                out.pushClipGlyph(index(u16(t, q), glyphCount));
                 try { out.fillSolid(color(u16(t, q+2), 1)); }
                 finally { out.popClip(); }
             }
@@ -192,7 +202,11 @@ final class Colr {
                 long list = u32(t, 18), first = u32(t, p+2);
                 int n = u8(t, p+1);
                 require(list > 0 && first + n <= u32(t, list));
-                for (int i = 0; i < n; i++) paint(list + u32(t, list + 4 + (first+i)*4), depth);
+                for (int i = 0; i < n; i++) {
+                    long delta = u32(t, list + 4 + (first + i) * 4);
+                    require(delta > 0);
+                    paint(list + delta, depth);
+                }
             }
             case 2 -> out.fillSolid(color(u16(t, p+1), f(p+3)));
             case 4, 6, 8 -> {
@@ -205,7 +219,7 @@ final class Colr {
                 else out.fillSweepGradient(point(p+4), (1+f(p+8))*180, (1+f(p+10))*180, extend, line);
             }
             case 10 -> {
-                out.pushClipGlyph(u16(t, p+4));
+                out.pushClipGlyph(index(u16(t, p + 4), glyphCount));
                 try { paint(p24(p, p+1), depth); }
                 finally { out.popClip(); }
             }

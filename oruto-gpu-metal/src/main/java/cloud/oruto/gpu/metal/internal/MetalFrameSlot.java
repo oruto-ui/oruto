@@ -27,7 +27,7 @@ final class MetalFrameSlot implements AutoCloseable {
         uniforms = new Stream();
         instances = new Stream();
         var next = ptr(device.queue, "commandBuffer");
-        if (next.address() == 0) throw new GpuDeviceLostException("Metal command buffer unavailable");
+        if (next.address() == 0) throw device.markLost("Metal command buffer unavailable");
         command = retain(next);
     }
 

@@ -68,4 +68,51 @@ class StrokeExpanderTest {
         var expanded = expand(b.build(), Stroke.width(2).dashed(0f, 20f));
         assertTrue(expanded.isEmpty());
     }
+
+    /// Thick closed strokes never flip their inner contour and leave a hole in the solid center.
+    @Test
+    void thickClosedStrokeKeepsCenterSolid() {
+        var b = Path.builder();
+        b.moveTo(0, 0);
+        b.lineTo(10, 0);
+        b.lineTo(10, 10);
+        b.lineTo(0, 10);
+        b.closePath();
+        var expanded = expand(b.build(), Stroke.width(14));
+        assertFalse(expanded.isEmpty());
+        // Compute non-zero winding at the square center (5, 5).
+        var pts = new java.util.ArrayList<float[]>();
+        var starts = new java.util.ArrayList<Integer>();
+        final float[] cur = new float[2];
+        final int[] start = {0};
+        expanded.forEach(new cloud.oruto.scene.PathSink() {
+            @Override public void moveTo(float x, float y) {
+                start[0] = pts.size();
+                starts.add(start[0]);
+                cur[0] = x; cur[1] = y;
+                pts.add(new float[]{x, y});
+            }
+            @Override public void lineTo(float x, float y) {
+                cur[0] = x; cur[1] = y;
+                pts.add(new float[]{x, y});
+            }
+            @Override public void quadTo(float x1, float y1, float x, float y) { lineTo(x, y); }
+            @Override public void cubicTo(float x1, float y1, float x2, float y2, float x, float y) { lineTo(x, y); }
+            @Override public void closePath() {
+                if (pts.size() > start[0]) pts.add(pts.get(start[0]));
+            }
+        });
+        int winding = 0;
+        var startSet = new java.util.HashSet<>(starts);
+        for (int i = 0; i + 1 < pts.size(); i++) {
+            if (startSet.contains(i + 1)) continue;
+            float[] p0 = pts.get(i), p1 = pts.get(i + 1);
+            if (p0[1] <= 5f && p1[1] > 5f && (p1[0] - p0[0]) * (5f - p0[1]) - (5f - p0[0]) * (p1[1] - p0[1]) > 0f) {
+                winding++;
+            } else if (p0[1] > 5f && p1[1] <= 5f && (p1[0] - p0[0]) * (5f - p0[1]) - (5f - p0[0]) * (p1[1] - p0[1]) < 0f) {
+                winding--;
+            }
+        }
+        assertNotEquals(0, winding, "Center of width-14 stroke over 10x10 square must be filled");
+    }
 }

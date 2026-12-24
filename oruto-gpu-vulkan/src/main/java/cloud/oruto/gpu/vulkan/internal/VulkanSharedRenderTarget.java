@@ -20,8 +20,8 @@ final class VulkanSharedRenderTarget implements SharedRenderTarget {
     /// Owned file descriptor.
     private int fd = -1;
 
-    /// Checks external image properties for this exact tiling and usage.
-    static boolean supports(VulkanDevice d, int code) {
+    /// Checks external image properties for this exact tiling, usage, and required feature bit.
+    static boolean supports(VulkanDevice d, int code, int featureBit) {
         try (var a = Arena.ofConfined()) {
             var input = struct(a, 40, 1000059004);
             var external = struct(a, 24, 1000071000);
@@ -35,7 +35,7 @@ final class VulkanSharedRenderTarget implements SharedRenderTarget {
             var props = struct(a, 32, 1000071001);
             ptr(result, 8, props);
             return d.vk.call(IMAGE_FORMAT_PROPERTIES, d.physical, input, result) == 0
-                    && (props.get(JAVA_INT, 16) & 2) != 0;
+                    && (props.get(JAVA_INT, 16) & featureBit) != 0;
         }
     }
 
@@ -48,7 +48,7 @@ final class VulkanSharedRenderTarget implements SharedRenderTarget {
             case RGBA16_FLOAT -> 97;
             default -> throw new UnsupportedOperationException(desc.format().name());
         };
-        if (!supports(d, code)) throw new UnsupportedOperationException("Unsupported DMA-BUF format");
+        if (!supports(d, code, 2)) throw new UnsupportedOperationException("Unsupported DMA-BUF format");
         int drm = code == 44 ? 0x34325241 : code == 37 ? 0x34324241 : 0x48344241;
         render = (VulkanTexture) d.createTexture(desc);
         try (var a = Arena.ofConfined()) {

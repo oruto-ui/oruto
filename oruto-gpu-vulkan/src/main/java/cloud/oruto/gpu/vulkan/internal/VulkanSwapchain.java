@@ -107,6 +107,11 @@ final class VulkanSwapchain implements GpuSwapchain {
 
     /// Replaces all native images after pending presentation has drained.
     @Override public void resize(int width, int height) {
+        if (!recreate(width, height)) throw new IllegalStateException("Surface is minimized");
+    }
+
+    /// Rebuilds the swapchain, returning false when the surface extent clamps to zero (minimized).
+    private boolean recreate(int width, int height) {
         d.ensureOpen();
         if (surface == 0 || index >= 0) throw new IllegalStateException("Swapchain closed or acquired");
         if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid image extent");
@@ -124,7 +129,7 @@ final class VulkanSwapchain implements GpuSwapchain {
             if (sampled) usage |= 0x04;
             width = Math.clamp(width, caps.get(JAVA_INT, 16), caps.get(JAVA_INT, 24));
             height = Math.clamp(height, caps.get(JAVA_INT, 20), caps.get(JAVA_INT, 28));
-            if (width == 0 || height == 0) throw new IllegalStateException("Surface is minimized");
+            if (width == 0 || height == 0) return false;
             var info = struct(arena, 104, 1000001000);
             put(info, 24, surface);
             i(info, 32, max == 0 ? desired : Math.min(max, desired));
@@ -156,6 +161,7 @@ final class VulkanSwapchain implements GpuSwapchain {
                 if (acquire[n] == 0) acquire[n] = semaphore(arena);
             }
             stale = false;
+            return true;
         }
     }
 
@@ -176,8 +182,7 @@ final class VulkanSwapchain implements GpuSwapchain {
             for (int attempt = 0; attempt < 2; attempt++) {
                 if (stale) {
                     var size = window.metrics().physicalSize();
-                    if (size.isEmpty()) return null;
-                    resize(size.width(), size.height());
+                    if (size.isEmpty() || !recreate(size.width(), size.height())) return null;
                 }
                 long result = d.vk.call(ACQUIRE_NEXT_IMAGE, d.handle, chain, -1L, available(), 0L, out);
                 stale = result == OUT_OF_DATE || result == SUBOPTIMAL;
@@ -207,10 +212,17 @@ final class VulkanSwapchain implements GpuSwapchain {
         queued = true;
     }
 
-    /// Presents exactly once after submission.
+    /// Presents exactly once after submission, issuing a minimal transition pass if nothing rendered.
     @Override public PresentationFeedback present(long commitVersion) {
         d.ensureOpen();
-        if (!queued) throw new IllegalStateException("No submission to present");
+        if (!queued) {
+            if (index < 0) throw new IllegalStateException("No submission to present");
+            try (var encoder = d.beginFrame()) {
+                encoder.beginRenderPass(current(), GpuLoadOp.load(), new GpuViewport(0, 0, width(), height()));
+                encoder.endRenderPass();
+                d.submit(encoder);
+            }
+        }
         try (var arena = Arena.ofConfined()) {
             var info = struct(arena, 64, 1000001001);
             i(info, 16, 1);
@@ -242,6 +254,8 @@ final class VulkanSwapchain implements GpuSwapchain {
     @Override public void close() {
         if (surface == 0) return;
         if (d.acquired == this) d.acquired = null;
+        index = -1;
+        queued = false;
         try {
             if (chain != 0 && !d.isLost()) d.idle();
         } finally {

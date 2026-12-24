@@ -133,15 +133,16 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
             @Nullable A11yNodeSnapshot n = handler.node(id);
             if (n == null) continue;
             var fields = new LinkedHashMap<String, @Nullable Object>();
+            boolean redacted = (n.flags() & (A11yFlag.PASSWORD.mask() | A11yFlag.SENSITIVE.mask())) != 0;
             fields.put("id", id);
             fields.put("name", n.name());
             fields.put("role", n.role().name());
-            fields.put("value", n.value());
+            fields.put("value", redacted ? null : n.value());
             fields.put("flags", n.flags());
             fields.put("bounds", Wire.rect(n.logicalBounds()));
             fields.put("valueMin", n.valueMin());
             fields.put("valueMax", n.valueMax());
-            fields.put("valueNow", n.valueNow());
+            fields.put("valueNow", redacted ? null : n.valueNow());
             var children = new ArrayList<Long>();
             for (Long child : n.childIds()) {
                 if (seen.size() + pending.size() >= 4096) break;

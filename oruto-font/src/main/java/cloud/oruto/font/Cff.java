@@ -119,17 +119,18 @@ final class Cff {
         int size = integer(n - 1);
         require(store > 0 && size > 0);
         long p = store + 2;
+        require(u16(data, p) == 1);
         index(vs, u16(data, p + 6));
-        long item = p + u32(data, p + 8L + 4L * vs);
-        long extra = 1L + (long) size * u16(data, item + 4);
+        long off = u32(data, p + 8L + 4L * vs);
+        long item = p + off;
+        int regions = off == 0 ? 0 : u16(data, item + 4);
+        long extra = 1L + (long) size * regions;
         require(extra + size <= n);
         n -= (int) extra;
-        if (!coords.isDefault()) {
-            require(u16(data,p) == 1);
-            int regions = u16(data,item+4);
-            for (int j=0;j<regions;j++) {
-                float weight = VariationStore.scalar(data,p,item,j,coords);
-                for (int i=0;i<size;i++) s[n-size+i] += weight * s[n+i*regions+j];
+        if (!coords.isDefault() && regions > 0) {
+            for (int j = 0; j < regions; j++) {
+                float weight = VariationStore.scalar(data, p, item, j, coords);
+                for (int i = 0; i < size; i++) s[n - size + i] += weight * s[n + i * regions + j];
             }
         }
     }

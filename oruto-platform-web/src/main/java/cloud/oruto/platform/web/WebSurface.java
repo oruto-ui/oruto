@@ -214,7 +214,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
                     m.coordinate("x", 0), m.coordinate("y", 0), m.coordinate("scrollDeltaX", 0),
                     m.coordinate("scrollDeltaY", 0), m.integer("button"), m.integer("buttonsMask"),
                     m.integer("modifiersMask"), host.nanoTime());
-                host.track(peer, events, event);
+                host.track(peer, this, events, event);
                 events.onPointerEvent(event);
             }
             case "key" -> events.onKeyEvent(new HostKeyEvent(HostKeyAction.valueOf(m.text("action", "DOWN")),
@@ -224,11 +224,15 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
         }
     }
 
+    /// Current event listener, or null after shutdown.
+    @Nullable SurfaceEventListener currentListener() { return listener; }
+
     /// Stops delivery and detaches all remaining viewers on the host thread.
     @Override public void close() {
         host.check();
         if (closed()) return;
         state = SurfaceLifecycleState.CLOSED;
+        host.releaseCaptures(this);
         dropHandler = null;
         gpu.reset();
         frames.close();

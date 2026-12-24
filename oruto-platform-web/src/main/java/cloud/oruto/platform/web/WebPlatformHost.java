@@ -87,16 +87,33 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         if (!loop.isPlatformThread()) throw new IllegalStateException("Not the platform thread");
     }
 
+    /// Pending pointer capture tied to its owning surface so closing a popup drops stale cancellation callbacks.
+    @NotNullByDefault
+    private record Capture(WebSurface surface, Runnable cancel) {}
+
     /// Cancels unfinished remote gestures without affecting native pointers.
-    void track(Connection peer, SurfaceEventListener events, HostPointerEvent event) {
+    void track(Connection peer, WebSurface surface, SurfaceEventListener events, HostPointerEvent event) {
         var captures = tabs.get(peer).captures;
         int id = event.pointerId();
         switch (event.action()) {
-            case DOWN -> captures.put(id, () -> events.onPointerEvent(new HostPointerEvent(id, event.kind(),
-                    HostPointerAction.CANCEL, event.logicalX(), event.logicalY(), 0, 0, 0, 0, 0, nanoTime())));
+            case DOWN -> captures.put(id, new Capture(surface, () -> {
+                if (surface.closed()) return;
+                @Nullable var current = surface.currentListener();
+                if (current == null) return;
+                current.onPointerEvent(new HostPointerEvent(id, event.kind(),
+                        HostPointerAction.CANCEL, event.logicalX(), event.logicalY(), 0, 0, 0, 0, 0, nanoTime()));
+            }));
             case CANCEL -> captures.remove(id);
             case UP -> { if (event.buttonsMask() == 0) captures.remove(id); }
             default -> {}
+        }
+    }
+
+    /// Removes pending gesture captures belonging to a closing surface across all attached peers.
+    void releaseCaptures(WebSurface surface) {
+        for (var peer : surface.viewers) {
+            @Nullable Tab tab = tabs.get(peer);
+            if (tab != null) tab.captures.values().removeIf(c -> c.surface() == surface);
         }
     }
 
@@ -136,7 +153,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         /// Stable remote input identities until contact ends.
         final Map<Integer, Integer> pointers = new HashMap<>();
         /// Gesture captures requiring cancellation on disconnect.
-        final Map<Integer, Runnable> captures = new HashMap<>();
+        final Map<Integer, Capture> captures = new HashMap<>();
         /// Clipboard shared with the window session.
         final WebClipboard clipboard;
         /// Input stream for this session.
@@ -322,7 +339,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         files.disconnect(peer);
         if (viewerListener != null) viewerListener.run();
         if (tab.window == null) return;
-        if (!closed) tab.captures.values().forEach(Runnable::run);
+        if (!closed) tab.captures.values().forEach(c -> c.cancel().run());
         tab.window.leave(peer);
         if (handler == null) return;
         try {

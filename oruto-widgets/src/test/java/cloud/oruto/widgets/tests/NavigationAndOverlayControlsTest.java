@@ -268,4 +268,38 @@ final class NavigationAndOverlayControlsTest {
             assertEquals(new FocusTarget(a), ui.focusManager().currentFocus());
         }
     }
+
+    /// ContextMenu without prior focus clears focus on dismiss, and keyboard END keeps separator menu bottom visible.
+    @Test void contextMenuClearsFocusWhenUnfocusedAndSeparatorMenuEndVisible() {
+        try (var app = host()) {
+            var target = Box.create().size(120, 80).hitTestPolicy(cloud.oruto.core.input.HitTestPolicy.OPAQUE);
+            var wrapped = new ContextMenu(target, List.of(MenuItem.of("One", () -> {}),
+                    MenuItem.separator(), MenuItem.of("Two", () -> {})));
+            app.mount(wrapped);
+            var ui = app.runtime();
+            assertNull(ui.focusManager().currentFocus());
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
+                    20, 20, 1, 0, 0, false, 2, 2, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            app.commit();
+            assertTrue(wrapped.menu().isExpanded());
+            app.pressKey(ESCAPE, 0, null);
+            app.commit();
+            assertNull(ui.focusManager().currentFocus());
+        }
+        var items = new java.util.ArrayList<MenuItem>();
+        items.add(MenuItem.of("Item 0", () -> {}));
+        items.add(MenuItem.separator());
+        items.add(MenuItem.of("Item 2", () -> {}));
+        items.add(MenuItem.separator());
+        for (int i = 4; i <= 12; i++) items.add(MenuItem.of("Item " + i, () -> {}));
+        var menu = Menu.of("SepEnd", items);
+        try (var app = host()) {
+            app.mount(Column.create().children(menu.testTag("sepEnd")));
+            app.click(app.requireByTestTag("sepEnd"));
+            app.pressKey(END, 0, null);
+            app.commit();
+            assertNotNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "Item 12"));
+        }
+    }
 }

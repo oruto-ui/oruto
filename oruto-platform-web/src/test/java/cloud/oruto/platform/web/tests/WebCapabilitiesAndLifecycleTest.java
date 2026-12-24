@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;
 import static cloud.oruto.platform.web.tests.WebProbe.*;
@@ -204,6 +205,43 @@ final class WebCapabilitiesAndLifecycleTest {
                     until(host, () -> received.size() == 1);
                     assertEquals(cloud.oruto.spi.ime.ImeEventKind.COMMIT, received.getFirst().kind());
                     assertEquals("p", received.getFirst().text());
+                }
+            });
+        }
+    }
+
+    /// Accessibility tree JSON redacts PASSWORD and SENSITIVE values before leaving the server.
+    @Test
+    void a11yTreeRedactsSensitiveValues() throws Exception {
+        try (var host = new WebPlatformHost(); var window = window(host)) {
+            var a11y = Objects.requireNonNull(window.queryCapability(cloud.oruto.spi.a11y.AccessibilityCapability.class));
+            var secret = new cloud.oruto.spi.a11y.A11yNodeSnapshot(1, cloud.oruto.spi.a11y.A11yRole.TEXT_FIELD,
+                    "Pin", "1234", new cloud.oruto.base.geometry.Rect(0, 0, 80, 24),
+                    cloud.oruto.spi.a11y.A11yFlag.PASSWORD.mask(), java.util.List.of(), 0d, 100d, 42d);
+            run(host, () -> {
+                a11y.setHandler(new cloud.oruto.spi.a11y.AccessibilityBridgeHandler() {
+                    @Override public void onClientAttached() {}
+                    @Override public void onClientDetached() {}
+                    @Override public cloud.oruto.spi.a11y.A11yNodeSnapshot root() { return secret; }
+                    @Override public cloud.oruto.spi.a11y.A11yNodeSnapshot node(long id) { return id == 1 ? secret : null; }
+                    @Override public @Nullable Long focusedNodeId() { return 1L; }
+                    @Override public @Nullable cloud.oruto.spi.a11y.A11yNodeSnapshot hitTest(float x, float y) { return secret; }
+                    @Override public boolean setFocus(long id) { return true; }
+                    @Override public boolean invokeDefaultAction(long id) { return false; }
+                    @Override public boolean setTextValue(long id, String text) { return false; }
+                    @Override public boolean setNumericValue(long id, double value) { return false; }
+                    @Override public boolean realizeVirtualItem(long id, int index) { return false; }
+                });
+                try (var tab = new WebProbe(host)) {
+                    long id = ((Number) message(tab, "hello").get("surfaceId")).longValue();
+                    tab.send("""
+                            {"surfaceId":%d,"type":"a11y_attach"}
+                            """.formatted(id));
+                    var tree = message(tab, "a11y_tree");
+                    @SuppressWarnings("unchecked")
+                    var nodes = (java.util.List<java.util.Map<String, Object>>) tree.get("nodes");
+                    assertNull(nodes.getFirst().get("value"));
+                    assertNull(nodes.getFirst().get("valueNow"));
                 }
             });
         }

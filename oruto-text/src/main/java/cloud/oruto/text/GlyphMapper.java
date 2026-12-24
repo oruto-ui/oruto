@@ -40,11 +40,9 @@ final class GlyphMapper {
 
     /// Maps printable ASCII without script, orientation or grapheme lookups.
     static void mapGrid(ShapingBuffer b, String text, int start, int end, FontFace face, TextStyle style) {
-        float step = 0;
         for (int i = start; i < end; i++) {
             int id = face.glyphId(text.charAt(i));
-            if (i == start) step = Math.max(0, face.scaledHorizontalAdvance(id, style.fontSize())
-                    + style.letterSpacing());
+            float step = Math.max(0, face.scaledHorizontalAdvance(id, style.fontSize()) + style.letterSpacing());
             b.add(id, i, i + 1, 1, COMMON, GlyphOrientation.HORIZONTAL_0);
             b.xAdvance[b.size - 1] = b.advances[b.size - 1] = step;
         }

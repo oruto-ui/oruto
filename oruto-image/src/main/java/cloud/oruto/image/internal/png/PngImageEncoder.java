@@ -121,8 +121,9 @@ public final class PngImageEncoder implements ImageEncoder {
         check(options.cancellationToken());
         boolean opaque = source.alphaMode() == AlphaMode.OPAQUE;
         var format = source.pixelFormat();
-        if (format == PixelFormat.RGBA16_FLOAT || (format == PixelFormat.R8_UNORM && !opaque)) {
-            throw new UnsupportedImageFormatException("Unsupported PNG pixel format or alpha mode");
+        if (format == PixelFormat.RGBA16_FLOAT || (format == PixelFormat.R8_UNORM && !opaque)
+                || source.colorSpace() == ColorSpace.EXTENDED_LINEAR_SRGB) {
+            throw new UnsupportedImageFormatException("Unsupported PNG pixel format, alpha mode, or color space");
         }
         int size = format == PixelFormat.RGBA16_UNORM ? 2 : 1;
         int type = format == PixelFormat.R8_UNORM ? 0 : opaque ? 2 : 6;

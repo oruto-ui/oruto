@@ -194,4 +194,40 @@ class DialogAndTitlebarTest {
             assertNotNull(h.findByRoleAndName(SemanticRole.BUTTON, "Restore"));
         }
     }
+
+    /// Titlebar and open Dialog observe live Environment.HIGH_CONTRAST changes, and Dialog preserves subpart focus ring.
+    @Test void liveHighContrastAndSubpartFocusRing() {
+        var env = Environment.empty().with(cloud.oruto.widgets.theme.Theme.KEY, cloud.oruto.widgets.theme.Themes.light())
+                .with(Environment.HIGH_CONTRAST, false);
+        var provider = new cloud.oruto.core.component.EnvironmentProvider(
+                Environment.empty().with(Environment.HIGH_CONTRAST, false),
+                Titlebar.of("Live"));
+        try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
+            h.mount(Column.create().children(provider), env);
+            var barRoot = provider.children().getFirst().children().getFirst();
+            assertEquals(cloud.oruto.scene.Brush.solid(cloud.oruto.widgets.theme.Themes.light().palette().surface()),
+                    barRoot.presented(cloud.oruto.core.style.StyleKey.BACKGROUND));
+            h.runtime().runEventBatch(() -> provider.setOverrides(Environment.empty().with(Environment.HIGH_CONTRAST, true)));
+            h.commit();
+            assertEquals(cloud.oruto.scene.Brush.solid(Color.BLACK),
+                    barRoot.presented(cloud.oruto.core.style.StyleKey.BACKGROUND));
+        }
+        var radios = cloud.oruto.widgets.RadioGroup.of(List.of(
+                new cloud.oruto.widgets.RadioOption<>("a", "Alpha", false),
+                new cloud.oruto.widgets.RadioOption<>("b", "Beta", false)), "a");
+        var dialog = Dialog.of("Alert", Box.create().size(120, 20));
+        try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
+            h.mount(Stack.create().children(radios, dialog));
+            h.pressKey(PhysicalKey.TAB, 0, null);
+            var before = requireNonNull(h.runtime().focusManager().currentFocus());
+            assertNotNull(before.partId());
+            h.runtime().runEventBatch(dialog::open);
+            h.commit();
+            h.pressKey(PhysicalKey.ESCAPE, 0, null);
+            h.commit();
+            assertEquals(before, h.runtime().focusManager().currentFocus());
+            assertTrue((radios.partPseudoStateMask(before.partId())
+                    & cloud.oruto.core.style.PseudoState.FOCUS_VISIBLE.mask()) != 0);
+        }
+    }
 }

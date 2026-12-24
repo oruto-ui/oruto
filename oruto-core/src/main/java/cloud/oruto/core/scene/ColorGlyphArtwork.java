@@ -234,8 +234,23 @@ public final class ColorGlyphArtwork implements ColrPainter {
 
     /// Interpolates adjacent sweep color stops in sRGB space across the inverse-transformed bounds.
     public void fillSweepGradient(Point center, float start, float end, ColrExtend mode, ColrColorLine line) {
-        int count = line.stopCount();
-        if (count == 0 || start == end) return;
+        if (line.stopCount() == 0 || start == end) return;
+        float[] range = new float[2];
+        var stops = stops(line, range, false);
+        float baseSpan = end - start;
+        float s0 = start + baseSpan * range[0];
+        float s1 = start + baseSpan * range[1];
+        if (s0 == s1) return;
+        if (s0 > s1) {
+            float tmp = s0; s0 = s1; s1 = tmp;
+            var reversed = new ArrayList<ColorStop>(stops.size());
+            for (int i = stops.size() - 1; i >= 0; i--) {
+                var s = stops.get(i);
+                reversed.add(new ColorStop(1f - s.offset(), s.color()));
+            }
+            stops = reversed;
+        }
+        float span = s1 - s0;
         Rect area = bounds;
         @Nullable Affine inverse = transforms.element().invert();
         if (inverse != null && Math.abs(transforms.element().determinant()) > 1e-12) {
@@ -251,11 +266,23 @@ public final class ColorGlyphArtwork implements ColrPainter {
         }
         if (r <= 0f) r = bounds.width() + bounds.height();
         for (int i = 0; i < 360; i += 2) {
-            float t = (i + 1 - start) / (end - start);
-            if (mode == ColrExtend.REPEAT) t -= (float) Math.floor(t);
-            else if (mode == ColrExtend.REFLECT) t = (float) Math.abs(Math.IEEEremainder(t, 2f));
-            else t = Math.clamp(t, line.stopOffset(0), line.stopOffset(count - 1));
-            Color color = sampleStop(line, t);
+            float rel = ((i + 1f - s0) % 360f + 360f) % 360f;
+            float t;
+            if (mode == ColrExtend.REPEAT) {
+                t = rel / span;
+                t -= (float) Math.floor(t);
+            } else if (mode == ColrExtend.REFLECT) {
+                t = rel / span;
+                t = Math.abs((float) Math.IEEEremainder(t, 2f));
+            } else if (rel <= span) {
+                t = rel / span;
+            } else {
+                // Outside the sweep arc in PAD mode, pick the closer angular endpoint across the 360° wrap.
+                float distToEnd = rel - span;
+                float distToStart = 360f - rel;
+                t = distToEnd <= distToStart ? 1f : 0f;
+            }
+            Color color = sampleStop(stops, t);
             var brush = Brush.solid(color);
             var p = Path.builder();
             p.moveTo(center.x(), center.y());
@@ -269,23 +296,22 @@ public final class ColorGlyphArtwork implements ColrPainter {
         }
     }
 
-    /// Linearly interpolates between adjacent stops in sRGB space for sweep wedges.
-    private static Color sampleStop(ColrColorLine line, float t) {
-        int count = line.stopCount();
-        if (t <= line.stopOffset(0)) return line.stopColor(0);
-        for (int j = 0; j + 1 < count; j++) {
-            float o0 = line.stopOffset(j), o1 = line.stopOffset(j + 1);
+    /// Linearly interpolates between adjacent normalized stops in sRGB space for sweep wedges.
+    private static Color sampleStop(List<ColorStop> stops, float t) {
+        if (t <= stops.getFirst().offset()) return stops.getFirst().color();
+        for (int j = 0; j + 1 < stops.size(); j++) {
+            float o0 = stops.get(j).offset(), o1 = stops.get(j + 1).offset();
             if (t <= o1) {
-                if (o1 <= o0) return line.stopColor(j + 1);
+                if (o1 <= o0) return stops.get(j + 1).color();
                 float u = (t - o0) / (o1 - o0);
-                var c0 = line.stopColor(j).toSrgb();
-                var c1 = line.stopColor(j + 1).toSrgb();
+                var c0 = stops.get(j).color().toSrgb();
+                var c1 = stops.get(j + 1).color().toSrgb();
                 return Color.srgb(c0.c0() + (c1.c0() - c0.c0()) * u,
                         c0.c1() + (c1.c1() - c0.c1()) * u,
                         c0.c2() + (c1.c2() - c0.c2()) * u,
                         Math.clamp(c0.alpha() + (c1.alpha() - c0.alpha()) * u, 0f, 1f));
             }
         }
-        return line.stopColor(count - 1);
+        return stops.getLast().color();
     }
 }

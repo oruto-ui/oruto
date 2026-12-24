@@ -74,15 +74,17 @@ final class MockBus implements AutoCloseable {
             var hello = DbusCodec.read(socket);
             if (!hello.member().equals("Hello")) throw new AssertionError(hello);
             reply(hello, DbusValue.s(":1.42"));
-            while (socket.isOpen()) {
-                var request = DbusCodec.read(socket);
-                switch (request.member()) {
-                    case "AddMatch", "RemoveMatch" -> reply(request);
-                    default -> messages.add(request);
+            try {
+                while (socket.isOpen()) {
+                    var request = DbusCodec.read(socket);
+                    switch (request.member()) {
+                        case "AddMatch", "RemoveMatch" -> reply(request);
+                        default -> messages.add(request);
+                    }
                 }
+            } catch (java.io.EOFException | java.net.SocketException ignored) {
+                // Client closed (Windows AF_UNIX may reset when peer closes with an unread RemoveMatch reply).
             }
-        } catch (java.io.EOFException ignored) {
-            // Client closed.
         } catch (Throwable e) {
             if (!closing) failure = e;
             peer.completeExceptionally(e);

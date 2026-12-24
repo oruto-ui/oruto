@@ -135,19 +135,22 @@ final class RecordingCanvas implements Canvas {
         boolean bounded = spec.bounds() != null;
         Rect box = Objects.requireNonNullElse(spec.bounds(), Rect.EMPTY);
         @Nullable Rect limit = bounded ? visible(box) : tape.clip;
-        if (bounded && (spec.backdropBlurRadius() > 0 || altersBackdropWhenTransparent(spec.blendMode()))) {
-            include(box);
+        if (spec.backdropBlurRadius() > 0 || altersBackdropWhenTransparent(spec.blendMode())) {
+            if (bounded) include(box);
+            else if (tape.clip != null && !tape.clip.isEmpty()) tape.bounds = tape.bounds.union(tape.clip);
         }
         if (spec.backdropBlurRadius() > 0) {
             float blur = spec.backdropBlurRadius();
-            if (bounded && !box.isEmpty()) {
-                tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(box.outset(blur, blur)));
-            } else if (!bounded) {
-                if (tape.clip != null && !tape.clip.isEmpty()) {
-                    tape.lensArea = tape.lensArea.union(tape.clip.outset(blur, blur));
-                } else {
-                    tape.unboundedLens = true;
+            if (bounded) {
+                if (!box.isEmpty()) {
+                    tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(box.outset(blur, blur)));
                 }
+            } else if (tape.clip == null) {
+                tape.unboundedLens = true;
+            } else if (!tape.clip.isEmpty()) {
+                float hx = (Math.abs(tape.transform.m00()) + Math.abs(tape.transform.m01())) * blur;
+                float hy = (Math.abs(tape.transform.m10()) + Math.abs(tape.transform.m11())) * blur;
+                tape.lensArea = tape.lensArea.union(tape.clip.outset(hx, hy));
             }
         }
         tape.emit(PUSH_LAYER | (bounded ? FLAG : 0), spec.opacity(), box.x(), box.y(),

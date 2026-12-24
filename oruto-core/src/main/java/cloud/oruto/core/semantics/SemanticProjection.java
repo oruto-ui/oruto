@@ -153,11 +153,11 @@ final class SemanticProjection {
                 actions.add(SemanticAction.INCREMENT);
                 actions.add(SemanticAction.DECREMENT);
                 actions.add(SemanticAction.SET_VALUE);
-                if (part.valueNow() != null) value = part.valueNow().toString();
+                if (!sensitive && part.valueNow() != null) value = part.valueNow().toString();
             }
         } else if (widget.semanticRole() != null) {
             role = Objects.requireNonNull(widget.semanticRole());
-            if (widget.semanticValueNow() != null) value = widget.semanticValueNow().toString();
+            if (!sensitive && widget.semanticValueNow() != null) value = widget.semanticValueNow().toString();
         } else if (widget instanceof Button button) {
             role = SemanticRole.BUTTON;
             if (name.isEmpty() && !sensitive) name = button.label();
@@ -196,7 +196,8 @@ final class SemanticProjection {
         }
         return new SemanticNode(id, widget.nodeId(), hit.mountId(), hit.partId(), role, name,
                 part == null ? widget.testTag() : null, value, hit.worldBounds(), flags, actions, children,
-                part == null ? widget.semanticValueMin() : part.valueMin(), part == null ? widget.semanticValueMax() : part.valueMax(),
-                part == null ? widget.semanticValueNow() : part.valueNow());
+                part == null ? widget.semanticValueMin() : part.valueMin(),
+                part == null ? widget.semanticValueMax() : part.valueMax(),
+                sensitive ? null : (part == null ? widget.semanticValueNow() : part.valueNow()));
     }
 }

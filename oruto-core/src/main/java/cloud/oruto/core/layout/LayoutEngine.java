@@ -171,7 +171,8 @@ public final class LayoutEngine {
             e.intrinsicDirty |= entry(child).intrinsicDirty;
         }
         if (e.intrinsicDirty) e.kind = null;
-        return resized || e.dirty && !e.boundary || e.intrinsicDirty && e.intrinsicConsumer;
+        return resized || e.dirty && (!e.boundary || e.baseline && node.exportsDynamicBaseline())
+                || e.intrinsicDirty && e.intrinsicConsumer;
     }
 
     /// Measures a mounted tree and snaps shared edges from the root down.

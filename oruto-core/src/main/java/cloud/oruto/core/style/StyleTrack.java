@@ -90,7 +90,8 @@ final class StyleTrack<T> {
                 tangent = 0;
                 if (interrupted && next instanceof Float) {
                     float slope = (time.easing().apply(0.001f) - time.easing().apply(0)) * 1000;
-                    tangent = speed * (time.durationNanos() * 1e-9f) - slope;
+                    float candidate = speed * (time.durationNanos() * 1e-9f) - slope;
+                    tangent = Float.isFinite(candidate) ? candidate : 0f;
                 }
             }
         }
@@ -111,7 +112,8 @@ final class StyleTrack<T> {
             float low = Math.max(0, p - 0.001f), high = Math.min(1, p + 0.001f);
             velocity = (ease(time, high) - ease(time, low)) / ((high - low) * (time.durationNanos() * 1e-9f));
         }
-        return velocity * ((b - a) / (destination - current));
+        float result = (float) ((double) velocity * (((double) b - a) / ((double) destination - current)));
+        return Float.isFinite(result) ? result : 0f;
     }
 
     /// Returns elapsed normalized time, clamped to the animation duration.

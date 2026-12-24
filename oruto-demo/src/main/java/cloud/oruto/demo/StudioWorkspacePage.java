@@ -225,6 +225,21 @@ final class StudioWorkspacePage {
         var weightHeader = Row.create().gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexItem.grow(1).applyTo(fieldLabel("Variable font weight")), weightReadout);
 
+        var rangeSlider = RangeSlider.controlled(0, 60, 1, state.range, r -> {
+            state.range.set(r);
+            float head = state.playhead.peek();
+            if (head < r.lower() || head > r.upper()) state.playhead.set((float) r.lower());
+        });
+        rangeSlider.style(s -> s
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(rangeSlider.environment()).palette().surfaceActive()))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(rangeSlider.environment()).palette().accent())
+                .bind(StyleKey.FOREGROUND, () -> Theme.from(rangeSlider.environment()).palette().focusRing()));
+        var weightSlider = RangeSlider.controlled(100, 900, 1, state.weights, state.weights::set);
+        weightSlider.style(s -> s
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(weightSlider.environment()).palette().surfaceActive()))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(weightSlider.environment()).palette().accent())
+                .bind(StyleKey.FOREGROUND, () -> Theme.from(weightSlider.environment()).palette().focusRing()));
+
         var content = Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 StudioComponents.sectionHeader("Clip Metadata", "Live text, CJK/Emoji shaping, and timeline bounds", null),
                 fieldLabel("Clip name"),
@@ -232,13 +247,9 @@ final class StudioWorkspacePage {
                 presets,
                 StudioComponents.divider(false),
                 cleanRangeHeader,
-                RangeSlider.controlled(0, 60, 1, state.range, r -> {
-                    state.range.set(r);
-                    float head = state.playhead.peek();
-                    if (head < r.lower() || head > r.upper()) state.playhead.set((float) r.lower());
-                }),
+                rangeSlider,
                 weightHeader,
-                RangeSlider.controlled(100, 900, 1, state.weights, state.weights::set));
+                weightSlider);
         return StudioComponents.card(content);
     }
 

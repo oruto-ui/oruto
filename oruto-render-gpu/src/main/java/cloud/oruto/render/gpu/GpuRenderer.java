@@ -62,7 +62,7 @@ public final class GpuRenderer implements AutoCloseable {
                                 @Nullable Rect logicalDamage) {
         if (closed) throw new IllegalStateException("Renderer closed");
         try {
-            return submit(scene, target, resources, logicalDamage);
+            return submit(scene, target, resources, logicalDamage, false);
         } catch (GpuDeviceLostException lost) {
             invalidate(lost);
             throw lost;
@@ -70,14 +70,24 @@ public final class GpuRenderer implements AutoCloseable {
     }
 
     /// Serializes uploads and submission for users of the same atlas.
-    private long submit(Scene scene, GpuTexture target, GpuRenderResources resources, @Nullable Rect damage) {
+    private long submit(Scene scene, GpuTexture target, GpuRenderResources resources, @Nullable Rect damage,
+                        boolean forceSubmit) {
         if (device.isLost()) throw new GpuDeviceLostException("GPU device lost");
         tracker.signalQueueFence(device.primaryQueue(), device.completedFence());
         tracker.collectReclaimable();
         synchronized (batcher.atlas) {
             batcher.atlas.beginFrame();
             try {
-                return batcher.render(scene, target, resources, damage);
+                long fence = batcher.render(scene, target, resources, damage);
+                if (forceSubmit && !batcher.lastSubmitted()) {
+                    try (var encoder = device.beginFrame()) {
+                        encoder.beginRenderPass(target, GpuLoadOp.load(),
+                                new GpuViewport(0, 0, target.width(), target.height()));
+                        encoder.endRenderPass();
+                        fence = device.submit(encoder);
+                    }
+                }
+                return fence;
             } finally {
                 batcher.atlas.endFrame(batcher.stream.fence);
                 batcher.release();
@@ -89,16 +99,18 @@ public final class GpuRenderer implements AutoCloseable {
     public @Nullable PresentationFeedback renderToSwapchain(Scene scene, GpuSwapchain swapchain,
                                                            GpuRenderResources resources, @Nullable Rect logicalDamage) {
         if (closed) throw new IllegalStateException("Renderer closed");
+        int prevW = swapchain.width(), prevH = swapchain.height();
         @Nullable Rect effectiveDamage = logicalDamage;
         if (swapchain.retainsPreviousFrame() && effectiveDamage != null) {
-            var bounds = new Rect(0, 0, swapchain.width() / scene.scaleFactor(), swapchain.height() / scene.scaleFactor());
+            var bounds = new Rect(0, 0, prevW / scene.scaleFactor(), prevH / scene.scaleFactor());
             effectiveDamage = effectiveDamage.intersect(bounds);
             if (effectiveDamage.isEmpty()) return null;
         }
         try {
             @Nullable GpuTexture target = swapchain.acquireNextBackbuffer();
             if (target == null) return null;
-            submit(scene, target, resources, swapchain.retainsPreviousFrame() ? effectiveDamage : null);
+            boolean resized = target.width() != prevW || target.height() != prevH;
+            submit(scene, target, resources, !resized && swapchain.retainsPreviousFrame() ? effectiveDamage : null, true);
             return swapchain.present(scene.commitVersion());
         } catch (GpuDeviceLostException lost) {
             invalidate(lost);

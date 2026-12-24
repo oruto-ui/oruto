@@ -67,4 +67,30 @@ final class MslEmitterTest {
         assertTrue(source.contains("(true) ? (5u) : (2u)"));
         assertTrue(source.contains("select(uint2(2u), uint2(5u), bool2(true))"));
     }
+
+    /// Covers packed per-instance vector structs, disambiguated colliding resource names, and MRT color outputs.
+    @Test void packedInstanceCollisionAndMrt() {
+        var block = new UniformBlock("Params", 0, 0, 0, List.of(new UniformField("tint", VEC4)));
+        var tex = new TextureBinding("params", 0, 1, 0, FLOAT);
+        var vsIn = List.of(
+                new StageInput("pos", VEC3, null, 0, "TEXCOORD", 0, false, true),
+                new StageInput("uv", VEC2, null, 1, "TEXCOORD", 1, false, true));
+        var vsOut = List.of(new StageOutput("pos", VEC4, ShaderBuiltIn.POSITION, 0, "SV_Position", 0, false, false));
+        var vs = new ShaderFunction("vs_main", ShaderStage.VERTEX, List.of(), null, vsIn, vsOut,
+                List.of(new Stmt.StageOutputWrite(vsOut.getFirst(),
+                        new Construct(VEC4, List.of(new StageInputRef(vsIn.get(0)), new FloatLit(1f))))));
+        var fsOut = List.of(
+                new StageOutput("c0", VEC4, null, 0, "SV_Target", 0, false, false),
+                new StageOutput("c1", VEC4, null, 1, "SV_Target", 1, false, false));
+        var fs = new ShaderFunction("fs_main", ShaderStage.FRAGMENT, List.of(), null, List.of(), fsOut,
+                List.of(new Stmt.StageOutputWrite(fsOut.get(0), new UniformFieldRef(block, block.fields().getFirst())),
+                        new Stmt.StageOutputWrite(fsOut.get(1), new TexLoad(tex, new Construct(IVEC2, List.of(new IntLit(0)))))));
+        String code = MslEmitter.emit(new ShaderModule("Test", List.of(block), List.of(tex), List.of(), List.of(vs, fs)));
+        assertTrue(code.contains("packed_float3 pos;"), code);
+        assertTrue(code.contains("packed_float2 uv;"), code);
+        assertTrue(code.contains("float3(a.pos)"), code);
+        assertTrue(code.contains("[[color(0)]]"), code);
+        assertTrue(code.contains("[[color(1)]]"), code);
+        assertTrue(code.contains("tex_params"), code);
+    }
 }
