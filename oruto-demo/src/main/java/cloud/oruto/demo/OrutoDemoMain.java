@@ -93,6 +93,8 @@ public final class OrutoDemoMain {
         if (HeadlessOutputRunner.run(args)) return;
         String platform = "auto", backend = "auto", webMode = "auto", xdgBackend = "auto";
         @Nullable Path preview = null;
+        int previewPage = 0;
+        @Nullable cloud.oruto.widgets.theme.ThemeAppearance previewTheme = null;
         boolean smoke = false, devtools = false;
         boolean mirror = false, interactive = false;
         String mirrorHost = "127.0.0.1";
@@ -103,6 +105,15 @@ public final class OrutoDemoMain {
             else if (arg.startsWith("--backend=")) backend = arg.substring(10);
             else if (arg.startsWith("--web-mode=")) webMode = arg.substring(11);
             else if (arg.startsWith("--preview=")) preview = Path.of(arg.substring(10));
+            else if (arg.startsWith("--preview-page=")) previewPage = Integer.parseInt(arg.substring(15));
+            else if (arg.startsWith("--preview-theme=")) {
+                previewTheme = switch (arg.substring(16)) {
+                    case "light" -> cloud.oruto.widgets.theme.ThemeAppearance.LIGHT;
+                    case "dark" -> cloud.oruto.widgets.theme.ThemeAppearance.DARK;
+                    case "high-contrast" -> cloud.oruto.widgets.theme.ThemeAppearance.HIGH_CONTRAST;
+                    default -> throw new IllegalArgumentException("Expected --preview-theme=light|dark|high-contrast");
+                };
+            }
             else if (arg.equals("--mirror-web") || arg.equals("--mirror-web=interactive") || arg.equals("--mirror-web=observe")) {
                 mirror = true;
                 interactive = !arg.endsWith("=observe");
@@ -153,7 +164,7 @@ public final class OrutoDemoMain {
                 if (endpoint.endpointUri() != null) System.out.println("Open " + endpoint.endpointUri());
                 else System.out.println("Unix socket: " + endpoint.unixSocketPath());
             }
-            OrutoShowcase.show(host, preview, backend, webMode, smoke, devtools, mirrorConfig);
+            OrutoShowcase.show(host, preview, previewPage, previewTheme, backend, webMode, smoke, devtools, mirrorConfig);
         }
         if (smoke) System.out.println("Oruto demo smoke OK (" + provider.id() + ", " + backend + ")");
     }

@@ -1,0 +1,464 @@
+package cloud.oruto.demo;
+
+import cloud.oruto.base.reactive.BooleanSignal;
+import cloud.oruto.base.reactive.EffectScope;
+import cloud.oruto.base.reactive.FloatSignal;
+import cloud.oruto.base.reactive.IntSignal;
+import cloud.oruto.base.reactive.ReadableSignal;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.control.RangeSlider;
+import cloud.oruto.core.widgets.ImageFit;
+import cloud.oruto.devtools.reload.ReloadableStateRegistry;
+import cloud.oruto.image.ImageFormat;
+import cloud.oruto.scene.ImageSampling;
+import cloud.oruto.widgets.CheckState;
+import cloud.oruto.widgets.ToastController;
+import cloud.oruto.widgets.ToastRequest;
+import cloud.oruto.widgets.collection.SelectionMode;
+import cloud.oruto.widgets.collection.SelectionModel;
+import cloud.oruto.widgets.editor.PieceTableDocument;
+import cloud.oruto.widgets.theme.Theme;
+import cloud.oruto.widgets.theme.Themes;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Shared reactive state for Oruto Gallery surviving page switches, theme updates, locale changes, and hot remounts.
+@NotNullByDefault
+final class GalleryState {
+    /// Overview landing exhibition page.
+    static final int PAGE_OVERVIEW = 0;
+    /// Controls, forms, tokens, menus, and feedback page.
+    static final int PAGE_CONTROLS = 1;
+    /// Variable typography, rich text, OpenType, and orthogonal writing modes page.
+    static final int PAGE_TYPOGRAPHY = 2;
+    /// Virtualized 25,000-item explorer and live event stream page.
+    static final int PAGE_COLLECTIONS = 3;
+    /// Full-height PieceTable code and notes editor page.
+    static final int PAGE_EDITOR = 4;
+    /// Graphics, draggable optical glass, vector handles, stress benchmark, springs, and codecs page.
+    static final int PAGE_GRAPHICS = 5;
+    /// Native system WebView and offscreen OSR composition page.
+    static final int PAGE_WEBVIEW = 6;
+    /// Window backdrops, host telemetry, capture/pin, monitor topology, tray, and gamepad page.
+    static final int PAGE_DESKTOP = 7;
+    /// Total number of gallery navigation destinations.
+    static final int PAGE_COUNT = 8;
+
+    /// Number of deterministically generated virtualized catalog entries.
+    static final int CATALOG_SIZE = 25_000;
+    /// Default scaling budget interval in Controls & Forms.
+    static final RangeSlider.Range DEFAULT_BUDGET = new RangeSlider.Range(20, 75);
+
+    /// Immutable entry backing the virtualized explorer table, tree filter, and marquee grid.
+    @NotNullByDefault
+    record CatalogEntry(int id, String name, String module, String category, String folder,
+                        int footprintKb, float latencyMs, String status) {}
+
+    /// Immutable row backing the end-anchored VirtualList event stream.
+    @NotNullByDefault
+    record StreamEvent(long seq, String timestamp, String level, String source, String message) {}
+
+    // --- Shell & Runtime ---
+
+    /// Resolved UI display language, independent of edited documents.
+    final Signal<Locale> locale = Signal.of(displayLanguage());
+    /// Active visual theme shared by shell chrome and controls.
+    final Signal<Theme> theme = Signal.of(Themes.light());
+    /// Whether OS appearance changes override manual theme selection.
+    boolean followSystem = true;
+    /// Active navigation rail destination index.
+    final Signal<Integer> page = Signal.of(PAGE_OVERVIEW);
+    /// Sidebar page filter query surviving backend and locale switches.
+    final Signal<String> navFilter = Signal.of("", "gallery.search");
+    /// Effective renderer identifier reflecting active device or fallback.
+    final Signal<String> backendId = Signal.of("cpu");
+    /// Contextual message shown in the bottom status strip.
+    final Signal<String> statusMessage = Signal.of("");
+    /// Gallery-wide toast notification queue.
+    final ToastController toasts = new ToastController();
+    /// Remote live mirror observer count.
+    final IntSignal viewers = Signal.ofInt(0);
+    /// Remote live mirror interactive controller count.
+    final IntSignal controllers = Signal.ofInt(0);
+    /// Whether remote browser mirroring is enabled for this session.
+    boolean mirroring;
+    /// Whether this window is interactive (false during automated smoke and preview runs).
+    boolean interactive = true;
+    /// Callback refreshing renderer rasterization hints after text settings change.
+    Runnable refreshText = () -> {};
+    /// Enables optional horizontal RGB LCD subpixel text rendering.
+    final BooleanSignal lcd = Signal.ofBoolean(false);
+    /// Enables optional vertical glyph grid fitting.
+    final BooleanSignal hinting = Signal.ofBoolean(false);
+    /// Whether manual language selection locks out automatic display locale syncing.
+    private boolean automatic = true;
+
+    // --- Overview Hero Animation ---
+
+    /// Whether the Overview ambient hero canvas is animating at 60 Hz.
+    final Signal<Boolean> heroAnimating = Signal.of(false);
+    /// Phase angle in radians driving the Overview ambient wave bars.
+    final FloatSignal heroPhase = Signal.ofFloat(0f);
+
+    // --- Controls & Forms ---
+
+    /// Editable project name in the workspace settings form.
+    final Signal<String> projectName = Signal.of("Oruto Desktop App");
+    /// Masked access key string in the workspace settings form.
+    final Signal<String> accessKey = Signal.of("");
+    /// Selected environment key.
+    final Signal<String> environment = Signal.of("prod");
+    /// Selected deployment tier key.
+    final Signal<String> tier = Signal.of("standard");
+    /// Whether optional telemetry module is enabled.
+    final Signal<Boolean> featTelemetry = Signal.of(true);
+    /// Whether optional edge caching module is enabled.
+    final Signal<Boolean> featCaching = Signal.of(false);
+    /// Derived tri-state checkbox value aggregating optional modules.
+    final ReadableSignal<CheckState> allFeaturesState = Signal.computed(() -> {
+        boolean a = featTelemetry.get();
+        boolean b = featCaching.get();
+        if (a && b) return CheckState.CHECKED;
+        if (!a && !b) return CheckState.UNCHECKED;
+        return CheckState.INDETERMINATE;
+    });
+    /// Whether live configuration sync is active.
+    final BooleanSignal liveSync = Signal.ofBoolean(true);
+    /// Whether strict schema validation is active.
+    final BooleanSignal strictMode = Signal.ofBoolean(false);
+    /// Alert threshold percentage.
+    final Signal<Float> alertThreshold = Signal.of(72f);
+    /// Dual-thumb scaling range bounds.
+    final Signal<RangeSlider.Range> budgetRange = Signal.of(DEFAULT_BUDGET);
+    /// Latest interactive control feedback badge label.
+    final Signal<String> lastControlEvent = Signal.of("");
+
+    // --- Typography Playground ---
+
+    /// Editable headline rendered inside the variable font specimen.
+    final Signal<String> typeHeadline = Signal.of(defaultTypeHeadline(), "typography.headline");
+    /// Variable font weight axis value (100..900).
+    final Signal<Float> typeWeight = Signal.of(600f);
+    /// Specimen font size in logical pixels (14..44).
+    final Signal<Float> typeSize = Signal.of(28f);
+    /// Variable font stretch percentage (75..125).
+    final Signal<Float> typeStretch = Signal.of(100f);
+    /// Whether italic style is enabled on the specimen.
+    final BooleanSignal typeItalic = Signal.ofBoolean(false);
+    /// Whether automatic optical sizing is enabled on the specimen.
+    final BooleanSignal typeOpticalSizing = Signal.ofBoolean(true);
+    /// OpenType contextual alternates toggle.
+    final BooleanSignal otCalt = Signal.ofBoolean(true);
+    /// OpenType standard ligatures toggle.
+    final BooleanSignal otLiga = Signal.ofBoolean(true);
+    /// OpenType tabular numerals toggle.
+    final BooleanSignal otTnum = Signal.ofBoolean(false);
+    /// Adjustable column width for the live hyphenation demo.
+    final Signal<Float> hyphenColumnWidth = Signal.of(220f);
+
+    // --- Collections (Lazily Generated) ---
+
+    /// Cached 25,000-item catalog initialized only when first accessed to minimize startup heap.
+    private @Nullable @Unmodifiable List<CatalogEntry> catalogCache;
+    /// Case-insensitive search query for the catalog explorer.
+    final Signal<String> catalogSearch = Signal.of("");
+    /// Active folder or category filter key.
+    final Signal<String> catalogFolder = Signal.of("All");
+    /// Whether the explorer renders the marquee grid instead of the sortable table.
+    final Signal<Boolean> catalogGridView = Signal.of(false);
+    /// Starred catalog item identifiers surviving filter changes.
+    final Signal<@Unmodifiable Set<Integer>> starredIds = Signal.of(Set.of(1, 5, 11, 24));
+    /// Single-row selection model backing the virtual table.
+    final SelectionModel<Object> tableSelection = new SelectionModel<>(SelectionMode.SINGLE);
+    /// Multi-item selection model backing the virtual grid.
+    final SelectionModel<Object> gridSelection = new SelectionModel<>(SelectionMode.MULTIPLE);
+    /// Folder tree selection model driving category filtering.
+    final SelectionModel<Object> treeSelection = new SelectionModel<>(SelectionMode.SINGLE);
+    /// Derived filtered catalog subset.
+    final ReadableSignal<@Unmodifiable List<CatalogEntry>> filteredEntries = Signal.computed(this::computeFiltered);
+    /// Monotonic event sequence counter for the live event stream.
+    private long streamSeq;
+    /// Live event entries displayed inside the end-anchored VirtualList.
+    final Signal<@Unmodifiable List<StreamEvent>> streamEvents = Signal.of(List.of());
+    /// Whether the event stream auto-appends entries periodically while mounted.
+    final BooleanSignal streamAuto = Signal.ofBoolean(false);
+
+    // --- Editor ---
+
+    /// Retained piece-table document preserved across page and language changes.
+    final PieceTableDocument document = new PieceTableDocument(initialDocument());
+    /// Revision counter notifying KPI tiles on every document mutation.
+    final IntSignal documentRevision = Signal.ofInt(0);
+
+    // --- Graphics & Motion ---
+
+    /// Optical glass Gaussian blur radius.
+    final Signal<Float> glassBlur = Signal.of(12f);
+    /// Optical glass refraction offset.
+    final Signal<Float> glassRefraction = Signal.of(18f);
+    /// Optical glass chromatic dispersion strength.
+    final Signal<Float> glassDispersion = Signal.of(3.0f);
+    /// Whether the fluid triangle mesh animates continuously.
+    final BooleanSignal meshAnimated = Signal.ofBoolean(false);
+    /// Number of primitives drawn by the real-time stress benchmark.
+    final Signal<Integer> benchCount = Signal.of(500);
+    /// Whether the real-time stress benchmark is actively running.
+    final Signal<Boolean> benchRunning = Signal.of(false);
+    /// Active spring/tween motion playground preset index.
+    final Signal<Integer> motionPreset = Signal.of(0);
+    /// Selected image codec format for the oruto-image showcase.
+    final Signal<ImageFormat> imageFormat = Signal.of(ImageFormat.PNG);
+    /// Selected image fit mode for the oruto-image showcase.
+    final Signal<ImageFit> imageFit = Signal.of(ImageFit.CONTAIN);
+    /// Selected image sampling mode for the oruto-image showcase.
+    final Signal<cloud.oruto.scene.ImageSampling> imageSampling = Signal.of(cloud.oruto.scene.ImageSampling.LINEAR);
+
+    /// Initializes reactive bindings without allocating the large catalog eagerly.
+    GalleryState() {
+        document.onChange(documentRevision::inc);
+        treeSelection.selectSingle("All");
+        tableSelection.selectSingle(1);
+        appendStreamEvents(36);
+    }
+
+    /// Returns whether the active locale uses Traditional Mongolian vertical layout.
+    boolean vertical() {
+        return locale.peek().getScript().equals("Mong");
+    }
+
+    /// Subscribes the calling reactive scope to locale changes and returns the bundle.
+    StudioMessages messages() {
+        return StudioMessages.forLocale(locale.get());
+    }
+
+    /// Resolves the localized default typography specimen string.
+    private String defaultTypeHeadline() {
+        return messages().tyDefaultHeadline();
+    }
+
+    /// Publishes feedback to both the status bar and toast stack.
+    void notifyUser(String message) {
+        statusMessage.set(message);
+        toasts.show(ToastRequest.info(message));
+    }
+
+    /// Builds the localized initial editor document once at startup.
+    private String initialDocument() {
+        var m = messages();
+        return "# " + m.edSampleTitle() + "\n\n"
+                + "00:00   [ARCH]  " + m.edSampleL1() + "\n"
+                + "00:12   [GPU]   " + m.edSampleL2() + "\n"
+                + "00:24   [I18N]  " + m.edSampleL3() + "\n\n"
+                + "// " + m.edSampleTip() + "\n";
+    }
+
+    /// Replaces the editor content with a curated sample document as one undoable edit.
+    void loadEditorPreset(int index) {
+        String text = switch (index) {
+            case 1 -> """
+                    # Fluent Localization Sample
+                    app-title = Oruto Gallery
+                    item-count = { $count ->
+                        [one] { INTEGER($count) } item
+                       *[other] { INTEGER($count) } items
+                    }
+                    // Generated at build time into strongly typed Java methods.
+                    """;
+            case 2 -> """
+                    # Oruto Release Notes
+                    [NEW]   Spectrum 2 design tokens across all 8 gallery rooms
+                    [PERF]  0 B/frame steady-state animation canvas allocations
+                    [FIX]   Clean merged titlebar and native menu bar integration
+                    > Drop any .txt, .md, or .java file onto the window to inspect it.
+                    """;
+            default -> """
+                    // Pure-Java UI runtime sample
+                    @NotNullByDefault
+                    final class OrutoShowcase {
+                        void renderFrame() {
+                            var badge = "Oruto 25 · 60 FPS";
+                            // Switch tabs freely; undo/redo history stays intact.
+                        }
+                    }
+                    """;
+        };
+        document.replace(0, document.snapshot().length(), text);
+    }
+
+    /// Resets the Controls & Forms workspace settings model to defaults.
+    void resetSettingsForm() {
+        projectName.set("Oruto Desktop App");
+        accessKey.set("");
+        environment.set("prod");
+        tier.set("standard");
+        featTelemetry.set(true);
+        featCaching.set(false);
+        liveSync.set(true);
+        strictMode.set(false);
+        alertThreshold.set(72f);
+        budgetRange.set(DEFAULT_BUDGET);
+        notifyUser(messages().ctResetDone());
+    }
+
+    /// Lazily constructs and caches all 25,000 catalog items on first explorer visit.
+    @Unmodifiable List<CatalogEntry> allEntries() {
+        @Nullable var cached = catalogCache;
+        if (cached != null) return cached;
+        String[] folders = {
+                "UI / Components", "UI / Controls", "UI / Layout",
+                "Graphics / Shader IR", "Graphics / Sparse Strips",
+                "Text / Fonts", "Text / Shaping",
+                "Platform / Desktop Hosts", "Platform / Shared Textures"
+        };
+        String[] names = {
+                "SignalGraph", "FlexMeasure", "FocusScope", "VirtualList",
+                "GlyphAtlas", "StripRaster", "OpticalGlass", "TriangleMesh",
+                "OpenTypePlan", "BidiResolver", "ColorSpaces", "SwapchainPool",
+                "HitSnapshot", "ToastLayer", "TitlebarHit", "WebBridge"
+        };
+        String[] modules = {
+                "oruto-core", "oruto-widgets", "oruto-scene", "oruto-shader",
+                "oruto-render-gpu", "oruto-font", "oruto-text", "oruto-platform-win32"
+        };
+        String[] statuses = {"Stable", "Verified", "Fast-Path", "Zero-Alloc"};
+        var list = new ArrayList<CatalogEntry>(CATALOG_SIZE);
+        for (int i = 1; i <= CATALOG_SIZE; i++) {
+            String folder = folders[(i * 7 + i / 17) % folders.length];
+            String category = folder.substring(0, folder.indexOf(' '));
+            String baseName = names[(i * 5 + i / 11) % names.length];
+            String module = modules[(i * 3 + i / 19) % modules.length];
+            int footprint = 4 + (i * 23) % 512;
+            float latency = 0.04f + ((i * 13) % 180) / 100f;
+            String status = statuses[(i * 11) % statuses.length];
+            list.add(new CatalogEntry(i, baseName + " #" + i, module, category, folder, footprint, latency, status));
+        }
+        var frozen = List.copyOf(list);
+        catalogCache = frozen;
+        return frozen;
+    }
+
+    /// Computes the active catalog subset matching folder, star, and text search filters.
+    private @Unmodifiable List<CatalogEntry> computeFiltered() {
+        var all = allEntries();
+        String folder = catalogFolder.get();
+        String query = catalogSearch.get().trim().toLowerCase(Locale.ROOT);
+        @Unmodifiable Set<Integer> stars = starredIds.get();
+        boolean onlyStarred = "Starred".equals(folder);
+        if ("All".equals(folder) && query.isEmpty()) return all;
+        var out = new ArrayList<CatalogEntry>(Math.min(all.size(), 512));
+        for (int i = 0; i < all.size(); i++) {
+            var item = all.get(i);
+            if (onlyStarred) {
+                if (!stars.contains(item.id())) continue;
+            } else if (!"All".equals(folder) && !item.category().equals(folder) && !item.folder().equals(folder)) {
+                continue;
+            }
+            if (!query.isEmpty()
+                    && !item.name().toLowerCase(Locale.ROOT).contains(query)
+                    && !item.module().toLowerCase(Locale.ROOT).contains(query)
+                    && !item.folder().toLowerCase(Locale.ROOT).contains(query)
+                    && !item.status().toLowerCase(Locale.ROOT).contains(query)) {
+                continue;
+            }
+            out.add(item);
+        }
+        return List.copyOf(out);
+    }
+
+    /// Looks up a catalog entry by its one-based identifier.
+    @Nullable CatalogEntry findEntry(int id) {
+        var all = allEntries();
+        return id >= 1 && id <= all.size() ? all.get(id - 1) : null;
+    }
+
+    /// Toggles the starred state of a catalog item.
+    void toggleStar(int id) {
+        var next = new LinkedHashSet<>(starredIds.peek());
+        boolean added = next.add(id);
+        if (!added) next.remove(id);
+        starredIds.set(Set.copyOf(next));
+        statusMessage.set(added ? messages().coStarredMsg(Integer.toString(id))
+                : messages().coUnstarredMsg(Integer.toString(id)));
+    }
+
+    /// Appends deterministic telemetry events to the end-anchored stream list.
+    void appendStreamEvents(int count) {
+        String[] levels = {"INFO", "PERF", "GPU", "WARN"};
+        String[] sources = {"commit", "layout", "render-gpu", "font-mgr", "input", "ipc"};
+        String[] messages = {
+                "Committed reactive batch with zero redundant layout passes",
+                "Reused cached DisplayList across animated layer frame",
+                "Updated sparse-strip tile bin buffer inside 16 KiB L1 budget",
+                "Shaped grapheme fallback cluster via zero-copy mmap slice",
+                "Synced snapped logical bounds with committed HitTestSnapshot",
+                "Published immutable scene snapshot to active presentation queue"
+        };
+        var current = streamEvents.peek();
+        var next = new ArrayList<StreamEvent>(current.size() + count);
+        next.addAll(current);
+        for (int i = 0; i < count; i++) {
+            long seq = ++streamSeq;
+            int totalSec = (int) (seq % 3600);
+            String ts = String.format(Locale.ROOT, "%02d:%02d.%d", totalSec / 60, totalSec % 60, (int) ((seq * 3) % 10));
+            String level = levels[(int) ((seq * 7) % levels.length)];
+            String source = sources[(int) ((seq * 5) % sources.length)];
+            String msg = messages[(int) ((seq * 3) % messages.length)] + " [#" + seq + "]";
+            next.add(new StreamEvent(seq, ts, level, source, msg));
+        }
+        // Keep memory bounded while showcasing smooth scrolling over thousands of rows.
+        int maxRows = 4000;
+        if (next.size() > maxRows) {
+            streamEvents.set(List.copyOf(next.subList(next.size() - maxRows, next.size())));
+        } else {
+            streamEvents.set(List.copyOf(next));
+        }
+    }
+
+    /// Clears all buffered live stream events.
+    void clearStream() {
+        streamEvents.set(List.of());
+    }
+
+    /// Registers persistent application state with the DevTools hot-reload coordinator.
+    void registerReloadState(ReloadableStateRegistry registry, EffectScope scope) {
+        registry.register(scope, "page", page::peek, page::set);
+        registry.register(scope, "navFilter", navFilter::peek, navFilter::set);
+        registry.register(scope, "typeHeadline", typeHeadline::peek, typeHeadline::set);
+        registry.register(scope, "catalogSearch", catalogSearch::peek, catalogSearch::set);
+        registry.register(scope, "projectName", projectName::peek, projectName::set);
+    }
+
+    /// Resolves the initial UI language from the JVM display locale.
+    private static Locale displayLanguage() {
+        return StudioMessages.forLocale(Locale.getDefault(Locale.Category.DISPLAY)).locale();
+    }
+
+    /// Selects a manual locale or restores automatic system matching when choice is null.
+    void selectLanguage(@Nullable Locale choice) {
+        automatic = choice == null;
+        var next = choice == null ? displayLanguage() : StudioMessages.forLocale(choice).locale();
+        if (next.equals(locale.peek())) return;
+        boolean defaultHeadline = typeHeadline.peek().equals(defaultTypeHeadline());
+        statusMessage.set("");
+        lastControlEvent.set("");
+        toasts.clear();
+        locale.set(next);
+        if (defaultHeadline) typeHeadline.set(defaultTypeHeadline());
+    }
+
+    /// Rechecks the JVM display language on window reactivation when in automatic mode.
+    void refreshLanguage() {
+        if (automatic) selectLanguage(null);
+    }
+
+    /// Returns whether the UI language automatically tracks the system display locale.
+    boolean isAutomatic() {
+        return automatic;
+    }
+}

@@ -1,0 +1,391 @@
+package cloud.oruto.demo;
+
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.host.WindowHostSession;
+import cloud.oruto.core.input.KeyEvent;
+import cloud.oruto.core.widgets.ScrollView;
+import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.devtools.DevToolsSession;
+import cloud.oruto.platform.web.WebMirrorConfig;
+import cloud.oruto.spi.gpu.GpuHal;
+import cloud.oruto.spi.host.PlatformHost;
+import cloud.oruto.spi.host.RemoteEndpointCapability;
+import cloud.oruto.spi.surface.HibernationCapability;
+import cloud.oruto.spi.surface.HostKeyAction;
+import cloud.oruto.spi.surface.HostKeyEvent;
+import cloud.oruto.spi.surface.HostPointerAction;
+import cloud.oruto.spi.surface.HostPointerEvent;
+import cloud.oruto.spi.surface.HostPointerKind;
+import cloud.oruto.spi.surface.RemoteGpuCapability;
+import cloud.oruto.spi.surface.WindowSurface;
+import cloud.oruto.text.FontSlant;
+import cloud.oruto.text.FontSynthesis;
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.WritingMode;
+import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.theme.Density;
+import cloud.oruto.widgets.theme.Themes;
+import com.sun.management.ThreadMXBean;
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.Function;
+import java.util.stream.LongStream;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Automated smoke, backend-switch, i18n, and allocation-budget verification routines decoupled from the UI shell.
+@NotNullByDefault
+final class DemoSmokeHarness {
+    /// Utility container only.
+    private DemoSmokeHarness() {}
+
+    /// Executes standard smoke verification across DevTools, all 8 gallery rooms, hibernation, and probes.
+    static void runSmoke(PlatformHost host, WindowSurface window, WindowHostSession session,
+                         DemoPresenter presenter, @Nullable DevToolsSession tools, GalleryState state,
+                         CaptureUtility utility, boolean browser, boolean accelerate,
+                         @Nullable RemoteGpuCapability remote, @Nullable GpuHal hal, String backend,
+                         @Nullable NativeMirror mirror, @Nullable WebMirrorConfig mirrorConfig,
+                         @Nullable RemoteEndpointCapability endpoint,
+                         Function<String, BackendSwitchResult> switcher, Runnable runBrowserLoop) {
+        if (browser) WebDemoProbe.awaitPresentation(session);
+        long first = session.presentedCommitVersion();
+        if (tools != null) {
+            if (!tools.isOpen()) throw new IllegalStateException("Inspector did not open");
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 123, 0, null, 0, host.nanoTime()));
+            session.commit();
+            if (tools.isOpen()) throw new IllegalStateException("F12 did not close inspector");
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'D', 0, null,
+                    KeyEvent.ALT | KeyEvent.SHIFT, host.nanoTime()));
+            session.commit();
+            if (!tools.isOpen()) throw new IllegalStateException("Alt+Shift+D did not open inspector");
+            tools.triggerHotRemount();
+            session.commit();
+            if (tools.reload().reloadCount() != 1) throw new IllegalStateException("Remount failed");
+        }
+        session.runtime().runEventBatch(() -> state.theme.set(Themes.dark().withDensity(Density.COMPACT)));
+        session.commit();
+        utility.checkPreview();
+        for (int page : List.of(1, 2, 3, 4, 5, 6, 7, 0)) {
+            session.runtime().runEventBatch(() -> state.page.set(page));
+            session.commit();
+            if (session.runtime().lastFailure() != null) {
+                throw new IllegalStateException("Cannot open page " + page, session.runtime().lastFailure());
+            }
+        }
+        boolean gpu = presenter.usingGpu();
+        var lifecycle = Objects.requireNonNull(window.queryCapability(HibernationCapability.class));
+        lifecycle.hibernate();
+        if (presenter.usingGpu()) throw new IllegalStateException("GPU retained during hibernation");
+        lifecycle.resume();
+        session.commit();
+        if (browser) WebDemoProbe.awaitPresentation(session);
+        if (session.presentedCommitVersion() != session.runtime().commitVersion()) {
+            throw new IllegalStateException("Missing presentation after resume");
+        }
+        if (gpu && !presenter.usingGpu()) throw new IllegalStateException("GPU did not resume");
+        if (hal != null && !backend.equals("auto") && !presenter.usingGpu()) {
+            throw new IllegalStateException("Gallery fell back to CPU");
+        }
+        if (first == 0 || session.presentedCommitVersion() <= first || session.runtime().lastFailure() != null) {
+            throw new IllegalStateException("Gallery did not update", session.runtime().lastFailure());
+        }
+        if (mirror != null) mirror.smoke(host, Objects.requireNonNull(mirrorConfig).webGpuEnabled());
+        if (endpoint != null && endpoint.endpointUri() != null) {
+            runBrowserLoop.run();
+        }
+        if (!browser && tools == null) checkMotion(host, session, state);
+    }
+
+    /// Verifies live state, focus, animation, scroll position, and documents survive runtime backend switches.
+    static void checkSwitching(PlatformHost host, WindowHostSession session, DemoPresenter presenter,
+                               GalleryState state, @Unmodifiable List<BackendOption> options,
+                               Function<String, BackendSwitchResult> switcher) {
+        var ui = session.runtime();
+        var clock = new AtomicLong(host.nanoTime());
+        ui.setFrameClock(ignored -> clock.addAndGet(16_666_667L));
+        ui.runEventBatch(() -> state.typeHeadline.set("Edited sample"));
+        session.commit();
+        clickMotionButton(host, session);
+        var scroll = Objects.requireNonNull(ui.lastHitTestSnapshot()).entries().stream()
+                .map(e -> e.widget()).filter(w -> w instanceof ScrollView sv && "gallery.workspaceScroll".equals(sv.testTag()))
+                .map(w -> (ScrollView) w).findFirst().orElseThrow();
+        scroll.scrollBy(0, 12);
+        session.commit();
+        var focus = Objects.requireNonNull(ui.focusManager().currentFocus());
+        double offset = scroll.scrollY();
+        boolean nativeGpu = options.stream().anyMatch(o -> o.id().equals("d3d11"));
+        if (nativeGpu && !presenter.usingGpu()) throw new AssertionError("Missing initial D3D11 frame");
+        var choices = new ArrayList<>(List.of("unknown", "cpu"));
+        if (nativeGpu) {
+            choices.add("d3d11");
+            if (options.stream().anyMatch(o -> o.id().equals("vulkan"))) {
+                choices.addAll(List.of("vulkan", "cpu", "d3d11", "vulkan"));
+            }
+        }
+        choices.add("unknown");
+        for (var id : choices) {
+            long version = session.presentedCommitVersion();
+            float phase = state.heroPhase.peek();
+            String previous = presenter.activeBackendId();
+            String expected = id.equals("unknown") ? previous : id;
+            var result = switcher.apply(id);
+            if (!expected.equals(result.active().id()) || result.switched() == previous.equals(expected)
+                    || (id.equals("unknown") && result.message() == null)) {
+                throw new AssertionError(result);
+            }
+            session.commit();
+            if (session.presentedCommitVersion() <= version || presenter.usingGpu() != result.active().gpu()
+                    || !state.typeHeadline.peek().equals("Edited sample") || !state.heroAnimating.peek()
+                    || state.heroPhase.peek() == phase || state.page.peek() != GalleryState.PAGE_OVERVIEW
+                    || !focus.equals(ui.focusManager().currentFocus()) || offset != scroll.scrollY()) {
+                throw new AssertionError("Gallery state changed during " + result);
+            }
+            System.out.println("Verified backend " + expected);
+        }
+        ui.runEventBatch(() -> {
+            state.heroAnimating.set(false);
+            state.document.insert(0, "Unsaved draft");
+        });
+        var draft = state.document.snapshot();
+        for (int page : List.of(GalleryState.PAGE_EDITOR, GalleryState.PAGE_GRAPHICS)) {
+            ui.runEventBatch(() -> state.page.set(page));
+            session.commit();
+            long before = session.presentedCommitVersion();
+            String id = nativeGpu && page == GalleryState.PAGE_GRAPHICS ? "d3d11" : "cpu";
+            var result = switcher.apply(id);
+            session.commit();
+            if (!id.equals(presenter.activeBackendId()) || state.page.peek() != page
+                    || state.document.snapshot() != draft || session.presentedCommitVersion() <= before
+                    || ui.lastFailure() != null) {
+                throw new AssertionError("Page handoff failed: " + result, ui.lastFailure());
+            }
+        }
+    }
+
+    /// Samples steady-state allocation and live heap usage during Overview hero animation.
+    static void profilePlayback(PlatformHost host, WindowHostSession session,
+                                DemoPresenter presenter, GalleryState state) {
+        var bean = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+        if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
+        var clock = new AtomicLong(host.nanoTime());
+        session.runtime().setFrameClock(ignored -> clock.addAndGet(16_666_667L));
+        long pid = ProcessHandle.current().pid();
+        System.out.println("idle " + pid);
+        LockSupport.parkNanos(1_500_000_000L);
+        clickMotionButton(host, session);
+        double initial = state.heroPhase.peek();
+        long before = bean.getCurrentThreadAllocatedBytes();
+        long time = System.nanoTime();
+        long warm = 0L;
+        long measured = 0L;
+        for (int i = 1; i <= 600; i++) {
+            session.commit();
+            if (i == 20) warm = bean.getCurrentThreadAllocatedBytes();
+            if (i == 120) measured = bean.getCurrentThreadAllocatedBytes() - warm;
+        }
+        long elapsed = System.nanoTime() - time;
+        long allocated = bean.getCurrentThreadAllocatedBytes() - before;
+        if (!presenter.usingGpu() || state.heroPhase.peek() == initial || session.runtime().lastFailure() != null) {
+            throw new IllegalStateException("Motion did not advance on GPU", session.runtime().lastFailure());
+        }
+        System.out.println("play " + pid + " " + allocated + " " + elapsed + " " + state.heroPhase.peek());
+        LockSupport.parkNanos(1_500_000_000L);
+        System.gc();
+        long live = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+        System.out.println("budget " + measured + " " + live);
+    }
+
+    /// Exercises live locale, RTL, and Mongolian vertical round trips on a single mounted window.
+    static void checkLanguages(WindowHostSession session, GalleryState state) {
+        var ui = session.runtime();
+        var root = Objects.requireNonNull(ui.root());
+        var subscription = ui.semanticsBus().subscribe(patch -> {});
+        root.mountScope().onDispose(subscription::close);
+        int page = state.page.peek();
+        var display = Locale.getDefault(Locale.Category.DISPLAY);
+        var draft = state.document.snapshot().fullText();
+        var expected = StudioMessages.forLocale(display);
+        if (!root.environment().get(Environment.LOCALE).equals(expected.locale())
+                || !containsText(root, expected.navDiscover())) {
+            throw new AssertionError("Incorrect initial language");
+        }
+        if (!draft.contains(expected.edSampleTitle())) {
+            throw new AssertionError("Incorrect initial document");
+        }
+        System.out.println("Automatic language " + expected.locale().toLanguageTag());
+        ui.runEventBatch(() -> state.typeHeadline.set("Edited sample"));
+        for (String tag : List.of("en", "zh-CN", "ja", "ar", "mn-Mong", "en")) {
+            var locale = Locale.forLanguageTag(tag);
+            ui.runEventBatch(() -> state.selectLanguage(locale));
+            session.commit();
+            session.commit();
+            var m = state.messages();
+            var direction = tag.equals("ar") ? TextDirection.RTL : TextDirection.LTR;
+            var writingMode = tag.equals("mn-Mong") ? WritingMode.VERTICAL_LR : WritingMode.HORIZONTAL_TB;
+            if (ui.root() != root
+                    || !root.environment().get(Environment.LOCALE).equals(locale)
+                    || root.environment().get(Environment.TEXT_DIRECTION) != direction
+                    || root.environment().get(Environment.WRITING_MODE) != writingMode
+                    || !containsText(root, m.ovQuickHelp())
+                    || !containsText(root, m.itemCount(GalleryState.CATALOG_SIZE))
+                    || ui.semanticsBus().nodes().stream().noneMatch(node -> m.menuView().equals(node.name()))
+                    || ui.semanticsBus().nodes().stream().noneMatch(node -> m.ovAnimate().equals(node.name()))
+                    || ui.semanticsBus().nodes().stream().noneMatch(node -> m.navOverview().equals(node.name()))
+                    || !state.typeHeadline.peek().equals("Edited sample")
+                    || state.page.peek() != page
+                    || !state.document.snapshot().fullText().equals(draft)) {
+                throw new AssertionError("Locale switch failed for " + tag + " "
+                        + root.environment().get(Environment.LOCALE) + " "
+                        + root.environment().get(Environment.TEXT_DIRECTION));
+            }
+            if (tag.equals("ar") && LongStream.of(0, 1, 2, 3, 11, 100)
+                    .mapToObj(m::itemCount).distinct().count() != 6) {
+                throw new AssertionError("Expected 6 distinct Arabic plural forms");
+            }
+            if (tag.equals("mn-Mong")) {
+                var fonts = root.environment().get(TextWidget.FONTS);
+                if (fonts.resolve(0x182e).face().glyphId(0x182e) == 0) {
+                    throw new AssertionError("Mongolian font unavailable");
+                }
+                var bundled = Objects.requireNonNull(root.environment().get(Environment.FONT_MANAGER))
+                        .resolveChain(List.of("Noto Sans Mongolian"), 400, FontSlant.NORMAL,
+                                FontSynthesis.NONE, locale);
+                if (bundled.resolve(0x182e).face().glyphId(0x182e) == 0) {
+                    throw new AssertionError("Bundled Mongolian fallback unavailable");
+                }
+                var hits = Objects.requireNonNull(ui.lastHitTestSnapshot());
+                var entry = hits.entries().stream()
+                        .filter(e -> "gallery.motion".equals(e.widget().testTag())).findFirst().orElseThrow();
+                var bounds = entry.worldBounds();
+                if (bounds.height() <= bounds.width() || !entry.clipBounds().contains(bounds.centerX(), bounds.centerY())) {
+                    throw new AssertionError("Vertical motion button not reachable: " + bounds);
+                }
+                var scroll = hits.entries().stream()
+                        .map(e -> e.widget()).filter(w -> w instanceof ScrollView sv && "gallery.workspaceScroll".equals(sv.testTag()))
+                        .map(w -> (ScrollView) w).findFirst().orElseThrow();
+                session.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.SCROLL,
+                        bounds.centerX(), bounds.centerY(), 0, 48, 0, 0, 0, System.nanoTime()));
+                session.commit();
+                if (scroll.scrollX() <= 0 || scroll.scrollY() != 0) {
+                    throw new AssertionError("Vertical wheel mapping failed: x=" + scroll.scrollX() + " y=" + scroll.scrollY());
+                }
+                checkMongolianLabels(session);
+                for (int i = 1; i < GalleryState.PAGE_COUNT; i++) {
+                    int index = i;
+                    ui.runEventBatch(() -> state.page.set(index));
+                    session.commit();
+                    checkMongolianLabels(session);
+                    if (ui.lastFailure() != null) throw new AssertionError("Page " + i, ui.lastFailure());
+                }
+                ui.runEventBatch(() -> state.page.set(page));
+                session.commit();
+            }
+            System.out.println("Verified language " + tag + " " + direction);
+        }
+        try {
+            Locale.setDefault(Locale.Category.DISPLAY, Locale.JAPAN);
+            reactivate(session);
+            if (!state.messages().locale().equals(Locale.ENGLISH)) {
+                throw new AssertionError("Manual language was overridden");
+            }
+            ui.runEventBatch(() -> state.selectLanguage(null));
+            session.commit();
+            if (!containsText(root, StudioMessages.forLocale(Locale.JAPANESE).navDiscover())) {
+                throw new AssertionError("Automatic language was not restored");
+            }
+            Locale.setDefault(Locale.Category.DISPLAY, Locale.forLanguageTag("ar-EG"));
+            reactivate(session);
+            if (root.environment().get(Environment.TEXT_DIRECTION) != TextDirection.RTL
+                    || !state.typeHeadline.peek().equals("Edited sample")
+                    || state.page.peek() != page) {
+                throw new AssertionError("Display language change was not applied");
+            }
+        } finally {
+            Locale.setDefault(Locale.Category.DISPLAY, display);
+        }
+    }
+
+    /// Drives the Overview motion button through two complete presses with animation frames between them.
+    private static void checkMotion(PlatformHost host, WindowHostSession session, GalleryState state) {
+        var ui = session.runtime();
+        float start = state.heroPhase.peek();
+        var clock = new AtomicLong(host.nanoTime());
+        ui.setFrameClock(ignored -> clock.addAndGet(16_666_667L));
+        try {
+            clickMotionButton(host, session);
+            session.commit();
+            session.commit();
+            if (!state.heroAnimating.peek() || state.heroPhase.peek() == start) {
+                throw new IllegalStateException("Start Motion did not advance hero animation");
+            }
+            clickMotionButton(host, session);
+            if (state.heroAnimating.peek()) {
+                throw new IllegalStateException("Pause Motion did not stop hero animation");
+            }
+        } finally {
+            ui.setFrameClock(null);
+        }
+    }
+
+    /// Re-queries the live motion button geometry and dispatches pointer down/up with capture checks.
+    private static void clickMotionButton(PlatformHost host, WindowHostSession session) {
+        var ui = session.runtime();
+        var button = Objects.requireNonNull(ui.lastHitTestSnapshot()).entries().stream()
+                .filter(e -> e.widget() instanceof ActionButton b && "gallery.motion".equals(b.testTag()))
+                .findFirst().orElseThrow();
+        var bounds = button.worldBounds();
+        for (var action : List.of(HostPointerAction.DOWN, HostPointerAction.UP)) {
+            boolean down = action == HostPointerAction.DOWN;
+            session.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action,
+                    bounds.centerX(), bounds.centerY(), 0, 0, 1, down ? 1 : 0, 0, host.nanoTime()));
+            session.commit();
+            var target = ui.inputDispatcher().capturedTarget(1);
+            if (down ? target == null || target.widget() != button.widget() : target != null) {
+                throw new IllegalStateException("Incorrect motion button pointer capture after " + action);
+            }
+        }
+    }
+
+    /// Checks visible mounted TextWidget strings recursively.
+    private static boolean containsText(Widget widget, String value) {
+        if (widget instanceof TextWidget text && text.text().contains(value)) return true;
+        for (var child : widget.children()) {
+            if (containsText(child, value)) return true;
+        }
+        return false;
+    }
+
+    /// Simulates returning to the window after an OS display locale change.
+    private static void reactivate(WindowHostSession session) {
+        session.onFocusChanged(false);
+        session.commit();
+        session.onFocusChanged(true);
+        session.commit();
+        session.commit();
+    }
+
+    /// Rejects missing glyphs in visible labels during Traditional Mongolian verification.
+    private static void checkMongolianLabels(WindowHostSession session) {
+        var snapshot = Objects.requireNonNull(session.runtime().lastHitTestSnapshot());
+        for (var entry : snapshot.entries()) {
+            if (!(entry.widget() instanceof TextWidget label)
+                    || entry.worldBounds().intersect(entry.clipBounds()).isEmpty()) continue;
+            var layout = label.lastLayoutResult();
+            if (layout == null) continue;
+            for (var run : layout.glyphRuns()) {
+                for (int i = 0; i < run.glyphCount(); i++) {
+                    if (run.glyphId(i) == 0) {
+                        throw new AssertionError("Missing glyph in " + label.text());
+                    }
+                }
+            }
+        }
+    }
+}

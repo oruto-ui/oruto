@@ -1,0 +1,269 @@
+package cloud.oruto.demo;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.animation.Easing;
+import cloud.oruto.core.component.EnvironmentProvider;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.core.style.TweenTransition;
+import cloud.oruto.core.widgets.Box;
+import cloud.oruto.core.widgets.CrossAxisAlignment;
+import cloud.oruto.core.widgets.Flex;
+import cloud.oruto.core.widgets.FlexDirection;
+import cloud.oruto.core.widgets.FlexItem;
+import cloud.oruto.core.widgets.RichTextWidget;
+import cloud.oruto.core.widgets.TextSpan;
+import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.font.TableTag;
+import cloud.oruto.text.FontFeature;
+import cloud.oruto.text.FontSlant;
+import cloud.oruto.text.Hyphens;
+import cloud.oruto.text.TextAlign;
+import cloud.oruto.text.TextDecoration;
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.TextOverflow;
+import cloud.oruto.text.WritingMode;
+import cloud.oruto.widgets.ToggleSwitch;
+import cloud.oruto.widgets.theme.Theme;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Dedicated typography laboratory showcasing variable axes, OpenType features, emoji, RTL, and vertical scripts.
+@NotNullByDefault
+final class TypographyPage {
+    /// Utility container only.
+    private TypographyPage() {}
+
+    /// Builds the Typography & i18n page.
+    static Widget build(GalleryState state, Consumer<@Nullable Locale> selectLocale, Supplier<Boolean> isAutoLocale) {
+        var m = state.messages();
+        return Flex.create(FlexDirection.BLOCK).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                GalleryComponents.pageHeader(m.tyEyebrow(), m.tyTitle(), m.tySubtitle(), null),
+                variableFontCard(state),
+                richTextCard(state),
+                globalScriptsCard(state, selectLocale, isAutoLocale));
+    }
+
+    /// Interactive variable font specimen with weight, size, stretch, slant, optical sizing, and rasterizer toggles.
+    private static Widget variableFontCard(GalleryState state) {
+        var m = state.messages();
+        var input = GalleryComponents.styledInput(
+                TextInput.controlled(state.typeHeadline, state.typeHeadline::set));
+        input.testTag("typography.headline");
+
+        var specimen = TextWidget.bind(() -> state.typeHeadline.get().isBlank() ? m.tyDefaultHeadline() : state.typeHeadline.get())
+                .fontFamily("Segoe UI Variable", "Inter Variable", "system-ui")
+                .maxLines(2).overflow(TextOverflow.ELLIPSIS);
+        specimen.style(s -> s
+                .transition(StyleKey.FONT_WEIGHT, new TweenTransition(120_000_000L, Easing.LINEAR))
+                .bind(StyleKey.FONT_WEIGHT, state.typeWeight::get)
+                .bind(StyleKey.FONT_SIZE, state.typeSize::get)
+                .bind(StyleKey.FONT_STRETCH, state.typeStretch::get)
+                .bind(StyleKey.FONT_SLANT, () -> state.typeItalic.get() ? FontSlant.ITALIC : FontSlant.NORMAL)
+                .bind(StyleKey.FONT_OPTICAL_SIZING, state.typeOpticalSizing::get)
+                .bind(StyleKey.FOREGROUND, () -> Theme.from(specimen.environment()).palette().textPrimary()));
+
+        var specimenBox = GalleryComponents.subtlePanel(specimen);
+        if (!state.vertical()) specimenBox.height(92f);
+
+        var sliders = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.tyWeight(), state.typeWeight, 100f, 900f, 10f,
+                        v -> String.valueOf(Math.round(v)))),
+                FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.tySize(), state.typeSize, 14f, 44f, 1f,
+                        v -> Math.round(v) + " px")),
+                FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.tyStretch(), state.typeStretch, 75f, 125f, 1f,
+                        v -> Math.round(v) + "%")));
+
+        var toggles = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                ToggleSwitch.controlled(m.tyItalic(), state.typeItalic, state.typeItalic::set),
+                ToggleSwitch.controlled(m.tyOpsz(), state.typeOpticalSizing, state.typeOpticalSizing::set),
+                ToggleSwitch.controlled(m.tyHinting(), state.hinting, value -> {
+                    state.hinting.set(value);
+                    state.refreshText.run();
+                }),
+                ToggleSwitch.controlled(m.tyLcd(), state.lcd, value -> {
+                    state.lcd.set(value);
+                    state.refreshText.run();
+                }));
+
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.tyPlayTitle(), m.tyPlayHelp(), null),
+                        specimenBox,
+                        GalleryComponents.fieldLabel(m.tySampleLabel()),
+                        state.vertical() ? Box.create().width(38f).child(input) : input,
+                        sliders, toggles));
+    }
+
+    /// Rich text paragraph demonstrating OpenType feature switches, inline clickable spans, decorations, and emoji.
+    private static Widget richTextCard(GalleryState state) {
+        var m = state.messages();
+        var switches = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                ToggleSwitch.controlled("calt", state.otCalt, state.otCalt::set),
+                ToggleSwitch.controlled("liga", state.otLiga, state.otLiga::set),
+                ToggleSwitch.controlled("tnum", state.otTnum, state.otTnum::set));
+
+        var rich = RichTextWidget.bind(() -> List.of(
+                TextSpan.builder(m.tyRichLead() + "   ").fontSize(20f).fontWeight(700).build(),
+                TextSpan.builder(m.tyRichTag()).fontSlant(FontSlant.ITALIC).fontSize(13f)
+                        .background(Color.argb8(0xffdceafe)).foreground(Color.argb8(0xff14345a))
+                        .onClick(() -> state.notifyUser(m.tyRichTagClicked())).build(),
+                TextSpan.of("   \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66   "
+                        + "\ud83d\udc4d\ud83c\udffd   1\ufe0f\u20e3   \u2764\ufe0e   \u2764\ufe0f\n"),
+                TextSpan.builder("a -> b  =>  !==  <=  >=   0123456789   office fi fl\n")
+                        .fontFamily("Cascadia Code", "JetBrains Mono", "Fira Code", "monospace")
+                        .fontFeatures(feature("calt", state.otCalt.get()),
+                                feature("liga", state.otLiga.get()),
+                                feature("tnum", state.otTnum.get())).build(),
+                TextSpan.builder(m.tyRichPangram() + " — gjpqy").decoration(TextDecoration.UNDERLINE).build(),
+                TextSpan.of("   " + m.tyRichBody())))
+                .textAlign(TextAlign.JUSTIFY);
+
+        var decorations = Flex.create(FlexDirection.INLINE).gap(18f).children(
+                GalleryComponents.text(m.tyUnderline(), 13f, 400, false).decoration(TextDecoration.UNDERLINE),
+                GalleryComponents.text(m.tyStrike(), 13f, 400, false).decoration(TextDecoration.STRIKETHROUGH),
+                GalleryComponents.text(m.tyWavy(), 13f, 400, false)
+                        .decoration(TextDecoration.WAVY_UNDERLINE.withColor(Color.argb8(0xffd94b43))));
+
+        var truncation = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                GalleryComponents.text(m.tyEllipsis1(), 12.5f, 400, true).maxLines(1).overflow(TextOverflow.ELLIPSIS),
+                GalleryComponents.text(m.tyEllipsis2(), 12.5f, 400, true).maxLines(2).overflow(TextOverflow.ELLIPSIS));
+
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.tyRichTitle(), m.tyRichHelp(), switches),
+                        GalleryComponents.subtlePanel(rich),
+                        decorations,
+                        GalleryComponents.divider(state.vertical()),
+                        truncation));
+    }
+
+    /// Global script specimens pinned to explicit WritingMode and TextDirection scopes plus UI language switcher.
+    private static Widget globalScriptsCard(GalleryState state, Consumer<@Nullable Locale> selectLocale,
+                                            Supplier<Boolean> isAutoLocale) {
+        var m = state.messages();
+        var japanese = GalleryComponents.subtlePanel(
+                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.START).children(
+                        GalleryComponents.fieldLabel(m.tyScriptJa()),
+                        new EnvironmentProvider(
+                                Environment.empty().with(Environment.LOCALE, Locale.JAPANESE)
+                                        .with(Environment.WRITING_MODE, WritingMode.VERTICAL_RL)
+                                        .with(Environment.TEXT_DIRECTION, TextDirection.LTR),
+                                RichTextWidget.of(
+                                        TextSpan.builder("2026").combineUpright(true).build(),
+                                        TextSpan.of("\u5e74"),
+                                        TextSpan.builder("12").combineUpright(true).build(),
+                                        TextSpan.of("\u6708  "),
+                                        TextSpan.ruby("\u6f22\u5b57", "\u304b\u3093\u3058"))
+                                        .fixedSize(72f, 118f))));
+
+        var mongolian = GalleryComponents.subtlePanel(
+                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.START).children(
+                        GalleryComponents.fieldLabel(m.tyScriptMn()),
+                        new EnvironmentProvider(
+                                Environment.empty().with(Environment.LOCALE, Locale.forLanguageTag("mn-Mong"))
+                                        .with(Environment.WRITING_MODE, WritingMode.VERTICAL_LR)
+                                        .with(Environment.TEXT_DIRECTION, TextDirection.LTR),
+                                TextWidget.of(m.tyMnSample()).fixedSize(82f, 118f))));
+
+        var arabic = GalleryComponents.subtlePanel(
+                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.fieldLabel(m.tyScriptAr()),
+                        new EnvironmentProvider(
+                                Environment.empty().with(Environment.LOCALE, Locale.forLanguageTag("ar"))
+                                        .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB)
+                                        .with(Environment.TEXT_DIRECTION, TextDirection.RTL),
+                                GalleryComponents.text(m.tyArSample(), 14f, 400, false).maxLines(4))));
+
+        var hyphenText = GalleryComponents.text(m.tyHyphenSample(), 13f, 400, false).hyphens(Hyphens.AUTO);
+        var hyphenPanel = GalleryComponents.subtlePanel(
+                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.fieldLabel(m.tyScriptHyphen()),
+                        new EnvironmentProvider(
+                                Environment.empty().with(Environment.LOCALE, Locale.ENGLISH)
+                                        .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB)
+                                        .with(Environment.TEXT_DIRECTION, TextDirection.LTR),
+                                new ResizableColumn(state, hyphenText)),
+                        GalleryComponents.sliderRow(m.tyHyphenWidth(), state.hyphenColumnWidth, 130f, 300f, 5f,
+                                v -> Math.round(v) + " px")));
+
+        var grid = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexItem.grow(1).applyTo(japanese),
+                FlexItem.grow(1).applyTo(mongolian),
+                FlexItem.grow(1).applyTo(arabic),
+                FlexItem.grow(1).applyTo(hyphenPanel));
+
+        var langStrip = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                GalleryComponents.fieldLabel(m.tyUiLang()),
+                new GalleryComponents.FilterChip(Signal.computed(isAutoLocale), m.menuAutomatic(),
+                        () -> selectLocale.accept(null)),
+                langChip(state, isAutoLocale, "en", "English", () -> selectLocale.accept(Locale.ENGLISH)),
+                langChip(state, isAutoLocale, "zh-CN", "简体中文", () -> selectLocale.accept(Locale.SIMPLIFIED_CHINESE)),
+                langChip(state, isAutoLocale, "ja", "日本語", () -> selectLocale.accept(Locale.JAPANESE)),
+                langChip(state, isAutoLocale, "ar", "العربية", () -> selectLocale.accept(Locale.forLanguageTag("ar"))),
+                langChip(state, isAutoLocale, "mn-Mong", "ᠮᠣᠩᠭᠣᠯ",
+                        () -> selectLocale.accept(Locale.forLanguageTag("mn-Mong"))));
+
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.tyGlobalTitle(), m.tyGlobalHelp(), null),
+                        grid,
+                        GalleryComponents.divider(state.vertical()),
+                        langStrip));
+    }
+
+    /// Creates a language selector chip bound to explicit manual locale selection.
+    private static Widget langChip(GalleryState state, Supplier<Boolean> isAutoLocale, String tag, String label,
+                                   Runnable action) {
+        return new GalleryComponents.FilterChip(
+                Signal.computed(() -> !isAutoLocale.get() && state.locale.get().toLanguageTag().equals(tag)),
+                label, action);
+    }
+
+    /// Builds an OpenType feature switch for the rich text preview.
+    private static FontFeature feature(String tag, boolean enabled) {
+        return new FontFeature(TableTag.of(tag), enabled ? 1 : 0);
+    }
+
+    /// Wrapper constraining the hyphenation sample column width dynamically from the slider signal.
+    @NotNullByDefault
+    private static final class ResizableColumn extends cloud.oruto.core.component.ContainerWidget {
+        /// Shared typography playground state.
+        private final GalleryState state;
+        /// Hyphenated text child.
+        private final Widget child;
+
+        /// Wraps the text node with a reactive inline width.
+        ResizableColumn(GalleryState state, Widget child) {
+            this.state = state;
+            this.child = child;
+            children(child);
+        }
+
+        /// Re-measures when the column width slider moves.
+        @Override
+        protected void onMount() {
+            watchLayout(state.hyphenColumnWidth::get);
+        }
+
+        /// Clamps the text block to the user-selected width.
+        @Override
+        public cloud.oruto.core.layout.LayoutMetrics measure(cloud.oruto.core.layout.LayoutContext cx,
+                                                             cloud.oruto.core.layout.BoxConstraints limits) {
+            float targetW = Math.min(limits.maxWidth(), state.hyphenColumnWidth.peek());
+            var m = cx.layout(child, new cloud.oruto.core.layout.BoxConstraints(
+                    0f, Math.max(40f, targetW), 0f, limits.maxHeight()), false);
+            cx.place(child, 0f, 0f);
+            var size = limits.constrain(new cloud.oruto.base.geometry.Size(m.width(), m.height()));
+            return new cloud.oruto.core.layout.LayoutMetrics(size.width(), size.height(),
+                    m.alphabeticBaseline(), m.centralBaseline());
+        }
+    }
+}

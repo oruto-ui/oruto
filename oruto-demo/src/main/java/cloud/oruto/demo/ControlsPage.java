@@ -1,0 +1,317 @@
+package cloud.oruto.demo;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.reactive.FloatSignal;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.control.RangeSlider;
+import cloud.oruto.core.control.TextInput;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.core.widgets.Box;
+import cloud.oruto.core.widgets.CrossAxisAlignment;
+import cloud.oruto.core.widgets.Flex;
+import cloud.oruto.core.widgets.FlexDirection;
+import cloud.oruto.core.widgets.FlexItem;
+import cloud.oruto.core.widgets.Row;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.spi.ime.ImeInputMode;
+import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.CheckState;
+import cloud.oruto.widgets.Checkbox;
+import cloud.oruto.widgets.ComboBox;
+import cloud.oruto.widgets.ContextMenu;
+import cloud.oruto.widgets.Disclosure;
+import cloud.oruto.widgets.Menu;
+import cloud.oruto.widgets.MenuItem;
+import cloud.oruto.widgets.ProgressBar;
+import cloud.oruto.widgets.RadioGroup;
+import cloud.oruto.widgets.RadioOption;
+import cloud.oruto.widgets.Spinner;
+import cloud.oruto.widgets.ToastRequest;
+import cloud.oruto.widgets.ToggleSwitch;
+import cloud.oruto.widgets.Tooltip;
+import cloud.oruto.widgets.icon.IconWidget;
+import cloud.oruto.widgets.icon.StandardIcon;
+import cloud.oruto.widgets.theme.ControlSize;
+import cloud.oruto.widgets.theme.ControlStyle;
+import cloud.oruto.widgets.theme.ControlVariant;
+import cloud.oruto.widgets.theme.Theme;
+import cloud.oruto.widgets.theme.ThemePalette;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Spectrum 2 controls exhibition pairing a realistic settings form with variants, overlays, and palette tokens.
+@NotNullByDefault
+final class ControlsPage {
+    /// Utility container only.
+    private ControlsPage() {}
+
+    /// Builds the Controls & Forms gallery page.
+    static Widget build(GalleryState state, Runnable openResetDialog, Runnable openApplyDialog,
+                        Consumer<Widget> openSummaryPopup) {
+        var m = state.messages();
+        var liveBadge = GalleryComponents.badge(() -> state.lastControlEvent.get().isEmpty()
+                ? m.ctTryControl() : state.lastControlEvent.get(), GalleryComponents.Tone.INFORMATIVE);
+
+        var header = GalleryComponents.pageHeader(m.ctEyebrow(), m.ctTitle(), m.ctSubtitle(), liveBadge);
+        var formCard = settingsFormCard(state, openResetDialog, openApplyDialog, openSummaryPopup);
+        var middleRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START)
+                .children(
+                        FlexItem.grow(1).applyTo(buttonsCard(state)),
+                        FlexItem.grow(1).applyTo(overlaysCard(state)));
+        var paletteCard = paletteTokensCard(state);
+
+        return Flex.create(FlexDirection.BLOCK).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(header, formCard, middleRow, paletteCard);
+    }
+
+    /// Records control interaction feedback into both the header badge and status bar.
+    private static void report(GalleryState state, String label) {
+        String text = state.messages().ctPressed(label);
+        state.lastControlEvent.set(text);
+        state.statusMessage.set(text);
+    }
+
+    /// Builds the two-column Workspace Settings form showcasing validation, tri-state flags, ranges, and dialogs.
+    private static Widget settingsFormCard(GalleryState state, Runnable openResetDialog, Runnable openApplyDialog,
+                                           Consumer<Widget> openSummaryPopup) {
+        var m = state.messages();
+        var projectInput = GalleryComponents.styledInput(
+                TextInput.controlled(state.projectName, state.projectName::set)
+                        .inputMode(ImeInputMode.TEXT)
+                        .onSubmit(() -> openApplyDialog.run()));
+
+        var keyInput = GalleryComponents.styledInput(
+                TextInput.controlled(state.accessKey, state.accessKey::set).passwordMode(true));
+        var keyStrength = ProgressBar.controlled(Signal.computedFloat(() -> {
+            int len = state.accessKey.get().length();
+            return len == 0 ? 0.08f : Math.min(1f, 0.2f + len * 0.1f);
+        }));
+        var keyHint = GalleryComponents.boundText(
+                () -> state.accessKey.get().length() >= 8 ? m.ctKeyReady() : m.ctKeyHint(),
+                11.5f, 400, true).maxLines(1);
+
+        var envSelect = ComboBox.controlled(List.of("prod", "staging", "local"), key -> switch (key) {
+            case "staging" -> m.ctEnvStaging();
+            case "local" -> m.ctEnvLocal();
+            default -> m.ctEnvProd();
+        }, state.environment, state.environment::set);
+
+        var tiers = RadioGroup.controlled(List.of(
+                new RadioOption<>("standard", m.ctTierStandard()),
+                new RadioOption<>("perf", m.ctTierPerf()),
+                new RadioOption<>("edge", m.ctTierEdge())),
+                state.tier, state.tier::set);
+
+        var leftForm = FlexItem.grow(1).applyTo(
+                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.fieldLabel(m.ctProjectName()),
+                        state.vertical() ? Box.create().width(38f).child(projectInput) : projectInput,
+                        GalleryComponents.fieldLabel(m.ctAccessKey()),
+                        state.vertical() ? Box.create().width(38f).child(keyInput) : keyInput,
+                        keyStrength, keyHint,
+                        GalleryComponents.fieldLabel(m.ctEnv()),
+                        envSelect,
+                        GalleryComponents.fieldLabel(m.ctTier()),
+                        tiers));
+
+        var parentCheck = Checkbox.controlled(m.ctFeatAll(), state.allFeaturesState, requested -> {
+            boolean enable = requested == CheckState.CHECKED || state.allFeaturesState.peek() != CheckState.CHECKED;
+            state.featTelemetry.set(enable);
+            state.featCaching.set(enable);
+        });
+        var childChecks = Box.create().style(s -> s.paddingInline(18f)).child(
+                Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.START).children(
+                        Checkbox.controlled(m.ctFeatTelemetry(),
+                                Signal.computed(() -> state.featTelemetry.get() ? CheckState.CHECKED : CheckState.UNCHECKED),
+                                v -> state.featTelemetry.set(v == CheckState.CHECKED)),
+                        Checkbox.controlled(m.ctFeatCaching(),
+                                Signal.computed(() -> state.featCaching.get() ? CheckState.CHECKED : CheckState.UNCHECKED),
+                                v -> state.featCaching.set(v == CheckState.CHECKED))));
+
+        var budgetReadout = GalleryComponents.boundText(() -> {
+            var r = state.budgetRange.get();
+            return Math.round(r.lower()) + "% – " + Math.round(r.upper()) + "%";
+        }, 12f, 600, true).maxLines(1);
+        var budgetSlider = RangeSlider.controlled(0, 100, 1, state.budgetRange, state.budgetRange::set);
+        budgetSlider.style(s -> s
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(budgetSlider.environment()).palette().surfaceActive()))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(budgetSlider.environment()).palette().accent())
+                .bind(StyleKey.FOREGROUND, () -> Theme.from(budgetSlider.environment()).palette().focusRing()));
+
+        var rightForm = FlexItem.grow(1).applyTo(
+                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.fieldLabel(m.ctFeatures()),
+                        parentCheck, childChecks,
+                        GalleryComponents.divider(state.vertical()),
+                        ToggleSwitch.controlled(m.ctLiveSync(), state.liveSync, state.liveSync::set),
+                        ToggleSwitch.controlled(m.ctStrictMode(), state.strictMode, state.strictMode::set),
+                        GalleryComponents.sliderRow(m.ctThreshold(), state.alertThreshold, 10f, 100f, 1f,
+                                v -> Math.round(v) + "%"),
+                        Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                FlexItem.grow(1).applyTo(GalleryComponents.fieldLabel(m.ctBudget())),
+                                budgetReadout),
+                        state.vertical() ? Box.create().width(100f).child(budgetSlider) : budgetSlider));
+
+        var summaryBtn = ActionButton.of(m.ctSummary(), () -> {})
+                .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE).size(ControlSize.S)
+                .leadingIcon(StandardIcon.INFO);
+        summaryBtn.onClick(() -> openSummaryPopup.accept(summaryBtn));
+
+        var resetBtn = ActionButton.of(m.reset(), openResetDialog)
+                .variant(ControlVariant.NEGATIVE).controlStyle(ControlStyle.QUIET).size(ControlSize.S);
+        var applyBtn = ActionButton.of(m.apply(), openApplyDialog)
+                .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL).size(ControlSize.S)
+                .leadingIcon(StandardIcon.CHECK);
+
+        var footer = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(FlexItem.grow(1).applyTo(resetBtn), summaryBtn, applyBtn);
+
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.ctFormTitle(), m.ctFormHelp(), null),
+                        Flex.create(FlexDirection.INLINE).gap(24f).crossAxisAlignment(CrossAxisAlignment.START)
+                                .children(leftForm, rightForm),
+                        GalleryComponents.divider(state.vertical()),
+                        footer));
+    }
+
+    /// Showcases button variants, styles, sizes, icons, and the StandardIcon library.
+    private static Widget buttonsCard(GalleryState state) {
+        var m = state.messages();
+        var fills = Flex.create(FlexDirection.INLINE).gap(8f).children(
+                ActionButton.of(m.ctAccent(), () -> report(state, m.ctAccent()))
+                        .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL),
+                ActionButton.of(m.ctPrimary(), () -> report(state, m.ctPrimary()))
+                        .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.FILL),
+                ActionButton.of(m.ctDanger(), () -> report(state, m.ctDanger()))
+                        .variant(ControlVariant.NEGATIVE).controlStyle(ControlStyle.FILL),
+                ActionButton.of(m.ctDisabled(), () -> {}).disabled(true));
+
+        var outlines = Flex.create(FlexDirection.INLINE).gap(8f).children(
+                ActionButton.of(m.ctOutline(), () -> report(state, m.ctOutline()))
+                        .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
+                ActionButton.of(m.ctSecondary(), () -> report(state, m.ctSecondary()))
+                        .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
+                ActionButton.of(m.ctQuiet(), () -> report(state, m.ctQuiet()))
+                        .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.QUIET));
+
+        var sizes = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                ActionButton.of(m.ctSmall(), () -> report(state, m.ctSmall())).size(ControlSize.S),
+                ActionButton.of(m.ctMedium(), () -> report(state, m.ctMedium())).size(ControlSize.M)
+                        .leadingIcon(StandardIcon.SEARCH),
+                ActionButton.of(m.ctLarge(), () -> report(state, m.ctLarge())).size(ControlSize.L)
+                        .trailingIcon(StandardIcon.CHEVRON_RIGHT));
+
+        var icons = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                IconWidget.of(StandardIcon.CHECK).size(17),
+                IconWidget.of(StandardIcon.MINUS).size(17),
+                IconWidget.of(StandardIcon.SEARCH).size(17),
+                IconWidget.of(StandardIcon.INFO).size(17),
+                IconWidget.of(StandardIcon.WARNING).size(17),
+                IconWidget.of(StandardIcon.ERROR).size(17),
+                IconWidget.of(StandardIcon.SUCCESS).size(17),
+                IconWidget.of(StandardIcon.CLOSE).size(17),
+                IconWidget.of(StandardIcon.CHEVRON_LEFT).size(17),
+                IconWidget.of(StandardIcon.CHEVRON_RIGHT).size(17));
+
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.ctButtonsTitle(), m.ctButtonsHelp(), null),
+                        fills, outlines, sizes,
+                        GalleryComponents.divider(state.vertical()),
+                        GalleryComponents.fieldLabel(m.ctIconsLabel()),
+                        icons));
+    }
+
+    /// Showcases menus, context menus, tooltips, retained disclosures, progress indicators, and toast triggers.
+    private static Widget overlaysCard(GalleryState state) {
+        var m = state.messages();
+        FloatSignal progress = Signal.ofFloat(0.64f);
+
+        var menu = Menu.of(m.ctMenu(), List.of(
+                new MenuItem(m.ctMenuNew(), "Ctrl+N", false, () -> report(state, m.ctMenuNew())),
+                new MenuItem(m.ctMenuDup(), "Ctrl+D", false, () -> report(state, m.ctMenuDup())),
+                MenuItem.separator(),
+                new MenuItem(m.ctMenuArchive(), "", true, () -> {}),
+                new MenuItem(m.ctMenuExport(), "Ctrl+E", false, () -> report(state, m.ctMenuExport()))));
+
+        var tipBtn = Tooltip.of(
+                ActionButton.of("?", () -> report(state, m.ctTooltipHint()))
+                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
+                m.ctTooltipHint()).shortcut("F1");
+
+        var ctxTarget = GalleryComponents.subtlePanel(GalleryComponents.text(m.ctContext(), 12.5f, 500, true).maxLines(1));
+        var ctxMenu = new ContextMenu(ctxTarget, List.of(
+                new MenuItem(m.ctCtxInspect(), "", false, () -> report(state, m.ctCtxInspect())),
+                new MenuItem(m.ctCtxCopy(), "Ctrl+C", false, () -> report(state, m.ctCtxCopy())),
+                MenuItem.separator(),
+                new MenuItem(m.ctCtxReset(), "", false, () -> state.lastControlEvent.set(""))));
+
+        var disclosure = Disclosure.of(m.ctDisclosure(),
+                GalleryComponents.subtlePanel(GalleryComponents.text(m.ctDisclosureBody(), 12f, 400, true).maxLines(3)))
+                .keepMounted(true).initiallyExpanded(false);
+
+        var bar = ProgressBar.controlled(progress);
+        var progressRow = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                ActionButton.of("−15%", () -> progress.set(Math.max(0f, progress.peek() - 0.15f)))
+                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
+                ActionButton.of("+15%", () -> progress.set(Math.min(1f, progress.peek() + 0.15f)))
+                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
+                FlexItem.grow(1).applyTo(GalleryComponents.boundText(
+                        () -> Math.round(progress.get() * 100f) + "%", 12.5f, 600, true)),
+                Spinner.create().fixedSize(20f, 20f));
+
+        var toasts = Flex.create(FlexDirection.INLINE).gap(6f).children(
+                ActionButton.of(m.ctToastInfo(), () -> state.toasts.show(ToastRequest.info(m.ctToastSample(m.ctToastInfo()))))
+                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
+                ActionButton.of(m.ctToastOk(), () -> state.toasts.show(ToastRequest.success(m.ctToastSample(m.ctToastOk()))))
+                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
+                ActionButton.of(m.ctToastWarn(), () -> state.toasts.show(ToastRequest.warning(m.ctToastSample(m.ctToastWarn()))))
+                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
+                ActionButton.of(m.ctToastErr(), () -> state.toasts.show(ToastRequest.error(m.ctToastSample(m.ctToastErr()))))
+                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.NEGATIVE));
+
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(11f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.ctOverlaysTitle(), m.ctOverlaysHelp(), null),
+                        Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                                .children(menu, tipBtn),
+                        ctxMenu,
+                        disclosure,
+                        GalleryComponents.fieldLabel(m.ctProgressLabel()),
+                        bar, progressRow,
+                        toasts));
+    }
+
+    /// Displays the live OKLCH Spectrum 2 semantic palette tokens reacting to theme switches.
+    private static Widget paletteTokensCard(GalleryState state) {
+        var m = state.messages();
+        var row = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                swatch(m.ctTokAccent(), ThemePalette::accent),
+                swatch(m.ctTokInfo(), ThemePalette::informative),
+                swatch(m.ctTokPos(), ThemePalette::positive),
+                swatch(m.ctTokNotice(), ThemePalette::notice),
+                swatch(m.ctTokNeg(), ThemePalette::negative),
+                swatch(m.ctTokSelect(), ThemePalette::selectionFill),
+                swatch(m.ctTokSurface(), ThemePalette::surface),
+                swatch(m.ctTokCanvas(), ThemePalette::canvas));
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.ctPaletteTitle(), m.ctPaletteHelp(), null),
+                        row));
+    }
+
+    /// Builds a single reactive color swatch tile.
+    private static Widget swatch(String label, Function<ThemePalette, Color> extractor) {
+        var chip = Box.create().height(34f);
+        chip.style(s -> s.rounded(8f).borderWidth(1f)
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(extractor.apply(Theme.from(chip.environment()).palette())))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(chip.environment()).palette().borderSubtle()));
+        return FlexItem.grow(1).applyTo(
+                Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(chip, GalleryComponents.text(label, 11f, 500, true).maxLines(1)));
+    }
+}

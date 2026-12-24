@@ -24,76 +24,81 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// UTF-8 file handoff for the notes page. Only the UI thread edits the live document.
+/// UTF-8 file open/save/drop coordinator for the Code Editor page.
 @NotNullByDefault
 final class NoteFiles {
-    /// Resolves picker titles and retained status in the current language.
-    private final StudioState state;
-    /// File tasks drained before host staging is retired.
+    /// Gallery state providing active localization messages.
+    private final GalleryState state;
+    /// Virtual-thread executor performing disk I/O off the UI thread.
     private final ExecutorService jobs;
-    /// Dialog owner.
+    /// Dialog owner surface.
     private final WindowSurface window;
-    /// Current environment source.
+    /// Window session providing the mounted environment.
     private final WindowHostSession session;
-    /// Present for hosts that stage downloads locally.
+    /// Download staging capability for browser hosts.
     private final @Nullable FileDownloadCapability downloads;
-    /// Shared across page changes.
-    private final PieceTableDocument notes;
-    /// Active showcase page.
+    /// Shared piece-table document.
+    private final PieceTableDocument document;
+    /// Active page signal.
     private final Signal<Integer> page;
-    /// Destination page revealed when a file is dropped.
-    private final int notesPage;
-    /// Latest operation result.
-    private final Signal<Function<StudioMessages, String>> status = Signal.of(StudioMessages::deskDrop);
+    /// Editor destination page revealed on file drop.
+    private final int editorPage;
+    /// Latest localized transfer status function.
+    private final Signal<Function<StudioMessages, String>> status = Signal.of(StudioMessages::dkDrop);
 
-    /// Binds file actions without requiring a mounted editor.
+    /// Binds file operations to the given document and host session.
     NoteFiles(PlatformHost host, WindowSurface window, WindowHostSession session,
-              PieceTableDocument notes, Signal<Integer> page, int notesPage, ExecutorService jobs, StudioState state) {
+              PieceTableDocument document, Signal<Integer> page, int editorPage,
+              ExecutorService jobs, GalleryState state) {
         this.state = state;
         this.jobs = jobs;
         this.window = window;
         this.session = session;
-        this.notes = notes;
+        this.document = document;
         this.page = page;
-        this.notesPage = notesPage;
-        downloads = host.queryCapability(FileDownloadCapability.class);
+        this.editorPage = editorPage;
+        this.downloads = host.queryCapability(FileDownloadCapability.class);
     }
 
-    /// Reactive status label.
-    String status() { return status.get().apply(state.messages()); }
+    /// Returns the reactive localized status label.
+    String status() {
+        return status.get().apply(state.messages());
+    }
 
-    /// Environment of the mounted showcase.
+    /// Returns the active root environment.
     private Environment environment() {
         return Objects.requireNonNull(session.runtime().root()).environment();
     }
 
-    /// Captures the current revision before opening a non-blocking picker.
+    /// Opens an asynchronous OS file dialog for reading or saving UTF-8 text.
     void choose(boolean save) {
         @Nullable var dialogs = environment().get(Environment.FILE_DIALOG);
         if (dialogs == null) {
-            status.set(StudioMessages::deskNoPicker);
+            status.set(StudioMessages::dkNoPicker);
             return;
         }
-        var snapshot = notes.snapshot();
+        var snapshot = document.snapshot();
         var ui = environment().get(Environment.UI_EXECUTOR);
-        var messages = state.messages();
-        var filter = new FileFilter(messages.deskTextFiles(), List.of("txt", "java", "md"));
-        var request = save ? FileDialogRequest.save(messages.deskSave(), "notes.txt", filter)
-                : FileDialogRequest.open(messages.deskOpen(), filter);
+        var m = state.messages();
+        var filter = new FileFilter(m.dkTextFiles(), List.of("txt", "java", "md"));
+        var request = save
+                ? FileDialogRequest.save(m.dkSaveDlg(), "notes.txt", filter)
+                : FileDialogRequest.open(m.dkOpenDlg(), filter);
         dialogs.showFileDialog(window, request).whenCompleteAsync((files, failure) -> {
-            if (failure != null) status.set(StudioMessages::deskPickerFailed);
-            else if (files.isEmpty()) status.set(StudioMessages::deskCancelled);
+            if (failure != null) status.set(StudioMessages::dkPickerFailed);
+            else if (files.isEmpty()) status.set(StudioMessages::dkCancelled);
             else transfer(files.getFirst(), snapshot, save, ui);
         }, ui);
     }
 
-    /// Performs disk I/O off the event loop and rejects stale reads.
+    /// Executes file I/O on a worker thread and rejects stale reads after concurrent edits.
     private void transfer(Path path, DocumentSnapshot snapshot, boolean save, Executor ui) {
-        status.set(save ? StudioMessages::deskSaving : StudioMessages::deskOpening);
+        status.set(save ? StudioMessages::dkSaving : StudioMessages::dkOpening);
         try {
             jobs.execute(() -> {
                 try {
@@ -102,49 +107,51 @@ final class NoteFiles {
                         postUi(ui, () -> {
                             try {
                                 if (downloads != null) downloads.download(path);
-                                status.set(downloads == null ? m -> m.deskSaved(path.getFileName().toString())
-                                        : StudioMessages::deskDownload);
+                                status.set(downloads == null
+                                        ? m -> m.dkSaved(path.getFileName().toString())
+                                        : StudioMessages::dkDownload);
                             } catch (IllegalArgumentException | UncheckedIOException unavailable) {
-                                status.set(StudioMessages::deskNoDownload);
+                                status.set(StudioMessages::dkNoDownload);
                             }
                         });
                     } else {
                         String text = Files.readString(path);
                         postUi(ui, () -> {
-                            if (notes.snapshot() != snapshot) status.set(StudioMessages::deskChanged);
-                            else replace(text, m -> m.deskOpened(path.getFileName().toString()));
+                            if (document.snapshot() != snapshot) status.set(StudioMessages::dkChanged);
+                            else replace(text, m -> m.dkOpened(path.getFileName().toString()));
                         });
                     }
                 } catch (IOException | SecurityException ex) {
-                    postUi(ui, () -> status.set(m -> save ? m.deskSaveFailed(path.getFileName().toString())
-                            : m.deskOpenFailed(path.getFileName().toString())));
+                    postUi(ui, () -> status.set(m -> save
+                            ? m.dkSaveFailed(path.getFileName().toString())
+                            : m.dkOpenFailed(path.getFileName().toString())));
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException stopped) {
-            status.set(StudioMessages::deskClosed);
+        } catch (RejectedExecutionException stopped) {
+            status.set(StudioMessages::dkClosed);
         }
     }
 
-    /// Posts a UI status update while ignoring shutdown rejections.
+    /// Posts a status callback while ignoring shutdown rejections.
     private static void postUi(Executor ui, Runnable action) {
         try {
             ui.execute(action);
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        } catch (RejectedExecutionException ignored) {
             // Host is shutting down.
         }
     }
 
-    /// Keeps replacement undoable as one edit.
+    /// Replaces the entire document as a single undoable edit.
     private void replace(String text, Function<StudioMessages, String> message) {
-        notes.replace(0, notes.snapshot().length(), text);
+        document.replace(0, document.snapshot().length(), text);
         status.set(message);
     }
 
-    /// Accepts host-produced file URIs or literal text, never a path inferred from plain text.
+    /// Handles dropped file URIs or literal plain text payloads.
     DropEffect drop(HostDropEvent event) {
         if (event.action() == DropAction.LEAVE) return DropEffect.NONE;
         if (event.action() != DropAction.DROP) return DropEffect.COPY;
-        page.set(notesPage);
+        page.set(editorPage);
         byte @Nullable [] paths = event.data().getBytes(DataTransfer.TEXT_URI_LIST);
         if (paths != null) {
             var file = new String(paths, StandardCharsets.UTF_8).lines()
@@ -152,17 +159,17 @@ final class NoteFiles {
             if (file.isPresent()) {
                 try {
                     var path = Path.of(URI.create(file.get()));
-                    transfer(path, notes.snapshot(), false, environment().get(Environment.UI_EXECUTOR));
+                    transfer(path, document.snapshot(), false, environment().get(Environment.UI_EXECUTOR));
                     return DropEffect.COPY;
                 } catch (IllegalArgumentException ex) {
-                    status.set(StudioMessages::deskInvalidUri);
+                    status.set(StudioMessages::dkInvalidUri);
                     return DropEffect.NONE;
                 }
             }
         }
         @Nullable String text = event.data().getText();
         if (text == null) return DropEffect.NONE;
-        replace(text, StudioMessages::deskInserted);
+        replace(text, StudioMessages::dkInserted);
         return DropEffect.COPY;
     }
 }

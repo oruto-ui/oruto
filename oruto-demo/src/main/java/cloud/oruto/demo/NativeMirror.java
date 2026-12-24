@@ -25,8 +25,8 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
     private final ResourceLifecycleTracker tracker;
     /// Font faces used by each renderer's private outline workspace.
     private final DemoFonts fonts;
-    /// Resolves pinned capture resources.
-    private final CaptureUtility images;
+    /// Resolves pinned capture and gallery resources.
+    private final DemoImageStore images;
     /// Live routes indexed by native surface identity.
     private final Map<Surface, MirroringSurfacePresenter> streams = new IdentityHashMap<>();
     /// Input destination after mounting.
@@ -36,12 +36,12 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
 
     /// Opens the endpoint only on explicit request.
     NativeMirror(WebMirrorConfig config, PlatformHost host, WindowSurface window, SurfacePresenter primary,
-                 ResourceLifecycleTracker tracker, DemoFonts fonts, CaptureUtility images, ObjIntConsumer<Integer> badge) {
+                 ResourceLifecycleTracker tracker, DemoFonts fonts, DemoImageStore images, ObjIntConsumer<Integer> badge) {
         this.primary = primary;
         this.tracker = tracker;
         this.fonts = fonts;
         this.images = images;
-        endpoint = new WebMirrorEndpoint(config, host.eventLoop(), window.metrics(), "Oruto / Clip studio", this);
+        endpoint = new WebMirrorEndpoint(config, host.eventLoop(), window.metrics(), "Oruto Gallery", this);
         add(window, endpoint.mirrorSurface());
         endpoint.setViewerListener(() -> {
             if (owner != null && controlling != (endpoint.controllerCount() > 0)) {
