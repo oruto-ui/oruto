@@ -72,6 +72,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -98,6 +99,8 @@ final class ScreenshotOverlay implements AutoCloseable {
     private final Consumer<ExampleImageRegistry.RegisteredImage> onSendImage;
     /// Toast feedback consumer.
     private final Consumer<String> onNotify;
+    /// Supplier returning the active localized message bundle.
+    private final Supplier<ChatMessages> messages;
     /// Single scheduler used solely to wait briefly after hiding the main window before capturing.
     private final ScheduledExecutorService delay = Executors.newSingleThreadScheduledExecutor(r -> {
         var t = new Thread(r, "oruto-chat-capture-delay");
@@ -114,9 +117,11 @@ final class ScreenshotOverlay implements AutoCloseable {
     private boolean closed;
 
     /// Creates the screenshot controller bound to the main chat context.
-    ScreenshotOverlay(ExampleAppContext ctx, Consumer<ExampleImageRegistry.RegisteredImage> onSendImage,
+    ScreenshotOverlay(ExampleAppContext ctx, Supplier<ChatMessages> messages,
+                      Consumer<ExampleImageRegistry.RegisteredImage> onSendImage,
                       Consumer<String> onNotify) {
         this.ctx = ctx;
+        this.messages = messages;
         this.onSendImage = onSendImage;
         this.onNotify = onNotify;
     }
@@ -157,7 +162,7 @@ final class ScreenshotOverlay implements AutoCloseable {
         }
         if (error != null || frame == null) {
             if (restoreMain) ctx.window().setVisible(true);
-            onNotify.accept("Screen capture was unavailable or cancelled.");
+            onNotify.accept(messages.get().toastScreenshotUnavailable());
             return;
         }
         CaptureSnapshot snap;
@@ -174,15 +179,17 @@ final class ScreenshotOverlay implements AutoCloseable {
     /// Opens the borderless always-on-top fullscreen annotation overlay.
     private void openOverlay(CaptureSnapshot snap, boolean restoreMain) {
         closeOverlay(false, restoreMain);
+        var m = messages.get();
         var bounds = snap.screenBounds();
         var target = ctx.host().createWindow(new WindowDescriptor(
-                "Oruto Screenshot", bounds.size(), false, false));
+                m.overlayWindowTitle(), bounds.size(), false, false));
         var ledger = new ResourceLifecycleTracker();
         var bgId = new ImageResourceId(9_000_001L);
         var bgView = new ImageView(MemorySegment.ofArray(snap.pixels()), snap.width(), snap.height(),
                 snap.stride(), snap.bgra() ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM,
                 CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
-        var fontChain = ctx.fonts().chain(Locale.ENGLISH);
+        var activeLocale = ctx.locale().peek();
+        var fontChain = ctx.fonts().chain(activeLocale);
         for (var entry : fontChain.entries()) ledger.registerBorrowed(ResourceKey.of(entry.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(bgId), () -> {});
         ledger.pin(ResourceKey.of(bgId));
@@ -200,9 +207,9 @@ final class ScreenshotOverlay implements AutoCloseable {
             var stage = new CaptureStage(snap, bgId, restoreMain);
             var env = Environment.empty()
                     .with(TextWidget.FONTS, fontChain)
-                    .with(Environment.LOCALE, Locale.ENGLISH)
-                    .with(Environment.TEXT_DIRECTION, TextDirection.LTR)
-                    .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB);
+                    .with(Environment.LOCALE, activeLocale)
+                    .with(Environment.TEXT_DIRECTION, ctx.textDirection())
+                    .with(Environment.WRITING_MODE, ctx.writingMode());
             session.mount(stage, env);
             target.setVisible(true);
             session.runtime().scheduleAfterCommit(() -> {
@@ -213,7 +220,7 @@ final class ScreenshotOverlay implements AutoCloseable {
             });
         } catch (RuntimeException failure) {
             closeOverlay(true, restoreMain);
-            onNotify.accept("Failed to open screenshot overlay.");
+            onNotify.accept(messages.get().toastScreenshotFailed());
         }
     }
 
@@ -223,7 +230,7 @@ final class ScreenshotOverlay implements AutoCloseable {
         overlaySession = null;
         if (previous != null) previous.close();
         if (restoreMain && !closed) ctx.window().setVisible(true);
-        if (notifyCancel) onNotify.accept("Screenshot cancelled.");
+        if (notifyCancel) onNotify.accept(messages.get().toastScreenshotCancelled());
     }
 
     /// Opens an always-on-top borderless floating window displaying any image or screenshot.
@@ -237,7 +244,8 @@ final class ScreenshotOverlay implements AutoCloseable {
         float winH = Math.max(140f, Math.round(height * ratio));
         var target = ctx.host().createWindow(new WindowDescriptor(title, new Size(winW, winH), false, true));
         var ledger = new ResourceLifecycleTracker();
-        var fontChain = ctx.fonts().chain(Locale.ENGLISH);
+        var activeLocale = ctx.locale().peek();
+        var fontChain = ctx.fonts().chain(activeLocale);
         for (var entry : fontChain.entries()) ledger.registerBorrowed(ResourceKey.of(entry.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(imageId), () -> {});
         var presenter = new CpuSurfacePresenter(ctx.fonts().resources(ctx.images()));
@@ -265,14 +273,14 @@ final class ScreenshotOverlay implements AutoCloseable {
             var stage = new PinStage(target, imageId, width, height, png, closeThis);
             var env = Environment.empty()
                     .with(TextWidget.FONTS, fontChain)
-                    .with(Environment.LOCALE, Locale.ENGLISH)
-                    .with(Environment.TEXT_DIRECTION, TextDirection.LTR)
-                    .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB);
+                    .with(Environment.LOCALE, activeLocale)
+                    .with(Environment.TEXT_DIRECTION, ctx.textDirection())
+                    .with(Environment.WRITING_MODE, ctx.writingMode());
             session.mount(stage, env);
             target.setVisible(true);
         } catch (RuntimeException failure) {
             closeThis.run();
-            onNotify.accept("Unable to pin image window.");
+            onNotify.accept(messages.get().toastPinFailed());
         }
     }
 
@@ -297,13 +305,14 @@ final class ScreenshotOverlay implements AutoCloseable {
             return;
         }
         @Nullable var dialogs = root.environment().get(Environment.FILE_DIALOG);
+        var m = messages.get();
         if (dialogs == null) {
-            onNotify.accept("File save dialog unavailable on this host.");
+            onNotify.accept(m.toastSaveUnavailable());
             afterSave.run();
             return;
         }
-        var filter = new FileFilter("PNG Image", List.of("png"));
-        dialogs.showFileDialog(owner, FileDialogRequest.save("Save Screenshot", defaultName, filter))
+        var filter = new FileFilter(m.dlgFilterPng(), List.of("png"));
+        dialogs.showFileDialog(owner, FileDialogRequest.save(m.dlgSaveScreenshot(), defaultName, filter))
                 .whenComplete((files, error) -> {
                     if (error != null || files.isEmpty()) {
                         ctx.host().eventLoop().post(afterSave);
@@ -320,7 +329,11 @@ final class ScreenshotOverlay implements AutoCloseable {
                         }
                         boolean saved = ok;
                         ctx.host().eventLoop().post(() -> {
-                            onNotify.accept(saved ? "Saved " + path.getFileName() : "Failed to save screenshot.");
+                            var active = messages.get();
+                            @Nullable var fileName = path.getFileName();
+                            onNotify.accept(saved
+                                    ? active.toastSaved(fileName == null ? path.toString() : fileName.toString())
+                                    : active.toastSaveFailed());
                             afterSave.run();
                         });
                     });
@@ -594,7 +607,8 @@ final class ScreenshotOverlay implements AutoCloseable {
             boolean copied = writeClipboardPng(registered.pngBytes());
             ctx.images().release(registered.id());
             closeOverlay(false, restoreMain);
-            onNotify.accept(copied ? "Screenshot copied to clipboard." : "Clipboard image copy unavailable.");
+            var m = messages.get();
+            onNotify.accept(copied ? m.toastScreenshotCopied() : m.toastClipboardCopyUnavailable());
         }
 
         /// Pins the finished screenshot in a floating always-on-top desktop window.
@@ -602,8 +616,9 @@ final class ScreenshotOverlay implements AutoCloseable {
             if (selection.isEmpty()) return;
             var registered = renderResult();
             closeOverlay(false, restoreMain);
-            pinImage(registered.id(), registered.width(), registered.height(), "Pinned Screenshot");
-            onNotify.accept("Screenshot pinned on top.");
+            var m = messages.get();
+            pinImage(registered.id(), registered.width(), registered.height(), m.btnPin());
+            onNotify.accept(m.toastScreenshotSent(registered.width(), registered.height()));
         }
 
         /// Opens a PNG save dialog for the finished screenshot.
@@ -623,6 +638,7 @@ final class ScreenshotOverlay implements AutoCloseable {
             var scrim = Brush.solid(Color.argb8(0x78070b14));
             if (selection.isEmpty()) {
                 canvas.fillRect(area, scrim);
+                paintHintPill(canvas, area);
                 paintLoupe(canvas, area);
                 return;
             }
@@ -785,11 +801,32 @@ final class ScreenshotOverlay implements AutoCloseable {
                     lx + 10f, gy + grid * cell + 10f, 11.5f, Color.WHITE);
         }
 
+        /// Draws the instruction banner horizontally at top-center or vertically along the left edge for Mongolian.
+        private void paintHintPill(Canvas canvas, Rect area) {
+            var env = environment();
+            var m = messages.get();
+            var mode = env.get(Environment.WRITING_MODE);
+            var style = TextStyle.builder(env.get(TextWidget.FONTS), 12.5f).build().withWeight(500f);
+            var layout = new TextLayoutEngine().layout(TextParagraph.of(m.overlayHint(), style),
+                    new TextLayoutConstraints(Float.POSITIVE_INFINITY, mode,
+                            env.get(Environment.TEXT_DIRECTION), TextAlign.START, 0, 1));
+            float padX = 14f;
+            float padY = 8f;
+            float w = layout.extent().width() + padX * 2f;
+            float h = layout.extent().height() + padY * 2f;
+            float px = mode.isVertical() ? 18f : (area.width() - w) * 0.5f;
+            float py = mode.isVertical() ? 24f : 22f;
+            var pill = RoundedRect.of(px, py, w, h, 8f);
+            canvas.fillRoundedRect(pill, Brush.solid(Color.argb8(0xdc111827)));
+            canvas.strokeRoundedRect(pill, 1f, Brush.solid(Color.argb8(0x44ffffff)));
+            canvas.drawGlyphRuns(layout.glyphRuns(), px + padX, py + padY, Brush.solid(Color.WHITE));
+        }
+
         /// Draws the compact top-left selection dimensions badge.
         private void paintSizePill(Canvas canvas, Rect r) {
             int pw = Math.max(1, Math.round(r.width() * snap.scaleX()));
             int ph = Math.max(1, Math.round(r.height() * snap.scaleY()));
-            String text = pw + " × " + ph;
+            String text = messages.get().overlaySize(pw, ph);
             float pillW = Math.max(76f, text.length() * 7.2f + 16f);
             float py = r.y() >= 30f ? r.y() - 28f : r.y() + 6f;
             float px = r.x();
@@ -800,6 +837,7 @@ final class ScreenshotOverlay implements AutoCloseable {
 
         /// Draws the docked dark QQ-style annotation and action toolbar.
         private void paintToolbar(Canvas canvas, Rect area, Rect sel) {
+            var m = messages.get();
             float barW = 540f;
             float barH = 42f;
             float bx = Math.clamp(sel.maxX() - barW, 8f, Math.max(8f, area.width() - barW - 8f));
@@ -815,11 +853,11 @@ final class ScreenshotOverlay implements AutoCloseable {
             float x = bx + 8f;
             float y = by + 6f;
             float bs = 30f;
-            buttons.add(new ToolbarButton("rect", ChatIcons.Icon.RECT, "Rectangle", new Rect(x, y, bs, bs), tool == Tool.RECT, false)); x += 33f;
-            buttons.add(new ToolbarButton("ellipse", ChatIcons.Icon.ELLIPSE, "Ellipse", new Rect(x, y, bs, bs), tool == Tool.ELLIPSE, false)); x += 33f;
-            buttons.add(new ToolbarButton("arrow", ChatIcons.Icon.ARROW, "Arrow", new Rect(x, y, bs, bs), tool == Tool.ARROW, false)); x += 33f;
-            buttons.add(new ToolbarButton("brush", ChatIcons.Icon.BRUSH, "Brush", new Rect(x, y, bs, bs), tool == Tool.BRUSH, false)); x += 33f;
-            buttons.add(new ToolbarButton("mosaic", ChatIcons.Icon.MOSAIC, "Mosaic", new Rect(x, y, bs, bs), tool == Tool.MOSAIC, false)); x += 39f;
+            buttons.add(new ToolbarButton("rect", ChatIcons.Icon.RECT, m.toolRect(), new Rect(x, y, bs, bs), tool == Tool.RECT, false)); x += 33f;
+            buttons.add(new ToolbarButton("ellipse", ChatIcons.Icon.ELLIPSE, m.toolEllipse(), new Rect(x, y, bs, bs), tool == Tool.ELLIPSE, false)); x += 33f;
+            buttons.add(new ToolbarButton("arrow", ChatIcons.Icon.ARROW, m.toolArrow(), new Rect(x, y, bs, bs), tool == Tool.ARROW, false)); x += 33f;
+            buttons.add(new ToolbarButton("brush", ChatIcons.Icon.BRUSH, m.toolBrush(), new Rect(x, y, bs, bs), tool == Tool.BRUSH, false)); x += 33f;
+            buttons.add(new ToolbarButton("mosaic", ChatIcons.Icon.MOSAIC, m.toolMosaic(), new Rect(x, y, bs, bs), tool == Tool.MOSAIC, false)); x += 39f;
 
             colorBoxes.clear();
             for (int i = 0; i < PALETTE.length; i++) {
@@ -844,12 +882,12 @@ final class ScreenshotOverlay implements AutoCloseable {
                 x += 22f;
             }
             x += 6f;
-            buttons.add(new ToolbarButton("undo", ChatIcons.Icon.UNDO, "Undo", new Rect(x, y, bs, bs), false, false)); x += 32f;
-            buttons.add(new ToolbarButton("pin", ChatIcons.Icon.PIN, "Pin", new Rect(x, y, bs, bs), false, false)); x += 32f;
-            buttons.add(new ToolbarButton("save", ChatIcons.Icon.SAVE, "Save", new Rect(x, y, bs, bs), false, false)); x += 32f;
-            buttons.add(new ToolbarButton("copy", ChatIcons.Icon.COPY, "Copy", new Rect(x, y, bs, bs), false, false)); x += 32f;
-            buttons.add(new ToolbarButton("cancel", ChatIcons.Icon.CLOSE, "Cancel", new Rect(x, y, bs, bs), false, false)); x += 32f;
-            buttons.add(new ToolbarButton("send", ChatIcons.Icon.CHECK, "Send", new Rect(x, y, 36f, bs), false, true));
+            buttons.add(new ToolbarButton("undo", ChatIcons.Icon.UNDO, m.toolUndo(), new Rect(x, y, bs, bs), false, false)); x += 32f;
+            buttons.add(new ToolbarButton("pin", ChatIcons.Icon.PIN, m.toolPin(), new Rect(x, y, bs, bs), false, false)); x += 32f;
+            buttons.add(new ToolbarButton("save", ChatIcons.Icon.SAVE, m.toolSave(), new Rect(x, y, bs, bs), false, false)); x += 32f;
+            buttons.add(new ToolbarButton("copy", ChatIcons.Icon.COPY, m.toolCopy(), new Rect(x, y, bs, bs), false, false)); x += 32f;
+            buttons.add(new ToolbarButton("cancel", ChatIcons.Icon.CLOSE, m.toolCancel(), new Rect(x, y, bs, bs), false, false)); x += 32f;
+            buttons.add(new ToolbarButton("send", ChatIcons.Icon.CHECK, m.toolSend(), new Rect(x, y, 36f, bs), false, true));
 
             toolbarButtons = List.copyOf(buttons);
             for (var btn : toolbarButtons) {
@@ -866,13 +904,13 @@ final class ScreenshotOverlay implements AutoCloseable {
             }
         }
 
-        /// Draws crisp single-line label text inside the capture overlay.
+        /// Draws crisp single-line numeric/hex label text horizontally inside the capture overlay.
         private void drawLabel(Canvas canvas, String text, float x, float y, float fontSize, Color color) {
             var env = environment();
             var style = TextStyle.builder(env.get(TextWidget.FONTS), fontSize).build().withWeight(600f);
             var layout = new TextLayoutEngine().layout(TextParagraph.of(text, style),
-                    new TextLayoutConstraints(Float.POSITIVE_INFINITY, env.get(Environment.WRITING_MODE),
-                            env.get(Environment.TEXT_DIRECTION), TextAlign.START, 0, 1));
+                    new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
+                            TextDirection.LTR, TextAlign.START, 0, 1));
             canvas.drawGlyphRuns(layout.glyphRuns(), x, y, Brush.solid(color));
         }
 
@@ -989,7 +1027,8 @@ final class ScreenshotOverlay implements AutoCloseable {
             } else if (e.action() == PointerAction.DOWN) {
                 if (copyRect.contains(e.x(), e.y())) {
                     boolean ok = writeClipboardPng(png);
-                    onNotify.accept(ok ? "Pinned image copied to clipboard." : "Clipboard copy unavailable.");
+                    var m = messages.get();
+                    onNotify.accept(ok ? m.toastPinCopied() : m.toastClipboardCopyUnavailable());
                     return;
                 }
                 if (closeRect.contains(e.x(), e.y())) {

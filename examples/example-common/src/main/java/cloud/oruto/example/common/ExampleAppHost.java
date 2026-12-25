@@ -35,8 +35,6 @@ import cloud.oruto.spi.surface.SoftwarePresentCapability;
 import cloud.oruto.spi.surface.TitlebarCapability;
 import cloud.oruto.spi.surface.TitlebarMode;
 import cloud.oruto.spi.surface.WindowSurface;
-import cloud.oruto.text.TextDirection;
-import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.ThemeAppearance;
 import cloud.oruto.widgets.theme.Themes;
@@ -110,12 +108,15 @@ public final class ExampleAppHost {
 
             var theme = Signal.of(Themes.light());
             var followSystem = Signal.of(options.theme().equals("system"));
+            var followSystemLocale = Signal.of(options.locale() == null || options.locale().equalsIgnoreCase("system"));
+            var initialLocale = ExampleLocales.resolveTag(options.locale());
+            var locale = Signal.of(initialLocale);
             var runtime = new UiRuntime();
 
             try (var presenter = new ExamplePresenter(window, fonts.resources(images), hal);
                  var session = new WindowHostSession(host, window, runtime, presenter, tracker, mode)) {
                 var context = new ExampleAppContext(host, window, session, fonts, images,
-                        tracker, jobs, theme, followSystem, interactive, presenter);
+                        tracker, jobs, theme, followSystem, locale, followSystemLocale, interactive, presenter);
                 applyInitialTheme(context, options.theme());
                 session.setAppearanceListener(appearance -> applySystemAppearance(context, appearance));
                 session.setCloseHandler(host.eventLoop()::requestExit);
@@ -123,17 +124,35 @@ public final class ExampleAppHost {
 
                 var app = builder.create(context);
                 try {
-                    var locale = Locale.ENGLISH;
                     var env = Environment.empty()
                             .with(Theme.KEY, Theme.dynamic(theme))
-                            .with(TextWidget.FONTS, fonts.chain(locale))
+                            .with(TextWidget.FONTS, fonts.chain(initialLocale))
                             .with(Environment.FONT_MANAGER, fonts.manager())
-                            .with(Environment.LOCALE, locale)
-                            .with(Environment.TEXT_DIRECTION, TextDirection.LTR)
-                            .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB)
+                            .with(Environment.LOCALE, initialLocale)
+                            .with(Environment.TEXT_DIRECTION, ExampleLocales.textDirectionFor(initialLocale))
+                            .with(Environment.WRITING_MODE, ExampleLocales.writingModeFor(initialLocale))
                             .with(Environment.HIGH_CONTRAST, false);
 
                     session.mount(app.root(), env);
+                    var focused = new boolean[]{session.isWindowFocused()};
+                    app.root().mountScope().effect(() -> {
+                        boolean active = app.root().environment().get(Environment.WINDOW_FOCUSED);
+                        if (active && !focused[0]) {
+                            session.runtime().scheduleAfterCommit(context::refreshSystemLocale);
+                        }
+                        focused[0] = active;
+                    });
+                    var appliedLocale = new Locale[]{initialLocale};
+                    app.root().mountScope().effect(() -> {
+                        var next = locale.get();
+                        if (next.equals(appliedLocale[0])) return;
+                        appliedLocale[0] = next;
+                        session.runtime().scheduleAfterCommit(() -> {
+                            if (!app.root().isMounted()) return;
+                            session.setLocale(next, ExampleLocales.textDirectionFor(next),
+                                    ExampleLocales.writingModeFor(next), fonts.chain(next));
+                        });
+                    });
                     var lastCanvas = new Color[]{theme.peek().palette().canvas()};
                     app.root().mountScope().effect(() -> {
                         var next = theme.get().palette().canvas();
@@ -144,6 +163,7 @@ public final class ExampleAppHost {
                     });
 
                     if (options.smoke()) {
+                        System.out.println("Automatic language " + locale.peek().toLanguageTag());
                         session.commit();
                         if (app.onSmoke() != null) app.onSmoke().run();
                         session.commit();

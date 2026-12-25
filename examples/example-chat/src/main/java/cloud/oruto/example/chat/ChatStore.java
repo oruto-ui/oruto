@@ -11,6 +11,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -26,17 +27,21 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class ChatStore {
-    /// Current user display name.
+    /// Current user identifier.
     static final String SELF_ID = "self";
     /// Current user monogram.
     static final String SELF_INITIALS = "ME";
-    /// Current user display label.
-    static final String SELF_NAME = "You";
+    /// Minimum identifier reserved for user-created messages so seeded IDs `1..99` stay stable across locale switches.
+    private static final long USER_MESSAGE_ID_BASE = 100L;
     /// Timestamp formatter for newly sent messages.
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
-    /// Monotonic identifier generator for messages and pending attachments.
-    private final AtomicLong nextId = new AtomicLong(100L);
+    /// Monotonic identifier generator for user-created messages and pending attachments.
+    private final AtomicLong nextId = new AtomicLong(USER_MESSAGE_ID_BASE);
+    /// Asset bundle retained so `applyLocale` can refresh seeded conversation text without regenerating images.
+    private final ChatAssets.Bundle assets;
+    /// Active localized message bundle.
+    private ChatMessages messages;
     /// Toast queue for user feedback.
     private final ToastController toasts = new ToastController();
     /// Current navigation rail filter.
@@ -83,9 +88,16 @@ public final class ChatStore {
     /// Derived total unread count across unmuted conversations.
     private final ReadableSignal<Integer> totalUnreadCount;
 
-    /// Seeds the messenger with realistic engineering, design, direct, and saved conversations.
+    /// Seeds the messenger using English messages.
     public ChatStore(ChatAssets.Bundle assets) {
-        this.conversations = Signal.of(seedConversations(assets));
+        this(assets, ChatMessages.forLocale(Locale.ENGLISH));
+    }
+
+    /// Seeds the messenger with localized engineering, design, direct, and saved conversations.
+    public ChatStore(ChatAssets.Bundle assets, ChatMessages messages) {
+        this.assets = assets;
+        this.messages = messages;
+        this.conversations = Signal.of(seedConversations(assets, messages));
         this.filteredConversations = Signal.computed(() -> {
             var filter = navFilter.get();
             String q = searchQuery.get().trim().toLowerCase(Locale.ROOT);
@@ -95,7 +107,7 @@ public final class ChatStore {
                 if (filter == NavFilter.DIRECT && c.kind() == ConversationKind.GROUP) continue;
                 if (!q.isEmpty()
                         && !c.title().toLowerCase(Locale.ROOT).contains(q)
-                        && !c.previewText().toLowerCase(Locale.ROOT).contains(q)) {
+                        && !c.previewText(this.messages).toLowerCase(Locale.ROOT).contains(q)) {
                     continue;
                 }
                 out.add(c);
@@ -117,7 +129,7 @@ public final class ChatStore {
             if (q.isEmpty()) return conv.messages();
             var out = new ArrayList<ChatMessage>();
             for (var msg : conv.messages()) {
-                if (msg.summary().toLowerCase(Locale.ROOT).contains(q)
+                if (msg.summary(this.messages).toLowerCase(Locale.ROOT).contains(q)
                         || msg.senderName().toLowerCase(Locale.ROOT).contains(q)) {
                     out.add(msg);
                 }
@@ -154,6 +166,8 @@ public final class ChatStore {
         });
     }
 
+    /// Returns the currently active localized message bundle.
+    public ChatMessages messages() { return messages; }
     /// Returns the shared toast controller.
     ToastController toasts() { return toasts; }
     /// Returns the navigation rail filter signal.
@@ -197,6 +211,44 @@ public final class ChatStore {
     /// Returns total unmuted unread messages.
     public ReadableSignal<Integer> totalUnreadCount() { return totalUnreadCount; }
 
+    /// Switches seeded conversation text to `next` while preserving pins, mutes, unread counts, custom notices, and user messages.
+    public void applyLocale(ChatMessages next) {
+        if (next == this.messages) return;
+        this.messages = next;
+        var currentById = new HashMap<String, Conversation>();
+        for (var c : conversations.peek()) currentById.put(c.id(), c);
+
+        var refreshed = new ArrayList<Conversation>();
+        for (var seeded : seedConversations(assets, next)) {
+            @Nullable var existing = currentById.get(seeded.id());
+            if (existing == null) {
+                refreshed.add(seeded);
+                continue;
+            }
+            var mergedMessages = new ArrayList<ChatMessage>(seeded.messages());
+            var userIds = new HashSet<Long>();
+            for (var msg : existing.messages()) {
+                if (msg.id() >= USER_MESSAGE_ID_BASE) {
+                    userIds.add(msg.id());
+                    String sender = SELF_ID.equals(msg.senderId()) ? next.selfName()
+                            : msg.senderId().equals(existing.id()) ? seeded.title() : msg.senderName();
+                    mergedMessages.add(new ChatMessage(msg.id(), msg.senderId(), sender, msg.senderInitials(),
+                            msg.senderRole(), msg.senderColorStart(), msg.senderColorEnd(), msg.outgoing(),
+                            msg.kind(), msg.text(), msg.imageId(), msg.imageWidth(), msg.imageHeight(),
+                            msg.imageLabel(), msg.replyTo(), msg.timestamp()));
+                }
+            }
+            @Nullable var announcement = existing.announcement() != null && existing.announcement().custom()
+                    ? existing.announcement() : seeded.announcement();
+            String lastTime = userIds.isEmpty() ? seeded.lastTime() : existing.lastTime();
+            refreshed.add(new Conversation(seeded.id(), seeded.kind(), seeded.title(), seeded.subtitle(),
+                    seeded.initials(), seeded.avatarStart(), seeded.avatarEnd(), seeded.presence(),
+                    existing.pinned(), existing.muted(), existing.unreadCount(),
+                    announcement, seeded.members(), List.copyOf(mergedMessages), lastTime));
+        }
+        conversations.set(List.copyOf(refreshed));
+    }
+
     /// Switches to the given conversation, clearing its unread count and transient reply state.
     public void selectConversation(String id) {
         selectedConversationId.set(id);
@@ -230,7 +282,7 @@ public final class ChatStore {
 
     /// Sets the quoted reply target above the composer.
     public void setReplyTarget(ChatMessage message) {
-        replyTarget.set(new ReplyRef(message.id(), message.senderName(), message.summary()));
+        replyTarget.set(new ReplyRef(message.id(), message.senderName(), message.summary(messages)));
     }
 
     /// Clears the active reply quote.
@@ -270,13 +322,13 @@ public final class ChatStore {
         var nextMessages = new ArrayList<>(conv.messages());
 
         if (attachments.isEmpty()) {
-            nextMessages.add(outgoingText(text, reply, now));
+            nextMessages.add(outgoingText(nextId.incrementAndGet(), messages, text, reply, now));
         } else {
             for (int i = 0; i < attachments.size(); i++) {
                 var att = attachments.get(i);
                 String caption = i == attachments.size() - 1 ? text : "";
                 nextMessages.add(new ChatMessage(
-                        nextId.incrementAndGet(), SELF_ID, SELF_NAME, SELF_INITIALS, MemberRole.MEMBER,
+                        nextId.incrementAndGet(), SELF_ID, messages.selfName(), SELF_INITIALS, MemberRole.MEMBER,
                         Color.argb8(0xff2a7fff), Color.argb8(0xff5b5eff), true,
                         MessageKind.IMAGE, caption, att.imageId(), att.width(), att.height(), att.label(),
                         i == 0 ? reply : null, now));
@@ -288,7 +340,7 @@ public final class ChatStore {
 
         if (conv.kind() == ConversationKind.DIRECT) {
             boolean hadImage = !attachments.isEmpty();
-            String replyText = buildAutoReply(conv, text, hadImage, false);
+            String replyText = buildAutoReply(messages, conv, text, hadImage, false);
             replyScheduler.accept(new ReplyPlan(conv.id(), replyText));
         }
         return true;
@@ -301,14 +353,14 @@ public final class ChatStore {
         @Nullable var reply = replyTarget.peek();
         var nextMessages = new ArrayList<>(conv.messages());
         nextMessages.add(new ChatMessage(
-                nextId.incrementAndGet(), SELF_ID, SELF_NAME, SELF_INITIALS, MemberRole.MEMBER,
+                nextId.incrementAndGet(), SELF_ID, messages.selfName(), SELF_INITIALS, MemberRole.MEMBER,
                 Color.argb8(0xff2a7fff), Color.argb8(0xff5b5eff), true,
                 MessageKind.STICKER, "", sticker.imageId(), ChatAssets.STICKER_SIZE, ChatAssets.STICKER_SIZE,
                 sticker.label(), reply, now));
         updateConversation(conv.id(), c -> c.withMessages(List.copyOf(nextMessages), now, 0));
         replyTarget.set(null);
         if (conv.kind() == ConversationKind.DIRECT) {
-            replyScheduler.accept(new ReplyPlan(conv.id(), buildAutoReply(conv, sticker.label(), false, true)));
+            replyScheduler.accept(new ReplyPlan(conv.id(), buildAutoReply(messages, conv, sticker.label(), false, true)));
         }
     }
 
@@ -341,7 +393,7 @@ public final class ChatStore {
         boolean recalled = false;
         for (var msg : conv.messages()) {
             if (msg.id() == messageId && msg.outgoing() && msg.kind() != MessageKind.SYSTEM) {
-                nextMessages.add(systemMessage("You recalled a message", msg.timestamp()));
+                nextMessages.add(systemMessage(nextId.incrementAndGet(), messages.msgRecalledSystem(), msg.timestamp()));
                 recalled = true;
             } else {
                 nextMessages.add(msg);
@@ -358,14 +410,14 @@ public final class ChatStore {
         var conv = activeConversation.peek();
         if (conv.kind() != ConversationKind.GROUP || text.isEmpty()) return;
         String now = CLOCK.format(LocalTime.now());
-        var announcement = new Announcement(text, SELF_NAME, "Today " + now);
+        var announcement = new Announcement(text, messages.selfName(), messages.timeTodayAt(now), true);
         var nextMessages = new ArrayList<>(conv.messages());
-        nextMessages.add(systemMessage("You updated the group announcement", now));
+        nextMessages.add(systemMessage(nextId.incrementAndGet(), messages.announcementUpdatedSystem(), now));
         var nextDismissed = new HashSet<>(dismissedAnnouncements.peek());
         nextDismissed.remove(conv.id());
         dismissedAnnouncements.set(Set.copyOf(nextDismissed));
         updateConversation(conv.id(), c -> c.withAnnouncement(announcement, List.copyOf(nextMessages), now));
-        toasts.show(ToastRequest.success("Group announcement updated"));
+        toasts.show(ToastRequest.success(messages.announcementUpdatedToast()));
     }
 
     /// Opens the full-window image lightbox.
@@ -396,17 +448,17 @@ public final class ChatStore {
     }
 
     /// Creates an outgoing text message snapshot.
-    private ChatMessage outgoingText(String text, @Nullable ReplyRef reply, String time) {
+    private static ChatMessage outgoingText(long id, ChatMessages m, String text, @Nullable ReplyRef reply, String time) {
         return new ChatMessage(
-                nextId.incrementAndGet(), SELF_ID, SELF_NAME, SELF_INITIALS, MemberRole.MEMBER,
+                id, SELF_ID, m.selfName(), SELF_INITIALS, MemberRole.MEMBER,
                 Color.argb8(0xff2a7fff), Color.argb8(0xff5b5eff), true,
                 MessageKind.TEXT, text, null, 0, 0, "", reply, time);
     }
 
     /// Creates a centered system notice message.
-    private ChatMessage systemMessage(String text, String time) {
+    private static ChatMessage systemMessage(long id, String text, String time) {
         return new ChatMessage(
-                nextId.incrementAndGet(), "system", "System", "•", MemberRole.MEMBER,
+                id, "system", "System", "•", MemberRole.MEMBER,
                 Color.argb8(0xff6b7280), Color.argb8(0xff4b5563), false,
                 MessageKind.SYSTEM, text, null, 0, 0, "", null, time);
     }
@@ -422,46 +474,44 @@ public final class ChatStore {
     }
 
     /// Picks a concise, context-aware offline reply for direct-message contacts.
-    private static String buildAutoReply(Conversation conv, String text, boolean image, boolean sticker) {
-        if (image) return "Got the screenshot — super sharp! I'll check the layout details and follow up shortly.";
-        if (sticker) return "Love that sticker! Ready to ship the next milestone.";
+    private static String buildAutoReply(ChatMessages m, Conversation conv, String text, boolean image, boolean sticker) {
+        if (image) return m.replyImage();
+        if (sticker) return m.replySticker();
         String lower = text.toLowerCase(Locale.ROOT);
         if (lower.contains("hello") || lower.contains("hi") || lower.contains("hey")) {
-            return "Hey! Everything is running smoothly on the latest build.";
+            return m.replyHello();
         }
         if (lower.contains("screen") || lower.contains("capture") || lower.contains("shot")) {
-            return "Try the screenshot button or Ctrl+Alt+A — you can annotate, pin, or send straight here.";
+            return m.replyScreen();
         }
-        return conv.id().equals("maya")
-                ? "Sounds great! I'll review it right after the frame pacing check."
-                : "Received — nice work on the shader timing pass.";
+        return conv.id().equals("maya") ? m.replyMaya() : m.replyDefault();
     }
 
     /// Scheduled auto-reply descriptor delivered asynchronously after showing typing state.
     @NotNullByDefault
     public record ReplyPlan(String conversationId, String text) {}
 
-    /// Builds the deterministic initial conversation dataset.
-    private @Unmodifiable List<Conversation> seedConversations(ChatAssets.Bundle assets) {
-        var maya = new Member("maya", "Maya Lin", "ML", "Rendering Lead", MemberRole.OWNER,
+    /// Builds the deterministic initial conversation dataset using stable seeded IDs (`1..99`).
+    private static @Unmodifiable List<Conversation> seedConversations(ChatAssets.Bundle assets, ChatMessages m) {
+        var maya = new Member("maya", "Maya Lin", "ML", m.titleRenderingLead(), MemberRole.OWNER,
                 PresenceStatus.ONLINE, Color.argb8(0xff3b82f6), Color.argb8(0xff6366f1));
-        var devon = new Member("devon", "Devon Park", "DP", "Typography & Text", MemberRole.ADMIN,
+        var devon = new Member("devon", "Devon Park", "DP", m.titleTypography(), MemberRole.ADMIN,
                 PresenceStatus.ONLINE, Color.argb8(0xff10b981), Color.argb8(0xff0d9488));
-        var elena = new Member("elena", "Elena Sato", "ES", "Design Systems", MemberRole.ADMIN,
+        var elena = new Member("elena", "Elena Sato", "ES", m.titleDesignSystems(), MemberRole.ADMIN,
                 PresenceStatus.BUSY, Color.argb8(0xffec4899), Color.argb8(0xff8b5cf6));
-        var kenji = new Member("kenji", "Kenji Mori", "KM", "Platform Win32", MemberRole.MEMBER,
+        var kenji = new Member("kenji", "Kenji Mori", "KM", m.titlePlatformWin32(), MemberRole.MEMBER,
                 PresenceStatus.ONLINE, Color.argb8(0xfff59e0b), Color.argb8(0xffea580c));
-        var noah = new Member("noah", "Noah Weber", "NW", "Vulkan Backend", MemberRole.MEMBER,
+        var noah = new Member("noah", "Noah Weber", "NW", m.titleVulkan(), MemberRole.MEMBER,
                 PresenceStatus.AWAY, Color.argb8(0xff06b6d4), Color.argb8(0xff2563eb));
-        var priya = new Member("priya", "Priya Nair", "PN", "Build & Release", MemberRole.MEMBER,
+        var priya = new Member("priya", "Priya Nair", "PN", m.titleBuildRelease(), MemberRole.MEMBER,
                 PresenceStatus.ONLINE, Color.argb8(0xff8b5cf6), Color.argb8(0xff6d28d9));
-        var lucas = new Member("lucas", "Lucas Gomez", "LG", "Accessibility", MemberRole.MEMBER,
+        var lucas = new Member("lucas", "Lucas Gomez", "LG", m.titleAccessibility(), MemberRole.MEMBER,
                 PresenceStatus.OFFLINE, Color.argb8(0xff64748b), Color.argb8(0xff475569));
-        var hana = new Member("hana", "Hana Cho", "HC", "Shaders & Glass", MemberRole.MEMBER,
+        var hana = new Member("hana", "Hana Cho", "HC", m.titleShaders(), MemberRole.MEMBER,
                 PresenceStatus.ONLINE, Color.argb8(0xfff43f5e), Color.argb8(0xffe11d48));
-        var ciBot = new Member("ci-bot", "Oruto CI", "CI", "Automated Checks", MemberRole.BOT,
+        var ciBot = new Member("ci-bot", "Oruto CI", "CI", m.titleAutomatedChecks(), MemberRole.BOT,
                 PresenceStatus.ONLINE, Color.argb8(0xff475569), Color.argb8(0xff1e293b));
-        var self = new Member(SELF_ID, SELF_NAME, SELF_INITIALS, "Developer", MemberRole.MEMBER,
+        var self = new Member(SELF_ID, m.selfName(), SELF_INITIALS, m.titleDeveloper(), MemberRole.MEMBER,
                 PresenceStatus.ONLINE, Color.argb8(0xff2a7fff), Color.argb8(0xff5b5eff));
 
         var coreMembers = List.of(maya, devon, elena, kenji, noah, priya, lucas, hana, ciBot, self);
@@ -469,89 +519,84 @@ public final class ChatStore {
         var opsMembers = List.of(priya, kenji, noah, ciBot, self);
 
         var coreMessages = List.of(
-                systemMessage("Maya Lin pinned a group announcement", "09:12"),
-                memberMsg(maya, "Morning everyone! WebView2 Z-order and visibility sync landed cleanly on Win32.", "09:14"),
-                memberMsg(kenji, "Verified on both D3D11 and Vulkan — scrolling, minimize/restore, and modal occlusion all pass 100%.", "09:18"),
-                new ChatMessage(nextId.incrementAndGet(), devon.id(), devon.name(), devon.initials(), devon.role(),
+                systemMessage(1L, m.seedCore1(), "09:12"),
+                memberMsg(2L, maya, m.seedCore2(), "09:14"),
+                memberMsg(3L, kenji, m.seedCore3(), "09:18"),
+                new ChatMessage(4L, devon.id(), devon.name(), devon.initials(), devon.role(),
                         devon.avatarStart(), devon.avatarEnd(), false, MessageKind.IMAGE,
-                        "Latest 60 Hz frame pacing snapshot after sparse-strip reuse:",
+                        m.seedCore4(),
                         assets.frameGraph().id(), assets.frameGraph().width(), assets.frameGraph().height(),
                         "frame-pacing-60hz.png", null, "09:24"),
-                new ChatMessage(nextId.incrementAndGet(), SELF_ID, SELF_NAME, SELF_INITIALS, MemberRole.MEMBER,
+                new ChatMessage(5L, SELF_ID, m.selfName(), SELF_INITIALS, MemberRole.MEMBER,
                         Color.argb8(0xff2a7fff), Color.argb8(0xff5b5eff), true, MessageKind.TEXT,
-                        "Super clean curve! We're ready to dogfood the new standalone Chat example with the QQ-style screenshot tool.",
+                        m.seedCore5(),
                         null, 0, 0, "",
-                        new ReplyRef(104L, "Devon Park", "[Image] Latest 60 Hz frame pacing snapshot after sparse-strip reuse:"),
+                        new ReplyRef(4L, "Devon Park", m.previewImage(m.seedCore4())),
                         "09:27"),
-                memberMsg(ciBot, "Check complete: all core modules and architecture guardrails passed with zero reflection.", "09:29"));
+                memberMsg(6L, ciBot, m.seedCore6(), "09:29"));
 
+        var localizedStickers = assets.localizedStickers(m);
         var designMessages = List.of(
-                systemMessage("Elena Sato created Design & Motion Studio", "Yesterday"),
-                memberMsg(elena, "Sharing the updated liquid glass refraction study for light and dark surfaces.", "10:02"),
-                new ChatMessage(nextId.incrementAndGet(), hana.id(), hana.name(), hana.initials(), hana.role(),
+                systemMessage(10L, m.seedDesign1(), m.timeYesterday()),
+                memberMsg(11L, elena, m.seedDesign2(), "10:02"),
+                new ChatMessage(12L, hana.id(), hana.name(), hana.initials(), hana.role(),
                         hana.avatarStart(), hana.avatarEnd(), false, MessageKind.IMAGE,
-                        "Optical bevel IOR 1.52 dispersion test:",
+                        m.seedDesign3(),
                         assets.glassStudy().id(), assets.glassStudy().width(), assets.glassStudy().height(),
                         "optical-glass-study.png", null, "10:05"),
-                new ChatMessage(nextId.incrementAndGet(), elena.id(), elena.name(), elena.initials(), elena.role(),
+                new ChatMessage(13L, elena.id(), elena.name(), elena.initials(), elena.role(),
                         elena.avatarStart(), elena.avatarEnd(), false, MessageKind.STICKER,
-                        "", assets.stickers().get(7).imageId(), ChatAssets.STICKER_SIZE, ChatAssets.STICKER_SIZE,
-                        assets.stickers().get(7).label(), null, "10:06"));
+                        "", localizedStickers.get(7).imageId(), ChatAssets.STICKER_SIZE, ChatAssets.STICKER_SIZE,
+                        localizedStickers.get(7).label(), null, "10:06"));
 
         var mayaMessages = List.of(
-                memberMsg(maya, "Hey! Could you grab a quick screenshot of the new composer bar when you get a chance?", "10:40"),
-                memberMsg(maya, "You can click the scissors icon or press Ctrl+Alt+A to annotate and send it right here.", "10:42"));
+                memberMsg(20L, maya, m.seedMaya1(), "10:40"),
+                memberMsg(21L, maya, m.seedMaya2(), "10:42"));
 
         var opsMessages = List.of(
-                systemMessage("Release Ops checklist updated", "08:50"),
-                memberMsg(priya, "Scheme C split keeps examples clean and minimal-privilege with zero native access in Chat.", "08:55"),
-                memberMsg(ciBot, "Headless smoke checks enabled across example-common and example-chat.", "09:01"));
+                systemMessage(30L, m.seedOps1(), "08:50"),
+                memberMsg(31L, priya, m.seedOps2(), "08:55"),
+                memberMsg(32L, ciBot, m.seedOps3(), "09:01"));
 
         var devonMessages = List.of(
-                memberMsg(devon, "HarfRust color emoji fallback is wired through ExampleFonts.resources().", "Yesterday"),
-                outgoingText("Awesome, emojis and monospace shortcuts both render crisply.", null, "Yesterday"));
+                memberMsg(40L, devon, m.seedDevon1(), m.timeYesterday()),
+                outgoingText(41L, m, m.seedDevon2(), null, m.timeYesterday()));
 
         var savedMessages = List.of(
-                systemMessage("Personal scratchpad — saved locally in memory", "Today"),
-                outgoingText("Tip: Drop PNG/JPG/WebP images onto the window or paste from clipboard with Ctrl+V.", null, "09:00"));
+                systemMessage(50L, m.seedSaved1(), m.timeToday()),
+                outgoingText(51L, m, m.seedSaved2(), null, "09:00"));
 
         return List.of(
-                new Conversation("core-eng", ConversationKind.GROUP, "Oruto Core Engineering",
-                        "10 members · 7 online", "OC", Color.argb8(0xff2563eb), Color.argb8(0xff4f46e5),
+                new Conversation("core-eng", ConversationKind.GROUP, m.convCoreTitle(),
+                        m.convCoreSub(), "OC", Color.argb8(0xff2563eb), Color.argb8(0xff4f46e5),
                         PresenceStatus.ONLINE, true, false, 0,
-                        new Announcement(
-                                "Release freeze Friday 18:00. Run ./gradlew check --configuration-cache before pushing. Report WebView or screenshot regressions here with annotated captures.",
-                                "Maya Lin", "Today 09:12"),
+                        new Announcement(m.annCore(), "Maya Lin", m.timeTodayAt("09:12"), false),
                         coreMembers, coreMessages, "09:29"),
-                new Conversation("design-studio", ConversationKind.GROUP, "Design & Motion Studio",
-                        "7 members · 4 online", "DM", Color.argb8(0xffec4899), Color.argb8(0xff7c3aed),
+                new Conversation("design-studio", ConversationKind.GROUP, m.convDesignTitle(),
+                        m.convDesignSub(), "DM", Color.argb8(0xffec4899), Color.argb8(0xff7c3aed),
                         PresenceStatus.ONLINE, false, false, 1,
-                        new Announcement(
-                                "Use semantic ThemePalette tokens for every surface and border so Light, Dark, and High Contrast stay balanced.",
-                                "Elena Sato", "Yesterday"),
+                        new Announcement(m.annDesign(), "Elena Sato", m.timeYesterday(), false),
                         designMembers, designMessages, "10:06"),
                 new Conversation("maya", ConversationKind.DIRECT, "Maya Lin",
-                        "Online · Rendering Lead", "ML", maya.avatarStart(), maya.avatarEnd(),
+                        m.convMayaSub(), "ML", maya.avatarStart(), maya.avatarEnd(),
                         PresenceStatus.ONLINE, false, false, 2, null, List.of(maya, self), mayaMessages, "10:42"),
-                new Conversation("release-ops", ConversationKind.GROUP, "Release Ops",
-                        "5 members · muted", "RO", Color.argb8(0xff0d9488), Color.argb8(0xff0284c7),
+                new Conversation("release-ops", ConversationKind.GROUP, m.convOpsTitle(),
+                        m.convOpsSub(), "RO", Color.argb8(0xff0d9488), Color.argb8(0xff0284c7),
                         PresenceStatus.ONLINE, false, true, 0,
-                        new Announcement(
-                                "All examples keep zero java.desktop and zero reflection. Verify with :oruto-arch-checks:check.",
-                                "Priya Nair", "Today 08:50"),
+                        new Announcement(m.annOps(), "Priya Nair", m.timeTodayAt("08:50"), false),
                         opsMembers, opsMessages, "09:01"),
                 new Conversation("devon", ConversationKind.DIRECT, "Devon Park",
-                        "Online · Typography & Text", "DP", devon.avatarStart(), devon.avatarEnd(),
-                        PresenceStatus.ONLINE, false, false, 0, null, List.of(devon, self), devonMessages, "Yesterday"),
-                new Conversation("saved", ConversationKind.SAVED, "Saved Messages",
-                        "Notes, images & screenshots", "SM", Color.argb8(0xff6366f1), Color.argb8(0xff3b82f6),
+                        m.convDevonSub(), "DP", devon.avatarStart(), devon.avatarEnd(),
+                        PresenceStatus.ONLINE, false, false, 0, null, List.of(devon, self), devonMessages, m.timeYesterday()),
+                new Conversation("saved", ConversationKind.SAVED, m.convSavedTitle(),
+                        m.convSavedSub(), "SM", Color.argb8(0xff6366f1), Color.argb8(0xff3b82f6),
                         PresenceStatus.ONLINE, false, false, 0, null, List.of(self), savedMessages, "09:00"));
     }
 
     /// Creates a standard incoming text message from a seeded member.
-    private ChatMessage memberMsg(Member member, String text, String time) {
+    private static ChatMessage memberMsg(long id, Member member, String text, String time) {
         return new ChatMessage(
-                nextId.incrementAndGet(), member.id(), member.name(), member.initials(), member.role(),
+                id, member.id(), member.name(), member.initials(), member.role(),
                 member.avatarStart(), member.avatarEnd(), false,
                 MessageKind.TEXT, text, null, 0, 0, "", null, time);
     }

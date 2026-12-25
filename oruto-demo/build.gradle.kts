@@ -2,7 +2,6 @@ import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 
 plugins {
     id("oruto.java-library")
-    alias(libs.plugins.shadow) apply false
 }
 
 val i18nCompiler = configurations.create("i18nCompiler") {

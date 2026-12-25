@@ -6,12 +6,16 @@ import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.example.common.ExampleAppHost;
 import cloud.oruto.example.common.ExampleImageRegistry;
 import cloud.oruto.example.common.ExampleLaunchOptions;
+import cloud.oruto.example.common.ExampleLocales;
 import cloud.oruto.render.cpu.CpuAlphaMode;
 import cloud.oruto.render.cpu.CpuPixelFormat;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.WritingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,21 +24,44 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Verifies argument parsing, PNG round-trip pinning, and headless execution in `example-common`.
 @NotNullByDefault
 class ExampleCommonTest {
-    /// Parses standard CLI options including theme, web overrides, and smoke flag.
+    /// Parses standard CLI options including theme, locale, web overrides, and smoke flag.
     @Test
     void parsesLaunchOptions() {
+        var defaults = ExampleLaunchOptions.parse(new String[]{});
+        assertNull(defaults.locale());
         var options = ExampleLaunchOptions.parse(new String[]{
-                "--platform=headless", "--backend=cpu", "--theme=dark", "--smoke",
+                "--platform=headless", "--backend=cpu", "--theme=dark", "--locale=ar", "--smoke",
                 "--web-host=0.0.0.0", "--web-port=9090", "--web-no-auth"
         });
         assertEquals("headless", options.platform());
         assertEquals("cpu", options.backend());
         assertEquals("dark", options.theme());
+        assertEquals("ar", options.locale());
         assertTrue(options.smoke());
         assertEquals("0.0.0.0", options.webOptions().get("web.host"));
         assertEquals("9090", options.webOptions().get("web.port"));
         assertEquals("false", options.webOptions().get("web.requireAuth"));
         assertThrows(IllegalArgumentException.class, () -> ExampleLaunchOptions.parse(new String[]{"--theme=sepia"}));
+    }
+
+    /// Verifies locale matching, RTL detection, and Mongolian vertical writing mode mapping.
+    @Test
+    void localeResolutionAndModes() {
+        assertEquals(Locale.ENGLISH, ExampleLocales.resolveTag("en"));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, ExampleLocales.resolveTag("zh-CN"));
+        assertEquals(Locale.JAPANESE, ExampleLocales.resolveTag("ja"));
+        assertEquals("ar", ExampleLocales.resolveTag("ar").toLanguageTag());
+        assertEquals("ar", ExampleLocales.resolveTag("ar-EG").toLanguageTag());
+        assertEquals("mn-Mong", ExampleLocales.resolveTag("mn-Mong").toLanguageTag());
+        assertEquals("mn-Mong", ExampleLocales.resolveTag("mn-CN").toLanguageTag());
+        assertEquals(Locale.ENGLISH, ExampleLocales.resolveTag("de-DE"));
+
+        assertEquals(TextDirection.RTL, ExampleLocales.textDirectionFor(Locale.forLanguageTag("ar")));
+        assertEquals(WritingMode.HORIZONTAL_TB, ExampleLocales.writingModeFor(Locale.forLanguageTag("ar")));
+        assertEquals(TextDirection.LTR, ExampleLocales.textDirectionFor(Locale.forLanguageTag("mn-Mong")));
+        assertEquals(WritingMode.VERTICAL_LR, ExampleLocales.writingModeFor(Locale.forLanguageTag("mn-Mong")));
+        assertTrue(ExampleLocales.isVertical(Locale.forLanguageTag("mn-Mong")));
+        assertFalse(ExampleLocales.isVertical(Locale.ENGLISH));
     }
 
     /// Registers raw pixels, round-trips PNG decoding, and releases tracked resources cleanly.

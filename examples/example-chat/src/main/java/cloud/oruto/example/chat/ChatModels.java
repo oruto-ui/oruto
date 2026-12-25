@@ -81,7 +81,17 @@ public final class ChatModels {
             PresenceStatus status,
             Color avatarStart,
             Color avatarEnd) {
-        /// Returns a short role pill label, or empty string for standard members.
+        /// Returns a short role pill label using the active locale bundle, or empty string for standard members.
+        public String roleBadge(ChatMessages messages) {
+            return switch (role) {
+                case OWNER -> messages.roleOwner();
+                case ADMIN -> messages.roleAdmin();
+                case BOT -> messages.roleBot();
+                case MEMBER -> "";
+            };
+        }
+
+        /// Returns a short English role pill label, or empty string for standard members.
         public String roleBadge() {
             return switch (role) {
                 case OWNER -> "Owner";
@@ -94,7 +104,12 @@ public final class ChatModels {
 
     /// Pinned notice shown at the top of a group chat and in its right drawer.
     @NotNullByDefault
-    public record Announcement(String text, String authorName, String updatedAt) {}
+    public record Announcement(String text, String authorName, String updatedAt, boolean custom) {
+        /// Creates a non-custom seeded announcement descriptor.
+        public Announcement(String text, String authorName, String updatedAt) {
+            this(text, authorName, updatedAt, false);
+        }
+    }
 
     /// Compact summary of a quoted message rendered inside a reply bubble.
     @NotNullByDefault
@@ -119,6 +134,16 @@ public final class ChatModels {
             String imageLabel,
             @Nullable ReplyRef replyTo,
             String timestamp) {
+        /// Returns a short localized single-line preview for conversation rows and reply quotes.
+        public String summary(ChatMessages messages) {
+            return switch (kind) {
+                case TEXT -> text.replace('\n', ' ');
+                case IMAGE -> messages.previewImage(text.isBlank() ? imageLabel : text.replace('\n', ' '));
+                case STICKER -> messages.previewSticker(imageLabel);
+                case SYSTEM -> text;
+            };
+        }
+
         /// Returns a short single-line preview for conversation rows and reply quotes.
         public String summary() {
             return switch (kind) {
@@ -182,6 +207,11 @@ public final class ChatModels {
         Conversation withAnnouncement(@Nullable Announcement next, @Unmodifiable List<ChatMessage> nextMessages, String time) {
             return new Conversation(id, kind, title, subtitle, initials, avatarStart, avatarEnd,
                     presence, pinned, muted, unreadCount, next, members, nextMessages, time);
+        }
+
+        /// Returns the localized latest message preview or the conversation subtitle when empty.
+        public String previewText(ChatMessages bundle) {
+            return messages.isEmpty() ? subtitle : messages.getLast().summary(bundle);
         }
 
         /// Returns the latest message preview or the conversation subtitle when empty.

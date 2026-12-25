@@ -25,10 +25,12 @@ import cloud.oruto.scene.Path;
 import cloud.oruto.scene.Stroke;
 import java.util.List;
 import cloud.oruto.text.TextAlign;
+import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.TextLayoutConstraints;
 import cloud.oruto.text.TextLayoutEngine;
 import cloud.oruto.text.TextParagraph;
 import cloud.oruto.text.TextStyle;
+import cloud.oruto.text.WritingMode;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -394,7 +396,7 @@ final class ChatIcons {
         var style = TextStyle.builder(chain, Math.max(10f, d * 0.35f)).build().withWeight(600f);
         var layout = new TextLayoutEngine().layout(
                 TextParagraph.of(initials, style),
-                new TextLayoutConstraints(Float.POSITIVE_INFINITY, env.get(Environment.WRITING_MODE),
+                new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
                         env.get(Environment.TEXT_DIRECTION),
                         TextAlign.START, 0, 1));
         float tx = cx - layout.extent().width() * 0.5f;
@@ -406,7 +408,8 @@ final class ChatIcons {
             float ringPad = 1.6f;
             float maxOffset = Math.max(0f, d * 0.5f - (dotR + ringPad) - 0.5f);
             float offset = Math.min(r * 0.68f, maxOffset);
-            float dx = cx + offset;
+            boolean rtl = env.get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            float dx = rtl ? cx - offset : cx + offset;
             float dy = cy + offset;
             var dotColor = switch (status) {
                 case ONLINE -> Color.argb8(0xff28c76f);

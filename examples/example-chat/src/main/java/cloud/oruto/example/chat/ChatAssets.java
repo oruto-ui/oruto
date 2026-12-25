@@ -23,7 +23,29 @@ public final class ChatAssets {
     public record Bundle(
             @Unmodifiable List<ChatModels.StickerDef> stickers,
             ExampleImageRegistry.RegisteredImage frameGraph,
-            ExampleImageRegistry.RegisteredImage glassStudy) {}
+            ExampleImageRegistry.RegisteredImage glassStudy) {
+        /// Returns stickers with labels translated for `messages` without regenerating bitmaps.
+        public @Unmodifiable List<ChatModels.StickerDef> localizedStickers(ChatMessages messages) {
+            return stickers.stream()
+                    .map(s -> new ChatModels.StickerDef(s.key(), stickerLabel(s.key(), messages), s.imageId()))
+                    .toList();
+        }
+    }
+
+    /// Maps a stable sticker key to its localized label.
+    static String stickerLabel(String key, ChatMessages messages) {
+        return switch (key) {
+            case "smile" -> messages.stickerSmile();
+            case "thumbs" -> messages.stickerThumbs();
+            case "rocket" -> messages.stickerRocket();
+            case "party" -> messages.stickerParty();
+            case "coffee" -> messages.stickerCoffee();
+            case "fire" -> messages.stickerFire();
+            case "ship" -> messages.stickerShip();
+            case "wow" -> messages.stickerWow();
+            default -> key;
+        };
+    }
 
     /// Utility container only.
     private ChatAssets() {}

@@ -5,10 +5,13 @@ import cloud.oruto.core.host.WindowHostSession;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.WindowSurface;
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.ThemeAppearance;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -35,6 +38,10 @@ public final class ExampleAppContext {
     private final Signal<Theme> theme;
     /// Whether OS appearance changes automatically update the active theme.
     private final Signal<Boolean> followSystem;
+    /// Active UI locale resolved against `ExampleLocales.SUPPORTED`.
+    private final Signal<Locale> locale;
+    /// Whether display-locale changes automatically update the active UI language.
+    private final Signal<Boolean> followSystemLocale;
     /// True during interactive user runs; false during smoke and preview captures.
     private final boolean interactive;
     /// Active presenter exposing backend label diagnostics.
@@ -44,6 +51,7 @@ public final class ExampleAppContext {
     ExampleAppContext(PlatformHost host, WindowSurface window, WindowHostSession session,
                       ExampleFonts fonts, ExampleImageRegistry images, ResourceLifecycleTracker tracker,
                       ExecutorService jobs, Signal<Theme> theme, Signal<Boolean> followSystem,
+                      Signal<Locale> locale, Signal<Boolean> followSystemLocale,
                       boolean interactive, ExamplePresenter presenter) {
         this.host = host;
         this.window = window;
@@ -54,6 +62,8 @@ public final class ExampleAppContext {
         this.jobs = jobs;
         this.theme = theme;
         this.followSystem = followSystem;
+        this.locale = locale;
+        this.followSystemLocale = followSystemLocale;
         this.interactive = interactive;
         this.presenter = presenter;
     }
@@ -84,6 +94,36 @@ public final class ExampleAppContext {
 
     /// Returns whether the theme follows OS color-scheme changes.
     public Signal<Boolean> followSystem() { return followSystem; }
+
+    /// Returns the reactive UI locale signal.
+    public Signal<Locale> locale() { return locale; }
+
+    /// Returns whether the UI language automatically follows the system display locale.
+    public Signal<Boolean> followSystemLocale() { return followSystemLocale; }
+
+    /// Returns the writing mode associated with the active locale.
+    public WritingMode writingMode() { return ExampleLocales.writingModeFor(locale.peek()); }
+
+    /// Returns the base text direction associated with the active locale.
+    public TextDirection textDirection() { return ExampleLocales.textDirectionFor(locale.peek()); }
+
+    /// Returns true when the active locale lays out text vertically.
+    public boolean isVertical() { return ExampleLocales.isVertical(locale.peek()); }
+
+    /// Returns true when the active locale flows right-to-left.
+    public boolean isRightToLeft() { return textDirection() == TextDirection.RTL; }
+
+    /// Selects a manual UI locale, or passes null to resume tracking the JVM display locale.
+    public void setLocale(@Nullable Locale choice) {
+        followSystemLocale.set(choice == null);
+        var resolved = ExampleLocales.resolve(choice);
+        if (!resolved.equals(locale.peek())) locale.set(resolved);
+    }
+
+    /// Re-checks the system display locale when automatic language mode is active.
+    public void refreshSystemLocale() {
+        if (followSystemLocale.peek()) setLocale(null);
+    }
 
     /// Returns true for normal interactive sessions and false for smoke/preview runs.
     public boolean interactive() { return interactive; }

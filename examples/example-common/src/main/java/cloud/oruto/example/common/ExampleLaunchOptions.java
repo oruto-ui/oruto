@@ -19,6 +19,7 @@ public record ExampleLaunchOptions(
         String platform,
         String backend,
         String theme,
+        @Nullable String locale,
         @Nullable Path preview,
         boolean smoke,
         @Unmodifiable Map<String, String> webOptions) {
@@ -28,11 +29,12 @@ public record ExampleLaunchOptions(
         webOptions = Map.copyOf(webOptions);
     }
 
-    /// Parses standard `--platform`, `--backend`, `--theme`, `--preview`, `--smoke`, and `--web-*` flags.
+    /// Parses standard `--platform`, `--backend`, `--theme`, `--locale`, `--preview`, `--smoke`, and `--web-*` flags.
     public static ExampleLaunchOptions parse(String @Unmodifiable [] args) {
         String platform = "auto";
         String backend = "auto";
         String theme = "system";
+        @Nullable String locale = null;
         @Nullable Path preview = null;
         boolean smoke = false;
         var web = new HashMap<String, String>();
@@ -50,6 +52,9 @@ public record ExampleLaunchOptions(
                 if (!List.of("system", "light", "dark", "high-contrast").contains(theme)) {
                     throw new IllegalArgumentException("Expected --theme=system|light|dark|high-contrast");
                 }
+            } else if (arg.startsWith("--locale=")) {
+                String value = arg.substring(9).strip();
+                locale = value.isEmpty() ? null : value;
             } else if (arg.startsWith("--preview=")) {
                 preview = Path.of(arg.substring(10));
             } else if (arg.equals("--smoke")) {
@@ -68,7 +73,7 @@ public record ExampleLaunchOptions(
                 throw new IllegalArgumentException("Unknown option: " + arg);
             }
         }
-        return new ExampleLaunchOptions(platform, backend, theme, preview, smoke, Map.copyOf(web));
+        return new ExampleLaunchOptions(platform, backend, theme, locale, preview, smoke, Map.copyOf(web));
     }
 
     /// Chooses the best matching provider, preferring native desktops over web when `id` is `auto`.

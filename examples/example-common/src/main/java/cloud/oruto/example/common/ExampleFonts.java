@@ -1,9 +1,12 @@
 package cloud.oruto.example.common;
 
 import cloud.oruto.core.font.FontManager;
+import cloud.oruto.core.font.WebFontFaceSource;
 import cloud.oruto.core.host.DirectorySystemFontProvider;
 import cloud.oruto.font.FontFace;
+import cloud.oruto.font.FontStyle;
 import cloud.oruto.font.TableTag;
+import cloud.oruto.font.UnicodeRangeSet;
 import cloud.oruto.render.cpu.ImageResourceResolver;
 import cloud.oruto.render.cpu.RenderResources;
 import cloud.oruto.spi.font.SystemFontProvider;
@@ -11,6 +14,8 @@ import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.text.FontFallbackChain;
 import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -24,8 +29,8 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class ExampleFonts implements AutoCloseable {
-    /// Default UI family preference with automatic system fallback.
-    private static final List<String> UI_STACK = List.of("Segoe UI Variable", "Inter", "SF Pro Text", "system-ui");
+    /// Default UI family stack deferring script fallback selection to `FontManager`.
+    private static final List<String> UI_STACK = List.of("system-ui");
     /// Default monospace coding stack with automatic fallback.
     private static final List<String> MONO_STACK =
             List.of("JetBrains Mono", "Cascadia Code", "Fira Code", "Consolas", "monospace", "system-ui");
@@ -41,11 +46,24 @@ public final class ExampleFonts implements AutoCloseable {
         manager = new FontManager(resolved, tracker);
         try {
             ensurePrimaryFace();
+            manager.registerWebFont(new WebFontFaceSource("Noto Sans Mongolian",
+                    new FontStyle(400, 5, false, false, false),
+                    UnicodeRangeSet.of(0x1800, 0x18af), 0, ExampleFonts::mongolianFont));
             defaultChain = manager.resolveChain(List.of("system-ui"), 400,
                     FontSlant.NORMAL, FontSynthesis.ALL, Locale.getDefault());
         } catch (RuntimeException | Error failure) {
             manager.close();
             throw failure;
+        }
+    }
+
+    /// Loads the bundled OFL Mongolian font lazily when Mongolian code points are shaped.
+    private static MemorySegment mongolianFont() {
+        try (var stream = ExampleFonts.class.getResourceAsStream("fonts/NotoSansMongolian-Regular.ttf")) {
+            if (stream == null) throw new IllegalStateException("Missing Mongolian font resource");
+            return MemorySegment.ofArray(stream.readAllBytes()).asReadOnly();
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
         }
     }
 

@@ -5,6 +5,7 @@ import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.example.chat.ChatAppMain;
 import cloud.oruto.example.chat.ChatAssets;
+import cloud.oruto.example.chat.ChatMessages;
 import cloud.oruto.example.chat.ChatModels;
 import cloud.oruto.example.chat.ChatStore;
 import cloud.oruto.example.chat.ScreenshotCompositor;
@@ -15,13 +16,15 @@ import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Unit and headless integration tests covering `ChatStore`, `ScreenshotCompositor`, and full UI commits.
+/// Unit, localization, shadow-JAR, and headless integration tests for Oruto Chat.
 @NotNullByDefault
 class ChatExampleTest {
     /// Exercises conversation filtering, unread tracking, sending, reply/recall, and group announcement updates.
@@ -76,6 +79,33 @@ class ChatExampleTest {
         assertEquals(0, tracker.activeResourceCount());
     }
 
+    /// Ensures live locale switching translates seeded text while keeping user messages and custom notices intact.
+    @Test
+    void storeLocaleSwitchingPreservesUserState() {
+        var tracker = new ResourceLifecycleTracker();
+        try (var registry = new ExampleImageRegistry(tracker)) {
+            var assets = ChatAssets.create(registry);
+            var store = new ChatStore(assets, ChatMessages.forLocale(Locale.ENGLISH));
+            store.sendMessage("Keep me across locales", ignored -> {});
+            store.updateAnnouncement("Custom team notice");
+            store.selectConversation("design-studio");
+            String englishTitle = store.activeConversation().get().title();
+
+            for (String tag : List.of("zh-CN", "ja", "ar", "mn-Mong", "en")) {
+                var bundle = ChatMessages.forLocale(Locale.forLanguageTag(tag));
+                store.applyLocale(bundle);
+                assertEquals(bundle.convDesignTitle(), store.activeConversation().get().title());
+                assertEquals(bundle.annDesign(), store.activeConversation().get().announcement().text());
+            }
+            assertEquals(englishTitle, store.activeConversation().get().title());
+            store.selectConversation("core-eng");
+            assertEquals("Custom team notice", store.activeConversation().get().announcement().text());
+            assertTrue(store.activeConversation().get().messages().stream()
+                    .anyMatch(msg -> msg.text().equals("Keep me across locales")));
+        }
+        assertEquals(0, tracker.activeResourceCount());
+    }
+
     /// Verifies crop dimensions, mosaic block averaging, vector annotations, and PNG round-trip for RGBA8 and BGRA8.
     @Test
     void screenshotCompositor() {
@@ -88,7 +118,6 @@ class ChatExampleTest {
                 for (int y = 0; y < h; y++) {
                     for (int x = 0; x < w; x++) {
                         int off = (y * w + x) * 4;
-                        // Checkerboard inside top-left region so mosaic averaging changes pixel values.
                         boolean hi = ((x / 2 + y / 2) & 1) == 0;
                         int v = hi ? 240 : 40;
                         src[off] = (byte) v;
@@ -108,12 +137,10 @@ class ChatExampleTest {
                         src, w, h, w * 4, bgra, 1f, 1f, new Rect(10f, 10f, 60f, 44f), annotations);
                 assertEquals(60, result.width());
                 assertEquals(44, result.height());
-                // Mosaic cell inside (10,10) local coordinates should average dark/light squares cleanly.
                 int mosaicRgb = ScreenshotCompositor.sampleColor(
                         result.pixels(), result.width(), result.height(), result.strideBytes(), bgra, 8, 8);
                 int r = (mosaicRgb >>> 16) & 255;
                 assertTrue(r > 80 && r < 200, "Expected averaged mosaic channel, got " + r);
-                // Top border of red rectangle at local (35, 10) should be dominated by red.
                 int rectRgb = ScreenshotCompositor.sampleColor(
                         result.pixels(), result.width(), result.height(), result.strideBytes(), bgra, 35, 10);
                 assertTrue(((rectRgb >>> 16) & 255) > 200);
@@ -141,5 +168,51 @@ class ChatExampleTest {
         });
         assertTrue(Files.isRegularFile(preview));
         assertTrue(Files.size(preview) > 2_000, "Expected detailed rendered PNG preview");
+    }
+
+    /// Launches the executable shadow JAR under different display locales and verifies full LTR/RTL/vertical-LR switches.
+    @Test
+    void shadowJarLocaleAutoDetectAndSmoke(@TempDir Path dir) throws Exception {
+        String jarPath = System.getProperty("oruto.exampleJar");
+        assertNotNull(jarPath, "Missing -Doruto.exampleJar system property");
+        assertTrue(Files.isRegularFile(Path.of(jarPath)), "Missing shadow JAR: " + jarPath);
+        verifyJarLocale(dir, jarPath, "zh", "CN", "zh-CN");
+        verifyJarLocale(dir, jarPath, "ar", "EG", "ar");
+        verifyJarLocale(dir, jarPath, "mn", "CN", "mn-Mong");
+        verifyJarLocale(dir, jarPath, "de", "DE", "en");
+    }
+
+    /// Spawns the packaged shadow JAR with a deterministic JVM display locale.
+    private static void verifyJarLocale(Path dir, String jarPath, String language, String region, String expected)
+            throws Exception {
+        var log = dir.resolve(language + ".log");
+        var process = new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Duser.language.display=" + language,
+                "-Duser.country.display=" + region,
+                "--enable-native-access=ALL-UNNAMED",
+                "-jar", jarPath,
+                "--platform=headless", "--backend=cpu", "--smoke")
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue(process.waitFor(60, TimeUnit.SECONDS), "Shadow JAR timed out for " + language);
+            String output = Files.readString(log);
+            assertEquals(0, process.exitValue(), output);
+            assertTrue(output.contains("Automatic language " + expected), output);
+            assertEquals(List.of(
+                    "en LTR HORIZONTAL_TB",
+                    "zh-CN LTR HORIZONTAL_TB",
+                    "ja LTR HORIZONTAL_TB",
+                    "ar RTL HORIZONTAL_TB",
+                    "mn-Mong LTR VERTICAL_LR",
+                    "en LTR HORIZONTAL_TB"),
+                    output.lines()
+                            .filter(line -> line.startsWith("Verified language "))
+                            .map(line -> line.substring("Verified language ".length()))
+                            .toList(),
+                    output);
+        } finally {
+            process.destroyForcibly();
+        }
     }
 }

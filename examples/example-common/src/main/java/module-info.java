@@ -1,6 +1,7 @@
 /// Shared desktop and headless launch scaffolding for standalone Oruto examples.
 module cloud.oruto.example.common {
     requires static org.jetbrains.annotations;
+    requires transitive cloud.oruto.i18n;
     requires transitive cloud.oruto.base;
     requires transitive cloud.oruto.spi;
     requires transitive cloud.oruto.font;
