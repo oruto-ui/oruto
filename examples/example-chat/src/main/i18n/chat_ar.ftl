@@ -9,75 +9,76 @@ backend-cpu = CPU
 backend-raster = نقطي
 
 ## Navigation Rail & Sidebar
-nav-all = جميع المحادثات
+nav-all = المحادثات
 nav-groups = المجموعات
-nav-direct = الرسائل المباشرة
-nav-screenshot = التقاط لقطة شاشة
+nav-direct = جهات الاتصال
+nav-screenshot = لقطة شاشة
 chats-title = المحادثات
 filter-all = الكل
 filter-groups = المجموعات
 filter-direct = المباشرة
-search-chats = البحث في المحادثات…
+search-chats = بحث
 flag-pin = مثبّت
 flag-mute = مكتوم
 flag-pin-mute = مثبّت · مكتوم
-status-typing = يكتب الآن…
+status-typing = يكتب…
 menu-pin-toggle = تثبيت / إلغاء التثبيت
 menu-mute-toggle = كتم / إلغاء الكتم
 menu-mark-unread = تعيين كغير مقروءة
 
 ## Workspace Header, Announcement & Search
 tooltip-search-messages = البحث في الرسائل
-tooltip-toggle-drawer = إظهار أو إخفاء لوحة المعلومات
-tooltip-dismiss-announcement = إخفاء الإعلان
+tooltip-toggle-drawer = معلومات المجموعة
+tooltip-dismiss-announcement = إخفاء
 tooltip-close-search = إغلاق البحث
 btn-edit = تعديل
-search-messages-placeholder = تصفية الرسائل في هذه المحادثة…
-dialog-announcement-title = تعديل إعلان المجموعة
-dialog-announcement-placeholder = اكتب إعلانًا مثبّتًا لأعضاء المجموعة…
+search-messages-placeholder = البحث في الرسائل
+dialog-announcement-title = إعلان المجموعة
+dialog-announcement-placeholder = اكتب إعلانًا لأعضاء المجموعة…
 btn-save = حفظ
 btn-cancel = إلغاء
-announcement-empty = لا يوجد إعلان للمجموعة بعد.
-announcement-updated-toast = تم تحديث إعلان المجموعة
-announcement-updated-system = قمت بتحديث إعلان المجموعة
+announcement-empty = لا يوجد إعلان بعد.
+announcement-updated-toast = تم تحديث الإعلان
+announcement-updated-system = قمت بتحديث الإعلان
 
 ## Messages, Roles & Context Actions
 self-name = أنت
 role-owner = المالك
 role-admin = مشرف
-role-bot = روبوت
+role-bot = مساعد
 menu-reply = رد
-menu-copy-text = نسخ النص
-menu-pin-desktop = تثبيت على سطح المكتب
+menu-copy-text = نسخ
+menu-pin-desktop = تثبيت
 menu-recall = استرجاع
 msg-recalled-system = قمت باسترجاع رسالة
 preview-image = [صورة] { $text }
 preview-sticker = [ملصق] { $label }
-replying-to = ردًا على { $sender }: { $preview }
+replying-to = { $sender }: { $preview }
 
 ## Composer & Emoji Popover
 btn-emoji = إيموجي
 btn-image = صورة
-btn-paste-image = لصق صورة
 toggle-hide-capture = إخفاء عند الالتقاط
+menu-hide-on-capture = إخفاء النافذة عند الالتقاط
+menu-global-hotkey = اختصار عام (Ctrl+Alt+A)
 hotkey-on = Ctrl+Alt+A: مفعّل
 hotkey-off = الاختصار: متوقف
-composer-hint = Enter للإرسال · Shift+Enter لسطر جديد · يمكنك إسقاط الصور هنا
+composer-hint = Enter للإرسال
 btn-send = إرسال
 tab-emoji = إيموجي
 tab-stickers = ملصقات
 tooltip-cancel-reply = إلغاء الرد
-tooltip-remove-attachment = إزالة المرفق
+tooltip-remove-attachment = إزالة
 
 ## Right Drawer & Lightbox
 section-announcement = الإعلان
 section-shared-media = { $count ->
-    [zero] لا وسائط مشتركة
-    [one] الوسائط المشتركة (عنصر واحد)
-    [two] الوسائط المشتركة (عنصران)
-    [few] الوسائط المشتركة ({ INTEGER($count) })
-    [many] الوسائط المشتركة ({ INTEGER($count) })
-   *[other] الوسائط المشتركة ({ INTEGER($count) })
+    [zero] لا وسائط
+    [one] الوسائط (عنصر واحد)
+    [two] الوسائط (عنصران)
+    [few] الوسائط ({ INTEGER($count) })
+    [many] الوسائط ({ INTEGER($count) })
+   *[other] الوسائط ({ INTEGER($count) })
 }
 section-members = { $total ->
     [zero] الأعضاء (لا أحد)
@@ -87,13 +88,21 @@ section-members = { $total ->
     [many] الأعضاء ({ INTEGER($total) } · { INTEGER($online) } متصل)
    *[other] الأعضاء ({ INTEGER($total) } · { INTEGER($online) } متصل)
 }
-search-members = البحث في الأعضاء…
+section-members-count = { $total ->
+    [zero] الأعضاء (0)
+    [one] عضو واحد
+    [two] عضوان
+    [few] الأعضاء ({ INTEGER($total) })
+    [many] الأعضاء ({ INTEGER($total) })
+   *[other] الأعضاء ({ INTEGER($total) })
+}
+search-members = بحث
 menu-mention = إشارة
-menu-direct-message = رسالة مباشرة
-toast-thread-note = تم بدء ملاحظة محلية لـ { $name }
+menu-direct-message = رسالة
+toast-thread-note = تم فتح ملاحظة لـ { $name }
 btn-copy = نسخ
 btn-pin = تثبيت
-btn-save-png = حفظ PNG
+btn-save-png = حفظ
 btn-close = إغلاق
 
 ## Dialogs & Toasts
@@ -102,40 +111,37 @@ dlg-filter-images = صور
 dlg-save-image = حفظ الصورة
 dlg-save-screenshot = حفظ لقطة الشاشة
 dlg-filter-png = صورة PNG
-toast-file-picker-unavailable = منتقي الملفات غير متاح على هذه المنصة.
+toast-file-picker-unavailable = منتقي الملفات غير متاح.
 toast-attached = تم إرفاق { $name }
-toast-read-image-failed = تعذّرت قراءة ملف الصورة.
-toast-clipboard-unavailable = الحافظة غير متاحة على هذه المنصة.
-toast-clipboard-no-image = لا توجد صورة في الحافظة.
-toast-clipboard-pasted = تم لصق صورة من الحافظة
-toast-clipboard-invalid = صورة الحافظة غير صالحة.
-toast-clipboard-copy-unavailable = نسخ الصور غير متاح حاليًا.
-toast-copied = تم النسخ إلى الحافظة
-toast-image-copied = تم نسخ الصورة إلى الحافظة
-toast-hotkey-released = تم تحرير اختصار لقطة الشاشة العام.
-toast-hotkey-unavailable = الاختصارات العامة غير متاحة على هذه المنصة.
+toast-read-image-failed = تعذّرت قراءة الصورة.
+toast-clipboard-pasted = تم لصق الصورة
+toast-clipboard-copy-unavailable = نسخ الصور غير متاح.
+toast-copied = تم النسخ
+toast-image-copied = تم نسخ الصورة
+toast-hotkey-released = تم إيقاف الاختصار.
+toast-hotkey-unavailable = الاختصارات العامة غير متاحة.
 toast-hotkey-failed = تعذّر تسجيل Ctrl+Alt+A.
-toast-hotkey-active = الاختصار العام Ctrl+Alt+A مفعّل.
-toast-save-unavailable = مربع حوار الحفظ غير متاح.
+toast-hotkey-active = تم تفعيل Ctrl+Alt+A.
+toast-save-unavailable = الحفظ غير متاح.
 toast-saved = تم حفظ { $name }
 toast-save-failed = فشل الحفظ.
-toast-screenshot-sent = تم إرسال لقطة الشاشة ({ INTEGER($width) } × { INTEGER($height) })
-toast-screenshot-unavailable = التقاط الشاشة غير متاح أو تم إلغاؤه.
-toast-screenshot-failed = تعذّر فتح نافذة التحديد.
-toast-screenshot-cancelled = تم إلغاء لقطة الشاشة.
-toast-screenshot-copied = تم نسخ لقطة الشاشة إلى الحافظة.
+toast-screenshot-sent = تم إرسال اللقطة ({ INTEGER($width) } × { INTEGER($height) })
+toast-screenshot-unavailable = التقاط الشاشة غير متاح.
+toast-screenshot-failed = تعذّر فتح أداة الالتقاط.
+toast-screenshot-cancelled = تم إلغاء اللقطة.
+toast-screenshot-copied = تم نسخ اللقطة.
 toast-pin-copied = تم نسخ الصورة المثبّتة.
-toast-pin-failed = تعذّر تثبيت الصورة على سطح المكتب.
+toast-pin-failed = تعذّر التثبيت.
 
 ## Screenshot Overlay
-overlay-window-title = لقطة Oruto
+overlay-window-title = لقطة شاشة
 overlay-hint = اسحب للتحديد · نقر مزدوج أو Enter للإرسال · Esc للإلغاء
 overlay-size = { INTEGER($width) } × { INTEGER($height) }
 tool-rect = مستطيل
 tool-ellipse = بيضاوي
 tool-arrow = سهم
 tool-brush = فرشاة
-tool-mosaic = تمويه نقطي
+tool-mosaic = تمويه
 tool-undo = تراجع
 tool-pin = تثبيت
 tool-save = حفظ
@@ -157,56 +163,56 @@ sticker-wow = مذهل
 time-today = اليوم
 time-yesterday = أمس
 time-today-at = اليوم { $time }
-title-rendering-lead = قائد التصيير
-title-typography = الخطوط والنصوص
+title-rendering-lead = تصميم المنتج
+title-typography = الخطوط
 title-design-systems = أنظمة التصميم
-title-platform-win32 = منصة Win32
-title-vulkan = خلفية Vulkan
-title-build-release = البناء والإصدار
-title-accessibility = إتاحة الوصول
-title-shaders = المظللات والزجاج
-title-automated-checks = الفحوصات الآلية
-title-developer = مطوّر
+title-platform-win32 = تطوير
+title-vulkan = رسومات
+title-build-release = عمليات
+title-accessibility = بحث
+title-shaders = تصوير
+title-automated-checks = تقويم
+title-developer = عضو
 
 ## Conversations & Announcements
-conv-core-title = هندسة Oruto الأساسية
-conv-core-sub = 10 أعضاء · 7 متصلين
-conv-design-title = استوديو التصميم والحركة
-conv-design-sub = 7 أعضاء · 4 متصلين
-conv-maya-sub = متصل · قائد التصيير
-conv-ops-title = عمليات الإصدار
-conv-ops-sub = 5 أعضاء · مكتوم
-conv-devon-sub = متصل · الخطوط والنصوص
-conv-saved-title = الرسائل المحفوظة
-conv-saved-sub = ملاحظات وصور ولقطات
-ann-core = تجميد الإصدار الجمعة 18:00. شغّل ./gradlew check --configuration-cache قبل الرفع، وأبلغ عن أي خلل في WebView أو لقطات الشاشة مع صور مشروحة.
-ann-design = استخدم رموز ThemePalette الدلالية لكل الأسطح والحدود لضمان توازن المظهر الفاتح والداكن وعالي التباين.
-ann-ops = تحافظ جميع الأمثلة على انعدام java.desktop والانعكاس البرمجي. تحقّق عبر :oruto-arch-checks:check.
+conv-core-title = التصميم والمنتج
+conv-core-sub = 10 أعضاء
+conv-design-title = نادي التصوير
+conv-design-sub = 7 أعضاء
+conv-maya-sub = متصل
+conv-ops-title = الغداء والقهوة
+conv-ops-sub = 5 أعضاء
+conv-devon-sub = متصل
+conv-saved-title = نقل الملفات
+conv-saved-sub = حفظ مؤقت محلي
+ann-core = اجتماع المراجعة الساعة 3:00 في القاعة 402. أرسلوا المسودات قبل الظهر.
+ann-design = نزهة التصوير يوم السبت عند النهر وقت الغروب.
+ann-ops = شاركوا اقتراحات الغداء قبل 11:30.
 
 ## Seeded Messages
-seed-core-1 = ثبّتت Maya Lin إعلانًا للمجموعة
-seed-core-2 = صباح الخير جميعًا! وصل إصلاح ترتيب WebView2 ومزامنة الظهور على Win32 بنجاح.
-seed-core-3 = تم التحقق على D3D11 و Vulkan — التمرير والتصغير/الاستعادة وحجب النوافذ تجتاز 100%.
-seed-core-4 = لقطة توقيت الإطارات بمعدل 60 Hz بعد إعادة استخدام الشرائط المتفرقة:
-seed-core-5 = منحنى سلس للغاية! أصبحنا جاهزين لتجربة مثال الدردشة المستقل مع أداة لقطة الشاشة.
-seed-core-6 = اكتمل الفحص: جميع الوحدات الأساسية وضوابط البنية اجتازت دون انعكاس.
-seed-design-1 = أنشأت Elena Sato استوديو التصميم والحركة
-seed-design-2 = أشارك دراسة انكسار الزجاج السائل المحدّثة للأسطح الفاتحة والداكنة.
-seed-design-3 = اختبار تشتت الحافة البصرية بمعامل انكسار 1.52:
-seed-maya-1 = مرحبًا! هل يمكنك التقاط صورة سريعة لشريط الإدخال الجديد عندما يتاح لك؟
-seed-maya-2 = يمكنك النقر على زر لقطة الشاشة أو الضغط على Ctrl+Alt+A للرسم والإرسال مباشرة.
-seed-ops-1 = تم تحديث قائمة تحقق عمليات الإصدار
-seed-ops-2 = تقسيم الخطة C يبقي الأمثلة نظيفة وبأقل صلاحيات دون وصول أصلي في الدردشة.
-seed-ops-3 = تم تفعيل فحوصات الدخان دون واجهة عبر example-common و example-chat.
-seed-devon-1 = تم ربط احتياطي الإيموجي الملون عبر HarfRust من خلال ExampleFonts.resources().
-seed-devon-2 = ممتاز، الإيموجي والاختصارات تظهر بوضوح تام.
-seed-saved-1 = مساحة ملاحظات شخصية — محفوظة محليًا في الذاكرة
-seed-saved-2 = تلميح: أسقط صور PNG/JPG/WebP في النافذة أو الصقها عبر Ctrl+V.
+seed-core-1 = ثبّتت Maya Lin إعلانًا
+seed-core-2 = صباح الخير! ألقوا نظرة على المسودة قبل اجتماع الساعة 3.
+seed-core-3 = مناسب لي
+seed-core-4 = أحدث مخطط لثبات 60 Hz:
+seed-core-5 = ممتاز!
+seed-core-6 = تذكير: اجتماع المراجعة بعد 30 دقيقة (402).
+seed-design-1 = أنشأت Elena Sato نادي التصوير
+seed-design-2 = هل نذهب للتصوير عند النهر يوم السبت؟
+seed-design-3 = تجربة انعكاس الزجاج من الأسبوع الماضي:
+seed-maya-1 = هل يمكنك التقاط صورة سريعة لتلك النافذة؟
+seed-maya-2 = اضغط أيقونة المقص فوق المربع للرسم والإرسال هنا.
+seed-ops-1 = ماذا سنأكل اليوم؟
+seed-ops-2 = مطعم الرامن الجديد بالأسفل ممتاز.
+seed-ops-3 = أنا معكم
+seed-devon-1 = حزمة الملصقات الجديدة لطيفة
+seed-devon-2 = فعلًا، ولصق الصور مباشرة مريح جدًا.
+seed-saved-1 = الحفظ المؤقت المحلي مفعّل
+seed-saved-2 = اسحب الصور هنا أو اضغط Ctrl+V للحفظ المؤقت.
 
 ## Offline Auto-Replies
-reply-image = وصلتني اللقطة بوضوح ممتاز! سأراجع تفاصيل التخطيط وأرد قريبًا.
-reply-sticker = ملصق رائع! مستعدون للمرحلة التالية.
-reply-hello = أهلاً! كل شيء يعمل بسلاسة على آخر نسخة.
-reply-screen = جرّب زر لقطة الشاشة أو Ctrl+Alt+A للرسم أو التثبيت أو الإرسال مباشرة.
-reply-maya = رائع! سأراجعها مباشرة بعد فحص توقيت الإطارات.
-reply-default = تم الاستلام — عمل رائع على تحسين توقيت المظللات.
+reply-image = وصلت بوضوح! شكرًا.
+reply-sticker = ملصق جميل!
+reply-hello = أهلًا!
+reply-screen = استخدم أيقونة المقص أو Ctrl+Alt+A.
+reply-maya = حسنًا، سأراجعها بعد قليل.
+reply-default = تم، شكرًا!

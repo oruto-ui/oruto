@@ -158,7 +158,7 @@ class ChatExampleTest {
         assertEquals(0, tracker.activeResourceCount());
     }
 
-    /// Launches the full Chat app headlessly, exercises smoke flows, and verifies non-empty PNG export.
+    /// Launches the full Chat app headlessly, exercises conversation switches and popovers, and verifies PNG export.
     @Test
     void headlessLaunchSmokeAndPreview(@TempDir Path dir) throws Exception {
         ChatAppMain.main(new String[]{"--platform=headless", "--backend=cpu", "--smoke"});
@@ -190,7 +190,7 @@ class ChatExampleTest {
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Duser.language.display=" + language,
                 "-Duser.country.display=" + region,
-                "--enable-native-access=ALL-UNNAMED",
+                "--illegal-native-access=deny",
                 "-jar", jarPath,
                 "--platform=headless", "--backend=cpu", "--smoke")
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();

@@ -27,6 +27,7 @@ import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.example.chat.ScreenshotCompositor.*;
 import cloud.oruto.example.common.ExampleAppContext;
 import cloud.oruto.example.common.ExampleImageRegistry;
+import cloud.oruto.example.common.ExamplePresenter;
 import cloud.oruto.render.cpu.CpuAlphaMode;
 import cloud.oruto.render.cpu.CpuPixelFormat;
 import cloud.oruto.render.cpu.CpuSurfacePresenter;
@@ -56,6 +57,7 @@ import cloud.oruto.spi.surface.WindowPlacementCapability;
 import cloud.oruto.spi.surface.WindowSurface;
 import cloud.oruto.text.TextAlign;
 import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.TextLayoutResult;
 import cloud.oruto.text.TextLayoutConstraints;
 import cloud.oruto.text.TextLayoutEngine;
 import cloud.oruto.text.TextParagraph;
@@ -111,6 +113,8 @@ final class ScreenshotOverlay implements AutoCloseable {
     private final List<WindowHostSession> pins = new ArrayList<>();
     /// Active fullscreen capture overlay session, or null when idle.
     private @Nullable WindowHostSession overlaySession;
+    /// Active presenter backing the fullscreen capture overlay.
+    private @Nullable ExamplePresenter overlayPresenter;
     /// Prevents overlapping capture attempts.
     private boolean capturing;
     /// True once the owning chat application begins shutting down.
@@ -193,8 +197,11 @@ final class ScreenshotOverlay implements AutoCloseable {
         for (var entry : fontChain.entries()) ledger.registerBorrowed(ResourceKey.of(entry.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(bgId), () -> {});
         ledger.pin(ResourceKey.of(bgId));
-        var presenter = new CpuSurfacePresenter(ctx.fonts().resources(id -> id.equals(bgId) ? bgView : null));
-        var session = new WindowHostSession(ctx.host(), target, new UiRuntime(), presenter::present,
+        long atlasBudget = Math.max(48L << 20, (long) snap.width() * snap.height() * 4L + (24L << 20));
+        var presenter = ctx.createWindowPresenter(target,
+                ctx.fonts().resources(id -> id.equals(bgId) ? bgView : null), atlasBudget);
+        overlayPresenter = presenter;
+        var session = new WindowHostSession(ctx.host(), target, new UiRuntime(), presenter,
                 ledger, RenderThreadingMode.INLINE);
         overlaySession = session;
         try {
@@ -227,8 +234,11 @@ final class ScreenshotOverlay implements AutoCloseable {
     /// Closes the active capture overlay and optionally restores the main chat window.
     private void closeOverlay(boolean notifyCancel, boolean restoreMain) {
         @Nullable var previous = overlaySession;
+        @Nullable var prevPresenter = overlayPresenter;
         overlaySession = null;
+        overlayPresenter = null;
         if (previous != null) previous.close();
+        if (prevPresenter != null) prevPresenter.close();
         if (restoreMain && !closed) ctx.window().setVisible(true);
         if (notifyCancel) onNotify.accept(messages.get().toastScreenshotCancelled());
     }
@@ -395,6 +405,16 @@ final class ScreenshotOverlay implements AutoCloseable {
         private final List<Rect> widthBoxes = new ArrayList<>();
         /// Last press timestamp for double-click-to-send inside the selection.
         private long lastClickNanos;
+        /// Reusable text shaping engine for overlay labels and cached hint layout.
+        private final TextLayoutEngine textEngine = new TextLayoutEngine();
+        /// Cached hint banner text matching `cachedHintLayout`.
+        private @Nullable String cachedHintText;
+        /// Cached writing mode matching `cachedHintLayout`.
+        private @Nullable WritingMode cachedHintMode;
+        /// Cached base direction matching `cachedHintLayout`.
+        private @Nullable TextDirection cachedHintDir;
+        /// Cached shaped hint banner layout to avoid re-shaping on every pointer move.
+        private @Nullable TextLayoutResult cachedHintLayout;
 
         /// Configures the fullscreen capture stage.
         CaptureStage(CaptureSnapshot snap, ImageResourceId bgId, boolean restoreMain) {
@@ -486,7 +506,7 @@ final class ScreenshotOverlay implements AutoCloseable {
                 } else if (dragMode == 4 && (tool == Tool.BRUSH || tool == Tool.MOSAIC)) {
                     draftPoints.add(new Point(e.x(), e.y()));
                 }
-                markDirty(DirtyDomain.PAINT);
+                if (selection.isEmpty() || dragMode != 0) markDirty(DirtyDomain.PAINT);
             } else if (e.action() == PointerAction.UP) {
                 if (dragMode == 4) {
                     commitAnnotation(e.x(), e.y());
@@ -634,7 +654,7 @@ final class ScreenshotOverlay implements AutoCloseable {
         /// Renders the frozen screen, selection scrim, live annotations, magnifier loupe, and floating toolbar.
         @Override
         public void paintOverlay(Canvas canvas, Rect area) {
-            canvas.drawImage(bgId, area, null, ImageSampling.LINEAR, 1f);
+            canvas.drawImage(bgId, area, null, ImageSampling.NEAREST, 1f);
             var scrim = Brush.solid(Color.argb8(0x78070b14));
             if (selection.isEmpty()) {
                 canvas.fillRect(area, scrim);
@@ -785,12 +805,19 @@ final class ScreenshotOverlay implements AutoCloseable {
             float gy = ly + 10f;
             int px = Math.round(mouseX * snap.scaleX());
             int py = Math.round(mouseY * snap.scaleY());
-            for (int r = -half; r <= half; r++) {
-                for (int c = -half; c <= half; c++) {
-                    int argb = ScreenshotCompositor.sampleColor(
-                            snap.pixels(), snap.width(), snap.height(), snap.stride(), snap.bgra(), px + c, py + r);
-                    canvas.fillRect(new Rect(gx + (c + half) * cell, gy + (r + half) * cell, cell, cell),
-                            Brush.solid(Color.argb8(argb)));
+            if (px - half >= 0 && py - half >= 0 && px + half < snap.width() && py + half < snap.height()) {
+                canvas.drawImage(bgId,
+                        new Rect(gx, gy, grid * cell, grid * cell),
+                        new Rect(px - half, py - half, grid, grid),
+                        ImageSampling.NEAREST, 1f);
+            } else {
+                for (int r = -half; r <= half; r++) {
+                    for (int c = -half; c <= half; c++) {
+                        int argb = ScreenshotCompositor.sampleColor(
+                                snap.pixels(), snap.width(), snap.height(), snap.stride(), snap.bgra(), px + c, py + r);
+                        canvas.fillRect(new Rect(gx + (c + half) * cell, gy + (r + half) * cell, cell, cell),
+                                Brush.solid(Color.argb8(argb)));
+                    }
                 }
             }
             canvas.strokeRoundedRect(RoundedRect.of(gx + half * cell, gy + half * cell, cell, cell, 0f),
@@ -804,12 +831,19 @@ final class ScreenshotOverlay implements AutoCloseable {
         /// Draws the instruction banner horizontally at top-center or vertically along the left edge for Mongolian.
         private void paintHintPill(Canvas canvas, Rect area) {
             var env = environment();
-            var m = messages.get();
+            String hint = messages.get().overlayHint();
             var mode = env.get(Environment.WRITING_MODE);
-            var style = TextStyle.builder(env.get(TextWidget.FONTS), 12.5f).build().withWeight(500f);
-            var layout = new TextLayoutEngine().layout(TextParagraph.of(m.overlayHint(), style),
-                    new TextLayoutConstraints(Float.POSITIVE_INFINITY, mode,
-                            env.get(Environment.TEXT_DIRECTION), TextAlign.START, 0, 1));
+            var dir = env.get(Environment.TEXT_DIRECTION);
+            var layout = cachedHintLayout;
+            if (layout == null || !hint.equals(cachedHintText) || mode != cachedHintMode || dir != cachedHintDir) {
+                var style = TextStyle.builder(env.get(TextWidget.FONTS), 12.5f).build().withWeight(500f);
+                layout = textEngine.layout(TextParagraph.of(hint, style),
+                        new TextLayoutConstraints(Float.POSITIVE_INFINITY, mode, dir, TextAlign.START, 0, 1));
+                cachedHintText = hint;
+                cachedHintMode = mode;
+                cachedHintDir = dir;
+                cachedHintLayout = layout;
+            }
             float padX = 14f;
             float padY = 8f;
             float w = layout.extent().width() + padX * 2f;

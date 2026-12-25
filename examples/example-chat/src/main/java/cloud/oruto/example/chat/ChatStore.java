@@ -509,7 +509,7 @@ public final class ChatStore {
                 PresenceStatus.OFFLINE, Color.argb8(0xff64748b), Color.argb8(0xff475569));
         var hana = new Member("hana", "Hana Cho", "HC", m.titleShaders(), MemberRole.MEMBER,
                 PresenceStatus.ONLINE, Color.argb8(0xfff43f5e), Color.argb8(0xffe11d48));
-        var ciBot = new Member("ci-bot", "Oruto CI", "CI", m.titleAutomatedChecks(), MemberRole.BOT,
+        var ciBot = new Member("ci-bot", m.titleAutomatedChecks(), "CB", m.roleBot(), MemberRole.BOT,
                 PresenceStatus.ONLINE, Color.argb8(0xff475569), Color.argb8(0xff1e293b));
         var self = new Member(SELF_ID, m.selfName(), SELF_INITIALS, m.titleDeveloper(), MemberRole.MEMBER,
                 PresenceStatus.ONLINE, Color.argb8(0xff2a7fff), Color.argb8(0xff5b5eff));
@@ -568,12 +568,12 @@ public final class ChatStore {
 
         return List.of(
                 new Conversation("core-eng", ConversationKind.GROUP, m.convCoreTitle(),
-                        m.convCoreSub(), "OC", Color.argb8(0xff2563eb), Color.argb8(0xff4f46e5),
+                        m.convCoreSub(), "PD", Color.argb8(0xff2563eb), Color.argb8(0xff4f46e5),
                         PresenceStatus.ONLINE, true, false, 0,
                         new Announcement(m.annCore(), "Maya Lin", m.timeTodayAt("09:12"), false),
                         coreMembers, coreMessages, "09:29"),
                 new Conversation("design-studio", ConversationKind.GROUP, m.convDesignTitle(),
-                        m.convDesignSub(), "DM", Color.argb8(0xffec4899), Color.argb8(0xff7c3aed),
+                        m.convDesignSub(), "WP", Color.argb8(0xffec4899), Color.argb8(0xff7c3aed),
                         PresenceStatus.ONLINE, false, false, 1,
                         new Announcement(m.annDesign(), "Elena Sato", m.timeYesterday(), false),
                         designMembers, designMessages, "10:06"),
@@ -581,7 +581,7 @@ public final class ChatStore {
                         m.convMayaSub(), "ML", maya.avatarStart(), maya.avatarEnd(),
                         PresenceStatus.ONLINE, false, false, 2, null, List.of(maya, self), mayaMessages, "10:42"),
                 new Conversation("release-ops", ConversationKind.GROUP, m.convOpsTitle(),
-                        m.convOpsSub(), "RO", Color.argb8(0xff0d9488), Color.argb8(0xff0284c7),
+                        m.convOpsSub(), "LC", Color.argb8(0xff0d9488), Color.argb8(0xff0284c7),
                         PresenceStatus.ONLINE, false, true, 0,
                         new Announcement(m.annOps(), "Priya Nair", m.timeTodayAt("08:50"), false),
                         opsMembers, opsMessages, "09:01"),
@@ -589,7 +589,7 @@ public final class ChatStore {
                         m.convDevonSub(), "DP", devon.avatarStart(), devon.avatarEnd(),
                         PresenceStatus.ONLINE, false, false, 0, null, List.of(devon, self), devonMessages, m.timeYesterday()),
                 new Conversation("saved", ConversationKind.SAVED, m.convSavedTitle(),
-                        m.convSavedSub(), "SM", Color.argb8(0xff6366f1), Color.argb8(0xff3b82f6),
+                        m.convSavedSub(), "FT", Color.argb8(0xff6366f1), Color.argb8(0xff3b82f6),
                         PresenceStatus.ONLINE, false, false, 0, null, List.of(self), savedMessages, "09:00"));
     }
 

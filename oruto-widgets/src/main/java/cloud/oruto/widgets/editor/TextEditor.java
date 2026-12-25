@@ -105,6 +105,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     private float maxScrollX;
     /// Enables line numbers.
     private boolean numbers;
+    /// Omits the built-in rounded background and focus border for seamless embedded composers.
+    private boolean chromeless;
     /// Suppresses changes without disabling selection.
     private boolean readOnly;
     /// Scroll to the current insertion point on the next measure.
@@ -157,6 +159,20 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
+
+    /// Omits the built-in background fill and border when embedded inside another container surface.
+    public TextEditor chromeless(boolean enabled) {
+        checkMutation();
+        if (chromeless != enabled) {
+            chromeless = enabled;
+            markDirty(DirtyDomain.LAYOUT);
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Whether built-in background fill and border chrome are omitted.
+    public boolean isChromeless() { return chromeless; }
 
     /// Prevents user edits and drops pending composition when enabled.
     public TextEditor readOnly(boolean enabled) {
@@ -865,7 +881,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             }
         }
         columns = null;
-        gutter = numbers ? 12 + Integer.toString(s.lineCount()).length() * advance() : 6;
+        gutter = numbers ? 12 + Integer.toString(s.lineCount()).length() * advance() : (chromeless ? 0 : 6);
         var p = position();
         if (reveal) {
             double top = p.line() * (double) lineHeight;
@@ -912,44 +928,52 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             if (box.isEmpty()) return;
             var palette = Theme.from(c.environment()).palette();
             boolean focused = (c.pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
+            if (c.chromeless) {
+                canvas.withClip(box, clip -> paintBody(c, clip, box, scale, palette, focused));
+                return;
+            }
             var outer = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 6);
             canvas.fillRoundedRect(outer, Brush.solid(palette.surface()));
-            canvas.withClip(outer, clip -> {
-                if (c.columns != null) {
-                    c.paintColumns(clip, c.columns, focused);
-                    return;
-                }
-                if (c.numbers) {
-                    clip.fillRect(new Rect(0, 0, c.gutter, box.height()), Brush.solid(palette.surfaceSubtle()));
-                    clip.fillRect(new Rect(c.gutter - 1, 0, 1, box.height()), Brush.solid(palette.borderSubtle()));
-                    c.rows.forEach((line, row) -> {
-                        @Nullable var num = row.number();
-                        if (num != null) {
-                            float nx = Math.max(2, c.gutter - 6 - num.extent().width());
-                            float ny = c.yAt(line) + (c.lineHeight - num.extent().height()) / 2;
-                            clip.drawGlyphRuns(num.glyphRuns(), nx, ny, Brush.solid(palette.textSecondary()));
-                        }
-                    });
-                }
-                if (box.width() > c.gutter) {
-                    clip.withClip(new Rect(c.gutter, 0, box.width() - c.gutter, box.height()),
-                            body -> c.rows.forEach((line, row) -> c.paintLine(body, line, row.text(), scale)));
-                }
-                double contentH = c.document.snapshot().lineCount() * (double) c.lineHeight;
-                if (contentH > box.height() && box.height() > 0 && box.width() > 6) {
-                    double maxOffset = contentH - box.height();
-                    float thumbH = Math.max(20f, (float) (box.height() * box.height() / contentH));
-                    float thumbY = (float) ((c.scrollY / maxOffset) * Math.max(0, box.height() - thumbH));
-                    clip.fillRoundedRect(RoundedRect.of(box.width() - 5, thumbY, 4, thumbH, 2),
-                            Brush.solid(palette.borderStrong()));
-                }
-            });
+            canvas.withClip(outer, clip -> paintBody(c, clip, box, scale, palette, focused));
             boolean disabled = c.effectivelyDisabled();
             float stroke = focused && !disabled ? 2f : 1f;
             var border = focused && !disabled ? palette.accent() : palette.border();
             var inset = box.inset(stroke / 2, stroke / 2);
             canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(0, 6 - stroke / 2))),
                     stroke, Brush.solid(border));
+        }
+
+        /// Paints columns or horizontal lines, line-number gutter, and scrollbar thumb inside `clip`.
+        private static void paintBody(TextEditor c, Canvas clip, Rect box, float scale,
+                                      cloud.oruto.widgets.theme.ThemePalette palette, boolean focused) {
+            if (c.columns != null) {
+                c.paintColumns(clip, c.columns, focused);
+                return;
+            }
+            if (c.numbers) {
+                clip.fillRect(new Rect(0, 0, c.gutter, box.height()), Brush.solid(palette.surfaceSubtle()));
+                clip.fillRect(new Rect(c.gutter - 1, 0, 1, box.height()), Brush.solid(palette.borderSubtle()));
+                c.rows.forEach((line, row) -> {
+                    @Nullable var num = row.number();
+                    if (num != null) {
+                        float nx = Math.max(2, c.gutter - 6 - num.extent().width());
+                        float ny = c.yAt(line) + (c.lineHeight - num.extent().height()) / 2;
+                        clip.drawGlyphRuns(num.glyphRuns(), nx, ny, Brush.solid(palette.textSecondary()));
+                    }
+                });
+            }
+            if (box.width() > c.gutter) {
+                clip.withClip(new Rect(c.gutter, 0, box.width() - c.gutter, box.height()),
+                        body -> c.rows.forEach((line, row) -> c.paintLine(body, line, row.text(), scale)));
+            }
+            double contentH = c.document.snapshot().lineCount() * (double) c.lineHeight;
+            if (contentH > box.height() && box.height() > 0 && box.width() > 6) {
+                double maxOffset = contentH - box.height();
+                float thumbH = Math.max(20f, (float) (box.height() * box.height() / contentH));
+                float thumbY = (float) ((c.scrollY / maxOffset) * Math.max(0, box.height() - thumbH));
+                clip.fillRoundedRect(RoundedRect.of(box.width() - 5, thumbY, 4, thumbH, 2),
+                        Brush.solid(palette.borderStrong()));
+            }
         }
     }
 

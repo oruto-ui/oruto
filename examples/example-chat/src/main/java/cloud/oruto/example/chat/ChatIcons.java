@@ -54,8 +54,6 @@ final class ChatIcons {
         EMOJI,
         /// Mountain/sun frame glyph for image picker.
         IMAGE,
-        /// Clipboard glyph for pasting images.
-        CLIPBOARD,
         /// Paper-plane send glyph.
         SEND,
         /// Pushpin glyph for pinning conversations or windows.
@@ -96,6 +94,10 @@ final class ChatIcons {
         CLOSE,
         /// Reply arrow icon.
         REPLY,
+        /// Language globe icon.
+        GLOBE,
+        /// Small downward disclosure chevron icon.
+        CHEVRON_DOWN,
         /// Brand emblem icon.
         BRAND
     }
@@ -173,10 +175,6 @@ final class ChatIcons {
                 p.lineTo(ox + 9.2f * s, oy + 10.8f * s);
                 p.lineTo(ox + 11.4f * s, oy + 8.8f * s);
                 p.lineTo(ox + 13.4f * s, oy + 11.8f * s);
-            }
-            case CLIPBOARD -> {
-                canvas.strokeRoundedRect(RoundedRect.of(ox + 3.2f * s, oy + 3.5f * s, 9.6f * s, 10.5f * s, 1.6f * s), strokeWidth, brush);
-                canvas.fillRoundedRect(RoundedRect.of(ox + 5.8f * s, oy + 2f * s, 4.4f * s, 2.6f * s, 1f * s), brush);
             }
             case SEND -> {
                 p.moveTo(ox + 2f * s, oy + 8f * s);
@@ -327,6 +325,20 @@ final class ChatIcons {
                 p.lineTo(ox + 10.6f * s, oy + 7.6f * s);
                 p.quadTo(ox + 13.4f * s, oy + 7.6f * s, ox + 13.4f * s, oy + 12.4f * s);
             }
+            case GLOBE -> {
+                canvas.strokeCircle(ox + 8f * s, oy + 8f * s, 5.8f * s, strokeWidth, brush);
+                p.moveTo(ox + 2.2f * s, oy + 8f * s);
+                p.lineTo(ox + 13.8f * s, oy + 8f * s);
+                p.moveTo(ox + 8f * s, oy + 2.2f * s);
+                p.quadTo(ox + 4.4f * s, oy + 8f * s, ox + 8f * s, oy + 13.8f * s);
+                p.moveTo(ox + 8f * s, oy + 2.2f * s);
+                p.quadTo(ox + 11.6f * s, oy + 8f * s, ox + 8f * s, oy + 13.8f * s);
+            }
+            case CHEVRON_DOWN -> {
+                p.moveTo(ox + 4.2f * s, oy + 6.4f * s);
+                p.lineTo(ox + 8f * s, oy + 10.2f * s);
+                p.lineTo(ox + 11.8f * s, oy + 6.4f * s);
+            }
         }
 
         var path = p.build();
@@ -393,7 +405,7 @@ final class ChatIcons {
         canvas.fillCircle(cx, cy, r, linear(cx - r, cy - r, cx + r, cy + r, start, end));
 
         var chain = env.get(TextWidget.FONTS);
-        var style = TextStyle.builder(chain, Math.max(10f, d * 0.35f)).build().withWeight(600f);
+        var style = TextStyle.builder(chain, Math.max(8f, d * 0.34f)).build().withWeight(600f);
         var layout = new TextLayoutEngine().layout(
                 TextParagraph.of(initials, style),
                 new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
@@ -404,8 +416,8 @@ final class ChatIcons {
         canvas.drawGlyphRuns(layout.glyphRuns(), tx, ty, Brush.solid(Color.WHITE));
 
         if (status != null) {
-            float dotR = Math.clamp(d * 0.135f, 3.0f, 4.5f);
-            float ringPad = 1.6f;
+            float dotR = Math.clamp(d * 0.125f, 2.5f, 4.2f);
+            float ringPad = d <= 26f ? 1.2f : 1.6f;
             float maxOffset = Math.max(0f, d * 0.5f - (dotR + ringPad) - 0.5f);
             float offset = Math.min(r * 0.68f, maxOffset);
             boolean rtl = env.get(Environment.TEXT_DIRECTION) == TextDirection.RTL;

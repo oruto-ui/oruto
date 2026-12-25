@@ -14,6 +14,7 @@ import cloud.oruto.render.gpu.GpuGlyphOutlineResolver;
 import cloud.oruto.render.gpu.GpuImageData;
 import cloud.oruto.render.gpu.GpuRenderResources;
 import cloud.oruto.render.gpu.GpuRenderer;
+import cloud.oruto.render.gpu.PagedAtlasCache;
 import cloud.oruto.scene.GlyphBlueZones;
 import cloud.oruto.scene.PathSink;
 import cloud.oruto.scene.tree.Scene;
@@ -22,6 +23,7 @@ import cloud.oruto.spi.gpu.GpuDeviceLostException;
 import cloud.oruto.spi.gpu.GpuHal;
 import cloud.oruto.spi.gpu.GpuSwapchain;
 import cloud.oruto.spi.gpu.GpuTextureFormat;
+import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.FramePacingConfig;
 import cloud.oruto.spi.surface.PresentationSurfaceResetCapability;
 import cloud.oruto.spi.surface.Surface;
@@ -46,6 +48,10 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
     private final GpuRenderResources gpuResources;
     /// Automatic CPU fallback handler when GPU initialization or presentation fails.
     private @Nullable FallbackSurfacePresenter fallback;
+    /// Maximum GPU atlas cache budget in bytes for images and glyph pages.
+    private final long atlasBudgetBytes;
+    /// Shared GPU atlas cache owned by this presenter when a GPU device is open.
+    private @Nullable PagedAtlasCache atlas;
     /// Lazily opened GPU device.
     private @Nullable GpuDevice device;
     /// Active GPU scene renderer.
@@ -57,8 +63,14 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
 
     /// Creates a presenter over the given window surface, shared render resources, and optional GPU HAL.
     public ExamplePresenter(Surface window, RenderResources resources, @Nullable GpuHal hal) {
+        this(window, resources, hal, 32L << 20);
+    }
+
+    /// Creates a presenter with an explicit GPU atlas budget (at least 32 MiB) for large full-screen surfaces.
+    public ExamplePresenter(Surface window, RenderResources resources, @Nullable GpuHal hal, long atlasBudgetBytes) {
         this.window = window;
         this.hal = hal;
+        this.atlasBudgetBytes = Math.max(32L << 20, atlasBudgetBytes);
         this.activeLabel = hal == null ? "CPU" : displayLabel(hal.backendId());
         if (hal != null) resetSurface();
         this.cpu = ThreadLocal.withInitial(() -> {
@@ -122,7 +134,8 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
             try {
                 var size = window.metrics().physicalSize();
                 device = Objects.requireNonNull(hal).createDevice();
-                renderer = new GpuRenderer(device);
+                atlas = new PagedAtlasCache(device, new ResourceLifecycleTracker(), atlasBudgetBytes);
+                renderer = new GpuRenderer(atlas);
                 chain = device.createSwapchain(window, size.width(), size.height(), FramePacingConfig.DEFAULT);
             } catch (IllegalStateException | UnsupportedOperationException unavailable) {
                 return false;
@@ -164,12 +177,15 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
     @Override
     public void close() {
         @Nullable GpuDevice adapter = device;
+        @Nullable PagedAtlasCache cache = atlas;
         @Nullable GpuRenderer batches = renderer;
         @Nullable GpuSwapchain queue = chain;
-        try (adapter; batches; queue) {
+        try (adapter; cache; batches; queue) {
             chain = null;
             renderer = null;
+            atlas = null;
             device = null;
+            if (cache != null) cache.purgeAll();
             if (batches != null) {
                 try {
                     batches.collectCompleted();

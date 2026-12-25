@@ -2,8 +2,11 @@ package cloud.oruto.example.common;
 
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.host.WindowHostSession;
+import cloud.oruto.render.cpu.RenderResources;
+import cloud.oruto.spi.gpu.GpuHal;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import cloud.oruto.spi.surface.NativeHandleCapability;
 import cloud.oruto.spi.surface.WindowSurface;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.WritingMode;
@@ -46,13 +49,15 @@ public final class ExampleAppContext {
     private final boolean interactive;
     /// Active presenter exposing backend label diagnostics.
     private final ExamplePresenter presenter;
+    /// Optional GPU HAL selected for this session when running interactively on native surfaces.
+    private final @Nullable GpuHal gpuHal;
 
     /// Bundles initialized host resources for one example session.
     ExampleAppContext(PlatformHost host, WindowSurface window, WindowHostSession session,
                       ExampleFonts fonts, ExampleImageRegistry images, ResourceLifecycleTracker tracker,
                       ExecutorService jobs, Signal<Theme> theme, Signal<Boolean> followSystem,
                       Signal<Locale> locale, Signal<Boolean> followSystemLocale,
-                      boolean interactive, ExamplePresenter presenter) {
+                      boolean interactive, ExamplePresenter presenter, @Nullable GpuHal gpuHal) {
         this.host = host;
         this.window = window;
         this.session = session;
@@ -66,6 +71,7 @@ public final class ExampleAppContext {
         this.followSystemLocale = followSystemLocale;
         this.interactive = interactive;
         this.presenter = presenter;
+        this.gpuHal = gpuHal;
     }
 
     /// Returns the owning platform host.
@@ -130,6 +136,13 @@ public final class ExampleAppContext {
 
     /// Returns a compact label for the active renderer (`D3D11`, `Vulkan`, `Metal`, `CPU`, etc.).
     public String activeBackendLabel() { return presenter.activeBackendLabel(); }
+
+    /// Creates an isolated window presenter sharing the session's selected GPU backend when supported.
+    public ExamplePresenter createWindowPresenter(WindowSurface target, RenderResources resources, long atlasBudgetBytes) {
+        @Nullable GpuHal selected = gpuHal != null && target.queryCapability(NativeHandleCapability.class) != null
+                ? gpuHal : null;
+        return new ExamplePresenter(target, resources, selected, atlasBudgetBytes);
+    }
 
     /// Toggles between light and dark themes and disables automatic OS tracking.
     public void toggleTheme() {
