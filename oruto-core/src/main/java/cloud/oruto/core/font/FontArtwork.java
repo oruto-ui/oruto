@@ -39,9 +39,11 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         public void closePath() { sink.closePath(); }
         /// Reused path extraction workspace.
         final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
-        /// Most recent design and variation instance.
-        @Nullable FontFace source, instance;
     }
+
+    /// Cache key for a varied face instance released together with its base font.
+    @NotNullByDefault
+    private record VariationKey(FontResourceId font, VariationCoordinates coords) {}
 
     /// Vector artwork can depend on the foreground, unlike decoded strikes.
     @NotNullByDefault
@@ -56,6 +58,10 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
             .preferredAlphaMode(AlphaMode.STRAIGHT).maxDimension(4096).maxPixelBytes(16L << 20).build();
     /// Opened font resources.
     private final Map<FontResourceId, FontFace> faces = new ConcurrentHashMap<>();
+    /// Cached variable face instances cleared on close so worker threads retain no mappings.
+    private final Map<VariationKey, FontFace> variationInstances = new ConcurrentHashMap<>();
+    /// Set once close starts so concurrent lookups return early.
+    private volatile boolean closed;
     /// Thread-confined path extraction state.
     private final ThreadLocal<State> outlines = ThreadLocal.withInitial(State::new);
     /// Frequently used COLR fragments.
@@ -89,16 +95,29 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Emits the same variation instance used for layout.
     @Override public boolean emitOutline(FontResourceId id, int gid, float size,
                                          VariationCoordinates coords, PathSink sink) {
+        if (closed) return false;
         @Nullable var base = faces.get(id);
         if (base == null || !base.hasTrueTypeOutlines() && !base.hasCffOutlines()) return false;
-        var state = outlines.get();
-        if (state.source != base || state.instance == null || !state.instance.variations().equals(coords)) {
-            state.source = base;
-            state.instance = base.withVariations(coords);
+        FontFace instance;
+        if (coords.equals(base.variations())) {
+            instance = base;
+        } else {
+            var key = new VariationKey(id, coords);
+            @Nullable var cached = variationInstances.get(key);
+            if (cached != null) {
+                instance = cached;
+            } else {
+                instance = base.withVariations(coords);
+                if (!closed) {
+                    if (variationInstances.size() >= 64) variationInstances.clear();
+                    variationInstances.put(key, instance);
+                }
+            }
         }
+        var state = outlines.get();
         state.sink = sink;
         try {
-            return state.instance.emitOutline(gid, size, true, state, state.scratch);
+            return instance.emitOutline(gid, size, true, state, state.scratch);
         } finally {
             state.sink = null;
         }
@@ -152,7 +171,9 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
 
     /// Drops all borrowed data before the file mapping lifetime ends.
     @Override public synchronized void close() {
+        closed = true;
         outlines.remove();
+        variationInstances.clear();
         faces.clear();
         vectors.clear();
         ids.clear();

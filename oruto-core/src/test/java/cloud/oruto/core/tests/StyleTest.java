@@ -293,4 +293,33 @@ final class StyleTest {
             assertNotEquals(Color.WHITE, resolver.presented(StyleKey.FOREGROUND));
         }
     }
+
+    /// Environment honors explicit null overrides, implements equality, and avoids redundant copies.
+    @Test
+    void environmentNullOverridesAndEquality() {
+        var key = cloud.oruto.core.environment.EnvironmentKey.of(() -> "default");
+        var env = Environment.empty().with(key, "a");
+        assertSame(env, env.with(key, "a"));
+        assertEquals(env, Environment.empty().with(key, "a"));
+        assertEquals(env.hashCode(), Environment.empty().with(key, "a").hashCode());
+        var nulled = env.with(key, null);
+        assertTrue(nulled.containsLocal(key));
+        assertNull(nulled.get(key));
+        assertSame(nulled, nulled.with(key, null));
+    }
+
+    /// Inherited theme rules still override control defaults even when a parent shares the same theme.
+    @Test
+    void themeRuleOverridesControlDefaultUnderSameTheme() {
+        var theme = new StyleBuilder().foreground(Color.srgb(0.2f, 0.4f, 0.8f)).build();
+        var defaults = new StyleBuilder().foreground(Color.srgb(0.9f, 0.1f, 0.1f)).build();
+        var env = Environment.empty().with(StyleSheet.THEME, theme);
+        try (var scope = new EffectScope();
+             var parent = new StyleResolver(StyleSheet.EMPTY, scope, () -> {});
+             var child = new StyleResolver(StyleSheet.EMPTY, scope, () -> {}, defaults)) {
+            parent.resolve(env, 0, 0, null);
+            child.resolve(env, 0, 0, parent);
+            assertEquals(Color.srgb(0.2f, 0.4f, 0.8f), child.presented(StyleKey.FOREGROUND));
+        }
+    }
 }

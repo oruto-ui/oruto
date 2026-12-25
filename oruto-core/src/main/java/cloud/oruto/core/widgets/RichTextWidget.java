@@ -39,8 +39,6 @@ public final class RichTextWidget extends TextBlock {
     private record Layout(Key key, TextLayoutResult result, @Unmodifiable List<Highlight> highlights,
                           @Unmodifiable List<Link> links) {}
 
-    /// Per-widget shaping scratch.
-    private final TextLayoutEngine engine = TextLayoutEngine.withDefaultDictionaries();
     /// Optional reactive source.
     private final @Nullable Supplier<? extends List<TextSpan>> binding;
     /// Flattened source text.
@@ -88,6 +86,13 @@ public final class RichTextWidget extends TextBlock {
 
     @Override protected void onMount() {
         if (binding != null) watchLayoutChange(() -> update(binding.get()));
+    }
+
+    @Override protected void onUnmount() {
+        layout = null;
+        pressed = null;
+        hovering = false;
+        pointer = -1;
     }
 
     /// Rebuilds accessible content only on a distinct source change.
@@ -195,7 +200,7 @@ public final class RichTextWidget extends TextBlock {
         var out = TextParagraph.builder();
         var leaves = new ArrayList<TextSpan>();
         for (var span : spans) append(out, span, root, key, leaves);
-        var result = engine.layout(out.build(), new TextLayoutConstraints(width, key.mode, key.direction, align,
+        var result = runtime().textLayoutEngine().layout(out.build(), new TextLayoutConstraints(width, key.mode, key.direction, align,
                 revision, 64, limit, overflow, key.hyphens, null, key.locale));
         var highlights = new ArrayList<Highlight>();
         var links = new ArrayList<Link>();
@@ -267,8 +272,7 @@ public final class RichTextWidget extends TextBlock {
     public RichTextWidget hyphens(Hyphens value) {
         checkMutation();
         hyphens = Objects.requireNonNull(value);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return dirty();
     }
 
     private @Nullable Hyphens hyphens;

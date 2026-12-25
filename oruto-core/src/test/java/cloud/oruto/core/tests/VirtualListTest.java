@@ -291,4 +291,25 @@ final class VirtualListTest {
             assertFalse(ui.hasPendingWork());
         }
     }
+
+    /// Components realized during virtual layout may initialize and write fresh local signals.
+    @Test
+    void localSignalWriteDuringRealize() {
+        try (var ui = new UiRuntime()) {
+            var observed = new ArrayList<Integer>();
+            var list = new VirtualList<>(Signal.of(rows(3)), Item::key, (item, index) -> new Component() {
+                @Override
+                protected Widget build(BuildContext cx) {
+                    var local = cx.intState("local", 0);
+                    local.set(42);
+                    observed.add(local.peek());
+                    return new Cell(item);
+                }
+            }, 20, 0, 8, AnchorGravity.START);
+            ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
+            ui.mount(list);
+            settle(ui);
+            assertEquals(List.of(42, 42, 42), observed);
+        }
+    }
 }

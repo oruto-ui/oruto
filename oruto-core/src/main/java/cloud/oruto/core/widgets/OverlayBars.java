@@ -44,12 +44,20 @@ final class OverlayBars {
     /// Clears transient interaction state.
     void reset() { pointer = -1; hover = drag = null; }
 
+    /// Whether direct dirty-state mutations are allowed in the current commit phase.
+    private boolean interactivePhase() {
+        var phase = ui.get().currentPhase();
+        return phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
+                || phase == CommitPhase.POST_COMMIT_EFFECTS;
+    }
+
     /// Boundary transitions can arrive without a local MOVE.
     void leave() {
         if (hover == null) return;
         hover = null;
-        if (drag == null && ui.get().currentPhase() != CommitPhase.STRUCTURAL_RECONCILIATION)
+        if (drag == null && interactivePhase()) {
             owner.markDirty(DirtyDomain.PAINT);
+        }
     }
 
     /// A hidden scrollbar cannot keep capture.
@@ -137,7 +145,7 @@ final class OverlayBars {
     /// Captures the thumb before children handle the press. Track presses center it immediately.
     void pointer(RoutedEventContext<PointerEvent> cx) {
         var e = cx.event();
-        if (e.action() == PointerAction.CANCEL && ui.get().currentPhase() == CommitPhase.STRUCTURAL_RECONCILIATION) {
+        if (e.action() == PointerAction.CANCEL && !interactivePhase()) {
             reset();
             return;
         }

@@ -55,6 +55,19 @@ class SceneProjectorAndHitTestReuseTest {
             var modal = ui.lastHitTestSnapshot();
             ui.commitFrame(3);
             assertNotSame(modal.entries(), ui.lastHitTestSnapshot().entries());
+            var interactive = new ContainerWidget();
+            var root2 = new ContainerWidget().children(interactive);
+            ui.mount(root2);
+            ui.commitFrame(4);
+            var beforePointer = Objects.requireNonNull(ui.lastHitTestSnapshot());
+            assertEquals(HitTestPolicy.PASSTHROUGH,
+                    Objects.requireNonNull(beforePointer.entry(interactive, null)).policy());
+            interactive.onPointer(AT_TARGET, cx -> {});
+            ui.commitFrame(5);
+            var afterPointer = Objects.requireNonNull(ui.lastHitTestSnapshot());
+            assertNotSame(beforePointer.entries(), afterPointer.entries());
+            assertEquals(HitTestPolicy.OPAQUE,
+                    Objects.requireNonNull(afterPointer.entry(interactive, null)).policy());
         }
     }
 }

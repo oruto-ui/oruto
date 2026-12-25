@@ -119,6 +119,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Default pointer feedback for this control.
     private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.TEXT).build();
+    /// Shared stateless interaction handler.
+    private static final ControlBehavior<TextInput> BEHAVIOR = new Behavior();
+    /// Shared stateless default skin.
+    private static final ControlSkin<TextInput> SKIN = new Skin();
 
     /// Preserves cursor feedback when the application customizes other properties.
     @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
@@ -171,7 +175,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Initializes one editing model.
     private TextInput(String initial, @Nullable ReadableSignal<String> external, Consumer<String> listener) {
-        super(new Behavior(), new Skin());
+        super(BEHAVIOR, SKIN);
         document = Objects.requireNonNull(initial);
         start = end = selectionAnchor = initial.length();
         local = external == null ? Signal.of(initial) : null;
@@ -544,7 +548,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             if (value.equals(document)) return false;
             document = value;
             start = boundary(start);
-            end = boundary(end);
+            end = Math.max(start, boundary(end));
             selectionAnchor = boundary(selectionAnchor);
             preedit = "";
             revision++;
@@ -626,10 +630,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         clauseStart = 0;
         if (rejected) {
             start = boundary(start);
-            end = boundary(end);
+            end = Math.max(start, boundary(end));
         } else {
             start = boundary(first);
-            end = boundary(last);
+            end = Math.max(start, boundary(last));
         }
         selectionAnchor = start;
         revision++;
@@ -679,6 +683,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     @Override
     public boolean exportsDynamicBaseline() {
         return true;
+    }
+
+    /// Single-line text inputs expose no moving hit-test subparts.
+    @Override
+    public boolean hasDynamicHitGeometry() {
+        return false;
     }
 
     /// Keyboard, pointer and accessibility operations.

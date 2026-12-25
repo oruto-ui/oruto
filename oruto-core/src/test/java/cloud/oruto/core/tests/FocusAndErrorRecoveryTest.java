@@ -247,4 +247,25 @@ final class FocusAndErrorRecoveryTest {
             assertTrue(control.performAction(null, cloud.oruto.core.semantics.SemanticAction.CLICK, null));
         }
     }
+
+    /// Unmounting a branch prunes remembered focus entries stored on descendants inside that branch.
+    @Test
+    void unmountPrunesRememberedDescendants() {
+        var visible = Signal.ofBoolean(true);
+        var first = Button.of("First");
+        var second = Button.of("Second");
+        var innerScope = new ContainerWidget().children(first, second)
+                .focusScope(FocusScopeConfig.DEFAULT.withRememberLastFocus(true));
+        var branch = new ContainerWidget().children(innerScope);
+        var host = Row.create().children(cloud.oruto.core.component.Show.when(visible::get, () -> branch));
+        try (var ui = window(host)) {
+            assertTrue(ui.focusManager().requestFocus(new FocusTarget(second), true));
+            visible.set(false);
+            ui.commitFrame(1);
+            visible.set(true);
+            ui.commitFrame(2);
+            assertTrue(ui.focusManager().focusInitial(innerScope, cloud.oruto.core.focus.FocusOrigin.KEYBOARD));
+            assertSame(first, current(ui).widget());
+        }
+    }
 }

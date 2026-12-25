@@ -25,7 +25,6 @@ import cloud.oruto.scene.Canvas;
 import cloud.oruto.text.FontFallbackChain;
 import cloud.oruto.text.TextAlign;
 import cloud.oruto.text.TextLayoutConstraints;
-import cloud.oruto.text.TextLayoutEngine;
 import cloud.oruto.text.TextLayoutResult;
 import cloud.oruto.text.TextParagraph;
 import cloud.oruto.text.TextStyle;
@@ -51,8 +50,8 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     private boolean explicitSkin;
     /// Overrides application-provided fonts for this control.
     private @Nullable FontFallbackChain fonts;
-    /// Independent interaction flags indexed by part identity.
-    private final Map<PartId, Integer> states = new IdentityHashMap<>();
+    /// Independent interaction flags indexed by part identity, allocated on first non-zero state.
+    private @Nullable Map<PartId, Integer> states;
 
     /// Initializes an opaque control. Composite controls can move focusability to their parts.
     @SuppressWarnings("this-escape") // The final setters only update private slots on this detached widget.
@@ -140,7 +139,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         if (weight != 400f || chain.entries().getFirst().face().isVariable()) style = style.withWeight(weight);
         var limits = new TextLayoutConstraints(inlineExtent, mode,
                 environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64);
-        return new TextLayoutEngine().layout(TextParagraph.of(text, style), limits);
+        return runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
     }
 
     /// Maps common locale-specific OpenType language systems.
@@ -163,7 +162,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
 
     /// Independent state of one part or zero before its first interaction.
     public final int partPseudoStateMask(PartId part) {
-        return states.getOrDefault(part, 0);
+        return states == null ? 0 : states.getOrDefault(part, 0);
     }
 
     /// Updates the selected part without affecting sibling interactions.
@@ -172,8 +171,12 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         int before = partPseudoStateMask(part);
         int next = enabled ? before | state.mask() : before & ~state.mask();
         if (next == before) return;
-        if (next == 0) states.remove(part);
-        else states.put(part, next);
+        if (next == 0) {
+            if (states != null) states.remove(part);
+        } else {
+            if (states == null) states = new IdentityHashMap<>();
+            states.put(part, next);
+        }
         markDirty(DirtyDomain.PAINT);
         markDirty(DirtyDomain.SEMANTICS);
     }
@@ -230,7 +233,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     /// Drops transient flags when this binding retires.
     @Override
     protected void onUnmount() {
-        states.clear();
+        if (states != null) states.clear();
     }
 
     /// Skins with moving subparts need a new input snapshot after paint invalidation.

@@ -468,4 +468,31 @@ final class DragAndDropTest {
             assertEquals(0, ui.activeTickers());
         }
     }
+
+    /// A translucent overlay above a drop target does not block drag discovery underneath.
+    @Test void findsDropTargetBehindTranslucentLayer() {
+        try (var ui = runtime()) {
+            var dropped = new AtomicBoolean();
+            var source = Box.create().fixedSize(60, 60);
+            source.dragSource((s, e) -> DragStartRequest.move(DragPayload.of(ITEM_KEY, "X"), null));
+
+            var target = Box.create().fixedSize(120, 120);
+            target.dropTarget(new WidgetDropHandler() {
+                @Override public boolean canAccept(DragPayload payload) { return payload.contains(ITEM_KEY); }
+                @Override public DragEffect onDragOver(DragEvent event) { return DragEffect.MOVE; }
+                @Override public DragEffect onDrop(DragEvent event) { dropped.set(true); return DragEffect.MOVE; }
+            });
+            var cover = Box.create().fixedSize(120, 120).hitTestPolicy(HitTestPolicy.TRANSLUCENT);
+            ui.mount(Row.create().gap(10).children(source, Stack.create().children(target, cover)));
+            ui.commitFrame(0);
+
+            var s = center(ui, source);
+            var t = center(ui, target);
+            pointer(ui, PointerAction.DOWN, s.x(), s.y());
+            pointer(ui, PointerAction.MOVE, t.x(), t.y());
+            assertSame(target, ui.dragManager().activeTarget());
+            pointer(ui, PointerAction.UP, t.x(), t.y());
+            assertTrue(dropped.get());
+        }
+    }
 }

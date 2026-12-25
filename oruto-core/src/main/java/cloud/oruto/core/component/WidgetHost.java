@@ -93,8 +93,12 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     private final LayoutEngine engine = new LayoutEngine(this::measureNode, continuations::add, this::recoverMeasurement);
     /// Installed layout seam.
     private LayoutPhaseHook layout = (node, time) -> {};
+    /// Whether a non-default layout hook is installed.
+    private boolean hasLayoutHook;
     /// Installed projection seam.
     private ProjectionPhaseHook projection = (node, time) -> {};
+    /// Whether a non-default projection hook is installed.
+    private boolean hasProjectionHook;
     /// Host cleanup, for example releasing focus and pointer capture.
     private Consumer<Widget> release = node -> {};
 
@@ -200,6 +204,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     public final void setLayoutHook(LayoutPhaseHook hook) {
         checkExternalMutation();
         layout = Objects.requireNonNull(hook);
+        hasLayoutHook = true;
         if (root != null) markPending(DirtyDomain.LAYOUT.mask());
     }
 
@@ -208,6 +213,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     public final void setProjectionHook(ProjectionPhaseHook hook) {
         checkExternalMutation();
         projection = Objects.requireNonNull(hook);
+        hasProjectionHook = true;
         if (root != null) markPending(DirtyDomain.PAINT.mask());
     }
 
@@ -314,6 +320,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
                 return;
             }
             if (building && local) return;
+        } else if (realizing && building && local) {
+            return;
         }
         throw new CommitPhaseViolationException(phase, "Reactive mutation");
     }
@@ -451,7 +459,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
 
     /// Binds a node with a tentative lifetime and rolls back descendants before propagating an error.
     private void attach(Widget node, Environment env) {
-        node.store(Widget.HOST, this);
+        node.host = this;
         node.environment = env;
         MountId id = node.mountId;
         try (var attempt = lifetime.beginTentativeChild(job -> {
@@ -530,7 +538,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         } catch (RuntimeException | Error failure) {
             error = combine(error, failure);
         } finally {
-            node.store(Widget.HOST, null);
+            node.host = null;
         }
         return error;
     }
@@ -679,7 +687,11 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Walks only the active tree, always in parent-before-child order.
     protected final void walk() {
         if (phase == STYLE_RESOLUTION) styleActive = false;
-        if (root != null) visit(root);
+        if (root == null) return;
+        if (phase == STRUCTURAL_RECONCILIATION && selectors.isEmpty()) return;
+        if (phase == LAYOUT_AND_SNAP && !hasLayoutHook) return;
+        if (phase == SCENE_PROJECTION && !hasProjectionHook) return;
+        visit(root);
     }
 
     /// Visits a single node and skips descendants of a retired binding.
@@ -811,7 +823,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         previous = null;
         if (retired == null) return;
         @Nullable Throwable error = dispose(retired, null);
-        retired.store(Widget.HOST, null);
+        retired.host = null;
         rethrow(error);
     }
 
@@ -820,7 +832,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         @Nullable Throwable error = null;
         if (root != null) {
             error = dispose(root, null);
-            root.store(Widget.HOST, null);
+            root.host = null;
             root = null;
         }
         effects.clear();

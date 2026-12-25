@@ -131,7 +131,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
     public void fillSolid(Color color) { fill(Brush.solid(color)); }
 
     /// Normalizes stop offsets into `[0, 1]` and returns the original `[min, max]` interval.
-    private static List<ColorStop> stops(ColrColorLine line, float[] range, boolean reverse) {
+    private static List<ColorStop> stops(ColrColorLine line, float[] range) {
         var list = new ArrayList<ColorStop>();
         int count = line.stopCount();
         if (count == 0) {
@@ -154,16 +154,14 @@ public final class ColorGlyphArtwork implements ColrPainter {
         range[0] = lo;
         range[1] = hi;
         if (span <= 0f) {
-            var color = line.stopColor(reverse ? 0 : count - 1);
+            var color = line.stopColor(count - 1);
             list.add(new ColorStop(0, color));
             list.add(new ColorStop(1, color));
             return list;
         }
         for (int i = 0; i < count; i++) {
-            int idx = reverse ? count - 1 - i : i;
-            float t = Math.clamp((line.stopOffset(idx) - lo) / span, 0f, 1f);
-            if (reverse) t = 1f - t;
-            list.add(new ColorStop(t, line.stopColor(idx)));
+            float t = Math.clamp((line.stopOffset(i) - lo) / span, 0f, 1f);
+            list.add(new ColorStop(t, line.stopColor(i)));
         }
         list.sort(java.util.Comparator.comparingDouble(ColorStop::offset));
         if (list.size() == 1) list.add(new ColorStop(1, list.getFirst().color()));
@@ -193,7 +191,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
             b = new Point(b.x()-x*k, b.y()-y*k);
         }
         float[] range = new float[2];
-        var stops = stops(line, range, false);
+        var stops = stops(line, range);
         Point p0 = range[0] == 0f ? a : lerp(a, b, range[0]);
         Point p1 = range[1] == 1f ? b : lerp(a, b, range[1]);
         fill(Gradient.linear(p0, p1, stops, spread(mode), GradientInterpolation.SRGB));
@@ -202,7 +200,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
     /// Paints a radial ramp, remapping `[lo, hi]` before reversing when `r0 > r1`.
     public void fillRadialGradient(Point a, float r0, Point b, float r1, ColrExtend mode, ColrColorLine line) {
         float[] range = new float[2];
-        var stops = stops(line, range, false);
+        var stops = stops(line, range);
         if (range[0] != 0f || range[1] != 1f) {
             float baseR0 = r0, baseR1 = r1;
             Point baseA = a, baseB = b;
@@ -236,7 +234,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
     public void fillSweepGradient(Point center, float start, float end, ColrExtend mode, ColrColorLine line) {
         if (line.stopCount() == 0 || start == end) return;
         float[] range = new float[2];
-        var stops = stops(line, range, false);
+        var stops = stops(line, range);
         float baseSpan = end - start;
         float s0 = start + baseSpan * range[0];
         float s1 = start + baseSpan * range[1];

@@ -232,21 +232,28 @@ public final class FocusManager {
                 if (!guarded || node.isMounted() && (focused == null || !within(focused.widget(), node)))
                     node.setPseudoState(PseudoState.FOCUS_WITHIN, false);
             }
-            for (int i = 0; i < entries; i++) to.get(i).setPseudoState(PseudoState.FOCUS_WITHIN, true);
-            for (var node : from) if (node.focusHandle() != null) sync(node);
-            for (var node : to) if (node.focusHandle() != null) sync(node);
+            for (int i = 0; i < entries; i++) {
+                var node = to.get(i);
+                if (!guarded || node.isMounted()) node.setPseudoState(PseudoState.FOCUS_WITHIN, true);
+            }
+            for (var node : from) if ((!guarded || node.isMounted()) && node.focusHandle() != null) sync(node);
+            for (var node : to) if ((!guarded || node.isMounted()) && node.focusHandle() != null) sync(node);
             if (moved && old != null && old.widget() instanceof TextInputClient field) field.focusLost();
             if (focusListener != null) focusListener.run();
             if (!moved) return;
             if (old != null) {
-                old.widget().deliverFocus(new FocusEvent(FocusEventKind.BLUR, old, next, cause));
+                if (!guarded || old.widget().isMounted()) {
+                    old.widget().deliverFocus(new FocusEvent(FocusEventKind.BLUR, old, next, cause));
+                }
                 var out = new FocusEvent(FocusEventKind.FOCUS_OUT, old, next, cause);
-                for (var node : from) node.deliverFocus(out);
+                for (var node : from) if (!guarded || node.isMounted()) node.deliverFocus(out);
             }
             if (next != null) {
-                next.widget().deliverFocus(new FocusEvent(FocusEventKind.FOCUS, next, old, cause));
+                if (!guarded || next.widget().isMounted()) {
+                    next.widget().deliverFocus(new FocusEvent(FocusEventKind.FOCUS, next, old, cause));
+                }
                 var in = new FocusEvent(FocusEventKind.FOCUS_IN, next, old, cause);
-                for (var node : to) node.deliverFocus(in);
+                for (var node : to) if (!guarded || node.isMounted()) node.deliverFocus(in);
             }
         };
         if (guarded) runtime.scheduleAfterCommit(notify);
@@ -293,7 +300,8 @@ public final class FocusManager {
     /// Retires an entire branch at once so focus cannot briefly land on another dying ancestor.
     public void onUnmount(Widget branch) {
         runtime.checkThread();
-        remembered.remove(branch);
+        remembered.entrySet().removeIf(entry -> within(entry.getKey(), branch)
+                || within(entry.getValue().target().widget(), branch));
         if (suspended != null && within(suspended.target().widget(), branch)) suspended = null;
         if (focused == null || !within(focused.widget(), branch)) return;
         @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
@@ -484,15 +492,21 @@ public final class FocusManager {
             double dx = shift(x, r.width(), v.x(), v.width());
             double dy = shift(y, r.height(), v.y(), v.height());
             if (p instanceof ScrollView scroll) {
-                dx = Math.max(-scroll.scrollX(), dx);
-                dy = Math.max(-scroll.scrollY(), dy);
-                scroll.scrollBy(dx, dy);
-                x -= dx;
+                double maxX = Math.max(0d, scroll.contentWidth() - scroll.viewportWidth());
+                double maxY = Math.max(0d, scroll.contentHeight() - scroll.viewportHeight());
+                double prevX = scroll.scrollX(), prevY = scroll.scrollY();
+                double nextX = Math.clamp(prevX + dx, 0d, maxX);
+                double nextY = Math.clamp(prevY + dy, 0d, maxY);
+                if (nextX != prevX || nextY != prevY) scroll.scrollTo(nextX, nextY);
+                x -= nextX - prevX;
+                y -= nextY - prevY;
             } else if (p instanceof VirtualList<?> list) {
-                dy = Math.max(-list.scrollOffset(), dy);
-                if (dy != 0) list.scrollBy(dy);
+                double maxY = Math.max(0d, list.contentExtent() - list.viewportHeight());
+                double prevY = list.scrollOffset();
+                double nextY = Math.clamp(prevY + dy, 0d, maxY);
+                if (nextY != prevY) list.scrollTo(nextY);
+                y -= nextY - prevY;
             }
-            y -= dy;
         }
     }
 

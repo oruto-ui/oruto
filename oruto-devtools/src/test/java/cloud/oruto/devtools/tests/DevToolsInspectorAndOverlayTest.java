@@ -59,7 +59,7 @@ final class DevToolsInspectorAndOverlayTest {
             assertSame(button, tools.selected());
             assertEquals(0, clicks.get());
             assertNotNull(button.lastLayoutConstraints());
-            assertTrue(button.hasRepaintBoundary());
+            assertTrue(button.isRepaintBoundary());
             var sample = button.inspectStyles().stream().filter(s -> s.key() == StyleKey.OPACITY)
                     .findFirst().orElseThrow();
             assertEquals(StyleOrigin.APPLICATION, sample.origin());

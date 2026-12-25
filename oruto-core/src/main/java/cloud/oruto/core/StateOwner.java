@@ -21,7 +21,7 @@ public final class StateOwner {
     /// Stable identity across compatible remounts.
     private final StateOwnerId id = new StateOwnerId(NEXT.incrementAndGet());
     /// A key must retain its type across builds.
-    private final Map<String, Object> state = new HashMap<>();
+    private @Nullable Map<String, Object> state;
 
     /// Starts with no saved values.
     public StateOwner() {}
@@ -34,11 +34,11 @@ public final class StateOwner {
     /// Drops keys first introduced by a failing build, preserving previously committed values.
     public void initialize(Runnable build) {
         if (Thread.currentThread() != writer) throw new IllegalStateException("Wrong state writer");
-        var existing = java.util.Set.copyOf(state.keySet());
+        var existing = state == null || state.isEmpty() ? java.util.Set.<String>of() : java.util.Set.copyOf(state.keySet());
         try {
             build.run();
         } catch (RuntimeException | Error failure) {
-            state.keySet().retainAll(existing);
+            if (state != null) state.keySet().retainAll(existing);
             throw failure;
         }
     }
@@ -48,9 +48,10 @@ public final class StateOwner {
     public <T> T state(String key, Supplier<T> initializer) {
         if (Thread.currentThread() != writer) throw new IllegalStateException("Wrong state writer");
         Objects.requireNonNull(key);
-        @Nullable Object value = state.get(key);
+        @Nullable Object value = state == null ? null : state.get(key);
         if (value == null) {
             value = Objects.requireNonNull(initializer.get());
+            if (state == null) state = new HashMap<>();
             state.put(key, value);
         }
         return (T) value;

@@ -96,8 +96,8 @@ public abstract class Widget implements LayoutParticipant {
     static final PropertyKey<StyleSheet> SHEET = new PropertyKey<>();
     /// Style state exists only while needed.
     static final PropertyKey<StyleResolver> RESOLVER = new PropertyKey<>();
-    /// Direct mount access avoids parent walks during layout and projection.
-    static final PropertyKey<WidgetHost> HOST = new PropertyKey<>();
+    /// Direct mount access avoids sparse slot lookups during layout and projection.
+    @Nullable WidgetHost host;
     /// Stable across remounts.
     private final long nodeId = NEXT.incrementAndGet();
     /// Retained tree links.
@@ -404,7 +404,10 @@ public abstract class Widget implements LayoutParticipant {
 
     /// Receives borrowed pointer cursors in registration order.
     public final Widget onPointer(EventPhase phase, Consumer<RoutedEventContext<PointerEvent>> listener) {
-        return listen(POINTER, phase, listener);
+        boolean first = property(POINTER) == null;
+        listen(POINTER, phase, listener);
+        if (first && isMounted()) host().hitGeometryDirty = true;
+        return this;
     }
 
     /// Receives borrowed key cursors in registration order.
@@ -468,9 +471,9 @@ public abstract class Widget implements LayoutParticipant {
         else dirtyMask |= domain.mask();
     }
 
-    /// Finds the current writer via the mount's sparse extension slots.
+    /// Finds the current writer directly from this mount.
     final WidgetHost host() {
-        @Nullable WidgetHost host = property(HOST);
+        @Nullable WidgetHost host = this.host;
         if (host == null) throw new IllegalStateException("Detached tree");
         host.checkThread();
         return host;
@@ -526,12 +529,6 @@ public abstract class Widget implements LayoutParticipant {
         mountScope().effect(() -> {
             if (changed.getAsBoolean()) owner.paintChanged(this);
         });
-    }
-
-    /// Updates the framework-owned inputs of a retained viewport row.
-    protected final <T> void updateRow(Signal<T> item, T value, IntSignal index, int position) {
-        if (!(this instanceof VirtualList<?>)) throw new IllegalStateException("Not a virtual list");
-        host().update(item, value, index, position);
     }
 
     /// Framework-owned sources for a single retained viewport item. External signals
@@ -630,11 +627,6 @@ public abstract class Widget implements LayoutParticipant {
     /// Most recent parent constraints, or null before layout and after unmount.
     public final @Nullable BoxConstraints lastLayoutConstraints() {
         return isMounted() ? runtime().layoutEngine().lastConstraints(this) : null;
-    }
-
-    /// Whether scene projection can cache this subtree.
-    public final boolean hasRepaintBoundary() {
-        return isRepaintBoundary();
     }
 
     /// Inspects cached styles without evaluating bindings or creating a resolver.

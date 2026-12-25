@@ -132,13 +132,12 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
 
     /// Shrink in proportion to the weighted bases. When a child hits zero, solve the
     /// remaining monotone piecewise-linear budget without repeating any measurements.
-    private double shrinkRatio(float[] bases, double excess, double weight, double maxFactor) {
+    private double shrinkRatio(float[] bases, float[] shrinks, double excess, double weight, double maxFactor) {
         if (excess <= 0 || weight == 0) return 0;
         double ratio = excess / weight;
         if (ratio * maxFactor <= 1) return ratio;
         double upper = 0;
-        for (var child : children()) {
-            float factor = FlexItem.get(child).flexShrink();
+        for (float factor : shrinks) {
             if (factor > 0) upper = Math.max(upper, 1.0 / factor);
         }
         long low = Double.doubleToLongBits(ratio);
@@ -149,8 +148,7 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
             double scale = Double.longBitsToDouble(mid);
             double reclaimed = 0;
             for (int i = 0; i < bases.length; i++) {
-                float factor = FlexItem.get(children().get(i)).flexShrink();
-                reclaimed += bases[i] * Math.min(1, factor * scale);
+                reclaimed += bases[i] * Math.min(1, shrinks[i] * scale);
             }
             if (reclaimed < excess) low = mid;
             else high = mid;
@@ -176,25 +174,28 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
         if (flexCount == 0) return;
         // Pass 2: probe flexible bases, then distribute remaining space or reclaim overflow.
         float[] bases = new float[children().size()];
+        float[] shrinks = new float[children().size()];
         double grow = 0, shrink = 0, maxFactor = 0;
         for (int i = 0; i < children().size(); i++) {
             var child = children().get(i);
             var item = FlexItem.get(child);
             if (item.flexGrow() == 0 && item.flexShrink() == 0) continue;
-            if (item.flexShrink() > 0) {
+            float factor = item.flexShrink();
+            shrinks[i] = factor;
+            if (factor > 0) {
                 var mode = child.environment().get(Environment.WRITING_MODE);
                 var kind = row != mode.isVertical() ? IntrinsicKind.MAX_INLINE : IntrinsicKind.MAX_BLOCK;
                 bases[i] = cx.intrinsic(child, kind, cross);
                 // On budget exhaustion use the finite extrinsic extent, then shrink as usual.
                 if (cx.lastIntrinsicFallback()) bases[i] = main;
                 free -= bases[i];
-                shrink += (double) item.flexShrink() * bases[i];
-                maxFactor = Math.max(maxFactor, item.flexShrink());
+                shrink += (double) factor * bases[i];
+                maxFactor = Math.max(maxFactor, factor);
             }
             grow += item.flexGrow();
         }
         double expansion = grow == 0 ? 0 : Math.max(0, free) / grow;
-        double reduction = shrinkRatio(bases, -free, shrink, maxFactor);
+        double reduction = shrinkRatio(bases, shrinks, -free, shrink, maxFactor);
         for (int i = 0; i < children().size(); i++) {
             var child = children().get(i);
             var item = FlexItem.get(child);

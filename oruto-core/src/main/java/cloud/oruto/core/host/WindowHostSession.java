@@ -66,6 +66,19 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class WindowHostSession implements AutoCloseable, SurfaceEventListener {
+    /// Shares one native preference listener across a host's windows and popups.
+    private static final SharedCapabilitySubscription<SystemAppearanceCapability, Consumer<SystemAppearance>> APPEARANCE_SUBS =
+            new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
+                    SystemAppearanceCapability::setListener);
+    /// Shares one native power listener across a host's windows and popups.
+    private static final SharedCapabilitySubscription<SystemPowerCapability, Consumer<SystemPowerState>> POWER_SUBS =
+            new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
+                    SystemPowerCapability::setListener);
+    /// Shares one native clipboard listener across a host's windows and popups.
+    private static final SharedCapabilitySubscription<ClipboardCapability, Runnable> CLIPBOARD_SUBS =
+            new SharedCapabilitySubscription<>(group -> () -> group.forEach(Runnable::run),
+                    ClipboardCapability::setChangeListener);
+
     /// Per-window embedding context, also replaced when mounting a popup.
     public static final EnvironmentKey<@Nullable WindowHostSession> CURRENT = EnvironmentKey.of(() -> null);
     /// Render-thread lookups by stable external identity.
@@ -226,35 +239,44 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         ime = surface.queryCapability(ImeInputCapability.class);
         @Nullable var bridge = surface.queryCapability(AccessibilityCapability.class);
         pump = new FramePump(surface, presenter, tracker, mode);
+        @Nullable HostAccessibility createdAccessibility = null;
+        @Nullable Runnable powerUnsub = null;
+        @Nullable Runnable appearanceUnsub = null;
+        boolean listenerInstalled = false;
         try {
             ui.setWorkPendingListener(this::scheduleWakeup);
             ui.addTicker(controllerScope, router);
             surface.setEventListener(this);
-            accessibility = bridge == null ? null : new HostAccessibility(this, bridge);
+            listenerInstalled = true;
+            createdAccessibility = bridge == null ? null : new HostAccessibility(this, bridge);
+            accessibility = createdAccessibility;
             if (ime != null) {
                 ui.focusManager().setFocusListener(this::syncEditor);
                 ime.setActive(false, ImeInputMode.TEXT);
             }
-            unsubscribePower = power == null ? () -> {} : PowerSubscriptions.observe(power, value -> input(() -> {
+            powerUnsub = power == null ? () -> {} : POWER_SUBS.observe(power, value -> input(() -> {
                 if (value.equals(powerState)) return;
                 powerState = value;
                 environment = environment.with(Environment.SYSTEM_POWER, value);
                 if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
                 if (powerListener != null) powerListener.accept(value);
             }));
-            try {
-                unsubscribe = appearance == null ? () -> {} : AppearanceSubscriptions.observe(appearance, value ->
-                        input(() -> {
-                            if (ui.root() != null) ui.updateEnvironment(withAppearance(value));
-                            if (appearanceListener != null) appearanceListener.accept(value);
-                        }));
-                try { pads = ControllerSubscriptions.attach(host, router); }
-                catch (RuntimeException | Error failure) { unsubscribe.run(); throw failure; }
-            } catch (RuntimeException | Error failure) {
-                unsubscribePower.run();
-                throw failure;
-            }
+            unsubscribePower = powerUnsub;
+            appearanceUnsub = appearance == null ? () -> {} : APPEARANCE_SUBS.observe(appearance, value ->
+                    input(() -> {
+                        if (ui.root() != null) ui.updateEnvironment(withAppearance(value));
+                        if (appearanceListener != null) appearanceListener.accept(value);
+                    }));
+            unsubscribe = appearanceUnsub;
+            pads = ControllerSubscriptions.attach(host, router);
         } catch (RuntimeException | Error ex) {
+            if (appearanceUnsub != null) appearanceUnsub.run();
+            if (powerUnsub != null) powerUnsub.run();
+            if (ime != null) ui.focusManager().setFocusListener(null);
+            if (createdAccessibility != null) createdAccessibility.close();
+            if (listenerInstalled && surface.lifecycleState() != SurfaceLifecycleState.CLOSED) {
+                surface.setEventListener(null);
+            }
             ui.setWorkPendingListener(null);
             controllerScope.close();
             pump.close();
@@ -566,6 +588,14 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 && !hits.isBlocked(target.widget(), null) && field.acceptsEdits() ? field : null;
     }
 
+    /// Focused text input in the current modal scope, including read-only fields for copy and select-all.
+    private @Nullable TextInput focusedTextInput() {
+        @Nullable var target = ui.focusManager().currentFocus();
+        @Nullable var hits = ui.lastHitTestSnapshot();
+        return target != null && target.widget() instanceof TextInput field && hits != null
+                && field.isMounted() && !hits.isBlocked(target.widget(), null) ? field : null;
+    }
+
     /// Session identity held by the native callback.
     private long imeSession;
 
@@ -616,9 +646,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (event.action() == KeyAction.UP) return false;
         int primary = MAC_OS ? KeyEvent.META : KeyEvent.CTRL;
         if (event.modifiersMask() != primary) return false;
-        if (!(focusedEditor() instanceof TextInput field) || field.hasPreedit()) return false;
-        if (field.isReadOnly() && (event.physicalKey() == PhysicalKey.X || event.physicalKey() == PhysicalKey.V))
-            return true;
+        if (!(focusedTextInput() instanceof TextInput field) || field.hasPreedit()) return false;
+        boolean cutOrPaste = event.physicalKey() == PhysicalKey.X || event.physicalKey() == PhysicalKey.V;
+        if (cutOrPaste && !field.acceptsEdits()) return field.isReadOnly();
         int start = field.selectionStartUtf16(), end = field.selectionEndUtf16();
         long revision = field.editRevision(), connection = field.sessionId();
         switch (event.physicalKey()) {
@@ -889,7 +919,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         requireOpen();
         Objects.requireNonNull(listener);
         if (clipboard == null) return () -> {};
-        var remove = ClipboardSubscriptions.observe(clipboard, () -> input(listener));
+        var remove = CLIPBOARD_SUBS.observe(clipboard, () -> input(listener));
         clipboardRemovals.add(remove);
         return () -> {
             if (clipboardRemovals.remove(remove)) remove.run();

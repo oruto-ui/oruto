@@ -15,8 +15,10 @@ import cloud.oruto.core.semantics.SemanticsBus;
 import cloud.oruto.core.layout.BoxConstraints;
 import cloud.oruto.core.scene.SceneProjector;
 import cloud.oruto.scene.tree.Scene;
+import cloud.oruto.text.TextLayoutEngine;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +81,10 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     private final Map<CommitPhase, Runnable> hooks = new EnumMap<>(CommitPhase.class);
     /// Live animation registrations, including paused ones.
     private final List<Registration> tickers = new ArrayList<>();
+    /// Reused iteration snapshot so steady-state ticks allocate nothing.
+    private @Nullable Registration @Nullable [] tickerBuffer;
+    /// Reusable paragraph layout engine shared across widgets on this writer thread.
+    private @Nullable TextLayoutEngine textLayoutEngine;
     /// FIFO after successful publication.
     private final ArrayDeque<Runnable> after = new ArrayDeque<>();
     /// Last completed logical publication.
@@ -290,6 +296,23 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         if (entry.ticker.isActive() && phase == IDLE) onWorkPending();
     }
 
+    /// Notifies the runtime when an already-registered ticker resumes activity while idle.
+    public void notifyTickerActive() {
+        checkThread();
+        if (phase == IDLE) onWorkPending();
+    }
+
+    /// Returns a reusable writer-thread layout engine initialized with default dictionaries.
+    public TextLayoutEngine textLayoutEngine() {
+        checkThread();
+        TextLayoutEngine engine = textLayoutEngine;
+        if (engine == null) {
+            engine = TextLayoutEngine.withDefaultDictionaries();
+            textLayoutEngine = engine;
+        }
+        return engine;
+    }
+
     /// Reports actual demand, excluding dormant controllers.
     @Override
     public boolean hasPendingWork() {
@@ -338,11 +361,32 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
 
     /// Tickers may unregister through disposal during error recovery.
     private void advance() {
-        for (var registration : List.copyOf(tickers)) {
+        int count = tickers.size();
+        if (count == 0) return;
+        if (count == 1) {
+            var registration = tickers.getFirst();
             if (!registration.scope.isDisposed() && registration.ticker.isActive()) {
                 pending |= DirtyDomain.REACTIVE.mask();
                 tick(registration.scope, () -> registration.ticker.tick(frameTime));
             }
+            return;
+        }
+        @Nullable Registration[] buffer = tickerBuffer;
+        if (buffer == null || buffer.length < count) {
+            buffer = new @Nullable Registration[count];
+            tickerBuffer = buffer;
+        }
+        for (int i = 0; i < count; i++) buffer[i] = tickers.get(i);
+        try {
+            for (int i = 0; i < count; i++) {
+                var registration = Objects.requireNonNull(buffer[i]);
+                if (!registration.scope.isDisposed() && registration.ticker.isActive()) {
+                    pending |= DirtyDomain.REACTIVE.mask();
+                    tick(registration.scope, () -> registration.ticker.tick(frameTime));
+                }
+            }
+        } finally {
+            Arrays.fill(buffer, 0, count, null);
         }
     }
 
@@ -426,8 +470,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     @SuppressWarnings("try")
     public @Nullable CommitSnapshot commitFrame(long frameTimeNanos) {
         requireIdle();
-        if (!hasPendingWork()) return null;
         workNotified = false;
+        if (!hasPendingWork()) return null;
         frameTime = frameClock == null ? frameTimeNanos : frameClock.applyAsLong(frameTimeNanos);
         boolean completed = false;
         try {
@@ -502,6 +546,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             frameClock = null;
             hooks.clear();
             tickers.clear();
+            tickerBuffer = null;
+            textLayoutEngine = null;
             phase = IDLE;
         }
     }

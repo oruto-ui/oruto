@@ -2,19 +2,25 @@ package cloud.oruto.core.tests;
 
 import org.jetbrains.annotations.*;
 import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.control.Button;
 import cloud.oruto.core.control.TextInput;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.focus.FocusTarget;
 import cloud.oruto.core.host.*;
+import cloud.oruto.core.input.PhysicalKey;
 import cloud.oruto.spi.clipboard.*;
 import cloud.oruto.spi.host.*;
 import cloud.oruto.spi.ime.*;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import cloud.oruto.spi.surface.HostKeyAction;
+import cloud.oruto.spi.surface.HostKeyEvent;
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -43,8 +49,13 @@ class WindowHostSessionUtilitiesTest {
         }
         /// Replaces the platform hook.
         @Override public void setChangeListener(@Nullable Runnable listener) { changes = listener; }
+        /// Last payload written through the mock clipboard.
+        private final AtomicReference<@Nullable String> written = new AtomicReference<>();
         /// Simulated local write.
-        @Override public void write(DataTransfer value) { if (changes != null) changes.run(); }
+        @Override public void write(DataTransfer value) {
+            written.set(value.getText());
+            if (changes != null) changes.run();
+        }
         /// Empty selection.
         @Override public CompletableFuture<DataTransfer> readAsync() { return CompletableFuture.completedFuture(DataTransfer.empty()); }
         /// No formats.
@@ -151,6 +162,43 @@ class WindowHostSessionUtilitiesTest {
             session.mount(TextInput.of("replacement"));
             session.onFocusChanged(true);
             assertNull(focus.currentFocus());
+        }
+    }
+
+    /// All twelve function key positions reach the shortcut filter without printable text.
+    @Test void functionRow() {
+        var host = new WindowHostSessionTest.Host();
+        var runtime = new UiRuntime();
+        var keys = new ArrayList<PhysicalKey>();
+        try (var session = new WindowHostSession(host, host, runtime, (surface, scene, damage) -> true,
+                new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+            session.mount(Button.of("Root"));
+            runtime.inputDispatcher().setKeyFilter(key -> keys.add(key.physicalKey()));
+            for (int i = 1; i <= 12; i++) {
+                session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 111 + i, 0, null, 0, i));
+                assertEquals(PhysicalKey.valueOf("F" + i), keys.get(i - 1));
+            }
+        }
+    }
+
+    /// Read-only fields keep Ctrl+A and Ctrl+C working while blocking cut and paste.
+    @Test void readOnlyCopyAndSelectAll() {
+        var host = new Host();
+        var window = new Window();
+        var field = TextInput.of("readonly").readOnly(true);
+        boolean mac = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
+        int primary = mac ? cloud.oruto.core.input.KeyEvent.META : cloud.oruto.core.input.KeyEvent.CTRL;
+        try (var session = window.open(host)) {
+            session.mount(field);
+            assertTrue(session.runtime().focusManager().requestFocus(new FocusTarget(field), true));
+            field.select(0, 0);
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'A', 0, null, primary, 1));
+            assertEquals(0, field.selectionStartUtf16());
+            assertEquals(8, field.selectionEndUtf16());
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'C', 0, null, primary, 2));
+            assertEquals("readonly", host.written.get());
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'X', 0, null, primary, 3));
+            assertEquals("readonly", field.text());
         }
     }
 }

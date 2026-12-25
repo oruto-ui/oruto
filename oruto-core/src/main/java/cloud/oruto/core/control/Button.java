@@ -33,6 +33,10 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Button extends Control<Button, ControlBehavior<Button>> {
+    /// Shared stateless interaction handler.
+    private static final ControlBehavior<Button> BEHAVIOR = new Behavior();
+    /// Shared stateless default skin.
+    private static final ControlSkin<Button> SKIN = new Skin();
     /// Visible label and default accessible name.
     private final String label;
     /// Activation listener.
@@ -44,7 +48,7 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
 
     /// Creates a button with the standard presentation.
     public Button(String label) {
-        super(new Behavior(), new Skin());
+        super(BEHAVIOR, SKIN);
         this.label = Objects.requireNonNull(label);
     }
 
@@ -74,6 +78,12 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
     @Override
     public boolean exportsDynamicBaseline() {
         return true;
+    }
+
+    /// Buttons expose no moving hit-test subparts.
+    @Override
+    public boolean hasDynamicHitGeometry() {
+        return false;
     }
 
     /// Whether this binding currently owns a press.

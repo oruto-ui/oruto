@@ -186,15 +186,48 @@ public final class WindowManager implements AutoCloseable {
 
     /// Attaches tracking and lifecycle listeners for a newly created or adopted window.
     private void attachManaged(ManagedWindow managed, WindowHostSession session) {
-        liveWindows.add(managed);
-        if (managed.key() != null) byKey.put(managed.key(), managed);
-        if (managed.isPrimary()) primaryWindow = managed;
-        if (managed.owner() != null) managed.owner().addOwnedChild(managed);
-        publishWindows();
-        if (session.isWindowFocused()) focusedSignal.set(managed);
-        session.setCloseHandler(managed::requestClose);
-        session.addFocusListener(focused -> handleFocusChanged(managed, focused));
-        session.addCloseListener(() -> handleWindowClosed(managed));
+        @Nullable ManagedWindow previousPrimary = primaryWindow;
+        @Nullable ManagedWindow previousFocused = focusedSignal.peek();
+        @Nullable java.util.function.Consumer<Boolean> focusListener = null;
+        @Nullable Runnable closeListener = null;
+        boolean addedLive = false;
+        boolean addedKey = false;
+        boolean addedChild = false;
+        boolean closeHandlerSet = false;
+        try {
+            focusListener = focused -> handleFocusChanged(managed, focused);
+            closeListener = () -> handleWindowClosed(managed);
+            session.setCloseHandler(managed::requestClose);
+            closeHandlerSet = true;
+            session.addFocusListener(focusListener);
+            session.addCloseListener(closeListener);
+            liveWindows.add(managed);
+            addedLive = true;
+            if (managed.key() != null) {
+                byKey.put(managed.key(), managed);
+                addedKey = true;
+            }
+            if (managed.isPrimary()) primaryWindow = managed;
+            if (managed.owner() != null) {
+                managed.owner().addOwnedChild(managed);
+                addedChild = true;
+            }
+            publishWindows();
+            if (session.isWindowFocused()) focusedSignal.set(managed);
+        } catch (RuntimeException | Error ex) {
+            if (addedChild && managed.owner() != null) managed.owner().removeOwnedChild(managed);
+            if (addedKey && managed.key() != null) byKey.remove(managed.key(), managed);
+            if (managed.isPrimary()) primaryWindow = previousPrimary;
+            if (addedLive) {
+                liveWindows.remove(managed);
+                publishWindows();
+            }
+            if (focusedSignal.peek() != previousFocused) focusedSignal.set(previousFocused);
+            if (closeListener != null) session.removeCloseListener(closeListener);
+            if (focusListener != null) session.removeFocusListener(focusListener);
+            if (closeHandlerSet) session.setCloseHandler(session::close);
+            throw ex;
+        }
     }
 
     /// Finishes initialization and mounting for a window opened through {@link #open(WindowSpec)}.

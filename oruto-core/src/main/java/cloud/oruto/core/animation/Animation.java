@@ -99,6 +99,7 @@ public abstract sealed class Animation implements FrameTicker permits AnimationC
         if (rate > 0 && elapsed >= durationNanos) drive(0, this, false);
         else if (rate < 0 && elapsed <= 0) drive(durationNanos, this, false);
         starting = playing = true;
+        if (runtime != null && rate != 0) runtime.notifyTickerActive();
     }
 
     /// Stops requesting ticks without moving the playhead.
@@ -118,8 +119,10 @@ public abstract sealed class Animation implements FrameTicker permits AnimationC
     public final void setRate(float rate) {
         checkControl();
         if (!Float.isFinite(rate)) throw new IllegalArgumentException("Nonfinite playback rate");
+        boolean resumed = this.rate == 0 && rate != 0;
         if (this.rate == 0) starting = true;
         this.rate = rate;
+        if (resumed && playing && runtime != null) runtime.notifyTickerActive();
     }
 
     /// Whether this clock needs another frame.

@@ -56,6 +56,13 @@ final class RichTextWidgetAndFeaturesTest {
             }
             assertEquals(CursorShape.POINTER, rich.cursorShape(false, false));
             assertEquals(1, clicks.get());
+            var beforeHyphens = rich.lastLayoutResult();
+            rich.hyphens(Hyphens.AUTO);
+            ui.commitFrame(1);
+            assertNotSame(beforeHyphens, rich.lastLayoutResult());
+            ui.unmount();
+            ui.commitFrame(2);
+            assertNull(rich.lastLayoutResult());
         }
     }
 }

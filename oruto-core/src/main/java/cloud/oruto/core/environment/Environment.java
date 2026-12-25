@@ -18,6 +18,7 @@ import cloud.oruto.text.WritingMode;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -67,6 +68,8 @@ public final class Environment {
     public static final EnvironmentKey<Float> RENDER_SCALE = EnvironmentKey.of(() -> 1f);
     /// Empty snapshot shared across roots.
     private static final Environment EMPTY = new Environment(Map.of());
+    /// Distinguishes an explicit null override from an absent binding in immutable maps.
+    private static final Object NULL_SENTINEL = new Object();
     /// Distinct immutable bindings.
     private final @Unmodifiable Map<EnvironmentKey<?>, Object> values;
 
@@ -82,11 +85,13 @@ public final class Environment {
 
     /// Replaces one binding without changing the source.
     public <T> Environment with(EnvironmentKey<T> key, T value) {
-        if (key == RENDER_SCALE && value instanceof Float scale && (!(scale > 0) || !Float.isFinite(scale))) {
+        if (key == RENDER_SCALE && (!(value instanceof Float scale) || !(scale > 0) || !Float.isFinite(scale))) {
             throw new IllegalArgumentException("Invalid render scale");
         }
+        Object stored = value == null ? NULL_SENTINEL : value;
+        if (stored.equals(values.get(key))) return this;
         var copy = new HashMap<>(values);
-        copy.put(key, value);
+        copy.put(key, stored);
         return new Environment(Map.copyOf(copy));
     }
 
@@ -94,7 +99,8 @@ public final class Environment {
     @SuppressWarnings("unchecked")
     public <T> T get(EnvironmentKey<T> key) {
         @Nullable Object value = values.get(key);
-        return value == null ? key.defaultValue() : (T) value;
+        if (value == null) return key.defaultValue();
+        return value == NULL_SENTINEL ? (T) null : (T) value;
     }
 
     /// Whether the snapshot explicitly contains this key.
@@ -105,9 +111,30 @@ public final class Environment {
     /// Overlays all explicit provider bindings.
     public Environment overlay(Environment overrides) {
         if (overrides.values.isEmpty()) return this;
+        if (values.isEmpty()) return overrides;
+        boolean changed = false;
+        for (var entry : overrides.values.entrySet()) {
+            if (!Objects.equals(values.get(entry.getKey()), entry.getValue())) {
+                changed = true;
+                break;
+            }
+        }
+        if (!changed) return this;
         var copy = new HashMap<>(values);
         copy.putAll(overrides.values);
         return new Environment(Map.copyOf(copy));
+    }
+
+    /// Compares explicit bindings, including explicit null overrides.
+    @Override
+    public boolean equals(@Nullable Object other) {
+        return this == other || other instanceof Environment env && values.equals(env.values);
+    }
+
+    /// Hashes explicit bindings.
+    @Override
+    public int hashCode() {
+        return values.hashCode();
     }
 
     /// A popup inherits its logical owner's context and its host's physical scale.

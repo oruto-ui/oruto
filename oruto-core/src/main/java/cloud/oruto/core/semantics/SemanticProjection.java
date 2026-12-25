@@ -59,7 +59,7 @@ final class SemanticProjection {
     SemanticProjection(HitTestSnapshot hits, @Nullable SemanticProjection previous, long nextPart) {
         var links = new LinkedHashMap<Long, Target>();
         var children = new HashMap<Long, List<Long>>();
-        var scrolling = new HashSet<Long>();
+        @Nullable HashSet<Long> scrolling = null;
         var parts = new HashMap<Target, Long>();
         long root = 0;
         for (var hit : hits.entries()) {
@@ -68,7 +68,10 @@ final class SemanticProjection {
             var target = new Target(widget, hit.partId());
             @Nullable Widget parent = widget.parent();
             if (parent instanceof ScrollView || parent instanceof VirtualList<?>
-                    || parent != null && scrolling.contains(parent.nodeId())) scrolling.add(id);
+                    || parent != null && scrolling != null && scrolling.contains(parent.nodeId())) {
+                if (scrolling == null) scrolling = new HashSet<>();
+                scrolling.add(id);
+            }
             if (hit.partId() != null) {
                 @Nullable SemanticNode old = previous == null ? null : previous.byTarget.get(target);
                 id = old == null ? nextPart-- : old.semanticId();
@@ -95,7 +98,7 @@ final class SemanticProjection {
             long id = link.getKey();
             var target = link.getValue();
             var node = describe(id, hits, hits.entries().get(i++), children.getOrDefault(id, List.of()),
-                    scrolling.contains(target.widget().nodeId()));
+                    scrolling != null && scrolling.contains(target.widget().nodeId()));
             @Nullable SemanticNode old = previous == null ? null : previous.byTarget.get(target);
             if (!node.equals(old)) changed.add(node);
             else node = Objects.requireNonNull(old);

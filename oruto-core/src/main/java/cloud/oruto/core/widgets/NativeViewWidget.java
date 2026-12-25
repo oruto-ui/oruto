@@ -57,20 +57,15 @@ public final class NativeViewWidget extends Widget {
         if (attached != null) attached.accept(handle);
     }
 
-    /// Rounds corresponding edges together.
-    private static IntRect snap(Rect r, float scale) {
-        int x = Math.round(r.x() * scale), y = Math.round(r.y() * scale);
-        return new IntRect(x, y, Math.round(r.maxX() * scale) - x, Math.round(r.maxY() * scale) - y);
-    }
-
     /// Projects committed bounds through ancestor scroll and clip state.
     private void sync() {
         if (handle == null) return;
         @Nullable var hits = runtime().hitTestSnapshot(runtime().commitVersion());
         @Nullable var entry = hits == null ? null : hits.entry(this, null);
         float scale = Objects.requireNonNull(environment().get(WindowHostSession.CURRENT)).surfaceScaleFactor();
-        var bounds = entry == null ? IntRect.EMPTY : snap(entry.worldBounds(), scale);
-        var clip = entry == null ? IntRect.EMPTY : snap(entry.clipBounds().intersect(entry.worldBounds()), scale);
+        var bounds = entry == null ? IntRect.EMPTY : PixelSnapper.snap(entry.worldBounds(), scale);
+        var clip = entry == null ? IntRect.EMPTY
+                : PixelSnapper.snap(entry.clipBounds().intersect(entry.worldBounds()), scale);
         var placement = new NativeViewPlacement(bounds, clip, scale, !clip.isEmpty(),
                 hits != null && entry != null && hits.isBlocked(this, null));
         handle.updatePlacement(placement);

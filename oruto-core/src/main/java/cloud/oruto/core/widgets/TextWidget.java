@@ -25,7 +25,6 @@ import cloud.oruto.text.FontFallbackChain;
 import cloud.oruto.text.TextAlign;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.TextLayoutConstraints;
-import cloud.oruto.text.TextLayoutEngine;
 import cloud.oruto.text.TextLayoutResult;
 import cloud.oruto.text.TextParagraph;
 import cloud.oruto.text.TextStyle;
@@ -40,8 +39,6 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextWidget extends TextBlock {
-    /// Reused for intrinsic and final measurements of this widget.
-    private final TextLayoutEngine engine = TextLayoutEngine.withDefaultDictionaries();
     /// Optional local preferences take precedence over inherited style.
     private @Nullable @Unmodifiable List<String> families;
     /// Optional local slant.
@@ -279,7 +276,7 @@ public final class TextWidget extends TextBlock {
         var limits = new TextLayoutConstraints(in.maxInline, in.mode, in.direction, in.align, revision, 64,
                 in.maxLines, in.overflow, in.hyphens, null, in.locale);
         var paragraph = TextParagraph.of(in.text, style);
-        var layout = engine.layout(paragraph, limits);
+        var layout = runtime().textLayoutEngine().layout(paragraph, limits);
         // Shrink loose inline boxes to the widest shaped line, then re-align inside that box when needed.
         if (Float.isFinite(in.maxInline) && in.minInline < in.maxInline) {
             boolean vertical = in.mode.isVertical();
@@ -294,7 +291,7 @@ public final class TextWidget extends TextBlock {
             if (chosenInline < in.maxInline && shifted) {
                 var alignedLimits = new TextLayoutConstraints(chosenInline, in.mode, in.direction, in.align,
                         revision, 64, in.maxLines, in.overflow, in.hyphens, null, in.locale);
-                layout = engine.layout(paragraph, alignedLimits);
+                layout = runtime().textLayoutEngine().layout(paragraph, alignedLimits);
             }
         }
         return layout;

@@ -54,6 +54,8 @@ final class FramePump implements AutoCloseable {
     private volatile boolean trimming;
     /// A fresh browser baseline is needed even without a new commit.
     private volatile boolean replay;
+    /// Forces the next newly published frame to repaint full damage without replaying the stale base.
+    private volatile boolean resetDamage;
     /// Last version submitted to the mirror channel.
     private long enqueued = -1;
     /// Set when no more producers can publish.
@@ -193,8 +195,9 @@ final class FramePump implements AutoCloseable {
                     continue;
                 }
                 base = base == null ? Objects.requireNonNull(delta.fullSnapshot()) : SceneDeltaEngine.apply(base, delta);
-                if (replay) {
+                if (replay || resetDamage) {
                     replay = false;
+                    resetDamage = false;
                     previous = null;
                 }
                 render(base);
@@ -278,7 +281,7 @@ final class FramePump implements AutoCloseable {
     /// Forces the next submission to repaint the full surface rather than reusing prior damage.
     void invalidateDamage() {
         if (worker == null) previous = null;
-        else replay = true;
+        else resetDamage = true;
     }
 
     /// Retains the delta base but forces full damage after reactivation.

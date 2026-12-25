@@ -177,4 +177,23 @@ final class AnimationTest {
         runtime.commitFrame(100);
         assertEquals(1, cues.size());
     }
+
+    /// Resuming an already-registered animation notifies the idle work-pending listener.
+    @Test
+    void resumeNotifiesWorkPending() {
+        var wakeups = new java.util.concurrent.atomic.AtomicInteger();
+        try (var runtime = new UiRuntime(); var scope = new EffectScope()) {
+            runtime.setWorkPendingListener(wakeups::incrementAndGet);
+            var track = new AnimationController(runtime, scope, 100, Timeline.of(new KeyFrame(0, 0), new KeyFrame(1, 1)));
+            assertEquals(0, wakeups.get());
+            track.play();
+            assertEquals(1, wakeups.get());
+            runtime.commitFrame(0);
+            track.setRate(0);
+            runtime.commitFrame(10);
+            int beforeResume = wakeups.get();
+            track.setRate(1);
+            assertEquals(beforeResume + 1, wakeups.get());
+        }
+    }
 }

@@ -37,7 +37,6 @@ import cloud.oruto.text.FontSynthesis;
 import cloud.oruto.text.TextAlign;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.TextLayoutConstraints;
-import cloud.oruto.text.TextLayoutEngine;
 import cloud.oruto.text.TextLayoutResult;
 import cloud.oruto.text.TextParagraph;
 import cloud.oruto.text.TextStyle;
@@ -364,7 +363,7 @@ public final class DragManager {
                 activeTargetSignal.set(null);
                 activeEffectSignal.set(DragEffect.NONE);
             });
-            if (runtime.currentPhase() != CommitPhase.STRUCTURAL_RECONCILIATION) {
+            if (interactivePhase()) {
                 runtime.requestCommit(DirtyDomain.PAINT);
             }
         }
@@ -414,13 +413,20 @@ public final class DragManager {
         clearCachedLabel();
         stopAutoScroll();
         publishSignals(false, null, null, DragEffect.NONE);
-        if (runtime.currentPhase() != CommitPhase.STRUCTURAL_RECONCILIATION) {
+        if (interactivePhase()) {
             runtime.requestCommit(DirtyDomain.PAINT);
         }
         sourceHandler.onDragEnd(source, result);
     }
 
-    /// Updates reactive drag state safely across IDLE, EVENT_BATCH, and STRUCTURAL_RECONCILIATION.
+    /// Whether direct signal and commit-request mutations are permitted in the current phase.
+    private boolean interactivePhase() {
+        var phase = runtime.currentPhase();
+        return phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
+                || phase == CommitPhase.POST_COMMIT_EFFECTS;
+    }
+
+    /// Updates reactive drag state safely across interactive and commit phases.
     private void publishSignals(boolean isDragging, @Nullable Widget source, @Nullable Widget target,
                                 DragEffect effect) {
         syncSignal(() -> {
@@ -431,12 +437,12 @@ public final class DragManager {
         });
     }
 
-    /// Runs a signal mutation immediately when permitted, or defers it after commit during reconciliation.
+    /// Runs a signal mutation immediately when permitted, or defers it after commit during guarded phases.
     private void syncSignal(Runnable mutation) {
-        if (runtime.currentPhase() == CommitPhase.STRUCTURAL_RECONCILIATION) {
-            runtime.scheduleAfterCommit(mutation);
-        } else {
+        if (interactivePhase()) {
             Signal.batch(mutation);
+        } else {
+            runtime.scheduleAfterCommit(mutation);
         }
     }
 
@@ -505,20 +511,22 @@ public final class DragManager {
         return null;
     }
 
-    /// Walks up from the topmost hit widget to find the nearest accepting drop target.
+    /// Searches through translucent hit layers to find the nearest accepting drop target.
     private static @Nullable Widget findDropTarget(HitTestSnapshot frame, float x, float y,
                                                    PointerKind kind, DragPayload payload) {
-        int index = frame.hitIndex(x, y, kind, frame.entries().size());
-        if (index < 0) return null;
-        Widget start = frame.entries().get(index).widget();
-        for (@Nullable Widget w = start; w != null; w = w.parent()) {
-            if (w.isMounted() && !isAncestorDisabled(w) && !frame.isBlocked(w, null)) {
-                @Nullable WidgetDropHandler handler = w.dropTarget();
-                if (handler != null && handler.canAccept(payload)) {
-                    return w;
+        int index = frame.entries().size();
+        while ((index = frame.hitIndex(x, y, kind, index)) >= 0) {
+            var entry = frame.entries().get(index);
+            for (@Nullable Widget w = entry.widget(); w != null; w = w.parent()) {
+                if (w.isMounted() && !isAncestorDisabled(w) && !frame.isBlocked(w, null)) {
+                    @Nullable WidgetDropHandler handler = w.dropTarget();
+                    if (handler != null && handler.canAccept(payload)) {
+                        return w;
+                    }
                 }
+                if (w.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) return null;
             }
-            if (w.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) break;
+            if (entry.policy() != HitTestPolicy.TRANSLUCENT) break;
         }
         return null;
     }
@@ -801,7 +809,7 @@ public final class DragManager {
         var style = TextStyle.builder(chain, 12.5f).build();
         var limits = new TextLayoutConstraints(280f, WritingMode.HORIZONTAL_TB,
                 TextDirection.AUTO, TextAlign.START, 1L, 1);
-        var result = new TextLayoutEngine().layout(TextParagraph.of(text, style), limits);
+        var result = runtime.textLayoutEngine().layout(TextParagraph.of(text, style), limits);
         cachedLabelText = text;
         cachedLabelFonts = chain;
         cachedLabelLayout = result;

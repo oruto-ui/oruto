@@ -1,5 +1,6 @@
 package cloud.oruto.core.input;
 
+import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.focus.FocusOrigin;
 import cloud.oruto.core.focus.FocusManager;
 import cloud.oruto.core.CommitPhase;
@@ -232,8 +233,8 @@ public final class InputDispatcher {
         pending = sample;
         try {
             var entry = index >= 0 ? frame.entries().get(index) : null;
-            if (runtime.currentPhase() == CommitPhase.IDLE) runtime.runEventBatch(() -> hover(entry, sample));
-            else hover(entry, sample);
+            if (runtime.currentPhase() == CommitPhase.IDLE) runtime.runEventBatch(() -> hover(entry));
+            else hover(entry);
         } finally {
             pending = null;
         }
@@ -242,11 +243,27 @@ public final class InputDispatcher {
     /// Clears hover and cancels all active pointer captures (for example on window deactivation).
     public void cancelAllInteractions() {
         runtime.checkThread();
-        runtime.dragManager().cancel();
-        if (hovered != null) hover(null, null);
-        for (int i = captures.size() - 1; i >= 0; i--) {
-            if (i < captures.size()) abort(captures.get(i));
+        Arrays.fill(composingKeys, false);
+        @Nullable Throwable failure = null;
+        try {
+            Signal.batch(() -> {
+                runtime.dragManager().cancel();
+                if (hovered != null) hover(null);
+            });
+        } catch (RuntimeException | Error ex) {
+            failure = ex;
         }
+        for (int i = captures.size() - 1; i >= 0; i--) {
+            if (i >= captures.size()) continue;
+            try {
+                abort(captures.get(i));
+            } catch (RuntimeException | Error ex) {
+                if (failure == null) failure = ex;
+                else if (failure != ex) failure.addSuppressed(ex);
+            }
+        }
+        if (failure instanceof RuntimeException ex) throw ex;
+        if (failure instanceof Error ex) throw ex;
     }
 
     /// Keeps the captured part addressable until the control has disarmed.
@@ -361,7 +378,7 @@ public final class InputDispatcher {
         }
         if (event.kind() != PointerKind.TOUCH) {
             boolean leave = event.action() == PointerAction.LEAVE || event.action() == PointerAction.CANCEL;
-            hover(!leave && index >= 0 ? frame.entries().get(index) : null, event);
+            hover(!leave && index >= 0 ? frame.entries().get(index) : null);
         }
         if (event.action() == PointerAction.DOWN || event.action() == PointerAction.SCROLL) dismissHints();
         if (active != null) {
@@ -422,7 +439,7 @@ public final class InputDispatcher {
     }
 
     /// Hover tracks only the physical mouse or pen target, including independent subparts.
-    private void hover(@Nullable HitTestEntry entry, @Nullable PointerEvent sample) {
+    private void hover(@Nullable HitTestEntry entry) {
         if (entry != null && !enabled(entry)) entry = null;
         @Nullable Widget next = entry == null ? null : entry.widget();
         @Nullable PartId part = entry == null ? null : entry.partId();
@@ -480,9 +497,12 @@ public final class InputDispatcher {
                 if (event.action() == PointerAction.CANCEL || !pointer.isDefaultPrevented()) {
                     control.handlePointer(pointer);
                 } else if (event.action() == PointerAction.UP) {
-                    var cancel = new PointerEvent(event.pointerId(), event.kind(), PointerAction.CANCEL,
-                            event.x(), event.y(), event.timestampNanos(), event.surfaceGeneration(),
-                            event.presentedCommitVersion());
+                    var cancel = new PointerEvent(event.pointerId(), event.kind(), event.tool(),
+                            PointerAction.CANCEL, event.x(), event.y(), 0, 0, 0, false,
+                            event.button(), event.buttonsMask(), event.modifiersMask(),
+                            event.timestampNanos(), event.surfaceGeneration(),
+                            event.presentedCommitVersion(), event.predictedScrollEpoch(),
+                            event.scrollEpoch());
                     pointer.begin(cancel, target, part);
                     control.handlePointer(pointer);
                 }
@@ -664,7 +684,9 @@ public final class InputDispatcher {
 
     /// Closes transient hints without consuming the triggering event.
     private void dismissHints() {
-        for (int i = dismissals.size() - 1; i >= 0; i--) dismissals.get(i).run();
+        if (dismissals.isEmpty()) return;
+        var snapshot = List.copyOf(dismissals);
+        for (int i = snapshot.size() - 1; i >= 0; i--) snapshot.get(i).run();
     }
 
     /// Reports changes only below the common ancestor.

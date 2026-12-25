@@ -42,6 +42,10 @@ import org.jetbrains.annotations.Unmodifiable;
 public final class RangeSlider extends Control<RangeSlider, ControlBehavior<RangeSlider>> {
     /// Default pointer feedback for this control.
     private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.GRAB).build();
+    /// Shared stateless interaction handler.
+    private static final ControlBehavior<RangeSlider> BEHAVIOR = new Behavior();
+    /// Shared stateless default skin.
+    private static final ControlSkin<RangeSlider> SKIN = new Skin();
 
     /// Preserves cursor feedback when the application customizes other properties.
     @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
@@ -76,6 +80,8 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
     private final @Nullable Signal<Range> local;
     /// Called once per distinct requested change, never from source synchronization.
     private Consumer<Range> change;
+    /// Keeps the original grab point relative to each thumb center.
+    private float lowerGrab, upperGrab;
 
     /// Starts with local state.
     public RangeSlider(double min, double max, double step, double lower, double upper) {
@@ -85,7 +91,7 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
     /// Validates domain and initial values.
     private RangeSlider(double min, double max, double step, Range initial, @Nullable ReadableSignal<Range> external,
                         Consumer<Range> change) {
-        super(new Behavior(), new Skin());
+        super(BEHAVIOR, SKIN);
         if (!(min < max && step >= 0) || !Double.isFinite(max - min) || !Double.isFinite(step)
                 || initial.lower < min || initial.upper > max) {
             throw new IllegalArgumentException("Invalid slider domain");
@@ -167,9 +173,6 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
     /// One pointer per thumb. Input capture carries the thumb identity across moves.
     @NotNullByDefault
     private static final class Behavior implements ControlBehavior<RangeSlider> {
-        /// Keeps the original grab point relative to the thumb center.
-        private float lowerGrab, upperGrab;
-
         /// Whether an individual thumb part is disabled or blocked from pointer capture.
         private static boolean isThumbDisabled(RangeSlider c, HitTestSnapshot hits, PartId thumb) {
             return c.isPartDisabled(thumb)
@@ -215,8 +218,8 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
                 @Nullable PartId chosen = nearestThumb(c, hits, next);
                 if (chosen == null || isThumbDisabled(c, hits, chosen)) return;
                 c.adjust(chosen, next);
-                if (chosen == LOWER_THUMB) lowerGrab = 0;
-                else upperGrab = 0;
+                if (chosen == LOWER_THUMB) c.lowerGrab = 0;
+                else c.upperGrab = 0;
                 c.runtime().focusManager().requestFocus(new FocusTarget(c, chosen), false);
                 dispatcher.setPointerCapture(id, c, chosen);
                 c.setPartPseudoState(chosen, PseudoState.PRESSED, true);
@@ -229,8 +232,8 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
                 dispatcher.setPointerCapture(id, c, part);
                 var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
                 float grab = event.x() - Objects.requireNonNull(hits.entry(c, part)).worldBounds().centerX();
-                if (part == LOWER_THUMB) lowerGrab = grab;
-                else upperGrab = grab;
+                if (part == LOWER_THUMB) c.lowerGrab = grab;
+                else c.upperGrab = grab;
                 c.setPartPseudoState(part, PseudoState.PRESSED, true);
             } else if (pressed) {
                 @Nullable FocusTarget target = dispatcher.capturedTarget(id);
@@ -244,7 +247,7 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
                     var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
                     @Nullable HitTestEntry rail = hits.entry(c, TRACK);
                     var bounds = rail == null ? c.hitEntry().worldBounds() : rail.worldBounds();
-                    float x = event.x() - (part == LOWER_THUMB ? lowerGrab : upperGrab);
+                    float x = event.x() - (part == LOWER_THUMB ? c.lowerGrab : c.upperGrab);
                     if (bounds.width() > 0) {
                         double fraction = Math.clamp((x - bounds.x()) / bounds.width(), 0f, 1f);
                         c.adjust(part, c.min + fraction * (c.max - c.min));

@@ -15,8 +15,8 @@ final class ControllerSubscriptions implements ControllerListener {
     private final Object key;
     /// Selected input provider.
     final @Nullable ControllerCapability capability;
-    /// Snapshot supports window closure inside a callback.
-    private @Unmodifiable List<ControllerRouter> windows = List.of();
+    /// Snapshot supports window closure inside a callback and cross-thread driver delivery.
+    private volatile @Unmodifiable List<ControllerRouter> windows = List.of();
 
     /// Mirrors share the same stream for the owner and any active popup.
     ControllerSubscriptions(ControllerSubscriptions owner) {
@@ -41,11 +41,15 @@ final class ControllerSubscriptions implements ControllerListener {
         synchronized (HOSTS) {
             group = HOSTS.computeIfAbsent(key, identity -> new ControllerSubscriptions(host, nativeInput, identity));
         }
-        var next = new ArrayList<>(group.windows);
-        next.add(router);
-        group.windows = List.copyOf(next);
+        int count;
+        synchronized (group) {
+            var next = new ArrayList<>(group.windows);
+            next.add(router);
+            group.windows = List.copyOf(next);
+            count = next.size();
+        }
         try {
-            if (next.size() == 1 && group.capability != null) group.capability.setListener(group);
+            if (count == 1 && group.capability != null) group.capability.setListener(group);
             return group;
         } catch (RuntimeException | Error failure) {
             group.remove(router);
@@ -55,9 +59,13 @@ final class ControllerSubscriptions implements ControllerListener {
 
     /// Stops hardware polling at the final unsubscribe.
     void remove(ControllerRouter router) {
-        windows = windows.stream().filter(window -> window != router).toList();
-        if (!windows.isEmpty()) return;
-        synchronized (HOSTS) { HOSTS.remove(key); }
+        boolean empty;
+        synchronized (this) {
+            windows = windows.stream().filter(window -> window != router).toList();
+            empty = windows.isEmpty();
+        }
+        if (!empty) return;
+        synchronized (HOSTS) { HOSTS.remove(key, this); }
         if (capability != null) capability.setListener(null);
     }
 

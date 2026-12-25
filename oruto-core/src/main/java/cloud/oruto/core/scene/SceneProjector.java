@@ -95,6 +95,11 @@ public final class SceneProjector {
         return stage(root, version, viewport, scale, background, null);
     }
 
+    /// Encodes a non-colliding synthetic scene node ID with a role tag in the high byte.
+    private static long taggedId(long id, long role) {
+        return (role << 56) | (id & 0x00FF_FFFF_FFFF_FFFFL);
+    }
+
     /// Produces a candidate scene with an optional non-hit-testable top overlay (such as a drag preview).
     public Scene stage(@Nullable Widget root, long version, Size viewport, float scale, Color background,
                        @Nullable Consumer<Canvas> topOverlay) {
@@ -208,10 +213,10 @@ public final class SceneProjector {
             } else {
                 var parts = new ArrayList<SceneNode>(3);
                 // Decoration is outside the content clip so the outer shadow remains visible.
-                if (!tape.isEmpty()) parts.add(new DisplayListNode(-id, new Point(bounds.x(), bounds.y()), tape));
+                if (!tape.isEmpty()) parts.add(new DisplayListNode(taggedId(id, 1), new Point(bounds.x(), bounds.y()), tape));
                 parts.add(content);
                 if (!foregroundTape.isEmpty()) {
-                    parts.add(new DisplayListNode(Long.MIN_VALUE + (id ^ 0x55555555L),
+                    parts.add(new DisplayListNode(taggedId(id, 2),
                             new Point(bounds.x(), bounds.y()), foregroundTape));
                 }
                 result = new GroupNode(id, parts);
@@ -221,8 +226,8 @@ public final class SceneProjector {
             var area = new Rect(0, 0, bounds.width(), bounds.height());
             var overlay = DisplayList.record(canvas -> painter.paintOverlay(canvas, area));
             if (!overlay.isEmpty()) {
-                long overlayNodeId = Long.MIN_VALUE + id;
-                long clipNodeId = ~id;
+                long overlayNodeId = taggedId(id, 3);
+                long clipNodeId = taggedId(id, 4);
                 var node = new DisplayListNode(overlayNodeId, new Point(bounds.x(), bounds.y()), overlay);
                 result = new GroupNode(id, List.of(result, new ClipNode(clipNodeId, new RectClip(bounds), node)));
             }
@@ -327,7 +332,8 @@ public final class SceneProjector {
                 float sx = span.horizontalScale();
                 if (skew == 0 && sx == 1) draw(canvas, run, brush);
                 else if (run.orientation() == cloud.oruto.base.resource.GlyphOrientation.ROTATED_90_CW) {
-                    canvas.withTransform(new Affine(1, 0, 0, skew, 1, -skew * run.xOffset(0)), c -> draw(c, run, brush));
+                    float originX = run.glyphCount() > 0 ? run.xOffset(0) : 0f;
+                    canvas.withTransform(new Affine(1, 0, 0, skew, 1, -skew * originX), c -> draw(c, run, brush));
                 } else {
                     // Positive Y points down. Keep the baseline fixed and move ascenders right.
                     canvas.withTransform(new Affine(sx, -skew, (1 - sx) * span.x() + skew * span.y(), 0, 1, 0), c -> draw(c, run, brush));

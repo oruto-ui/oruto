@@ -68,11 +68,6 @@ public final class DirectorySystemFontProvider implements SystemFontProvider {
                 roots.toArray(Path[]::new));
     }
 
-    /// Built-in preferences usable without a host or a filesystem scan.
-    public static @Unmodifiable List<String> genericFamilies(String genericFamily, Locale locale) {
-        return SystemFontCatalog.genericFamilies(genericFamily, locale);
-    }
-
     /// All discovered faces.
     @Override public @Unmodifiable List<SystemFontDescriptor> availableFonts() { return catalog.availableFonts(); }
 

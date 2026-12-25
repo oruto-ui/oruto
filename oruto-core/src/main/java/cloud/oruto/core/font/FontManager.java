@@ -287,7 +287,7 @@ public final class FontManager implements AutoCloseable {
         var ranked = new LinkedHashMap<String, List<WebFontFaceSource>>();
         web.forEach((family, group) -> {
             var sources = new ArrayList<>(group);
-            sources.sort(Comparator.comparingInt(s -> rank(s.style(), request)));
+            sources.sort(Comparator.comparingLong(s -> rank(s.style(), request)));
             ranked.put(family, sources);
         });
         for (String name : order) {
@@ -345,7 +345,7 @@ public final class FontManager implements AutoCloseable {
         @Nullable var group = families.get(name);
         if (group == null) return;
         var sorted = new ArrayList<>(group);
-        sorted.sort(Comparator.comparingInt(c -> rank(c, request)));
+        sorted.sort(Comparator.comparingLong(c -> rank(c, request)));
         for (var candidate : sorted) {
             @Nullable var loaded = open(candidate);
             if (loaded == null) continue;
@@ -370,12 +370,12 @@ public final class FontManager implements AutoCloseable {
     }
 
     /// Reads axes only for shortlisted family members.
-    private int rank(Candidate c, Request request) {
+    private long rank(Candidate c, Request request) {
         int weight = c.weight;
         var slant = c.italic ? FontSlant.ITALIC : FontSlant.NORMAL;
         boolean variableMatch = false;
         @Nullable var loaded = open(c);
-        if (loaded == null) return Integer.MAX_VALUE;
+        if (loaded == null) return Long.MAX_VALUE;
         var face = loaded.face;
         float width = width(face.style());
         if (face.style().oblique()) slant = FontSlant.OBLIQUE;
@@ -393,17 +393,17 @@ public final class FontManager implements AutoCloseable {
         return distance(request, width, slant, weight, variableMatch);
     }
 
-    private static int rank(FontStyle style, Request request) {
+    private static long rank(FontStyle style, Request request) {
         return distance(request, width(style), style.oblique() ? FontSlant.OBLIQUE
                 : style.italic() ? FontSlant.ITALIC : FontSlant.NORMAL, style.weightClass(), false);
     }
 
-    private static int distance(Request request, float width, FontSlant slant, int weight, boolean variableMatch) {
+    private static long distance(Request request, float width, FontSlant slant, int weight, boolean variableMatch) {
         boolean wrongSide = request.stretch <= 100 ? width > request.stretch : width < request.stretch;
-        int distance = Math.round(Math.abs(width - request.stretch) * 100);
-        return (wrongSide ? 1_000_000_000 : 0) + distance * 40000
-                + 10000 * slantRank(slant, request.slant) + 2 * weightRank(weight, request.weight)
-                + (variableMatch ? 0 : 1);
+        long distance = Math.round(Math.abs(width - request.stretch) * 100d);
+        return (wrongSide ? 1_000_000_000L : 0L) + distance * 40_000L
+                + 10_000L * slantRank(slant, request.slant) + 2L * weightRank(weight, request.weight)
+                + (variableMatch ? 0L : 1L);
     }
 
     /// Resolves real variation axes before considering synthetic styling.

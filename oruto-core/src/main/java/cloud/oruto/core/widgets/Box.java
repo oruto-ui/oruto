@@ -99,8 +99,10 @@ public final class Box extends ContainerWidget {
     /// Enables clipping of the child without clipping the exterior shadow.
     public Box clipContent(boolean value) {
         checkMutation();
-        clip = value;
-        markDirty(DirtyDomain.PAINT);
+        if (clip != value) {
+            clip = value;
+            markDirty(DirtyDomain.PAINT);
+        }
         return this;
     }
 

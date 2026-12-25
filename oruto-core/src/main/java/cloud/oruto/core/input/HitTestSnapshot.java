@@ -302,19 +302,16 @@ public final class HitTestSnapshot {
             if (node.isDisabled()) return true;
         }
         var bounds = entry.worldBounds();
-        if (covered(index, bounds.centerX(), bounds.centerY(), ignoredBranch)) return true;
-        // A scrolled-offscreen widget behind a modal barrier must still be blocked.
-        if (bounds.intersect(entry.clipBounds()).isEmpty() && !barriers.isEmpty()) {
-            for (int i = barriers.size() - 1; i >= 0; i--) {
-                int next = barriers.get(i);
-                if (next <= index) break;
-                var barrier = entries.get(next);
-                if (ignoredBranch != null && within(barrier.widget(), ignoredBranch)) continue;
-                var clip = entry.clipBounds();
-                if (!clip.isEmpty() && barrier.worldBounds().contains(clip.centerX(), clip.centerY())
-                        && barrier.clipBounds().contains(clip.centerX(), clip.centerY())) {
-                    return true;
-                }
+        var visible = bounds.intersect(entry.clipBounds());
+        if (!visible.isEmpty()) {
+            if (covered(index, visible.centerX(), visible.centerY(), ignoredBranch)) return true;
+        } else if (covered(index, bounds.centerX(), bounds.centerY(), ignoredBranch)) {
+            return true;
+        } else if (!barriers.isEmpty()) {
+            // A scrolled-offscreen widget behind a modal barrier must still be blocked.
+            var clip = entry.clipBounds();
+            if (!clip.isEmpty() && covered(index, clip.centerX(), clip.centerY(), ignoredBranch)) {
+                return true;
             }
         }
         return false;

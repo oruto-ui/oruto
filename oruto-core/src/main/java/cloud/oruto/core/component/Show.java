@@ -17,6 +17,8 @@ public final class Show extends Widget {
     private final Supplier<? extends Widget> builder;
     /// Last observed choice.
     private boolean visible;
+    /// Whether the condition has been evaluated during this mount.
+    private boolean initialized;
 
     /// Saves the two independent lazy computations.
     private Show(BooleanSupplier condition, Supplier<? extends Widget> builder) {
@@ -37,9 +39,14 @@ public final class Show extends Widget {
     /// Only the condition participates in dependency tracking.
     @Override
     void attach() {
+        initialized = false;
         mountScope().effect(() -> {
-            visible = condition.getAsBoolean();
-            host().structure(this);
+            boolean next = condition.getAsBoolean();
+            if (!initialized || next != visible) {
+                initialized = true;
+                visible = next;
+                host().structure(this);
+            }
         });
     }
 

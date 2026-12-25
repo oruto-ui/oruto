@@ -18,7 +18,12 @@ import cloud.oruto.core.widgets.CrossAxisAlignment;
 import cloud.oruto.core.widgets.Flex;
 import cloud.oruto.core.widgets.FlexDirection;
 import cloud.oruto.core.widgets.Row;
+import cloud.oruto.core.widgets.ScrollView;
 import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.core.input.PointerAction;
+import cloud.oruto.core.input.PointerEvent;
+import cloud.oruto.core.input.PointerKind;
+import cloud.oruto.core.input.StylusTool;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.WritingMode;
 import java.util.List;
@@ -151,6 +156,29 @@ final class WritingModeAndSnappingTest {
                 assertEquals(1, geometry(child).devicePixelBounds().x());
                 assertEquals(1, geometry(child).devicePixelBounds().y());
             }
+        }
+    }
+
+    /// Vertical-RL horizontal scroll views preserve the reading offset from the right edge.
+    @Test
+    void verticalRlScrollPreservesReadingPosition() {
+        try (var ui = new UiRuntime()) {
+            var child = Box.create().size(300, 80);
+            var scroll = ScrollView.of(child).fitHeight(true);
+            ui.configureViewport(new Size(100, 80), 1, Color.TRANSPARENT);
+            ui.mount(scroll, Environment.empty().with(Environment.WRITING_MODE, WritingMode.VERTICAL_RL));
+            ui.commitFrame(0);
+            assertEquals(200, scroll.scrollX());
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE,
+                    PointerAction.SCROLL, 20, 20, 0, 0, 30, false, 0, 0, 0, 1,
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            ui.commitFrame(1);
+            assertEquals(170, scroll.scrollX());
+            child.size(400, 80);
+            ui.commitFrame(2);
+            assertEquals(270, scroll.scrollX());
+            scroll.scrollToStart();
+            assertEquals(300, scroll.scrollX());
         }
     }
 }

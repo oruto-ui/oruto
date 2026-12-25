@@ -37,7 +37,7 @@ import org.jetbrains.annotations.Unmodifiable;
 public final class VirtualList<T> extends ContainerWidget implements VirtualFocusHost, cloud.oruto.core.scene.OverlayPainter, cloud.oruto.core.input.HoverBoundary {
     /// Live row bindings survive reordering but never outlive a slot.
     @NotNullByDefault
-    private record Row<T>(Signal<T> value, IntSignal index, Widget widget) {}
+    private record Row<T>(RowBinding<T> binding, Widget widget) {}
 
     /// Fenwick sums support logarithmic scroll seeks and incremental height corrections.
     @NotNullByDefault
@@ -247,7 +247,7 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
     /// Mounted root of a row, if its index has already been realized.
     public @Nullable Widget realizedItem(int index) {
         for (var row : active.values()) {
-            if (row.index().peek() == index) return row.widget();
+            if (row.binding().index().peek() == index) return row.widget();
         }
         return null;
     }
@@ -306,7 +306,7 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
                 @Nullable Integer index = heights.positions.get(entry.getKey());
                 if (index == null) continue;
                 var row = entry.getValue();
-                updateRow(row.value(), values.get(index), row.index(), index);
+                updateRow(row.binding(), values.get(index), index);
             }
         });
     }
@@ -366,9 +366,8 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
             int i = n < visible ? pivot + n : pivot - 1 - (n - visible);
             Object id = heights.keys.get(i);
             if (active.containsKey(id)) continue;
-            var value = Signal.of(values.get(i));
-            var index = Signal.ofInt(i);
-            additions.put(id, new Row<>(value, index, builder.apply(value, index)));
+            var binding = bindRow(values.get(i), i);
+            additions.put(id, new Row<>(binding, builder.apply(binding.value(), binding.index())));
             remaining--;
         }
         for (int i = start; i < end; i++) {
@@ -407,14 +406,14 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
         var rowConstraints = new BoxConstraints(size.width(), size.width(), 0, Float.POSITIVE_INFINITY);
         for (var row : active.values()) {
             var metrics = cx.layout(row.widget(), rowConstraints, false);
-            heights.measured(row.index().peek(), metrics.height());
+            heights.measured(row.binding().index().peek(), metrics.height());
         }
         if (lock != null) restore(lock);
         clamp();
         pinned = gravity == AnchorGravity.END && offset >= contentExtent() - viewport;
         origin = Math.floor(offset * cx.scaleFactor()) / cx.scaleFactor();
         for (var row : active.values()) {
-            double top = heights.top(row.index().peek());
+            double top = heights.top(row.binding().index().peek());
             cx.place(row.widget(), 0, (float) (top - origin));
         }
         if (start != first() || limit != end() || active.size() < limit - start) cx.requestNextLayout();
@@ -470,7 +469,4 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
     @Override public void paintOverlay(cloud.oruto.scene.Canvas canvas, cloud.oruto.base.geometry.Rect bounds) {
         bars.paint(canvas, bounds);
     }
-
-    /// Visible height in logical pixels.
-    public float viewportExtent() { return viewport; }
 }

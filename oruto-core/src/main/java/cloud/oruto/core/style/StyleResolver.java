@@ -162,8 +162,8 @@ public final class StyleResolver implements AutoCloseable {
 
     /// Applies the highest matching rule in one sheet over earlier sheets.
     private <T> void consider(Rule<T> rule, boolean forced, int priority) {
-        var slot = slot(rule.key());
         if ((states & rule.required()) != rule.required() || rule.layer() == Layer.FORCED && !forced) return;
+        var slot = slot(rule.key());
         if (slot.winner != null && slot.winner.layer() == Layer.FORCED && rule.layer() != Layer.FORCED && priority < 2) {
             return;
         }
@@ -181,7 +181,10 @@ public final class StyleResolver implements AutoCloseable {
         var theme = env.get(StyleSheet.THEME);
         for (var rule : theme.rules) {
             if (rule.required() == 0 && rule.key().inherited() && parent != null && parent.environment != null
-                    && parent.environment.get(StyleSheet.THEME) == theme) continue;
+                    && parent.environment.get(StyleSheet.THEME) == theme) {
+                @Nullable var existing = slots.get(rule.key());
+                if (existing == null || existing.winner == null) continue;
+            }
             consider(rule, forced, 0);
         }
         for (var rule : sheet.rules) consider(rule, forced, 1);
@@ -193,7 +196,8 @@ public final class StyleResolver implements AutoCloseable {
     /// Resolves targets first, then advances presentations. Returns changed dirty-domain bits.
     public int resolve(Environment env, int pseudoStateMask, long frameTimeNanos, @Nullable StyleResolver parent) {
         if (closed || owner.isDisposed()) throw new IllegalStateException("Detached style resolver");
-        if (this.parent != parent || environment != env || states != pseudoStateMask) {
+        if (this.parent != parent || (environment != env && !Objects.equals(environment, env))
+                || states != pseudoStateMask) {
             this.parent = parent;
             environment = env;
             states = pseudoStateMask;
