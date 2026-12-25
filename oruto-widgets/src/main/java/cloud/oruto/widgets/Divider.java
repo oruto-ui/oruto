@@ -1,0 +1,73 @@
+package cloud.oruto.widgets;
+
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.core.control.*;
+import cloud.oruto.core.input.*;
+import cloud.oruto.core.layout.*;
+import cloud.oruto.core.semantics.*;
+import cloud.oruto.scene.*;
+import cloud.oruto.text.*;
+import cloud.oruto.widgets.icon.*;
+import cloud.oruto.widgets.theme.*;
+import org.jetbrains.annotations.*;
+
+/// A hairline separator along the inline axis or a fixed physical axis.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class Divider extends SpectrumControl<Divider> {
+    private final @Nullable Boolean vertical;
+    private @Nullable String label;
+    private float inset;
+
+    private Divider(@Nullable Boolean vertical) {
+        super(new ControlBehavior<>() {}, new Skin());
+        this.vertical = vertical;
+        focusable(false);
+        hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+    }
+
+    public static Divider auto() { return new Divider(null); }
+    public static Divider horizontal() { return new Divider(false); }
+    public static Divider vertical() { return new Divider(true); }
+    public Divider label(@Nullable String text) { label = text; return this; }
+    public Divider inset(float logicalPx) { inset = Math.max(0, logicalPx); return this; }
+    @Override public SemanticRole semanticRole() { return SemanticRole.SEPARATOR; }
+    @Override public @Nullable String semanticName() { return label; }
+
+    @NotNullByDefault
+    private static final class Skin implements ControlSkin<Divider> {
+        private boolean v;
+        private @Nullable TextLayoutResult text;
+        private float gap;
+
+        @Override public LayoutMetrics measure(Divider c, LayoutContext cx, BoxConstraints limits) {
+            v = c.vertical == null ? cx.writingMode().isVertical() : c.vertical;
+            var mode = v ? cx.writingMode().isVertical() ? cx.writingMode() : WritingMode.VERTICAL_LR
+                    : WritingMode.HORIZONTAL_TB;
+            boolean labeled = c.label != null && !c.label.isEmpty();
+            text = labeled ? c.shape(c.label, 0, mode, c.theme().fontSize(ControlSize.S)) : null;
+            gap = !labeled ? 0 : 16 + (text == null ? c.label.length() * 7f
+                    : v ? text.extent().height() : text.extent().width());
+            float span = limits.maxInline(mode);
+            if (!Float.isFinite(span)) span = gap + c.inset * 2 + 24;
+            float block = labeled ? c.theme().height(ControlSize.S) : 1;
+            var size = limits.constrain(v ? new Size(block, span) : new Size(span, block));
+            return LayoutMetrics.of(size.width(), size.height());
+        }
+
+        @Override public void paint(Divider c, Canvas canvas, Rect box, float scale) {
+            var p = c.theme().palette();
+            var rule = Brush.solid(c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST ? p.border() : p.borderSubtle());
+            float len = Math.max(0, ((v ? box.height() : box.width()) - gap) / 2 - c.inset);
+            float t = 1 / scale;
+            if (len > 0) for (int i = 0; i < 2; i++) {
+                float offset = c.inset + i * (len + gap);
+                canvas.fillRect(v ? new Rect(box.centerX() - t / 2, box.y() + offset, t, len)
+                        : new Rect(box.x() + offset, box.centerY() - t / 2, len, t), rule);
+            }
+            if (text != null) canvas.withClip(box, clip -> clip.drawGlyphRuns(text.glyphRuns(),
+                    box.centerX() - text.extent().width() / 2, box.centerY() - text.extent().height() / 2,
+                    Brush.solid(p.textSecondary())));
+        }
+    }
+}

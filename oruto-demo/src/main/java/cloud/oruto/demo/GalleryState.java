@@ -137,6 +137,8 @@ final class GalleryState {
         return CheckState.INDETERMINATE;
     });
     /// Whether live configuration sync is active.
+    final Signal<Boolean> showNotice = Signal.of(true);
+    final Signal<Boolean> showEdgeTag = Signal.of(true);
     final BooleanSignal liveSync = Signal.ofBoolean(true);
     /// Whether strict schema validation is active.
     final BooleanSignal strictMode = Signal.ofBoolean(false);
@@ -334,6 +336,8 @@ final class GalleryState {
         tier.set("standard");
         featTelemetry.set(true);
         featCaching.set(false);
+        showNotice.set(true);
+        showEdgeTag.set(true);
         liveSync.set(true);
         strictMode.set(false);
         alertThreshold.set(72f);

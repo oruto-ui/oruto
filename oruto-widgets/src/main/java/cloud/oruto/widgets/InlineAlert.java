@@ -1,0 +1,94 @@
+package cloud.oruto.widgets;
+
+import cloud.oruto.core.component.*;
+import cloud.oruto.core.widgets.*;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.semantics.*;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.text.*;
+import cloud.oruto.widgets.theme.*;
+import cloud.oruto.widgets.icon.*;
+import java.util.*;
+import cloud.oruto.core.layout.*;
+import org.jetbrains.annotations.*;
+
+/// Persistent in-flow notification with optional action and dismissal.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class InlineAlert extends Component {
+    private final Tone tone;
+    private final String title;
+    private final String message;
+    private @Nullable StandardIcon icon;
+    private @Nullable ActionButton action;
+    private @Nullable Runnable dismiss;
+
+    private InlineAlert(Tone tone, String title, String message) {
+        this.tone = tone;
+        this.title = title;
+        this.message = message;
+        icon = ToneColors.defaultIcon(tone);
+        semanticName(title);
+    }
+
+    public static InlineAlert of(Tone tone, String title) { return of(tone, title, ""); }
+    public static InlineAlert of(Tone tone, String title, String message) { return new InlineAlert(tone, title, message); }
+    public InlineAlert icon(@Nullable StandardIcon value) { icon = value; return this; }
+    public InlineAlert action(String label, Runnable onClick) {
+        action = ActionButton.of(label, onClick).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
+        return this;
+    }
+    public InlineAlert dismissible(Runnable onDismiss) { dismiss = onDismiss; return this; }
+
+    @Override public SemanticRole semanticRole() {
+        return tone == Tone.WARNING || tone == Tone.NEGATIVE ? SemanticRole.ALERT : SemanticRole.STATUS;
+    }
+
+    private Theme theme() { return Theme.from(environment()); }
+
+    @Override protected Widget build(BuildContext cx) {
+        var items = new ArrayList<Widget>();
+        if (icon != null) items.add(IconWidget.of(icon).size(16).style(s -> s.bind(StyleKey.FOREGROUND,
+                () -> ToneColors.accentColor(tone, theme().palette()))));
+        var heading = FormField.caption(environment(), () -> title);
+        heading.style(s -> s.fontSize(13).fontWeight(600).bind(StyleKey.FOREGROUND, () -> theme().palette().textPrimary()));
+        var copy = Flex.create(FlexDirection.BLOCK).gap(3);
+        if (message.isEmpty()) copy.children(heading);
+        else {
+            var body = FormField.caption(environment(), () -> message);
+            body.style(s -> s.fontSize(12.5f).bind(StyleKey.FOREGROUND, () -> theme().palette().textSecondary()));
+            copy.children(heading, body);
+        }
+        items.add(FlexItem.grow(1).applyTo(copy));
+        if (action != null) items.add(action);
+        if (dismiss != null) items.add(ActionButton.of("", dismiss).size(ControlSize.S)
+                .controlStyle(ControlStyle.QUIET).leadingIcon(StandardIcon.CLOSE).semanticName("Dismiss"));
+        var row = Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(items.toArray(Widget[]::new));
+        var card = Box.create().child(row).style(s -> s.rounded(8).paddingInline(12).paddingBlock(10).borderWidth(1)
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(ToneColors.softFill(tone, theme())))
+                .bind(StyleKey.BORDER_COLOR, () -> ToneColors.softBorder(tone, theme())));
+        var bar = Box.create().style(s -> s.rounded(1.5f).bind(StyleKey.BACKGROUND,
+                () -> Brush.solid(ToneColors.accentColor(tone, theme().palette()))));
+        return new Banner(card, bar);
+    }
+
+    @NotNullByDefault
+    private static final class Banner extends ContainerWidget {
+        Banner(Widget card, Widget bar) { children(card, bar); }
+
+        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            var card = children().getFirst();
+            var bar = children().getLast();
+            var result = cx.layout(card, limits);
+            cx.place(card, 0, 0);
+            boolean vertical = cx.writingMode().isVertical();
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            float length = Math.max(0, result.blockSize(cx.writingMode()) - 12);
+            cx.layout(bar, BoxConstraints.tightFor(vertical ? length : 3, vertical ? 3 : length));
+            cx.place(bar, vertical ? 6 : rtl ? result.width() - 3 : 0, vertical ? 0 : 6);
+            return result;
+        }
+    }
+}

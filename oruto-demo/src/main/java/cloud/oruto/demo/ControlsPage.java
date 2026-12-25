@@ -15,6 +15,18 @@ import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.Row;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.Accordion;
+import cloud.oruto.widgets.AccordionItem;
+import cloud.oruto.widgets.Badge;
+import cloud.oruto.widgets.BadgeVariant;
+import cloud.oruto.widgets.Breadcrumb;
+import cloud.oruto.widgets.BreadcrumbItem;
+import cloud.oruto.widgets.Divider;
+import cloud.oruto.widgets.InlineAlert;
+import cloud.oruto.widgets.Popover;
+import cloud.oruto.widgets.Tag;
+import cloud.oruto.widgets.TagGroup;
+import cloud.oruto.widgets.Tone;
 import cloud.oruto.widgets.CheckState;
 import cloud.oruto.widgets.Checkbox;
 import cloud.oruto.widgets.ComboBox;
@@ -70,7 +82,7 @@ final class ControlsPage {
         var paletteCard = paletteTokensCard(state);
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, formCard, middleRow, paletteCard);
+                .children(header, formCard, middleRow, feedbackCard(state), paletteCard);
     }
 
     /// Records control interaction feedback into both the header badge and status bar.
@@ -243,6 +255,15 @@ final class ControlsPage {
                 new MenuItem(m.ctMenuArchive(), "", true, () -> {}),
                 new MenuItem(m.ctMenuExport(), "Ctrl+E", false, () -> report(state, m.ctMenuExport()))));
 
+        var open = Signal.ofBoolean(false);
+        var trigger = ActionButton.of(m.ctQuickSettings(), () -> open.set(!open.peek()))
+                .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
+        var quick = Popover.controlled(trigger, open, open::set, () ->
+                Flex.create(FlexDirection.BLOCK).gap(8).children(
+                        Badge.bind(state.projectName::get, Tone.ACCENT),
+                        ToggleSwitch.controlled(m.ctLiveSync(), state.liveSync, state.liveSync::set),
+                        ToggleSwitch.controlled(m.ctStrictMode(), state.strictMode, state.strictMode::set)))
+                .maxWidth(360);
         var tipBtn = Tooltip.of(
                 ActionButton.of("?", () -> report(state, m.ctTooltipHint()))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
@@ -283,7 +304,7 @@ final class ControlsPage {
                 Flex.create(FlexDirection.BLOCK).gap(11f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.ctOverlaysTitle(), null, null),
                         Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                                .children(menu, tipBtn),
+                                .children(menu, quick, tipBtn),
                         ctxMenu,
                         disclosure,
                         GalleryComponents.fieldLabel(m.ctProgressLabel()),
@@ -292,6 +313,41 @@ final class ControlsPage {
     }
 
     /// Displays the live OKLCH Spectrum 2 semantic palette tokens reacting to theme switches.
+    private static Widget feedbackCard(GalleryState state) {
+        var m = state.messages();
+        var path = Breadcrumb.of(
+                BreadcrumbItem.of(m.ctTitle(), () -> report(state, m.ctTitle())),
+                BreadcrumbItem.of(m.ctFormTitle(), () -> report(state, m.ctFormTitle())),
+                BreadcrumbItem.of(m.ctEnv(), () -> report(state, m.ctEnv())),
+                BreadcrumbItem.current(m.ctFeatures())).maxVisible(3);
+        var badges = Flex.create(FlexDirection.INLINE).gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(Badge.dot(Tone.POSITIVE), Badge.of(m.ctEnvProd(), Tone.POSITIVE).icon(StandardIcon.SUCCESS),
+                        Badge.of(m.ctTierPerf(), Tone.ACCENT).variant(BadgeVariant.SOLID),
+                        Badge.of(m.ctEnvStaging(), Tone.WARNING).variant(BadgeVariant.OUTLINE), Badge.count(128));
+        var notice = Switch.of(state.showNotice, show -> show
+                ? InlineAlert.of(Tone.INFORMATIVE, m.ctPreviewTitle(), m.ctPreviewBody())
+                        .action(m.ctSummary(), () -> state.toasts.show(ToastRequest.info(state.projectName.peek())))
+                        .dismissible(() -> state.showNotice.set(false))
+                : ActionButton.of(m.ctRestoreNotice(), () -> state.showNotice.set(true)).controlStyle(ControlStyle.QUIET));
+        var tags = Switch.of(state.showEdgeTag, show -> {
+            var telemetry = Tag.of(m.ctFeatTelemetry()).selectable(state.featTelemetry, state.featTelemetry::set);
+            var caching = Tag.of(m.ctFeatCaching()).selectable(state.featCaching, state.featCaching::set);
+            return show ? TagGroup.of(telemetry, caching,
+                    Tag.of(m.ctTierEdge(), Tone.INFORMATIVE).removable(() -> state.showEdgeTag.set(false)))
+                    : Flex.create(FlexDirection.BLOCK).gap(4).children(TagGroup.of(telemetry, caching),
+                            ActionButton.of(m.ctRestoreTag(), () -> state.showEdgeTag.set(true))
+                                    .size(ControlSize.S).controlStyle(ControlStyle.QUIET));
+        });
+        var sections = Accordion.of(List.of(
+                AccordionItem.of("modules", m.ctFeatures(), tags),
+                AccordionItem.of("settings", m.ctFormTitle(), () -> GalleryComponents.text(m.ctFormHelp(), 13, 400, true)),
+                AccordionItem.of("advanced", m.ctDisclosure(), () -> ToggleSwitch.controlled(
+                        m.ctStrictMode(), state.strictMode, state.strictMode::set)))).initiallyExpanded("modules");
+        return GalleryComponents.surfaceCard(Flex.create(FlexDirection.BLOCK).gap(10)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(path, notice, badges, Divider.auto().inset(4), sections));
+    }
+
     private static Widget paletteTokensCard(GalleryState state) {
         var m = state.messages();
         var row = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(

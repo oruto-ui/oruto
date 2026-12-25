@@ -61,17 +61,20 @@ public final class Disclosure extends Component {
         var button = ActionButton.of(title, () -> change.accept(!expanded.peek()))
                 .controlStyle(ControlStyle.QUIET).expansion(expanded::get);
         var header = trailing == null ? button : Flex.create(FlexDirection.INLINE).gap(8).children(button, trailing);
-        Widget body = keep ? Box.create().clipContent(true).child(new Retained(content.get()))
+        Widget body = keep ? Box.create().clipContent(true).child(new Retained(content.get(), expanded))
                 : Show.when(expanded::get, content);
         return Flex.create(FlexDirection.BLOCK).children(header, body);
     }
 
     @NotNullByDefault
-    private final class Retained extends ContainerWidget {
+    static final class Retained extends ContainerWidget {
         /// Retained subtree, excluded from traversal while hidden.
         private final Widget child;
         /// Keeps local state without exposing collapsed controls to keyboard focus.
-        Retained(Widget child) {
+        private final ReadableSignal<Boolean> expanded;
+
+        Retained(Widget child, ReadableSignal<Boolean> expanded) {
+            this.expanded = expanded;
             this.child = child;
             children(child);
             focusScope(cloud.oruto.core.focus.FocusScopeConfig.DEFAULT.withInert(!expanded.peek()));
@@ -90,7 +93,7 @@ public final class Disclosure extends Component {
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             var result = cx.layout(child, expanded.peek() ? limits : BoxConstraints.tightFor(0, 0), false);
             cx.place(child, 0, 0);
-            return result;
+            return expanded.peek() ? result : LayoutMetrics.of(limits.minWidth(), limits.minHeight());
         }
     }
 }
