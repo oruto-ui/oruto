@@ -13,12 +13,14 @@ import cloud.oruto.charts.trace.BarMode;
 import cloud.oruto.charts.trace.BarTrace;
 import cloud.oruto.charts.trace.BoxPlotTrace;
 import cloud.oruto.charts.trace.CandlestickTrace;
+import cloud.oruto.charts.trace.ContourTrace;
 import cloud.oruto.charts.trace.HeatmapTrace;
 import cloud.oruto.charts.trace.HistogramTrace;
 import cloud.oruto.charts.trace.LineTrace;
 import cloud.oruto.charts.trace.ReferenceAnnotation;
 import cloud.oruto.charts.trace.ScatterTrace;
 import cloud.oruto.charts.trace.Trace;
+import cloud.oruto.charts.trace.WaterfallTrace;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -351,6 +353,49 @@ public final class CartesianPlotModel {
                         if (validCoord(hi, targetLog)) {
                             if (secondary) { if (hi > y2Max) y2Max = hi; }
                             else { if (hi > yMax) yMax = hi; }
+                        }
+                    }
+                }
+                case WaterfallTrace wf -> {
+                    int n = wf.pointCount();
+                    DoubleColumn xs = wf.x();
+                    double halfStep = medianHalfStep(xs);
+                    if (!targetLog && n > 0) {
+                        if (secondary) { if (0.0 < y2Min) y2Min = 0.0; if (0.0 > y2Max) y2Max = 0.0; }
+                        else { if (0.0 < yMin) yMin = 0.0; if (0.0 > yMax) yMax = 0.0; }
+                    }
+                    for (int i = 0; i < n; i++) {
+                        double xv = xs.get(i);
+                        if (validCoord(xv, xLog)) {
+                            if (xv - halfStep < xMin) xMin = xv - halfStep;
+                            if (xv + halfStep > xMax) xMax = xv + halfStep;
+                        }
+                        double lo = Math.min(wf.barStart(i), wf.barEnd(i));
+                        double hi = Math.max(wf.barStart(i), wf.barEnd(i));
+                        if (validCoord(lo, targetLog)) {
+                            if (secondary) { if (lo < y2Min) y2Min = lo; }
+                            else { if (lo < yMin) yMin = lo; }
+                        }
+                        if (validCoord(hi, targetLog)) {
+                            if (secondary) { if (hi > y2Max) y2Max = hi; }
+                            else { if (hi > yMax) yMax = hi; }
+                        }
+                    }
+                }
+                case ContourTrace ct -> {
+                    DoubleColumn xs = ct.xCoords(), ys = ct.yCoords();
+                    if (xs.finiteCount() > 0) {
+                        if (xs.min() < xMin) xMin = xs.min();
+                        if (xs.max() > xMax) xMax = xs.max();
+                    }
+                    if (ys.finiteCount() > 0) {
+                        double lo = ys.min(), hi = ys.max();
+                        if (secondary) {
+                            if (lo < y2Min) y2Min = lo;
+                            if (hi > y2Max) y2Max = hi;
+                        } else {
+                            if (lo < yMin) yMin = lo;
+                            if (hi > yMax) yMax = hi;
                         }
                     }
                 }

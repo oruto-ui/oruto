@@ -9,7 +9,21 @@ import cloud.oruto.charts.ChartRenderStats;
 import cloud.oruto.charts.ChartSelection;
 import cloud.oruto.charts.ChartTool;
 import cloud.oruto.charts.LegendPosition;
+import cloud.oruto.charts.PieChart;
+import cloud.oruto.charts.PieChartModel;
+import cloud.oruto.charts.PieSlice;
+import cloud.oruto.charts.PolarChart;
+import cloud.oruto.charts.PolarChartModel;
+import cloud.oruto.charts.PolarGridStyle;
+import cloud.oruto.charts.PolarTrace;
+import cloud.oruto.charts.SankeyChart;
+import cloud.oruto.charts.SankeyLink;
+import cloud.oruto.charts.SankeyModel;
+import cloud.oruto.charts.SankeyNode;
 import cloud.oruto.charts.SubplotGrid;
+import cloud.oruto.charts.TreemapChart;
+import cloud.oruto.charts.TreemapModel;
+import cloud.oruto.charts.TreemapNode;
 import cloud.oruto.charts.data.CategoryColumn;
 import cloud.oruto.charts.data.DecimationMode;
 import cloud.oruto.charts.data.DoubleColumn;
@@ -31,6 +45,7 @@ import cloud.oruto.charts.trace.BinStrategy;
 import cloud.oruto.charts.trace.BoxPlotTrace;
 import cloud.oruto.charts.trace.CandlestickStyle;
 import cloud.oruto.charts.trace.CandlestickTrace;
+import cloud.oruto.charts.trace.ContourTrace;
 import cloud.oruto.charts.trace.HeatmapTrace;
 import cloud.oruto.charts.trace.HistogramNorm;
 import cloud.oruto.charts.trace.HistogramTrace;
@@ -39,6 +54,8 @@ import cloud.oruto.charts.trace.LineTrace;
 import cloud.oruto.charts.trace.MarkerShape;
 import cloud.oruto.charts.trace.ReferenceAnnotation;
 import cloud.oruto.charts.trace.ScatterTrace;
+import cloud.oruto.charts.trace.WaterfallMeasure;
+import cloud.oruto.charts.trace.WaterfallTrace;
 import cloud.oruto.core.FrameTicker;
 import cloud.oruto.core.component.BuildContext;
 import cloud.oruto.core.component.Component;
@@ -71,8 +88,9 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Four-tab interactive charts showcase covering Slice 36A and 36B:
-/// Telemetry/Linked/Bubble, Financial Subplots/RangeSlider, Statistics/Heatmap, and Streaming/Box Select.
+/// Six-tab interactive charts showcase covering Slices 36A, 36B, and 36C:
+/// Telemetry/Linked/Bubble, Financial Subplots, Statistics/Heatmap, Live Streaming,
+/// Polar/Waterfall/Contour, and Hierarchy/Flow (Treemap + Sankey).
 @NotNullByDefault
 final class ChartsPage {
     /// Sample count for the dense telemetry waveform.
@@ -87,18 +105,21 @@ final class ChartsPage {
     private static @Nullable FinanceData financeCache;
     private static @Nullable StatsData statsCache;
     private static @Nullable BrushData brushCache;
+    private static @Nullable ContourData contourCache;
 
     /// Utility container only.
     private ChartsPage() {}
 
-    /// Builds the four-tab Charts gallery room.
+    /// Builds the six-tab Charts gallery room.
     static Widget build(GalleryState state, Consumer<Scene> exportChartPdf) {
         var m = state.messages();
         var tabs = Tabs.of(List.of(
                 TabItem.of(0, m.chTabTelemetry(), () -> telemetryTab(m, exportChartPdf)),
                 TabItem.of(1, m.chTabFinance(), () -> financeTab(m, exportChartPdf)),
                 TabItem.of(2, m.chTabStats(), () -> statsTab(m, exportChartPdf)),
-                TabItem.of(3, m.chTabLive(), () -> liveTab(m, exportChartPdf))), 0);
+                TabItem.of(3, m.chTabLive(), () -> liveTab(m, exportChartPdf)),
+                TabItem.of(4, m.chTabPolar(), () -> polarTab(m, exportChartPdf)),
+                TabItem.of(5, m.chTabFlow(), () -> flowTab(m, exportChartPdf))), 0);
 
         return Column.create().gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 GalleryComponents.pageHeader(m.chTitle(), m.chSubtitle(),
@@ -565,6 +586,191 @@ final class ChartsPage {
     }
 
     // -------------------------------------------------------------------------
+    // Tab 4 — Polar, Waterfall & Contour (Slice 36C)
+    // -------------------------------------------------------------------------
+
+    /// Builds Tab 4 showcasing Pie/Donut, Radar/Polar, Frame-Time Waterfall, and Marching Squares Contour.
+    private static Widget polarTab(StudioMessages m, Consumer<Scene> exportChartPdf) {
+        var isDonut = Signal.ofBoolean(true);
+        var circleGrid = Signal.ofBoolean(false);
+        var filledContour = Signal.ofBoolean(true);
+        var contourScale = Signal.of("viridis");
+
+        var pieModel = Signal.computed(() -> PieChartModel.builder()
+                .title(m.chPieTitle())
+                .holeRatio(isDonut.get() ? 0.56f : 0f)
+                .centerTitle(isDonut.get() ? "100%" : "")
+                .centerSubtitle(isDonut.get() ? "Oruto" : "")
+                .palette(ChartPalette.OKABE_ITO)
+                .legendPosition(LegendPosition.RIGHT)
+                .addSlice(PieSlice.of("core", "Core & Layout", 32))
+                .addSlice(PieSlice.of("gpu", "GPU Backends", 28))
+                .addSlice(PieSlice.of("text", "Font & Shaping", 18))
+                .addSlice(PieSlice.of("widgets", "Widgets & Charts", 14))
+                .addSlice(PieSlice.of("print", "Print & Web", 8))
+                .build());
+        var pieChart = PieChart.controlled(pieModel).onExportPdf(exportChartPdf);
+        var pieCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(
+                        Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chPieTitle(), 15f, 600, false)),
+                                ToggleSwitch.controlled(m.chPieDonut(), isDonut, isDonut::set)),
+                        Box.create().height(290f).child(pieChart)));
+
+        var polarCats = CategoryColumn.of("Throughput", "Memory", "Latency", "Portability", "Vector AA", "Startup");
+        var polarModel = Signal.computed(() -> PolarChartModel.builder()
+                .title(m.chPolarTitle())
+                .categories(polarCats)
+                .radialRange(new AxisRange(0.0, 100.0))
+                .radialTickCount(4)
+                .gridStyle(circleGrid.get() ? PolarGridStyle.CIRCLE : PolarGridStyle.POLYGON)
+                .palette(ChartPalette.ORUTO_MODERN)
+                .legendPosition(LegendPosition.TOP)
+                .addTrace(PolarTrace.of("Vulkan", DoubleColumn.of(96, 82, 95, 78, 92, 76)).id("vk"))
+                .addTrace(PolarTrace.of("D3D11", DoubleColumn.of(90, 86, 92, 42, 92, 90)).id("d3d11"))
+                .addTrace(PolarTrace.of("OpenGL 3.3", DoubleColumn.of(78, 84, 80, 94, 86, 88)).id("gl"))
+                .addTrace(PolarTrace.of("CPU Strips", DoubleColumn.of(62, 92, 70, 100, 98, 96)).id("cpu"))
+                .build());
+        var polarChart = PolarChart.controlled(polarModel).onExportPdf(exportChartPdf);
+        var polarCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(
+                        Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chPolarTitle(), 15f, 600, false)),
+                                ToggleSwitch.controlled(m.chPolarCircle(), circleGrid, circleGrid::set)),
+                        Box.create().height(290f).child(polarChart)));
+
+        var topPair = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexItem.grow(1).applyTo(pieCard),
+                FlexItem.grow(1).applyTo(polarCard));
+
+        // Waterfall: frame-time budget attribution in milliseconds.
+        var wfLabels = CategoryColumn.of("Budget", "Reactive", "Layout", "Scene", "GPU Draw", "Cache Save", "Slack");
+        var wfValues = DoubleColumn.of(16.6, -1.2, -2.4, -1.8, -4.6, 0.9, 0.0);
+        var wfMeasures = List.of(
+                WaterfallMeasure.ABSOLUTE, WaterfallMeasure.RELATIVE, WaterfallMeasure.RELATIVE,
+                WaterfallMeasure.RELATIVE, WaterfallMeasure.RELATIVE, WaterfallMeasure.RELATIVE,
+                WaterfallMeasure.TOTAL);
+        var wfModel = CartesianPlotModel.builder()
+                .title(m.chWaterfallTitle())
+                .xAxis(AxisSpec.of("Stage", CategoryScale.of(wfLabels)))
+                .yAxis(AxisSpec.of("Time (ms)"))
+                .legendPosition(LegendPosition.NONE)
+                .addTrace(WaterfallTrace.of("Budget", wfLabels, wfValues, wfMeasures)
+                        .id("wf-budget").showValues(true).showConnectors(true))
+                .build();
+        var wfCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(
+                        GalleryComponents.text(m.chWaterfallTitle(), 15f, 600, false),
+                        Box.create().height(280f).child(CartesianChart.of(wfModel).onExportPdf(exportChartPdf))));
+
+        // Contour: 2D analytic twin-peak scalar field with filled toggle, ColorScale selector, and PDF export.
+        var cd = contourData();
+        var contourModel = Signal.computed(() -> {
+            ColorScale scale = switch (contourScale.get()) {
+                case "plasma" -> ColorScale.PLASMA;
+                case "cividis" -> ColorScale.CIVIDIS;
+                default -> ColorScale.VIRIDIS;
+            };
+            return CartesianPlotModel.builder()
+                    .title(m.chContourTitle())
+                    .xAxis(AxisSpec.of("X"))
+                    .yAxis(AxisSpec.of("Y"))
+                    .legendPosition(LegendPosition.NONE)
+                    .addTrace(ContourTrace.of("Field", cd.xs, cd.ys, cd.z)
+                            .id("twin-peaks").levels(10).colorScale(scale)
+                            .filled(filledContour.get()).showLines(true)
+                            .showColorBar(true).colorBarTitle("Z"))
+                    .build();
+        });
+        var contourChart = CartesianChart.controlled(contourModel).onExportPdf(exportChartPdf);
+        var contourControls = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chContourTitle(), 15f, 600, false)),
+                ToggleSwitch.controlled(m.chContourFilled(), filledContour, filledContour::set),
+                SegmentedControl.controlled(List.of(
+                        SegmentOption.of("viridis", "Viridis"),
+                        SegmentOption.of("plasma", "Plasma"),
+                        SegmentOption.of("cividis", "Cividis")),
+                        contourScale, contourScale::set).size(ControlSize.S));
+        var contourCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(contourControls, Box.create().height(310f).child(contourChart)));
+
+        return Column.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(topPair, wfCard, contourCard);
+    }
+
+    // -------------------------------------------------------------------------
+    // Tab 5 — Hierarchy & Flow (Treemap + Sankey, Slice 36C)
+    // -------------------------------------------------------------------------
+
+    /// Builds Tab 5 showcasing interactive drill-down Treemap and Sankey pipeline flow diagrams.
+    private static Widget flowTab(StudioMessages m, Consumer<Scene> exportChartPdf) {
+        var root = TreemapNode.branch("oruto", "Oruto", List.of(
+                TreemapNode.branch("core-group", "Core Runtime", Color.argb8(0xff2563eb), List.of(
+                        TreemapNode.leaf("oruto-base", "oruto-base", 42),
+                        TreemapNode.leaf("oruto-core", "oruto-core", 96),
+                        TreemapNode.leaf("oruto-spi", "oruto-spi", 28),
+                        TreemapNode.leaf("oruto-scene", "oruto-scene", 54))),
+                TreemapNode.branch("render-group", "Rendering & GPU", Color.argb8(0xff0d9488), List.of(
+                        TreemapNode.leaf("gpu-vulkan", "gpu-vulkan", 88),
+                        TreemapNode.leaf("gpu-d3d11", "gpu-d3d11", 64),
+                        TreemapNode.leaf("gpu-gl", "gpu-gl", 72),
+                        TreemapNode.leaf("render-cpu", "render-cpu", 58),
+                        TreemapNode.leaf("shader", "oruto-shader", 46))),
+                TreemapNode.branch("text-group", "Text & Print", Color.argb8(0xffd97706), List.of(
+                        TreemapNode.leaf("oruto-font", "oruto-font", 66),
+                        TreemapNode.leaf("oruto-text", "oruto-text", 74),
+                        TreemapNode.leaf("oruto-print", "oruto-print", 48))),
+                TreemapNode.branch("ui-group", "Widgets & Charts", Color.argb8(0xff7c3aed), List.of(
+                        TreemapNode.leaf("oruto-widgets", "oruto-widgets", 92),
+                        TreemapNode.leaf("oruto-charts", "oruto-charts", 84),
+                        TreemapNode.leaf("platform-web", "platform-web", 52)))));
+
+        var treemapModel = TreemapModel.builder(root)
+                .title(m.chTreemapTitle())
+                .valueFormatter(v -> String.format(Locale.ROOT, "%.0f KLOC", v))
+                .enableDrillDown(true)
+                .palette(ChartPalette.ORUTO_MODERN)
+                .build();
+        var treemap = TreemapChart.of(treemapModel).onExportPdf(exportChartPdf);
+        var treemapCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(
+                        Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chTreemapTitle(), 15f, 600, false)),
+                                ActionButton.of(m.chTreemapReset(), treemap::resetDrillDown)
+                                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE)),
+                        Box.create().height(320f).child(treemap)));
+
+        var sankeyModel = SankeyModel.builder()
+                .title(m.chSankeyTitle())
+                .palette(ChartPalette.ORUTO_MODERN)
+                .valueFormatter(v -> String.format(Locale.ROOT, "%.0f%%", v))
+                .addNode(SankeyNode.atColumn("signals", "Signals", 0))
+                .addNode(SankeyNode.atColumn("events", "OS Events", 0))
+                .addNode(SankeyNode.atColumn("layout", "Layout & Diff", 1))
+                .addNode(SankeyNode.atColumn("scene", "Scene Graph", 2))
+                .addNode(SankeyNode.atColumn("gpu", "GPU Backend", 3))
+                .addNode(SankeyNode.atColumn("cpu", "CPU Strips", 3))
+                .addNode(SankeyNode.atColumn("pdf", "Vector PDF", 3))
+                .addNode(SankeyNode.atColumn("web", "WebGL2 / WebGPU", 3))
+                .addLink(SankeyLink.of("signals", "layout", 55))
+                .addLink(SankeyLink.of("events", "layout", 45))
+                .addLink(SankeyLink.of("layout", "scene", 100))
+                .addLink(SankeyLink.of("scene", "gpu", 48))
+                .addLink(SankeyLink.of("scene", "web", 24))
+                .addLink(SankeyLink.of("scene", "cpu", 18))
+                .addLink(SankeyLink.of("scene", "pdf", 10))
+                .build();
+        var sankey = SankeyChart.of(sankeyModel).onExportPdf(exportChartPdf);
+        var sankeyCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(
+                        GalleryComponents.text(m.chSankeyTitle(), 15f, 600, false),
+                        Box.create().height(310f).child(sankey)));
+
+        return Column.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(treemapCard, sankeyCard);
+    }
+
+    // -------------------------------------------------------------------------
     // Deterministic Datasets
     // -------------------------------------------------------------------------
 
@@ -738,6 +944,30 @@ final class ChartsPage {
                 DoubleColumn.ofUnsafe(bx), DoubleColumn.ofUnsafe(by));
     }
 
+    private static ContourData contourData() {
+        @Nullable ContourData c = contourCache;
+        if (c != null) return c;
+        int n = 32;
+        double[] xs = new double[n];
+        double[] ys = new double[n];
+        double[] z = new double[n * n];
+        for (int i = 0; i < n; i++) {
+            xs[i] = -3.0 + 6.0 * ((double) i / (n - 1));
+            ys[i] = -3.0 + 6.0 * ((double) i / (n - 1));
+        }
+        for (int r = 0; r < n; r++) {
+            double y = ys[r];
+            for (int col = 0; col < n; col++) {
+                double x = xs[col];
+                double p1 = Math.exp(-((x + 1.1) * (x + 1.1) + (y + 0.8) * (y + 0.8)) / 1.45);
+                double p2 = 0.88 * Math.exp(-((x - 1.2) * (x - 1.2) + (y - 0.9) * (y - 0.9)) / 1.75);
+                z[r * n + col] = p1 + p2;
+            }
+        }
+        return contourCache = new ContourData(DoubleColumn.ofUnsafe(xs), DoubleColumn.ofUnsafe(ys),
+                DoubleColumn.ofUnsafe(z));
+    }
+
     @NotNullByDefault
     private record TelemetryData(DoubleColumn x, DoubleColumn y, DoubleColumn rawX, DoubleColumn rawY,
                                  DoubleColumn bandX, DoubleColumn bandLow, DoubleColumn bandHigh,
@@ -759,4 +989,6 @@ final class ChartsPage {
                              List<String> backendNames, List<DoubleColumn> backendSamples) {}
     @NotNullByDefault
     private record BrushData(DoubleColumn ax, DoubleColumn ay, DoubleColumn bx, DoubleColumn by) {}
+    @NotNullByDefault
+    private record ContourData(DoubleColumn xs, DoubleColumn ys, DoubleColumn z) {}
 }

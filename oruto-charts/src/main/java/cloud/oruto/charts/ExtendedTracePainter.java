@@ -12,9 +12,12 @@ import cloud.oruto.charts.trace.BoxPlotTrace;
 import cloud.oruto.charts.trace.BoxSummary;
 import cloud.oruto.charts.trace.CandlestickStyle;
 import cloud.oruto.charts.trace.CandlestickTrace;
+import cloud.oruto.charts.trace.ContourTrace;
 import cloud.oruto.charts.trace.HeatmapTrace;
 import cloud.oruto.charts.trace.HistogramNorm;
 import cloud.oruto.charts.trace.HistogramTrace;
+import cloud.oruto.charts.trace.WaterfallMeasure;
+import cloud.oruto.charts.trace.WaterfallTrace;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.FillRule;
@@ -198,14 +201,12 @@ final class ExtendedTracePainter {
         return vertices;
     }
 
-    /// Paints the vertical gradient ColorBar accompanying a heatmap trace.
-    static void paintColorBar(Canvas canvas, Rect barRect, HeatmapTrace trace,
+    /// Paints the vertical gradient ColorBar accompanying a heatmap or contour trace.
+    static void paintColorBar(Canvas canvas, Rect barRect, double zMin, double zMax, ColorScale scale,
+                              String titleText, @Nullable java.util.function.DoubleFunction<String> formatter,
                               TextLayoutEngine engine, FontFallbackChain fonts,
                               Locale locale, ThemePalette palette) {
         if (barRect.height() < 24f) return;
-        double zMin = trace.effectiveZMin();
-        double zMax = trace.effectiveZMax();
-        ColorScale scale = trace.colorScale();
 
         // Sample smooth 12-band gradient approximation covering any arbitrary ColorScale stops.
         int bands = 12;
@@ -222,7 +223,7 @@ final class ExtendedTracePainter {
 
         var zRange = AxisRange.safe(zMin, zMax);
         var ticks = LinearScale.INSTANCE.generateTicks(zRange,
-                Math.max(2, Math.min(5, (int) (barRect.height() / 36f))), locale, trace.valueFormatter());
+                Math.max(2, Math.min(5, (int) (barRect.height() / 36f))), locale, formatter);
         for (var tick : ticks) {
             if (!tick.major()) continue;
             double t = (tick.value() - zRange.min()) / zRange.span();
@@ -234,14 +235,174 @@ final class ExtendedTracePainter {
                     py - tl.extent().height() * 0.5f, Brush.solid(palette.textSecondary()));
         }
 
-        if (!trace.colorBarTitle().isEmpty()) {
-            var title = ChartRenderer.shapeText(engine, fonts, trace.colorBarTitle(), 10f, palette.textSecondary());
+        if (!titleText.isEmpty()) {
+            var title = ChartRenderer.shapeText(engine, fonts, titleText, 10f, palette.textSecondary());
             float tx = barRect.maxX() + 44f;
             float ty = barRect.centerY();
             canvas.withTransform(new Affine(0f, -1f, tx, 1f, 0f, ty), c ->
                     c.drawGlyphRuns(title.glyphRuns(), -title.extent().width() * 0.5f,
                             -title.extent().height() * 0.5f, Brush.solid(palette.textSecondary())));
         }
+    }
+
+    /// Paints a waterfall trace with optional dashed connectors and delta/total captions.
+    static int paintWaterfall(Canvas canvas, ChartLayout layout, WaterfallTrace trace,
+                              TextLayoutEngine engine, FontFallbackChain fonts,
+                              Locale locale, ThemePalette palette) {
+        int n = trace.pointCount();
+        if (n == 0) return 0;
+        var xs = trace.x();
+        double halfStep = CartesianPlotModel.medianHalfStep(xs);
+        float pxPerUnit = (float) (layout.plotRect.width() / layout.xRange.span());
+        float barW = Math.max(4f, (float) (halfStep * 2.0 * pxPerUnit) * trace.barWidthFraction());
+        Color incCol = trace.increasingColor() != null ? trace.increasingColor() : palette.positive();
+        Color decCol = trace.decreasingColor() != null ? trace.decreasingColor() : palette.negative();
+        Color totCol = trace.totalColor() != null ? trace.totalColor() : palette.accent();
+        var connStroke = Stroke.width(1f).dashed(3f, 2.5f);
+        var connBrush = Brush.solid(withAlpha(palette.borderStrong(), 0.7f));
+        int vertices = 0;
+
+        for (int i = 0; i < n; i++) {
+            float cx = (float) layout.xToScreen(xs.get(i));
+            float py0 = (float) layout.yToScreen(trace.barStart(i), trace.yAxis());
+            float py1 = (float) layout.yToScreen(trace.barEnd(i), trace.yAxis());
+            if (!Float.isFinite(cx) || !Float.isFinite(py0) || !Float.isFinite(py1)) continue;
+
+            var m = trace.measure(i);
+            Color base = m == WaterfallMeasure.TOTAL ? totCol
+                    : (trace.barEnd(i) >= trace.barStart(i) ? incCol : decCol);
+            var brush = Brush.solid(withAlpha(base, trace.opacity()));
+            float top = Math.min(py0, py1);
+            float bot = Math.max(py0, py1);
+            float bh = Math.max(1.5f, bot - top);
+            float bx = cx - barW * 0.5f;
+            float r = Math.min(trace.cornerRadius(), Math.min(barW * 0.35f, bh * 0.35f));
+            if (r > 0.5f) {
+                canvas.fillRoundedRect(RoundedRect.of(bx, top, barW, bh, r), brush);
+            } else {
+                canvas.fillRect(new Rect(bx, top, barW, bh), brush);
+            }
+            vertices += 4;
+
+            if (trace.showConnectors() && i + 1 < n) {
+                float nextCx = (float) layout.xToScreen(xs.get(i + 1));
+                float connY = py1;
+                if (Float.isFinite(nextCx) && Float.isFinite(connY)) {
+                    var cp = Path.builder();
+                    cp.moveTo(bx + barW, connY);
+                    cp.lineTo(nextCx - barW * 0.5f, connY);
+                    canvas.strokePath(cp.build(), connStroke, connBrush);
+                }
+            }
+
+            if (trace.showValues() && barW >= 24f) {
+                double val = m == WaterfallMeasure.TOTAL ? trace.runningTotal(i) : trace.values().get(i);
+                String text = m == WaterfallMeasure.RELATIVE && val > 0.0
+                        ? "+" + LinearScale.formatCompact(val, 1.0, locale)
+                        : LinearScale.formatCompact(val, 1.0, locale);
+                var tl = ChartRenderer.shapeText(engine, fonts, text, 9.5f, palette.textSecondary());
+                float ty = trace.barEnd(i) >= trace.barStart(i) ? top - tl.extent().height() - 2f : bot + 2f;
+                canvas.drawGlyphRuns(tl.glyphRuns(), cx - tl.extent().width() * 0.5f, ty,
+                        Brush.solid(palette.textSecondary()));
+            }
+        }
+        return vertices;
+    }
+
+    /// Projects cached Marching Squares bands and isoline segments onto the active plot viewport.
+    static int paintContour(Canvas canvas, ChartLayout layout, ContourTrace trace, ThemePalette palette) {
+        var geom = trace.geometry();
+        double[] levels = geom.thresholds();
+        int bandCount = Math.max(1, levels.length - 1);
+        ColorScale scale = trace.colorScale();
+        int vertices = 0;
+
+        if (trace.filled()) {
+            for (var poly : geom.bands()) {
+                double[] pxs = poly.xs();
+                double[] pys = poly.ys();
+                if (pxs.length < 3) continue;
+                var pb = Path.builder();
+                boolean started = false;
+                for (int i = 0; i < pxs.length; i++) {
+                    float sx = (float) layout.xToScreen(pxs[i]);
+                    float sy = (float) layout.yToScreen(pys[i], trace.yAxis());
+                    if (!Float.isFinite(sx) || !Float.isFinite(sy)) continue;
+                    if (!started) { pb.moveTo(sx, sy); started = true; }
+                    else pb.lineTo(sx, sy);
+                }
+                if (started) {
+                    pb.closePath();
+                    double t = (poly.levelIndex() + 0.5) / bandCount;
+                    canvas.fillPath(pb.build(), FillRule.NON_ZERO,
+                            Brush.solid(withAlpha(scale.sample(t), trace.opacity())));
+                    vertices += pxs.length;
+                }
+            }
+        }
+
+        if (trace.showLines()) {
+            var stroke = Stroke.width(trace.lineWidth()).capRound();
+            if (trace.lineColor() != null || trace.filled()) {
+                Color col = trace.lineColor() != null ? trace.lineColor()
+                        : withAlpha(Color.argb8(0xff0f172a), 0.35f * trace.opacity());
+                var pb = Path.builder();
+                for (var seg : geom.segments()) {
+                    float x0 = (float) layout.xToScreen(seg.x0());
+                    float y0 = (float) layout.yToScreen(seg.y0(), trace.yAxis());
+                    float x1 = (float) layout.xToScreen(seg.x1());
+                    float y1 = (float) layout.yToScreen(seg.y1(), trace.yAxis());
+                    if (!Float.isFinite(x0) || !Float.isFinite(y0) || !Float.isFinite(x1) || !Float.isFinite(y1)) continue;
+                    pb.moveTo(x0, y0);
+                    pb.lineTo(x1, y1);
+                    vertices += 2;
+                }
+                var path = pb.build();
+                if (!path.isEmpty()) canvas.strokePath(path, stroke, Brush.solid(col));
+            } else {
+                for (var seg : geom.segments()) {
+                    float x0 = (float) layout.xToScreen(seg.x0());
+                    float y0 = (float) layout.yToScreen(seg.y0(), trace.yAxis());
+                    float x1 = (float) layout.xToScreen(seg.x1());
+                    float y1 = (float) layout.yToScreen(seg.y1(), trace.yAxis());
+                    if (!Float.isFinite(x0) || !Float.isFinite(y0) || !Float.isFinite(x1) || !Float.isFinite(y1)) continue;
+                    var pb = Path.builder();
+                    pb.moveTo(x0, y0);
+                    pb.lineTo(x1, y1);
+                    double t = (double) seg.levelIndex() / bandCount;
+                    canvas.strokePath(pb.build(), stroke, Brush.solid(withAlpha(scale.sample(t), trace.opacity())));
+                    vertices += 2;
+                }
+            }
+        }
+        return vertices;
+    }
+
+    /// Formats a tooltip row string for a waterfall bar.
+    static String formatWaterfallTooltip(WaterfallTrace trace, int index, Locale locale) {
+        String lab = trace.labels() != null ? trace.labels().label(index)
+                : LinearScale.formatCompact(trace.x().get(index), 1.0, locale);
+        var m = trace.measure(index);
+        double total = trace.runningTotal(index);
+        if (m == WaterfallMeasure.TOTAL) {
+            return String.format(locale, "%s (%s): Total %.2f", trace.name(), lab, total);
+        }
+        double val = trace.values().get(index);
+        String sign = m == WaterfallMeasure.RELATIVE && val >= 0.0 ? "+" : "";
+        return String.format(locale, "%s (%s): %s%.2f (Total %.2f)", trace.name(), lab, sign, val, total);
+    }
+
+    /// Formats a tooltip row string for a bilinearly interpolated contour hover point.
+    static String formatContourTooltip(ContourTrace trace, double x, double y, double z, Locale locale) {
+        return String.format(locale, "%s (%.2f, %.2f): %.2f", trace.name(), x, y, z);
+    }
+
+    /// Convenience wrapper delegating to the shared ColorBar renderer for {@link HeatmapTrace}.
+    static void paintColorBar(Canvas canvas, Rect barRect, HeatmapTrace trace,
+                              TextLayoutEngine engine, FontFallbackChain fonts,
+                              Locale locale, ThemePalette palette) {
+        paintColorBar(canvas, barRect, trace.effectiveZMin(), trace.effectiveZMax(), trace.colorScale(),
+                trace.colorBarTitle(), trace.valueFormatter(), engine, fonts, locale, palette);
     }
 
     /// Paints a pre-binned histogram trace.

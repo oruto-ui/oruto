@@ -22,6 +22,7 @@ import cloud.oruto.charts.trace.BarMode;
 import cloud.oruto.charts.trace.BarTrace;
 import cloud.oruto.charts.trace.BoxPlotTrace;
 import cloud.oruto.charts.trace.CandlestickTrace;
+import cloud.oruto.charts.trace.ContourTrace;
 import cloud.oruto.charts.trace.HeatmapTrace;
 import cloud.oruto.charts.trace.HistogramTrace;
 import cloud.oruto.charts.trace.LineInterpolation;
@@ -30,6 +31,7 @@ import cloud.oruto.charts.trace.MarkerShape;
 import cloud.oruto.charts.trace.ReferenceAnnotation;
 import cloud.oruto.charts.trace.ScatterTrace;
 import cloud.oruto.charts.trace.Trace;
+import cloud.oruto.charts.trace.WaterfallTrace;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.DisplayList;
@@ -231,12 +233,13 @@ public final class ChartRenderer {
             maxY2LabelW = Math.max(maxY2LabelW, shape(engine, fonts, tick.label(), TICK_SIZE, palette.textSecondary()).extent().width());
         }
 
-        // Detect whether any visible HeatmapTrace needs a vertical ColorBar reserved.
-        @Nullable HeatmapTrace colorBarTrace = null;
+        // Detect whether any visible HeatmapTrace or ContourTrace needs a vertical ColorBar reserved.
+        @Nullable Trace colorBarTrace = null;
         for (var trace : model.traces()) {
-            if (!viewState.hiddenTraceIds().contains(trace.id())
-                    && trace instanceof HeatmapTrace ht && ht.showColorBar()) {
-                colorBarTrace = ht;
+            if (viewState.hiddenTraceIds().contains(trace.id())) continue;
+            if ((trace instanceof HeatmapTrace ht && ht.showColorBar())
+                    || (trace instanceof ContourTrace ct && ct.showColorBar())) {
+                colorBarTrace = trace;
                 break;
             }
         }
@@ -371,12 +374,14 @@ public final class ChartRenderer {
                 }
             }
 
-            // Pass 0: Heatmap traces sit beneath gridlines and overlays.
+            // Pass 0: Heatmap and Contour traces sit beneath gridlines and overlays.
             for (int i = 0; i < model.traces().size(); i++) {
                 var trace = model.traces().get(i);
                 if (viewState.hiddenTraceIds().contains(trace.id())) continue;
                 if (trace instanceof HeatmapTrace heatTrace) {
                     renderedVertices += ExtendedTracePainter.paintHeatmap(plot, layout, heatTrace, engine, fonts, locale);
+                } else if (trace instanceof ContourTrace contourTrace) {
+                    renderedVertices += ExtendedTracePainter.paintContour(plot, layout, contourTrace, palette);
                 }
             }
 
@@ -402,12 +407,14 @@ public final class ChartRenderer {
                 }
             }
 
-            // Pass 2b: Financial candlesticks & statistical box plots.
+            // Pass 2b: Financial candlesticks, waterfall bars & statistical box plots.
             for (int i = 0; i < model.traces().size(); i++) {
                 var trace = model.traces().get(i);
                 if (viewState.hiddenTraceIds().contains(trace.id())) continue;
                 if (trace instanceof CandlestickTrace candle) {
                     renderedVertices += ExtendedTracePainter.paintCandlestick(plot, layout, candle, palette, viewState.selection());
+                } else if (trace instanceof WaterfallTrace wf) {
+                    renderedVertices += ExtendedTracePainter.paintWaterfall(plot, layout, wf, engine, fonts, locale, palette);
                 } else if (trace instanceof BoxPlotTrace boxTrace) {
                     renderedVertices += ExtendedTracePainter.paintBoxPlot(plot, layout, boxTrace, model.colorOf(i), palette);
                 }
@@ -559,10 +566,15 @@ public final class ChartRenderer {
                             -y2t.extent().height() * 0.5f, Brush.solid(palette.textSecondary())));
         }
 
-        // Companion ColorBar for active HeatmapTrace.
+        // Companion ColorBar for active HeatmapTrace or ContourTrace.
         if (colorBarTrace != null) {
             Rect barRect = ExtendedTracePainter.colorBarRect(plotRect, y2Spec != null ? y2Reserve : 4f);
-            ExtendedTracePainter.paintColorBar(canvas, barRect, colorBarTrace, engine, fonts, locale, palette);
+            if (colorBarTrace instanceof HeatmapTrace ht) {
+                ExtendedTracePainter.paintColorBar(canvas, barRect, ht, engine, fonts, locale, palette);
+            } else if (colorBarTrace instanceof ContourTrace ct) {
+                ExtendedTracePainter.paintColorBar(canvas, barRect, ct.effectiveZMin(), ct.effectiveZMax(),
+                        ct.colorScale(), ct.colorBarTitle(), null, engine, fonts, locale, palette);
+            }
         }
 
         // Unified hover tooltip card.
@@ -1209,6 +1221,33 @@ public final class ChartRenderer {
                             float py = (float) layout.yToScreen(s.median(), bt.yAxis());
                             String text = ExtendedTracePainter.formatBoxTooltip(bt, s, Locale.ROOT);
                             matches.add(new HoverMatch(bt.name(), color, s.position(), s.median(), bt.yAxis(), px, py, null, text));
+                        }
+                    }
+                }
+                case WaterfallTrace wf -> {
+                    if (wf.pointCount() == 0) continue;
+                    int idx = wf.x().isMonotonicIncreasing() ? wf.x().nearestIndex(hoverX) : -1;
+                    if (idx >= 0 && idx < wf.pointCount()) {
+                        double xv = wf.x().get(idx);
+                        double ev = wf.barEnd(idx);
+                        float px = (float) layout.xToScreen(xv);
+                        float py = (float) layout.yToScreen(ev, wf.yAxis());
+                        if (Float.isFinite(px) && Float.isFinite(py) && px >= layout.plotRect.x() - 2f && px <= layout.plotRect.maxX() + 2f) {
+                            String text = ExtendedTracePainter.formatWaterfallTooltip(wf, idx, Locale.ROOT);
+                            matches.add(new HoverMatch(wf.name(), color, xv, ev, wf.yAxis(), px, py, null, text));
+                        }
+                    }
+                }
+                case ContourTrace ct -> {
+                    if (hoverY != null) {
+                        double val = ct.interpolateAt(hoverX, hoverY);
+                        if (Double.isFinite(val)) {
+                            double zSpan = Math.max(1e-12, ct.effectiveZMax() - ct.effectiveZMin());
+                            Color c = ct.colorScale().sample((val - ct.effectiveZMin()) / zSpan);
+                            float px = (float) layout.xToScreen(hoverX);
+                            float py = (float) layout.yToScreen(hoverY, ct.yAxis());
+                            String text = ExtendedTracePainter.formatContourTooltip(ct, hoverX, hoverY, val, Locale.ROOT);
+                            matches.add(new HoverMatch(ct.name(), c, hoverX, val, ct.yAxis(), px, py, null, text));
                         }
                     }
                 }
