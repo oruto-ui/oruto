@@ -99,18 +99,24 @@ final class GraphicsPage {
         var m = state.messages();
         var mesh = new FluidMeshCanvas(state);
 
-        var lensBody = Box.create().size(252f, 104f).style(s -> s
+        var grabHandle = Box.create().size(32f, 3f).style(s -> s
+                .set(StyleKey.CORNER_RADII, CornerRadii.all(999f))
+                .bg(Color.argb8(0x52ffffff)));
+
+        var lensBody = Box.create().size(236f, 88f).style(s -> s
                 .cursor(CursorShape.GRAB)
-                .set(StyleKey.CORNER_RADII, CornerRadii.all(52f))
-                .set(StyleKey.SHADOW, Shadow.outer(0f, 14f, 30f, -2f, Color.argb8(0x52060d1f)))
+                .set(StyleKey.CORNER_RADII, CornerRadii.all(44f))
+                .set(StyleKey.SHADOW, Shadow.outer(0f, 16f, 36f, -4f, Color.argb8(0x66040914)))
                 .bind(StyleKey.OPTICAL_GLASS, () -> Optional.of(OpticalGlassSpec.liquid(
                         state.glassBlur.get(), state.glassRefraction.get(), state.glassDispersion.get(),
-                        0.90f, Color.argb8(0x14ffffff)))));
+                        0.92f, Color.argb8(0x0affffff)))))
+                .child(Stack.create().alignment(Alignment.BOTTOM_CENTER).children(
+                        Box.create().style(s -> s.paddingBlock(8f)).child(grabHandle)));
 
-        var stage = Box.create().height(264f).clipContent(true).style(s -> s.rounded(14f)).child(
+        var stage = Box.create().height(284f).clipContent(true).style(s -> s.rounded(14f)).child(
                 new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                         new GlassStage(mesh, TextWidget.of(m.grFluidBg()).maxLines(1)
-                                .style(s -> s.fontSize(44f).fontWeight(800).foreground(Color.argb8(0xf4ffffff))),
+                                .style(s -> s.fontSize(46f).fontWeight(700).foreground(Color.argb8(0xf6ffffff))),
                                 lensBody)));
 
         var animate = ToggleSwitch.controlled(m.grAnimate(), state.meshAnimated, enabled -> {
@@ -120,10 +126,10 @@ final class GraphicsPage {
         });
 
         var presets = Flex.create(FlexDirection.INLINE).gap(6f).children(
-                glassPreset(m.grLiquid(), () -> setGlass(state, 3.0f, 24.0f, 3.5f)),
-                glassPreset(m.grFrost(), () -> setGlass(state, 16.0f, 10.0f, 1.2f)),
-                glassPreset(m.grPrism(), () -> setGlass(state, 1.0f, 34.0f, 7.5f)),
-                glassPreset(m.grClear(), () -> setGlass(state, 0.0f, 20.0f, 1.5f)));
+                glassPreset(m.grLiquid(), () -> setGlass(state, 1.2f, 28.0f, 4.0f)),
+                glassPreset(m.grFrost(), () -> setGlass(state, 14.0f, 12.0f, 1.0f)),
+                glassPreset(m.grPrism(), () -> setGlass(state, 0.5f, 36.0f, 8.0f)),
+                glassPreset(m.grClear(), () -> setGlass(state, 0.0f, 22.0f, 1.2f)));
 
         var sliders = Flex.create(FlexDirection.INLINE).gap(16f).children(
                 FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.grBlur(), state.glassBlur, 0f, 32f, 0.5f,
@@ -320,7 +326,7 @@ final class GraphicsPage {
                         controls));
     }
 
-    /// Builds a pinned 9x5 lattice mesh displaced smoothly by animation phase.
+    /// Builds a smooth coastal-aurora silk mesh displaced gently by animation phase.
     private static TriangleMesh fluidMesh(double phase) {
         int cols = 9;
         int rows = 5;
@@ -329,19 +335,14 @@ final class GraphicsPage {
         int[] indices = new int[(cols - 1) * (rows - 1) * 6];
         int next = 0;
         for (int y = 0; y < rows; y++) {
+            float v = y / (float) (rows - 1);
             for (int x = 0; x < cols; x++) {
+                float u = x / (float) (cols - 1);
                 int p = y * cols + x;
-                double angle = x * 1.2 + y * 1.7;
-                xy[p * 2] = x * 80f + (x == 0 || x == cols - 1 ? 0f : (float) Math.sin(phase + angle) * 26f);
-                xy[p * 2 + 1] = y * 60f + (y == 0 || y == rows - 1 ? 0f : (float) Math.cos(phase - angle) * 18f);
-                rgba[p] = switch ((x + 2 * y) % 6) {
-                    case 0 -> 0xff0c1e4a;
-                    case 1 -> 0xffff3b5c;
-                    case 2 -> 0xffffb800;
-                    case 3 -> 0xff00c2e0;
-                    case 4 -> 0xff6344f5;
-                    default -> 0xff10b981;
-                };
+                double angle = x * 0.9 + y * 1.4;
+                xy[p * 2] = x * 80f + (x == 0 || x == cols - 1 ? 0f : (float) Math.sin(phase + angle) * 24f);
+                xy[p * 2 + 1] = y * 60f + (y == 0 || y == rows - 1 ? 0f : (float) Math.cos(phase - angle) * 16f);
+                rgba[p] = auroraColor(u, v, phase);
                 if (x == 0 || y == 0) continue;
                 indices[next++] = p - cols - 1;
                 indices[next++] = p - cols;
@@ -352,6 +353,42 @@ final class GraphicsPage {
             }
         }
         return TriangleMesh.of(xy, null, rgba, indices, null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 1f);
+    }
+
+    /// Evaluates a cohesive nocturnal coastal-aurora palette across normalized mesh coordinates.
+    private static int auroraColor(float u, float v, double phase) {
+        float drift = (float) Math.sin(phase * 0.6) * 0.05f;
+        // Midnight navy base deepening at corners into twilight indigo on the far right.
+        int base = lerpArgb(0xff061022, 0xff0b1d42, smoothstep(0.0f, 1.0f, v));
+        base = lerpArgb(base, 0xff1f1d58, smoothstep(0.45f, 1.0f, u) * smoothstep(0.0f, 0.9f, 1.0f - v));
+        // Diagonal luminous aurora ribbon sweeping from sapphire through glacial cyan to warm apricot.
+        float axis = 0.78f - 0.56f * u + drift * (u - 0.5f);
+        float ribbon = Math.max(0f, 1f - Math.abs(v - axis) / 0.44f);
+        ribbon = ribbon * ribbon * (3f - 2f * ribbon);
+        int cool = lerpArgb(0xff123c8c, 0xff189db8, smoothstep(0.08f, 0.60f, u));
+        int warm = lerpArgb(0xffe88d55, 0xfff4be72, smoothstep(0.45f, 0.90f, u));
+        int band = lerpArgb(cool, warm, smoothstep(0.38f, 0.76f, u));
+        // Peak coral-gold shimmer centered softly along the mid-right arc.
+        float glowDist = (float) Math.hypot((u - 0.62f) * 1.15f, (v - 0.42f) * 1.35f);
+        float glow = Math.max(0f, 1f - glowDist / 0.55f);
+        glow = glow * glow;
+        int out = lerpArgb(base, band, ribbon * 0.88f);
+        return lerpArgb(out, 0xfff4be72, glow * 0.36f);
+    }
+
+    /// Cubic Hermite smoothstep between edge0 and edge1.
+    private static float smoothstep(float edge0, float edge1, float value) {
+        float t = Math.clamp((value - edge0) / (edge1 - edge0), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    /// Linearly blends two opaque packed ARGB colors channel by channel.
+    private static int lerpArgb(int a, int b, float t) {
+        float k = Math.clamp(t, 0f, 1f);
+        int r = Math.round(((a >>> 16) & 255) + (((b >>> 16) & 255) - ((a >>> 16) & 255)) * k);
+        int g = Math.round(((a >>> 8) & 255) + (((b >>> 8) & 255) - ((a >>> 8) & 255)) * k);
+        int bl = Math.round((a & 255) + ((b & 255) - (a & 255)) * k);
+        return 0xff000000 | (r << 16) | (g << 8) | bl;
     }
 
     /// Stage stacking a fluid mesh, watermark caption, and pointer-draggable optical glass lens.
@@ -370,7 +407,7 @@ final class GraphicsPage {
         /// Captured drag pointer ID, or -1 when idle.
         private int dragPointer = -1;
         /// Cached stage width and height from latest layout.
-        private float stageW = 640f, stageH = 264f;
+        private float stageW = 640f, stageH = 284f;
 
         /// Configures the draggable lens stage.
         GlassStage(Widget mesh, Widget watermark, Widget lens) {
@@ -475,67 +512,126 @@ final class GraphicsPage {
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 640f;
-            float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 264f;
+            float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 284f;
             var size = limits.constrain(new Size(w, h));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Scales the 640x240 logical mesh and crisp optical reference layers across the stage bounds.
+        /// Stretches only the aurora mesh while painting crisp editorial artwork in 1:1 logical pixels.
         @Override
         public void paintOverlay(Canvas canvas, Rect area) {
             if (area.width() <= 0f || area.height() <= 0f) return;
-            canvas.withTransform(Affine.scale(area.width() / 640f, area.height() / 240f), scaled -> {
-                scaled.drawTriangleMesh(current);
-                paintOpticalBackdrop(scaled);
-            });
+            canvas.withTransform(Affine.scale(area.width() / 640f, area.height() / 240f),
+                    scaled -> scaled.drawTriangleMesh(current));
+            paintEditorialBackdrop(canvas, area.width(), area.height());
         }
 
-        /// Paints reference grid lines, contrasting sample cards, and rings to highlight Snell refraction.
-        private static void paintOpticalBackdrop(Canvas canvas) {
-            var gridBrush = Brush.solid(Color.argb8(0x28ffffff));
-            for (float x = 28f; x < 640f; x += 28f) {
-                canvas.fillRect(new Rect(x, 0f, 1f, 240f), gridBrush);
+        /// Paints atmospheric blooms, studio hairlines, an obsidian art card, and a 2x2 tile cluster.
+        private static void paintEditorialBackdrop(Canvas canvas, float w, float h) {
+            // Soft atmospheric radial light blooms reinforcing aurora depth.
+            canvas.fillRect(new Rect(0f, 0f, w, h),
+                    Gradient.radial(w * 0.28f, h * 0.72f, Math.max(w, h) * 0.42f,
+                            Color.argb8(0x4022d3ee), Color.argb8(0x00061022)));
+            canvas.fillRect(new Rect(0f, 0f, w, h),
+                    Gradient.radial(w * 0.68f, h * 0.30f, Math.max(w, h) * 0.36f,
+                            Color.argb8(0x48fb923c), Color.argb8(0x00061022)));
+
+            // Delicate horizon line and true-circle studio rings.
+            canvas.fillRect(new Rect(0f, h * 0.5f, w, 1f), Brush.solid(Color.argb8(0x1effffff)));
+            canvas.strokeCircle(w * 0.5f, h * 0.5f, Math.min(w, h) * 0.43f, 1f, Brush.solid(Color.argb8(0x24ffffff)));
+            canvas.strokeCircle(w * 0.5f, h * 0.5f, Math.min(w, h) * 0.64f, 1f, Brush.solid(Color.argb8(0x16ffffff)));
+
+            // Left translucent obsidian editorial card with Swiss geometric artwork.
+            float cardW = 156f, cardH = 196f;
+            float cardX = 28f, cardY = (h - cardH) * 0.5f;
+            var card = RoundedRect.of(cardX, cardY, cardW, cardH, 20f);
+            canvas.drawShadow(card, Shadow.outer(0f, 12f, 28f, -4f, Color.argb8(0x50020612)));
+            canvas.fillRoundedRect(card, Brush.solid(Color.argb8(0x8c070f20)));
+            canvas.strokeRoundedRect(card, 1f, Brush.solid(Color.argb8(0x26ffffff)));
+
+            var artRect = RoundedRect.of(cardX + 14f, cardY + 14f, cardW - 28f, 92f, 12f);
+            canvas.fillRoundedRect(artRect, Gradient.linear(
+                    new Point(artRect.bounds().x(), artRect.bounds().y()),
+                    new Point(artRect.bounds().maxX(), artRect.bounds().maxY()),
+                    List.of(
+                            new ColorStop(0f, Color.argb8(0xff1e3a8a)),
+                            new ColorStop(0.55f, Color.argb8(0xff0ea5e9)),
+                            new ColorStop(1f, Color.argb8(0xfff59e0b))),
+                    GradientSpread.CLAMP, GradientInterpolation.OKLAB));
+            // Crisp circular aperture emblem inside the artwork ribbon.
+            float cx = artRect.bounds().centerX(), cy = artRect.bounds().centerY();
+            canvas.strokeCircle(cx, cy, 24f, 1.5f, Brush.solid(Color.argb8(0xd8ffffff)));
+            canvas.fillCircle(cx, cy, 10f, Brush.solid(Color.argb8(0xe8ffffff)));
+            canvas.strokeCircle(cx, cy, 34f, 1f, Brush.solid(Color.argb8(0x40ffffff)));
+
+            // Minimal Swiss hairline rules and accent dots below the emblem.
+            float ruleX = cardX + 18f, ruleW = cardW - 36f;
+            canvas.fillRect(new Rect(ruleX, cardY + 124f, ruleW, 1f), Brush.solid(Color.argb8(0x28ffffff)));
+            canvas.fillRoundedRect(RoundedRect.of(ruleX, cardY + 138f, 76f, 6f, 3f),
+                    Brush.solid(Color.argb8(0xd0ffffff)));
+            canvas.fillRect(new Rect(ruleX, cardY + 156f, ruleW * 0.65f, 1f), Brush.solid(Color.argb8(0x22ffffff)));
+            canvas.fillCircle(ruleX + 6f, cardY + 174f, 4f, Brush.solid(Color.argb8(0xff38bdf8)));
+            canvas.fillCircle(ruleX + 20f, cardY + 174f, 4f, Brush.solid(Color.argb8(0xfffb923c)));
+            canvas.fillCircle(ruleX + 34f, cardY + 174f, 4f, Brush.solid(Color.argb8(0xfff4be72)));
+
+            // Right 2x2 macOS-style square artwork tile cluster anchored cleanly in 1:1 pixels.
+            float tile = 56f, gap = 12f;
+            float gx = Math.max(cardX + cardW + 24f, w - 156f);
+            float gy = (h - (tile * 2f + gap)) * 0.5f;
+            paintStudioTile(canvas, gx, gy, tile, 0xffff6b6b, 0xfffbbf24, true, 0);
+            paintStudioTile(canvas, gx + tile + gap, gy, tile, 0xff2563eb, 0xff22d3ee, true, 1);
+            paintStudioTile(canvas, gx, gy + tile + gap, tile, 0xff059669, 0xff2dd4bf, true, 2);
+            paintStudioTile(canvas, gx + tile + gap, gy + tile + gap, tile, 0xfff2f8fc, 0xfff2f8fc, false, 3);
+        }
+
+        /// Paints one shadowed rounded-square studio medallion with a crisp geometric emblem.
+        private static void paintStudioTile(Canvas canvas, float x, float y, float size,
+                                            int startArgb, int endArgb, boolean darkEmblemBg, int emblem) {
+            var shape = RoundedRect.of(x, y, size, size, 15f);
+            canvas.drawShadow(shape, Shadow.outer(0f, 8f, 18f, -2f, Color.argb8(0x48040914)));
+            if (startArgb == endArgb) {
+                canvas.fillRoundedRect(shape, Brush.solid(Color.argb8(startArgb)));
+                canvas.strokeRoundedRect(shape, 1f, Brush.solid(Color.argb8(0x280f172a)));
+            } else {
+                canvas.fillRoundedRect(shape, Gradient.linear(
+                        new Point(x, y), new Point(x + size, y + size),
+                        List.of(new ColorStop(0f, Color.argb8(startArgb)),
+                                new ColorStop(1f, Color.argb8(endArgb))),
+                        GradientSpread.CLAMP, GradientInterpolation.OKLAB));
+                canvas.strokeRoundedRect(shape, 1f, Brush.solid(Color.argb8(0x36ffffff)));
             }
-            for (float y = 28f; y < 240f; y += 28f) {
-                canvas.fillRect(new Rect(0f, y, 640f, 1f), gridBrush);
+            float cx = x + size * 0.5f, cy = y + size * 0.5f;
+            var fg = Brush.solid(Color.argb8(darkEmblemBg ? 0xf2ffffff : 0xff0f172a));
+            var subtle = Brush.solid(Color.argb8(darkEmblemBg ? 0x66ffffff : 0x440f172a));
+            switch (emblem) {
+                case 0 -> {
+                    canvas.strokeCircle(cx, cy, 14f, 2f, fg);
+                    canvas.strokeCircle(cx, cy, 7f, 1.5f, subtle);
+                    canvas.fillCircle(cx, cy, 3f, fg);
+                }
+                case 1 -> {
+                    var arc = Path.builder();
+                    arc.moveTo(cx - 14f, cy + 5f);
+                    arc.cubicTo(cx - 7f, cy - 11f, cx + 7f, cy + 16f, cx + 14f, cy - 4f);
+                    canvas.strokePath(arc.build(), Stroke.width(2.5f).capRound(), fg);
+                    canvas.strokeCircle(cx, cy - 1f, 15f, 1f, subtle);
+                }
+                case 2 -> {
+                    var diamond = Path.builder();
+                    diamond.moveTo(cx, cy - 14f);
+                    diamond.lineTo(cx + 12f, cy);
+                    diamond.lineTo(cx, cy + 14f);
+                    diamond.lineTo(cx - 12f, cy);
+                    diamond.closePath();
+                    canvas.strokePath(diamond.build(), Stroke.width(2f).joinRound(), fg);
+                    canvas.fillCircle(cx, cy, 3.5f, fg);
+                }
+                default -> {
+                    canvas.strokeCircle(cx, cy, 15f, 2.2f, fg);
+                    canvas.strokeCircle(cx, cy, 9f, 1.6f, subtle);
+                    canvas.fillCircle(cx, cy, 4f, Brush.solid(Color.argb8(0xff2563eb)));
+                }
             }
-
-            // Geometric rings that bend cleanly and reveal chromatic dispersion through the glass bevel.
-            var ringBrush = Brush.solid(Color.argb8(0x42ffffff));
-            canvas.strokeCircle(166f, 120f, 62f, 1.2f, ringBrush);
-            canvas.strokeCircle(474f, 120f, 62f, 1.2f, ringBrush);
-
-            // Symmetric horizontal contrast band behind the center watermark with no hard edge.
-            canvas.fillRect(new Rect(0f, 64f, 640f, 112f),
-                    Gradient.linear(new Point(0f, 64f), new Point(0f, 176f), List.of(
-                            new ColorStop(0f, Color.argb8(0x00060d1f)),
-                            new ColorStop(0.5f, Color.argb8(0x3a060d1f)),
-                            new ColorStop(1f, Color.argb8(0x00060d1f))),
-                            GradientSpread.CLAMP, GradientInterpolation.SRGB));
-
-            // Left dark sample card with high-contrast accent bars.
-            var darkCard = RoundedRect.of(18f, 26f, 146f, 188f, 18f);
-            canvas.fillRoundedRect(darkCard, Brush.solid(Color.argb8(0xb8091224)));
-            canvas.strokeRoundedRect(darkCard, 1f, Brush.solid(Color.argb8(0x36ffffff)));
-            canvas.fillRoundedRect(RoundedRect.of(34f, 46f, 76f, 10f, 5f), Brush.solid(Color.argb8(0xe8ffffff)));
-            canvas.fillRoundedRect(RoundedRect.of(34f, 68f, 114f, 7f, 3.5f), Brush.solid(Color.argb8(0x70e2e8f0)));
-            canvas.fillRoundedRect(RoundedRect.of(34f, 94f, 114f, 14f, 7f), Brush.solid(Color.argb8(0xff38bdf8)));
-            canvas.fillRoundedRect(RoundedRect.of(34f, 120f, 92f, 14f, 7f), Brush.solid(Color.argb8(0xfffb7185)));
-            canvas.fillRoundedRect(RoundedRect.of(34f, 146f, 104f, 14f, 7f), Brush.solid(Color.argb8(0xfffbbf24)));
-            canvas.fillRoundedRect(RoundedRect.of(34f, 176f, 62f, 18f, 9f), Brush.solid(Color.argb8(0x30ffffff)));
-
-            // Right light sample card with dark bars and vivid swatches to showcase Fresnel depth contrast.
-            var lightCard = RoundedRect.of(476f, 26f, 146f, 188f, 18f);
-            canvas.fillRoundedRect(lightCard, Brush.solid(Color.argb8(0xe8ffffff)));
-            canvas.strokeRoundedRect(lightCard, 1f, Brush.solid(Color.argb8(0x220f172a)));
-            canvas.fillRoundedRect(RoundedRect.of(492f, 46f, 82f, 10f, 5f), Brush.solid(Color.argb8(0xff1e293b)));
-            canvas.fillRoundedRect(RoundedRect.of(492f, 68f, 114f, 7f, 3.5f), Brush.solid(Color.argb8(0xff64748b)));
-            canvas.fillRoundedRect(RoundedRect.of(492f, 84f, 96f, 7f, 3.5f), Brush.solid(Color.argb8(0x9964748b)));
-            canvas.fillCircle(508f, 130f, 16f, Brush.solid(Color.argb8(0xff2563eb)));
-            canvas.fillCircle(549f, 130f, 16f, Brush.solid(Color.argb8(0xffec4899)));
-            canvas.fillCircle(590f, 130f, 16f, Brush.solid(Color.argb8(0xff10b981)));
-            canvas.fillRoundedRect(RoundedRect.of(492f, 168f, 114f, 10f, 5f), Brush.solid(Color.argb8(0xff1e293b)));
-            canvas.fillRoundedRect(RoundedRect.of(492f, 186f, 84f, 8f, 4f), Brush.solid(Color.argb8(0xff64748b)));
         }
     }
 

@@ -387,16 +387,16 @@ public final class TilePipeline {
         float len = Math.max(1e-5f, (float) Math.sqrt(nx * nx + ny * ny));
         nx /= len;
         ny /= len;
-        // Squircle bevel profile and Snell refraction (IOR 1.5 -> 1/IOR = 0.6666667).
+        // Superellipse bevel profile and Snell refraction (IOR 1.52 -> 1/IOR = 0.6578947).
         float bevelT = Sdf.cover(1f + d / Math.max(1f, t.spread[i]));
         float t2 = bevelT * bevelT;
         float t4 = t2 * t2;
-        float slope = (t2 * bevelT) / (float) Math.sqrt(Math.max(0.08f, 1f - 0.92f * t4));
-        float sg = 0.65f * slope;
+        float slope = t2 / (float) Math.sqrt(Math.max(0.10f, 1f - 0.90f * t4));
+        float sg = 0.68f * slope;
         float invLen = 1f / (float) Math.sqrt(1f + sg * sg);
-        float sinT = sg * invLen * 0.6666667f;
+        float sinT = sg * invLen * 0.6578947f;
         float cosT = (float) Math.sqrt(Math.max(1e-4f, 1f - sinT * sinT));
-        float refract = Sdf.cover((sinT / cosT) * 1.294f);
+        float refract = Sdf.cover((sinT / cosT) * 1.346f);
         // Forward-map local offset from box center back to physical pixels via the inverse of inverse affine.
         double det = t.a[i] * t.e[i] - t.b[i] * t.d[i];
         double du = u - t.w[i] * 0.5, dv = v - t.h[i] * 0.5;
@@ -407,8 +407,8 @@ public final class TilePipeline {
         float maxHalf = Math.max(Math.max(halfW, halfH), 1f);
         float cDenom = Math.max((float) Math.hypot(rx, ry), maxHalf);
         float cVecX = rx / cDenom, cVecY = ry / cDenom;
-        float bendX = (-nx * refract - cVecX * 0.09f * (1f - refract)) * t.ox[i];
-        float bendY = (-ny * refract - cVecY * 0.09f * (1f - refract)) * t.ox[i];
+        float bendX = (-nx * refract - cVecX * 0.14f * (1f - refract)) * t.ox[i];
+        float bendY = (-ny * refract - cVecY * 0.14f * (1f - refract)) * t.ox[i];
         float bx = (p % width) + bendX;
         float by = (p / width) + bendY;
         float sr, sgC, sb, sa;
@@ -418,8 +418,9 @@ public final class TilePipeline {
             sb = tap(scratch, bx, by, 2);
             sa = tap(scratch, bx, by, 3);
         } else {
-            float dispX = -nx * (refract * t.oy[i]);
-            float dispY = -ny * (refract * t.oy[i]);
+            float dispScale = refract * (0.45f + 0.55f * refract);
+            float dispX = -nx * (dispScale * t.oy[i]);
+            float dispY = -ny * (dispScale * t.oy[i]);
             float hDispX = dispX * 0.5f, hDispY = dispY * 0.5f;
             sr = 0.55f * tap(scratch, bx + dispX, by + dispY, 0)
                     + 0.35f * tap(scratch, bx + hDispX, by + hDispY, 0)
@@ -434,17 +435,18 @@ public final class TilePipeline {
                     + 0.50f * tap(scratch, bx, by, 3)
                     + 0.25f * tap(scratch, bx - hDispX, by - hDispY, 3);
         }
-        // Subtle vibrancy boost, Fresnel grazing depth contrast, and premultiplied tint.
+        // Vibrancy boost, sculpted Fresnel grazing depth contrast, and premultiplied tint.
         float lum = sr * 0.2126f + sgC * 0.7152f + sb * 0.0722f;
-        float sat = 1.15f + 0.10f * refract;
+        float sat = 1.18f + 0.14f * refract;
         float vr = Math.clamp(lum + (sr - lum) * sat, 0f, sa);
         float vg = Math.clamp(lum + (sgC - lum) * sat, 0f, sa);
         float vb = Math.clamp(lum + (sb - lum) * sat, 0f, sa);
         float fresnelBase = 1f - invLen;
         float fresnel = fresnelBase * fresnelBase;
+        float fresnel2 = fresnel * fresnel;
         float align = nx * -0.6f + ny * -0.8f;
         float rimStrength = t.opacity[i];
-        float rimDepth = fresnel * (0.28f + 0.22f * Sdf.cover(-align)) * rimStrength;
+        float rimDepth = fresnel * (0.24f + 0.28f * Sdf.cover(-align)) * rimStrength;
         float bodyScale = 1f - rimDepth;
         float[] tint = t.paint[i].samples;
         float invTintA = 1f - tint[3];
@@ -452,23 +454,23 @@ public final class TilePipeline {
         float tintedG = tint[1] + vg * bodyScale * invTintA;
         float tintedB = tint[2] + vb * bodyScale * invTintA;
         float tintedA = tint[3] + sa * invTintA;
-        // Dual-lobe directional specular rim, broad bevel sheen, and subtle upper dome gloss.
+        // Linear-calibrated crystal catchlights, tight Fresnel lip glint, and whisper top gloss.
         float top = Sdf.cover(align);
         float top2 = top * top;
-        float top4 = top2 * top2;
+        float top3 = top2 * top;
         float bot = Sdf.cover(-align);
         float bot2 = bot * bot;
-        float bot4 = bot2 * bot2;
-        float edgeBand = Sdf.cover(1f - Math.abs(d + 1f) / 1.6f);
+        float bot3 = bot2 * bot;
+        float edgeBand = Sdf.cover(1f - Math.abs(d + 0.85f) / 1.25f);
         float edgeCurve = edgeBand * edgeBand * (3f - 2f * edgeBand);
-        float rimSpec = edgeCurve * (0.06f + 0.94f * top4 + 0.62f * bot4);
-        float bevelSheen = fresnel * (0.14f + 0.55f * top2 + 0.26f * bot2);
-        float topSlope = Sdf.cover(0.5f - (float) (v * t.scale[i]) / Math.max(t.h[i] * t.scale[i], 1f));
-        float domeGloss = topSlope * topSlope * 0.20f * (1f - 0.5f * fresnel);
-        float spec = (rimSpec * 0.72f + bevelSheen * 0.52f + domeGloss) * rimStrength;
-        float litR = Math.clamp(tintedR + spec * (1f - tintedR * 0.55f), 0f, 1f);
-        float litG = Math.clamp(tintedG + spec * (1f - tintedG * 0.55f), 0f, 1f);
-        float litB = Math.clamp(tintedB + spec * (1f - tintedB * 0.55f), 0f, 1f);
+        float rimSpec = edgeCurve * (0.025f + 0.975f * top3 + 0.65f * bot3);
+        float bevelSheen = fresnel2 * (0.18f + 0.95f * top2 + 0.45f * bot2);
+        float topSlope = Sdf.cover(0.42f - (float) (v * t.scale[i]) / Math.max(t.h[i] * t.scale[i], 1f));
+        float domeGloss = topSlope * topSlope * 0.045f * (1f - fresnel);
+        float spec = (rimSpec * 0.85f + bevelSheen * 0.42f + domeGloss) * rimStrength;
+        float litR = Math.clamp(tintedR + spec * (1f - tintedR * 0.48f), 0f, 1f);
+        float litG = Math.clamp(tintedG + spec * (1f - tintedG * 0.48f), 0f, 1f);
+        float litB = Math.clamp(tintedB + spec * (1f - tintedB * 0.48f), 0f, 1f);
         float outA = Sdf.cover(tintedA + spec * 0.35f * (1f - tintedA));
         // Replace background proportionally to coverage because result already includes the refracted backdrop.
         float[] dst = layers[layer];

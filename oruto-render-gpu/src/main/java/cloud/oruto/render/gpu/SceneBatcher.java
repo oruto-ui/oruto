@@ -469,7 +469,7 @@ final class SceneBatcher extends SceneTraversal {
                 radii.bottomRight(), radii.bottomLeft());
         color(i+8, spec.tint());
         stream.put(i+12, spec.refractionStrength()*scale(), spec.dispersion()*scale(), spec.rimHighlight(),
-                Math.max(6*scale(), Math.min(stream.data[i+2], stream.data[i+3])*0.28f));
+                Math.max(6*scale(), Math.min(stream.data[i+2], stream.data[i+3])*0.30f));
         pool.release(snapshot);
     }
 

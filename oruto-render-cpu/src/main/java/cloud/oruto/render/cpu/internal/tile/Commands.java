@@ -92,7 +92,7 @@ final class Commands extends CommandTable {
         ox[i] = spec.refractionStrength()*scale[i];
         oy[i] = spec.dispersion()*scale[i];
         opacity[i] = spec.rimHighlight();
-        spread[i] = Math.max(6, Math.min(w[i], h[i])*0.28f)*scale[i];
+        spread[i] = Math.max(6, Math.min(w[i], h[i])*0.30f)*scale[i];
         halo = Math.min(Math.max(width, height), Math.addExact(halo,
                 (int)Math.min(Math.max(width, height), Math.ceil(spec.halo()*stretch())+2)));
     }

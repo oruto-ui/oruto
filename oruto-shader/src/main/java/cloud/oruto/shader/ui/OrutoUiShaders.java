@@ -627,25 +627,26 @@ public final class OrutoUiShaders {
         b.add(when(le(alpha, ZERO), new Stmt.Discard()));
         var grad = b.let("grad", v2(gradient(v, local, v2(HALF, ZERO)), gradient(v, local, v2(ZERO, HALF))));
         var n = b.let("normalDir", div(grad, max(length(grad), f(1e-5f))));
-        // Squircle bevel profile and Snell refraction (IOR 1.5 -> 1/IOR = 0.6666667).
+        // Superellipse bevel profile and Snell refraction (IOR 1.52 -> 1/IOR = 0.6578947).
         var t = b.let("bevelT", saturate(add(ONE, div(d, max(ONE, w(v.extra))))));
         var t2 = b.let("bevelT2", mul(t, t));
         var t4 = b.let("bevelT4", mul(t2, t2));
-        var slope = b.let("bevelSlope", div(mul(t2, t), sqrt(max(f(0.08f), sub(ONE, mul(f(0.92f), t4))))));
-        var sg = b.let("surfaceGrad", mul(f(0.65f), slope));
+        var slope = b.let("bevelSlope", div(t2, sqrt(max(f(0.10f), sub(ONE, mul(f(0.90f), t4))))));
+        var sg = b.let("surfaceGrad", mul(f(0.68f), slope));
         var invLen = b.let("cosThetaI", div(ONE, sqrt(add(ONE, mul(sg, sg)))));
-        var sinT = b.let("sinThetaT", mul(mul(sg, invLen), f(0.6666667f)));
+        var sinT = b.let("sinThetaT", mul(mul(sg, invLen), f(0.6578947f)));
         var cosT = b.let("cosThetaT", sqrt(max(f(1e-4f), sub(ONE, mul(sinT, sinT)))));
-        var refract = b.let("refractMag", saturate(mul(div(sinT, cosT), f(1.294f))));
+        var refract = b.let("refractMag", saturate(mul(div(sinT, cosT), f(1.346f))));
         // Steep rim bending plus subtle convex dome magnification toward the center.
         var halfSize = b.let("halfSize", mul(boxSize, HALF));
         var rel = b.let("relPos", sub(local, halfSize));
         var maxHalf = b.let("maxHalf", max(max(x(halfSize), y(halfSize)), ONE));
         var cVec = b.let("centerDir", div(rel, max(length(rel), maxHalf)));
-        var dir = b.let("bendDir", sub(mul(neg(n), refract), mul(cVec, mul(f(0.09f), sub(ONE, refract)))));
+        var dir = b.let("bendDir", sub(mul(neg(n), refract), mul(cVec, mul(f(0.14f), sub(ONE, refract)))));
         var size = b.let("texSize", dimensions());
         var uv = b.let("centerUV", div(add(xy(v.position), mul(dir, x(v.extra))), size));
-        var disp = b.let("disp", div(mul(neg(n), mul(refract, y(v.extra))), size));
+        var dispScale = b.let("dispScale", mul(refract, add(f(0.45f), mul(f(0.55f), refract))));
+        var disp = b.let("disp", div(mul(neg(n), mul(dispScale, y(v.extra))), size));
         // Five-tap continuous spectral dispersion strictly within the declared dispersion halo.
         var vp = new Expr.UniformFieldRef(FRAME, VIEWPORT);
         var bounds = b.let("validBounds", v4(ZERO, ZERO, min(ONE, div(x(vp), x(size))), min(ONE, div(y(vp), y(size)))));
@@ -660,33 +661,34 @@ public final class OrutoUiShaders {
                 add(add(mul(f(0.25f), y(s1)), mul(f(0.50f), y(s2))), mul(f(0.25f), y(s3))),
                 add(add(mul(f(0.10f), z(s2)), mul(f(0.35f), z(s3))), mul(f(0.55f), z(s4))),
                 add(add(mul(f(0.25f), a(s1)), mul(f(0.50f), a(s2))), mul(f(0.25f), a(s3)))));
-        // Subtle vibrancy boost, Fresnel grazing depth contrast, and premultiplied tint.
+        // Vibrancy boost, sculpted Fresnel grazing depth contrast, and premultiplied tint.
         var lum = b.let("luma", dot(rgb(sample), v3(f(0.2126f), f(0.7152f), f(0.0722f))));
-        var sat = b.let("satBoost", add(f(1.15f), mul(f(0.10f), refract)));
+        var sat = b.let("satBoost", add(f(1.18f), mul(f(0.14f), refract)));
         var vibrant = b.let("vibrant", clamp(mix(v3(lum), rgb(sample), v3(sat)), v3(ZERO), v3(a(sample))));
         var fresnelBase = b.let("fresnelBase", sub(ONE, invLen));
         var fresnel = b.let("fresnel", mul(fresnelBase, fresnelBase));
+        var fresnel2 = b.let("fresnel2", mul(fresnel, fresnel));
         var align = b.let("lightAlign", dot(n, v2(f(-0.6f), f(-0.8f))));
         var rimStrength = b.let("rimStrength", z(v.extra));
-        var rimDepth = b.let("rimDepth", mul(mul(fresnel, add(f(0.28f), mul(f(0.22f), saturate(neg(align))))), rimStrength));
+        var rimDepth = b.let("rimDepth", mul(mul(fresnel, add(f(0.24f), mul(f(0.28f), saturate(neg(align))))), rimStrength));
         var body = b.let("bodyRgb", mul(vibrant, sub(ONE, rimDepth)));
         var tintedRgb = b.let("tintedRgb", add(rgb(v.paint), mul(body, sub(ONE, a(v.paint)))));
         var tintedA = b.let("tintedA", add(a(v.paint), mul(a(sample), sub(ONE, a(v.paint)))));
-        // Dual-lobe directional specular rim, broad bevel sheen, and subtle upper dome gloss.
+        // Linear-calibrated crystal catchlights, tight Fresnel lip glint, and whisper top gloss.
         var top = b.let("lobeTop", saturate(align));
         var top2 = b.let("lobeTop2", mul(top, top));
-        var top4 = b.let("lobeTop4", mul(top2, top2));
+        var top3 = b.let("lobeTop3", mul(top2, top));
         var bot = b.let("lobeBot", saturate(neg(align)));
         var bot2 = b.let("lobeBot2", mul(bot, bot));
-        var bot4 = b.let("lobeBot4", mul(bot2, bot2));
-        var edgeBand = b.let("edgeBand", saturate(sub(ONE, div(abs(add(d, ONE)), f(1.6f)))));
+        var bot3 = b.let("lobeBot3", mul(bot2, bot));
+        var edgeBand = b.let("edgeBand", saturate(sub(ONE, div(abs(add(d, f(0.85f))), f(1.25f)))));
         var edgeCurve = b.let("edgeCurve", mul(mul(edgeBand, edgeBand), sub(f(3), mul(f(2), edgeBand))));
-        var rimSpec = b.let("rimSpec", mul(edgeCurve, add(add(f(0.06f), mul(f(0.94f), top4)), mul(f(0.62f), bot4))));
-        var bevelSheen = b.let("bevelSheen", mul(fresnel, add(add(f(0.14f), mul(f(0.55f), top2)), mul(f(0.26f), bot2))));
-        var topSlope = b.let("topSlope", saturate(sub(HALF, div(y(local), max(y(boxSize), ONE)))));
-        var domeGloss = b.let("domeGloss", mul(mul(mul(topSlope, topSlope), f(0.20f)), sub(ONE, mul(HALF, fresnel))));
-        var spec = b.let("specular", mul(add(add(mul(rimSpec, f(0.72f)), mul(bevelSheen, f(0.52f))), domeGloss), rimStrength));
-        var litRgb = b.let("litRgb", clamp(add(tintedRgb, mul(v3(spec), sub(v3(ONE), mul(tintedRgb, f(0.55f))))), v3(ZERO), v3(ONE)));
+        var rimSpec = b.let("rimSpec", mul(edgeCurve, add(add(f(0.025f), mul(f(0.975f), top3)), mul(f(0.65f), bot3))));
+        var bevelSheen = b.let("bevelSheen", mul(fresnel2, add(add(f(0.18f), mul(f(0.95f), top2)), mul(f(0.45f), bot2))));
+        var topSlope = b.let("topSlope", saturate(sub(f(0.42f), div(y(local), max(y(boxSize), ONE)))));
+        var domeGloss = b.let("domeGloss", mul(mul(mul(topSlope, topSlope), f(0.045f)), sub(ONE, fresnel)));
+        var spec = b.let("specular", mul(add(add(mul(rimSpec, f(0.85f)), mul(bevelSheen, f(0.42f))), domeGloss), rimStrength));
+        var litRgb = b.let("litRgb", clamp(add(tintedRgb, mul(v3(spec), sub(v3(ONE), mul(tintedRgb, f(0.48f))))), v3(ZERO), v3(ONE)));
         var outA = b.let("outA", saturate(add(tintedA, mul(mul(spec, f(0.35f)), sub(ONE, tintedA)))));
         return mul(alpha, v4(litRgb, outA));
     }
