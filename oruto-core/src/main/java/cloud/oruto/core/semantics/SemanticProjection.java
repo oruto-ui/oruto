@@ -165,7 +165,7 @@ final class SemanticProjection {
         } else if (widget instanceof TextInput input) {
             role = SemanticRole.TEXT_FIELD;
             if (!sensitive && !password) value = input.text();
-            actions.add(SemanticAction.SET_TEXT);
+            if (!input.isReadOnly()) actions.add(SemanticAction.SET_TEXT);
         } else if (widget instanceof TextBlock text) {
             role = SemanticRole.TEXT;
             if (!sensitive) {

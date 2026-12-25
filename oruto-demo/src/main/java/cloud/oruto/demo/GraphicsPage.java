@@ -61,6 +61,8 @@ import cloud.oruto.scene.TriangleMesh;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.Slider;
+import cloud.oruto.widgets.FormField;
 import cloud.oruto.widgets.ComboBox;
 import cloud.oruto.widgets.ToggleSwitch;
 import cloud.oruto.widgets.theme.ControlSize;
@@ -78,6 +80,14 @@ import org.jetbrains.annotations.Unmodifiable;
 final class GraphicsPage {
     /// Utility container only.
     private GraphicsPage() {}
+
+    private static Widget sliderField(String label, Signal<Float> value, float min, float max, float step,
+                                      java.util.function.Function<Float, String> format) {
+        var slider = Slider.controlled(min, max, step, Signal.computed(() -> value.get().doubleValue()),
+                next -> value.set(next.floatValue())).showValueBubble(true).formatValue(v -> format.apply((float) v));
+        return FormField.of(label, slider)
+                .trailing(GalleryComponents.boundText(() -> format.apply(value.get()), 12, 600, true));
+    }
 
     /// Builds the Graphics & Motion exhibition page.
     static Widget build(GalleryState state, DemoImageStore imageStore, Supplier<String> backendLabel) {
@@ -134,11 +144,11 @@ final class GraphicsPage {
                 glassPreset(m.grClear(), () -> setGlass(state, 0.0f, 22.0f, 1.2f)));
 
         var sliders = Flex.create(FlexDirection.INLINE).gap(16f).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.grBlur(), state.glassBlur, 0f, 32f, 0.5f,
+                FlexItem.grow(1).applyTo(sliderField(m.grBlur(), state.glassBlur, 0f, 32f, 0.5f,
                         v -> String.format(m.locale(), "%.1f px", v))),
-                FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.grRefraction(), state.glassRefraction, 0f, 40f, 0.5f,
+                FlexItem.grow(1).applyTo(sliderField(m.grRefraction(), state.glassRefraction, 0f, 40f, 0.5f,
                         v -> String.format(m.locale(), "%.1f", v))),
-                FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.grDispersion(), state.glassDispersion, 0f, 10f, 0.5f,
+                FlexItem.grow(1).applyTo(sliderField(m.grDispersion(), state.glassDispersion, 0f, 10f, 0.5f,
                         v -> String.format(m.locale(), "%.1f", v))));
 
         var headerControls = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)

@@ -117,6 +117,8 @@ final class GalleryState {
     /// Editable project name in the workspace settings form.
     final Signal<String> projectName = Signal.of("Oruto Desktop App");
     /// Masked access key string in the workspace settings form.
+    final Signal<Double> workers = Signal.of(8d);
+    final Signal<String> filter = Signal.of("");
     final Signal<String> accessKey = Signal.of("");
     /// Selected environment key.
     final Signal<String> environment = Signal.of("prod");
@@ -325,6 +327,8 @@ final class GalleryState {
     /// Resets the Controls & Forms workspace settings model to defaults.
     void resetSettingsForm() {
         projectName.set("Oruto Desktop App");
+        workers.set(8d);
+        filter.set("");
         accessKey.set("");
         environment.set("prod");
         tier.set("standard");

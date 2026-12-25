@@ -6,7 +6,6 @@ import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.component.Switch;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.RangeSlider;
-import cloud.oruto.core.control.TextInput;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.CrossAxisAlignment;
@@ -15,7 +14,6 @@ import cloud.oruto.core.widgets.FlexDirection;
 import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.Row;
 import cloud.oruto.scene.Brush;
-import cloud.oruto.spi.ime.ImeInputMode;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.CheckState;
 import cloud.oruto.widgets.Checkbox;
@@ -25,8 +23,14 @@ import cloud.oruto.widgets.Disclosure;
 import cloud.oruto.widgets.Menu;
 import cloud.oruto.widgets.MenuItem;
 import cloud.oruto.widgets.ProgressBar;
-import cloud.oruto.widgets.RadioGroup;
-import cloud.oruto.widgets.RadioOption;
+import cloud.oruto.widgets.FormField;
+import cloud.oruto.widgets.NumberField;
+import cloud.oruto.widgets.PasswordField;
+import cloud.oruto.widgets.SearchField;
+import cloud.oruto.widgets.SegmentOption;
+import cloud.oruto.widgets.SegmentedControl;
+import cloud.oruto.widgets.Slider;
+import cloud.oruto.widgets.TextField;
 import cloud.oruto.widgets.Spinner;
 import cloud.oruto.widgets.ToastRequest;
 import cloud.oruto.widgets.ToggleSwitch;
@@ -80,45 +84,36 @@ final class ControlsPage {
     private static Widget settingsFormCard(GalleryState state, Runnable openResetDialog, Runnable openApplyDialog,
                                            Consumer<Widget> openSummaryPopup) {
         var m = state.messages();
-        var projectInput = GalleryComponents.styledInput(
-                TextInput.controlled(state.projectName, state.projectName::set)
-                        .inputMode(ImeInputMode.TEXT)
-                        .onSubmit(() -> openApplyDialog.run()));
-
-        var keyInput = GalleryComponents.styledInput(
-                TextInput.controlled(state.accessKey, state.accessKey::set).passwordMode(true));
+        var blank = Signal.computed(() -> state.projectName.get().isBlank());
+        var shortKey = Signal.computed(() -> !state.accessKey.get().isEmpty() && state.accessKey.get().length() < 8);
+        var projectInput = TextField.controlled(state.projectName, state.projectName::set)
+                .clearable(true).invalid(blank).onSubmit(openApplyDialog);
+        var keyInput = PasswordField.controlled(state.accessKey, state.accessKey::set).invalid(shortKey);
         var keyStrength = ProgressBar.controlled(Signal.computedFloat(() -> {
             int len = state.accessKey.get().length();
             return len == 0 ? 0.08f : Math.min(1f, 0.2f + len * 0.1f);
         }));
-        var keyHint = GalleryComponents.boundText(
-                () -> state.accessKey.get().length() >= 8 ? m.ctKeyReady() : m.ctKeyHint(),
-                11.5f, 400, true).maxLines(1);
-
         var envSelect = ComboBox.controlled(List.of("prod", "staging", "local"), key -> switch (key) {
             case "staging" -> m.ctEnvStaging();
             case "local" -> m.ctEnvLocal();
             default -> m.ctEnvProd();
         }, state.environment, state.environment::set);
 
-        var tiers = RadioGroup.controlled(List.of(
-                new RadioOption<>("standard", m.ctTierStandard()),
-                new RadioOption<>("perf", m.ctTierPerf()),
-                new RadioOption<>("edge", m.ctTierEdge())),
-                state.tier, state.tier::set);
-
+        var tiers = SegmentedControl.controlled(List.of(
+                SegmentOption.of("standard", m.ctTierStandard()),
+                SegmentOption.of("perf", m.ctTierPerf()),
+                SegmentOption.of("edge", m.ctTierEdge())),
+                state.tier, state.tier::set).fullWidth(true);
         var leftForm = FlexItem.grow(1).applyTo(
                 Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.fieldLabel(m.ctProjectName()),
-                        state.vertical() ? Box.create().width(38f).child(projectInput) : projectInput,
-                        GalleryComponents.fieldLabel(m.ctAccessKey()),
-                        state.vertical() ? Box.create().width(38f).child(keyInput) : keyInput,
-                        keyStrength, keyHint,
-                        GalleryComponents.fieldLabel(m.ctEnv()),
-                        envSelect,
-                        GalleryComponents.fieldLabel(m.ctTier()),
-                        tiers));
-
+                        FormField.of(m.ctProjectName(), projectInput).required(true)
+                                .error(Signal.computed(() -> blank.get() ? m.ctRequired() : null)),
+                        FormField.of(m.ctAccessKey(), keyInput)
+                                .description(() -> state.accessKey.get().length() >= 8 ? m.ctKeyReady() : m.ctKeyHint())
+                                .error(Signal.computed(() -> shortKey.get() ? m.ctKeyHint() : null)),
+                        keyStrength,
+                        FormField.of(m.ctEnv(), envSelect),
+                        FormField.of(m.ctTier(), tiers)));
         var parentCheck = Checkbox.controlled(m.ctFeatAll(), state.allFeaturesState, requested -> {
             boolean enable = requested == CheckState.CHECKED || state.allFeaturesState.peek() != CheckState.CHECKED;
             state.featTelemetry.set(enable);
@@ -150,8 +145,16 @@ final class ControlsPage {
                         GalleryComponents.divider(state.vertical()),
                         ToggleSwitch.controlled(m.ctLiveSync(), state.liveSync, state.liveSync::set),
                         ToggleSwitch.controlled(m.ctStrictMode(), state.strictMode, state.strictMode::set),
-                        GalleryComponents.sliderRow(m.ctThreshold(), state.alertThreshold, 10f, 100f, 1f,
-                                v -> Math.round(v) + "%"),
+                        FormField.of(m.ctWorkers(), NumberField.controlled(state.workers, state.workers::set)
+                                .range(1, 64).suffix(m.ctThreads())),
+                        FormField.of(m.ctSearch(), SearchField.controlled(state.filter, state.filter::set)
+                                .placeholder(m.ctSearch())),
+                        FormField.of(m.ctThreshold(), Slider.controlled(10, 100, 1,
+                                Signal.computed(() -> state.alertThreshold.get().doubleValue()),
+                                v -> state.alertThreshold.set(v.floatValue())).showValueBubble(true)
+                                .formatValue(v -> Math.round(v) + "%"))
+                                .trailing(GalleryComponents.boundText(() -> Math.round(state.alertThreshold.get())
+                                        + "%", 12, 600, true)),
                         Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                                 FlexItem.grow(1).applyTo(GalleryComponents.fieldLabel(m.ctBudget())),
                                 budgetReadout),

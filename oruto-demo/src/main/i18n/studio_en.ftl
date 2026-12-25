@@ -472,3 +472,7 @@ dk-open-failed = Cannot open { $name }
 dk-closed = Editor closed
 dk-invalid-uri = Invalid file URI
 dk-inserted = Inserted dropped text
+ct-required = Enter a project name
+ct-workers = Worker limit
+ct-threads = threads
+ct-search = Quick search

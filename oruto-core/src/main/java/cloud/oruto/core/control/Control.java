@@ -122,6 +122,12 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     /// Wraps text along the writing mode's inline axis.
     protected final @Nullable TextLayoutResult shape(String text, long revision, WritingMode mode, float fontSize,
                                                       float inlineExtent) {
+        return shape(text, revision, mode, fontSize, inlineExtent, presented(StyleKey.FONT_WEIGHT));
+    }
+
+    /// Shapes an individual label when a control uses multiple weights.
+    protected final @Nullable TextLayoutResult shape(String text, long revision, WritingMode mode, float fontSize,
+                                                      float inlineExtent, float weight) {
         @Nullable FontFallbackChain chain = fonts;
         if (chain == null) {
             if (!environment().containsLocal(TextWidget.FONTS)) return null;
@@ -129,7 +135,6 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         }
         var style = TextStyle.builder(chain, fontSize).features(presented(StyleKey.FONT_FEATURES))
                 .language(language(environment().get(Environment.LOCALE))).build();
-        float weight = presented(StyleKey.FONT_WEIGHT);
         if (weight != 400f || chain.entries().getFirst().face().isVariable()) style = style.withWeight(weight);
         var limits = new TextLayoutConstraints(inlineExtent, mode,
                 environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64);

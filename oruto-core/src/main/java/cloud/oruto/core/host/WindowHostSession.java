@@ -571,6 +571,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         int primary = MAC_OS ? KeyEvent.META : KeyEvent.CTRL;
         if (event.modifiersMask() != primary) return false;
         if (!(focusedEditor() instanceof TextInput field) || field.hasPreedit()) return false;
+        if (field.isReadOnly() && (event.physicalKey() == PhysicalKey.X || event.physicalKey() == PhysicalKey.V))
+            return true;
         int start = field.selectionStartUtf16(), end = field.selectionEndUtf16();
         long revision = field.editRevision(), connection = field.sessionId();
         switch (event.physicalKey()) {

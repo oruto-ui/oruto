@@ -469,3 +469,7 @@ dk-open-failed = { $name } を開けません
 dk-closed = エディターが閉じられました
 dk-invalid-uri = 無効なファイル URI
 dk-inserted = ドロップされたテキストを挿入しました
+ct-required = プロジェクト名を入力してください
+ct-workers = ワーカー数の上限
+ct-threads = スレッド
+ct-search = クイック検索

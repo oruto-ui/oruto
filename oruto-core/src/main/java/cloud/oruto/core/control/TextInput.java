@@ -26,6 +26,8 @@ import cloud.oruto.core.layout.IntrinsicKind;
 import cloud.oruto.core.layout.LayoutContext;
 import cloud.oruto.core.layout.LayoutMetrics;
 import cloud.oruto.core.semantics.SemanticAction;
+import cloud.oruto.core.semantics.SemanticFlag;
+import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.style.PseudoState;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.scene.Brush;
@@ -52,6 +54,61 @@ import org.jetbrains.annotations.Nullable;
 public final class TextInput extends Control<TextInput, ControlBehavior<TextInput>> implements TextInputClient {
     /// Opt-in selection on sequential or directional entry.
     private boolean selectOnEntry;
+    private String placeholder = "";
+    private boolean readOnly;
+    private boolean chromeless;
+    private @Nullable TextLayoutResult hint;
+
+    /// Sets visual guidance for an empty, composition-free field.
+    public TextInput placeholder(String text) {
+        checkMutation();
+        placeholder = Objects.requireNonNull(text);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    public String placeholder() { return placeholder; }
+
+    /// Keeps selection and navigation available while blocking edits.
+    public TextInput readOnly(boolean enabled) {
+        checkMutation();
+        if (enabled && !readOnly) focusLost();
+        readOnly = enabled;
+        markDirty(DirtyDomain.SEMANTICS);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    public boolean isReadOnly() { return readOnly; }
+
+    /// Delegates the background and border to an enclosing field.
+    public TextInput chromeless(boolean enabled) {
+        checkMutation();
+        chromeless = enabled;
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    public boolean isChromeless() { return chromeless; }
+
+    @Override public int semanticFlags(@Nullable PartId part) {
+        return super.semanticFlags(part) | (readOnly ? SemanticFlag.READ_ONLY.mask() : 0);
+    }
+
+    /// Requests a committed replacement through the normal edit listener.
+    public void requestText(String next) {
+        checkMutation();
+        if (editable()) replace(0, document.length(), next);
+    }
+
+    private boolean editable() {
+        if (readOnly) return false;
+        for (@Nullable Widget node = this; node != null; node = node.parent()) {
+            if (node.isDisabled()) return false;
+        }
+        return true;
+    }
+
 
     /// Leaves pointer caret placement unaffected.
     public TextInput selectAllOnKeyboardFocus(boolean enabled) {
@@ -192,7 +249,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Applies a platform event without committing a provisional selection replacement.
     public void applyImeEvent(ImeEvent event) {
-        if (password || event.kind() == ImeEventKind.START_COMPOSITION) return;
+        if (!editable() || password || event.kind() == ImeEventKind.START_COMPOSITION) return;
         boolean cancel = event.kind() == ImeEventKind.CANCEL;
         if (cancel && !hasPreedit()) return;
         boolean commit = event.kind() == ImeEventKind.COMMIT;
@@ -503,6 +560,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         dragPointer = -1;
         preedit = "";
         layout = null;
+        hint = null;
     }
 
     /// Retires the current connection and cancels any unconfirmed composition.
@@ -528,7 +586,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Requires a live, enabled field.
     @Override
-    public boolean acceptsEdits() { return isMounted() && !isDisabled(); }
+    public boolean acceptsEdits() { return isMounted() && editable(); }
 
     /// Checks that an external validation result has not superseded the displayed revision.
     @Override
@@ -585,6 +643,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Replaces a logical selection with committed text and collapses the caret.
     private void replace(int first, int last, String value) {
+        if (readOnly) return;
         String clean = singleLine(value);
         int next = first + clean.length();
         commit(document.substring(0, first) + clean + document.substring(last), next, next, next, "");
@@ -792,7 +851,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         /// Replaces the entire committed document via the ordinary validation path.
         @Override
         public boolean perform(TextInput c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
-            if (action != SemanticAction.SET_TEXT || !(arg instanceof String value) || part != null) return false;
+            if (!c.editable() || action != SemanticAction.SET_TEXT || !(arg instanceof String value) || part != null) return false;
             c.replace(0, c.document.length(), value);
             return true;
         }
@@ -808,21 +867,24 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         @Override
         public float intrinsic(TextInput c, IntrinsicKind kind, float crossExtent) {
             boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
-            return inline != c.environment().get(Environment.WRITING_MODE).isVertical() ? 180 : 32;
+            return inline != c.environment().get(Environment.WRITING_MODE).isVertical() ? (c.chromeless ? 48 : 180) : (c.chromeless ? 20 : 32);
         }
 
         /// Shapes only display text, never raw password content.
         @Override
         public LayoutMetrics measure(TextInput c, LayoutContext cx, BoxConstraints limits) {
-            c.layout = c.shape(c.displayText(), c.revision, c.environment().get(Environment.WRITING_MODE));
+            var mode = c.environment().get(Environment.WRITING_MODE);
+            c.layout = c.shape(c.displayText(), c.revision, mode);
+            c.hint = c.document.isEmpty() && !c.hasPreedit() && !c.placeholder.isEmpty()
+                    ? c.shape(c.placeholder, 0, mode) : null;
             if (c.environment().get(Environment.WRITING_MODE).isVertical()) {
                 float line = c.layout == null ? c.presented(StyleKey.FONT_SIZE) : c.layout.extent().width();
-                var size = limits.constrain(new Size(Math.max(32, line + 12), 180));
+                var size = limits.constrain(new Size(c.chromeless ? line + 4 : Math.max(32, line + 12), 180));
                 c.ensureCaretVisible(size.height());
                 return LayoutMetrics.of(size.width(), size.height());
             }
             float line = c.layout == null ? c.presented(StyleKey.FONT_SIZE) : c.layout.extent().height();
-            var size = limits.constrain(new Size(180, Math.max(32, line + 12)));
+            var size = limits.constrain(new Size(180, c.chromeless ? line + 4 : Math.max(32, line + 12)));
             c.ensureCaretVisible(size.width());
             float base = c.layout == null ? Float.NaN : c.layout.firstBaseline() + (size.height() - line) / 2;
             return new LayoutMetrics(size.width(), size.height(), base, Float.NaN);
@@ -843,7 +905,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             boolean dark = c.environment().get(Environment.SYSTEM_APPEARANCE).colorScheme() == ColorScheme.DARK;
             var background = c.presented(StyleKey.BACKGROUND);
             var defaultBg = hc ? Color.BLACK : dark ? Color.srgb(0.14f, 0.15f, 0.18f) : Color.WHITE;
-            canvas.fillRoundedRect(shape, background.equals(StyleKey.BACKGROUND.defaultValue())
+            if (!c.chromeless) canvas.fillRoundedRect(shape, background.equals(StyleKey.BACKGROUND.defaultValue())
                     ? Brush.solid(defaultBg) : background);
             var configuredBorder = c.presented(StyleKey.BORDER_COLOR);
             var fg = c.presented(StyleKey.FOREGROUND);
@@ -871,7 +933,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                             clip.fillRect(new Rect(textX + r.x(), top + r.y(), r.width(), r.height()), selBrush);
                         }
                     }
-                    clip.drawGlyphRuns(layout.glyphRuns(), textX, top, ink);
+                    if (c.hint != null) {
+                        var extent = c.hint.extent();
+                        clip.drawGlyphRuns(c.hint.glyphRuns(), vertical ? (box.width() - extent.width()) / 2 : INSET,
+                                vertical ? INSET : (box.height() - extent.height()) / 2,
+                                Brush.solid(Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f)));
+                    } else clip.drawGlyphRuns(layout.glyphRuns(), textX, top, ink);
                     if (c.hasPreedit() && !c.password) {
                         var preBrush = Brush.solid(Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.7f));
                         for (var r : clampedSelectionRects(layout, c.anchor, c.anchor + c.preedit.length())) {
@@ -889,6 +956,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                     }
                 });
             }
+            if (c.chromeless) return;
             float strokeWidth = focus && !disabled ? 2f : 1f;
             Color borderColor = focus && !disabled ? accent
                     : disabled ? Color.srgb(0.55f, 0.55f, 0.55f, 0.45f)

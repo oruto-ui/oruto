@@ -469,3 +469,7 @@ dk-open-failed = 无法打开 { $name }
 dk-closed = 编辑器已关闭
 dk-invalid-uri = 文件 URI 无效
 dk-inserted = 已插入拖放的文本
+ct-required = 请输入项目名称
+ct-workers = 工作线程上限
+ct-threads = 线程
+ct-search = 快速搜索

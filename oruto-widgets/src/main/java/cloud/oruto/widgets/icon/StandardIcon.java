@@ -10,6 +10,9 @@ public enum StandardIcon {
     CHECK,
     /// Partially checked state.
     MINUS,
+    PLUS,
+    EYE,
+    EYE_OFF,
     /// Disclosure toward the bottom.
     CHEVRON_DOWN,
     /// Disclosure toward the top.

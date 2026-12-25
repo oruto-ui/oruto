@@ -476,3 +476,7 @@ dk-open-failed = تعذر فتح { $name }
 dk-closed = أُغلق المحرر
 dk-invalid-uri = رابط ملف غير صالح
 dk-inserted = أُدرج النص المفلوت
+ct-required = أدخل اسم المشروع
+ct-workers = الحد الأقصى للعمال
+ct-threads = خيوط
+ct-search = بحث سريع

@@ -47,6 +47,17 @@ public final class VectorIcons {
         var p = Path.builder();
         switch (icon) {
             case CHECK -> line(p, 2, 8, 6, 12, 14, 4);
+            case PLUS -> {
+                line(p, 3, 8, 13, 8);
+                line(p, 8, 3, 8, 13);
+            }
+            case EYE, EYE_OFF -> {
+                p.moveTo(1.5f, 8);
+                p.cubicTo(5, 2, 11, 2, 14.5f, 8);
+                p.cubicTo(11, 14, 5, 14, 1.5f, 8);
+                p.addCircle(8, 8, 2.3f);
+                if (icon == StandardIcon.EYE_OFF) line(p, 2.5f, 2.5f, 13.5f, 13.5f);
+            }
             case MINUS -> line(p, 3, 8, 13, 8);
             case CHEVRON_DOWN -> line(p, 3, 6, 8, 11, 13, 6);
             case CHEVRON_UP -> line(p, 3, 10, 8, 5, 13, 10);

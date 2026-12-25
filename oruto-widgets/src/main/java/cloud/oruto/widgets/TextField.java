@@ -1,0 +1,155 @@
+package cloud.oruto.widgets;
+
+import cloud.oruto.base.reactive.*;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.component.*;
+import cloud.oruto.core.control.*;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.focus.*;
+import cloud.oruto.core.input.*;
+import cloud.oruto.core.layout.*;
+import cloud.oruto.core.style.*;
+import cloud.oruto.core.widgets.*;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.spi.ime.ImeInputMode;
+import cloud.oruto.widgets.icon.*;
+import cloud.oruto.widgets.theme.*;
+import org.jetbrains.annotations.*;
+
+import java.util.ArrayList;
+import java.util.function.*;
+
+/// Single-line editor with shared field chrome and inline accessories.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public sealed class TextField extends Component permits SearchField, PasswordField {
+    private final TextInput input;
+    private final ReadableSignal<String> source;
+    private Consumer<String> listener = ignored -> {};
+    private ControlSize size = ControlSize.M;
+    private @Nullable StandardIcon leading;
+    private @Nullable StandardIcon trailing;
+    private @Nullable Widget accessory;
+    private Signal<Boolean> clear = Signal.of(false);
+    private Signal<Boolean> locked = Signal.of(false);
+    private ReadableSignal<Boolean> invalid = Signal.of(false);
+
+    TextField(String initial, @Nullable ReadableSignal<String> external, Consumer<String> change) {
+        var local = Signal.of(initial);
+        source = external == null ? local : external;
+        input = TextInput.controlled(source, value -> {
+            if (external == null) local.set(value);
+            change.accept(value);
+            listener.accept(value);
+        }).chromeless(true);
+        input.style(s -> s.bind(StyleKey.FONT_SIZE, () -> theme().fontSize(size)));
+        style(s -> s.rounded(6).borderWidth(1)
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(locked.get() || isDisabled()
+                        ? palette().surfaceSubtle() : palette().surface()))
+                .bind(StyleKey.FOREGROUND, () -> isDisabled() ? palette().textDisabled() : palette().textPrimary())
+                .bind(StyleKey.BORDER_COLOR, () -> invalid.get() ? palette().negative() : palette().border())
+                .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BORDER_COLOR,
+                        () -> invalid.get() ? palette().negative() : palette().borderStrong()))
+                .pseudo(PseudoState.FOCUS_WITHIN, f -> f.borderWidth(2).bind(StyleKey.BORDER_COLOR,
+                        () -> invalid.get() ? palette().negative() : palette().accent()))
+                .pseudo(PseudoState.DISABLED, d -> d.borderWidth(1).bind(StyleKey.BORDER_COLOR,
+                        () -> palette().borderSubtle())));
+        onPointer(EventPhase.AT_TARGET, this::focusPadding);
+    }
+
+    private Theme theme() { return Theme.from(environment()); }
+    private ThemePalette palette() { return theme().palette(); }
+
+    public static TextField create() { return of(""); }
+    public static TextField of(String initial) { return new TextField(initial, null, ignored -> {}); }
+    public static TextField controlled(ReadableSignal<String> source, Consumer<String> onChange) {
+        return new TextField(source.peek(), source, onChange);
+    }
+
+    public TextInput input() { return input; }
+    public String text() { return source.peek(); }
+    public TextField placeholder(String text) { input.placeholder(text); return this; }
+    public TextField size(ControlSize value) { size = value; markDirty(DirtyDomain.LAYOUT); return this; }
+    public TextField leadingIcon(@Nullable StandardIcon icon) { leading = icon; return this; }
+    public TextField trailingIcon(@Nullable StandardIcon icon) { trailing = icon; return this; }
+    public TextField clearable(boolean enabled) {
+        if (isMounted()) clear.set(enabled); else clear = Signal.of(enabled);
+        return this;
+    }
+    public TextField readOnly(boolean enabled) {
+        input.readOnly(enabled);
+        if (isMounted()) locked.set(enabled); else locked = Signal.of(enabled);
+        return this;
+    }
+    public TextField invalid(boolean value) { return invalid(Signal.of(value)); }
+    public TextField invalid(ReadableSignal<Boolean> signal) {
+        invalid = signal;
+        markDirty(DirtyDomain.STYLE);
+        return this;
+    }
+    public TextField inputMode(ImeInputMode mode) { input.inputMode(mode); return this; }
+    public TextField selectAllOnKeyboardFocus(boolean enabled) { input.selectAllOnKeyboardFocus(enabled); return this; }
+    public TextField onChange(Consumer<String> change) { listener = change; return this; }
+    public TextField onSubmit(Runnable action) { input.onSubmit(action); return this; }
+
+    void accessory(Widget widget) { accessory = widget; }
+
+    private void focusPadding(RoutedEventContext<PointerEvent> cx) {
+        if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1 && !isDisabled()) {
+            focusEditor();
+            cx.preventDefault();
+        }
+    }
+
+    private void focusEditor() {
+        runtime().focusManager().requestFocus(new FocusTarget(input), FocusOrigin.POINTER);
+    }
+
+    ActionButton button(StandardIcon icon, String name, Runnable action) {
+        var button = ActionButton.of("", () -> {
+            action.run();
+            focusEditor();
+        }).controlStyle(ControlStyle.QUIET).size(ControlSize.S).leadingIcon(icon);
+        button.semanticName(name);
+        return button;
+    }
+
+    private Widget decoration(StandardIcon icon) {
+        var image = IconWidget.of(icon).size(14);
+        image.focusable(false);
+        image.onPointer(EventPhase.AT_TARGET, this::focusPadding);
+        return image;
+    }
+
+    @Override protected void onMount() {
+        watchLayout(this::theme);
+    }
+
+    @Override protected Widget build(BuildContext cx) {
+        var items = new ArrayList<Widget>();
+        if (leading != null) items.add(decoration(leading));
+        items.add(FlexItem.grow(1).applyTo(input));
+        if (trailing != null) items.add(decoration(trailing));
+        if (!isDisabled()) {
+            items.add(Switch.of(Signal.computed(() -> clear.get() && !locked.get() && !source.get().isEmpty()),
+                    show -> show ? button(StandardIcon.CLOSE, "Clear", () -> input.requestText("")) : Box.create()));
+            if (accessory != null) items.add(accessory);
+        }
+        var row = Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(items.toArray(Widget[]::new));
+        row.onPointer(EventPhase.AT_TARGET, this::focusPadding);
+        return row;
+    }
+
+    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+        var mode = environment().get(Environment.WRITING_MODE);
+        float block = Math.clamp(theme().height(size), limits.minBlock(mode), limits.maxBlock(mode));
+        float inline = Math.clamp(180f, limits.minInline(mode), limits.maxInline(mode));
+        var row = children().getFirst();
+        float inset = Math.min(4, inline / 2);
+        float span = inline - 2 * inset;
+        cx.layout(row, BoxConstraints.fromLogical(mode, span, span, block, block));
+        cx.place(row, mode.isVertical() ? 0 : inset, mode.isVertical() ? inset : 0);
+        return mode.isVertical() ? LayoutMetrics.of(block, inline) : LayoutMetrics.of(inline, block);
+    }
+}

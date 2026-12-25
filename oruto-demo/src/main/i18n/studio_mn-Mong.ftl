@@ -469,3 +469,7 @@ dk-open-failed = { $name } ᠢ ᠨᠡᠭᠡᠭᠡᠬᠦ ᠠᠷᠭ᠎ᠠ ᠦᠭ�
 dk-closed = ᠨᠠᠶᠢᠷᠠᠭᠤᠯᠤᠭᠤᠷ ᠢ ᠬᠠᠭᠠᠪᠠ
 dk-invalid-uri = ᠹᠠᠢᠯ ᠤᠨ URI ᠪᠤᠷᠤᠭᠤ
 dk-inserted = ᠴᠢᠷᠴᠦ ᠢᠷᠡᠭᠰᠡᠨ ᠪᠢᠴᠢᠭ ᠢ ᠣᠷᠣᠭᠤᠯᠪᠠ
+ct-required = ᠲᠥᠰᠦᠯ ᠦᠨ ᠨᠡᠷ᠎ᠡ ᠪᠡᠨ ᠣᠷᠣᠭᠤᠯᠤᠨ᠎ᠠ ᠤᠤ
+ct-workers = ᠠᠵᠢᠯ ᠤᠨ ᠬᠢᠵᠠᠭᠠᠷ
+ct-threads = ᠤᠲᠠᠰᠤ
+ct-search = ᠲᠦᠷᠭᠡᠨ ᠬᠠᠢᠯᠲᠠ

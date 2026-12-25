@@ -1,0 +1,243 @@
+package cloud.oruto.widgets;
+
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.reactive.ReadableSignal;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.control.*;
+import cloud.oruto.core.focus.FocusTarget;
+import cloud.oruto.core.input.PhysicalKey;
+import cloud.oruto.core.layout.*;
+import cloud.oruto.core.semantics.*;
+import cloud.oruto.core.style.PseudoState;
+import cloud.oruto.scene.*;
+import cloud.oruto.text.TextLayoutResult;
+import cloud.oruto.widgets.theme.*;
+import cloud.oruto.widgets.icon.VectorIcons;
+import java.util.*;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Exclusive choice with one sequential focus stop and individually addressable parts.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class SegmentedControl<T> extends FormControl<SegmentedControl<T>> {
+    /// Immutable choices in document order.
+    private final @Unmodifiable List<SegmentOption<T>> options;
+    /// Stable identity of each choice across value changes.
+    private final @Unmodifiable List<PartId> parts;
+    /// Authoritative selected value.
+    private final ReadableSignal<T> source;
+    /// Local storage when selection is uncontrolled.
+    private final @Nullable Signal<T> local;
+    /// Accepts selection requests.
+    private Consumer<T> change;
+    private ControlSize size = ControlSize.M;
+    private boolean expand;
+
+    public SegmentedControl<T> size(ControlSize value) {
+        size = value;
+        markDirty(cloud.oruto.core.DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    public SegmentedControl<T> fullWidth(boolean enabled) {
+        expand = enabled;
+        markDirty(cloud.oruto.core.DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Validates distinct option keys before assigning identities.
+    private SegmentedControl(List<SegmentOption<T>> options, T initial,
+                       @Nullable ReadableSignal<T> external, Consumer<T> listener) {
+        super(new Skin<>());
+        this.options = List.copyOf(options);
+        if (options.isEmpty()) throw new IllegalArgumentException("No segments");
+        var keys = new HashSet<T>();
+        for (var option : options) {
+            if (!keys.add(option.value())) throw new IllegalArgumentException("Duplicate segment option");
+        }
+        parts = options.stream().map(o -> PartId.of(o.label())).toList();
+        local = external == null ? Signal.of(initial) : null;
+        source = external == null ? Objects.requireNonNull(local) : external;
+        change = Objects.requireNonNull(listener);
+        focusable(false);
+        touchSlopEnabled(false);
+    }
+
+    /// Creates an independent selection.
+    public static <T> SegmentedControl<T> of(List<SegmentOption<T>> options, T initial) {
+        return new SegmentedControl<>(options, initial, null, ignored -> {});
+    }
+
+    /// Binds a selection without mutating the supplied source.
+    public static <T> SegmentedControl<T> controlled(List<SegmentOption<T>> options, ReadableSignal<T> source,
+                                               Consumer<T> listener) {
+        return new SegmentedControl<>(options, source.peek(), Objects.requireNonNull(source), listener);
+    }
+
+    /// Replaces the user selection listener.
+    public SegmentedControl<T> onChange(Consumer<T> listener) {
+        checkMutation();
+        change = Objects.requireNonNull(listener);
+        return this;
+    }
+
+    /// Choices in visual order.
+    public @Unmodifiable List<SegmentOption<T>> options() {
+        return options;
+    }
+
+    /// Part token for a replacement skin.
+    public PartId part(int index) {
+        return parts.get(index);
+    }
+
+    /// Currently selected option value.
+    public T selected() {
+        return source.peek();
+    }
+
+    /// Tracks the source only while mounted.
+    @Override protected void onMount() {
+        super.onMount();
+        watchLayout(source::get);
+    }
+
+    /// Publishes this control as a single group.
+    @Override public SemanticRole semanticRole() {
+        return SemanticRole.RADIO_GROUP;
+    }
+
+    /// Publishes the selection on the corresponding radio item.
+    @Override public int semanticFlags(@Nullable PartId part) {
+        int i = part == null ? -1 : parts.indexOf(part);
+        return i >= 0 && options.get(i).value().equals(selected()) ? SemanticFlag.CHECKED.mask() : 0;
+    }
+
+    /// Disabled choices cannot receive presses or keyboard focus.
+    @Override public boolean isPartDisabled(PartId part) {
+        int i = parts.indexOf(part);
+        return i < 0 || options.get(i).disabled();
+    }
+
+    /// Selects the current value or the first enabled item as the sole tab stop.
+    @Override public boolean isTabStop(@Nullable PartId part) {
+        if (part == null) return false;
+        @Nullable PartId first = null;
+        for (int i = 0; i < options.size(); i++) {
+            var option = options.get(i);
+            if (option.disabled()) continue;
+            if (first == null) first = parts.get(i);
+            if (option.value().equals(selected())) return parts.get(i) == part;
+        }
+        return first == part;
+    }
+
+    /// Wraps in either direction, reversing Left/Right in horizontal RTL, and skips unavailable options.
+    @Override boolean navigate(PhysicalKey key, @Nullable PartId part) {
+        boolean rtl = vertical() ? environment().get(cloud.oruto.core.environment.Environment.WRITING_MODE)
+                == cloud.oruto.text.WritingMode.VERTICAL_RL : environment().get(cloud.oruto.core.environment.Environment.TEXT_DIRECTION)
+                == cloud.oruto.text.TextDirection.RTL;
+        int step = switch (key) {
+            case LEFT -> rtl ? 1 : -1;
+            case RIGHT -> rtl ? -1 : 1;
+            case END, UP -> -1;
+            case HOME, DOWN -> 1;
+            default -> 0;
+        };
+        if (step == 0 || part == null || options.isEmpty()) return false;
+        int cursor = key == PhysicalKey.HOME ? -1 : key == PhysicalKey.END ? 0 : parts.indexOf(part);
+        for (int n = 0; n < options.size(); n++) {
+            cursor = Math.floorMod(cursor + step, parts.size());
+            if (options.get(cursor).disabled()) continue;
+            var next = parts.get(cursor);
+            if (runtime().focusManager().requestFocus(new FocusTarget(this, next), true)) activate(next);
+            break;
+        }
+        return true;
+    }
+
+    /// Publishes only actual changes.
+    @Override void activate(@Nullable PartId part) {
+        if (part == null || isPartDisabled(part)) return;
+        T next = options.get(parts.indexOf(part)).value();
+        if (next.equals(selected())) return;
+        if (local != null) local.set(next);
+        change.accept(next);
+    }
+
+    /// Equal inline cells with independent labels and focus rings.
+    @NotNullByDefault
+    private static final class Skin<T> implements ControlSkin<SegmentedControl<T>> {
+        /// Text shapes in option order.
+        private final List<@Nullable TextLayoutResult> labels = new ArrayList<>();
+
+        /// Makes room for the longest choice.
+        @Override public LayoutMetrics measure(SegmentedControl<T> c, LayoutContext cx, BoxConstraints limits) {
+            labels.clear();
+            float width = 0;
+            for (var option : c.options) {
+                var label = option.iconOnly() ? null : c.shape(option.label(), 0,
+                        c.environment().get(cloud.oruto.core.environment.Environment.WRITING_MODE),
+                        c.theme().fontSize(c.size), Float.POSITIVE_INFINITY,
+                        option.value().equals(c.selected()) ? 600 : 400);
+                labels.add(label);
+                width = Math.max(width, c.advance(label) + (option.icon() == null ? 0 : option.iconOnly() ? 14 : 20));
+            }
+            float available = c.vertical() ? limits.maxHeight() : limits.maxWidth();
+            float span = c.expand && Float.isFinite(available) ? available : (width + 16) * labels.size() + 4;
+            return c.preferred(limits, span, c.theme().height(c.size));
+        }
+
+        private Rect cell(SegmentedControl<T> c, Rect box, int index) {
+            float length = Math.max(0, c.length(box) - 4) / c.parts.size();
+            return c.slot(box, 2 + index * length, length, Math.max(0, (c.vertical() ? box.width() : box.height()) - 4));
+        }
+
+        @Override public @Unmodifiable List<SubPart> subParts(SegmentedControl<T> c, Rect bounds) {
+            var result = new ArrayList<SubPart>();
+            for (int i = 0; i < c.parts.size(); i++) {
+                var option = c.options.get(i);
+                result.add(new SubPart(c.part(i), cell(c, bounds, i), !option.disabled(), true,
+                        SemanticRole.RADIO, option.label(), null, null, null));
+            }
+            return List.copyOf(result);
+        }
+
+        /// Draws selection, hover and keyboard focus per option.
+        @Override public void paint(SegmentedControl<T> c, Canvas canvas, Rect box, float scale) {
+            var p = c.theme().palette();
+            boolean contrast = c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST;
+            var track = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 7);
+            canvas.fillRoundedRect(track, Brush.solid(p.surfaceSubtle()));
+            canvas.strokeRoundedRect(track, 1, Brush.solid(contrast ? p.border() : p.borderSubtle()));
+            for (int i = 0; i < labels.size(); i++) {
+                var id = c.part(i);
+                var option = c.options.get(i);
+                var cell = cell(c, box, i);
+                var pill = RoundedRect.of(cell.x(), cell.y(), cell.width(), cell.height(), 5);
+                boolean selected = c.semanticFlags(id) != 0;
+                boolean disabled = c.isEffectivelyDisabled() || option.disabled();
+                if (selected) {
+                    canvas.drawShadow(pill, c.theme().metrics().elevationSm());
+                    canvas.fillRoundedRect(pill, Brush.solid(p.surfaceElevated()));
+                    canvas.strokeRoundedRect(pill, 1, Brush.solid(contrast ? p.accent() : p.borderSubtle()));
+                } else if (!disabled && (c.partPseudoStateMask(id) & PseudoState.HOVERED.mask()) != 0) {
+                    canvas.fillRoundedRect(pill, Brush.solid(p.surfaceHover()));
+                }
+                var ink = disabled ? p.textDisabled() : selected ? p.textPrimary() : p.textSecondary();
+                var label = labels.get(i);
+                float icon = option.icon() == null ? 0 : option.iconOnly() ? 14 : 20;
+                float start = (c.length(cell) - c.advance(label) - icon) / 2;
+                canvas.withClip(cell, clip -> {
+                    if (option.icon() != null)
+                        VectorIcons.paint(clip, option.icon(), c.slot(cell, start, 14, 14), ink, 1.5f);
+                    c.text(clip, cell, start + icon, label, ink);
+                });
+                c.ring(canvas, cell, 5, id);
+            }
+        }
+    }
+}
