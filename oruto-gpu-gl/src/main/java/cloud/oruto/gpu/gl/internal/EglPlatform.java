@@ -1,0 +1,455 @@
+package cloud.oruto.gpu.gl.internal;
+
+import cloud.oruto.gpu.gl.GlApi;
+import cloud.oruto.spi.surface.FramePacingConfig;
+import cloud.oruto.spi.surface.NativeHandleCapability;
+import cloud.oruto.spi.surface.NativeSurfaceKind;
+import cloud.oruto.spi.surface.Surface;
+import java.lang.foreign.*;
+import java.lang.invoke.MethodHandle;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import static java.lang.foreign.ValueLayout.*;
+
+/// Linux / BSD EGL platform glue supporting OpenGL ES 3.0 and Desktop OpenGL 3.3 Core across
+/// Wayland, X11/XCB, and headless Mesa Surfaceless/PBuffer sessions.
+@NotNullByDefault
+final class EglPlatform implements GlPlatform {
+    // EGL constants.
+    private static final int EGL_SURFACE_TYPE = 0x3033;
+    private static final int EGL_WINDOW_BIT = 0x0004;
+    private static final int EGL_PBUFFER_BIT = 0x0001;
+    private static final int EGL_RED_SIZE = 0x3024;
+    private static final int EGL_GREEN_SIZE = 0x3023;
+    private static final int EGL_BLUE_SIZE = 0x3022;
+    private static final int EGL_ALPHA_SIZE = 0x3021;
+    private static final int EGL_RENDERABLE_TYPE = 0x3040;
+    private static final int EGL_OPENGL_ES3_BIT = 0x0040;
+    private static final int EGL_OPENGL_BIT = 0x0008;
+    private static final int EGL_NONE = 0x3038;
+    private static final int EGL_WIDTH = 0x3057;
+    private static final int EGL_HEIGHT = 0x3056;
+    private static final int EGL_OPENGL_ES_API = 0x30A0;
+    private static final int EGL_OPENGL_API = 0x30A2;
+    private static final int EGL_CONTEXT_MAJOR_VERSION = 0x3098;
+    private static final int EGL_CONTEXT_MINOR_VERSION = 0x30FB;
+    private static final int EGL_CONTEXT_OPENGL_PROFILE_MASK = 0x30FD;
+    private static final int EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT = 0x00000001;
+    private static final int EGL_PLATFORM_WAYLAND_KHR = 0x31D8;
+    private static final int EGL_PLATFORM_XCB_EXT = 0x31DC;
+    private static final int EGL_PLATFORM_SURFACELESS_MESA = 0x31DD;
+
+    private static final Linker LINKER = Linker.nativeLinker();
+
+    private final GlApi api;
+    private final @Nullable SymbolLookup fallbackLib;
+    private final MethodHandle eglGetDisplay;
+    private final @Nullable MethodHandle eglGetPlatformDisplay;
+    private final MethodHandle eglInitialize;
+    private final MethodHandle eglTerminate;
+    private final MethodHandle eglBindAPI;
+    private final MethodHandle eglChooseConfig;
+    private final MethodHandle eglCreateContext;
+    private final MethodHandle eglDestroyContext;
+    private final MethodHandle eglCreatePbufferSurface;
+    private final @Nullable MethodHandle eglCreatePlatformWindowSurface;
+    private final MethodHandle eglDestroySurface;
+    private final MethodHandle eglMakeCurrent;
+    private final MethodHandle eglSwapBuffers;
+    private final MethodHandle eglSwapInterval;
+    private final MethodHandle eglGetProcAddress;
+
+    private MemorySegment display = MemorySegment.NULL;
+    private MemorySegment context = MemorySegment.NULL;
+    private MemorySegment config = MemorySegment.NULL;
+    private MemorySegment dummySurface = MemorySegment.NULL;
+    private long currentSurfaceAddr = -1;
+    private int currentSwapInterval = -1;
+    private boolean closed;
+
+    /// Opens an EGL context for the requested OpenGL / GLES profile.
+    static EglPlatform open(GlApi api) {
+        return new EglPlatform(api);
+    }
+
+    /// Initializes `libEGL.so.1`, selects a headless surfaceless or PBuffer display, and creates the context.
+    private EglPlatform(GlApi api) {
+        this.api = api;
+        var global = Arena.global();
+        var egl = SymbolLookup.libraryLookup("libEGL.so.1", global);
+        fallbackLib = loadOptional(api == GlApi.GLES_3_0 ? "libGLESv2.so.2" : "libGL.so.1", global);
+
+        eglGetDisplay = bind(egl, "eglGetDisplay", FunctionDescriptor.of(ADDRESS, ADDRESS));
+        eglGetPlatformDisplay = bindOptional(egl, "eglGetPlatformDisplay",
+                FunctionDescriptor.of(ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
+        eglInitialize = bind(egl, "eglInitialize", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
+        eglTerminate = bind(egl, "eglTerminate", FunctionDescriptor.of(JAVA_INT, ADDRESS));
+        eglBindAPI = bind(egl, "eglBindAPI", FunctionDescriptor.of(JAVA_INT, JAVA_INT));
+        eglChooseConfig = bind(egl, "eglChooseConfig",
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS));
+        eglCreateContext = bind(egl, "eglCreateContext",
+                FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
+        eglDestroyContext = bind(egl, "eglDestroyContext", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
+        eglCreatePbufferSurface = bind(egl, "eglCreatePbufferSurface",
+                FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, ADDRESS));
+        eglCreatePlatformWindowSurface = bindOptional(egl, "eglCreatePlatformWindowSurface",
+                FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
+        eglDestroySurface = bind(egl, "eglDestroySurface", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
+        eglMakeCurrent = bind(egl, "eglMakeCurrent",
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
+        eglSwapBuffers = bind(egl, "eglSwapBuffers", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
+        eglSwapInterval = bind(egl, "eglSwapInterval", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
+        eglGetProcAddress = bind(egl, "eglGetProcAddress", FunctionDescriptor.of(ADDRESS, ADDRESS));
+
+        // Prefer Mesa Surfaceless display for headless CI, falling back to EGL_DEFAULT_DISPLAY.
+        if (eglGetPlatformDisplay != null) {
+            display = callPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, MemorySegment.NULL);
+        }
+        if (display.address() == 0) {
+            display = callGetDisplay(MemorySegment.NULL);
+        }
+        if (display.address() == 0) {
+            throw new UnsupportedOperationException("No EGL display available");
+        }
+        try (var local = Arena.ofConfined()) {
+            var major = local.allocate(JAVA_INT);
+            var minor = local.allocate(JAVA_INT);
+            if (!callInitialize(display, major, minor)) {
+                throw new UnsupportedOperationException("eglInitialize failed");
+            }
+            int eglApi = api == GlApi.GLES_3_0 ? EGL_OPENGL_ES_API : EGL_OPENGL_API;
+            if (!callBindAPI(eglApi)) {
+                throw new UnsupportedOperationException("eglBindAPI failed for " + api);
+            }
+            config = chooseConfig(local, display, EGL_PBUFFER_BIT);
+            if (config.address() == 0) {
+                config = chooseConfig(local, display, 0);
+            }
+            if (config.address() == 0) {
+                throw new UnsupportedOperationException("No matching EGLConfig for " + api);
+            }
+            context = createContext(local, display, config);
+            if (context.address() == 0) {
+                throw new UnsupportedOperationException("eglCreateContext failed for " + api);
+            }
+            // Try surfaceless first; fall back to a 1x1 PBuffer surface if required.
+            if (!callMakeCurrent(display, MemorySegment.NULL, MemorySegment.NULL, context)) {
+                var pbufAttribs = local.allocateFrom(JAVA_INT, EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE);
+                dummySurface = callCreatePbuffer(display, config, pbufAttribs);
+                if (dummySurface.address() == 0
+                        || !callMakeCurrent(display, dummySurface, dummySurface, context)) {
+                    throw new IllegalStateException("eglMakeCurrent failed for device context");
+                }
+            }
+            currentSurfaceAddr = dummySurface.address();
+        } catch (RuntimeException | Error failure) {
+            close();
+            throw failure;
+        }
+    }
+
+    /// Selects an 8-bit RGBA config matching the requested API and surface type bits.
+    private MemorySegment chooseConfig(Arena local, MemorySegment dpy, int surfaceBits) {
+        int renderable = api == GlApi.GLES_3_0 ? EGL_OPENGL_ES3_BIT : EGL_OPENGL_BIT;
+        var attribs = surfaceBits != 0
+                ? local.allocateFrom(JAVA_INT,
+                        EGL_SURFACE_TYPE, surfaceBits,
+                        EGL_RED_SIZE, 8,
+                        EGL_GREEN_SIZE, 8,
+                        EGL_BLUE_SIZE, 8,
+                        EGL_ALPHA_SIZE, 8,
+                        EGL_RENDERABLE_TYPE, renderable,
+                        EGL_NONE)
+                : local.allocateFrom(JAVA_INT,
+                        EGL_RED_SIZE, 8,
+                        EGL_GREEN_SIZE, 8,
+                        EGL_BLUE_SIZE, 8,
+                        EGL_ALPHA_SIZE, 8,
+                        EGL_RENDERABLE_TYPE, renderable,
+                        EGL_NONE);
+        var out = local.allocate(ADDRESS);
+        var num = local.allocate(JAVA_INT);
+        try {
+            int ok = (int) eglChooseConfig.invokeExact(dpy, attribs, out, 1, num);
+            return ok != 0 && num.get(JAVA_INT, 0) > 0 ? out.get(ADDRESS, 0) : MemorySegment.NULL;
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /// Creates an OpenGL ES 3.0 or Desktop OpenGL 3.3 Core context on the given display.
+    private MemorySegment createContext(Arena local, MemorySegment dpy, MemorySegment cfg) {
+        var attribs = api == GlApi.GLES_3_0
+                ? local.allocateFrom(JAVA_INT,
+                        EGL_CONTEXT_MAJOR_VERSION, 3,
+                        EGL_CONTEXT_MINOR_VERSION, 0,
+                        EGL_NONE)
+                : local.allocateFrom(JAVA_INT,
+                        EGL_CONTEXT_MAJOR_VERSION, 3,
+                        EGL_CONTEXT_MINOR_VERSION, 3,
+                        EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,
+                        EGL_NONE);
+        try {
+            return (MemorySegment) eglCreateContext.invokeExact(dpy, cfg, MemorySegment.NULL, attribs);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    @Override public MemorySegment procAddress(String name) {
+        try (var local = Arena.ofConfined()) {
+            var cname = local.allocateFrom(name);
+            var addr = (MemorySegment) eglGetProcAddress.invokeExact(cname);
+            if (addr.address() != 0) return addr;
+        } catch (Throwable ignored) {
+            // Fall through to shared library lookup.
+        }
+        if (fallbackLib != null) {
+            return fallbackLib.find(name).orElse(MemorySegment.NULL);
+        }
+        return MemorySegment.NULL;
+    }
+
+    @Override public void makeDeviceContextCurrent() {
+        if (closed) return;
+        long target = dummySurface.address();
+        if (currentSurfaceAddr == target) return;
+        if (!callMakeCurrent(display, dummySurface, dummySurface, context)) {
+            throw new IllegalStateException("eglMakeCurrent failed restoring device context");
+        }
+        currentSurfaceAddr = target;
+    }
+
+    @Override public boolean isGles() { return api == GlApi.GLES_3_0; }
+
+    @Override public String platformName() { return "EGL"; }
+
+    @Override public NativeSurface createSurface(Surface window, int width, int height, FramePacingConfig pacing) {
+        @Nullable var handles = window.queryCapability(NativeHandleCapability.class);
+        if (handles == null || handles.nativeHandle() == 0 || handles.nativeDisplayHandle() == 0) {
+            throw new IllegalStateException("Window lacks native display or surface handle");
+        }
+        if (eglGetPlatformDisplay == null || eglCreatePlatformWindowSurface == null) {
+            throw new UnsupportedOperationException("EGL platform window extensions unavailable");
+        }
+        var kind = handles.nativeSurfaceKind();
+        var nativeDisplay = MemorySegment.ofAddress(handles.nativeDisplayHandle());
+        var winDisplay = switch (kind) {
+            case WAYLAND_SURFACE -> callPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, nativeDisplay);
+            case XCB_WINDOW -> callPlatformDisplay(EGL_PLATFORM_XCB_EXT, nativeDisplay);
+            default -> throw new UnsupportedOperationException("Unsupported EGL surface kind: " + kind);
+        };
+        if (winDisplay.address() == 0) {
+            throw new IllegalStateException("eglGetPlatformDisplay failed for " + kind);
+        }
+        if (winDisplay.address() != display.address()) {
+            throw new UnsupportedOperationException(
+                    "Window EGLDisplay does not match device EGLDisplay; open device on matching session");
+        }
+        try (var local = Arena.ofConfined()) {
+            var winCfg = chooseConfig(local, winDisplay, EGL_WINDOW_BIT);
+            if (winCfg.address() == 0) throw new IllegalStateException("No window EGLConfig for " + api);
+            if (kind == NativeSurfaceKind.WAYLAND_SURFACE) {
+                var wl = WaylandEgl.load();
+                var wlWindow = wl.create(MemorySegment.ofAddress(handles.nativeHandle()), width, height);
+                if (wlWindow.address() == 0) throw new IllegalStateException("wl_egl_window_create failed");
+                var eglSurf = callCreatePlatformWindowSurface(winDisplay, winCfg, wlWindow);
+                if (eglSurf.address() == 0) {
+                    wl.destroy(wlWindow);
+                    throw new IllegalStateException("eglCreatePlatformWindowSurface failed for Wayland");
+                }
+                return new EglSurface(winDisplay, eglSurf, wl, wlWindow);
+            } else {
+                var xcbWin = local.allocateFrom(JAVA_INT, (int) handles.nativeHandle());
+                var eglSurf = callCreatePlatformWindowSurface(winDisplay, winCfg, xcbWin);
+                if (eglSurf.address() == 0) {
+                    throw new IllegalStateException("eglCreatePlatformWindowSurface failed for XCB");
+                }
+                return new EglSurface(winDisplay, eglSurf, null, MemorySegment.NULL);
+            }
+        }
+    }
+
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        currentSurfaceAddr = -1;
+        if (display.address() != 0) {
+            callMakeCurrent(display, MemorySegment.NULL, MemorySegment.NULL, MemorySegment.NULL);
+            if (dummySurface.address() != 0) {
+                callDestroySurface(display, dummySurface);
+                dummySurface = MemorySegment.NULL;
+            }
+            if (context.address() != 0) {
+                callDestroyContext(display, context);
+                context = MemorySegment.NULL;
+            }
+            callTerminate(display);
+            display = MemorySegment.NULL;
+        }
+    }
+
+    /// EGL window presentation surface (with optional `wl_egl_window`).
+    @NotNullByDefault
+    private final class EglSurface implements NativeSurface {
+        private final MemorySegment surfDisplay;
+        private final MemorySegment eglSurface;
+        private final @Nullable WaylandEgl wayland;
+        private final MemorySegment wlWindow;
+        private boolean released;
+
+        EglSurface(MemorySegment surfDisplay, MemorySegment eglSurface,
+                   @Nullable WaylandEgl wayland, MemorySegment wlWindow) {
+            this.surfDisplay = surfDisplay;
+            this.eglSurface = eglSurface;
+            this.wayland = wayland;
+            this.wlWindow = wlWindow;
+        }
+
+        @Override public void makeCurrent() {
+            if (released || closed) return;
+            long target = eglSurface.address();
+            if (currentSurfaceAddr == target) return;
+            if (!callMakeCurrent(surfDisplay, eglSurface, eglSurface, context)) {
+                throw new IllegalStateException("eglMakeCurrent failed for window surface");
+            }
+            currentSurfaceAddr = target;
+        }
+
+        @Override public void resize(int width, int height) {
+            if (wayland != null && wlWindow.address() != 0) {
+                wayland.resize(wlWindow, width, height, 0, 0);
+            }
+        }
+
+        @Override public void swapBuffers(boolean vsync) {
+            int interval = vsync ? 1 : 0;
+            if (currentSwapInterval != interval) {
+                currentSwapInterval = interval;
+                try {
+                    int ignored = (int) eglSwapInterval.invokeExact(surfDisplay, interval);
+                } catch (Throwable ignored) {
+                    // Best effort vsync hint.
+                }
+            }
+            try {
+                int ignored = (int) eglSwapBuffers.invokeExact(surfDisplay, eglSurface);
+            } catch (Throwable t) {
+                throw rethrow(t);
+            }
+        }
+
+        @Override public void close() {
+            if (released) return;
+            released = true;
+            if (!closed && currentSurfaceAddr == eglSurface.address()) {
+                makeDeviceContextCurrent();
+            }
+            callDestroySurface(surfDisplay, eglSurface);
+            if (wayland != null && wlWindow.address() != 0) {
+                wayland.destroy(wlWindow);
+            }
+        }
+    }
+
+    /// Lazy bindings for `libwayland-egl.so.1`.
+    @NotNullByDefault
+    private static final class WaylandEgl {
+        private final MethodHandle create;
+        private final MethodHandle resize;
+        private final MethodHandle destroy;
+
+        private WaylandEgl(SymbolLookup lib) {
+            create = bind(lib, "wl_egl_window_create", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT));
+            resize = bind(lib, "wl_egl_window_resize",
+                    FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT));
+            destroy = bind(lib, "wl_egl_window_destroy", FunctionDescriptor.ofVoid(ADDRESS));
+        }
+
+        static WaylandEgl load() {
+            return new WaylandEgl(SymbolLookup.libraryLookup("libwayland-egl.so.1", Arena.global()));
+        }
+
+        MemorySegment create(MemorySegment surface, int w, int h) {
+            try { return (MemorySegment) create.invokeExact(surface, w, h); } catch (Throwable t) { throw rethrow(t); }
+        }
+
+        void resize(MemorySegment win, int w, int h, int dx, int dy) {
+            try { resize.invokeExact(win, w, h, dx, dy); } catch (Throwable t) { throw rethrow(t); }
+        }
+
+        void destroy(MemorySegment win) {
+            try { destroy.invokeExact(win); } catch (Throwable t) { throw rethrow(t); }
+        }
+    }
+
+    private static @Nullable SymbolLookup loadOptional(String name, Arena arena) {
+        try {
+            return SymbolLookup.libraryLookup(name, arena);
+        } catch (IllegalArgumentException unavailable) {
+            return null;
+        }
+    }
+
+    private static MethodHandle bind(SymbolLookup lookup, String name, FunctionDescriptor descriptor) {
+        return LINKER.downcallHandle(lookup.find(name).orElseThrow(() ->
+                new UnsupportedOperationException("Missing EGL symbol: " + name)), descriptor);
+    }
+
+    private static @Nullable MethodHandle bindOptional(SymbolLookup lookup, String name, FunctionDescriptor descriptor) {
+        return lookup.find(name).map(addr -> LINKER.downcallHandle(addr, descriptor)).orElse(null);
+    }
+
+    private MemorySegment callGetDisplay(MemorySegment nativeDisplay) {
+        try { return (MemorySegment) eglGetDisplay.invokeExact(nativeDisplay); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private MemorySegment callPlatformDisplay(int platform, MemorySegment nativeDisplay) {
+        if (eglGetPlatformDisplay == null) return MemorySegment.NULL;
+        try {
+            return (MemorySegment) eglGetPlatformDisplay.invokeExact(platform, nativeDisplay, MemorySegment.NULL);
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private boolean callInitialize(MemorySegment dpy, MemorySegment major, MemorySegment minor) {
+        try { return ((int) eglInitialize.invokeExact(dpy, major, minor)) != 0; } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private void callTerminate(MemorySegment dpy) {
+        try { int ignored = (int) eglTerminate.invokeExact(dpy); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private boolean callBindAPI(int apiEnum) {
+        try { return ((int) eglBindAPI.invokeExact(apiEnum)) != 0; } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private MemorySegment callCreatePbuffer(MemorySegment dpy, MemorySegment cfg, MemorySegment attribs) {
+        try { return (MemorySegment) eglCreatePbufferSurface.invokeExact(dpy, cfg, attribs); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private MemorySegment callCreatePlatformWindowSurface(MemorySegment dpy, MemorySegment cfg, MemorySegment nativeWindow) {
+        if (eglCreatePlatformWindowSurface == null) return MemorySegment.NULL;
+        try {
+            return (MemorySegment) eglCreatePlatformWindowSurface.invokeExact(
+                    dpy, cfg, nativeWindow, MemorySegment.NULL);
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private void callDestroySurface(MemorySegment dpy, MemorySegment surf) {
+        try { int ignored = (int) eglDestroySurface.invokeExact(dpy, surf); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private void callDestroyContext(MemorySegment dpy, MemorySegment ctx) {
+        try { int ignored = (int) eglDestroyContext.invokeExact(dpy, ctx); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private boolean callMakeCurrent(MemorySegment dpy, MemorySegment draw, MemorySegment read, MemorySegment ctx) {
+        try { return ((int) eglMakeCurrent.invokeExact(dpy, draw, read, ctx)) != 0; } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private static RuntimeException rethrow(Throwable t) {
+        if (t instanceof RuntimeException r) return r;
+        if (t instanceof Error e) throw e;
+        return new IllegalStateException("EGL call failed", t);
+    }
+}

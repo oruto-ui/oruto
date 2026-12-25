@@ -6,5 +6,5 @@ import org.jetbrains.annotations.NotNullByDefault;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public enum ShaderTarget {
-    HLSL_SM_5_0, SPIRV_1_3, MSL_2_1, WGSL, ESSL_3_0
+    HLSL_SM_5_0, SPIRV_1_3, MSL_2_1, WGSL, ESSL_3_0, GLSL_330
 }

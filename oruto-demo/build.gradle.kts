@@ -30,7 +30,7 @@ dependencies {
     for (module in listOf("platform-web", "core", "widgets", "render-cpu", "render-gpu", "font", "text", "image", "spi")) {
         implementation(project(":oruto-$module"))
     }
-    for (backend in listOf("platform-macos", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "output-spout", "webview-system")) {
+    for (backend in listOf("platform-macos", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system")) {
         runtimeOnly(project(":oruto-$backend"))
     }
 }
@@ -76,7 +76,7 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
             mainModule.set("cloud.oruto.demo")
             mainClass.set(demoClass)
             if (platform != "web" && platform != "headless") {
-                jvmArgs("--enable-native-access=cloud.oruto.platform.macos,cloud.oruto.platform.xdg,cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan,cloud.oruto.gpu.metal,cloud.oruto.output.spout,cloud.oruto.webview.system")
+                jvmArgs("--enable-native-access=cloud.oruto.platform.macos,cloud.oruto.platform.xdg,cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan,cloud.oruto.gpu.metal,cloud.oruto.gpu.gl,cloud.oruto.output.spout,cloud.oruto.webview.system")
             }
         }
         args("--platform=$platform", "--backend=$backend")
@@ -109,6 +109,7 @@ val smokeChecks = listOf(
     launch("shadowJarMacosSmoke", "macos", bundled = true),
     launch("xdgDemoSmoke", "xdg", "cpu"),
     launch("xdgVulkanDemoSmoke", "xdg", "vulkan"),
+    launch("xdgGlesDemoSmoke", "xdg", "gles"),
     launch("shadowJarXdgSmoke", "xdg", bundled = true),
     launch("webDemoSmoke", "web"),
     launch("shadowJarWebSmoke", "web", bundled = true),
@@ -121,6 +122,7 @@ val smokeChecks = listOf(
     launch("win32DemoSmoke", "win32", "cpu"),
     launch("d3d11DemoSmoke", "win32", "d3d11"),
     launch("vulkanDemoSmoke", "win32", "vulkan"),
+    launch("win32OpenGlDemoSmoke", "win32", "opengl"),
     launch("shadowJarVulkanSmoke", "win32", "vulkan", bundled = true),
     launch("shadowJarWin32Smoke", "win32", bundled = true)
 )

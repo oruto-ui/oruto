@@ -41,6 +41,16 @@ public final class OrutoUiShaders {
         return compileBundle().payload(entryName, ShaderTarget.SPIRV_1_3);
     }
 
+    /// Standalone OpenGL 3.3 Core GLSL source for the requested entry point.
+    public static String glsl330Source(String entryName) {
+        return new String(compileBundle().payload(entryName, ShaderTarget.GLSL_330), StandardCharsets.UTF_8);
+    }
+
+    /// Standalone OpenGL ES 3.0 ESSL source for the requested entry point.
+    public static String essl300Source(String entryName) {
+        return new String(compileBundle().payload(entryName, ShaderTarget.ESSL_3_0), StandardCharsets.UTF_8);
+    }
+
     /// IR construction does not require compilation.
     @NotNullByDefault
     private static final class Source {

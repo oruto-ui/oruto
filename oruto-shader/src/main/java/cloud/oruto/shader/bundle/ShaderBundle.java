@@ -51,6 +51,10 @@ public final class ShaderBundle {
             byte[] code = SpirvEmitter.emit(module, entry.name());
             SpirvVerifier.verifyEntry(code, entry.name(), entry.stage());
             data.put(new Key(entry.name(), ShaderTarget.SPIRV_1_3), code);
+            data.put(new Key(entry.name(), ShaderTarget.GLSL_330),
+                    GlslEmitter.emit(module, entry.name(), GlslProfile.GLSL_330).getBytes(UTF_8));
+            data.put(new Key(entry.name(), ShaderTarget.ESSL_3_0),
+                    GlslEmitter.emit(module, entry.name(), GlslProfile.ESSL_300).getBytes(UTF_8));
         }
         if (name.isBlank() || entries.isEmpty()) throw new IllegalArgumentException("Expected named bundle with entries");
         return new ShaderBundle(name, sourceDigest(module), entries, data);

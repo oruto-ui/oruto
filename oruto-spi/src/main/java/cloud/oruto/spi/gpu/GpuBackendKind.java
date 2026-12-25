@@ -12,6 +12,8 @@ public enum GpuBackendKind {
     VULKAN,
     /// Metal.
     METAL,
+    /// OpenGL 3.3 Core.
+    OPENGL,
     /// Gles3.
     GLES3,
     /// Webgpu.

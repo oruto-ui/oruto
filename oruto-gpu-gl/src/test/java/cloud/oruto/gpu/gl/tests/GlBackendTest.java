@@ -1,0 +1,122 @@
+package cloud.oruto.gpu.gl.tests;
+
+import cloud.oruto.gpu.gl.GlApi;
+import cloud.oruto.gpu.gl.GlGpuHal;
+import cloud.oruto.gpu.gl.internal.ProgramBinaryCache;
+import cloud.oruto.parity.CpuParitySuite;
+import cloud.oruto.parity.GlyphParity;
+import cloud.oruto.spi.gpu.*;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.ServiceLoader;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Verifies provider discovery, priority ordering, program binary caching, lifecycle, and CPU parity.
+@NotNullByDefault
+class GlBackendTest {
+    /// Checks provider metadata and platform priority ordering.
+    @Test void providerMetadataAndPriority() {
+        var providers = ServiceLoader.load(GpuHalProvider.class).stream()
+                .map(ServiceLoader.Provider::get).toList();
+        var opengl = providers.stream().filter(p -> p.id().equals("opengl")).findFirst().orElseThrow();
+        var gles = providers.stream().filter(p -> p.id().equals("gles")).findFirst().orElseThrow();
+        assertEquals(GpuBackendKind.OPENGL, opengl.kind());
+        assertEquals(GpuBackendKind.GLES3, gles.kind());
+        assertInstanceOf(GlGpuHal.class, opengl.create());
+        assertInstanceOf(GlGpuHal.class, gles.create());
+
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (os.startsWith("windows")) {
+            assertEquals(60, opengl.priority());
+            assertTrue(opengl.isAvailable(), "Expected WGL OpenGL 3.3 Core on Windows");
+            if (!Boolean.getBoolean("oruto.gles.allowDesktop")) {
+                assertFalse(gles.isAvailable());
+            }
+        } else if (os.contains("linux") || os.contains("bsd")) {
+            assertEquals(55, opengl.priority());
+            assertEquals(60, gles.priority());
+            assertTrue(gles.priority() > opengl.priority());
+        } else {
+            assertFalse(opengl.isAvailable());
+        }
+    }
+
+    /// Checks deterministic cache keying and round-trip persistence for program binaries.
+    @Test void programBinaryCacheKeyingAndPersistence(@TempDir Path dir) {
+        String oldDir = System.setProperty("oruto.gl.pipelineCacheDir", dir.toString());
+        String oldEnabled = System.setProperty("oruto.gl.pipelineCache", "true");
+        try {
+            var cache = new ProgramBinaryCache(GlApi.OPENGL_3_3, "TestGPU", "3.3.0", true);
+            String k1 = cache.programKey("sdf_box", "vs1", "fs1");
+            String k2 = cache.programKey("sdf_box", "vs1", "fs1");
+            String k3 = cache.programKey("sdf_box", "vs2", "fs1");
+            assertEquals(k1, k2);
+            assertNotEquals(k1, k3);
+            assertNull(cache.load(k1));
+            byte[] payload = {1, 2, 3, 4, 5};
+            cache.save(k1, 0x8E21, payload);
+            var loaded = cache.load(k1);
+            assertNotNull(loaded);
+            assertEquals(0x8E21, loaded.format());
+            assertArrayEquals(payload, loaded.bytes());
+        } finally {
+            restore("oruto.gl.pipelineCacheDir", oldDir);
+            restore("oruto.gl.pipelineCache", oldEnabled);
+        }
+    }
+
+    /// Runs glyph parity and checks device capabilities & dual-source LCD support on OpenGL 3.3 Core.
+    @Test void openGlDeviceLifecycleAndGlyphs() {
+        Assumptions.assumeTrue(GlGpuHal.isAvailable(GlApi.OPENGL_3_3), "OpenGL 3.3 Core unavailable");
+        try (var device = new GlGpuHal(GlApi.OPENGL_3_3).createDevice()) {
+            assertEquals(GpuBackendKind.OPENGL, device.capabilities().backendKind());
+            assertTrue(device.capabilities().supportsDualSourceBlending());
+            assertNotNull(device.queryCapability(GpuReadbackCapability.class));
+            GlyphParity.compare(device);
+        }
+    }
+
+    /// Runs glyph parity on OpenGL ES 3.0 when available (e.g., Linux Mesa EGL CI).
+    @Test void glesDeviceLifecycleAndGlyphs() {
+        Assumptions.assumeTrue(GlGpuHal.isAvailable(GlApi.GLES_3_0), "OpenGL ES 3.0 unavailable");
+        try (var device = new GlGpuHal(GlApi.GLES_3_0).createDevice()) {
+            assertEquals(GpuBackendKind.GLES3, device.capabilities().backendKind());
+            assertNotNull(device.queryCapability(GpuReadbackCapability.class));
+            GlyphParity.compare(device);
+        }
+    }
+
+    /// Restores a system property after test execution.
+    private static void restore(String key, @org.jetbrains.annotations.Nullable String value) {
+        if (value == null) System.clearProperty(key);
+        else System.setProperty(key, value);
+    }
+
+    /// Runs the full CPU parity suite against Desktop OpenGL 3.3 Core.
+    @NotNullByDefault
+    static class OpenGlParityTest extends CpuParitySuite {
+        @Override protected int adapterCount() {
+            return GlGpuHal.isAvailable(GlApi.OPENGL_3_3) ? 1 : 0;
+        }
+
+        @Override protected GpuDevice open(int index) {
+            return new GlGpuHal(GlApi.OPENGL_3_3).createDevice();
+        }
+    }
+
+    /// Runs the full CPU parity suite against OpenGL ES 3.0 when available.
+    @NotNullByDefault
+    static class GlesParityTest extends CpuParitySuite {
+        @Override protected int adapterCount() {
+            return GlGpuHal.isAvailable(GlApi.GLES_3_0) ? 1 : 0;
+        }
+
+        @Override protected GpuDevice open(int index) {
+            return new GlGpuHal(GlApi.GLES_3_0).createDevice();
+        }
+    }
+}

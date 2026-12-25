@@ -1,0 +1,141 @@
+package cloud.oruto.gpu.gl.internal;
+
+import cloud.oruto.spi.gpu.GpuSwapchain;
+import cloud.oruto.spi.gpu.GpuTexture;
+import cloud.oruto.spi.gpu.GpuTextureDescriptor;
+import cloud.oruto.spi.gpu.GpuTextureFormat;
+import cloud.oruto.spi.gpu.GpuTextureUsage;
+import cloud.oruto.spi.surface.FramePacingConfig;
+import cloud.oruto.spi.surface.FramePacingMode;
+import cloud.oruto.spi.surface.PresentationFeedback;
+import cloud.oruto.spi.surface.Surface;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import static cloud.oruto.gpu.gl.internal.GlBindings.*;
+
+/// Window swapchain backed by a retained top-left sRGB FBO and a single Y-flip blit on present.
+@NotNullByDefault
+final class GlSwapchain implements GpuSwapchain {
+    /// Owning logical device.
+    private final GlDevice device;
+    /// Borrowed platform window surface.
+    private final Surface window;
+    /// Vertical-sync preference.
+    private final boolean vsync;
+    /// Native WGL/EGL window surface wrapper.
+    private final GlPlatform.NativeSurface nativeSurface;
+    /// Retained top-left sRGB render target texture.
+    private GlTexture backbuffer;
+    /// True between `acquireNextBackbuffer()` and `present()`.
+    private boolean acquired;
+    /// Whether this swapchain has been closed.
+    private boolean closed;
+
+    /// Creates a window surface and allocates its initial retained top-left backbuffer FBO.
+    GlSwapchain(GlDevice device, Surface window, int width, int height, FramePacingConfig pacing) {
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("Invalid swapchain size: " + width + "x" + height);
+        }
+        this.device = device;
+        this.window = window;
+        this.vsync = pacing.mode() != FramePacingMode.UNCAPPED;
+        this.nativeSurface = device.platform.createSurface(window, width, height, pacing);
+        try {
+            device.ensureCurrent();
+            this.backbuffer = createBackbuffer(width, height);
+            device.live.add(this);
+        } catch (RuntimeException | Error failure) {
+            nativeSurface.close();
+            throw failure;
+        }
+    }
+
+    /// Allocates the retained top-left sRGB FBO matching the physical window extent.
+    private GlTexture createBackbuffer(int width, int height) {
+        int usage = GpuTextureUsage.RENDER_TARGET.mask()
+                | GpuTextureUsage.SAMPLED.mask()
+                | GpuTextureUsage.COPY_SRC.mask();
+        var tex = new GlTexture(device, new GpuTextureDescriptor(width, height,
+                GpuTextureFormat.RGBA8_UNORM, usage, "GL Swapchain Backbuffer"));
+        device.live.remove(tex);
+        return tex;
+    }
+
+    /// Physical width in pixels.
+    @Override public int width() { return backbuffer.width(); }
+
+    /// Physical height in pixels.
+    @Override public int height() { return backbuffer.height(); }
+
+    /// Backbuffer format.
+    @Override public GpuTextureFormat format() { return backbuffer.format(); }
+
+    /// The retained top-left FBO preserves the previous frame across partial repaints until resized.
+    @Override public boolean retainsPreviousFrame() { return true; }
+
+    /// Recreates the retained FBO and resizes the native surface when required by the platform.
+    @Override public void resize(int width, int height) {
+        device.ensureOpen();
+        if (closed || acquired) throw new IllegalStateException("Swapchain closed or acquired");
+        if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid swapchain size");
+        if (width == backbuffer.width() && height == backbuffer.height()) return;
+        nativeSurface.resize(width, height);
+        var replacement = createBackbuffer(width, height);
+        backbuffer.close();
+        backbuffer = replacement;
+    }
+
+    /// Borrows the retained top-left backbuffer for rendering.
+    @Override public @Nullable GpuTexture acquireNextBackbuffer() {
+        device.ensureOpen();
+        if (closed || acquired) throw new IllegalStateException("Invalid swapchain acquisition");
+        acquired = true;
+        return backbuffer;
+    }
+
+    /// Performs the single GPU-side Y-flip blit from the retained top-left FBO into default FBO 0 and swaps.
+    @Override public PresentationFeedback present(long commitVersion) {
+        device.ensureOpen();
+        if (closed || !acquired) throw new IllegalStateException("No acquired backbuffer to present");
+        acquired = false;
+        nativeSurface.makeCurrent();
+        var gl = device.gl;
+        int w = backbuffer.width();
+        int h = backbuffer.height();
+        int fb = backbuffer.framebuffer();
+        gl.disable(GL_SCISSOR_TEST);
+        if (!device.isGles()) {
+            // Copy sRGB-encoded 8-bit bytes verbatim into the window default framebuffer.
+            gl.disable(GL_FRAMEBUFFER_SRGB);
+        }
+        gl.bindFramebuffer(GL_READ_FRAMEBUFFER, fb);
+        gl.bindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        gl.blitFramebuffer(0, h, w, 0, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (!device.isGles()) {
+            gl.enable(GL_FRAMEBUFFER_SRGB);
+        }
+        gl.enable(GL_SCISSOR_TEST);
+        device.invalidateScissor();
+        nativeSurface.swapBuffers(vsync);
+        return new PresentationFeedback(window.surfaceGeneration(), commitVersion, System.nanoTime(), 0, 0);
+    }
+
+    /// Releases the retained FBO and native presentation surface while keeping the device context alive.
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        acquired = false;
+        device.live.remove(this);
+        try {
+            if (!device.isClosed()) {
+                device.ensureCurrent();
+                backbuffer.close();
+            }
+        } finally {
+            nativeSurface.close();
+            if (!device.isClosed()) {
+                device.platform.makeDeviceContextCurrent();
+            }
+        }
+    }
+}

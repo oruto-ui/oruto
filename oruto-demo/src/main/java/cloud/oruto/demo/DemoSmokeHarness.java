@@ -140,8 +140,12 @@ final class DemoSmokeHarness {
         if (nativeGpu) {
             choices.add("d3d11");
             if (options.stream().anyMatch(o -> o.id().equals("vulkan"))) {
-                choices.addAll(List.of("vulkan", "cpu", "d3d11", "vulkan"));
+                choices.add("vulkan");
             }
+            if (options.stream().anyMatch(o -> o.id().equals("opengl"))) {
+                choices.add("opengl");
+            }
+            choices.addAll(List.of("cpu", "d3d11"));
         }
         choices.add("unknown");
         for (var id : choices) {

@@ -167,7 +167,7 @@ The lower graphics stack (`base` + `font`/`text`/`image` + `scene` + `render-*`)
 ### 6.2 Pure-Java Single-Source Shader Pipeline (`oruto-shader`)
 - Built-in GPU pipelines are authored once in a compact, strongly-typed pure-Java 25 **Shader IR** (`naga` + Impeller spirit; `Linker`-free, zero reflection, zero external `slangc`/`dxc`/`glslang`/`SPIRV-Cross` binaries).
 - Enforces structured control flow (`OpSelectionMerge`/`OpLoopMerge`), static binding/std140 validation, static reflection metadata, and Impeller-style offline **`.orutoshader`** bundles.
-- Directly emits open formats—**binary SPIR-V 1.1/1.3** (Vulkan), **HLSL SM 5.0** (D3D11), **MSL** (Metal), and **WGSL** (WebGPU; planned **ESSL 3.0**)—explicitly avoiding proprietary binary encoders (DXBC/AIR). Windows defaults to **D3D11** (`D3D11.1 + DXGI Flip Model` + `WARP` fallback; `D3D12`/`D3D9` remain optional SPIs); Vulkan persists `VkPipelineCache` and Metal supports `MTLBinaryArchive`.
+- Directly emits open formats—**binary SPIR-V 1.1/1.3** (Vulkan), **HLSL SM 5.0** (D3D11), **MSL** (Metal), **WGSL** (WebGPU), and **GLSL 330 Core / ESSL 300** (OpenGL 3.3 Core / OpenGL ES 3.0)—explicitly avoiding proprietary binary encoders (DXBC/AIR). Windows defaults to **D3D11** (`D3D11.1 + DXGI Flip Model` + `WARP` fallback; `D3D12`/`D3D9` remain optional SPIs); Vulkan persists `VkPipelineCache`, Metal supports `MTLBinaryArchive`, and OpenGL/GLES optionally caches program binaries.
 
 ### 6.3 Virtual Outputs, Shared Texture Interop, & Color / Materials
 - **Headless Virtual Outputs (`VirtualOutputHost` / `VirtualOutputSurface`)**: Drives full `WindowHostSession`s with `Color.TRANSPARENT` premultiplied alpha and zero OS windows, exporting deterministic raw frames via `RawFrameSink` (e.g., PNG sequences or FFmpeg pipes).
@@ -230,7 +230,7 @@ Embedded content exposes one `Linker`-free, `java.desktop`-free **`oruto-webview
 | :--- | :--- | :--- |
 | Core runtime, signals, layout, animations, Spectrum 2 controls, collections, rich editor | **Implemented** | `base`, `spi`, `core`, `widgets` |
 | Pure-Java fonts (glyf/CFF/Variable/COLR), Unicode shaping, Mongolian/RTL, image SPI | **Implemented** | `font`, `text`, `image` |
-| Scene graph, CPU tile rasterizer, pure-Java Shader IR, GPU renderer (`D3D11`/`Vulkan`/`Metal`) | **Implemented** | `scene`, `shader`, `render-cpu`, `render-gpu`, `gpu-*` |
+| Scene graph, CPU tile rasterizer, pure-Java Shader IR, GPU renderer (`D3D11`/`Vulkan`/`Metal`/`OpenGL 3.3`/`GLES 3.0`) | **Implemented** | `scene`, `shader`, `render-cpu`, `render-gpu`, `gpu-*` |
 | Native desktop hosts (Win32, macOS, Wayland+XCB+D-Bus), utilities, multi-vendor gamepads | **Implemented** | `platform-{win32,macos,xdg}` |
 | Browser-presented JVM (`Raster` + `WebGPU`) & opt-in Native Web Mirroring | **Implemented** | `platform-web` |
 | Headless virtual outputs, GPU shared texture export/import, zero-`Spout.dll` Spout2 | **Implemented** | `spi`, `core`, `gpu-*`, `output-spout` |
