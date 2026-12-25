@@ -67,6 +67,10 @@ font-load-dlg = Load local font file
 font-files = Font files
 font-loaded = Loaded { $name } ({ INTEGER($count) } families)
 font-load-failed = Could not load font file { $name }
+font-mono-auto = Monospace (Auto)
+font-group-presets = Presets
+font-group-custom = Loaded Fonts
+font-group-installed = Installed Fonts
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25
@@ -226,10 +230,7 @@ ty-filter-all = All
 ty-filter-var = Variable
 ty-filter-custom = Loaded
 ty-font-count = { INTEGER($count) } families
-ty-use-specimen = Specimen
-ty-active-specimen = Active Specimen
-ty-use-ui = Use for UI
-ty-active-ui = Active UI
+ty-specimen-font = Specimen font
 ty-specimen-auto = Auto (Variable Default)
 ty-specimen-badge = Specimen: { $name }
 ty-apply-ui = Apply Specimen to UI
@@ -310,6 +311,7 @@ ed-sample-l1 = Architecture overview with pure-Java rendering
 ed-sample-l2 = Validate D3D11, Vulkan, Metal, and CPU parity
 ed-sample-l3 = Test Arabic RTL and Mongolian vertical flow
 ed-sample-tip = Edit freely: switching UI languages preserves this document.
+ed-font = Editor font
 
 ## Graphics & Motion
 gr-eyebrow = ENGINE

@@ -71,6 +71,10 @@ font-load-dlg = تحميل ملف خط محلي
 font-files = ملفات الخطوط
 font-loaded = تم تحميل { $name } ({ INTEGER($count) } عائلات)
 font-load-failed = تعذر تحميل ملف الخط { $name }
+font-mono-auto = أحادي العرض (تلقائي)
+font-group-presets = الإعدادات المسبقة
+font-group-custom = الخطوط المحمّلة
+font-group-installed = الخطوط المثبتة
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25
@@ -230,10 +234,7 @@ ty-filter-all = الكل
 ty-filter-var = متغير
 ty-filter-custom = محمّل
 ty-font-count = { INTEGER($count) } عائلة
-ty-use-specimen = للعينة
-ty-active-specimen = خط العينة الحالي
-ty-use-ui = للواجهة
-ty-active-ui = خط الواجهة الحالي
+ty-specimen-font = خط العينة
 ty-specimen-auto = تلقائي (متغير افتراضي)
 ty-specimen-badge = العينة: { $name }
 ty-apply-ui = تطبيق خط العينة على الواجهة
@@ -314,6 +315,7 @@ ed-sample-l1 = نظرة معمارية على العرض بلغة Java النق�
 ed-sample-l2 = التحقق من تطابق D3D11 وVulkan وMetal وCPU
 ed-sample-l3 = اختبار العربية RTL والمنغولية العمودية
 ed-sample-tip = حرّر بحرية: تغيير لغة الواجهة يحتفظ بهذا المستند.
+ed-font = خط المحرر
 
 ## Graphics & Motion
 gr-eyebrow = المحرك

@@ -4,6 +4,7 @@ import cloud.oruto.base.color.Color;
 import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.base.geometry.Point;
 import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.UiRuntime;
@@ -88,6 +89,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -104,8 +106,10 @@ final class OrutoShowcase {
     private final DemoPresenter presenter;
     /// Available renderer choices discovered at startup.
     private final @Unmodifiable List<BackendOption> options;
-    /// Active anchored summary popover, replaced on subsequent invocations.
+    /// Active anchored summary popover or font picker popup, replaced on subsequent invocations.
     private @Nullable PopupSession popup;
+    /// Trigger widget owning the currently open font picker popup, or null when closed.
+    private final Signal<@Nullable Widget> activeFontPicker = Signal.of(null);
 
     /// Constructs the shell over caller-owned services.
     private OrutoShowcase(GalleryState state, CaptureUtility utility, DemoPresenter presenter,
@@ -430,8 +434,9 @@ final class OrutoShowcase {
         state.notifyUser(state.messages().fontUiSwitched(state.uiFontDisplayLabel()));
     }
 
-    /// Prompts for a local font file, loads it off the UI thread, and selects it for specimen preview.
-    private void chooseFontFile(WindowSurface window, WindowHostSession session, ExecutorService jobs, DemoFonts fonts) {
+    /// Prompts for a local font file, loads it off the UI thread, and passes the primary family to onLoadedPrimary.
+    private void chooseFontFile(WindowSurface window, WindowHostSession session, ExecutorService jobs,
+                                DemoFonts fonts, Consumer<String> onLoadedPrimary) {
         var root = Objects.requireNonNull(session.runtime().root());
         var env = root.environment();
         @Nullable var dialogs = env.get(Environment.FILE_DIALOG);
@@ -459,8 +464,7 @@ final class OrutoShowcase {
                         ui.execute(() -> {
                             state.fontCatalogRevision.inc();
                             String primary = loaded.getFirst();
-                            state.specimenFontFamily.set(primary);
-                            state.page.set(GalleryState.PAGE_TYPOGRAPHY);
+                            onLoadedPrimary.accept(primary);
                             state.notifyUser(state.messages().fontLoaded(primary, loaded.size()));
                         });
                     } catch (IOException | RuntimeException ex) {
@@ -511,15 +515,18 @@ final class OrutoShowcase {
                 state.vertical() ? Box.create() : controls, m);
         var rail = buildRail(host, session, m);
 
+        FontPicker.Opener fontOpener = (owner, mode, selected, onSelect) -> host.eventLoop().post(() ->
+                showFontPopup(host, session, window, jobs, fonts, owner, mode, selected, onSelect));
+
         var workspace = Switch.of(state.page, current -> {
             var content = switch (current) {
                 case GalleryState.PAGE_CONTROLS -> ControlsPage.build(state, resetDialog::open,
                         applyDialog::open, owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)));
-                case GalleryState.PAGE_TYPOGRAPHY -> TypographyPage.build(state, fonts, state::selectLanguage,
-                        state::isAutomatic, this::selectUiFont,
-                        () -> chooseFontFile(window, session, jobs, fonts));
+                case GalleryState.PAGE_TYPOGRAPHY -> TypographyPage.build(state, state::selectLanguage,
+                        state::isAutomatic, this::selectUiFont, activeFontPicker, fontOpener,
+                        () -> chooseFontFile(window, session, jobs, fonts, state.specimenFontFamily::set));
                 case GalleryState.PAGE_COLLECTIONS -> CollectionsPage.build(state);
-                case GalleryState.PAGE_EDITOR -> EditorPage.build(state, files);
+                case GalleryState.PAGE_EDITOR -> EditorPage.build(state, files, fonts, activeFontPicker, fontOpener);
                 case GalleryState.PAGE_GRAPHICS -> GraphicsPage.build(state, imageStore, this::activeBackendLabel);
                 case GalleryState.PAGE_WEBVIEW -> WebViewPage.build(state, host, session);
                 case GalleryState.PAGE_DESKTOP -> DesktopPage.build(state, utility, window);
@@ -591,7 +598,10 @@ final class OrutoShowcase {
                 MenuItem.of(m.fontSerif(), () -> selectUiFont("serif")),
                 MenuItem.of(m.fontMono(), () -> selectUiFont("monospace")),
                 MenuItem.separator(),
-                MenuItem.of(m.fontLoadFile(), () -> chooseFontFile(window, session, jobs, fonts)),
+                MenuItem.of(m.fontLoadFile(), () -> chooseFontFile(window, session, jobs, fonts, primary -> {
+                    state.specimenFontFamily.set(primary);
+                    state.page.set(GalleryState.PAGE_TYPOGRAPHY);
+                })),
                 MenuItem.of(m.fontBrowseAll(), () -> state.page.set(GalleryState.PAGE_TYPOGRAPHY)))));
         viewItems.add(MenuItem.submenu(m.menuTheme(), List.of(
                 MenuItem.of(m.followSystem(), () -> selectAppearance(session, null)),
@@ -829,8 +839,48 @@ final class OrutoShowcase {
         popup = session.openPopup(anchor, new Size(272, 240), box);
     }
 
-    /// Closes the active summary popover if open.
+    /// Opens (or toggles closed) the JetBrains-style WYSIWYG font picker popup anchored to owner.
+    private void showFontPopup(PlatformHost host, WindowHostSession session, WindowSurface window,
+                               ExecutorService jobs, DemoFonts fonts, Widget owner, FontPicker.Mode mode,
+                               ReadableSignal<String> selected, Consumer<String> onSelect) {
+        if (!owner.isMounted()) return;
+        if (activeFontPicker.peek() == owner && popup != null) {
+            dismiss();
+            return;
+        }
+        dismiss();
+        @Nullable var hits = session.runtime().lastHitTestSnapshot();
+        @Nullable var hitEntry = hits == null ? null : hits.entry(owner, null);
+        var bounds = hitEntry != null ? hitEntry.worldBounds()
+                : Objects.requireNonNull(owner.layoutGeometry()).snappedLogicalBounds();
+        var anchor = new PopupAnchor(bounds, new Point(0, 6), PopupFlipRule.FLIP_BOTH);
+        Consumer<String> onLoaded = switch (mode) {
+            case UI -> this::selectUiFont;
+            case EDITOR -> state.editorFontFamily::set;
+            case SPECIMEN -> primary -> {
+                state.specimenFontFamily.set(primary);
+                state.page.set(GalleryState.PAGE_TYPOGRAPHY);
+            };
+        };
+        var view = FontPicker.buildPopupContent(state, fonts, mode, selected, onSelect,
+                () -> chooseFontFile(window, session, jobs, fonts, onLoaded),
+                () -> host.eventLoop().post(this::dismiss),
+                () -> host.eventLoop().post(() -> {
+                    if (activeFontPicker.peek() == owner) activeFontPicker.set(null);
+                }));
+        var opened = session.openPopup(anchor, new Size(360, 408), view.root());
+        popup = opened;
+        activeFontPicker.set(owner);
+        opened.runtime().scheduleAfterCommit(() -> {
+            if (view.searchInput().isMounted()) {
+                opened.runtime().focusManager().requestFocus(new FocusTarget(view.searchInput()), true);
+            }
+        });
+    }
+
+    /// Closes the active summary popover or font picker popup if open.
     private void dismiss() {
+        activeFontPicker.set(null);
         if (popup != null) {
             popup.close();
             popup = null;

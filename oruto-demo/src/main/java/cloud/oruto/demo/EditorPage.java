@@ -1,5 +1,8 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.base.reactive.ReadableSignal;
+import cloud.oruto.core.component.BuildContext;
+import cloud.oruto.core.component.Component;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Box;
@@ -25,6 +28,7 @@ import cloud.oruto.widgets.theme.ThemePalette;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Full-height PieceTable code and notes editor with syntax highlighting, KPIs, and file drop.
 @NotNullByDefault
@@ -33,7 +37,8 @@ final class EditorPage {
     private EditorPage() {}
 
     /// Builds the full-height Code Editor page (mounted without an outer ScrollView).
-    static Widget build(GalleryState state, NoteFiles files) {
+    static Widget build(GalleryState state, NoteFiles files, DemoFonts fonts,
+                        ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker) {
         var m = state.messages();
         var holder = new TextEditor[1];
         var editor = new TextEditor(state.document).showLineNumbers(true).highlighter((snapshot, index) -> {
@@ -42,6 +47,7 @@ final class EditorPage {
             return highlightLine(line, palette);
         });
         holder[0] = editor;
+        editor.monospace(fonts.editorChain(state.locale.peek(), state.editorFontFamily.peek()));
 
         var revBadge = GalleryComponents.badge(() -> m.edRevBadge(state.documentRevision.get()),
                 GalleryComponents.Tone.NEUTRAL);
@@ -63,10 +69,10 @@ final class EditorPage {
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
                 FlexItem.grow(1).applyTo(GalleryComponents.boundText(files::status, 12f, 400, true).maxLines(1)));
 
-        var editorSurface = Box.create().clipContent(true).child(editor);
-        editorSurface.style(s -> s.rounded(12f).borderWidth(1f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(editorSurface.environment()).palette().surface()))
-                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(editorSurface.environment()).palette().borderSubtle()));
+        var editorBox = Box.create().clipContent(true).child(editor);
+        editorBox.style(s -> s.rounded(12f).borderWidth(1f)
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(editorBox.environment()).palette().surface()))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(editorBox.environment()).palette().borderSubtle()));
 
         var kpiRow1 = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.START).children(
                 GalleryComponents.kpiTile(m.edLines(), () -> {
@@ -100,11 +106,21 @@ final class EditorPage {
                                     countWords(state.document.snapshot().fullText()));
                         }, 12.5f, 500, false),
                         TextWidget.of(m.edSelectHint()).style(s -> s.fontSize(12f)
-                                .bind(StyleKey.FOREGROUND, () -> Theme.from(editorSurface.environment()).palette().textSecondary()))));
+                                .bind(StyleKey.FOREGROUND, () -> Theme.from(editorBox.environment()).palette().textSecondary()))));
+
+        var editorSurface = new EditorFontBinder(state, fonts, editor, editorBox);
+
+        var editorFontField = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(
+                        GalleryComponents.fieldLabel(m.edFont()),
+                        FontPicker.trigger(state, FontPicker.Mode.EDITOR, state.editorFontFamily,
+                                state::editorFontDisplayLabel, activeFontPicker, state.editorFontFamily::set,
+                                openFontPicker));
 
         var inspector = GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         kpiRow1, kpiRow2,
+                        editorFontField,
                         GalleryComponents.divider(state.vertical()),
                         GalleryComponents.sectionHeader(m.edSummaryTitle(), m.edSummaryHelp(), null),
                         GalleryComponents.subtlePanel(selectable)));
@@ -179,5 +195,37 @@ final class EditorPage {
             inWord = !space;
         }
         return count;
+    }
+
+    /// Keeps the code editor fallback chain synchronized with the selected editor font and locale.
+    @NotNullByDefault
+    private static final class EditorFontBinder extends Component {
+        /// Shared gallery state.
+        private final GalleryState state;
+        /// Font catalog resolving editor fallback chains.
+        private final DemoFonts fonts;
+        /// Target code editor receiving updated monospace font stacks.
+        private final TextEditor editor;
+        /// Framed editor container returned as child.
+        private final Widget child;
+
+        /// Configures the reactive font binder around the editor frame.
+        EditorFontBinder(GalleryState state, DemoFonts fonts, TextEditor editor, Widget child) {
+            this.state = state;
+            this.fonts = fonts;
+            this.editor = editor;
+            this.child = child;
+        }
+
+        /// Re-binds the editor monospace chain whenever locale or editorFontFamily changes.
+        @Override
+        protected Widget build(BuildContext cx) {
+            cx.scope().effect(() -> {
+                var locale = state.locale.get();
+                var family = state.editorFontFamily.get();
+                editor.monospace(fonts.editorChain(locale, family));
+            });
+            return child;
+        }
     }
 }

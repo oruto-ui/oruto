@@ -72,10 +72,8 @@ final class GalleryState {
     final Signal<String> uiFontFamily = Signal.of("system-ui");
     /// Active specimen font family for Typography & i18n, or empty string for automatic variable default.
     final Signal<String> specimenFontFamily = Signal.of("");
-    /// Search query filtering the installed font catalog on Typography & i18n.
-    final Signal<String> fontSearch = Signal.of("");
-    /// Active font catalog filter chip ("all", "variable", or "custom").
-    final Signal<String> fontFilter = Signal.of("all");
+    /// Active monospace font family for Code Editor ("monospace" uses automatic coding font fallback).
+    final Signal<String> editorFontFamily = Signal.of("monospace");
     /// Revision counter incremented when runtime font files are added to the catalog.
     final IntSignal fontCatalogRevision = Signal.ofInt(0);
     /// Active visual theme shared by shell chrome and controls.
@@ -448,6 +446,33 @@ final class GalleryState {
         };
     }
 
+    /// Returns a localized display label for the active typography specimen font family.
+    String specimenFontDisplayLabel() {
+        var m = messages();
+        String family = specimenFontFamily.get();
+        return switch (family) {
+            case "" -> m.tySpecimenAuto();
+            case "system-ui" -> m.fontSystemDefault();
+            case "sans-serif" -> m.fontSans();
+            case "serif" -> m.fontSerif();
+            case "monospace" -> m.fontMono();
+            default -> family;
+        };
+    }
+
+    /// Returns a localized display label for the active code editor font family.
+    String editorFontDisplayLabel() {
+        var m = messages();
+        String family = editorFontFamily.get();
+        return switch (family) {
+            case "", "monospace" -> m.fontMonoAuto();
+            case "system-ui" -> m.fontSystemDefault();
+            case "sans-serif" -> m.fontSans();
+            case "serif" -> m.fontSerif();
+            default -> family;
+        };
+    }
+
     /// Registers persistent application state with the DevTools hot-reload coordinator.
     void registerReloadState(ReloadableStateRegistry registry, EffectScope scope) {
         registry.register(scope, "page", page::peek, page::set);
@@ -457,6 +482,7 @@ final class GalleryState {
         registry.register(scope, "projectName", projectName::peek, projectName::set);
         registry.register(scope, "uiFontFamily", uiFontFamily::peek, uiFontFamily::set);
         registry.register(scope, "specimenFontFamily", specimenFontFamily::peek, specimenFontFamily::set);
+        registry.register(scope, "editorFontFamily", editorFontFamily::peek, editorFontFamily::set);
     }
 
     /// Resolves the initial UI language from the JVM display locale.

@@ -64,6 +64,10 @@ font-load-dlg = 加载本地字体文件
 font-files = 字体文件
 font-loaded = 已加载 { $name }（共 { INTEGER($count) } 个字体族）
 font-load-failed = 无法加载字体文件 { $name }
+font-mono-auto = 等宽（自动优先）
+font-group-presets = 预设
+font-group-custom = 已导入字体
+font-group-installed = 系统已安装字体
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25
@@ -223,10 +227,7 @@ ty-filter-all = 全部
 ty-filter-var = 可变字体
 ty-filter-custom = 已导入
 ty-font-count = { INTEGER($count) } 个字体族
-ty-use-specimen = 设为样张
-ty-active-specimen = 当前样张
-ty-use-ui = 设为界面字体
-ty-active-ui = 当前界面字体
+ty-specimen-font = 样张字体
 ty-specimen-auto = 自动（可变字体默认）
 ty-specimen-badge = 样张：{ $name }
 ty-apply-ui = 将样张字体应用到界面
@@ -307,6 +308,7 @@ ed-sample-l1 = 采用纯 Java 渲染管线的架构概览
 ed-sample-l2 = 校验 D3D11、Vulkan、Metal 与 CPU 一致性
 ed-sample-l3 = 测试阿拉伯语 RTL 与传统蒙文竖排布局
 ed-sample-tip = 可自由编辑：切换界面语言不会覆盖此文档。
+ed-font = 编辑器字体
 
 ## Graphics & Motion
 gr-eyebrow = 引擎

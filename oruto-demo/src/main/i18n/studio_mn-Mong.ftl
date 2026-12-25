@@ -64,6 +64,10 @@ font-load-dlg = ᠦᠰᠦᠭ ᠦᠨ ᠹᠠᠢᠯ ᠰᠣᠩᠭᠣᠬᠤ
 font-files = ᠦᠰᠦᠭ ᠦᠨ ᠹᠠᠢᠯ
 font-loaded = { $name } ({ INTEGER($count) }) ᠠᠴᠢᠶᠠᠯᠠᠪᠠ
 font-load-failed = { $name } ᠹᠠᠢᠯ ᠨᠡᠭᠡᠭᠡᠵᠦ ᠴᠢᠳᠠᠭᠰᠠᠨ ᠦᠭᠡᠢ
+font-mono-auto = Monospace (ᠠᠦ᠋ᠲ᠋ᠣ᠋)
+font-group-presets = ᠪᠡᠯᠡᠨ ᠵᠠᠭᠪᠤᠷ
+font-group-custom = ᠨᠡᠮᠡᠯᠲᠡ ᠦᠰᠦᠭ
+font-group-installed = ᠰᠢᠰᠲ᠋ᠧᠮ ᠦᠨ ᠦᠰᠦᠭ
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25
@@ -223,10 +227,7 @@ ty-filter-all = ᠪᠦᠬᠦᠨ
 ty-filter-var = ᠬᠤᠪᠢᠷᠠᠬᠤ
 ty-filter-custom = ᠨᠡᠮᠡᠯᠲᠡ
 ty-font-count = { INTEGER($count) } ᠦᠰᠦᠭ
-ty-use-specimen = ᠵᠠᠭᠪᠤᠷ
-ty-active-specimen = ᠢᠳᠡᠪᠬᠢᠲᠡᠢ ᠵᠠᠭᠪᠤᠷ
-ty-use-ui = ᠬᠡᠷᠡᠭᠯᠡᠬᠦ
-ty-active-ui = ᠢᠳᠡᠪᠬᠢᠲᠡᠢ ᠦᠰᠦᠭ
+ty-specimen-font = ᠵᠠᠭᠪᠤᠷ ᠦᠰᠦᠭ
 ty-specimen-auto = ᠠᠦ᠋ᠲ᠋ᠣ᠋
 ty-specimen-badge = ᠵᠠᠭᠪᠤᠷ᠄ { $name }
 ty-apply-ui = ᠵᠠᠭᠪᠤᠷ ᠢ ᠬᠡᠷᠡᠭᠯᠡᠬᠦ
@@ -307,6 +308,7 @@ ed-sample-l1 = ᠴᠡᠪᠡᠷ Java ᠵᠢᠷᠤᠭᠯᠠᠯᠲᠠ ᠶᠢᠨ �
 ed-sample-l2 = D3D11᠂ Vulkan᠂ Metal ᠪᠠ CPU ᠰᠢᠯᠭᠠᠯᠲᠠ
 ed-sample-l3 = RTL ᠪᠠ ᠮᠣᠩᠭᠣᠯ ᠪᠣᠰᠤᠭ᠎ᠠ ᠪᠢᠴᠢᠯᠭᠡ ᠶᠢ ᠰᠢᠯᠭᠠᠬᠤ
 ed-sample-tip = ᠬᠡᠯᠡ ᠰᠣᠯᠢᠭᠰᠠᠨ ᠴᠤ ᠡᠨᠡ ᠪᠠᠷᠢᠮᠲᠠ ᠬᠠᠳᠠᠭᠠᠯᠠᠭᠳᠠᠨ᠎ᠠ᠃
+ed-font = ᠨᠠᠶᠢᠷᠠᠭᠤᠯᠤᠭᠤᠷ ᠤᠨ ᠦᠰᠦᠭ
 
 ## Graphics & Motion
 gr-eyebrow = ᠬᠥᠳᠡᠯᠭᠡᠭᠦᠷ

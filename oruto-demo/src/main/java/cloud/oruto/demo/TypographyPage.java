@@ -5,13 +5,11 @@ import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.animation.Easing;
 import cloud.oruto.core.component.EnvironmentProvider;
-import cloud.oruto.core.component.Switch;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.TextInput;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.style.TweenTransition;
-import cloud.oruto.core.widgets.AnchorGravity;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.CrossAxisAlignment;
 import cloud.oruto.core.widgets.Flex;
@@ -20,7 +18,6 @@ import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.RichTextWidget;
 import cloud.oruto.core.widgets.TextSpan;
 import cloud.oruto.core.widgets.TextWidget;
-import cloud.oruto.core.widgets.VirtualList;
 import cloud.oruto.font.TableTag;
 import cloud.oruto.text.FontFeature;
 import cloud.oruto.text.FontSlant;
@@ -36,7 +33,6 @@ import cloud.oruto.widgets.theme.ControlSize;
 import cloud.oruto.widgets.theme.ControlStyle;
 import cloud.oruto.widgets.theme.ControlVariant;
 import cloud.oruto.widgets.theme.Theme;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -51,20 +47,23 @@ final class TypographyPage {
     private TypographyPage() {}
 
     /// Builds the Typography & i18n page.
-    static Widget build(GalleryState state, DemoFonts fonts, Consumer<@Nullable Locale> selectLocale,
-                        Supplier<Boolean> isAutoLocale, Consumer<String> selectUiFont, Runnable onLoadFontFile) {
+    static Widget build(GalleryState state, Consumer<@Nullable Locale> selectLocale,
+                        Supplier<Boolean> isAutoLocale, Consumer<String> selectUiFont,
+                        ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker,
+                        Runnable onLoadFontFile) {
         var m = state.messages();
         return Flex.create(FlexDirection.BLOCK).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 GalleryComponents.pageHeader(m.tyEyebrow(), m.tyTitle(), m.tySubtitle(), null),
-                fontManagerCard(state, fonts, selectUiFont, onLoadFontFile),
+                fontSettingsCard(state, selectUiFont, activeFontPicker, openFontPicker, onLoadFontFile),
                 variableFontCard(state, selectUiFont),
                 richTextCard(state),
                 globalScriptsCard(state, selectLocale, isAutoLocale));
     }
 
-    /// Global UI font switcher, local font file loader, and searchable catalog of installed and loaded families.
-    private static Widget fontManagerCard(GalleryState state, DemoFonts fonts, Consumer<String> selectUiFont,
-                                          Runnable onLoadFontFile) {
+    /// Compact JetBrains IDE-style font settings bar with searchable WYSIWYG popups for UI and specimen fonts.
+    private static Widget fontSettingsCard(GalleryState state, Consumer<String> selectUiFont,
+                                           ReadableSignal<@Nullable Widget> activeFontPicker,
+                                           FontPicker.Opener openFontPicker, Runnable onLoadFontFile) {
         var m = state.messages();
         var headerActions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.fontLoadFile(), onLoadFontFile)
@@ -74,108 +73,26 @@ final class TypographyPage {
                     selectUiFont.accept("system-ui");
                 }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
 
-        var uiChips = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var uiField = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 GalleryComponents.fieldLabel(m.tyUiFont()),
-                GalleryComponents.badge(state::uiFontDisplayLabel, GalleryComponents.Tone.ACCENT),
-                uiFontChip(state, "system-ui", m.fontSystemDefault(), selectUiFont),
-                uiFontChip(state, "sans-serif", m.fontSans(), selectUiFont),
-                uiFontChip(state, "serif", m.fontSerif(), selectUiFont),
-                uiFontChip(state, "monospace", m.fontMono(), selectUiFont));
+                FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily, state::uiFontDisplayLabel,
+                        activeFontPicker, selectUiFont, openFontPicker));
+        var specimenField = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                GalleryComponents.fieldLabel(m.tySpecimenFont()),
+                FontPicker.trigger(state, FontPicker.Mode.SPECIMEN, state.specimenFontFamily,
+                        state::specimenFontDisplayLabel, activeFontPicker, state.specimenFontFamily::set,
+                        openFontPicker));
 
-        var filteredFonts = Signal.computed(() -> {
-            state.fontCatalogRevision.get();
-            String query = state.fontSearch.get().trim().toLowerCase(Locale.ROOT);
-            String filter = state.fontFilter.get();
-            var catalog = fonts.catalog();
-            var out = new ArrayList<DemoFonts.FontFamilyEntry>(catalog.size());
-            for (var entry : catalog) {
-                if ("variable".equals(filter) && !entry.variable()) continue;
-                if ("custom".equals(filter) && !entry.custom()) continue;
-                if (!query.isEmpty() && !entry.name().toLowerCase(Locale.ROOT).contains(query)) continue;
-                out.add(entry);
-            }
-            return List.copyOf(out);
-        });
-
-        var search = GalleryComponents.styledInput(TextInput.controlled(state.fontSearch, state.fontSearch::set));
-        search.semanticName(m.tyFontSearch());
-        var filterBar = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                state.vertical() ? Box.create().width(38f).child(search) : FlexItem.grow(1).applyTo(search),
-                fontFilterChip(state, "all", m.tyFilterAll()),
-                fontFilterChip(state, "variable", m.tyFilterVar()),
-                fontFilterChip(state, "custom", m.tyFilterCustom()),
-                GalleryComponents.badge(() -> state.messages().tyFontCount(filteredFonts.get().size()),
-                        GalleryComponents.Tone.NEUTRAL));
-
-        var list = new VirtualList<>(filteredFonts, DemoFonts.FontFamilyEntry::id,
-                (item, index) -> fontRow(state, item, selectUiFont), 38f, 120f, 24, AnchorGravity.START);
-        var browserBody = Switch.of(Signal.computed(() -> filteredFonts.get().isEmpty()), empty -> {
-            if (empty) {
-                return Box.create().style(s -> s.paddingInline(14f).paddingBlock(14f))
-                        .child(GalleryComponents.text(state.messages().tyNoFonts(), 12.5f, 400, true).maxLines(2));
-            }
-            return list;
-        });
-
-        var listFrame = Box.create().height(188f).clipContent(true).child(
-                new EnvironmentProvider(
-                        Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                        browserBody));
-        listFrame.style(s -> s.rounded(10f).borderWidth(1f)
-                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(listFrame.environment()).palette().borderSubtle()));
+        var fields = state.vertical()
+                ? Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(uiField, specimenField)
+                : Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.START)
+                        .children(FlexItem.grow(1).applyTo(uiField), FlexItem.grow(1).applyTo(specimenField));
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.tyFontTitle(), m.tyFontHelp(), headerActions),
-                        uiChips,
-                        GalleryComponents.divider(state.vertical()),
-                        filterBar,
-                        listFrame));
-    }
-
-    /// Creates a quick-switch chip for generic or default global UI fonts.
-    private static Widget uiFontChip(GalleryState state, String family, String label, Consumer<String> selectUiFont) {
-        var selected = Signal.computed(() -> state.uiFontFamily.get().equals(family));
-        return new GalleryComponents.FilterChip(selected, label, () -> selectUiFont.accept(family));
-    }
-
-    /// Creates a filter chip narrowing the installed font browser.
-    private static Widget fontFilterChip(GalleryState state, String key, String label) {
-        var selected = Signal.computed(() -> state.fontFilter.get().equals(key));
-        return new GalleryComponents.FilterChip(selected, label, () -> state.fontFilter.set(key));
-    }
-
-    /// Renders one recycled row inside the virtualized installed and loaded font catalog.
-    private static Widget fontRow(GalleryState state, ReadableSignal<DemoFonts.FontFamilyEntry> item,
-                                  Consumer<String> selectUiFont) {
-        var m = state.messages();
-        var name = GalleryComponents.boundText(() -> item.get().name(), 13f, 500, false).maxLines(1);
-        var meta = GalleryComponents.boundText(() -> fontMeta(item.get(), state.messages()), 11f, 500, true).maxLines(1);
-        var specimenBtn = ActionButton.of(m.tyUseSpecimen(), () -> state.specimenFontFamily.set(item.peek().name()))
-                .bindLabel(() -> state.specimenFontFamily.get().equals(item.get().name())
-                        ? state.messages().tyActiveSpecimen() : state.messages().tyUseSpecimen())
-                .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE);
-        var uiBtn = ActionButton.of(m.tyUseUi(), () -> selectUiFont.accept(item.peek().name()))
-                .bindLabel(() -> state.uiFontFamily.get().equals(item.get().name())
-                        ? state.messages().tyActiveUi() : state.messages().tyUseUi())
-                .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE);
-
-        var row = Box.create().child(
-                Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(FlexItem.grow(1).applyTo(name), meta, specimenBtn, uiBtn));
-        row.style(s -> s.paddingInline(12f).paddingBlock(5f).borderWidth(1f)
-                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(row.environment()).palette().borderSubtle()));
-        return row;
-    }
-
-    /// Formats concise capability metadata for a font family entry.
-    private static String fontMeta(DemoFonts.FontFamilyEntry entry, StudioMessages m) {
-        var parts = new ArrayList<String>(4);
-        if (entry.custom()) parts.add(m.tyMetaCustom());
-        if (entry.variable()) parts.add(m.tyMetaVar());
-        if (entry.color()) parts.add(m.tyMetaColor());
-        parts.add(m.tyMetaFaces(entry.faceCount()));
-        return String.join(" · ", parts);
+                        fields));
     }
 
     /// Interactive variable font specimen with weight, size, stretch, slant, optical sizing, and rasterizer toggles.

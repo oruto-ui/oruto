@@ -33,6 +33,13 @@ public final class DemoFonts implements AutoCloseable {
     /// Default specimen stack used before the user selects an explicit sample family.
     private static final @Unmodifiable List<String> DEFAULT_SPECIMEN_STACK =
             List.of("Segoe UI Variable", "Inter Variable", "system-ui");
+    /// Default code editor monospace stack preferring popular coding ligature fonts.
+    private static final @Unmodifiable List<String> DEFAULT_EDITOR_STACK =
+            List.of("JetBrains Mono", "Cascadia Code", "Fira Code", "Consolas", "monospace", "system-ui");
+    /// Known symbol and icon fonts whose ASCII code points map to dingbats or private-use glyphs.
+    private static final @Unmodifiable Set<String> SYMBOL_FONT_PREFIXES = Set.of(
+            "wingdings", "webdings", "symbol", "marlett", "mt extra", "hololens mdl2",
+            "segoe mdl2", "segoe fluent icons", "bookshelf symbol", "ms outlook", "ms reference specialty");
 
     /// Aggregated entry for one discoverable system or runtime-loaded font family.
     @NotNullByDefault
@@ -114,6 +121,24 @@ public final class DemoFonts implements AutoCloseable {
             return DEFAULT_SPECIMEN_STACK;
         }
         return List.of(primary, "system-ui");
+    }
+
+    /// Builds a code editor stack preserving preferred monospace coding fonts when unset or generic.
+    static @Unmodifiable List<String> editorFamilyStack(@Nullable String primary) {
+        if (primary == null || primary.isBlank() || "monospace".equals(primary)) {
+            return DEFAULT_EDITOR_STACK;
+        }
+        return List.of(primary, "monospace", "system-ui");
+    }
+
+    /// Returns whether a family name denotes a symbol/icon font that should be rendered in the UI font instead.
+    static boolean isSymbolFont(@Nullable String familyName) {
+        if (familyName == null || familyName.isBlank()) return false;
+        String lower = familyName.strip().toLowerCase(Locale.ROOT);
+        for (String prefix : SYMBOL_FONT_PREFIXES) {
+            if (lower.startsWith(prefix)) return true;
+        }
+        return false;
     }
 
     /// Normalizes a family name for case-insensitive deduplication.
@@ -222,6 +247,15 @@ public final class DemoFonts implements AutoCloseable {
                 }
             }
             return chain;
+        }
+    }
+
+    /// Resolves a code editor fallback chain preferring the selected family or default coding monospace fonts.
+    FontFallbackChain editorChain(Locale locale, @Nullable String primaryFamily) {
+        try {
+            return manager.resolveChain(editorFamilyStack(primaryFamily), 400, FontSlant.NORMAL, FontSynthesis.ALL, locale);
+        } catch (IllegalStateException unavailable) {
+            return chain(locale);
         }
     }
 

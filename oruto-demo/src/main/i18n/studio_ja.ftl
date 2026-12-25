@@ -64,6 +64,10 @@ font-load-dlg = ローカルフォントファイルを開く
 font-files = フォントファイル
 font-loaded = { $name } を読み込みました（{ INTEGER($count) } ファミリー）
 font-load-failed = フォントファイル { $name } を読み込めませんでした
+font-mono-auto = 等幅（自動）
+font-group-presets = プリセット
+font-group-custom = 読み込み済み
+font-group-installed = インストール済み
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25
@@ -223,10 +227,7 @@ ty-filter-all = すべて
 ty-filter-var = バリアブル
 ty-filter-custom = 読み込み済み
 ty-font-count = { INTEGER($count) } ファミリー
-ty-use-specimen = サンプルに適用
-ty-active-specimen = サンプル適用中
-ty-use-ui = UI に適用
-ty-active-ui = UI 適用中
+ty-specimen-font = サンプルフォント
 ty-specimen-auto = 自動（バリアブル既定）
 ty-specimen-badge = サンプル: { $name }
 ty-apply-ui = サンプルフォントを UI に適用
@@ -307,6 +308,7 @@ ed-sample-l1 = 純粋 Java レンダリングによるアーキテクチャ概�
 ed-sample-l2 = D3D11・Vulkan・Metal・CPU の描画一致を検証
 ed-sample-l3 = アラビア語 RTL とモンゴル語縦書きを確認
 ed-sample-tip = 自由に編集できます。言語を切り替えても文書は保持されます。
+ed-font = エディターフォント
 
 ## Graphics & Motion
 gr-eyebrow = エンジン
