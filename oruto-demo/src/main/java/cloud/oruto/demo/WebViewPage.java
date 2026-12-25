@@ -1,330 +1,522 @@
 package cloud.oruto.demo;
 
 import cloud.oruto.base.color.Color;
-import cloud.oruto.base.geometry.CornerRadii;
+import cloud.oruto.base.geometry.*;
 import cloud.oruto.base.reactive.BooleanSignal;
 import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.FrameTicker;
-import cloud.oruto.core.component.BuildContext;
-import cloud.oruto.core.component.Component;
-import cloud.oruto.core.component.EnvironmentProvider;
-import cloud.oruto.core.component.Switch;
-import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.component.*;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.host.WindowHostSession;
+import cloud.oruto.core.input.*;
+import cloud.oruto.core.layout.*;
 import cloud.oruto.core.style.StyleKey;
-import cloud.oruto.core.widgets.Box;
-import cloud.oruto.core.widgets.CrossAxisAlignment;
-import cloud.oruto.core.widgets.Flex;
-import cloud.oruto.core.widgets.FlexDirection;
-import cloud.oruto.core.widgets.FlexItem;
-import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.core.widgets.*;
+import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.OpticalGlassSpec;
 import cloud.oruto.scene.Shadow;
+import cloud.oruto.spi.clipboard.ClipboardCapability;
+import cloud.oruto.spi.clipboard.DataTransfer;
 import cloud.oruto.spi.host.PlatformHost;
+import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.text.WritingMode;
-import cloud.oruto.webview.WebResourceResponse;
-import cloud.oruto.webview.WebViewConfig;
-import cloud.oruto.webview.WebViewController;
-import cloud.oruto.webview.WebViewWidget;
-import cloud.oruto.webview.spi.MockOsrWebViewEngine;
+import cloud.oruto.webview.*;
 import cloud.oruto.webview.spi.WebViewEngineProvider;
-import cloud.oruto.widgets.ActionButton;
-import cloud.oruto.widgets.ToggleSwitch;
-import cloud.oruto.widgets.theme.ControlSize;
-import cloud.oruto.widgets.theme.ControlStyle;
-import cloud.oruto.widgets.theme.ControlVariant;
-import cloud.oruto.widgets.theme.Theme;
-import cloud.oruto.widgets.theme.ThemeAppearance;
-import java.util.Comparator;
-import java.util.Optional;
-import java.util.ServiceLoader;
+import cloud.oruto.webview.spi.WebViewPresentationMode;
+import cloud.oruto.widgets.*;
+import cloud.oruto.widgets.editor.DocumentSnapshot;
+import cloud.oruto.widgets.editor.HighlightSpan;
+import cloud.oruto.widgets.editor.TextEditor;
+import cloud.oruto.widgets.theme.*;
+import java.util.*;
+import java.util.regex.Pattern;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
-/// Hybrid browser embedding page showcasing system native WebView alongside rounded offscreen OSR composition.
+/// A persistent Markdown document with interchangeable native and composited viewports.
 @NotNullByDefault
 final class WebViewPage {
-    /// Utility container only.
-    private WebViewPage() {}
+    private final GalleryState state;
+    private final StudioMessages m;
+    private final PlatformHost host;
+    private final @Nullable WebViewEngineProvider provider;
+    private final DemoOsrWebViewEngine.Provider osr = new DemoOsrWebViewEngine.Provider();
+    private final Signal<Boolean> nativeMode;
+    private final BooleanSignal overlay = Signal.ofBoolean(false);
+    private @Nullable NativeMarkdownPreview preview;
 
-    /// Builds the WebView & Hybrid Composition exhibition page.
-    static Widget build(GalleryState state, PlatformHost host, WindowHostSession session) {
-        var m = state.messages();
-        @Nullable WebViewEngineProvider systemProvider = findSystemProvider(host);
-        boolean canEmbedNative = state.interactive && session.nativeViews() != null && systemProvider != null;
-
-        var statusBadge = GalleryComponents.staticBadge(
-                canEmbedNative ? m.wvStatusActive(systemProvider.id())
-                        : systemProvider == null ? m.wvStatusUnavailable() : m.wvStatusStandby(),
-                canEmbedNative ? GalleryComponents.Tone.POSITIVE
-                        : systemProvider == null ? GalleryComponents.Tone.NEUTRAL : GalleryComponents.Tone.INFORMATIVE);
-
-        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.pageHeader(m.wvTitle(), null, statusBadge),
-                nativeWebViewCard(state, systemProvider, canEmbedNative),
-                osrWebViewCard(state));
+    private WebViewPage(GalleryState state, PlatformHost host, WindowHostSession session) {
+        this.state = state;
+        this.host = host;
+        m = state.messages();
+        provider = !state.interactive || session.nativeViews() == null ? null
+                : ServiceLoader.load(WebViewEngineProvider.class).stream().map(ServiceLoader.Provider::get)
+                .filter(p -> p.presentationMode() == WebViewPresentationMode.NATIVE_VIEW_HOST
+                        && !p.id().equals("web-iframe") && p.isAvailable(host))
+                .max(Comparator.comparingInt(WebViewEngineProvider::priority)).orElse(null);
+        nativeMode = Signal.of(provider != null);
     }
 
-    /// Discovers the highest-priority real platform WebView engine without opening a browser process.
-    private static @Nullable WebViewEngineProvider findSystemProvider(PlatformHost host) {
-        return ServiceLoader.load(WebViewEngineProvider.class).stream()
-                .map(ServiceLoader.Provider::get)
-                .filter(p -> !"mock-osr".equals(p.id()) && p.isAvailable(host))
-                .max(Comparator.comparingInt(WebViewEngineProvider::priority))
-                .orElse(null);
+    static Widget build(GalleryState state, PlatformHost host, WindowHostSession session, DemoFonts fonts) {
+        return new WebViewPage(state, host, session).workbench(fonts);
     }
 
-    /// Builds the native WebView card gated safely behind interactive desktop sessions.
-    private static Widget nativeWebViewCard(GalleryState state, @Nullable WebViewEngineProvider provider,
-                                            boolean canEmbed) {
-        var m = state.messages();
-        var mounted = Signal.of(canEmbed);
-        var lastMessage = Signal.of("—");
-
-        var body = Switch.of(mounted, active -> {
-            if (!active || provider == null) {
-                return GalleryComponents.subtlePanel(
-                        Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                                GalleryComponents.text(m.wvStandbyBody(), 13f, 400, true).maxLines(3),
-                                canEmbed ? ActionButton.of(m.wvMountBtn(), () -> mounted.set(true))
-                                        .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL)
-                                        : Box.create()));
-            }
-            return new NativeWebViewHost(state, provider, lastMessage, () -> mounted.set(false));
+    private Widget workbench(DemoFonts fonts) {
+        var progress = Signal.computed(() -> {
+            state.markdownRevision.get();
+            return tasks(state.markdownDocument.snapshot());
         });
-
-        return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.wvNativeTitle(), null,
-                                GalleryComponents.badge(() -> m.wvLastMsg(lastMessage.get()), GalleryComponents.Tone.NEUTRAL)),
-                        new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                                body)));
+        var badges = row().children(Switch.of(progress, value -> GalleryComponents.staticBadge(
+                m.wvTaskProgress(value.done(), value.total()), value.done() == value.total() && value.total() > 0
+                        ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.INFORMATIVE)),
+                GalleryComponents.badge(() -> nativeMode.get() && provider != null
+                        ? m.wvStatusActive(provider.id()) : m.wvModeOsr(), GalleryComponents.Tone.NEUTRAL));
+        var viewport = Switch.of(nativeMode, nativeView -> {
+            if (nativeView && provider != null) return preview = new NativeMarkdownPreview(provider);
+            preview = null;
+            return framed(new OsrViewport());
+        });
+        var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+                new SplitPaneItem(new MarkdownEditor(fonts), 240, Float.POSITIVE_INFINITY, .44f, false),
+                new SplitPaneItem(viewport, 280, Float.POSITIVE_INFINITY, .56f, false)));
+        var horizontal = new EnvironmentProvider(Environment.empty()
+                .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), split);
+        var body = Flex.create(FlexDirection.BLOCK).gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(GalleryComponents.pageHeader(m.wvTitle(), null, badges), toolbar(),
+                        FlexItem.grow(1).applyTo(horizontal));
+        var content = Box.create().child(body).style(s -> s.paddingInline(24).paddingBlock(18));
+        return new LensOverlayStage(content, state.webViewLensVisible);
     }
 
-    /// Builds the always-available offscreen OSR composition card with rounded clipping and glass overlay.
-    private static Widget osrWebViewCard(GalleryState state) {
-        var m = state.messages();
-        var provider = new MockOsrWebViewEngine.Provider();
-        var animating = Signal.ofBoolean(false);
-        int[] frame = {0};
-
-        var osrView = new WebViewWidget(WebViewConfig.builder()
-                .initialHtml("<title>Oruto OSR</title>").build(), provider);
-
-        var glassPill = Box.create().style(s -> s
-                .set(StyleKey.CORNER_RADII, CornerRadii.all(999f))
-                .set(StyleKey.OPTICAL_GLASS, Optional.of(OpticalGlassSpec.liquid(
-                        2.0f, 22.0f, 2.8f, 0.90f, Color.argb8(0x300d1528))))
-                .set(StyleKey.SHADOW, Shadow.outer(0f, 10f, 24f, -2f, Color.argb8(0x52050a18)))
-                .paddingInline(20f).paddingBlock(10f))
-                .child(TextWidget.of(m.wvOsrPill()).maxLines(1)
-                        .style(s -> s.fontSize(13f).fontWeight(600).foreground(Color.WHITE)));
-
-        var stage = Box.create().height(176f).clipContent(true)
-                .child(new OsrOverlayStage(osrView, glassPill));
-        stage.style(s -> s.rounded(16f).borderWidth(1f)
-                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(stage.environment()).palette().border()));
-
-        var stepBtn = ActionButton.of(m.wvOsrStep(), () -> {
-            provider.engine().paint(++frame[0] * 18);
-            state.statusMessage.set(m.wvOsrFrame(frame[0]));
-        }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE);
-
-        var toggle = ToggleSwitch.controlled(m.wvOsrAnimate(), animating, animating::set);
-        var ticker = new OsrTicker(animating, provider);
-
-        return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.wvOsrTitle(), null,
-                                Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                                        .children(toggle, stepBtn, ticker)),
-                        new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                                stage)));
+    private static Flex row() {
+        return Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
-    /// Manages a mounted native system WebView controller, in-memory scheme handler, and JS bridge toolbar.
+    private static Widget framed(Widget content) {
+        var box = Box.create().clipContent(true).child(content);
+        box.style(s -> s.rounded(14).borderWidth(1)
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(box.environment()).palette().border()));
+        return box;
+    }
+
+    private static ActionButton action(String label, Runnable run) {
+        return ActionButton.of(label, run).size(ControlSize.S).variant(ControlVariant.SECONDARY)
+                .controlStyle(ControlStyle.OUTLINE);
+    }
+
+    private void selectMode(boolean nativeView) {
+        if (nativeView && provider == null) {
+            state.notifyUser(m.wvStandbyBody());
+            return;
+        }
+        nativeMode.set(nativeView);
+        if (state.webViewLensVisible.peek()) lensHint();
+    }
+
+    private void lensHint() {
+        state.statusMessage.set(nativeMode.peek() ? m.wvLensNativeHint() : m.wvLensOsrHint());
+    }
+
+    private Widget toolbar() {
+        var context = Switch.of(nativeMode, nativeView -> nativeView
+                ? action(m.wvReload(), () -> { if (preview != null) preview.reload(); })
+                : row().children(ToggleSwitch.controlled(m.wvOsrAnimate(), state.webViewOsrAnimating,
+                                state.webViewOsrAnimating::set),
+                        action(m.wvOsrStep(), osr::step),
+                        ToggleSwitch.controlled(m.wvOsrOverlay(), overlay, overlay::set)));
+        var lens = ToggleSwitch.controlled(m.wvSummonLens(), state.webViewLensVisible, on -> {
+            state.webViewLensVisible.set(on);
+            if (on) lensHint();
+            else state.statusMessage.set("");
+        });
+        return row().children(new GalleryComponents.FilterChip(nativeMode, m.wvModeNative(), () -> selectMode(true)),
+                new GalleryComponents.FilterChip(Signal.computed(() -> !nativeMode.get()), m.wvModeOsr(),
+                        () -> selectMode(false)),
+                action(m.wvResetMd(), state::resetMarkdownSample), context, FlexItem.grow(1).applyTo(Box.create()), lens);
+    }
+
     @NotNullByDefault
-    private static final class NativeWebViewHost extends Component {
-        /// Shared gallery state.
-        private final GalleryState state;
-        /// Selected native WebView engine provider.
-        private final WebViewEngineProvider provider;
-        /// Signal receiving Java/JS bridge responses.
-        private final Signal<String> lastMessage;
-        /// Callback unmounting the native view.
-        private final Runnable onUnmountRequest;
+    private record Progress(int done, int total) {}
 
-        /// Configures the native WebView container.
-        NativeWebViewHost(GalleryState state, WebViewEngineProvider provider, Signal<String> lastMessage,
-                          Runnable onUnmountRequest) {
-            this.state = state;
-            this.provider = provider;
-            this.lastMessage = lastMessage;
-            this.onUnmountRequest = onUnmountRequest;
+    private static boolean task(String line) {
+        return line.startsWith("- [ ] ") || line.startsWith("- [x] ") || line.startsWith("- [X] ");
+    }
+
+    /// Fenced example checklists are not interactive tasks.
+    private static Progress tasks(DocumentSnapshot snapshot) {
+        int done = 0, total = 0;
+        boolean fenced = false;
+        for (int i = 0; i < snapshot.lineCount(); i++) {
+            var line = snapshot.lineText(i);
+            if (line.startsWith("```")) fenced = !fenced;
+            else if (!fenced && task(line)) {
+                total++;
+                if (line.charAt(3) != ' ') done++;
+            }
+        }
+        return new Progress(done, total);
+    }
+
+    @NotNullByDefault
+    private final class MarkdownEditor extends Component {
+        private final DemoFonts fonts;
+        MarkdownEditor(DemoFonts fonts) { this.fonts = fonts; }
+
+        @Override protected Widget build(BuildContext cx) {
+            var editor = new TextEditor(state.markdownDocument).showLineNumbers(true);
+            editor.highlighter((snapshot, index) -> highlightMarkdownLine(snapshot.lineText(index),
+                    Theme.from(editor.environment()).palette()));
+            editor.monospace(fonts.editorChain(state.locale.peek(), state.editorFontFamily.peek()));
+            cx.scope().effect(() -> {
+                state.fontCatalogRevision.get();
+                var chain = fonts.editorChain(state.locale.get(), state.editorFontFamily.get());
+                cx.runtime().scheduleAfterCommit(() -> {
+                    if (editor.isMounted()) editor.monospace(chain);
+                });
+            });
+            return framed(editor);
+        }
+    }
+
+    private static final Pattern INLINE = Pattern.compile("`[^`]+`|\\*\\*[^*]+\\*\\*|\\[[^]]+\\]\\([^)]+\\)");
+
+    private static @Unmodifiable List<HighlightSpan> highlightMarkdownLine(String line, ThemePalette p) {
+        if (line.startsWith("# ") || line.startsWith("## ") || line.startsWith("### ")) {
+            return List.of(new HighlightSpan(0, line.length(), p.accent(), true, false));
+        }
+        if (line.startsWith("```")) return List.of(new HighlightSpan(0, line.length(), p.informative(), false, false));
+        if (line.startsWith("> ")) return List.of(new HighlightSpan(0, line.length(), p.textSecondary(), false, true));
+        var spans = new ArrayList<HighlightSpan>();
+        if (task(line)) spans.add(new HighlightSpan(0, 5, line.charAt(3) == ' ' ? p.notice() : p.positive(), true, false));
+        var matcher = INLINE.matcher(line).region(spans.isEmpty() ? 0 : 5, line.length());
+        while (matcher.find()) {
+            char token = line.charAt(matcher.start());
+            var color = token == '[' ? p.accent() : token == '*' ? p.textPrimary() : p.informative();
+            spans.add(new HighlightSpan(matcher.start(), matcher.end(), color, token == '*', false));
+        }
+        return List.copyOf(spans);
+    }
+
+    /// Sends the latest snapshot only after the current document has installed its bridge.
+    @NotNullByDefault
+    private final class NativeMarkdownPreview extends Component {
+        private final WebViewController controller;
+        private boolean ready, disposed;
+
+        NativeMarkdownPreview(WebViewEngineProvider engine) {
+            controller = new WebViewController(WebViewConfig.builder()
+                    .initialUrl("oruto://markdown/index.html").build(), engine);
         }
 
-        /// Builds the interactive toolbar and live native browser frame.
-        @Override
-        protected Widget build(BuildContext cx) {
-            var m = state.messages();
-            var controller = new WebViewController(
-                    WebViewConfig.builder().initialUrl("oruto://gallery/index.html").build(), provider);
-            controller.registerSchemeHandler("oruto", request -> WebResourceResponse.html(buildBridgeHtml(
-                    state.theme.peek().appearance() == ThemeAppearance.DARK)));
-            var unsubscribe = controller.onMessage("gallery", payload -> {
-                lastMessage.set(payload);
-                state.notifyUser(m.wvLastMsg(payload));
-            });
+        @Override protected Widget build(BuildContext cx) {
+            controller.registerSchemeHandler("oruto", request -> WebResourceResponse.html(HTML));
+            var unsubscribe = controller.onMessage("md", this::receive);
             cx.scope().onDispose(() -> {
+                disposed = true;
+                ready = false;
                 unsubscribe.run();
                 controller.close();
             });
-
-            var ui = cx.environment().get(Environment.UI_EXECUTOR);
-            var toolbar = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                    GalleryComponents.staticBadge("oruto://gallery/index.html", GalleryComponents.Tone.INFORMATIVE),
-                    ActionButton.of(m.wvReload(), controller::reload)
-                            .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                    ActionButton.of(m.wvSyncTheme(), () -> {
-                        boolean dark = state.theme.peek().appearance() == ThemeAppearance.DARK;
-                        controller.postMessage("theme", dark ? "dark" : "light");
-                    }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                    ActionButton.of(m.wvPingJs(), () -> controller.evaluateJs("1 + 1")
-                            .whenComplete((result, failure) -> ui.execute(() -> {
-                                if (!cx.scope().isDisposed()) {
-                                    lastMessage.set(failure == null ? "eval(1+1) = " + result : "eval error");
-                                }
-                            })))
-                            .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
-                    FlexItem.grow(1).applyTo(Box.create()),
-                    ActionButton.of(m.wvUnmountBtn(), onUnmountRequest)
-                            .size(ControlSize.S).variant(ControlVariant.NEGATIVE).controlStyle(ControlStyle.QUIET));
-
-            var webView = new WebViewWidget(controller);
-            var frame = Box.create().height(296f).clipContent(true).child(webView);
-            frame.style(s -> s.rounded(10f).borderWidth(1f)
-                    .bind(StyleKey.BORDER_COLOR, () -> Theme.from(frame.environment()).palette().border()));
-
-            return Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(toolbar, frame);
+            cx.scope().effect(() -> {
+                state.markdownRevision.get();
+                sync(state.theme.get().appearance());
+            });
+            return new WebViewWidget(controller);
         }
 
-        /// Returns a self-contained zero-network HTML/CSS/JS diagnostic page styled to match Spectrum 2.
-        private static String buildBridgeHtml(boolean dark) {
-            String bg = dark ? "#1d2026" : "#f5f6f9";
-            String card = dark ? "#2a2e37" : "#ffffff";
-            String text = dark ? "#f3f5f8" : "#1c222e";
-            String muted = dark ? "#adb5c4" : "#535d6e";
-            String border = dark ? "#3f4654" : "#d8dee8";
-            return """
-                    <!doctype html>
-                    <html>
-                    <head>
-                    <meta charset="utf-8">
-                    <style>
-                    :root { --bg: %s; --card: %s; --fg: %s; --muted: %s; --border: %s; }
-                    body.dark { --bg: #1d2026; --card: #2a2e37; --fg: #f3f5f8; --muted: #adb5c4; --border: #3f4654; }
-                    body.light { --bg: #f5f6f9; --card: #ffffff; --fg: #1c222e; --muted: #535d6e; --border: #d8dee8; }
-                    body { margin: 0; padding: 24px; font-family: system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-                    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
-                    h2 { margin: 0 0 6px; font-size: 18px; }
-                    p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
-                    button { background: #185bc9; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; margin-right: 8px; }
-                    #log { margin-top: 14px; font-size: 12px; color: var(--muted); }
-                    </style>
-                    </head>
-                    <body>
-                    <div class="card">
-                      <h2>In-Memory oruto:// Bridge</h2>
-                      <p>Served directly from Java memory with zero local HTTP ports or bundled browser binaries.</p>
-                      <button onclick="send('Hello from JavaScript')">Post to Java</button>
-                      <button onclick="send('Timestamp ' + new Date().toLocaleTimeString())">Send Timestamp</button>
-                      <div id="log">Waiting for Java theme sync or message...</div>
-                    </div>
-                    <script>
-                    function send(msg) {
-                      if (window.oruto) window.oruto.postMessage('gallery', msg);
-                      document.getElementById('log').textContent = 'Sent: ' + msg;
-                    }
-                    window.addEventListener('oruto:message', e => {
-                      const d = e.detail;
-                      if (d.channel === 'theme') {
-                        document.body.className = d.payload;
-                        document.getElementById('log').textContent = 'Theme synced: ' + d.payload;
-                      }
-                    });
-                    </script>
-                    </body>
-                    </html>
-                    """.formatted(bg, card, text, muted, border);
+        void reload() {
+            if (disposed) return;
+            ready = false;
+            controller.reload();
+        }
+
+        private void sync(ThemeAppearance appearance) {
+            if (!ready || disposed) return;
+            controller.postMessage("theme", switch (appearance) {
+                case LIGHT -> "light";
+                case DARK -> "dark";
+                case HIGH_CONTRAST -> "high-contrast";
+            });
+            controller.postMessage("markdown", state.markdownDocument.snapshot().fullText());
+        }
+
+        private void receive(String payload) {
+            if (disposed) return;
+            if (payload.equals("ready")) {
+                ready = true;
+                sync(state.theme.peek().appearance());
+            } else if (ready && payload.startsWith("toggle:")) {
+                int line;
+                try { line = Integer.parseInt(payload.substring(7)); }
+                catch (NumberFormatException ignored) { return; }
+                var doc = state.markdownDocument.snapshot();
+                if (line < 0 || line >= doc.lineCount()) return;
+                String text = doc.lineText(line);
+                if (!task(text)) return;
+                int start = doc.lineStartOffset(line) + 3;
+                state.markdownDocument.replace(start, start + 1, text.charAt(3) == ' ' ? "x" : " ");
+            } else if (ready && payload.startsWith("copy:")) {
+                var clipboard = host.queryCapability(ClipboardCapability.class);
+                if (clipboard == null) {
+                    state.toasts.show(ToastRequest.warning(m.wvNoClipboard()));
+                    return;
+                }
+                try {
+                    clipboard.write(DataTransfer.ofText(payload.substring(5)));
+                    state.toasts.show(ToastRequest.success(m.wvCopied()));
+                } catch (RuntimeException failure) {
+                    state.toasts.show(ToastRequest.warning(m.wvNoClipboard()));
+                }
+            } else if (ready && payload.startsWith("action:")) {
+                switch (payload.substring(7)) {
+                    case "page/overview" -> state.page.set(GalleryState.PAGE_OVERVIEW);
+                    case "page/controls" -> state.page.set(GalleryState.PAGE_CONTROLS);
+                    case "page/typography" -> state.page.set(GalleryState.PAGE_TYPOGRAPHY);
+                    case "page/collections" -> state.page.set(GalleryState.PAGE_COLLECTIONS);
+                    case "page/editor" -> state.page.set(GalleryState.PAGE_EDITOR);
+                    case "page/graphics" -> state.page.set(GalleryState.PAGE_GRAPHICS);
+                    case "page/desktop" -> state.page.set(GalleryState.PAGE_DESKTOP);
+                    case "toast" -> state.toasts.show(ToastRequest.info(m.wvBridgeToast()));
+                }
+            }
         }
     }
 
-    /// Stretches the OSR WebView surface tightly to fill the stage while centering the glass overlay pill.
+    /// The ticker exists only while the offscreen viewport is mounted.
     @NotNullByDefault
-    private static final class OsrOverlayStage extends cloud.oruto.core.component.ContainerWidget {
-        /// Underlying offscreen browser surface widget.
-        private final Widget surface;
-        /// Centered floating optical glass pill.
-        private final Widget overlay;
+    private final class OsrViewport extends ContainerWidget implements FrameTicker {
+        private final WebViewController controller = new WebViewController(WebViewConfig.builder()
+                .initialHtml("<title>Telemetry</title>").build(), osr);
+        private final Widget surface = new WebViewWidget(controller);
+        private final Widget card;
 
-        /// Places overlay above surface.
-        OsrOverlayStage(Widget surface, Widget overlay) {
-            this.surface = surface;
-            this.overlay = overlay;
-            children(surface, overlay);
+        OsrViewport() {
+            var title = row().children(FlexItem.grow(1).applyTo(
+                    GalleryComponents.text(m.wvOsrOverlayTitle(), 14, 700, false)),
+                    action("×", () -> overlay.set(false)));
+            var panel = Box.create().child(Flex.create(FlexDirection.BLOCK).gap(8)
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(title,
+                            GalleryComponents.text(m.wvOsrOverlayBody(), 13, 400, true)));
+            panel.style(s -> s.rounded(12).paddingInline(16).paddingBlock(14)
+                    .bind(StyleKey.SHADOW, () -> Theme.from(panel.environment()).metrics().elevationMd())
+                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(panel.environment()).palette().surfaceElevated())));
+            panel.hitTestPolicy(HitTestPolicy.OPAQUE);
+            card = Switch.of(Signal.computed(overlay::get), on -> on ? panel : Box.create());
+            children(surface, card);
         }
 
-        /// Allocates tight bounds to the OSR view and centers the overlay pill.
-        @Override
-        public cloud.oruto.core.layout.LayoutMetrics measure(cloud.oruto.core.layout.LayoutContext cx,
-                                                             cloud.oruto.core.layout.BoxConstraints limits) {
-            float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 640f;
-            float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 176f;
-            cx.layout(surface, cloud.oruto.core.layout.BoxConstraints.tightFor(w, h), false);
-            cx.place(surface, 0f, 0f);
-            var ov = cx.layout(overlay, cloud.oruto.core.layout.BoxConstraints.loose(
-                    new cloud.oruto.base.geometry.Size(w, h)), false);
-            cx.place(overlay, (w - ov.width()) / 2f, (h - ov.height()) / 2f);
-            return cloud.oruto.core.layout.LayoutMetrics.of(w, h);
-        }
-    }
-
-    /// Lightweight ticker advancing the mock OSR WebView animation frames while toggled on.
-    @NotNullByDefault
-    private static final class OsrTicker extends Widget implements FrameTicker {
-        /// Toggle flag enabling continuous stepping.
-        private final BooleanSignal animating;
-        /// Offscreen WebView fixture provider.
-        private final MockOsrWebViewEngine.Provider provider;
-
-        /// Configures the OSR ticker.
-        OsrTicker(BooleanSignal animating, MockOsrWebViewEngine.Provider provider) {
-            this.animating = animating;
-            this.provider = provider;
-            focusable(false);
-        }
-
-        /// Registers the ticker for the mount lifetime.
-        @Override
-        protected void onMount() {
+        @Override protected void onMount() {
             super.onMount();
             runtime().addTicker(mountScope(), this);
-            watchPaint(animating::get);
+            watchPaint(state.webViewOsrAnimating::get);
+            watchLayout(overlay::get);
+            var unsubscribe = controller.onMessage("osr", message -> {
+                int comma = message.indexOf(',');
+                if (message.startsWith("click:") && comma > 6) {
+                    state.statusMessage.set(m.wvOsrClick(Integer.parseInt(message.substring(6, comma)),
+                            Integer.parseInt(message.substring(comma + 1))));
+                }
+            });
+            mountScope().onDispose(() -> {
+                unsubscribe.run();
+                controller.close();
+                osr.detach();
+            });
         }
 
-        /// Active only while continuous OSR playback is enabled.
-        @Override
-        public boolean isActive() {
-            return animating.peek();
-        }
+        @Override public boolean isActive() { return state.webViewOsrAnimating.peek() || osr.ripple(); }
+        @Override public void tick(long nanos) { osr.tick(state.webViewOsrAnimating.peek()); }
 
-        /// Repaints the offscreen pixel mailbox with a smooth horizontal sweep.
-        @Override
-        public void tick(long nanos) {
-            if (!animating.peek()) return;
-            provider.engine().paint((int) (nanos / 14_000_000L));
+        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            float w = limits.maxWidth(), h = limits.maxHeight();
+            cx.layout(surface, BoxConstraints.tightFor(w, h), false);
+            cx.place(surface, 0, 0);
+            var size = cx.layout(card, BoxConstraints.loose(new Size(Math.clamp(w - 36, 0, 300),
+                    Math.max(0, h - 36))), false);
+            cx.place(card, (w - size.width()) / 2, (h - size.height()) / 2);
+            return LayoutMetrics.of(w, h);
         }
     }
+
+    /// Only the glass child participates in dragging. All other hits reach the workbench.
+    @NotNullByDefault
+    private static final class LensOverlayStage extends ContainerWidget {
+        private final Widget content;
+        private final BooleanSignal visible;
+        private final Box lens = Box.create().size(216, 96);
+        private int pointer = -1;
+        private float fracX = .46f, fracY = .52f, grabX, grabY;
+
+        LensOverlayStage(Widget content, BooleanSignal visible) {
+            this.content = content;
+            this.visible = visible;
+            lens.style(s -> s.rounded(48).borderWidth(1).borderColor(Color.argb8(0x78ffffff))
+                    .set(StyleKey.OPTICAL_GLASS, Optional.of(OpticalGlassSpec.liquid(
+                            3.5f, 22f, 3.6f, .86f, Color.argb8(0x1cffffff))))
+                    .shadow(Shadow.outer(0, 10, 24, -2, Color.argb8(0x38050a18)))
+                    .cursor(CursorShape.GRAB));
+            lens.onPointer(EventPhase.AT_TARGET, this::drag);
+            lens.touchSlopEnabled(false);
+            children(content, lens);
+        }
+
+        @Override protected void onMount() {
+            super.onMount();
+            watchLayout(visible::get);
+        }
+
+        private void drag(RoutedEventContext<PointerEvent> cx) {
+            var ev = cx.event();
+            var dispatcher = runtime().inputDispatcher();
+            if (ev.pointerId() == pointer && (ev.action() == PointerAction.UP || ev.action() == PointerAction.CANCEL)) {
+                dispatcher.releasePointerCapture(pointer);
+                pointer = -1;
+            } else {
+                var hits = runtime().lastHitTestSnapshot();
+                var stage = hits == null ? null : hits.entry(this, null);
+                var glass = hits == null ? null : hits.entry(lens, null);
+                if (stage == null || glass == null || !visible.peek()) return;
+                var box = glass.worldBounds();
+                if (ev.action() == PointerAction.DOWN && ev.button() == 1 && pointer < 0) {
+                    pointer = ev.pointerId();
+                    grabX = ev.x() - box.centerX();
+                    grabY = ev.y() - box.centerY();
+                    dispatcher.setPointerCapture(pointer, lens, null);
+                } else if (ev.action() == PointerAction.MOVE && pointer == ev.pointerId()) {
+                    var b = stage.worldBounds();
+                    fracX = fraction(ev.x() - grabX - b.x(), b.width(), box.width());
+                    fracY = fraction(ev.y() - grabY - b.y(), b.height(), box.height());
+                    markDirty(DirtyDomain.LAYOUT);
+                } else return;
+            }
+            cx.preventDefault();
+            cx.stopPropagation();
+        }
+
+        /// Preserve a reachable center even when a captured drag ends beyond the stage.
+        private static float fraction(float center, float extent, float size) {
+            float inset = size / 2 + 8;
+            return extent <= inset * 2 ? .5f : Math.clamp(center, inset, extent - inset) / extent;
+        }
+
+        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            float w = limits.maxWidth(), h = limits.maxHeight();
+            cx.layout(content, BoxConstraints.tightFor(w, h), false);
+            cx.place(content, 0, 0);
+            float lw = visible.peek() ? Math.clamp(w - 16, 0, 216) : 0;
+            float lh = visible.peek() ? Math.clamp(h - 16, 0, 96) : 0;
+            cx.layout(lens, BoxConstraints.tightFor(lw, lh), false);
+            float x = Math.clamp(w * fracX - lw / 2, 8f, Math.max(8, w - lw - 8));
+            float y = Math.clamp(h * fracY - lh / 2, 8f, Math.max(8, h - lh - 8));
+            cx.place(lens, visible.peek() ? x : 0, visible.peek() ? y : 0);
+            return LayoutMetrics.of(w, h);
+        }
+    }
+    /// All document content is inserted as text nodes. Only local bridge actions are executable.
+    private static final String HTML = """
+            <!doctype html>
+            <html><head><meta charset="utf-8">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+            <style>
+            body { --paper:#fff; --ink:#202532; --muted:#57657a; --line:#dce2ea; --tint:#f1f5fc; --accent:#135ec7;
+              margin:0; padding:24px; background:var(--paper); color:var(--ink); font:14px/1.55 system-ui,sans-serif;
+              overflow-wrap:anywhere; accent-color:var(--accent); overflow-anchor:none }
+            body.dark { color-scheme:dark; --paper:#1c2028; --ink:#f1f4fc; --muted:#abb9d1; --line:#384154;
+              --tint:#252d3a; --accent:#8dc4ff }
+            body.high-contrast { --paper:black; --ink:white; --muted:white; --line:white; --tint:black; --accent:yellow }
+            h1,h2,h3 { line-height:1.25; margin:1.25em 0 .55em } h1 { font-size:23px; margin-top:0 }
+            h2 { font-size:18px } h3 { font-size:16px } p,ul { margin:.55em 0 } ul { padding-left:20px }
+            label { display:flex; gap:8px; align-items:baseline; cursor:pointer; padding:4px 0 }
+            input:checked+span { color:var(--muted); text-decoration:line-through }
+            table { border-collapse:collapse; width:100%; font-size:13px }
+            th,td { border:1px solid var(--line); text-align:left; padding:6px 8px } th { background:var(--tint) }
+            code,section { background:var(--tint); border-radius:5px; padding:2px 4px }
+            section { border:1px solid var(--line); margin-top:16px; padding:12px; color:var(--muted) }
+            pre { overflow:auto; color:var(--ink); margin:10px 0 0; font:13px/1.6 monospace }
+            blockquote { margin:16px 0; padding-left:12px; border-left:3px solid var(--accent); color:var(--muted) }
+            button,a { font:inherit; color:var(--accent) }
+            button { cursor:pointer; background:var(--paper); padding:2px 10px; border:1px solid var(--line);
+              border-radius:16px; margin:2px 0 } section button { float:right; font-size:12px }
+            button:hover { border-color:var(--accent) }
+            </style></head><body><main></main><script>
+            const send = msg => window.oruto.postMessage('md', msg);
+            function add(parent, tag, text) {
+              const node = document.createElement(tag);
+              if (text !== undefined) node.textContent = text;
+              parent.append(node);
+              return node;
+            }
+            function inline(node, value) {
+              const tokens = /`([^`]+)`|\\*\\*([^*]+)\\*\\*|\\*([^*]+)\\*|~~([^~]+)~~|\\[([^\\]]+)\\]\\(([^)]+)\\)/g;
+              let offset = 0;
+              for (const match of value.matchAll(tokens)) {
+                node.append(value.slice(offset, match.index));
+                const [raw,code,bold,italic,strike,label,url] = match;
+                if (label) {
+                  if (url.startsWith('oruto://action/')) {
+                    add(node,'button',label).onclick = () => send('action:' + url.slice('oruto://action/'.length));
+                  } else {
+                    const link = add(node,'a',label);
+                    link.title = url;
+                    if (url.startsWith('#')) link.href = url;
+                  }
+                } else add(node, code ? 'code' : bold ? 'strong' : italic ? 'em' : 'del', code || bold || italic || strike);
+                offset = match.index + raw.length;
+              }
+              node.append(value.slice(offset));
+            }
+            function render(source) {
+              const y = window.scrollY, root = document.createDocumentFragment();
+              const lines = source.split(/\\r?\\n/);
+              const cells = line => line.trim().replace(/^\\||\\|$/g,'').split('|').map(s => s.trim());
+              for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                if (!line.trim()) continue;
+                const heading = /^(#{1,3}) (.*)/.exec(line);
+                if (line.startsWith('```')) {
+                  const section = add(root,'section'), copy = add(section,'button','Copy');
+                  add(section,'strong',line.slice(3).trim() || 'text');
+                  const start = ++i;
+                  while (i < lines.length && !lines[i].startsWith('```')) i++;
+                  const code = lines.slice(start,i).join('\\n');
+                  add(section,'pre',code);
+                  copy.onclick = () => send('copy:' + code);
+                } else if (heading) {
+                  const title = add(root,'h'+heading[1].length);
+                  inline(title,heading[2]);
+                  title.id = title.textContent.trim().toLowerCase().replaceAll(' ', '-');
+                }
+                else if (/^- \\[[ xX]\\] /.test(line)) {
+                  const label = add(root,'label'), input = add(label,'input');
+                  input.type = 'checkbox'; input.checked = line[3] !== ' '; input.dataset.line = i;
+                  input.onchange = () => send('toggle:' + input.dataset.line);
+                  inline(add(label,'span'),line.slice(6));
+                } else if (line.includes('|') && lines[i+1] && cells(lines[i+1]).every(s => /^:?-{3,}:?$/.test(s))) {
+                  const table = add(root,'table');
+                  const row = (s,tag) => {
+                    const tr = add(table,'tr');
+                    for (const cell of cells(s)) inline(add(tr,tag),cell);
+                  };
+                  row(line,'th'); i++;
+                  while (lines[i+1]?.includes('|')) row(lines[++i],'td');
+                } else if (line.startsWith('> ')) inline(add(root,'blockquote'),line.slice(2));
+                else if (/^[-*] /.test(line)) {
+                  const list = root.lastElementChild?.tagName === 'UL' ? root.lastElementChild : add(root,'ul');
+                  inline(add(list,'li'),line.slice(2));
+                } else inline(add(root,'p'),line);
+              }
+              document.querySelector('main').replaceChildren(root);
+              window.scrollTo(0,y);
+            }
+            window.addEventListener('oruto:message', event => {
+              const {channel,payload} = event.detail;
+              if (channel === 'theme') document.body.className = payload;
+              if (channel === 'markdown') render(payload);
+            });
+            send('ready');
+            </script></body></html>
+            """;
 }

@@ -358,27 +358,26 @@ gr-img-nearest = أقرب جار
 gr-img-meta = { $format } · { INTEGER($bytes) } بايت · { INTEGER($micros) } us
 
 ## WebView & Hybrid
-wv-eyebrow = المحرك
-wv-title = متصفح مدمج وتركيب هجين
-wv-subtitle = تضمين متصفح النظام دون حزم مضافة مع تركيب OSR بحواف مستديرة.
-wv-native-title = WebView الأصلي للنظام
-wv-native-help = يقدم صفحة oruto:// من الذاكرة مع تبادل رسائل Java/JS ومزامنة المظهر.
+wv-title = مساحة العمل الهجينة
+wv-mode-native = عرض ويب أصلي
+wv-mode-osr = عرض OSR
+wv-reset-md = استعادة المثال
+wv-task-progress = المهام { INTEGER($done) } / { INTEGER($total) }
+wv-summon-lens = إظهار العدسة
+wv-lens-osr-hint = اسحب العدسة فوق عرض OSR والفاصل والمحرر والترويسة.
+wv-lens-native-hint = تحجب النافذة الأصلية العدسة. استخدم OSR لرؤية الانكسار فوق الصفحة بأكملها.
+wv-copied = نُسخ المقتطف إلى الحافظة
+wv-bridge-toast = أرسل جسر الويب إشعارًا أصليًا
+wv-osr-overlay = طبقة أصلية
+wv-osr-overlay-title = بطاقة بلا حواجز
+wv-osr-overlay-body = تندمج الطبقات والظلال والعدسة فوق إطارات OSR بسلاسة.
+wv-osr-click = نقرة OSR ‏({ INTEGER($x) }، { INTEGER($y) })
+wv-standby-body = تتطلب المعاينة الأصلية متصفح نظام تفاعليًا. عرض OSR متاح.
+wv-no-clipboard = الحافظة غير متاحة
 wv-reload = إعادة تحميل
-wv-sync-theme = مزامنة المظهر
-wv-ping-js = اختبار JS
-wv-mount-btn = تركيب WebView
-wv-unmount-btn = فصل
 wv-status-active = نشط: { $engine }
-wv-status-standby = في الانتظار
-wv-status-unavailable = غير متاح
-wv-standby-body = يدعم Edge WebView2 وWKWebView وWebKitGTK وDOM iframe. انقر تركيب WebView داخل جلسة تفاعلية عند توفر محرك النظام.
-wv-last-msg = آخر رسالة: { $msg }
-wv-osr-title = سطح مركب خارج الشاشة (OSR)
-wv-osr-help = تُقص إطارات ExternalSurface بزوايا مستديرة وتُركب أسفل طبقة زجاجية.
 wv-osr-step = إطار تالٍ
 wv-osr-animate = تشغيل OSR
-wv-osr-pill = طبقة OSR مدمجة
-wv-osr-frame = تم عرض إطار OSR رقم { INTEGER($frame) }
 
 ## Desktop & Input
 dk-eyebrow = المنصة

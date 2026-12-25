@@ -354,27 +354,26 @@ gr-img-nearest = Nearest sampling
 gr-img-meta = { $format } · { INTEGER($bytes) } bytes · { INTEGER($micros) } us decode
 
 ## WebView & Hybrid
-wv-eyebrow = ENGINE
-wv-title = WebView & Hybrid Composition
-wv-subtitle = Zero-bundle system browser embedding alongside scene-composited offscreen OSR surfaces.
-wv-native-title = System Native WebView
-wv-native-help = Serves an in-memory oruto:// page with bidirectional Java/JS postMessage and live theme sync.
+wv-title = Hybrid Workbench
+wv-mode-native = Native WebView
+wv-mode-osr = Offscreen OSR
+wv-reset-md = Reset Sample
+wv-task-progress = { INTEGER($done) } / { INTEGER($total) } tasks
+wv-summon-lens = Summon Lens
+wv-lens-osr-hint = Drag the lens across the OSR viewport, divider, editor and header.
+wv-lens-native-hint = Native windows cover the lens. Switch to Offscreen OSR for seamless refraction.
+wv-copied = Copied code snippet to clipboard
+wv-bridge-toast = Native toast triggered by the WebView bridge
+wv-osr-overlay = Native Overlay
+wv-osr-overlay-title = Zero-Airspace Native Card
+wv-osr-overlay-body = Native overlays, shadows and the lens composite seamlessly above OSR frames.
+wv-osr-click = OSR pointer click ({ INTEGER($x) }, { INTEGER($y) })
+wv-standby-body = Native preview requires an interactive system WebView. Offscreen OSR is available.
+wv-no-clipboard = Clipboard unavailable
 wv-reload = Reload
-wv-sync-theme = Sync Theme
-wv-ping-js = Ping JS
-wv-mount-btn = Mount WebView
-wv-unmount-btn = Unmount
 wv-status-active = Active: { $engine }
-wv-status-standby = Standby
-wv-status-unavailable = Unavailable
-wv-standby-body = Supports Edge WebView2 (Windows), WKWebView (macOS), WebKitGTK (Linux), and DOM iframe (Web). Click Mount WebView in an interactive session when a host engine is installed.
-wv-last-msg = Last bridge message: { $msg }
-wv-osr-title = Offscreen Composited Surface (OSR)
-wv-osr-help = ExternalSurface frames clip to rounded corners and composite cleanly beneath optical glass overlays.
 wv-osr-step = Step Frame
 wv-osr-animate = Animate OSR
-wv-osr-pill = Zero-Airspace OSR Overlay
-wv-osr-frame = Rendered OSR frame { INTEGER($frame) }
 
 ## Desktop & Input
 dk-eyebrow = PLATFORM

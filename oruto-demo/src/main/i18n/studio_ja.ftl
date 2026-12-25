@@ -351,27 +351,26 @@ gr-img-nearest = 最近傍補間
 gr-img-meta = { $format } · { INTEGER($bytes) } bytes · { INTEGER($micros) } us
 
 ## WebView & Hybrid
-wv-eyebrow = エンジン
-wv-title = WebView とハイブリッド合成
-wv-subtitle = バンドル不要のシステム WebView と角丸 OSR オフスクリーン合成。
-wv-native-title = システムネイティブ WebView
-wv-native-help = メモリ上の oruto:// ページを配信し、双方向 postMessage とテーマ同期を行います。
+wv-title = ハイブリッド作業台
+wv-mode-native = ネイティブ WebView
+wv-mode-osr = オフスクリーン OSR
+wv-reset-md = 例をリセット
+wv-task-progress = タスク { INTEGER($done) } / { INTEGER($total) }
+wv-summon-lens = レンズを表示
+wv-lens-osr-hint = OSR、仕切り、エディター、ヘッダーの上でレンズを動かせます。
+wv-lens-native-hint = ネイティブウィンドウはレンズを隠します。OSR に切り替えると全体を屈折できます。
+wv-copied = コードをクリップボードにコピーしました
+wv-bridge-toast = WebView から通知を表示しました
+wv-osr-overlay = ネイティブ表示
+wv-osr-overlay-title = 重ねて表示できるカード
+wv-osr-overlay-body = OSR の上にカード、影、レンズを自由に重ねられます。
+wv-osr-click = OSR をクリック（{ INTEGER($x) }, { INTEGER($y) }）
+wv-standby-body = ネイティブ表示にはシステム WebView が必要です。OSR は利用できます。
+wv-no-clipboard = クリップボードを利用できません
 wv-reload = 再読み込み
-wv-sync-theme = テーマ同期
-wv-ping-js = JS 応答テスト
-wv-mount-btn = WebView をマウント
-wv-unmount-btn = アンマウント
 wv-status-active = 有効: { $engine }
-wv-status-standby = 待機中
-wv-status-unavailable = 利用不可
-wv-standby-body = Edge WebView2 (Windows)、WKWebView (macOS)、WebKitGTK (Linux)、DOM iframe (Web) に対応。対話セッションで利用可能なエンジンがある場合にマウントできます。
-wv-last-msg = 最後のメッセージ: { $msg }
-wv-osr-title = オフスクリーン合成サーフェス (OSR)
-wv-osr-help = ExternalSurface を角丸クリップし、光学ガラスオーバーレイの下へ合成します。
 wv-osr-step = 1 フレーム進める
 wv-osr-animate = OSR を連続再生
-wv-osr-pill = ゼロエアスペース OSR オーバーレイ
-wv-osr-frame = OSR フレーム { INTEGER($frame) } を描画
 
 ## Desktop & Input
 dk-eyebrow = プラットフォーム

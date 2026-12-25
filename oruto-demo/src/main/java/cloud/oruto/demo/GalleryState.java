@@ -197,6 +197,12 @@ final class GalleryState {
 
     // --- Editor ---
 
+    /// Independent of the JSON editor, including its undo history.
+    final PieceTableDocument markdownDocument = new PieceTableDocument(GalleryState.DEFAULT_MARKDOWN);
+    final IntSignal markdownRevision = Signal.ofInt(0);
+    final BooleanSignal webViewLensVisible = Signal.ofBoolean(false);
+    final BooleanSignal webViewOsrAnimating = Signal.ofBoolean(false);
+
     /// Retained piece-table document preserved across page and language changes.
     final PieceTableDocument document = new PieceTableDocument(initialDocument());
     /// Revision counter notifying KPI tiles on every document mutation.
@@ -227,6 +233,7 @@ final class GalleryState {
 
     /// Initializes reactive bindings without allocating the large catalog eagerly.
     GalleryState() {
+        markdownDocument.onChange(markdownRevision::inc);
         document.onChange(documentRevision::inc);
         treeSelection.selectSingle("All");
         tableSelection.selectSingle(1);
@@ -527,4 +534,38 @@ final class GalleryState {
     boolean isAutomatic() {
         return automatic.get();
     }
+
+    /// Reset is a single undoable edit.
+    void resetMarkdownSample() {
+        markdownDocument.replace(0, markdownDocument.snapshot().length(), DEFAULT_MARKDOWN);
+    }
+
+    private static final String DEFAULT_MARKDOWN = """
+            # Oruto Hybrid Workbench
+            Edit **Markdown** here. The `oruto://` preview lives in Java memory and talks back through a two-way JS bridge.
+
+            ## Interactive Checklist
+            - [x] Serve HTML from memory with zero open ports
+            - [x] Sync light, dark and high-contrast themes
+            - [ ] Check this in the preview, then press Ctrl+Z in the editor
+            - [ ] Summon the lens and drag it from OSR onto the editor
+
+            ## Composition Modes
+            | Mode | Airspace | Rounded Clip & Glass |
+            | --- | --- | --- |
+            | Native Host | OS child window | Outside the viewport |
+            | Offscreen OSR | Shared scene | Seamless |
+
+            ```java
+            controller.onMessage("md", this::onMessage);
+            controller.postMessage("theme", "dark");
+            ```
+
+            > Native edits stream to WebView; WebView clicks write back to PieceTableDocument.
+
+            ## Native Bridge Links
+            - [Jump to Graphics & Motion](oruto://action/page/graphics)
+            - [Jump to 25k Collections](oruto://action/page/collections)
+            - [Trigger Native Toast](oruto://action/toast)
+            """;
 }

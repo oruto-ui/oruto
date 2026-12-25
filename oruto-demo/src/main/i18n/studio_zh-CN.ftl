@@ -351,27 +351,26 @@ gr-img-nearest = 最近邻采样
 gr-img-meta = { $format } · { INTEGER($bytes) } 字节 · 解码 { INTEGER($micros) } us
 
 ## WebView & Hybrid
-wv-eyebrow = 引擎
-wv-title = 网页与混合合成
-wv-subtitle = 零捆绑系统浏览器嵌入与场景级圆角离屏 OSR 合成。
-wv-native-title = 系统原生 WebView
-wv-native-help = 通过内存协议 oruto:// 提供页面，支持 Java/JS 双向 postMessage 与主题同步。
+wv-title = 混合渲染工作台
+wv-mode-native = 原生 WebView
+wv-mode-osr = 离屏 OSR
+wv-reset-md = 重置示例
+wv-task-progress = 任务 { INTEGER($done) } / { INTEGER($total) }
+wv-summon-lens = 召唤透镜
+wv-lens-osr-hint = 拖动透镜，跨过 OSR 视口、分隔条、编辑器和页头。
+wv-lens-native-hint = 原生子窗口会遮挡透镜。切换到离屏 OSR 即可在整个页面上观察折射。
+wv-copied = 代码片段已复制到剪贴板
+wv-bridge-toast = 网页通过桥接触发了原生通知
+wv-osr-overlay = 原生浮层
+wv-osr-overlay-title = 无窗口遮挡的原生卡片
+wv-osr-overlay-body = 原生浮层、阴影和透镜可以无缝叠加在 OSR 画面上。
+wv-osr-click = 点击 OSR 视口（{ INTEGER($x) }，{ INTEGER($y) }）
+wv-standby-body = 原生预览需要可交互的系统 WebView，当前可使用离屏 OSR。
+wv-no-clipboard = 剪贴板不可用
 wv-reload = 重新加载
-wv-sync-theme = 同步主题
-wv-ping-js = 测试 JS
-wv-mount-btn = 挂载 WebView
-wv-unmount-btn = 卸载
 wv-status-active = 已启用：{ $engine }
-wv-status-standby = 待命
-wv-status-unavailable = 不可用
-wv-standby-body = 支持 Edge WebView2（Windows）、WKWebView（macOS）、WebKitGTK（Linux）与 DOM iframe（Web）。在安装有宿主引擎的交互会话中点击“挂载 WebView”。
-wv-last-msg = 最近桥接消息：{ $msg }
-wv-osr-title = 离屏合成表面（OSR）
-wv-osr-help = ExternalSurface 帧可按圆角裁剪，并直接叠加在光学玻璃浮层之下。
 wv-osr-step = 下一帧
 wv-osr-animate = 连续播放 OSR
-wv-osr-pill = 无空域限制 OSR 叠加层
-wv-osr-frame = 已渲染 OSR 第 { INTEGER($frame) } 帧
 
 ## Desktop & Input
 dk-eyebrow = 平台

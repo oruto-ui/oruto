@@ -351,27 +351,26 @@ gr-img-nearest = Nearest
 gr-img-meta = { $format } · { INTEGER($bytes) } bytes · { INTEGER($micros) } us
 
 ## WebView & Hybrid
-wv-eyebrow = ᠬᠥᠳᠡᠯᠭᠡᠭᠦᠷ
-wv-title = ᠸᠧᠪ ᠬᠠᠭᠤᠳᠠᠰᠤ ᠪᠠ ᠬᠣᠯᠢᠮᠠᠭ ᠵᠢᠷᠤᠭ
-wv-subtitle = ᠰᠢᠰᠲ᠋ᠧᠮ ᠦᠨ WebView ᠪᠠ OSR ᠳᠡᠯᠭᠡᠴᠡ ᠶᠢᠨ ᠭᠠᠳᠠᠨᠠᠬᠢ ᠵᠢᠷᠤᠭ᠃
-wv-native-title = ᠰᠢᠰᠲ᠋ᠧᠮ ᠦᠨ WebView
-wv-native-help = oruto:// ᠬᠠᠭᠤᠳᠠᠰᠤ ᠶᠢ Java/JS ᠬᠣᠯᠪᠣᠭ᠎ᠠ ᠲᠠᠢ ᠬᠠᠷᠠᠭᠤᠯᠤᠨ᠎ᠠ᠃
+wv-title = ᠬᠣᠯᠢᠮᠠᠭ ᠠᠵᠢᠯ ᠤᠨ ᠲᠠᠪᠴᠠᠩ
+wv-mode-native = ᠦᠨᠳᠦᠰᠦᠨ WebView
+wv-mode-osr = ᠳᠡᠯᠭᠡᠴᠡ ᠶᠢᠨ ᠭᠠᠳᠠᠨᠠ OSR
+wv-reset-md = ᠵᠢᠱᠢᠶ᠎ᠡ ᠶᠢ ᠰᠡᠷᠭᠦᠭᠡᠬᠦ
+wv-task-progress = ᠳᠠᠭᠠᠯᠭᠠᠪᠤᠷᠢ { INTEGER($done) } / { INTEGER($total) }
+wv-summon-lens = ᠳᠤᠷᠠᠨ ᠢᠯᠡᠷᠡᠭᠦᠯᠬᠦ
+wv-lens-osr-hint = ᠳᠤᠷᠠᠨ ᠢ OSR ᠪᠠ ᠵᠠᠭᠠᠭᠤᠷᠢ ᠂ ᠪᠢᠴᠢᠭᠯᠡᠭᠦᠷ ᠳᠡᠭᠡᠭᠦᠷ ᠴᠢᠷᠬᠦ
+wv-lens-native-hint = ᠦᠨᠳᠦᠰᠦᠨ ᠴᠣᠩᠬᠣ ᠳᠤᠷᠠᠨ ᠢ ᠬᠠᠯᠬᠠᠯᠠᠨ᠎ᠠ᠃ OSR ᠳᠤ ᠰᠣᠯᠢᠨ᠎ᠠ ᠤᠤ᠃
+wv-copied = ᠺᠣᠳ ᠢ ᠬᠠᠭᠤᠯᠪᠠ
+wv-bridge-toast = ᠸᠧᠪ ᠡᠴᠡ ᠮᠡᠳᠡᠭᠳᠡᠯ ᠢᠷᠡᠪᠡ
+wv-osr-overlay = ᠳᠠᠪᠬᠤᠷᠭ᠎ᠠ
+wv-osr-overlay-title = ᠦᠨᠳᠦᠰᠦᠨ ᠺᠠᠷᠲ
+wv-osr-overlay-body = OSR ᠵᠢᠷᠤᠭ ᠳᠡᠭᠡᠷ᠎ᠡ ᠳᠠᠪᠬᠤᠷᠭ᠎ᠠ ᠂ ᠰᠡᠭᠦᠳᠡᠷ ᠪᠠ ᠳᠤᠷᠠᠨ ᠢ ᠬᠣᠰᠣᠯᠠᠭᠤᠯᠤᠨ᠎ᠠ᠃
+wv-osr-click = OSR ᠳᠠᠷᠤᠯᠲᠠ ({ INTEGER($x) }, { INTEGER($y) })
+wv-standby-body = ᠦᠨᠳᠦᠰᠦᠨ WebView ᠦᠭᠡᠢ᠃ OSR ᠢ ᠬᠡᠷᠡᠭᠯᠡᠨ᠎ᠡ ᠦᠦ᠃
+wv-no-clipboard = ᠬᠠᠭᠤᠯᠬᠤ ᠪᠣᠯᠣᠮᠵᠢ ᠦᠭᠡᠢ
 wv-reload = ᠳᠠᠬᠢᠨ ᠠᠴᠢᠶᠠᠯᠠᠬᠤ
-wv-sync-theme = ᠥᠩᠭᠡ ᠢᠵᠢᠯᠢᠭᠦᠯᠬᠦ
-wv-ping-js = JS ᠰᠢᠯᠭᠠᠬᠤ
-wv-mount-btn = WebView ᠨᠡᠭᠡᠭᠡᠬᠦ
-wv-unmount-btn = ᠬᠠᠭᠠᠬᠤ
 wv-status-active = ᠢᠳᠡᠪᠬᠢᠲᠡᠢ᠄ { $engine }
-wv-status-standby = ᠪᠡᠯᠡᠨ
-wv-status-unavailable = ᠪᠣᠯᠣᠮᠵᠢ ᠦᠭᠡᠢ
-wv-standby-body = Edge WebView2᠂ WKWebView᠂ WebKitGTK ᠪᠠ DOM iframe ᠳᠡᠮᠵᠢᠨ᠎ᠡ᠃
-wv-last-msg = ᠰᠡᠭᠦᠯ ᠦᠨ ᠮᠡᠳᠡᠭᠡ᠄ { $msg }
-wv-osr-title = OSR ᠬᠠᠭᠤᠳᠠᠰᠤ
-wv-osr-help = ᠳᠤᠭᠤᠢ ᠥᠨᠴᠥᠭ ᠪᠠ ᠰᠢᠯ ᠳᠠᠪᠬᠤᠷᠭ᠎ᠠ ᠲᠠᠢ ᠬᠠᠮᠲᠤ ᠵᠢᠷᠤᠨ᠎ᠠ᠃
 wv-osr-step = ᠳᠠᠷᠠᠭ᠎ᠠ ᠵᠢᠷᠤᠭ
 wv-osr-animate = OSR ᠬᠥᠳᠡᠯᠭᠡᠬᠦ
-wv-osr-pill = OSR ᠳᠠᠪᠬᠤᠷᠭ᠎ᠠ
-wv-osr-frame = OSR { INTEGER($frame) } ᠳ᠋ᠤᠭᠠᠷ ᠵᠢᠷᠤᠭ
 
 ## Desktop & Input
 dk-eyebrow = ᠰᠢᠰᠲ᠋ᠧᠮ

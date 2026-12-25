@@ -536,11 +536,12 @@ final class OrutoShowcase {
                 case GalleryState.PAGE_COLLECTIONS -> CollectionsPage.build(state);
                 case GalleryState.PAGE_EDITOR -> EditorPage.build(state, files, fonts, activeFontPicker, fontOpener);
                 case GalleryState.PAGE_GRAPHICS -> GraphicsPage.build(state, imageStore, this::activeBackendLabel);
-                case GalleryState.PAGE_WEBVIEW -> WebViewPage.build(state, host, session);
+                case GalleryState.PAGE_WEBVIEW -> WebViewPage.build(state, host, session, fonts);
                 case GalleryState.PAGE_DESKTOP -> DesktopPage.build(state, utility, window);
                 default -> OverviewPage.build(state, state::selectLanguage, activeFontPicker, fontOpener);
             };
-            if (current == GalleryState.PAGE_COLLECTIONS || current == GalleryState.PAGE_EDITOR) {
+            if (current == GalleryState.PAGE_COLLECTIONS || current == GalleryState.PAGE_EDITOR
+                    || current == GalleryState.PAGE_WEBVIEW) {
                 return content;
             }
             var scroll = ScrollView.of(Box.create().style(s -> s.paddingInline(28f).paddingBlock(22f)).child(content));
