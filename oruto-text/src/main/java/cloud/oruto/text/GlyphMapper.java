@@ -56,7 +56,7 @@ final class GlyphMapper {
 
     /// Resolves the run from a disconnected initial state, including after line wrapping.
     void map(ShapingBuffer b, String text, int start, int end, FontFace face, TableTag script,
-             boolean rtl, boolean vertical) {
+             boolean rtl, boolean vertical, TextOrientation policy) {
         boolean mongolian = MONGOLIAN.equals(script);
         boolean cursive = ShapingPlan.cursive(script);
         pending = -1;
@@ -70,11 +70,14 @@ final class GlyphMapper {
             while (next < end && !graphemes.accept(text.codePointAt(next))) {
                 next += Character.charCount(text.codePointAt(next));
             }
-            VerticalOrientation vo = vertical ? UnicodeProperties.verticalOrientation(first) : VerticalOrientation.U;
+            VerticalOrientation vo = !vertical ? VerticalOrientation.U : switch (policy) {
+                case UPRIGHT -> VerticalOrientation.U;
+                case SIDEWAYS -> VerticalOrientation.R;
+                default -> UnicodeProperties.verticalOrientation(first);
+            };
             GlyphOrientation orientation = vo == VerticalOrientation.R || vo == VerticalOrientation.TR
                     ? GlyphOrientation.ROTATED_90_CW : GlyphOrientation.HORIZONTAL_0;
-            int verticalForms = !vertical || vo == VerticalOrientation.R ? 0
-                    : vo == VerticalOrientation.U ? VRT2 : VERT;
+            int verticalForms = !vertical || vo == VerticalOrientation.R ? 0 : VERT;
             if (HangulShaper.form(first) != 0 || first >= 0xac00 && first <= 0xd7a3) {
                 HangulShaper.map(b, face, text, cluster, next, COMMON | verticalForms | barrier, orientation);
                 barrier = 0;

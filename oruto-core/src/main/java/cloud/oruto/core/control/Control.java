@@ -134,7 +134,9 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
             chain = environment().get(TextWidget.FONTS);
         }
         var style = TextStyle.builder(chain, fontSize).features(presented(StyleKey.FONT_FEATURES))
-                .language(language(environment().get(Environment.LOCALE))).build();
+                .language(language(environment().get(Environment.LOCALE)))
+                .textOrientation(presented(StyleKey.TEXT_ORIENTATION))
+                .combineDigits(this instanceof TextInputClient ? 0 : presented(StyleKey.COMBINE_DIGITS)).build();
         if (weight != 400f || chain.entries().getFirst().face().isVariable()) style = style.withWeight(weight);
         var limits = new TextLayoutConstraints(inlineExtent, mode,
                 environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64);
@@ -145,10 +147,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     private static @Nullable TableTag language(Locale locale) {
         return switch (locale.getLanguage()) {
             case "mn" -> TableTag.of("MNG ");
-            case "ja" -> TableTag.of("JAN ");
-            case "zh" -> TableTag.of("Hant".equals(locale.getScript()) || "TW".equals(locale.getCountry())
-                    || "HK".equals(locale.getCountry()) ? "ZHT " : "ZHS ");
-            case "ko" -> TableTag.of("KOR ");
+            case "zh", "ja", "ko" -> TextStyle.openTypeLanguage(locale);
             case "ar" -> TableTag.of("ARA ");
             case "he" -> TableTag.of("IWR ");
             case "en" -> TableTag.of("ENG ");

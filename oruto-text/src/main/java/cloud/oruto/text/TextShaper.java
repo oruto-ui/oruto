@@ -38,7 +38,7 @@ final class TextShaper implements ContextMatcher.Action {
             GlyphMapper.mapGrid(input, text, start, end, face, style);
             return input;
         }
-        mapper.map(input, text, start, end, face, script, rtl, vertical);
+        mapper.map(input, text, start, end, face, script, rtl, vertical, style.textOrientation());
         boolean complex = false;
         for (int i = 0; i < input.size; i++) {
             if (IndicShaper.supported(text.charAt(input.clusters[i]))) {

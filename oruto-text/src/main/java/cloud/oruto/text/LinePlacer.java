@@ -205,8 +205,7 @@ final class LinePlacer {
                 // A mark inherits its base's vertical origin even when its own advance is zero.
                 int base = b.attachment[i] < 0 ? i : b.attachment[i];
                 px -= font.face().horizontalAdvance(b.glyphIds[base]) * scale / 2;
-                py += (font.face().verticalAdvance(b.glyphIds[base])
-                        + (metrics.ascent() + metrics.descent())) * scale / 2;
+                py += font.face().verticalOriginY(b.glyphIds[base]) * scale;
             }
             x[j] = px + b.xOffset[i];
             y[j] = py + b.yOffset[i];
@@ -308,7 +307,7 @@ final class LinePlacer {
         float dx = vertical ? across : along, dy = vertical ? along : across, sx = 1;
         if (!ruby && group.combine()) {
             float em = Objects.requireNonNull(item.style()).fontSize();
-            if (w > em * 1.1f) sx = em / w;
+            if (w > em) sx = em / w;
             dx = baseline - w * sx / 2;
         }
         for (var span : part.positionedGlyphRuns()) {

@@ -56,7 +56,7 @@ final class GalleryIcons {
         /// Current control spacing.
         DENSITY_COMPACT, DENSITY_COMFORTABLE, DENSITY_TOUCH,
         /// Window inspection tool.
-        INSPECTOR
+        WRITING_HORIZONTAL, WRITING_VERTICAL, INSPECTOR
     }
 
     /// Utility container only.
@@ -205,6 +205,26 @@ final class GalleryIcons {
                         p.moveTo(2.5f, y);
                         p.lineTo(13.5f, y);
                         if (icon == Icon.DENSITY_TOUCH) c.fillCircle(2.5f, y, 1.25f, brush);
+                    }
+                    c.strokePath(p.build(), stroke, brush);
+                }
+                case WRITING_HORIZONTAL, WRITING_VERTICAL -> {
+                    var p = Path.builder();
+                    boolean vertical = icon == Icon.WRITING_VERTICAL;
+                    for (int i = 0; i < 3; i++) {
+                        float a = 3 + i * 5;
+                        float end = i == (vertical ? 0 : 2) ? 9 : 13;
+                        p.moveTo(vertical ? a : 3, vertical ? 3 : a);
+                        p.lineTo(vertical ? a : end, vertical ? end : a);
+                    }
+                    if (vertical) {
+                        p.moveTo(10.5f, 10.5f);
+                        p.lineTo(13, 13);
+                        p.lineTo(15, 10.5f);
+                    } else {
+                        p.moveTo(10.5f, 1);
+                        p.lineTo(13, 3);
+                        p.lineTo(10.5f, 5.5f);
                     }
                     c.strokePath(p.build(), stroke, brush);
                 }

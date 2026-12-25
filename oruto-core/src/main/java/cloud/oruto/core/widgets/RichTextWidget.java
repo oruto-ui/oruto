@@ -31,7 +31,8 @@ public final class RichTextWidget extends TextBlock {
     @NotNullByDefault
     private record Key(float width, WritingMode mode, TextDirection direction, Locale locale,
                        @Nullable FontManager manager, @Nullable FontFallbackChain fallback,
-                       FontSynthesis synthesis, boolean optical, Hyphens hyphens, TextSpan root) {}
+                       FontSynthesis synthesis, boolean optical, Hyphens hyphens, TextSpan root,
+                       TextOrientation orientation, int digits) {}
 
     /// Cached immutable paragraph and its inline targets.
     @NotNullByDefault
@@ -165,6 +166,7 @@ public final class RichTextWidget extends TextBlock {
                 var mark = Objects.requireNonNull(s.decoration());
                 if (mark.color() == null) mark = mark.withColor(s.foreground());
                 var style = TextStyle.builder(chain, s.fontSize()).language(TextWidget.language(key.locale))
+                        .textOrientation(key.orientation).combineDigits(key.digits)
                         .color(s.foreground()).decoration(mark).features(s.fontFeatures()).styleTag(tag).combineUpright(s.combineUpright())
                         .letterSpacing(s.letterSpacing()).lineHeightMultiplier(height).build();
                 var resolved = key.manager == null ? style.withWeight(s.fontWeight()) : style;
@@ -187,7 +189,8 @@ public final class RichTextWidget extends TextBlock {
         @Nullable var manager = env.get(Environment.FONT_MANAGER);
         var key = new Key(width, env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
                 env.get(Environment.LOCALE), manager, manager == null ? env.get(TextWidget.FONTS) : null,
-                presented(StyleKey.FONT_SYNTHESIS), presented(StyleKey.FONT_OPTICAL_SIZING), hyphens == null ? presented(StyleKey.HYPHENS) : hyphens, root);
+                presented(StyleKey.FONT_SYNTHESIS), presented(StyleKey.FONT_OPTICAL_SIZING), hyphens == null ? presented(StyleKey.HYPHENS) : hyphens, root,
+                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS));
         if (layout != null && layout.key.equals(key)) return layout;
         var out = TextParagraph.builder();
         var leaves = new ArrayList<TextSpan>();

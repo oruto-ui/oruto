@@ -478,3 +478,7 @@ ct-preview-title = 预览模式
 ct-preview-body = 更改仅在当前工作区预览中生效。
 ct-restore-notice = 显示提示
 ct-restore-tag = 恢复标签
+menu-chinese-vertical = 中文竖排（右起直排）
+writing-mode = 书写方向
+writing-horizontal = 横排
+writing-vertical-rl = 竖排（右起）

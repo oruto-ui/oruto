@@ -57,7 +57,7 @@ final class ShapingPlan {
                 || tag == CCMP || tag == LOCL || tag == LIGA || tag == CLIG || tag == RLIG || tag == CALT || tag == RCLT
                 || tag == CURS || tag == MARK_TAG || tag == MKMK || tag == KERN || vertical && tag == VKRN
                 || tag == ISOL_TAG || tag == INIT_TAG || tag == MEDI_TAG || tag == FINA_TAG
-                || vertical && (tag == VERT_TAG || tag == VRT2_TAG) ? 1 : 0;
+                || vertical && tag == VERT_TAG ? 1 : 0;
     }
 
     /// Whether legacy kerning is enabled by the caller.

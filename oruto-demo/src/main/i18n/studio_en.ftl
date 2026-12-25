@@ -481,3 +481,7 @@ ct-preview-title = Preview mode
 ct-preview-body = Changes affect this workspace preview only.
 ct-restore-notice = Show notice
 ct-restore-tag = Restore tag
+menu-chinese-vertical = Vertical Chinese (Right-to-Left)
+writing-mode = Writing Mode
+writing-horizontal = Horizontal
+writing-vertical-rl = Vertical (Right-to-Left)

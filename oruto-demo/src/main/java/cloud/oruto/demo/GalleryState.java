@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import cloud.oruto.text.WritingMode;
 import java.util.Set;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -67,6 +68,7 @@ final class GalleryState {
     // --- Shell & Runtime ---
 
     /// Resolved UI display language, independent of edited documents.
+    final BooleanSignal chineseVertical = Signal.ofBoolean(false);
     final Signal<Locale> locale = Signal.of(displayLanguage());
     /// Active global interface font family ("system-ui", generic family, or installed/loaded family name).
     final Signal<String> uiFontFamily = Signal.of("system-ui");
@@ -244,9 +246,20 @@ final class GalleryState {
         appendStreamEvents(36);
     }
 
-    /// Returns whether the active locale uses Traditional Mongolian vertical layout.
-    boolean vertical() {
-        return locale.peek().getScript().equals("Mong");
+    boolean isChinese() { return "zh".equals(locale.peek().getLanguage()); }
+
+    /// The writing preference applies only while Chinese is selected.
+    WritingMode writingMode() {
+        if ("Mong".equals(locale.peek().getScript())) return WritingMode.VERTICAL_LR;
+        return isChinese() && chineseVertical.peek() ? WritingMode.VERTICAL_RL : WritingMode.HORIZONTAL_TB;
+    }
+
+    boolean vertical() { return writingMode().isVertical(); }
+    boolean verticalRl() { return writingMode() == WritingMode.VERTICAL_RL; }
+
+    void setChineseVertical(boolean enabled) {
+        if (enabled && !isChinese()) selectLanguage(Locale.SIMPLIFIED_CHINESE);
+        chineseVertical.set(enabled);
     }
 
     /// Subscribes the calling reactive scope to locale changes and returns the bundle.

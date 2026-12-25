@@ -478,3 +478,7 @@ ct-preview-title = ᠤᠷᠢᠳᠴᠢᠯᠠᠨ ᠦᠵᠡᠬᠦ
 ct-preview-body = ᠬᠤᠪᠢᠷᠠᠯᠲᠠ ᠨᠢ ᠵᠥᠪᠬᠡᠨ ᠡᠨᠡ ᠠᠵᠢᠯ ᠤᠨ ᠣᠷᠣᠨ ᠵᠠᠢ ᠳᠤ ᠬᠦᠴᠦᠨ ᠲᠡᠢ᠃
 ct-restore-notice = ᠮᠡᠳᠡᠭᠳᠡᠯ ᠢ ᠦᠵᠡᠭᠦᠯᠬᠦ
 ct-restore-tag = ᠱᠣᠰᠢᠭ᠎ᠠ ᠪᠡᠨ ᠰᠡᠷᠭᠦᠭᠡᠬᠦ
+menu-chinese-vertical = ᠬᠢᠲᠠᠳ ᠪᠣᠰᠤᠭ᠎ᠠ ᠪᠢᠴᠢᠭ (ᠪᠠᠷᠠᠭᠤᠨ ᠠᠴᠠ)
+writing-mode = ᠪᠢᠴᠢᠯᠭᠡ ᠶᠢᠨ ᠴᠢᠭᠯᠡᠯ
+writing-horizontal = ᠬᠡᠪᠲᠡᠭᠡ
+writing-vertical-rl = ᠪᠣᠰᠤᠭ᠎ᠠ (ᠪᠠᠷᠠᠭᠤᠨ ᠠᠴᠠ)

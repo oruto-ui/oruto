@@ -263,6 +263,40 @@ final class DemoSmokeHarness {
                     .mapToObj(m::itemCount).distinct().count() != 6) {
                 throw new AssertionError("Expected 6 distinct Arabic plural forms");
             }
+            if (tag.equals("zh-CN")) {
+                ui.runEventBatch(() -> state.setChineseVertical(true));
+                session.commit();
+                session.commit();
+                if (root.environment().get(Environment.WRITING_MODE) != WritingMode.VERTICAL_RL)
+                    throw new AssertionError("Vertical Chinese was not applied");
+                var hits = Objects.requireNonNull(ui.lastHitTestSnapshot());
+                var viewport = hits.entries().stream()
+                        .filter(e -> "gallery.workspaceScroll".equals(e.widget().testTag())).findFirst().orElseThrow();
+                var scroll = (ScrollView) viewport.widget();
+                var bounds = viewport.worldBounds();
+                double start = scroll.scrollX();
+                if (start > 0) {
+                    session.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.SCROLL,
+                            bounds.centerX(), bounds.centerY(), 0, 48, 0, 0, 0, System.nanoTime()));
+                    session.commit();
+                    if (scroll.scrollX() >= start) throw new AssertionError("Expected leftward scrolling");
+                }
+                for (int i = 0; i < GalleryState.PAGE_COUNT; i++) {
+                    int index = i;
+                    ui.runEventBatch(() -> state.page.set(index));
+                    session.commit();
+                    if (ui.lastFailure() != null) throw new AssertionError("Chinese page " + i, ui.lastFailure());
+                }
+                ui.runEventBatch(() -> {
+                    state.page.set(page);
+                    state.setChineseVertical(false);
+                });
+                session.commit();
+                session.commit();
+                if (root.environment().get(Environment.WRITING_MODE) != WritingMode.HORIZONTAL_TB
+                        || !state.document.snapshot().fullText().equals(draft))
+                    throw new AssertionError("Chinese writing mode round trip failed");
+            }
             if (tag.equals("mn-Mong")) {
                 var fonts = root.environment().get(TextWidget.FONTS);
                 if (fonts.resolve(0x182e).face().glyphId(0x182e) == 0) {

@@ -256,4 +256,11 @@ final class TrueType {
         long p = location(glyph);
         return location(glyph + 1) - p >= 10 && s16(glyf, p + 4) <= top && s16(glyf, p + 8) >= bottom;
     }
+
+    /// Returns the stored top edge without decoding an outline.
+    int yMax(int glyph, int fallback) {
+        long start = location(glyph);
+        return location(glyph + 1) - start >= 10 && s16(glyf, start) != 0 ? s16(glyf, start + 8) : fallback;
+    }
+
 }

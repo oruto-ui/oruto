@@ -485,3 +485,7 @@ ct-preview-title = وضع المعاينة
 ct-preview-body = تؤثر التغييرات في معاينة مساحة العمل هذه فقط.
 ct-restore-notice = إظهار الإشعار
 ct-restore-tag = استعادة الوسم
+menu-chinese-vertical = الصينية العمودية (من اليمين إلى اليسار)
+writing-mode = اتجاه الكتابة
+writing-horizontal = أفقي
+writing-vertical-rl = عمودي (من اليمين إلى اليسار)

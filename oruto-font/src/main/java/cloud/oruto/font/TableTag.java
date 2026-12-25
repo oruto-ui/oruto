@@ -18,6 +18,8 @@ public record TableTag(int value) {
     public static final TableTag VHEA = of("vhea");
     /// The vmtx table.
     public static final TableTag VMTX = of("vmtx");
+    /// Vertical origin coordinates.
+    public static final TableTag VORG = of("VORG");
     /// The OS/2 table.
     public static final TableTag OS2 = of("OS/2");
     /// The name table.

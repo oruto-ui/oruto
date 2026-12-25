@@ -63,6 +63,7 @@ import cloud.oruto.spi.surface.TitlebarCapability;
 import cloud.oruto.spi.surface.TitlebarMode;
 import cloud.oruto.spi.surface.WindowSurface;
 import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.TextOrientation;
 import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.ComboBox;
@@ -192,7 +193,7 @@ final class OrutoShowcase {
                 .with(TextWidget.FONTS, fonts.chain(initial.locale(), app.state.uiFontFamily.peek()))
                 .with(Environment.FONT_MANAGER, fonts.manager())
                 .with(Environment.LOCALE, initial.locale())
-                .with(Environment.WRITING_MODE, state.vertical() ? WritingMode.VERTICAL_LR : WritingMode.HORIZONTAL_TB)
+                .with(Environment.WRITING_MODE, state.writingMode())
                 .with(Environment.TEXT_DIRECTION, initial.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR);
         var owner = new AtomicReference<@Nullable WindowHostSession>();
         var toolsRef = new AtomicReference<@Nullable DevToolsSession>();
@@ -268,11 +269,15 @@ final class OrutoShowcase {
                 focused[0] = active;
             });
             var applied = new StudioMessages[]{initial};
+            var appliedMode = new WritingMode[]{state.writingMode()};
             var appliedFont = new String[]{app.state.uiFontFamily.peek()};
             root.mountScope().effect(() -> {
                 var messages = app.state.messages();
                 String fontFamily = app.state.uiFontFamily.get();
-                boolean localeChanged = messages != applied[0];
+                state.chineseVertical.get();
+                var writingMode = state.writingMode();
+                boolean localeChanged = messages != applied[0] || writingMode != appliedMode[0];
+                appliedMode[0] = writingMode;
                 boolean fontChanged = !fontFamily.equals(appliedFont[0]);
                 if (!localeChanged && !fontChanged) return;
                 applied[0] = messages;
@@ -283,7 +288,7 @@ final class OrutoShowcase {
                     var chain = fonts.chain(language, fontFamily);
                     if (localeChanged) app.dismiss();
                     session.setLocale(language, messages.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR,
-                            state.vertical() ? WritingMode.VERTICAL_LR : WritingMode.HORIZONTAL_TB, chain);
+                            writingMode, chain);
                 });
             });
             var lastBg = new Color[]{app.state.theme.peek().palette().canvas()};
@@ -496,12 +501,20 @@ final class OrutoShowcase {
                 GalleryState.PAGE_EDITOR, jobs, state);
         session.setDropHandler(files::drop);
 
-        return ToastHost.of(state.toasts, Switch.of(state.locale,
-                locale -> localizedView(host, session, window, jobs, fonts, files, imageStore, tools,
-                        StudioMessages.forLocale(locale))));
+        var shell = Signal.computed(() -> {
+            var locale = state.locale.get();
+            state.chineseVertical.get();
+            return new Shell(locale, state.writingMode());
+        });
+        return ToastHost.of(state.toasts, Switch.of(shell,
+                key -> localizedView(host, session, window, jobs, fonts, files, imageStore, tools,
+                        StudioMessages.forLocale(key.locale()))));
     }
 
     /// Builds the Spectrum 2 application chrome for the active locale and writing mode.
+    @NotNullByDefault
+    private record Shell(Locale locale, WritingMode mode) {}
+
     private Widget localizedView(PlatformHost host, WindowHostSession session, WindowSurface window,
                                  ExecutorService jobs, DemoFonts fonts, NoteFiles files,
                                  DemoImageStore imageStore, @Nullable DevToolsSession tools,
@@ -516,7 +529,7 @@ final class OrutoShowcase {
 
         var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.followSystem.get(),
                 state.theme.get().appearance(), state.theme.get().density(), state.uiFontFamily.get(),
-                state.backendId.get(), tools != null && tools.state().open().get()));
+                state.backendId.get(), tools != null && tools.state().open().get(), state.verticalRl()));
         var menus = Switch.of(checks, current -> buildMenuBar(host, session, window, jobs, fonts, files, tools, m, current));
         var controls = headerControls(session, tools, m);
         var header = buildHeader(host, window, state.vertical() ? Box.create() : menus,
@@ -546,8 +559,7 @@ final class OrutoShowcase {
             }
             var scroll = ScrollView.of(Box.create().style(s -> s.paddingInline(28f).paddingBlock(22f)).child(content));
             scroll.testTag("gallery.workspaceScroll");
-            return state.vertical() && current == GalleryState.PAGE_OVERVIEW
-                    ? scroll.fitHeight(true) : scroll.fitWidth(true);
+            return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
         });
 
         var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
@@ -557,7 +569,8 @@ final class OrutoShowcase {
                             menus, FlexItem.grow(1).applyTo(Box.create()), controls));
             strip.style(s -> s.paddingBlock(8f).paddingInline(4f)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(strip.environment()).palette().surface())));
-            var center = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+            // The logical block axis puts the leading strip on the right in vertical Chinese.
+            var center = Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                     strip, GalleryComponents.divider(true), rail, GalleryComponents.divider(true),
                     FlexItem.grow(1).applyTo(workspace),
                     GalleryComponents.divider(true), buildStatusBar(m));
@@ -586,6 +599,8 @@ final class OrutoShowcase {
 
         var canvas = Box.create().child(body);
         canvas.style(s -> s
+                .textOrientation(state.verticalRl() ? TextOrientation.CJK_SMART : TextOrientation.MIXED)
+                .combineDigits(state.verticalRl() ? 2 : 0)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(canvas.environment()).palette().canvas()))
                 .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
         return Stack.create().children(canvas, resetDialog, applyDialog);
@@ -594,7 +609,7 @@ final class OrutoShowcase {
     /// Preferences that invalidate the immutable menu descriptors.
     @NotNullByDefault
     private record MenuChecks(boolean automatic, boolean followSystem, ThemeAppearance appearance,
-                              Density density, String family, String backend, boolean inspector) {}
+                              Density density, String family, String backend, boolean inspector, boolean verticalRl) {}
 
     private MenuItem languageItem(String label, @Nullable Locale locale, MenuChecks checks) {
         boolean checked = checks.automatic() ? locale == null : state.locale.peek().equals(locale);
@@ -614,6 +629,8 @@ final class OrutoShowcase {
                 languageItem("日本語", Locale.JAPANESE, checks),
                 languageItem("العربية", Locale.forLanguageTag("ar"), checks),
                 languageItem("ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ", Locale.forLanguageTag("mn-Mong"), checks))));
+        viewItems.add(MenuItem.checkbox(m.menuChineseVertical(), "", checks.verticalRl(),
+                () -> state.setChineseVertical(!state.verticalRl())));
         viewItems.add(MenuItem.submenu(m.menuFont(), List.of(
                 MenuItem.checkbox(m.fontSystemDefault(), "", checks.family().equals("system-ui"),
                         () -> selectUiFont("system-ui")),
@@ -674,7 +691,8 @@ final class OrutoShowcase {
 
     /// Quick actions share the menu bar's density and writing direction.
     private Widget headerControls(WindowHostSession session, @Nullable DevToolsSession tools, StudioMessages m) {
-        var placement = state.vertical() ? TooltipPlacement.RIGHT : TooltipPlacement.BOTTOM;
+        var placement = state.verticalRl() ? TooltipPlacement.LEFT
+                : state.vertical() ? TooltipPlacement.RIGHT : TooltipPlacement.BOTTOM;
         var inactive = Signal.of(false);
         Supplier<GalleryIcons.Icon> themeIcon = () -> switch (state.theme.get().appearance()) {
             case DARK -> GalleryIcons.Icon.MOON;
@@ -687,6 +705,14 @@ final class OrutoShowcase {
             selectAppearance(session, next);
         });
         var items = new ArrayList<Widget>();
+        if (state.isChinese()) {
+            Supplier<String> writing = () -> m.writingMode() + " · "
+                    + (state.verticalRl() ? m.writingVerticalRl() : m.writingHorizontal());
+            var toggle = new GalleryComponents.HeaderIconButton(state.verticalRl()
+                    ? GalleryIcons.Icon.WRITING_VERTICAL : GalleryIcons.Icon.WRITING_HORIZONTAL,
+                    Signal.of(state.verticalRl()), writing, () -> state.setChineseVertical(!state.verticalRl()));
+            items.add(Tooltip.of(toggle, writing).placement(placement));
+        }
         items.add(Tooltip.of(appearance, () -> {
             String mode = switch (state.theme.get().appearance()) {
                 case LIGHT -> m.light();

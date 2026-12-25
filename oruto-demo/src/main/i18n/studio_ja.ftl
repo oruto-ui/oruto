@@ -478,3 +478,7 @@ ct-preview-title = プレビューモード
 ct-preview-body = 変更はこのワークスペースのプレビューにのみ反映されます。
 ct-restore-notice = 通知を表示
 ct-restore-tag = タグを戻す
+menu-chinese-vertical = 中国語の縦書き（右から左）
+writing-mode = 書字方向
+writing-horizontal = 横書き
+writing-vertical-rl = 縦書き（右から左）

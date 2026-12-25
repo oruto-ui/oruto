@@ -6,6 +6,7 @@ import cloud.oruto.font.VariationSetting;
 import cloud.oruto.font.VariationAxis;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -30,6 +31,26 @@ public final class TextStyle {
     /// Opaque application style identifier.
     private final int styleTag;
     private final boolean combineUpright;
+    private final TextOrientation orientation;
+    private final int digits;
+
+    public TextOrientation textOrientation() { return orientation; }
+    public int combineDigits() { return digits; }
+
+    /// Maps East Asian locales to OpenType language systems for localized glyphs.
+    public static @Nullable TableTag openTypeLanguage(Locale locale) {
+        return switch (locale.getLanguage()) {
+            case "zh" -> switch (locale.getCountry()) {
+                case "HK", "MO" -> TableTag.of("ZHH ");
+                case "TW" -> TableTag.of("ZHT ");
+                default -> TableTag.of("Hant".equals(locale.getScript()) ? "ZHT " : "ZHS ");
+            };
+            case "ja" -> TableTag.of("JAN ");
+            case "ko" -> TableTag.of("KOR ");
+            default -> null;
+        };
+    }
+
 
     /// Whether vertical layout should fit this span horizontally in one em.
     public boolean combineUpright() { return combineUpright; }
@@ -52,6 +73,7 @@ public final class TextStyle {
 
     Builder resized(float size) {
         return builder(fonts, size).color(color).styleTag(styleTag).features(features).language(language)
+                .textOrientation(orientation).combineDigits(digits)
                 .letterSpacing(letterSpacing).lineHeightMultiplier(lineHeightMultiplier).variations(variations)
                 .decoration(decoration);
     }
@@ -100,6 +122,8 @@ public final class TextStyle {
         variations = b.variations;
         styleTag = b.styleTag;
         combineUpright = b.combineUpright;
+        orientation = b.orientation;
+        digits = b.digits;
         color = b.color;
         decoration = b.decoration;
     }
@@ -167,6 +191,21 @@ public final class TextStyle {
         /// Opaque application style identifier.
         private int styleTag = 0;
         private boolean combineUpright;
+        private TextOrientation orientation = TextOrientation.MIXED;
+        private int digits;
+
+        public Builder textOrientation(TextOrientation value) {
+            orientation = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Combines isolated digit runs up to the supplied length. Zero disables grouping.
+        public Builder combineDigits(int value) {
+            if (value != 0 && (value < 2 || value > 4)) throw new IllegalArgumentException("Expected 0 or 2..4");
+            digits = value;
+            return this;
+        }
+
 
         /// Enables horizontal composition inside vertical text.
         public Builder combineUpright(boolean value) { combineUpright = value; return this; }

@@ -1,5 +1,6 @@
 package cloud.oruto.core.widgets;
 
+import cloud.oruto.text.TextOrientation;
 import cloud.oruto.text.Hyphens;
 
 import cloud.oruto.text.FontFeature;
@@ -64,7 +65,8 @@ public final class TextWidget extends TextBlock {
     private record Input(String text, float minInline, float maxInline, WritingMode mode, TextDirection direction,
                          Locale locale, FontFallbackChain fonts, float size, float weight, Color ink,
                          TextAlign align, float lineHeight, float spacing, int maxLines,
-                         TextOverflow overflow, Hyphens hyphens, TextDecoration decoration, boolean managed, @Unmodifiable List<FontFeature> features) {}
+                         TextOverflow overflow, Hyphens hyphens, TextDecoration decoration, boolean managed, @Unmodifiable List<FontFeature> features,
+                         TextOrientation orientation, int digits) {}
 
     /// Optional live binding, evaluated only by the mount effect.
     private final @Nullable Supplier<String> supplier;
@@ -237,10 +239,7 @@ public final class TextWidget extends TextBlock {
     static @Nullable TableTag language(Locale locale) {
         return switch (locale.getLanguage()) {
             case "mn" -> TableTag.of("MNG ");
-            case "ja" -> TableTag.of("JAN ");
-            case "zh" -> TableTag.of("Hant".equals(locale.getScript()) || "TW".equals(locale.getCountry())
-                    || "HK".equals(locale.getCountry()) ? "ZHT " : "ZHS ");
-            case "ko" -> TableTag.of("KOR ");
+            case "zh", "ja", "ko" -> TextStyle.openTypeLanguage(locale);
             case "ar" -> TableTag.of("ARA ");
             case "he" -> TableTag.of("IWR ");
             case "en" -> TableTag.of("ENG ");
@@ -264,13 +263,15 @@ public final class TextWidget extends TextBlock {
                 env.get(Environment.TEXT_DIRECTION), locale, chain, presented(StyleKey.FONT_SIZE),
                 weight, presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines, overflow, hyphens == null ? presented(StyleKey.HYPHENS) : hyphens,
                 decoration == null ? presented(StyleKey.TEXT_DECORATION) : decoration, manager != null,
-                features == null ? presented(StyleKey.FONT_FEATURES) : features);
+                features == null ? presented(StyleKey.FONT_FEATURES) : features,
+                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS));
     }
 
     /// Intrinsic requests never replace the final renderable result.
     private TextLayoutResult shape(Input in) {
         if (in.equals(key)) return Objects.requireNonNull(result);
         var style = TextStyle.builder(in.fonts, in.size).color(in.ink).features(in.features).language(language(in.locale))
+                .textOrientation(in.orientation).combineDigits(in.digits)
                 .lineHeightMultiplier(in.lineHeight).letterSpacing(in.spacing).decoration(in.decoration).build();
         if (!in.managed && (in.weight != 400f || in.fonts.entries().getFirst().face().isVariable())) {
             style = style.withWeight(in.weight);

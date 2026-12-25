@@ -1,5 +1,6 @@
 package cloud.oruto.core.style;
 
+import cloud.oruto.text.TextOrientation;
 import cloud.oruto.text.Hyphens;
 
 import cloud.oruto.text.FontFeature;
@@ -225,5 +226,13 @@ public final class StyleBuilder {
     /// Enables automatic optical size.
     public StyleBuilder fontOpticalSizing(boolean value) { return set(StyleKey.FONT_OPTICAL_SIZING, value); }
     /// Controls discretionary line breaks.
+    public StyleBuilder textOrientation(TextOrientation value) { return set(StyleKey.TEXT_ORIENTATION, value); }
+
+    /// Zero disables automatic digit grouping in vertical text.
+    public StyleBuilder combineDigits(int value) {
+        if (value != 0 && (value < 2 || value > 4)) throw new IllegalArgumentException("Expected 0 or 2..4");
+        return set(StyleKey.COMBINE_DIGITS, value);
+    }
+
     public StyleBuilder hyphens(Hyphens value) { return set(StyleKey.HYPHENS, value); }
 }

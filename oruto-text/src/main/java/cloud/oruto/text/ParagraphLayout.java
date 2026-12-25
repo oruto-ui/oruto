@@ -181,45 +181,120 @@ final class ParagraphLayout {
                 p = span.end();
                 continue;
             }
-            var script = initialScript(p, span.end());
-            while (p < span.end()) {
-                int start = p;
-                int level = bidi.levelAt(start);
-                boolean rtl = (level & 1) != 0;
-                var font = (flags[start] & HARD) != 0 ? style.fonts().entries().getFirst()
-                        : style.fonts().cluster(text, p, next(p), rtl);
-                var current = UnicodeProperties.openTypeScriptTag(text.codePointAt(p));
-                if (!current.equals(DEFAULT)) script = current;
-                p = next(p);
-                if ((flags[start] & HARD) != 0) {
-                    script = initialScript(p, span.end());
-                } else {
-                    int safe = start;
-                    while (p < span.end() && (flags[p] & HARD) == 0
-                            && bidi.levelAt(p) == level) {
-                        if ((flags[p] & SOFT) != 0) safe = p;
-                        if (p - start >= CHUNK) {
-                            // Keep the word crossing a scratch boundary together whenever possible.
-                            if (safe - start >= CHUNK / 2) p = safe;
-                            break;
-                        }
-                        var tag = UnicodeProperties.openTypeScriptTag(text.codePointAt(p));
-                        if (!tag.equals(DEFAULT) && !tag.equals(script)) break;
-                        int q = next(p);
-                        if (!UnicodeProperties.isDefaultIgnorable(text.codePointAt(p))
-                                && style.fonts().cluster(text, p, q, rtl) != font) {
-                            q = bridgeNeutrals(p, span.end(), level, font, style.fonts());
-                            if (q == p) break;
-                        }
-                        p = q;
-                    }
-                }
-                items.add(new Item(start, p, style, style.resolve(font), script, null));
-            }
+            int end = (flags[span.end()] & STOP) != 0 ? span.end() : next(span.end());
+            if (constraints.writingMode().isVertical()
+                    && (style.textOrientation() == TextOrientation.CJK_SMART || style.combineDigits() > 0)) {
+                verticalItems(p, end, style);
+            } else itemizeRange(p, end, style);
+            p = end;
         }
     }
 
-    /// Keeps neutral punctuation in a covering fallback run bounded by the same face and bidi level.
+    private static final byte LATIN_GAP = (byte) 128;
+
+    private static boolean digit(int cp) { return cp >= '0' && cp <= '9'; }
+
+    private static boolean latin(int cp) {
+        return digit(cp) || cp >= 'A' && cp <= 'Z' || cp >= 'a' && cp <= 'z'
+                || cp >= 0xc0 && cp <= 0x24f && Character.isLetter(cp);
+    }
+
+    private static boolean bridge(int cp) {
+        return cp < 128 && " .,:;!?-_/+#@&'\"()%$".indexOf(cp) >= 0;
+    }
+
+    private static boolean boundary(int cp) {
+        return !latin(cp) && ".-+/_$%'".indexOf(cp) < 0;
+    }
+
+    private static boolean cjk(int cp) {
+        return Character.isIdeographic(cp) || cp >= 0x3040 && cp <= 0x30ff || cp >= 0xac00 && cp <= 0xd7a3;
+    }
+
+    /// Partition only at grapheme stops. Run-level policy changes retain source offsets.
+    private void verticalItems(int start, int end, TextStyle style) {
+        boolean smart = style.textOrientation() == TextOrientation.CJK_SMART;
+        var sideways = smart ? style.resized(style.fontSize()).textOrientation(TextOrientation.SIDEWAYS).build() : style;
+        var upright = smart ? style.resized(style.fontSize()).textOrientation(TextOrientation.UPRIGHT).build() : style;
+        int plain = start;
+        for (int p = start; p < end;) {
+            if (!latin(text.codePointAt(p))) {
+                p = next(p);
+                continue;
+            }
+            int a = p;
+            boolean numeric = true;
+            while (p < end && latin(text.codePointAt(p))) {
+                int q = next(p);
+                numeric &= digit(text.charAt(p)) && q == p + 1;
+                p = q;
+            }
+            boolean isolated = (a == start || boundary(text.codePointBefore(a)))
+                    && (p == end || boundary(text.codePointAt(p)));
+            boolean combine = numeric && isolated && p - a >= 2 && p - a <= style.combineDigits();
+            if (!smart && !combine) continue;
+            if (plain < a) itemizeRange(plain, a, style);
+            if (combine) {
+                var combined = style.resized(style.fontSize()).combineUpright(true).build();
+                items.add(new Item(a, p, combined, null, DEFAULT, null,
+                        group(text.substring(a, p), combined, null)));
+            } else if (isolated && p == a + 1 && text.charAt(a) < 128) {
+                itemizeRange(a, p, upright);
+            } else {
+                int last = p;
+                while (p < end && (latin(text.codePointAt(p)) || bridge(text.codePointAt(p)))) {
+                    if (text.charAt(p) != ' ') last = next(p);
+                    p = next(p);
+                }
+                p = last;
+                if (a > 0 && cjk(text.codePointBefore(a))) flags[a] |= LATIN_GAP;
+                if (p < text.length() && cjk(text.codePointAt(p))) flags[p] |= LATIN_GAP;
+                itemizeRange(a, p, sideways);
+            }
+            if (combine || smart) for (int q = next(a); q < p; q = next(q)) flags[q] |= JOIN;
+            plain = p;
+        }
+        if (plain < end) itemizeRange(plain, end, style);
+    }
+
+    private void itemizeRange(int p, int end, TextStyle style) {
+        var script = initialScript(p, end);
+        while (p < end) {
+            int start = p;
+            int level = bidi.levelAt(start);
+            boolean rtl = (level & 1) != 0;
+            var font = (flags[start] & HARD) != 0 ? style.fonts().entries().getFirst()
+                    : style.fonts().cluster(text, p, next(p), rtl);
+            var current = UnicodeProperties.openTypeScriptTag(text.codePointAt(p));
+            if (!current.equals(DEFAULT)) script = current;
+            p = next(p);
+            if ((flags[start] & HARD) != 0) {
+                script = initialScript(p, end);
+            } else {
+                int safe = start;
+                while (p < end && (flags[p] & HARD) == 0
+                        && bidi.levelAt(p) == level) {
+                    if ((flags[p] & SOFT) != 0) safe = p;
+                    if (p - start >= CHUNK) {
+                        // Keep the word crossing a scratch boundary together whenever possible.
+                        if (safe - start >= CHUNK / 2) p = safe;
+                        break;
+                    }
+                    var tag = UnicodeProperties.openTypeScriptTag(text.codePointAt(p));
+                    if (!tag.equals(DEFAULT) && !tag.equals(script)) break;
+                    int q = next(p);
+                    if (!UnicodeProperties.isDefaultIgnorable(text.codePointAt(p))
+                            && style.fonts().cluster(text, p, q, rtl) != font) {
+                        q = bridgeNeutrals(p, end, level, font, style.fonts());
+                        if (q == p) break;
+                    }
+                    p = q;
+                }
+            }
+            items.add(new Item(start, p, style, style.resolve(font), script, null));
+        }
+    }
+
     private int bridgeNeutrals(int start, int end, int level, FontEntry font, FontFallbackChain fonts) {
         if (font == fonts.entries().getFirst()) return start;
         boolean rtl = (level & 1) != 0;
@@ -256,8 +331,12 @@ final class ParagraphLayout {
 
     /// Always starts with disconnected joining state at a real line edge.
     ShapingBuffer shape(Item item, int start, int end, boolean rtl) {
-        return shaper.shape(text, start, end, Objects.requireNonNull(item.style),
+        var style = Objects.requireNonNull(item.style);
+        var buffer = shaper.shape(text, start, end, style,
                 Objects.requireNonNull(item.font), item.script, rtl, constraints.writingMode());
+        if (buffer.size > 0 && (flags[end] & LATIN_GAP) != 0)
+            buffer.advances[buffer.size - 1] += style.fontSize() * 0.15f;
+        return buffer;
     }
 
     /// Interpolates caret positions through a ligature at the original grapheme stops.
@@ -526,7 +605,17 @@ final class ParagraphLayout {
         var mode = constraints.writingMode();
         boolean vertical = mode.isVertical(), combine = vertical && style.combineUpright();
         float em = style.fontSize();
-        var base = nested(value, style.resized(em).build(), combine ? WritingMode.HORIZONTAL_TB : mode);
+        var builder = style.resized(em);
+        if (combine) {
+            var width = switch (value.codePointCount(0, value.length())) {
+                case 2 -> "hwid";
+                case 3 -> "twid";
+                case 4 -> "qwid";
+                default -> null;
+            };
+            if (width != null) builder.feature(new FontFeature(TableTag.of(width), 1));
+        }
+        var base = nested(value, builder.build(), combine ? WritingMode.HORIZONTAL_TB : mode);
         float advance = combine ? em : vertical ? base.extent().height() : base.extent().width();
         float before = combine ? em / 2 : base.firstBaseline();
         float after = combine ? em / 2 : (vertical ? base.extent().width() : base.extent().height()) - before;

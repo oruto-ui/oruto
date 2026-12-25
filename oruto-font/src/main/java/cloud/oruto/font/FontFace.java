@@ -43,7 +43,7 @@ public final class FontFace {
     /// Horizontal metric records.
     private final MemorySegment horizontal;
     /// Optional vertical metrics and legacy kerning.
-    private final @Nullable MemorySegment vertical, kern;
+    private final @Nullable MemorySegment vertical, kern, vorg;
     /// Long metric counts.
     private final int hCount, vCount;
     /// Borrowed compact outlines, interpreted only on demand.
@@ -92,6 +92,18 @@ public final class FontFace {
         var hhea = required(HHEA);
         horizontal = required(HMTX);
         hCount = metricCount(hhea, horizontal);
+        vorg = tableData(VORG);
+        if (vorg != null) {
+            if (vorg.byteSize() < 8 || u16(vorg, 0) != 1 || u16(vorg, 2) != 0
+                    || vorg.byteSize() < 8 + 4L * u16(vorg, 6))
+                throw new CorruptFontException("Invalid VORG header");
+            int previous = -1;
+            for (int i = 0; i < u16(vorg, 6); i++) {
+                int id = u16(vorg, 8 + i * 4);
+                if (id <= previous || id >= glyphCount) throw new CorruptFontException("Invalid VORG glyph index");
+                previous = id;
+            }
+        }
         vertical = hasVerticalMetrics() ? required(VMTX) : null;
         vCount = vertical == null ? 0 : metricCount(required(VHEA), vertical);
         @Nullable MemorySegment os = tableData(OS2);
@@ -140,6 +152,7 @@ public final class FontFace {
         cmap = source.cmap;
         horizontal = source.horizontal;
         vertical = source.vertical;
+        vorg = source.vorg;
         kern = source.kern;
         hCount = source.hCount;
         vCount = source.vCount;
@@ -604,4 +617,27 @@ public final class FontFace {
                 HMTX.value(), new byte[]{2, 0, 0, 0}, MAXP.value(), new byte[]{0, 1, 0, 0, 0, 1}));
         return parse(MemorySegment.ofArray(cloud.oruto.font.internal.Sfnt.write(0, java.util.List.of(face))));
     }
+
+    /// Whether vertical origins are explicit or derivable from vertical metrics.
+    public boolean hasVerticalOrigin() { return vorg != null || hasVerticalMetrics(); }
+
+    /// Vertical origin relative to the horizontal baseline, in font units.
+    public int verticalOriginY(int glyphId) {
+        Objects.checkIndex(glyphId, glyphCount);
+        if (vorg != null) {
+            int lo = 0, hi = u16(vorg, 6);
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                int offset = 8 + mid * 4;
+                int id = u16(vorg, offset);
+                if (glyphId == id) return s16(vorg, offset + 2);
+                if (glyphId < id) hi = mid;
+                else lo = mid + 1;
+            }
+            return s16(vorg, 4);
+        }
+        if (vertical == null) return (verticalAdvance(glyphId) + metrics.ascent() + metrics.descent()) / 2;
+        return outlines == null ? metrics.ascent() : outlines.yMax(glyphId, metrics.ascent()) + topSideBearing(glyphId);
+    }
+
 }

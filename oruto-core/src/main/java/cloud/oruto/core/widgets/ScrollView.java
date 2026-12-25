@@ -1,6 +1,8 @@
 package cloud.oruto.core.widgets;
 
 import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.text.WritingMode;
 import cloud.oruto.core.component.ContainerWidget;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.input.EventPhase;
@@ -30,6 +32,8 @@ public final class ScrollView extends ContainerWidget {
     private boolean fitWidth;
     /// Constrain height for horizontally scrolling columns.
     private boolean fitHeight;
+    private boolean initializedRtlAnchor;
+    private float previousMaxScrollX;
 
     /// Starts with empty content.
     public ScrollView() {
@@ -49,7 +53,9 @@ public final class ScrollView extends ContainerWidget {
         if (event.action() != PointerAction.SCROLL || cx.isDefaultPrevented()) return;
         double maxX = Math.max(0d, contentWidth - viewportWidth);
         double maxY = Math.max(0d, contentHeight - viewportHeight);
-        double dx = fitHeight && event.scrollDeltaX() == 0 ? event.scrollDeltaY() : event.scrollDeltaX();
+        double dx = fitHeight && event.scrollDeltaX() == 0
+                ? (environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL ? -1 : 1) * event.scrollDeltaY()
+                : event.scrollDeltaX();
         double nextX = Math.clamp(scrollX + dx, 0d, maxX);
         double nextY = Math.clamp(scrollY + event.scrollDeltaY(), 0d, maxY);
         if (nextX != scrollX || nextY != scrollY) {
@@ -158,6 +164,16 @@ public final class ScrollView extends ContainerWidget {
         var size = viewport(constraints);
         viewportWidth = size.width();
         viewportHeight = size.height();
+        float maxX = Math.max(0, contentWidth - viewportWidth);
+        if (fitHeight && cx.writingMode() == WritingMode.VERTICAL_RL) {
+            double fromRight = initializedRtlAnchor ? Math.max(0d, previousMaxScrollX - scrollX) : 0;
+            scrollX = Math.clamp(maxX - fromRight, 0d, maxX);
+            initializedRtlAnchor = maxX > 0;
+        } else if (initializedRtlAnchor) {
+            initializedRtlAnchor = false;
+            scrollX = 0;
+        }
+        previousMaxScrollX = maxX;
         return size;
     }
 
@@ -173,4 +189,11 @@ public final class ScrollView extends ContainerWidget {
         float height = Float.isFinite(constraints.maxHeight()) ? constraints.maxHeight() : constraints.minHeight();
         return LayoutMetrics.of(width, height);
     }
+
+    /// Returns to the first column, on the right for right-to-left vertical flow.
+    public ScrollView scrollToStart() {
+        return scrollTo(fitHeight && environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
+                ? previousMaxScrollX : 0, 0);
+    }
+
 }
