@@ -507,3 +507,11 @@ ct-avatars = チームアバター
 ct-skeleton-toggle = スケルトン表示
 ct-empty-title = 一致する項目がありません
 ct-empty-body = 条件を変更するか読み込み状態を切り替え、シマー表示を確認できます。
+
+co-tab-board = タスクボード
+co-board-hint = カードを列間で移動したり、列内で並べ替えたりできます。
+co-board-backlog = バックログ
+co-board-progress = 進行中
+co-board-done = 完了
+co-board-reset = ボードをリセット
+co-board-empty = ここにタスクをドロップ

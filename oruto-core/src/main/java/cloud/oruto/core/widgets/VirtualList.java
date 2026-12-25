@@ -215,6 +215,11 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
         return heights.top(values.size());
     }
 
+    /// Last measured logical viewport height.
+    public float viewportHeight() {
+        return viewport;
+    }
+
     /// Current first visible key and intra-item reading offset, absent for an empty viewport.
     public @Nullable ScrollAnchor anchor() {
         int index = heights.at(offset);

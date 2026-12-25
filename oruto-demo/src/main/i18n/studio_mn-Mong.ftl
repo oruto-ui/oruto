@@ -507,3 +507,11 @@ ct-avatars = ᠪᠠᠭ ᠤᠨ ᠵᠢᠷᠤᠭ
 ct-skeleton-toggle = ᠠᠴᠢᠶᠠᠯᠠᠬᠤ ᠬᠡᠯᠪᠡᠷᠢ
 ct-empty-title = ᠲᠣᠬᠢᠷᠠᠬᠤ ᠦᠷ᠎ᠡ ᠳ᠋ᠦᠩ ᠦᠭᠡᠢ
 ct-empty-body = ᠬᠠᠢᠯᠲᠠ ᠪᠠᠨ ᠥᠪᠡᠷᠴᠢᠯᠡᠬᠦ ᠪᠤᠶᠤ ᠠᠴᠢᠶᠠᠯᠠᠬᠤ ᠲᠥᠯᠥᠪ ᠢ ᠰᠣᠯᠢᠭᠠᠷᠠᠢ᠃
+
+co-tab-board = ᠠᠵᠢᠯ ᠤᠨ ᠰᠠᠮᠪᠠᠷ᠎ᠠ
+co-board-hint = ᠬᠠᠷᠲ ᠢ ᠪᠠᠭᠠᠨ᠎ᠠ ᠬᠣᠭᠣᠷᠣᠨᠳᠤ ᠴᠢᠷᠴᠦ ᠰᠣᠯᠢᠬᠤ ᠪᠤᠶᠤ ᠳᠠᠷᠠᠭ᠎ᠠ ᠶᠢ ᠰᠣᠯᠢᠭᠠᠷᠠᠢ᠃
+co-board-backlog = ᠬᠦᠯᠢᠶᠡᠬᠦ
+co-board-progress = ᠬᠢᠭᠳᠡᠵᠦ ᠪᠠᠢᠨ᠎ᠠ
+co-board-done = ᠳᠠᠭᠤᠰᠪᠠ
+co-board-reset = ᠰᠠᠮᠪᠠᠷ᠎ᠠ ᠪᠡᠨ ᠰᠡᠷᠭᠦᠭᠡᠬᠦ
+co-board-empty = ᠡᠨᠳᠡ ᠠᠵᠢᠯ ᠲᠠᠯᠪᠢᠭᠠᠷᠠᠢ

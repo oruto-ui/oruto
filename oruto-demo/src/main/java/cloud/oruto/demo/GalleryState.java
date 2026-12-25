@@ -68,6 +68,82 @@ final class GalleryState {
     @NotNullByDefault
     record StreamEvent(long seq, String timestamp, String level, String source, String message) {}
 
+    /// Immutable task card backing the drag-and-drop Kanban board in Collections.
+    @NotNullByDefault
+    record TaskCard(String id, String title, String tag) {}
+
+    /// Initial Backlog cards for the Kanban drag-and-drop showcase.
+    private static final @Unmodifiable List<TaskCard> DEFAULT_BACKLOG = List.of(
+            new TaskCard("t1", "Audit focus ring tokens", "Design"),
+            new TaskCard("t2", "Profile sparse strip batching", "GPU"),
+            new TaskCard("t3", "Document DragManager invariants", "Docs"));
+
+    /// Initial In Progress cards for the Kanban drag-and-drop showcase.
+    private static final @Unmodifiable List<TaskCard> DEFAULT_IN_PROGRESS = List.of(
+            new TaskCard("t4", "In-app drag & drop engine", "Core"),
+            new TaskCard("t5", "Auto-scroll edge hot-zones", "Input"));
+
+    /// Initial Done cards for the Kanban drag-and-drop showcase.
+    private static final @Unmodifiable List<TaskCard> DEFAULT_DONE = List.of(
+            new TaskCard("t6", "ColorPicker OKLCH support", "Widgets"));
+
+    /// Backlog column items for the Kanban board.
+    final Signal<List<TaskCard>> kanbanBacklog = Signal.of(DEFAULT_BACKLOG);
+    /// In Progress column items for the Kanban board.
+    final Signal<List<TaskCard>> kanbanInProgress = Signal.of(DEFAULT_IN_PROGRESS);
+    /// Done column items for the Kanban board.
+    final Signal<List<TaskCard>> kanbanDone = Signal.of(DEFAULT_DONE);
+
+    /// Returns the column signal for a stable board column index (0 = Backlog, 1 = In Progress, 2 = Done).
+    Signal<List<TaskCard>> kanbanColumn(int column) {
+        return switch (column) {
+            case 0 -> kanbanBacklog;
+            case 1 -> kanbanInProgress;
+            default -> kanbanDone;
+        };
+    }
+
+    /// Moves a task card to {@code targetColumn} at optional {@code beforeId} insertion point (or tail if null).
+    void moveTask(String taskId, int targetColumn, @Nullable String beforeId) {
+        if (taskId.equals(beforeId)) return;
+        @Nullable TaskCard found = null;
+        var columns = List.of(kanbanBacklog, kanbanInProgress, kanbanDone);
+        for (var col : columns) {
+            var current = col.peek();
+            for (var card : current) {
+                if (card.id().equals(taskId)) {
+                    found = card;
+                    var next = new ArrayList<>(current);
+                    next.remove(card);
+                    col.set(List.copyOf(next));
+                    break;
+                }
+            }
+            if (found != null) break;
+        }
+        if (found == null) return;
+        var dest = kanbanColumn(targetColumn);
+        var next = new ArrayList<>(dest.peek());
+        int insertAt = next.size();
+        if (beforeId != null) {
+            for (int i = 0; i < next.size(); i++) {
+                if (next.get(i).id().equals(beforeId)) {
+                    insertAt = i;
+                    break;
+                }
+            }
+        }
+        next.add(insertAt, found);
+        dest.set(List.copyOf(next));
+    }
+
+    /// Restores the default Kanban board task distribution.
+    void resetKanban() {
+        kanbanBacklog.set(DEFAULT_BACKLOG);
+        kanbanInProgress.set(DEFAULT_IN_PROGRESS);
+        kanbanDone.set(DEFAULT_DONE);
+    }
+
     // --- Shell & Runtime ---
 
     /// Resolved UI display language, independent of edited documents.

@@ -12,6 +12,8 @@ import cloud.oruto.core.component.Switch;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.TextInput;
 import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.dnd.DragDataKey;
+import cloud.oruto.core.dnd.DragPreview;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.AnchorGravity;
 import cloud.oruto.core.widgets.Box;
@@ -26,7 +28,12 @@ import cloud.oruto.i18n.LocaleFormatter;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.Badge;
+import cloud.oruto.widgets.BadgeVariant;
 import cloud.oruto.widgets.ContextMenu;
+import cloud.oruto.widgets.Draggable;
+import cloud.oruto.widgets.DropIndicator;
+import cloud.oruto.widgets.DropZone;
 import cloud.oruto.widgets.MenuItem;
 import cloud.oruto.widgets.SplitOrientation;
 import cloud.oruto.widgets.SplitPane;
@@ -53,6 +60,9 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Full-height virtualized collections workspace with a 25,000-item explorer and live event stream.
 @NotNullByDefault
 final class CollectionsPage {
+    /// Typed drag payload key shared by Kanban task cards and columns.
+    private static final DragDataKey<GalleryState.TaskCard> TASK_CARD_KEY = DragDataKey.of("kanban-task");
+
     /// Utility container only.
     private CollectionsPage() {}
 
@@ -70,7 +80,8 @@ final class CollectionsPage {
         var header = GalleryComponents.pageHeader(m.coTitle(), null, countBadge);
         var tabs = Tabs.of(List.of(
                 TabItem.of(0, m.coTabExplorer(), () -> explorerTab(state)),
-                TabItem.of(1, m.coTabStream(), () -> streamTab(state))), 0);
+                TabItem.of(1, m.coTabStream(), () -> streamTab(state)),
+                TabItem.of(2, m.coTabBoard(), () -> boardTab(state))), 0);
 
         return Box.create().style(s -> s.paddingInline(24f).paddingBlock(18f)).child(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
@@ -162,6 +173,106 @@ final class CollectionsPage {
         return Box.create().style(s -> s.paddingBlock(12f)).child(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(toolbar, FlexItem.grow(1).applyTo(body)));
+    }
+
+    /// Builds Tab 2: interactive drag-and-drop Kanban task board supporting cross-column moves and reordering.
+    private static Widget boardTab(GalleryState state) {
+        var m = state.messages();
+        var toolbar = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItem.grow(1).applyTo(GalleryComponents.text(m.coBoardHint(), 12.5f, 400, true).maxLines(2)),
+                ActionButton.of(m.coBoardReset(), state::resetKanban)
+                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE));
+
+        var columns = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexItem.grow(1).applyTo(kanbanColumn(state, 0, m.coBoardBacklog())),
+                FlexItem.grow(1).applyTo(kanbanColumn(state, 1, m.coBoardProgress())),
+                FlexItem.grow(1).applyTo(kanbanColumn(state, 2, m.coBoardDone())));
+
+        var body = new EnvironmentProvider(
+                Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), columns);
+        return Box.create().style(s -> s.paddingBlock(12f)).child(
+                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(toolbar, FlexItem.grow(1).applyTo(body)));
+    }
+
+    /// Builds a single drop-accepting Kanban column.
+    private static Widget kanbanColumn(GalleryState state, int columnIndex, String title) {
+        var m = state.messages();
+        var listSignal = state.kanbanColumn(columnIndex);
+        var header = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                GalleryComponents.text(title, 13f, 600, false).maxLines(1),
+                FlexItem.grow(1).applyTo(Box.create()),
+                GalleryComponents.badge(() -> String.valueOf(listSignal.get().size()),
+                        columnIndex == 2 ? GalleryComponents.Tone.POSITIVE
+                                : columnIndex == 1 ? GalleryComponents.Tone.ACCENT
+                                : GalleryComponents.Tone.NEUTRAL));
+
+        var cardsView = Switch.of(listSignal, items -> {
+            if (items.isEmpty()) {
+                return Box.create().style(s -> s.paddingBlock(24f).paddingInline(12f)).child(
+                        GalleryComponents.text(m.coBoardEmpty(), 12f, 400, true).maxLines(1));
+            }
+            var children = new java.util.ArrayList<Widget>(items.size());
+            for (var card : items) {
+                children.add(kanbanCard(state, columnIndex, card));
+            }
+            return Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .children(children.toArray(Widget[]::new));
+        });
+
+        var inner = Box.create().style(s -> s.paddingInline(12f).paddingBlock(12f)).child(
+                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(header, FlexItem.grow(1).applyTo(cardsView)));
+
+        var dropColumn = DropZone.of(inner, TASK_CARD_KEY)
+                .cornerRadius(10f)
+                .indicator(DropIndicator.INSIDE)
+                .onDrop((card, event) -> state.moveTask(card.id(), columnIndex, null));
+
+        var frame = Box.create().child(dropColumn);
+        frame.style(s -> s.rounded(10f).borderWidth(1f)
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(frame.environment()).palette().surfaceSubtle()))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(frame.environment()).palette().borderSubtle()));
+        return frame;
+    }
+
+    /// Builds a draggable Kanban task card that also accepts reordering drops before or after itself.
+    private static Widget kanbanCard(GalleryState state, int columnIndex, GalleryState.TaskCard card) {
+        var content = Box.create().child(
+                Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.START).children(
+                        GalleryComponents.text(card.title(), 12.5f, 600, false).maxLines(2),
+                        Badge.of(card.tag()).variant(BadgeVariant.SOFT)));
+        content.style(s -> s.paddingInline(12f).paddingBlock(10f).rounded(8f).borderWidth(1f)
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(content.environment()).palette().surface()))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(content.environment()).palette().borderSubtle()));
+
+        var draggable = Draggable.of(content, TASK_CARD_KEY, card)
+                .preview(DragPreview.label(card.title()));
+
+        return DropZone.of(draggable, TASK_CARD_KEY)
+                .cornerRadius(8f)
+                .highlightWhileOver(false)
+                .accept(event -> {
+                    @Nullable var dragged = event.payload().get(TASK_CARD_KEY);
+                    return dragged != null && !dragged.id().equals(card.id());
+                })
+                .indicatorResolver(event -> event.localY() < event.targetBounds().height() * 0.5f
+                        ? DropIndicator.BEFORE : DropIndicator.AFTER)
+                .onDrop((dragged, event) -> {
+                    boolean before = event.localY() < event.targetBounds().height() * 0.5f;
+                    @Nullable String beforeId = card.id();
+                    if (!before) {
+                        var current = state.kanbanColumn(columnIndex).peek();
+                        beforeId = null;
+                        for (int i = 0; i < current.size() - 1; i++) {
+                            if (current.get(i).id().equals(card.id())) {
+                                beforeId = current.get(i + 1).id();
+                                break;
+                            }
+                        }
+                    }
+                    state.moveTask(dragged.id(), columnIndex, beforeId);
+                });
     }
 
     /// Builds Tab 1: end-anchored live telemetry stream backed by VirtualList.

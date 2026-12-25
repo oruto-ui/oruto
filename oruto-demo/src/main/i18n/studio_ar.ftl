@@ -514,3 +514,11 @@ ct-avatars = صور الفريق
 ct-skeleton-toggle = هيكل التحميل
 ct-empty-title = لا توجد نتائج مطابقة
 ct-empty-body = عدّل عوامل التصفية أو بدّل حالة التحميل لمعاينة تأثير التموج.
+
+co-tab-board = لوحة المهام
+co-board-hint = اسحب البطاقات بين الأعمدة أو أعد ترتيبها داخل العمود.
+co-board-backlog = قيد الانتظار
+co-board-progress = قيد التنفيذ
+co-board-done = مكتمل
+co-board-reset = إعادة تعيين اللوحة
+co-board-empty = أفلت مهمة هنا

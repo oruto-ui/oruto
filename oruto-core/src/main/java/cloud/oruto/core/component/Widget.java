@@ -1,5 +1,7 @@
 package cloud.oruto.core.component;
 
+import cloud.oruto.core.dnd.DragSourceHandler;
+import cloud.oruto.core.dnd.WidgetDropHandler;
 import cloud.oruto.core.focus.*;
 import cloud.oruto.core.input.UiNavigationEvent;
 import cloud.oruto.spi.surface.CursorShape;
@@ -80,6 +82,12 @@ public abstract class Widget implements LayoutParticipant {
     private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<KeyEvent>>>> KEYBOARD = new PropertyKey<>();
     /// Optional exact extent, subject to parent limits.
     private static final PropertyKey<Size> FIXED = new PropertyKey<>();
+    /// Optional in-app drag source handler.
+    private static final PropertyKey<DragSourceHandler> DRAG_SOURCE = new PropertyKey<>();
+    /// Optional custom drag activation distance in logical units.
+    private static final PropertyKey<Float> DRAG_THRESHOLD = new PropertyKey<>();
+    /// Optional in-app drop target handler.
+    private static final PropertyKey<WidgetDropHandler> DROP_TARGET = new PropertyKey<>();
     /// Whether the scene fragment may be shared across commits.
     private static final PropertyKey<Boolean> REPAINT = new PropertyKey<>();
     /// Independent of user business keys.
@@ -304,7 +312,8 @@ public abstract class Widget implements LayoutParticipant {
     public final HitTestPolicy hitTestPolicy() {
         @Nullable HitTestPolicy policy = property(POLICY);
         if (policy != null) return policy;
-        return property(POINTER) != null || isFocusable() ? HitTestPolicy.OPAQUE : HitTestPolicy.PASSTHROUGH;
+        return property(POINTER) != null || property(DRAG_SOURCE) != null || property(DROP_TARGET) != null
+                || isFocusable() ? HitTestPolicy.OPAQUE : HitTestPolicy.PASSTHROUGH;
     }
 
     /// Enables a minimum 44 dp target for direct touch.
@@ -777,6 +786,44 @@ public abstract class Widget implements LayoutParticipant {
     /// Observes FOCUS_OUT events.
     public final Widget onFocusOut(Consumer<FocusEvent> listener) {
         return listenFocus(FocusEventKind.FOCUS_OUT, listener);
+    }
+
+    /// Installs or clears an in-app drag source handler using default pointer thresholds.
+    public final Widget dragSource(@Nullable DragSourceHandler handler) {
+        return dragSource(handler, -1f);
+    }
+
+    /// Installs or clears an in-app drag source handler with an explicit activation threshold in dp.
+    /// Negative thresholds select the platform defaults (5 dp mouse/pen, 8 dp touch).
+    public final Widget dragSource(@Nullable DragSourceHandler handler, float thresholdDp) {
+        checkMutation();
+        if (handler != null && Float.isNaN(thresholdDp)) {
+            throw new IllegalArgumentException("Drag threshold must not be NaN");
+        }
+        setProperty(DRAG_SOURCE, handler);
+        store(DRAG_THRESHOLD, handler == null || thresholdDp < 0f ? null : thresholdDp);
+        return this;
+    }
+
+    /// Returns the attached drag source handler, or {@code null} if absent.
+    public final @Nullable DragSourceHandler dragSource() {
+        return property(DRAG_SOURCE);
+    }
+
+    /// Returns the explicit drag activation threshold in dp, or {@code -1f} when using defaults.
+    public final float dragThresholdDp() {
+        @Nullable Float value = property(DRAG_THRESHOLD);
+        return value == null ? -1f : value;
+    }
+
+    /// Installs or clears an in-app drop target handler.
+    public final Widget dropTarget(@Nullable WidgetDropHandler handler) {
+        return setProperty(DROP_TARGET, handler);
+    }
+
+    /// Returns the attached drop target handler, or {@code null} if absent.
+    public final @Nullable WidgetDropHandler dropTarget() {
+        return property(DROP_TARGET);
     }
 
     /// Allows inline targets to refine the default cursor.

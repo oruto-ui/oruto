@@ -7,6 +7,7 @@ import cloud.oruto.base.reactive.ReactiveContext;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.component.WidgetHost;
+import cloud.oruto.core.dnd.DragManager;
 import cloud.oruto.core.focus.FocusManager;
 import cloud.oruto.core.input.HitTestSnapshot;
 import cloud.oruto.core.input.InputDispatcher;
@@ -81,6 +82,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     private final ArrayDeque<HitTestSnapshot> hitHistory = new ArrayDeque<>(4);
     /// Input path and capture storage, reused across commits.
     private final InputDispatcher input = new InputDispatcher(this);
+    /// In-app typed drag and drop coordinator.
+    private final DragManager drag = new DragManager(this);
     /// Resolves focus using the currently presented tree.
     private final FocusManager focus = new FocusManager(this, this::restoreAncestorFocus);
     /// Dormant until a consumer subscribes.
@@ -146,6 +149,12 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         return input;
     }
 
+    /// In-app drag and drop coordinator.
+    public DragManager dragManager() {
+        checkThread();
+        return drag;
+    }
+
     /// Current window's logical focus.
     public FocusManager focusManager() {
         checkThread();
@@ -176,9 +185,13 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     @Override
     protected void retireInteraction(Widget widget) {
         try {
-            input.onUnmount(widget);
+            drag.onUnmount(widget);
         } finally {
-            focus.onUnmount(widget);
+            try {
+                input.onUnmount(widget);
+            } finally {
+                focus.onUnmount(widget);
+            }
         }
     }
 
@@ -333,7 +346,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                 while (true) {
                     @Nullable Widget activeRoot = root();
                     try {
-                        candidate = projector.stage(activeRoot, commitVersion() + 1, size, scale, background);
+                        candidate = projector.stage(activeRoot, commitVersion() + 1, size, scale, background,
+                                drag.overlayPainter());
                         geometry = hits != null && !hitGeometryDirty && hits.surfaceGeneration() == surfaceGeneration
                                 && (pending & ~(DirtyDomain.PAINT.mask() | DirtyDomain.REACTIVE.mask() | DirtyDomain.SEMANTICS.mask())) == 0
                                 ? hits.withVersion(commitVersion() + 1)

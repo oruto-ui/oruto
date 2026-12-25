@@ -59,6 +59,8 @@ public final class InputDispatcher {
     private final boolean[] composingKeys = new boolean[PhysicalKey.values().length];
     /// Small list of active pointers. Integer ids are never boxed.
     private final List<Capture> captures = new ArrayList<>();
+    /// Tracks whether the most recent routePointer call had default prevented.
+    private boolean lastPointerDefaultPrevented;
     /// Tracks whether any visited target handled focus during the current pointer dispatch.
     private boolean pointerFocusHandled;
     /// Target first, then its ancestors.
@@ -240,6 +242,7 @@ public final class InputDispatcher {
     /// Clears hover and cancels all active pointer captures (for example on window deactivation).
     public void cancelAllInteractions() {
         runtime.checkThread();
+        runtime.dragManager().cancel();
         if (hovered != null) hover(null, null);
         for (int i = captures.size() - 1; i >= 0; i--) {
             if (i < captures.size()) abort(captures.get(i));
@@ -309,8 +312,13 @@ public final class InputDispatcher {
     private boolean pointerEvent(PointerEvent event) {
         @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
         @Nullable Capture active = capture(event.pointerId());
+        var drag = runtime.dragManager();
         if (frame == null || event.surfaceGeneration() != runtime.surfaceGeneration()
                 || event.surfaceGeneration() != frame.surfaceGeneration()) {
+            if (event.action() == PointerAction.CANCEL && drag.isDraggingPointer(event.pointerId())) {
+                drag.handleActivePointer(frame == null ? new HitTestSnapshot(0, runtime.surfaceGeneration(),
+                        new cloud.oruto.base.geometry.Size(0, 0), 1f, null) : frame, event);
+            }
             if (active != null && active.surface != runtime.surfaceGeneration()) {
                 abort(active);
             }
@@ -318,6 +326,20 @@ public final class InputDispatcher {
         }
         if (event.presentedCommitVersion() > frame.commitVersion()
                 || active != null && event.presentedCommitVersion() < active.firstVersion) return false;
+        if (event.action() == PointerAction.MOVE && drag.isArmed(event.pointerId())) {
+            final @Nullable Capture capturedBeforeDrag = active;
+            if (drag.tryPromoteOnMove(frame, event, () -> {
+                if (capturedBeforeDrag != null) abort(capturedBeforeDrag);
+            })) {
+                return true;
+            }
+        }
+        if (drag.isDraggingPointer(event.pointerId())) {
+            return drag.handleActivePointer(frame, event);
+        }
+        if (event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL) {
+            drag.handleActivePointer(frame, event);
+        }
         int index = frame.hitIndex(event.x(), event.y(), event.kind(), frame.entries().size());
         if (active != null && (active.surface != event.surfaceGeneration()
                 || !active.mount.equals(active.target.widget().mountId())
@@ -356,6 +378,8 @@ public final class InputDispatcher {
             runtime.focusManager().clearFocus();
         }
         boolean routed = false;
+        boolean downPrevented = false;
+        @Nullable HitTestEntry initialDownEntry = index >= 0 ? frame.entries().get(index) : null;
         pointerFocusHandled = false;
         while (index >= 0) {
             var entry = frame.entries().get(index);
@@ -363,12 +387,16 @@ public final class InputDispatcher {
             routed = true;
             boolean passThrough = entry.policy() == HitTestPolicy.TRANSLUCENT;
             boolean stopped = routePointer(event, entry.widget(), entry.partId(), true, !passThrough);
+            downPrevented |= lastPointerDefaultPrevented;
             if (!passThrough || stopped || capture(event.pointerId()) != null
                     || frame.commitVersion() != event.presentedCommitVersion()) {
                 pointerFocusHandled = true;
                 break;
             }
             index = frame.hitIndex(event.x(), event.y(), event.kind(), index);
+        }
+        if (event.action() == PointerAction.DOWN && event.button() <= 1 && !downPrevented && initialDownEntry != null) {
+            drag.armPointerDown(frame, initialDownEntry, event);
         }
         if (routed && !pointerFocusHandled && event.action() == PointerAction.DOWN && event.button() <= 1) {
             runtime.focusManager().clearFocus();
@@ -484,6 +512,7 @@ public final class InputDispatcher {
                     }
                 }
             }
+            lastPointerDefaultPrevented = pointer.isDefaultPrevented();
             return stopped || pointer.isPropagationStopped();
         } finally {
             pointer.end();
@@ -495,7 +524,10 @@ public final class InputDispatcher {
 
     /// Semantic cancel needs to distinguish consumed keys from merely delivered ones.
     private boolean keyEvent(KeyEvent event, boolean requireConsumption) {
-        if (event.action() == KeyAction.DOWN && event.physicalKey() == PhysicalKey.ESCAPE) dismissHints();
+        if (event.action() == KeyAction.DOWN && event.physicalKey() == PhysicalKey.ESCAPE) {
+            dismissHints();
+            if (runtime.dragManager().cancelOnEscape()) return true;
+        }
         if (keyFilter != null && keyFilter.test(event)) return true;
         int key = event.physicalKey().ordinal();
         if (composingKeys[key]) {

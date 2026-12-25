@@ -19,6 +19,7 @@ module cloud.oruto.core {
     exports cloud.oruto.core.widgets;
     exports cloud.oruto.core.scene;
     exports cloud.oruto.core.input;
+    exports cloud.oruto.core.dnd;
     exports cloud.oruto.core.focus;
     exports cloud.oruto.core.font;
     exports cloud.oruto.core.control;

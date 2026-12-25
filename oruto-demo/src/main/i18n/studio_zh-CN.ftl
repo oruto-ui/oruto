@@ -507,3 +507,11 @@ ct-avatars = 成员头像
 ct-skeleton-toggle = 加载骨架屏
 ct-empty-title = 暂无匹配记录
 ct-empty-body = 调整筛选条件或切换加载状态以预览骨架占位效果。
+
+co-tab-board = 任务看板
+co-board-hint = 可跨列拖拽卡片或在同列内调整顺序。
+co-board-backlog = 待办
+co-board-progress = 进行中
+co-board-done = 已完成
+co-board-reset = 重置看板
+co-board-empty = 将任务拖放到此处

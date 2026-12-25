@@ -510,3 +510,11 @@ ct-avatars = Team avatars
 ct-skeleton-toggle = Loading skeleton
 ct-empty-title = No matching records
 ct-empty-body = Adjust filters or toggle loading state to inspect placeholder shimmer.
+
+co-tab-board = Task Board
+co-board-hint = Drag cards across columns or reorder within a column.
+co-board-backlog = Backlog
+co-board-progress = In Progress
+co-board-done = Done
+co-board-reset = Reset Board
+co-board-empty = Drop a task here

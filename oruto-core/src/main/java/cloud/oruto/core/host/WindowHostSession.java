@@ -499,12 +499,17 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private void syncCursor() {
         if (cursor == null) return;
         var next = CursorShape.DEFAULT;
-        @Nullable var hits = ui.lastHitTestSnapshot();
-        if (hover != null && hits != null) {
-            @Nullable var capture = ui.inputDispatcher().capturedTarget(hover.pointerId());
-            @Nullable var entry = capture == null ? hits.hitTest(hover.x(), hover.y(), hover.kind())
-                    : hits.entry(capture.widget(), capture.partId());
-            if (entry != null) next = entry.widget().cursorShape(entry.disabled(), capture != null);
+        var drag = ui.dragManager();
+        if (drag.isDragging().peek()) {
+            next = drag.activeEffect().toCursorShape();
+        } else {
+            @Nullable var hits = ui.lastHitTestSnapshot();
+            if (hover != null && hits != null) {
+                @Nullable var capture = ui.inputDispatcher().capturedTarget(hover.pointerId());
+                @Nullable var entry = capture == null ? hits.hitTest(hover.x(), hover.y(), hover.kind())
+                        : hits.entry(capture.widget(), capture.partId());
+                if (entry != null) next = entry.widget().cursorShape(entry.disabled(), capture != null);
+            }
         }
         if (next != lastCursor) {
             cursor.setCursor(next);
