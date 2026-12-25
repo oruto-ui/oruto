@@ -25,6 +25,9 @@ dependencies {
             "core", "widgets", "devtools", "webview", "i18n", "test", "platform-web", "demo")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
+    for (example in listOf("example-common", "example-chat")) {
+        coreClasses(project(path = ":examples:$example", configuration = "architectureClasses"))
+    }
     testCompileOnly(libs.jetbrains.annotations)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

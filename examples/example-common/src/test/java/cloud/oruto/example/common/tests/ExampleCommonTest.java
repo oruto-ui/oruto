@@ -1,0 +1,79 @@
+package cloud.oruto.example.common.tests;
+
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.core.widgets.Box;
+import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.example.common.ExampleAppHost;
+import cloud.oruto.example.common.ExampleImageRegistry;
+import cloud.oruto.example.common.ExampleLaunchOptions;
+import cloud.oruto.render.cpu.CpuAlphaMode;
+import cloud.oruto.render.cpu.CpuPixelFormat;
+import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Verifies argument parsing, PNG round-trip pinning, and headless execution in `example-common`.
+@NotNullByDefault
+class ExampleCommonTest {
+    /// Parses standard CLI options including theme, web overrides, and smoke flag.
+    @Test
+    void parsesLaunchOptions() {
+        var options = ExampleLaunchOptions.parse(new String[]{
+                "--platform=headless", "--backend=cpu", "--theme=dark", "--smoke",
+                "--web-host=0.0.0.0", "--web-port=9090", "--web-no-auth"
+        });
+        assertEquals("headless", options.platform());
+        assertEquals("cpu", options.backend());
+        assertEquals("dark", options.theme());
+        assertTrue(options.smoke());
+        assertEquals("0.0.0.0", options.webOptions().get("web.host"));
+        assertEquals("9090", options.webOptions().get("web.port"));
+        assertEquals("false", options.webOptions().get("web.requireAuth"));
+        assertThrows(IllegalArgumentException.class, () -> ExampleLaunchOptions.parse(new String[]{"--theme=sepia"}));
+    }
+
+    /// Registers raw pixels, round-trips PNG decoding, and releases tracked resources cleanly.
+    @Test
+    void imageRegistryRoundTrip() {
+        var tracker = new ResourceLifecycleTracker();
+        try (var registry = new ExampleImageRegistry(tracker)) {
+            byte[] rgba = new byte[4 * 4 * 4];
+            for (int i = 0; i < rgba.length; i += 4) {
+                rgba[i] = 24;
+                rgba[i + 1] = (byte) 128;
+                rgba[i + 2] = (byte) 240;
+                rgba[i + 3] = (byte) 255;
+            }
+            var first = registry.registerPixels(4, 4, 16,
+                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, rgba);
+            assertNotNull(registry.resolve(first.id()));
+            assertTrue(first.pngBytes().length > 0);
+            var second = registry.registerEncodedImage(first.pngBytes());
+            assertEquals(4, second.width());
+            assertEquals(4, second.height());
+            registry.release(first.id());
+            assertNull(registry.resolve(first.id()));
+        }
+        assertEquals(0, tracker.activeResourceCount());
+    }
+
+    /// Launches a headless example window and exports a non-empty PNG preview.
+    @Test
+    void headlessSmokeAndPreview(@TempDir Path dir) throws Exception {
+        Path preview = dir.resolve("sample.png");
+        var options = ExampleLaunchOptions.parse(new String[]{
+                "--platform=headless", "--backend=cpu", "--theme=light", "--preview=" + preview
+        });
+        ExampleAppHost.run(options, new WindowDescriptor("Sample", new Size(320, 200), true, true),
+                ctx -> new ExampleAppHost.MountedApp(
+                        Box.create().child(TextWidget.of("Hello Oruto Example")),
+                        () -> {}, null));
+        assertTrue(Files.isRegularFile(preview));
+        assertTrue(Files.size(preview) > 100);
+    }
+}
