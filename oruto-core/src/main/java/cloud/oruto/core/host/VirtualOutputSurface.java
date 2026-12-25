@@ -29,6 +29,8 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     private final Set<VirtualOutputSurface> children = new LinkedHashSet<>();
     /// Coalesces redundant invalidations.
     private final AtomicBoolean scheduled = new AtomicBoolean();
+    /// Counts posted wakeups for diagnostics and idle verification.
+    private final java.util.concurrent.atomic.AtomicLong wakeups = new java.util.concurrent.atomic.AtomicLong();
     /// Current dimensions.
     private volatile SurfaceMetrics metrics;
     /// Presentation eligibility.
@@ -96,6 +98,10 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     }
     /// Submission count across resizes.
     public synchronized long presentedFrameCount() { return count; }
+    /// Total coalesced wakeup requests posted to the host event loop.
+    public long wakeupCount() { return wakeups.get(); }
+    /// Resets the posted wakeup counter.
+    public void resetWakeupCount() { wakeups.set(0); }
     /// Borrowed snapshot until the next presentation, reallocation or close.
     public synchronized MemorySegment lastPresentedPixels() { return committed.asReadOnly(); }
 
@@ -123,10 +129,19 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
         if (listener != null && state == SurfaceLifecycleState.ACTIVE) listener.onPaintRequested();
     }
 
+    /// Simulates a native OS focus transition on this surface.
+    public void setFocused(boolean focused) {
+        host.check();
+        if (state == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Surface closed");
+        if (listener != null) listener.onFocusChanged(focused);
+    }
+
     /// Schedules at most one pending paint.
     @Override public void requestWakeup() {
-        if (state == SurfaceLifecycleState.ACTIVE && scheduled.compareAndSet(false, true))
+        if (state == SurfaceLifecycleState.ACTIVE && scheduled.compareAndSet(false, true)) {
+            wakeups.incrementAndGet();
             host.post(() -> { scheduled.set(false); triggerPaint(); });
+        }
     }
 
     /// Opens an anchored child with independent retained storage.

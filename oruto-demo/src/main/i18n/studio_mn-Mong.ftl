@@ -522,3 +522,14 @@ co-columns-reset = ᠪᠠᠭᠠᠨ᠎ᠠ ᠰᠡᠷᠭᠦᠭᠡᠬᠦ
 co-pin-left = ᠵᠡᠭᠦᠨ
 co-pin-none = ᠴᠢᠯᠦᠭᠡᠲᠡᠢ
 co-pin-right = ᠪᠠᠷᠠᠭᠤᠨ
+
+mw-open = ᠰᠠᠯᠠᠭ᠎ᠠ ᠴᠣᠩᠬᠤ ᠨᠡᠭᠡᠭᠡᠬᠦ
+mw-title = Oruto ᠬᠢᠨᠠᠭᠴᠢ
+mw-subtitle = ᠣᠯᠠᠨ ᠴᠣᠩᠬᠤᠨ ᠳᠤ ᠲᠥᠯᠥᠪ ᠢᠵᠢᠯ ᠴᠠᠭ ᠲᠤ ᠰᠢᠨᠡᠴᠢᠯᠡᠭᠳᠡᠨ᠎ᠡ᠃
+mw-windows-open = { INTEGER($count) } ᠴᠣᠩᠬᠤ ᠨᠡᠭᠡᠭᠡᠯᠲᠡᠲᠡᠢ
+mw-active-page = ᠣᠳᠣ ᠶᠢᠨ ᠬᠠᠭᠤᠳᠠᠰᠤ
+mw-kanban = ᠠᠵᠢᠯ ᠤᠨ ᠰᠠᠮᠪᠠᠷ᠎ᠠ
+mw-selected-entry = ᠰᠣᠩᠭᠣᠭᠰᠠᠨ ᠵᠦᠢᠯ
+mw-starred-count = { INTEGER($count) } ᠣᠳᠣᠲᠠᠢ
+mw-close = ᠴᠣᠩᠬᠤ ᠬᠠᠭᠠᠬᠤ
+mw-unsupported = ᠣᠯᠠᠨ ᠴᠣᠩᠬᠤ ᠵᠥᠪᠬᠡᠨ ᠱᠢᠷᠡᠭᠡᠨ ᠦ ᠭᠣᠷᠢᠮ ᠳᠤ ᠠᠵᠢᠯᠯᠠᠨ᠎ᠠ᠃

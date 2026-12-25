@@ -529,3 +529,14 @@ co-columns-reset = إعادة تعيين الأعمدة
 co-pin-left = يسار
 co-pin-none = حر
 co-pin-right = يمين
+
+mw-open = فتح الفاحص المباشر
+mw-title = فاحص Oruto المباشر
+mw-subtitle = حالة متزامنة فورياً عبر نوافذ سطح المكتب الأصلية.
+mw-windows-open = { INTEGER($count) } نوافذ مفتوحة
+mw-active-page = الصفحة النشطة
+mw-kanban = مهام اللوحة
+mw-selected-entry = العنصر المحدد
+mw-starred-count = { INTEGER($count) } مميز بنجمة
+mw-close = إغلاق النافذة
+mw-unsupported = يتطلب تعدد النوافذ الأصلي وضع سطح المكتب.

@@ -525,3 +525,14 @@ co-columns-reset = Reset Columns
 co-pin-left = Left
 co-pin-none = None
 co-pin-right = Right
+
+mw-open = Pop Out Inspector
+mw-title = Oruto Live Inspector
+mw-subtitle = Real-time state synced across native desktop windows.
+mw-windows-open = { INTEGER($count) } windows open
+mw-active-page = Active Page
+mw-kanban = Kanban Tasks
+mw-selected-entry = Selected Entry
+mw-starred-count = { INTEGER($count) } starred
+mw-close = Close Window
+mw-unsupported = Native multi-window requires desktop mode.

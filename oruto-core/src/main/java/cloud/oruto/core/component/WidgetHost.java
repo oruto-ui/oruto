@@ -152,7 +152,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         requestedEnvironment = Objects.requireNonNull(environment);
         requested = widget;
         changing = true;
-        pending |= DirtyDomain.STRUCTURE.mask();
+        markPending(DirtyDomain.STRUCTURE.mask());
     }
 
     /// Replaces host bindings without changing mount identities or local provider overrides.
@@ -186,7 +186,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         checkExternalMutation();
         requested = null;
         changing = true;
-        pending |= DirtyDomain.STRUCTURE.mask();
+        markPending(DirtyDomain.STRUCTURE.mask());
     }
 
     /// Called once per retiring binding, including rollback.
@@ -200,7 +200,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     public final void setLayoutHook(LayoutPhaseHook hook) {
         checkExternalMutation();
         layout = Objects.requireNonNull(hook);
-        if (root != null) pending |= DirtyDomain.LAYOUT.mask();
+        if (root != null) markPending(DirtyDomain.LAYOUT.mask());
     }
 
     /// Installs the phase-six callback.
@@ -208,7 +208,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     public final void setProjectionHook(ProjectionPhaseHook hook) {
         checkExternalMutation();
         projection = Objects.requireNonNull(hook);
-        if (root != null) pending |= DirtyDomain.PAINT.mask();
+        if (root != null) markPending(DirtyDomain.PAINT.mask());
     }
 
     /// Layout diagnostics and bounded intrinsic query policy.
@@ -284,8 +284,18 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Requests one logical update without manufacturing a widget mutation.
     public final void requestCommit(DirtyDomain domain) {
         checkExternalMutation();
-        pending |= domain.mask();
+        markPending(domain.mask());
     }
+
+    /// Sets dirty bits and notifies the runtime once per idle-to-pending transition.
+    protected final void markPending(int mask) {
+        if (mask == 0) return;
+        pending |= mask;
+        if (phase == IDLE) onWorkPending();
+    }
+
+    /// Hook notified when pending work arrives while the writer is idle.
+    protected void onWorkPending() {}
 
     /// Unbinds input before invalidating the generation or severing the route.
     protected abstract void retireInteraction(Widget node);
@@ -345,7 +355,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         if (node instanceof cloud.oruto.core.widgets.Box || node instanceof cloud.oruto.core.widgets.ScrollView
                 || node instanceof cloud.oruto.core.control.Control<?, ?> control && control.hasDynamicHitGeometry()) hitGeometryDirty = true;
         node.dirtyMask |= mask;
-        pending |= mask;
+        markPending(mask);
     }
 
     /// Only dirty selectors need to be reconciled, even on the first traversal.

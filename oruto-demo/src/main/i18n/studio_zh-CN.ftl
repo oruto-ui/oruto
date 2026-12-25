@@ -522,3 +522,14 @@ co-columns-reset = 重置列
 co-pin-left = 固定左
 co-pin-none = 滚动
 co-pin-right = 固定右
+
+mw-open = 弹出实时检查器
+mw-title = Oruto 实时检查器
+mw-subtitle = 在多个原生桌面窗口之间实时同步状态。
+mw-windows-open = 已打开 { INTEGER($count) } 个窗口
+mw-active-page = 当前页面
+mw-kanban = 看板任务
+mw-selected-entry = 当前选中项
+mw-starred-count = 已收藏 { INTEGER($count) } 项
+mw-close = 关闭窗口
+mw-unsupported = 原生多窗口需要在桌面模式下使用。

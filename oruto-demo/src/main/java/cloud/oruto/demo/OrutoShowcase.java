@@ -19,7 +19,11 @@ import cloud.oruto.core.focus.FocusOrigin;
 import cloud.oruto.core.focus.FocusTarget;
 import cloud.oruto.core.host.PopupSession;
 import cloud.oruto.core.host.RenderThreadingMode;
+import cloud.oruto.core.host.WindowClosePolicy;
 import cloud.oruto.core.host.WindowHostSession;
+import cloud.oruto.core.host.WindowManager;
+import cloud.oruto.core.host.WindowSpec;
+import cloud.oruto.render.cpu.CpuSurfacePresenter;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.Column;
@@ -49,6 +53,7 @@ import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.host.RemoteEndpointCapability;
 import cloud.oruto.spi.host.SystemAppearance;
 import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.host.WindowInitialPlacement;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.FramePacingConfig;
 import cloud.oruto.spi.surface.FramePacingMode;
@@ -172,7 +177,8 @@ final class OrutoShowcase {
                                    String backend, String webMode, boolean smoke, boolean devtools,
                                    @Nullable WebMirrorConfig mirrorConfig,
                                    ResourceLifecycleTracker tracker, DemoFonts fonts) throws IOException {
-        var window = host.createWindow(new WindowDescriptor("Oruto Gallery", new Size(1240, 820), true, true));
+        var galleryDescriptor = new WindowDescriptor("Oruto Gallery", new Size(1240, 820), true, true);
+        var window = host.createWindow(galleryDescriptor);
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
         @Nullable GpuHal hal = OrutoDemoMain.gpu(preview == null ? backend : "cpu",
@@ -221,6 +227,13 @@ final class OrutoShowcase {
         var primary = tools == null ? presenter : tools.presenter();
         app.state.mirroring = mirrorConfig != null;
         app.reflectBackend(browser ? BackendOption.of("raster") : presenter.activeBackendOption());
+        var windowManager = new WindowManager(host, tracker,
+                surface -> new CpuSurfacePresenter(fonts.resources(imageStore))::present,
+                RenderThreadingMode.INLINE);
+        windowManager.closePolicy(WindowClosePolicy.EXIT_WHEN_PRIMARY_CLOSED);
+        var baseEnv = env.with(Theme.KEY, Theme.dynamic(app.state.theme))
+                .with(Environment.HIGH_CONTRAST, false);
+        windowManager.baseEnvironment(baseEnv);
         try (presenter; jobs; tools; imageStore; utility;
              @Nullable var mirror = mirrorConfig == null ? null : new NativeMirror(
                      mirrorConfig, host, window, primary, tracker, fonts, imageStore,
@@ -228,8 +241,12 @@ final class OrutoShowcase {
                          state.viewers.set(viewers);
                          state.controllers.set(controllers);
                      }));
+             windowManager;
              var session = new WindowHostSession(host, window, runtime,
                      mirror == null ? primary : mirror, tracker, mode)) {
+            windowManager.adopt("gallery", true, galleryDescriptor, window, session,
+                    mirror == null ? primary : mirror, false, null);
+            app.state.openSyncedInspector = () -> app.openSyncedInspector(host, windowManager, fonts, imageStore);
             presenter.session = session;
             if (mirror != null) mirror.attach(session);
             owner.set(session);
@@ -244,7 +261,6 @@ final class OrutoShowcase {
                     window.requestWakeup();
                 });
             }
-            session.setCloseHandler(host.eventLoop()::requestExit);
             var root = tools == null
                     ? app.view(host, session, window, jobs, fonts, imageStore, null)
                     : tools.rootWidget();
@@ -275,8 +291,7 @@ final class OrutoShowcase {
                 }));
                 tools.setOpen(devtools);
             }
-            session.mount(root, env.with(Theme.KEY, Theme.dynamic(app.state.theme))
-                    .with(Environment.HIGH_CONTRAST, false));
+            session.mount(root, baseEnv.with(WindowManager.CURRENT, windowManager));
             var focused = new boolean[]{session.isWindowFocused()};
             root.mountScope().effect(() -> {
                 boolean active = root.environment().get(Environment.WINDOW_FOCUSED);
@@ -300,10 +315,14 @@ final class OrutoShowcase {
                 session.runtime().scheduleAfterCommit(() -> {
                     if (!root.isMounted()) return;
                     var language = messages.locale();
+                    var direction = messages.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR;
                     var chain = fonts.chain(language, fontFamily);
                     if (localeChanged) app.dismiss();
-                    session.setLocale(language, messages.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR,
-                            writingMode, chain);
+                    windowManager.updateBaseEnvironment(current -> current
+                            .with(Environment.LOCALE, language)
+                            .with(Environment.TEXT_DIRECTION, direction)
+                            .with(Environment.WRITING_MODE, writingMode)
+                            .with(TextWidget.FONTS, chain));
                 });
             });
             var lastBg = new Color[]{app.state.theme.peek().palette().canvas()};
@@ -723,6 +742,8 @@ final class OrutoShowcase {
             viewItems.add(MenuItem.separator());
             viewItems.add(MenuItem.checkbox(m.menuDevtools(), "", checks.inspector(), () -> tools.setOpen(!tools.isOpen())));
         }
+        viewItems.add(MenuItem.separator());
+        viewItems.add(MenuItem.of(m.mwOpen(), () -> state.openSyncedInspector.run()));
 
         return MenuBar.of(List.of(
                 new MenuBarMenu(m.menuFile(), List.of(
@@ -1025,6 +1046,26 @@ final class OrutoShowcase {
         }
     }
 
+    /// Opens or focuses the singleton secondary inspector window synced with {@link GalleryState}.
+    private void openSyncedInspector(PlatformHost host, WindowManager manager, DemoFonts fonts, DemoImageStore imageStore) {
+        if (!manager.supportsMultipleWindows()) {
+            state.notifyUser(state.messages().mwUnsupported());
+            return;
+        }
+        host.eventLoop().post(() -> {
+            if (manager.primaryWindow() == null) return;
+            var m = state.messages();
+            var inspector = manager.openOrGet("synced-inspector", () -> WindowSpec.of(
+                    new WindowDescriptor(m.mwTitle(), new Size(460, 560), true, true,
+                            WindowInitialPlacement.CENTER_CURSOR_DISPLAY),
+                    self -> SyncedInspectorWindow.build(state, manager, self))
+                    .background(state.theme.peek().palette().canvas())
+                    .presenterFactory(surface -> new CpuSurfacePresenter(fonts.resources(imageStore))::present));
+            inspector.surface().setVisible(true);
+            inspector.surface().requestWakeup();
+        });
+    }
+
     /// Runs the browser event loop and hibernates cleanly before teardown.
     private static void runBrowser(WindowHostSession session,
                                    @Nullable RemoteGpuCapability remote, Runnable loop) {
@@ -1105,6 +1146,8 @@ final class OrutoShowcase {
                     })).withGroup(m.menuRenderer()).withKeywords(option.id()));
         }
         if (tools != null) commands.add(CommandItem.of("inspector", m.menuDevtools(), "F12", tools::toggle)
+                .withGroup(m.cmdTools()));
+        commands.add(CommandItem.of("synced-inspector", m.mwOpen(), () -> state.openSyncedInspector.run())
                 .withGroup(m.cmdTools()));
         commands.add(CommandItem.of("reset", m.menuResetState(), reset).withGroup(m.cmdTools()));
         return CommandPalette.of(commands).placeholder(m.cmdSearch()).emptyText(m.cmdEmpty()).footerHint(m.cmdHint());

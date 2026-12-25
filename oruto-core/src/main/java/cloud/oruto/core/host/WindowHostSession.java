@@ -183,6 +183,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private Color background = Color.WHITE;
     /// User policy for a native close request.
     private Runnable closeHandler = this::close;
+    /// Observers notified once after this session finishes closing.
+    private final List<Runnable> closeListeners = new ArrayList<>();
+    /// Observers notified when native window focus changes.
+    private final List<Consumer<Boolean>> focusListeners = new ArrayList<>();
     /// Logical commits remain available when visual work is suspended.
     private boolean active;
     /// No callbacks or new submissions are accepted after retirement begins.
@@ -220,6 +224,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         @Nullable var bridge = surface.queryCapability(AccessibilityCapability.class);
         pump = new FramePump(surface, presenter, tracker, mode);
         try {
+            ui.setWorkPendingListener(this::scheduleWakeup);
             ui.addTicker(controllerScope, router);
             surface.setEventListener(this);
             accessibility = bridge == null ? null : new HostAccessibility(this, bridge);
@@ -247,10 +252,43 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 throw failure;
             }
         } catch (RuntimeException | Error ex) {
+            ui.setWorkPendingListener(null);
             controllerScope.close();
             pump.close();
             throw ex;
         }
+    }
+
+    /// Requests one coalesced OS paint wakeup when idle work becomes pending.
+    private void scheduleWakeup() {
+        if (closed || !active || surface.lifecycleState() == SurfaceLifecycleState.CLOSED) return;
+        surface.requestWakeup();
+    }
+
+    /// Registers a listener invoked once after this session completes closing.
+    public void addCloseListener(Runnable listener) {
+        Objects.requireNonNull(listener);
+        if (closed) {
+            listener.run();
+            return;
+        }
+        closeListeners.add(listener);
+    }
+
+    /// Removes a previously registered close listener.
+    public void removeCloseListener(Runnable listener) {
+        closeListeners.remove(listener);
+    }
+
+    /// Registers a listener notified when native window focus changes.
+    public void addFocusListener(Consumer<Boolean> listener) {
+        requireOpen();
+        focusListeners.add(Objects.requireNonNull(listener));
+    }
+
+    /// Removes a previously registered focus listener.
+    public void removeFocusListener(Consumer<Boolean> listener) {
+        focusListeners.remove(listener);
     }
 
     /// Writer of this window's logical commits.
@@ -704,6 +742,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 ui.focusManager().suspendWindowFocus();
             }
             syncEditor();
+            for (var listener : List.copyOf(focusListeners)) listener.accept(focused);
         });
     }
 
@@ -797,7 +836,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             return;
         }
         closed = true;
+        ui.setWorkPendingListener(null);
         if (registration != null) registration.detach();
+        @Nullable Throwable failure = null;
         try (surface; Cleanup release = pump::releasePins; ui; Cleanup detach = this::detachObserver; pump; Cleanup children = this::closeChildren;
              accessibility; Cleanup preferences = unsubscribe::run; Cleanup energy = unsubscribePower::run;
              Cleanup changes = this::detachClipboard; Cleanup controllers = this::detachControllers) {
@@ -812,7 +853,23 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 editor = null;
             }
             if (surface.lifecycleState() != SurfaceLifecycleState.CLOSED) surface.setEventListener(null);
+        } catch (RuntimeException | Error ex) {
+            failure = ex;
+        } finally {
+            focusListeners.clear();
+            var listeners = List.copyOf(closeListeners);
+            closeListeners.clear();
+            for (var listener : listeners) {
+                try {
+                    listener.run();
+                } catch (RuntimeException | Error ex) {
+                    if (failure == null) failure = ex;
+                    else if (failure != ex) failure.addSuppressed(ex);
+                }
+            }
         }
+        if (failure instanceof RuntimeException ex) throw ex;
+        if (failure instanceof Error ex) throw ex;
     }
 
     /// Latest snapshot delivered by the host.
@@ -971,6 +1028,18 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         environment = environment.with(Environment.LOCALE, locale).with(Environment.TEXT_DIRECTION, direction)
                 .with(Environment.WRITING_MODE, mode)
                 .with(cloud.oruto.core.widgets.TextWidget.FONTS, fonts);
+        if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+    }
+
+    /// Overlays updated base environment bindings while preserving host-owned surface bindings.
+    void updateBaseEnvironment(Environment overrides) {
+        if (closed) return;
+        environment = environment.overlay(overrides)
+                .with(CURRENT, this)
+                .with(Environment.WINDOW_FOCUSED, windowFocused)
+                .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
+                .with(Environment.INPUT_MODALITY, modality)
+                .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs);
         if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
     }
 

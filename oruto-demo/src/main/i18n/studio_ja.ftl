@@ -522,3 +522,14 @@ co-columns-reset = 列をリセット
 co-pin-left = 左固定
 co-pin-none = なし
 co-pin-right = 右固定
+
+mw-open = ライブインスペクタを開く
+mw-title = Oruto ライブインスペクタ
+mw-subtitle = ネイティブデスクトップウィンドウ間で状態をリアルタイム同期します。
+mw-windows-open = { INTEGER($count) } ウィンドウ表示中
+mw-active-page = 表示中のページ
+mw-kanban = カンバンタスク
+mw-selected-entry = 選択中の項目
+mw-starred-count = スター { INTEGER($count) } 件
+mw-close = ウィンドウを閉じる
+mw-unsupported = ネイティブマルチウィンドウはデスクトップモードで利用できます。

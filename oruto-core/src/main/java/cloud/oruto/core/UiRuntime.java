@@ -33,6 +33,10 @@ import static cloud.oruto.core.CommitPhase.*;
 public final class UiRuntime extends WidgetHost implements AutoCloseable {
     /// Receives successful publications and their execution time in nanoseconds.
     private @Nullable ObjLongConsumer<CommitSnapshot> commitListener;
+    /// Optional coalesced callback fired once per idle-to-pending transition.
+    private @Nullable Runnable workPendingListener;
+    /// Whether the work-pending listener has already been notified for the current idle interval.
+    private boolean workNotified;
     /// Optional timestamp mapping applied once per logical frame.
     private @Nullable LongUnaryOperator frameClock;
 
@@ -40,6 +44,23 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     public void setCommitListener(@Nullable ObjLongConsumer<CommitSnapshot> listener) {
         checkExternalMutation();
         commitListener = listener;
+    }
+
+    /// Installs a coalesced callback invoked once when work transitions to pending while idle.
+    public void setWorkPendingListener(@Nullable Runnable listener) {
+        checkExternalMutation();
+        workPendingListener = listener;
+        workNotified = false;
+    }
+
+    /// Notifies the installed listener at most once until the next commit clears the latch.
+    @Override
+    protected void onWorkPending() {
+        if (closed || workNotified || phase != IDLE) return;
+        @Nullable Runnable listener = workPendingListener;
+        if (listener == null || awaitingReplacement()) return;
+        workNotified = true;
+        listener.run();
     }
 
     /// Maps host timestamps to animation time. The mapping must preserve monotonicity.
@@ -117,7 +138,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         if (generation < 0) throw new IllegalArgumentException("Negative surface generation");
         if (surfaceGeneration != generation) {
             surfaceGeneration = generation;
-            pending |= DirtyDomain.PAINT.mask();
+            markPending(DirtyDomain.PAINT.mask());
         }
     }
 
@@ -201,8 +222,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         Objects.requireNonNull(viewportSize);
         Objects.requireNonNull(backgroundColor);
         if (!(scaleFactor > 0) || !Float.isFinite(scaleFactor)) throw new IllegalArgumentException("Invalid scale");
-        if (!viewportSize.equals(viewport) || scale != scaleFactor) pending |= DirtyDomain.LAYOUT.mask();
-        if (!backgroundColor.equals(background)) pending |= DirtyDomain.PAINT.mask();
+        if (!viewportSize.equals(viewport) || scale != scaleFactor) markPending(DirtyDomain.LAYOUT.mask());
+        if (!backgroundColor.equals(background)) markPending(DirtyDomain.PAINT.mask());
         viewport = viewportSize;
         scale = scaleFactor;
         background = backgroundColor;
@@ -250,7 +271,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     public void replaceSurface() {
         checkExternalMutation();
         surfaceGeneration++;
-        pending |= DirtyDomain.PAINT.mask();
+        markPending(DirtyDomain.PAINT.mask());
     }
 
     /// Installs a phase entry observer. The same write restrictions apply to callbacks.
@@ -266,6 +287,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         var entry = new Registration(scope, Objects.requireNonNull(ticker));
         scope.onDispose(() -> tickers.remove(entry));
         tickers.add(entry);
+        if (entry.ticker.isActive() && phase == IDLE) onWorkPending();
     }
 
     /// Reports actual demand, excluding dormant controllers.
@@ -283,6 +305,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     public void scheduleAfterCommit(Runnable action) {
         checkThread();
         after.addLast(bindCallback(Objects.requireNonNull(action)));
+        if (phase == IDLE) onWorkPending();
     }
 
     /// Rejects synchronous re-entry into the writer.
@@ -310,6 +333,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             event = null;
             phase = IDLE;
         }
+        if (hasPendingWork()) onWorkPending();
     }
 
     /// Tickers may unregister through disposal during error recovery.
@@ -403,7 +427,9 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     public @Nullable CommitSnapshot commitFrame(long frameTimeNanos) {
         requireIdle();
         if (!hasPendingWork()) return null;
+        workNotified = false;
         frameTime = frameClock == null ? frameTimeNanos : frameClock.applyAsLong(frameTimeNanos);
+        boolean completed = false;
         try {
             for (int cascade = 0; cascade < MAX_CASCADE; cascade++) {
                 @Nullable var listener = commitListener;
@@ -426,6 +452,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                     }
                     if (ex instanceof RecoveryFailure rejected) {
                         failure = rejected.getCause();
+                        completed = true;
                         return snapshot;
                     }
                     throw ex;
@@ -434,12 +461,16 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                 if (listener != null && listener == commitListener) {
                     listener.accept(Objects.requireNonNull(snapshot), System.nanoTime() - started);
                 }
-                if (after.isEmpty()) return snapshot;
+                if (after.isEmpty()) {
+                    completed = true;
+                    return snapshot;
+                }
             }
             after.clear();
             throw new IllegalStateException("Post-commit cascade exceeded " + MAX_CASCADE + " publications");
         } finally {
             phase = IDLE;
+            if (completed && hasPendingWork()) onWorkPending();
         }
     }
 
@@ -466,6 +497,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             scene = null;
             after.clear();
             commitListener = null;
+            workPendingListener = null;
+            workNotified = false;
             frameClock = null;
             hooks.clear();
             tickers.clear();

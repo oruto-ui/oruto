@@ -1,0 +1,359 @@
+package cloud.oruto.core.host;
+
+import cloud.oruto.base.reactive.ReadableSignal;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.environment.EnvironmentKey;
+import cloud.oruto.spi.host.PlatformHost;
+import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.resource.ResourceLifecycleTracker;
+import cloud.oruto.spi.surface.WindowSurface;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Coordinates multiple top-level windows sharing a {@link PlatformHost}, resource tracker, and base environment.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class WindowManager implements AutoCloseable {
+    /// Environment binding exposing the owning manager to widgets inside managed windows.
+    public static final EnvironmentKey<@Nullable WindowManager> CURRENT = EnvironmentKey.of(() -> null);
+
+    /// Host owning window creation and the platform event loop.
+    private final PlatformHost host;
+    /// Shared resource tracker surviving individual secondary window closures.
+    private final ResourceLifecycleTracker tracker;
+    /// Default presenter factory applied when a {@link WindowSpec} specifies no override.
+    private final Function<WindowSurface, SurfacePresenter> presenterFactory;
+    /// Default render threading policy applied when a {@link WindowSpec} specifies no override.
+    private final RenderThreadingMode defaultMode;
+    /// Live managed windows in creation order.
+    private final List<ManagedWindow> liveWindows = new ArrayList<>();
+    /// Singleton window index keyed by {@link WindowSpec#key()}.
+    private final Map<String, ManagedWindow> byKey = new LinkedHashMap<>();
+    /// Reactive snapshot of currently open managed windows.
+    private final Signal<@Unmodifiable List<ManagedWindow>> windowsSignal = Signal.of(List.of());
+    /// Reactive pointer to the currently focused managed window, if any.
+    private final Signal<@Nullable ManagedWindow> focusedSignal = Signal.of(null);
+    /// Shared logical environment inherited by newly opened windows.
+    private Environment baseEnvironment = Environment.empty();
+    /// Exit policy evaluated as managed windows close.
+    private WindowClosePolicy closePolicy = WindowClosePolicy.EXIT_WHEN_LAST_CLOSED;
+    /// Current primary window, if open.
+    private @Nullable ManagedWindow primaryWindow;
+    /// Monotonic identifier counter for managed windows.
+    private long nextId;
+    /// Guards against recursive exit evaluation while closing remaining windows.
+    private boolean closingAll;
+    /// Prevents evaluating exit policy during a failing window creation rollback.
+    private int openingDepth;
+    /// Prevents opening new windows after shutdown starts.
+    private boolean closed;
+
+    /// Creates a manager coordinating top-level windows on the supplied platform host.
+    public WindowManager(PlatformHost host, ResourceLifecycleTracker tracker,
+                         Function<WindowSurface, SurfacePresenter> presenterFactory,
+                         RenderThreadingMode defaultMode) {
+        this.host = Objects.requireNonNull(host);
+        this.tracker = Objects.requireNonNull(tracker);
+        this.presenterFactory = Objects.requireNonNull(presenterFactory);
+        this.defaultMode = Objects.requireNonNull(defaultMode);
+    }
+
+    /// Configures the exit policy applied when managed windows close.
+    public WindowManager closePolicy(WindowClosePolicy policy) {
+        this.closePolicy = Objects.requireNonNull(policy);
+        return this;
+    }
+
+    /// Replaces the shared base environment inherited by subsequently opened windows.
+    public WindowManager baseEnvironment(Environment environment) {
+        this.baseEnvironment = Objects.requireNonNull(environment);
+        return this;
+    }
+
+    /// Returns the current shared base environment.
+    public Environment baseEnvironment() {
+        return baseEnvironment;
+    }
+
+    /// Updates the shared base environment and propagates changes to every open managed window.
+    public void updateBaseEnvironment(UnaryOperator<Environment> updater) {
+        Objects.requireNonNull(updater);
+        Environment next = Objects.requireNonNull(updater.apply(baseEnvironment));
+        baseEnvironment = next;
+        for (var window : List.copyOf(liveWindows)) {
+            if (!window.isOpen()) continue;
+            window.session().updateBaseEnvironment(window.resolvedEnvironment(next));
+        }
+    }
+
+    /// Opens a new top-level window described by {@code spec}.
+    /// Throws {@link IllegalStateException} when a live window already occupies {@code spec.key()}.
+    public ManagedWindow open(WindowSpec spec) {
+        Objects.requireNonNull(spec);
+        if (closed) throw new IllegalStateException("WindowManager is closed");
+        @Nullable String key = spec.key();
+        if (key != null && byKey.containsKey(key)) {
+            throw new IllegalStateException("Window already open for key: " + key);
+        }
+        @Nullable ManagedWindow owner = spec.owner();
+        if (owner != null && (!owner.isOpen() || !liveWindows.contains(owner))) {
+            throw new IllegalArgumentException("Owner window must be open and managed by this WindowManager");
+        }
+        @Nullable Boolean primaryPref = spec.primaryPreference();
+        boolean isPrimary = primaryPref != null ? primaryPref : (primaryWindow == null);
+        if (isPrimary && primaryWindow != null && primaryWindow.isOpen()) {
+            throw new IllegalStateException("Primary window is already open");
+        }
+
+        WindowSurface surface = host.createWindow(spec.descriptor());
+        SurfacePresenter presenter;
+        boolean ownsPresenter;
+        @Nullable SurfacePresenter explicitPresenter = spec.presenter();
+        @Nullable var factory = spec.presenterFactory();
+        try {
+            if (explicitPresenter != null) {
+                presenter = explicitPresenter;
+                ownsPresenter = spec.ownsPresenter();
+            } else if (factory != null) {
+                presenter = Objects.requireNonNull(factory.apply(surface));
+                ownsPresenter = true;
+            } else {
+                presenter = Objects.requireNonNull(presenterFactory.apply(surface));
+                ownsPresenter = true;
+            }
+        } catch (RuntimeException | Error ex) {
+            try (surface) {
+                throw ex;
+            }
+        }
+
+        var mode = spec.renderThreadingMode() == null ? defaultMode : spec.renderThreadingMode();
+        var runtime = new UiRuntime();
+        WindowHostSession session;
+        try {
+            session = new WindowHostSession(host, surface, runtime, presenter, tracker, mode);
+        } catch (RuntimeException | Error ex) {
+            try {
+                try (surface) {
+                    runtime.close();
+                }
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != ex) ex.addSuppressed(cleanup);
+            } finally {
+                if (ownsPresenter && presenter instanceof AutoCloseable closeable) {
+                    try {
+                        closeable.close();
+                    } catch (Exception cleanup) {
+                        if (cleanup != ex) ex.addSuppressed(cleanup);
+                    }
+                }
+            }
+            throw ex;
+        }
+
+        return registerManaged(key, isPrimary, owner, spec.descriptor(), surface, session, presenter,
+                ownsPresenter, spec.environment(), spec.closeGuard(), spec.background(), spec.createdHook(),
+                spec.rootBuilder());
+    }
+
+    /// Registers an already-constructed primary or custom window session with this manager.
+    public ManagedWindow adopt(@Nullable String key, boolean isPrimary, WindowDescriptor descriptor,
+                               WindowSurface surface, WindowHostSession session, SurfacePresenter presenter,
+                               boolean ownsPresenter, @Nullable Environment environmentOverrides) {
+        if (closed) throw new IllegalStateException("WindowManager is closed");
+        if (key != null && byKey.containsKey(key)) {
+            throw new IllegalStateException("Window already open for key: " + key);
+        }
+        if (isPrimary && primaryWindow != null && primaryWindow.isOpen()) {
+            throw new IllegalStateException("Primary window is already open");
+        }
+        var managed = new ManagedWindow(this, ++nextId, key, isPrimary, null, descriptor,
+                surface, session, presenter, ownsPresenter, environmentOverrides, null);
+        attachManaged(managed, session);
+        return managed;
+    }
+
+    /// Attaches tracking and lifecycle listeners for a newly created or adopted window.
+    private void attachManaged(ManagedWindow managed, WindowHostSession session) {
+        liveWindows.add(managed);
+        if (managed.key() != null) byKey.put(managed.key(), managed);
+        if (managed.isPrimary()) primaryWindow = managed;
+        if (managed.owner() != null) managed.owner().addOwnedChild(managed);
+        publishWindows();
+        if (session.isWindowFocused()) focusedSignal.set(managed);
+        session.setCloseHandler(managed::requestClose);
+        session.addFocusListener(focused -> handleFocusChanged(managed, focused));
+        session.addCloseListener(() -> handleWindowClosed(managed));
+    }
+
+    /// Finishes initialization and mounting for a window opened through {@link #open(WindowSpec)}.
+    private ManagedWindow registerManaged(@Nullable String key, boolean isPrimary, @Nullable ManagedWindow owner,
+                                          WindowDescriptor descriptor, WindowSurface surface,
+                                          WindowHostSession session, SurfacePresenter presenter,
+                                          boolean ownsPresenter, @Nullable Environment environmentOverrides,
+                                          @Nullable java.util.function.BooleanSupplier closeGuard,
+                                          cloud.oruto.base.color.Color background,
+                                          @Nullable java.util.function.Consumer<ManagedWindow> createdHook,
+                                          Function<ManagedWindow, cloud.oruto.core.component.Widget> rootBuilder) {
+        var managed = new ManagedWindow(this, ++nextId, key, isPrimary, owner, descriptor,
+                surface, session, presenter, ownsPresenter, environmentOverrides, closeGuard);
+        attachManaged(managed, session);
+        openingDepth++;
+        try {
+            session.setBackgroundColor(background);
+            if (createdHook != null) createdHook.accept(managed);
+            var root = Objects.requireNonNull(rootBuilder.apply(managed));
+            session.mount(root, managed.resolvedEnvironment(baseEnvironment));
+            return managed;
+        } catch (RuntimeException | Error ex) {
+            try {
+                managed.close();
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != ex) ex.addSuppressed(cleanup);
+            }
+            throw ex;
+        } finally {
+            openingDepth--;
+        }
+    }
+
+    /// Returns the existing open window for {@code key}, or opens a new window keyed by {@code key}.
+    public ManagedWindow openOrGet(String key, Supplier<WindowSpec> specSupplier) {
+        Objects.requireNonNull(key);
+        Objects.requireNonNull(specSupplier);
+        @Nullable ManagedWindow existing = byKey.get(key);
+        if (existing != null && existing.isOpen()) {
+            existing.surface().setVisible(true);
+            existing.surface().requestWakeup();
+            return existing;
+        }
+        WindowSpec spec = Objects.requireNonNull(specSupplier.get());
+        if (spec.key() == null) spec.key(key);
+        else if (!key.equals(spec.key())) {
+            throw new IllegalArgumentException("Spec key '" + spec.key() + "' does not match requested key '" + key + "'");
+        }
+        return open(spec);
+    }
+
+    /// Looks up an open managed window by its logical singleton key.
+    public @Nullable ManagedWindow findWindow(String key) {
+        @Nullable ManagedWindow window = byKey.get(Objects.requireNonNull(key));
+        return window != null && window.isOpen() ? window : null;
+    }
+
+    /// Returns the currently open primary window, or null if none is active.
+    public @Nullable ManagedWindow primaryWindow() {
+        return primaryWindow != null && primaryWindow.isOpen() ? primaryWindow : null;
+    }
+
+    /// Reactive immutable snapshot of all open managed windows in creation order.
+    public ReadableSignal<@Unmodifiable List<ManagedWindow>> windows() {
+        return windowsSignal;
+    }
+
+    /// Reactive signal pointing to the currently focused managed window, if any.
+    public ReadableSignal<@Nullable ManagedWindow> focusedWindow() {
+        return focusedSignal;
+    }
+
+    /// Returns the current number of open managed windows.
+    public int windowCount() {
+        return liveWindows.size();
+    }
+
+    /// Reports whether the underlying platform host supports opening multiple independent top-level windows.
+    public boolean supportsMultipleWindows() {
+        return !"web".equals(host.name());
+    }
+
+    /// Publishes an immutable list snapshot to {@link #windows()}.
+    private void publishWindows() {
+        windowsSignal.set(List.copyOf(liveWindows));
+    }
+
+    /// Synchronizes per-window and manager-level focus signals.
+    private void handleFocusChanged(ManagedWindow window, boolean focused) {
+        window.setFocused(focused);
+        if (focused) {
+            focusedSignal.set(window);
+        } else if (focusedSignal.peek() == window) {
+            focusedSignal.set(null);
+        }
+    }
+
+    /// Removes a closed window, releases its owned presenter, and evaluates the configured close policy.
+    private void handleWindowClosed(ManagedWindow window) {
+        boolean removed = liveWindows.remove(window);
+        if (window.key() != null) byKey.remove(window.key(), window);
+        boolean wasPrimary = window == primaryWindow;
+        if (wasPrimary) primaryWindow = null;
+        if (focusedSignal.peek() == window) focusedSignal.set(null);
+        if (removed) publishWindows();
+        try {
+            window.markClosedAndReleasePresenter();
+        } finally {
+            if (!closingAll && !closed && openingDepth == 0) {
+                switch (closePolicy) {
+                    case EXIT_WHEN_LAST_CLOSED -> {
+                        if (liveWindows.isEmpty()) host.eventLoop().requestExit();
+                    }
+                    case EXIT_WHEN_PRIMARY_CLOSED -> {
+                        if (wasPrimary) {
+                            closeRemaining();
+                            host.eventLoop().requestExit();
+                        }
+                    }
+                    case MANUAL -> {}
+                }
+            }
+        }
+    }
+
+    /// Closes all remaining open windows, collecting suppressed failures so every window cleans up.
+    private void closeRemaining() {
+        boolean prev = closingAll;
+        closingAll = true;
+        @Nullable Throwable failure = null;
+        try {
+            for (var window : List.copyOf(liveWindows).reversed()) {
+                try {
+                    window.close();
+                } catch (RuntimeException | Error ex) {
+                    if (failure == null) failure = ex;
+                    else if (failure != ex) failure.addSuppressed(ex);
+                }
+            }
+        } finally {
+            closingAll = prev;
+        }
+        if (failure instanceof RuntimeException ex) throw ex;
+        if (failure instanceof Error ex) throw ex;
+    }
+
+    /// Closes all remaining managed windows safely and clears manager indices.
+    @Override
+    public void close() {
+        if (closed) return;
+        closed = true;
+        try {
+            closeRemaining();
+        } finally {
+            liveWindows.clear();
+            byKey.clear();
+            primaryWindow = null;
+            focusedSignal.set(null);
+            publishWindows();
+        }
+    }
+}

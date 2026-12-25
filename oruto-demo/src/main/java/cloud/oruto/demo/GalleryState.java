@@ -205,6 +205,8 @@ final class GalleryState {
     boolean interactive = true;
     /// Callback refreshing renderer rasterization hints after text settings change.
     Runnable refreshText = () -> {};
+    /// Callback opening or focusing the secondary cross-window synced inspector.
+    Runnable openSyncedInspector = () -> {};
     /// Enables optional horizontal RGB LCD subpixel text rendering.
     final BooleanSignal lcd = Signal.ofBoolean(false);
     /// Enables optional vertical glyph grid fitting.

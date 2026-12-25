@@ -89,8 +89,12 @@ final class ControlsPage {
         var liveBadge = Switch.of(Signal.computed(() -> state.lastControlEvent.get().isEmpty()), empty -> empty
                 ? Box.create()
                 : GalleryComponents.badge(() -> state.lastControlEvent.get(), GalleryComponents.Tone.INFORMATIVE));
+        var popOutBtn = ActionButton.of(m.mwOpen(), () -> state.openSyncedInspector.run())
+                .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
+        var headerTrailing = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(liveBadge, popOutBtn);
 
-        var header = GalleryComponents.pageHeader(m.ctTitle(), null, liveBadge);
+        var header = GalleryComponents.pageHeader(m.ctTitle(), null, headerTrailing);
         var formCard = settingsFormCard(state, openResetDialog, openApplyDialog, openSummaryPopup);
         var middleRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START)
                 .children(

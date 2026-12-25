@@ -76,6 +76,8 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
     @Override public void wakeUp() { work.offer(() -> {}); }
     /// Finishes the current callback before returning.
     @Override public void requestExit() { exiting = true; wakeUp(); }
+    /// Whether {@link #requestExit()} has been requested.
+    public boolean isExiting() { return exiting; }
 
     /// Processes only the tasks present at entry, bounding self-scheduled animation work.
     public int drainPending() {
