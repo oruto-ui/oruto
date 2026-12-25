@@ -47,6 +47,12 @@ public final class Modal extends Component {
     private boolean framed = true, backdrop = true, escape = true, blocking = true;
     /// Card limits.
     private float width = Float.POSITIVE_INFINITY, height = Float.POSITIVE_INFINITY;
+    /// Fractional top anchor for launchers, or negative for centering.
+    private float topAnchor = -1;
+
+    /// Keeps a search box stationary while its result count changes.
+    Modal topAnchor(float fraction) { topAnchor = fraction; return this; }
+
     /// Optional edge attachment for drawers.
     private @Nullable DrawerSide edge;
     /// Requested drawer size.
@@ -245,7 +251,8 @@ public final class Modal extends Component {
                 var size = cx.layout(child, new BoxConstraints(0, Math.min(width, Math.max(0, w - 32)),
                         0, Math.min(height, Math.max(0, h - 32))), false);
                 x = (w - size.width()) / 2;
-                y = (h - size.height()) / 2;
+                y = topAnchor < 0 ? (h - size.height()) / 2
+                        : Math.max(0, Math.min(Math.max(16, topAnchor * h), h - size.height() - 16));
             } else {
                 boolean side = edge == DrawerSide.START || edge == DrawerSide.END;
                 boolean right = (edge == DrawerSide.END) != (environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL);

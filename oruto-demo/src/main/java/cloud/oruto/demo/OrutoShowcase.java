@@ -71,6 +71,9 @@ import cloud.oruto.widgets.Dialog;
 import cloud.oruto.widgets.Drawer;
 import cloud.oruto.widgets.Modal;
 import cloud.oruto.widgets.IconButton;
+import cloud.oruto.widgets.CommandPalette;
+import cloud.oruto.widgets.CommandItem;
+import cloud.oruto.widgets.icon.StandardIcon;
 import cloud.oruto.widgets.theme.ControlSize;
 import cloud.oruto.widgets.MenuBar;
 import cloud.oruto.widgets.MenuBarMenu;
@@ -541,7 +544,8 @@ final class OrutoShowcase {
                 state.theme.get().appearance(), state.theme.get().density(), state.uiFontFamily.get(),
                 state.backendId.get(), tools != null && tools.state().open().get(), state.verticalRl()));
         var menus = Switch.of(checks, current -> buildMenuBar(host, session, window, jobs, fonts, files, tools, m, current));
-        var controls = headerControls(session, tools, m);
+        var launcher = launcher(host, session, tools, m, resetDialog::open);
+        var controls = headerControls(session, tools, m, launcher);
         var header = buildHeader(host, window, state.vertical() ? Box.create() : menus,
                 state.vertical() ? Box.create() : controls, m);
         var rail = buildRail(host, session, m);
@@ -613,7 +617,9 @@ final class OrutoShowcase {
                 .combineDigits(state.verticalRl() ? 2 : 0)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(canvas.environment()).palette().canvas()))
                 .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
-        return Stack.create().children(canvas, resetDialog, applyDialog, drawer, preview);
+        var shell = Stack.create().children(canvas, resetDialog, applyDialog, drawer, preview, launcher);
+        launcher.registerShortcut(shell);
+        return shell;
     }
 
     /// Preferences that invalidate the immutable menu descriptors.
@@ -700,7 +706,8 @@ final class OrutoShowcase {
     }
 
     /// Quick actions share the menu bar's density and writing direction.
-    private Widget headerControls(WindowHostSession session, @Nullable DevToolsSession tools, StudioMessages m) {
+    private Widget headerControls(WindowHostSession session, @Nullable DevToolsSession tools, StudioMessages m,
+                                  CommandPalette launcher) {
         var placement = state.verticalRl() ? TooltipPlacement.LEFT
                 : state.vertical() ? TooltipPlacement.RIGHT : TooltipPlacement.BOTTOM;
         Supplier<GalleryIcons.Icon> themeIcon = () -> switch (state.theme.get().appearance()) {
@@ -714,6 +721,8 @@ final class OrutoShowcase {
             selectAppearance(session, next);
         });
         var items = new ArrayList<Widget>();
+        items.add(Tooltip.of(IconButton.of(StandardIcon.SEARCH, m.cmdPalette(), launcher::open)
+                .size(ControlSize.S), m.cmdPalette()).shortcut("Ctrl+K").placement(placement));
         if (state.isChinese()) {
             Supplier<String> writing = () -> m.writingMode() + " · "
                     + (state.verticalRl() ? m.writingVerticalRl() : m.writingHorizontal());
@@ -1005,5 +1014,60 @@ final class OrutoShowcase {
     private static IconButton headerButton(Supplier<GalleryIcons.Icon> icon, String name, Runnable action) {
         return IconButton.custom((canvas, bounds, tint, stroke) ->
                 GalleryIcons.paint(canvas, icon.get(), bounds, tint, stroke), name, action).size(ControlSize.S);
+    }
+
+    /// Window commands reuse the same state transitions as the menu bar.
+    private CommandPalette launcher(PlatformHost host, WindowHostSession session, @Nullable DevToolsSession tools,
+                                    StudioMessages m, Runnable reset) {
+        var commands = new ArrayList<CommandItem>();
+        var pages = List.of(m.navOverview(), m.navControls(), m.navTypography(), m.navCollections(),
+                m.navEditor(), m.navGraphics(), m.navWebview(), m.navDesktop());
+        for (int i = 0; i < pages.size(); i++) {
+            int page = i;
+            commands.add(CommandItem.of("page-" + page, pages.get(page), () -> state.page.set(page))
+                    .withGroup(m.cmdNavigate()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        }
+        commands.add(CommandItem.of("system", m.followSystem(), () -> selectAppearance(session, null))
+                .withGroup(m.menuTheme()));
+        for (var appearance : ThemeAppearance.values()) {
+            String label = switch (appearance) {
+                case LIGHT -> m.light();
+                case DARK -> m.dark();
+                case HIGH_CONTRAST -> m.highContrast();
+            };
+            commands.add(CommandItem.of(appearance.name(), label, () -> selectAppearance(session, appearance))
+                    .withGroup(m.menuTheme()));
+        }
+        for (var density : Density.values()) {
+            commands.add(CommandItem.of(density.name(), densityLabel(density, m),
+                    () -> state.theme.set(state.theme.peek().withDensity(density))).withGroup(m.menuDensity()));
+        }
+        commands.add(CommandItem.of("writing", m.menuChineseVertical(),
+                () -> state.setChineseVertical(!state.verticalRl())).withGroup(m.menuView()));
+        commands.add(CommandItem.of("automatic", m.menuAutomatic(), () -> state.selectLanguage(null))
+                .withGroup(m.menuLanguage()));
+        for (var locale : StudioMessages.supportedLocales()) {
+            String label = switch (locale.getLanguage()) {
+                case "zh" -> "简体中文";
+                case "ja" -> "日本語";
+                case "ar" -> "العربية";
+                case "mn" -> "ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ";
+                default -> "English";
+            };
+            commands.add(CommandItem.of(locale.toLanguageTag(), label, () -> state.selectLanguage(locale))
+                    .withKeywords(locale.toLanguageTag()).withGroup(m.menuLanguage()));
+        }
+        for (var option : options) {
+            commands.add(CommandItem.of("renderer-" + option.id(), backendLabel(option), () ->
+                    host.eventLoop().post(() -> {
+                        if (session.runtime().isClosed()) return;
+                        var result = switchTo(session, option.id());
+                        session.runtime().runEventBatch(() -> reportSwitch(option, result));
+                    })).withGroup(m.menuRenderer()).withKeywords(option.id()));
+        }
+        if (tools != null) commands.add(CommandItem.of("inspector", m.menuDevtools(), "F12", tools::toggle)
+                .withGroup(m.cmdTools()));
+        commands.add(CommandItem.of("reset", m.menuResetState(), reset).withGroup(m.cmdTools()));
+        return CommandPalette.of(commands).placeholder(m.cmdSearch()).emptyText(m.cmdEmpty()).footerHint(m.cmdHint());
     }
 }

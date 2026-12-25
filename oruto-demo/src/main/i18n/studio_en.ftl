@@ -490,3 +490,14 @@ ct-notes = Project notes
 ct-notes-hint = Describe your project
 ct-drawer = Edit notes
 ct-modal = Preview notes
+
+cmd-palette = Command palette
+cmd-search = Search commands or pages
+cmd-empty = No matching results
+cmd-hint = Up/Down Navigate · Enter Run · Esc Close
+cmd-navigate = Navigation
+cmd-tools = Tools
+ct-picker = Find a page
+ct-tags-picker = Choose pages
+ct-tab = Document
+ct-tab-help = Drag a tab to reorder. Use the plus button to add a document.

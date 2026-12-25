@@ -494,3 +494,14 @@ ct-notes = ملاحظات المشروع
 ct-notes-hint = اكتب وصفًا للمشروع
 ct-drawer = تحرير الملاحظات
 ct-modal = معاينة الملاحظات
+
+cmd-palette = لوحة الأوامر
+cmd-search = ابحث عن أمر أو صفحة
+cmd-empty = لا توجد نتائج مطابقة
+cmd-hint = أعلى وأسفل للتنقل · Enter للتنفيذ · Esc للإغلاق
+cmd-navigate = التنقل
+cmd-tools = الأدوات
+ct-picker = البحث عن صفحة
+ct-tags-picker = اختيار عدة صفحات
+ct-tab = مستند
+ct-tab-help = اسحب علامات التبويب لإعادة ترتيبها واضغط على زر الجمع لإضافة مستند.

@@ -29,8 +29,18 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class Tabs<K> extends Component {
-    /// Immutable tab order.
-    private final @Unmodifiable List<TabItem<K>> items;
+    /// Current ordered snapshot.
+    private @Unmodifiable List<TabItem<K>> items;
+    /// Shared source for static and dynamic models.
+    private final ReadableSignal<List<TabItem<K>>> itemsSource;
+    /// Optional close requests.
+    private @Nullable Consumer<K> close;
+    /// Optional new-page action.
+    private @Nullable Runnable add;
+    /// Receives original and final indices.
+    private @Nullable java.util.function.BiConsumer<Integer, Integer> reorder;
+    /// Enables natural-width scrolling independently of workspace actions.
+    private boolean scrollable;
     /// Local value for uncontrolled selection.
     private final Signal<K> local;
     /// External authority, when supplied.
@@ -41,24 +51,47 @@ public final class Tabs<K> extends Component {
     private TabActivationMode mode = TabActivationMode.AUTOMATIC;
     /// Stable header retained across page replacements.
     private final Bar<K> bar;
-    /// Stable parent for the header across remounts.
-    private final Flex body;
+    /// Retains a stable parent across remounts.
+    private @Nullable Flex body;
 
-    /// Rejects ambiguous keys and unavailable initial selections.
+    /// Rejects ambiguous keys and unavailable static selections.
     private Tabs(List<TabItem<K>> items, K initial, @Nullable ReadableSignal<K> external, Consumer<K> listener) {
-        this.items = List.copyOf(items);
-        var keys = new HashSet<K>();
-        for (var item : this.items) if (!keys.add(item.key())) throw new IllegalArgumentException("Duplicate tab key");
+        this(Signal.of(List.copyOf(items)), initial, external, listener);
+        if (index(initial) < 0) throw new IllegalArgumentException("Unknown or disabled tab key");
+    }
+
+    /// Creates a stable bar independent of the current item snapshot.
+    private Tabs(ReadableSignal<List<TabItem<K>>> source, K initial,
+                 @Nullable ReadableSignal<K> external, Consumer<K> listener) {
+        itemsSource = source;
+        items = List.copyOf(source.peek());
         local = Signal.of(initial);
         selected = external == null ? local : external;
         this.listener = listener;
         bar = new Bar<>(this);
-        body = Flex.create(FlexDirection.BLOCK)
+    }
+
+    /// Binds the selected panel by descriptor so reordering preserves its content.
+    private Flex createBody() {
+        var current = Signal.computed(() -> {
+            var list = itemsSource.get();
+            var key = selected.get();
+            @Nullable TabItem<K> fallback = null;
+            for (var item : list) {
+                if (item.disabled()) continue;
+                if (item.key().equals(key)) return Optional.of(item);
+                if (fallback == null) fallback = item;
+            }
+            return Optional.ofNullable(fallback);
+        });
+        var body = Flex.create(FlexDirection.BLOCK)
                 .crossAxisAlignment(cloud.oruto.core.widgets.CrossAxisAlignment.STRETCH)
-                .children(bar, cloud.oruto.core.widgets.FlexItem.grow(1).applyTo(Switch.of(selected, key -> {
-                    var item = this.items.get(index(key));
-                    return new Panel().children(item.content().get()).semanticName(item.label());
-                })));
+                .children(workspace() ? new Strip() : bar, cloud.oruto.core.widgets.FlexItem.grow(1)
+                        .applyTo(Switch.of(current, page -> {
+                            if (page.isEmpty()) return new Panel();
+                            var item = page.get();
+                            return new Panel().children(item.content().get()).semanticName(item.label());
+                        })));
         body.onNavigation(cx -> {
             if (cx.isDefaultPrevented()) return;
             int step = switch (cx.event().action()) {
@@ -78,7 +111,29 @@ public final class Tabs<K> extends Component {
                 }
             }
         });
+        return body;
     }
+
+    /// Binds an ordered workspace, including temporarily empty lists.
+    public static <K> Tabs<K> dynamic(ReadableSignal<List<TabItem<K>>> items,
+                                      ReadableSignal<K> selected, Consumer<K> onSelect) {
+        return new Tabs<>(items, selected.peek(), selected, onSelect);
+    }
+
+    /// Enables per-item close buttons and middle-click.
+    public Tabs<K> onClose(@Nullable Consumer<K> handler) { close = handler; return this; }
+    /// Adds a trailing new-tab command.
+    public Tabs<K> onAdd(@Nullable Runnable handler) { add = handler; return this; }
+    /// Enables physical wheel scrolling of naturally sized tabs.
+    public Tabs<K> scrollable(boolean value) { scrollable = value; return this; }
+    /// Reports drag requests using final insertion indices.
+    public Tabs<K> onReorder(@Nullable java.util.function.BiConsumer<Integer, Integer> handler) {
+        reorder = handler;
+        return this;
+    }
+
+    /// Workspace actions require room for natural label widths.
+    private boolean workspace() { return scrollable || close != null || add != null || reorder != null; }
 
     /// Creates locally managed tabs.
     public static <K> Tabs<K> of(List<TabItem<K>> items, K initial) {
@@ -120,13 +175,67 @@ public final class Tabs<K> extends Component {
             var item = items.get(i);
             if (item.key().equals(key) && !item.disabled()) return i;
         }
-        throw new IllegalArgumentException("Unknown or disabled tab key");
+        return -1;
     }
 
     /// A distinct panel is mounted only when the selected key changes.
     @Override
     protected Widget build(BuildContext cx) {
+        if (body == null) body = createBody();
         return body;
+    }
+
+    /// Reserves trailing space for workspace commands without scrolling them.
+    @NotNullByDefault
+    private final class Strip extends ContainerWidget {
+        /// Replaces overflow commands only when the model changes.
+        Strip() {
+            var menu = Switch.of(Signal.computed(() -> {
+                var key = selected.get();
+                var entries = new ArrayList<MenuItem>();
+                for (var item : itemsSource.get()) {
+                    entries.add(new MenuItem(item.label(), "", item.disabled(), () -> select(item.key()),
+                            item.key().equals(key), List.of()));
+                }
+                return List.copyOf(entries);
+            }), entries -> entries.isEmpty() ? cloud.oruto.core.widgets.Box.create()
+                    : Menu.of("", entries).semanticName("All tabs"));
+            if (add == null) children(bar, menu);
+            else children(bar, menu, IconButton.of(StandardIcon.PLUS, "New tab", add));
+        }
+
+        /// Activates even a fully hidden tab.
+        private void select(K key) {
+            int i = index(key);
+            if (i < 0) return;
+            bar.reveal(i);
+            if (selected == local) local.set(key);
+            listener.accept(key);
+        }
+
+        /// Lays out the tab list and its trailing buttons in logical coordinates.
+        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            var mode = cx.writingMode();
+            float side = bar.theme().height(ControlSize.M);
+            float full = limits.maxInline(mode);
+            if (!Float.isFinite(full)) full = Math.max(1, items.size()) * 160f + side;
+            float plus = children().size() == 3 ? Math.min(side, full) : 0;
+            float extent = full - plus;
+            float block = Math.clamp(side, limits.minBlock(mode), limits.maxBlock(mode));
+            cx.layout(bar, BoxConstraints.fromLogical(mode, extent, extent, block, block));
+            float menu = extent - bar.track;
+            boolean rtl = bar.rtl();
+            cx.place(bar, rtl ? plus : 0, 0);
+            for (int i = 1; i < children().size(); i++) {
+                var child = children().get(i);
+                float length = i == 1 ? menu : plus;
+                cx.layout(child, BoxConstraints.fromLogical(mode, length, length, block, block));
+                float pos = i == 1 ? bar.track : extent;
+                if (rtl) pos = full - pos - length;
+                cx.place(child, mode.isVertical() ? 0 : pos, mode.isVertical() ? pos : 0);
+            }
+            return mode.isVertical() ? LayoutMetrics.of(block, full) : LayoutMetrics.of(full, block);
+        }
     }
 
     /// Names the page independently from its descendants.
@@ -146,7 +255,21 @@ public final class Tabs<K> extends Component {
         /// Owning page model.
         private final Tabs<K> owner;
         /// Independent focus identities in logical order.
-        private final @Unmodifiable List<PartId> ids;
+        private @Unmodifiable List<PartId> ids = List.of();
+        /// Per-key auxiliary action identities.
+        private @Unmodifiable List<PartId> closes = List.of();
+        /// Natural cumulative inline positions.
+        private float[] starts = new float[1];
+        /// Track width and scroll position in logical inline units.
+        private float track, offset;
+        /// Whether to reveal the selected tab on the next measure.
+        private boolean pending = true;
+        /// Pending or captured reorder gesture.
+        private int pointer = -1, from = -1, target = -1;
+        /// Initial and current logical pointer positions.
+        private float down, ghost;
+        /// Whether the drag threshold was crossed.
+        private boolean dragging;
         /// Current roving position.
         private int active;
 
@@ -154,7 +277,7 @@ public final class Tabs<K> extends Component {
         private Bar(Tabs<K> owner) {
             super(new Behavior<>(), new Skin<>());
             this.owner = owner;
-            ids = owner.items.stream().map(item -> PartId.of(item.label())).toList();
+            sync(owner.items);
             active = owner.index(owner.selectedKey());
             focusable(false);
         }
@@ -165,42 +288,104 @@ public final class Tabs<K> extends Component {
         /// Returns the part associated with one tab.
         public PartId part(int index) { return ids.get(index); }
 
+        /// Reuses focus tokens when tabs move or change their presentation.
+        private void sync(List<TabItem<K>> next) {
+            var old = new HashMap<K, Integer>();
+            for (int i = 0; i < ids.size(); i++) old.put(owner.items.get(i).key(), i);
+            var tabs = new ArrayList<PartId>();
+            var buttons = new ArrayList<PartId>();
+            var seen = new HashSet<K>();
+            for (var item : next) {
+                if (!seen.add(item.key())) throw new IllegalArgumentException("Duplicate tab key");
+                @Nullable Integer i = old.get(item.key());
+                tabs.add(i == null ? PartId.of(item.label()) : ids.get(i));
+                buttons.add(i == null ? PartId.of("Close " + item.label()) : closes.get(i));
+            }
+            ids = List.copyOf(tabs);
+            closes = List.copyOf(buttons);
+            owner.items = List.copyOf(next);
+            starts = new float[ids.size() + 1];
+        }
+
         /// Watches externally controlled page changes safely.
         @Override protected void onMount() {
             super.onMount();
             watchLayout(() -> {
-                K key = owner.selected.get();
-                for (int i = 0; i < owner.items.size(); i++) {
-                    var item = owner.items.get(i);
-                    if (item.key().equals(key) && !item.disabled()) {
+                var next = owner.itemsSource.get();
+                if (!owner.items.equals(next)) {
+                    cancel();
+                    sync(next);
+                }
+                active = owner.index(owner.selected.get());
+                if (active < 0) {
+                    for (int i = 0; i < items().size(); i++) if (!items().get(i).disabled()) {
                         active = i;
-                        return;
+                        break;
                     }
                 }
+                pending = true;
             });
         }
+
+        /// Tests whether a close action is currently available.
+        private boolean closable(int i) {
+            return owner.close != null && items().get(i).closable() && !items().get(i).disabled();
+        }
+
+        /// Keeps the requested segment within the visible track.
+        private void reveal(int i) {
+            if (!owner.workspace() || i < 0 || i >= ids.size()) return;
+            active = i;
+            pending = true;
+            markDirty(cloud.oruto.core.DirtyDomain.LAYOUT);
+        }
+
+        /// Cancels capture safely on replacement or Escape.
+        private void cancel() {
+            if (pointer >= 0 && isMounted()) runtime().inputDispatcher().releasePointerCapture(pointer);
+            pointer = from = target = -1;
+            dragging = false;
+        }
+
+        /// Provides routed input access to the shared behavior.
+        private cloud.oruto.core.UiRuntime ui() { return runtime(); }
+
+        /// Bounds of the strip in pointer coordinates.
+        private Rect world() { return hitEntry().worldBounds(); }
+
+        /// Ends any pending gesture.
+        @Override protected void onUnmount() { cancel(); super.onUnmount(); }
 
         /// Identifies the parent of all tab buttons.
         @Override public SemanticRole semanticRole() { return SemanticRole.TAB_LIST; }
 
         /// Only one of the available parts is sequentially focusable.
-        @Override public boolean isTabStop(@Nullable PartId part) { return part == ids.get(active); }
+        @Override public boolean isTabStop(@Nullable PartId part) { return active >= 0 && part == ids.get(active); }
 
         /// Blocks disabled options even for accessibility actions.
         @Override public boolean isPartDisabled(PartId part) {
             int i = ids.indexOf(part);
-            return i < 0 || owner.items.get(i).disabled();
+            return i < 0 ? !closes.contains(part) || !closable(closes.indexOf(part)) : owner.items.get(i).disabled();
         }
 
         /// Selection can differ from focus in manual mode.
         @Override public int semanticFlags(@Nullable PartId part) {
-            return part == ids.get(owner.index(owner.selectedKey())) ? SemanticFlag.SELECTED.mask() : 0;
+            int i = owner.index(owner.selectedKey());
+            if (i < 0) i = active;
+            return i >= 0 && part == ids.get(i) ? SemanticFlag.SELECTED.mask() : 0;
         }
 
         /// Changes focus and optionally requests a page switch.
         private void move(int index, boolean activate, boolean keyboard) {
             if (index < 0 || owner.items.get(index).disabled()) return;
-            if (!runtime().focusManager().requestFocus(new FocusTarget(this, ids.get(index)), keyboard)) return;
+            reveal(index);
+            if (!runtime().focusManager().requestFocus(new FocusTarget(this, ids.get(index)), keyboard)) {
+                if (!owner.workspace()) return;
+                var id = ids.get(index);
+                runtime().scheduleAfterCommit(() -> {
+                    if (isMounted() && ids.contains(id)) focusManager().requestFocus(new FocusTarget(this, id), keyboard);
+                });
+            }
             active = index;
             K next = owner.items.get(index).key();
             if (activate && !next.equals(owner.selectedKey())) {
@@ -224,16 +409,72 @@ public final class Tabs<K> extends Component {
     /// Logical keyboard, pointer and assistive activation.
     @NotNullByDefault
     private static final class Behavior<K> implements ControlBehavior<Bar<K>> {
-        /// Selects the pressed tab on primary pointer press only.
+        /// Handles wheel motion, auxiliary clicks and thresholded drag gestures.
         @Override public void pointer(Bar<K> c, RoutedEventContext<PointerEvent> cx) {
-            if (cx.event().button() > 1) return;
-            if (cx.event().action() == PointerAction.DOWN && cx.targetPartId() != null)
-                c.move(c.ids.indexOf(cx.targetPartId()), true, false);
+            var event = cx.event();
+            if (event.action() == PointerAction.SCROLL && c.owner.workspace()) {
+                float next = Math.clamp(c.offset + (event.scrollDeltaX() == 0 ? event.scrollDeltaY()
+                        : event.scrollDeltaX() * (c.rtl() ? -1 : 1)), 0, Math.max(0, c.starts[c.ids.size()] - c.track));
+                if (next == c.offset) return;
+                c.offset = next;
+                c.markDirty(cloud.oruto.core.DirtyDomain.LAYOUT);
+            } else if (event.action() == PointerAction.DOWN && cx.targetPartId() != null && c.pointer < 0) {
+                int close = c.closes.indexOf(cx.targetPartId());
+                int i = close < 0 ? c.ids.indexOf(cx.targetPartId()) : close;
+                if (i < 0 || c.items().get(i).disabled()) return;
+                if ((close >= 0 && event.button() <= 1 || event.button() == 3) && c.closable(i)) {
+                    Objects.requireNonNull(c.owner.close).accept(c.items().get(i).key());
+                } else if (event.button() <= 1 && c.owner.reorder != null) {
+                    c.pointer = event.pointerId();
+                    c.from = c.target = i;
+                    c.down = coordinate(c, event);
+                    c.focusManager().requestFocus(new FocusTarget(c, c.ids.get(i)), false);
+                    c.ui().inputDispatcher().setPointerCapture(c.pointer, c, c.ids.get(i));
+                } else if (event.button() <= 1) c.move(i, true, false);
+                else return;
+            } else if (c.pointer >= 0 && c.pointer == event.pointerId()) {
+                if (event.action() == PointerAction.MOVE) {
+                    c.ghost = coordinate(c, event);
+                    c.dragging |= Math.abs(c.ghost - c.down) > 6;
+                    if (c.dragging) {
+                        int i = c.from;
+                        float pos = c.ghost + c.offset;
+                        while (i + 1 < c.ids.size() && pos >= (c.starts[i + 1] + c.starts[i + 2]) / 2) i++;
+                        while (i > 0 && pos <= (c.starts[i - 1] + c.starts[i]) / 2) i--;
+                        c.target = i;
+                        c.markDirty(cloud.oruto.core.DirtyDomain.PAINT);
+                    }
+                } else if (event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL) {
+                    int from = c.from, to = c.target;
+                    boolean drag = c.dragging;
+                    c.cancel();
+                    if (c.ui().currentPhase() == cloud.oruto.core.CommitPhase.STRUCTURAL_RECONCILIATION) return;
+                    c.markDirty(cloud.oruto.core.DirtyDomain.PAINT);
+                    if (event.action() == PointerAction.UP) {
+                        if (!drag) c.move(from, true, false);
+                        else if (to != from && c.owner.reorder != null) c.owner.reorder.accept(from, to);
+                    }
+                } else return;
+            } else return;
+            cx.preventDefault();
+            cx.stopPropagation();
+        }
+
+        /// Maps the sample into increasing logical tab order.
+        private float coordinate(Bar<K> c, PointerEvent event) {
+            var bounds = c.world();
+            return c.vertical() ? event.y() - bounds.y() : c.rtl() ? bounds.maxX() - event.x() : event.x() - bounds.x();
         }
 
         /// Wraps on the inline axis and skips unavailable items.
         @Override public void key(Bar<K> c, RoutedEventContext<KeyEvent> cx) {
             if (cx.event().action() == KeyAction.UP || cx.targetPartId() == null) return;
+            if (cx.event().physicalKey() == PhysicalKey.ESCAPE && c.pointer >= 0) {
+                c.cancel();
+                c.markDirty(cloud.oruto.core.DirtyDomain.PAINT);
+                cx.preventDefault();
+                return;
+            }
             int i = c.ids.indexOf(cx.targetPartId());
             int n = c.ids.size();
             int delta = 1;
@@ -263,7 +504,9 @@ public final class Tabs<K> extends Component {
         /// Requests explicit activation.
         @Override public boolean perform(Bar<K> c, @Nullable PartId id, SemanticAction action, @Nullable Object value) {
             if (action != SemanticAction.CLICK || id == null || c.isPartDisabled(id)) return false;
-            c.move(c.ids.indexOf(id), true, true);
+            int close = c.closes.indexOf(id);
+            if (close >= 0) Objects.requireNonNull(c.owner.close).accept(c.items().get(close).key());
+            else c.move(c.ids.indexOf(id), true, true);
             return true;
         }
     }
@@ -279,25 +522,56 @@ public final class Tabs<K> extends Component {
             labels.clear();
             var theme = c.theme();
             float extent = 60;
+            int index = 0;
             for (var item : c.items()) {
                 @Nullable var shape = c.label(item.label());
                 labels.add(shape);
                 float inline = shape == null ? item.label().length() * 8f
                         : c.vertical() ? shape.extent().height() : shape.extent().width();
-                extent = Math.max(extent, inline + 2 * theme.padding(ControlSize.M) + (item.icon() == null ? 0 : 20));
+                float natural = inline + 2 * theme.padding(ControlSize.M) + (item.icon() == null ? 0 : 20);
+                extent = Math.max(extent, natural);
+                c.starts[index + 1] = c.starts[index] + Math.clamp(natural + (c.closable(index) ? 22 : 0), 84, 220);
+                index++;
             }
-            extent *= labels.size();
+            extent = c.owner.workspace() ? c.starts[index] : extent * labels.size();
             float h = theme.height(ControlSize.M);
             var size = limits.constrain(c.vertical() ? new Size(h, extent) : new Size(extent, h));
+            float available = c.vertical() ? size.height() : size.width();
+            c.track = c.owner.workspace() && extent > available ? Math.max(0, available - h) : available;
+            if (c.owner.workspace()) {
+                if (c.pending && c.active >= 0) {
+                    c.offset = Math.min(c.starts[c.active], Math.max(c.offset, c.starts[c.active + 1] - c.track));
+                    c.pending = false;
+                }
+                c.offset = Math.clamp(c.offset, 0, Math.max(0, extent - c.track));
+            }
             return LayoutMetrics.of(size.width(), size.height());
         }
 
         /// Uses the same subdivision for painting and hit testing.
         private Rect segment(Bar<K> c, Rect box, int i) {
+            if (c.owner.workspace()) {
+                float start = c.starts[i] - c.offset, span = c.starts[i + 1] - c.starts[i];
+                return c.vertical() ? new Rect(box.x(), box.y() + start, box.width(), span)
+                        : new Rect(c.rtl() ? box.maxX() - start - span : box.x() + start, box.y(), span, box.height());
+            }
             int n = c.ids.size();
             float length = (c.vertical() ? box.height() : box.width()) / n;
             return c.vertical() ? new Rect(box.x(), box.y() + i * length, box.width(), length)
                     : new Rect(box.x() + (c.rtl() ? n - 1 - i : i) * length, box.y(), length, box.height());
+        }
+
+        /// Excludes the docked overflow trigger.
+        private Rect track(Bar<K> c, Rect b) {
+            if (!c.owner.workspace()) return b;
+            return c.vertical() ? new Rect(b.x(), b.y(), b.width(), c.track)
+                    : new Rect(c.rtl() ? b.maxX() - c.track : b.x(), b.y(), c.track, b.height());
+        }
+
+        /// Trailing hit target inside a closable tab.
+        private Rect button(Bar<K> c, Rect r) {
+            return c.vertical() ? new Rect(r.centerX() - 10, r.maxY() - 22, 20, 20)
+                    : new Rect(c.rtl() ? r.x() + 2 : r.maxX() - 22, r.centerY() - 10, 20, 20);
         }
 
         /// Emits a tab part even for a disabled item.
@@ -305,8 +579,16 @@ public final class Tabs<K> extends Component {
             var result = new ArrayList<SubPart>();
             for (int i = 0; i < c.ids.size(); i++) {
                 var item = c.items().get(i);
-                result.add(new SubPart(c.part(i), segment(c, b, i), !item.disabled(), true, SemanticRole.TAB,
+                var segment = segment(c, b, i);
+                var visible = segment.intersect(track(c, b));
+                if (visible.isEmpty()) continue;
+                result.add(new SubPart(c.part(i), visible, !item.disabled(), true, SemanticRole.TAB,
                         item.label(), null, null, null));
+                if (c.closable(i)) {
+                    var close = button(c, segment).intersect(visible);
+                    if (!close.isEmpty()) result.add(new SubPart(c.closes.get(i), close, false, false,
+                            SemanticRole.BUTTON, "Close " + item.label(), null, null, null));
+                }
             }
             return List.copyOf(result);
         }
@@ -325,7 +607,9 @@ public final class Tabs<K> extends Component {
             }
             for (int i = 0; i < c.ids.size(); i++) {
                 var item = c.items().get(i);
-                Rect r = segment(c, b, i);
+                var full = segment(c, b, i);
+                var r = full.intersect(track(c, b));
+                if (r.isEmpty()) continue;
                 boolean selected = c.owner.selectedKey().equals(item.key());
                 int mask = c.partPseudoStateMask(c.part(i));
                 boolean disabled = c.isEffectivelyDisabled() || item.disabled();
@@ -340,33 +624,56 @@ public final class Tabs<K> extends Component {
                     canvas.fillRect(c.vertical() ? new Rect(x, r.y(), 2, r.height())
                             : new Rect(r.x(), r.maxY() - 2, r.width(), 2), Brush.solid(color));
                 }
+                if (c.dragging && i == c.from) canvas.fillRect(r, Brush.solid(p.selectionFill()));
+                var textBox = !c.closable(i) ? full : c.vertical()
+                        ? new Rect(full.x(), full.y(), full.width(), full.height() - 22)
+                        : new Rect(full.x() + (c.rtl() ? 22 : 0), full.y(), full.width() - 22, full.height());
                 @Nullable var shape = labels.get(i);
                 var tabShape = shape;
-                canvas.withClip(r, clip -> {
+                canvas.withClip(r.intersect(textBox), clip -> {
                     if (item.icon() != null) {
                         float labelExtent = tabShape == null ? 0
                                 : c.vertical() ? tabShape.extent().height() : tabShape.extent().width();
                         float total = 14 + (labelExtent > 0 ? 6 + labelExtent : 0);
                         if (c.vertical()) {
-                            float start = r.centerY() - total / 2;
-                            VectorIcons.paint(clip, item.icon(), new Rect(r.centerX() - 7, start, 14, 14), color, 1.5f);
+                            float start = textBox.centerY() - total / 2;
+                            VectorIcons.paint(clip, item.icon(), new Rect(textBox.centerX() - 7, start, 14, 14), color, 1.5f);
                             if (tabShape != null) {
-                                Navigation.label(clip, new Rect(r.x(), start + 20, r.width(), labelExtent), tabShape, color);
+                                Navigation.label(clip, new Rect(textBox.x(), start + 20, textBox.width(), labelExtent), tabShape, color);
                             }
                         } else {
-                            float start = r.centerX() - total / 2;
-                            var iconRect = new Rect(c.rtl() ? r.centerX() + total / 2 - 14 : start, r.centerY() - 7, 14, 14);
+                            float start = textBox.centerX() - total / 2;
+                            var iconRect = new Rect(c.rtl() ? textBox.centerX() + total / 2 - 14 : start, textBox.centerY() - 7, 14, 14);
                             VectorIcons.paint(clip, item.icon(), iconRect, color, 1.5f);
                             if (tabShape != null) {
                                 float textX = c.rtl() ? start : start + 20;
-                                Navigation.label(clip, new Rect(textX, r.y(), labelExtent, r.height()), tabShape, color);
+                                Navigation.label(clip, new Rect(textX, textBox.y(), labelExtent, textBox.height()), tabShape, color);
                             }
                         }
                     } else {
-                        Navigation.label(clip, r, tabShape, color);
+                        Navigation.label(clip, textBox, tabShape, color);
                     }
                 });
+                if (c.closable(i)) {
+                    var rect = button(c, full);
+                    boolean hot = (c.partPseudoStateMask(c.closes.get(i)) & PseudoState.HOVERED.mask()) != 0;
+                    canvas.withClip(r, clip -> {
+                        if (hot) clip.fillRoundedRect(RoundedRect.of(rect, CornerRadii.all(5)), Brush.solid(p.surfaceHover()));
+                        VectorIcons.paint(clip, StandardIcon.CLOSE, rect.inset(3, 3), color, 1.4f);
+                    });
+                }
                 c.ring(canvas, r, 5, c.part(i));
+            }
+            if (c.dragging) {
+                var view = track(c, b);
+                float at = c.starts[c.target + (c.target > c.from ? 1 : 0)] - c.offset;
+                float pos = Math.clamp(at, 0, Math.max(0, c.track - 2));
+                float x = c.rtl() ? view.maxX() - pos - 2 : view.x() + pos;
+                canvas.fillRect(c.vertical() ? new Rect(b.x(), b.y() + pos, b.width(), 2)
+                        : new Rect(x, b.y(), 2, b.height()), Brush.solid(p.accent()));
+                float point = Math.clamp(c.ghost, 0, c.track);
+                canvas.fillCircle(c.vertical() ? b.centerX() : c.rtl() ? b.maxX() - point : b.x() + point,
+                        c.vertical() ? b.y() + point : b.centerY(), 4, Brush.solid(p.accent()));
             }
         }
     }

@@ -80,6 +80,16 @@ public final class InputDispatcher {
     /// Reused across idle-to-event transitions.
     private final Runnable process = this::processPending;
 
+    /// Mount-scoped shortcuts for windows without a focused target.
+    private final List<Predicate<KeyEvent>> unfocusedKeys = new ArrayList<>();
+
+    /// Registers a fallback for keys without a focus route. Run the returned action to unsubscribe.
+    public Runnable onUnfocusedKey(Predicate<KeyEvent> handler) {
+        runtime.checkThread();
+        unfocusedKeys.add(handler);
+        return () -> unfocusedKeys.remove(handler);
+    }
+
     /// Optional interceptor preceding focus resolution.
     private @Nullable Predicate<KeyEvent> keyFilter;
     /// Optional interceptor for validated, uncaptured pointer input.
@@ -495,7 +505,12 @@ public final class InputDispatcher {
         @Nullable FocusTarget focus = runtime.focusManager().currentFocus();
         @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
         if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return false;
-        if (focus == null || frame.isBlocked(focus.widget(), focus.partId())) return navigate(event);
+        if (focus == null) {
+            for (int i = unfocusedKeys.size() - 1; i >= 0; i--)
+                if (unfocusedKeys.get(i).test(event)) return true;
+            return navigate(event);
+        }
+        if (frame.isBlocked(focus.widget(), focus.partId())) return navigate(event);
         Widget target = focus.widget();
         keyboard.begin(event, target, focus.partId());
         try {

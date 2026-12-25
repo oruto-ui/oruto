@@ -487,3 +487,14 @@ ct-notes = プロジェクトメモ
 ct-notes-hint = プロジェクトの説明を入力
 ct-drawer = メモを編集
 ct-modal = メモのプレビュー
+
+cmd-palette = コマンドパレット
+cmd-search = コマンドやページを検索
+cmd-empty = 一致する項目がありません
+cmd-hint = 上下キーで選択 · Enter で実行 · Esc で閉じる
+cmd-navigate = ナビゲーション
+cmd-tools = ツール
+ct-picker = ページを検索
+ct-tags-picker = ページを複数選択
+ct-tab = ドキュメント
+ct-tab-help = タブをドラッグして並べ替え、プラスボタンでドキュメントを追加します。

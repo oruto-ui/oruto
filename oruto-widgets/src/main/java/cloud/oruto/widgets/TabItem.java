@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
 /// A stable page identity and its lazily mounted content.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public record TabItem<K>(K key, String label, @Nullable StandardIcon icon, boolean disabled, Supplier<Widget> content) {
+public record TabItem<K>(K key, String label, @Nullable StandardIcon icon, boolean disabled, Supplier<Widget> content, boolean closable) {
     /// Requires a key, an accessible label and a content factory.
     public TabItem {
         Objects.requireNonNull(key);
@@ -22,4 +22,21 @@ public record TabItem<K>(K key, String label, @Nullable StandardIcon icon, boole
     public static <K> TabItem<K> of(K key, String label, Supplier<Widget> content) {
         return new TabItem<>(key, label, null, false, content);
     }
+
+    /// Retains the original non-closable constructor.
+    public TabItem(K key, String label, @Nullable StandardIcon icon, boolean disabled, Supplier<Widget> content) {
+        this(key, label, icon, disabled, content, false);
+    }
+
+    /// Creates a tab that can request closure.
+    public static <K> TabItem<K> closable(K key, String label, Supplier<Widget> content) {
+        return new TabItem<>(key, label, null, false, content, true);
+    }
+
+    /// Changes close eligibility.
+    public TabItem<K> withClosable(boolean value) { return new TabItem<>(key, label, icon, disabled, content, value); }
+    /// Changes the leading glyph.
+    public TabItem<K> withIcon(@Nullable StandardIcon value) { return new TabItem<>(key, label, value, disabled, content, closable); }
+    /// Changes availability.
+    public TabItem<K> withDisabled(boolean value) { return new TabItem<>(key, label, icon, value, content, closable); }
 }

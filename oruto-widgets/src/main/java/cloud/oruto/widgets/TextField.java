@@ -29,6 +29,10 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
     private ControlSize size = ControlSize.M;
     private @Nullable StandardIcon leading;
     private @Nullable StandardIcon trailing;
+    /// Optional wrapped selections above the editor.
+    private @Nullable Widget tokens;
+    /// Clear button behavior, independent of draft edits.
+    private Runnable clearAction;
     private @Nullable Widget accessory;
     private Signal<Boolean> clear = Signal.of(false);
     private Signal<Boolean> locked = Signal.of(false);
@@ -42,6 +46,7 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
             change.accept(value);
             listener.accept(value);
         }).chromeless(true);
+        clearAction = () -> input.requestText("");
         input.style(s -> s.bind(StyleKey.FONT_SIZE, () -> theme().fontSize(size)));
         style(s -> s.rounded(6).borderWidth(1)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(locked.get() || isDisabled()
@@ -92,6 +97,12 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
     public TextField onChange(Consumer<String> change) { listener = change; return this; }
     public TextField onSubmit(Runnable action) { input.onSubmit(action); return this; }
 
+    /// Places removable selections inside the same focus border.
+    void tokens(Widget value) { tokens = value; }
+
+    /// Allows pickers to clear the selection explicitly.
+    void onClear(Runnable action) { clearAction = action; }
+
     void accessory(Widget widget) { accessory = widget; }
 
     private void focusPadding(RoutedEventContext<PointerEvent> cx) {
@@ -132,13 +143,38 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
         if (trailing != null) items.add(decoration(trailing));
         if (!isDisabled()) {
             items.add(Switch.of(Signal.computed(() -> clear.get() && !locked.get() && !source.get().isEmpty()),
-                    show -> show ? button(StandardIcon.CLOSE, "Clear", () -> input.requestText("")) : Box.create()));
+                    show -> show ? button(StandardIcon.CLOSE, "Clear", clearAction) : Box.create()));
             if (accessory != null) items.add(accessory);
         }
         var row = Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
         row.onPointer(EventPhase.AT_TARGET, this::focusPadding);
-        return row;
+        if (tokens == null) return row;
+        return new TokenRows(tokens, row);
+    }
+
+    /// Keeps the editing row at control height as wrapped selections grow.
+    @NotNullByDefault
+    private final class TokenRows extends ContainerWidget {
+        /// Mounts both rows once to preserve editor focus.
+        TokenRows(Widget tags, Widget row) { children(tags, row); }
+
+        /// Places the tags at block start in either writing direction.
+        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            var mode = cx.writingMode();
+            float span = limits.maxInline(mode);
+            float line = Math.min(theme().height(size), limits.maxBlock(mode));
+            var tags = children().getFirst();
+            var row = children().getLast();
+            float extra = cx.layout(tags, BoxConstraints.fromLogical(mode, span, span, 0,
+                    limits.maxBlock(mode) - line)).blockSize(mode);
+            float total = Math.max(limits.minBlock(mode), extra + line);
+            cx.layout(row, BoxConstraints.fromLogical(mode, span, span, line, line));
+            boolean reverse = mode == cloud.oruto.text.WritingMode.VERTICAL_RL;
+            cx.place(tags, reverse ? total - extra : 0, 0);
+            cx.place(row, mode.isVertical() && !reverse ? extra : 0, mode.isVertical() ? 0 : extra);
+            return mode.isVertical() ? LayoutMetrics.of(total, span) : LayoutMetrics.of(span, total);
+        }
     }
 
     @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
@@ -148,7 +184,12 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
         var row = children().getFirst();
         float inset = Math.min(4, inline / 2);
         float span = inline - 2 * inset;
-        cx.layout(row, BoxConstraints.fromLogical(mode, span, span, block, block));
+        if (tokens == null) {
+            cx.layout(row, BoxConstraints.fromLogical(mode, span, span, block, block));
+        } else {
+            block = cx.layout(row, BoxConstraints.fromLogical(mode, span, span, block, limits.maxBlock(mode)))
+                    .blockSize(mode);
+        }
         cx.place(row, mode.isVertical() ? 0 : inset, mode.isVertical() ? inset : 0);
         return mode.isVertical() ? LayoutMetrics.of(block, inline) : LayoutMetrics.of(inline, block);
     }

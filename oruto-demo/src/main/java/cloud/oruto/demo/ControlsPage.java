@@ -16,6 +16,11 @@ import cloud.oruto.core.widgets.Row;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.TextArea;
+import cloud.oruto.widgets.Autocomplete;
+import cloud.oruto.widgets.AutocompleteOption;
+import cloud.oruto.widgets.TabItem;
+import cloud.oruto.widgets.Tabs;
+import java.util.ArrayList;
 import cloud.oruto.widgets.IconButton;
 import cloud.oruto.widgets.IconButtonShape;
 import cloud.oruto.widgets.Accordion;
@@ -86,7 +91,7 @@ final class ControlsPage {
         var paletteCard = paletteTokensCard(state);
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, formCard, middleRow, feedbackCard(state), paletteCard);
+                .children(header, formCard, middleRow, workspace(m), feedbackCard(state), paletteCard);
     }
 
     /// Records control interaction feedback into both the header badge and status bar.
@@ -400,5 +405,47 @@ final class ControlsPage {
         var m = state.messages();
         return FormField.of(m.ctNotes(), TextArea.controlled(state.projectNotes, state.projectNotes::set)
                 .placeholder(m.ctNotesHint()).autoResize(2, 5).maxLength(240).showCharacterCount(true));
+    }
+
+    /// Demonstrates shared option data and a fully controlled workspace.
+    private static Widget workspace(StudioMessages m) {
+        var options = List.of(
+                AutocompleteOption.grouped("overview", m.navOverview(), m.navDiscover()),
+                AutocompleteOption.grouped("controls", m.navControls(), m.navFoundations()),
+                AutocompleteOption.grouped("type", m.navTypography(), m.navFoundations()),
+                AutocompleteOption.grouped("collections", m.navCollections(), m.navWorkspaces()),
+                AutocompleteOption.grouped("editor", m.navEditor(), m.navWorkspaces()),
+                AutocompleteOption.grouped("graphics", m.navGraphics(), m.navEngine()));
+        var single = Autocomplete.of(options, null).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
+        var multiple = Autocomplete.multi(options, List.of("editor")).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
+        var pickers = Flex.create(FlexDirection.INLINE).gap(16).crossAxisAlignment(CrossAxisAlignment.START)
+                .children(FlexItem.grow(1).applyTo(FormField.of(m.ctPicker(), single)),
+                        FlexItem.grow(1).applyTo(FormField.of(m.ctTagsPicker(), multiple)));
+        var next = Signal.ofInt(3);
+        Function<Integer, TabItem<Integer>> tab = id -> TabItem.closable(id, m.ctTab() + " " + id,
+                () -> GalleryComponents.text(m.ctTabHelp(), 13, 400, true));
+        var items = Signal.of(List.of(tab.apply(1), tab.apply(2), tab.apply(3)));
+        var selected = Signal.of(1);
+        var tabs = Tabs.dynamic(items, selected, selected::set).onAdd(() -> {
+            next.inc();
+            var copy = new ArrayList<>(items.peek());
+            copy.add(tab.apply(next.peek()));
+            items.set(List.copyOf(copy));
+            selected.set(next.peek());
+        }).onClose(key -> {
+            var copy = new ArrayList<>(items.peek());
+            int index = 0;
+            while (index < copy.size() && !copy.get(index).key().equals(key)) index++;
+            if (index == copy.size()) return;
+            copy.remove(index);
+            if (selected.peek().equals(key) && !copy.isEmpty()) selected.set(copy.get(Math.min(index, copy.size() - 1)).key());
+            items.set(List.copyOf(copy));
+        }).onReorder((from, to) -> {
+            var copy = new ArrayList<>(items.peek());
+            copy.add(to, copy.remove((int) from));
+            items.set(List.copyOf(copy));
+        });
+        return GalleryComponents.surfaceCard(Flex.create(FlexDirection.BLOCK).gap(12)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(pickers, tabs));
     }
 }

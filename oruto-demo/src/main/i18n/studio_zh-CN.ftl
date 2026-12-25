@@ -487,3 +487,14 @@ ct-notes = 项目备注
 ct-notes-hint = 简要说明项目内容
 ct-drawer = 编辑备注
 ct-modal = 预览备注
+
+cmd-palette = 命令面板
+cmd-search = 搜索命令或页面
+cmd-empty = 没有匹配的结果
+cmd-hint = 上下键选择 · 回车执行 · Esc 关闭
+cmd-navigate = 导航
+cmd-tools = 工具
+ct-picker = 查找页面
+ct-tags-picker = 选择多个页面
+ct-tab = 文档
+ct-tab-help = 拖动标签页调整顺序，点击加号新建文档。
