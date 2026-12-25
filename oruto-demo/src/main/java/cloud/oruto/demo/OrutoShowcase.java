@@ -165,7 +165,7 @@ final class OrutoShowcase {
         if (preview != null) {
             state.page.set(Math.clamp(previewPage, 0, GalleryState.PAGE_COUNT - 1));
             if (previewTheme != null) {
-                state.followSystem = false;
+                state.followSystem.set(false);
                 state.theme.set(state.theme.peek().withAppearance(previewTheme));
             }
             if (previewFont != null && !previewFont.isBlank()) {
@@ -412,7 +412,7 @@ final class OrutoShowcase {
 
     /// Applies OS appearance changes when following the system color scheme.
     private void applySystemTheme(SystemAppearance value) {
-        if (state.followSystem) {
+        if (state.followSystem.peek()) {
             var appearance = value.highContrast() ? ThemeAppearance.HIGH_CONTRAST
                     : value.colorScheme() == ColorScheme.DARK ? ThemeAppearance.DARK : ThemeAppearance.LIGHT;
             state.theme.set(state.theme.peek().withAppearance(appearance));
@@ -421,7 +421,7 @@ final class OrutoShowcase {
 
     /// Selects a manual theme appearance or returns to Follow OS mode when null.
     private void selectAppearance(WindowHostSession session, @Nullable ThemeAppearance choice) {
-        state.followSystem = choice == null;
+        state.followSystem.set(choice == null);
         if (choice == null) applySystemTheme(session.systemAppearance());
         else state.theme.set(state.theme.peek().withAppearance(choice));
     }
@@ -509,7 +509,10 @@ final class OrutoShowcase {
                 .actions(m.apply(), m.cancel())
                 .onConfirm(() -> state.toasts.show(ToastRequest.success(m.ctApplied())));
 
-        var menus = buildMenuBar(host, session, window, jobs, fonts, files, tools, m);
+        var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.followSystem.get(),
+                state.theme.get().appearance(), state.theme.get().density(), state.uiFontFamily.get(),
+                state.backendId.get(), tools != null && tools.state().open().get()));
+        var menus = Switch.of(checks, current -> buildMenuBar(host, session, window, jobs, fonts, files, tools, m, current));
         var controls = headerControls(session, tools, m);
         var header = buildHeader(host, window, state.vertical() ? Box.create() : menus,
                 state.vertical() ? Box.create() : controls, m);
@@ -577,25 +580,39 @@ final class OrutoShowcase {
         return Stack.create().children(canvas, resetDialog, applyDialog);
     }
 
-    /// Builds the concise 4-group application MenuBar integrated directly into the titlebar chrome.
+    /// Preferences that invalidate the immutable menu descriptors.
+    @NotNullByDefault
+    private record MenuChecks(boolean automatic, boolean followSystem, ThemeAppearance appearance,
+                              Density density, String family, String backend, boolean inspector) {}
+
+    private MenuItem languageItem(String label, @Nullable Locale locale, MenuChecks checks) {
+        boolean checked = checks.automatic() ? locale == null : state.locale.peek().equals(locale);
+        return MenuItem.checkbox(label, "", checked, () -> state.selectLanguage(locale));
+    }
+
+    /// Builds the application menus for the current locale and preferences.
     private MenuBar buildMenuBar(PlatformHost host, WindowHostSession session, WindowSurface window,
                                  ExecutorService jobs, DemoFonts fonts, NoteFiles files,
-                                 @Nullable DevToolsSession tools, StudioMessages m) {
+                                 @Nullable DevToolsSession tools, StudioMessages m, MenuChecks checks) {
         var viewItems = new ArrayList<MenuItem>();
         viewItems.add(MenuItem.submenu(m.menuLanguage(), List.of(
-                MenuItem.of(m.menuAutomatic(), () -> state.selectLanguage(null)),
+                languageItem(m.menuAutomatic(), null, checks),
                 MenuItem.separator(),
-                MenuItem.of("English", () -> state.selectLanguage(Locale.ENGLISH)),
-                MenuItem.of("简体中文", () -> state.selectLanguage(Locale.SIMPLIFIED_CHINESE)),
-                MenuItem.of("日本語", () -> state.selectLanguage(Locale.JAPANESE)),
-                MenuItem.of("العربية", () -> state.selectLanguage(Locale.forLanguageTag("ar"))),
-                MenuItem.of("ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ", () -> state.selectLanguage(Locale.forLanguageTag("mn-Mong"))))));
+                languageItem("English", Locale.ENGLISH, checks),
+                languageItem("简体中文", Locale.SIMPLIFIED_CHINESE, checks),
+                languageItem("日本語", Locale.JAPANESE, checks),
+                languageItem("العربية", Locale.forLanguageTag("ar"), checks),
+                languageItem("ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ", Locale.forLanguageTag("mn-Mong"), checks))));
         viewItems.add(MenuItem.submenu(m.menuFont(), List.of(
-                MenuItem.of(m.fontSystemDefault(), () -> selectUiFont("system-ui")),
+                MenuItem.checkbox(m.fontSystemDefault(), "", checks.family().equals("system-ui"),
+                        () -> selectUiFont("system-ui")),
                 MenuItem.separator(),
-                MenuItem.of(m.fontSans(), () -> selectUiFont("sans-serif")),
-                MenuItem.of(m.fontSerif(), () -> selectUiFont("serif")),
-                MenuItem.of(m.fontMono(), () -> selectUiFont("monospace")),
+                MenuItem.checkbox(m.fontSans(), "", checks.family().equals("sans-serif"),
+                        () -> selectUiFont("sans-serif")),
+                MenuItem.checkbox(m.fontSerif(), "", checks.family().equals("serif"),
+                        () -> selectUiFont("serif")),
+                MenuItem.checkbox(m.fontMono(), "", checks.family().equals("monospace"),
+                        () -> selectUiFont("monospace")),
                 MenuItem.separator(),
                 MenuItem.of(m.fontLoadFile(), () -> chooseFontFile(window, session, jobs, fonts, primary -> {
                     state.specimenFontFamily.set(primary);
@@ -603,18 +620,25 @@ final class OrutoShowcase {
                 })),
                 MenuItem.of(m.fontBrowseAll(), () -> state.page.set(GalleryState.PAGE_TYPOGRAPHY)))));
         viewItems.add(MenuItem.submenu(m.menuTheme(), List.of(
-                MenuItem.of(m.followSystem(), () -> selectAppearance(session, null)),
+                MenuItem.checkbox(m.followSystem(), "", checks.followSystem(),
+                        () -> selectAppearance(session, null)),
                 MenuItem.separator(),
-                MenuItem.of(m.light(), () -> selectAppearance(session, ThemeAppearance.LIGHT)),
-                MenuItem.of(m.dark(), () -> selectAppearance(session, ThemeAppearance.DARK)),
-                MenuItem.of(m.highContrast(), () -> selectAppearance(session, ThemeAppearance.HIGH_CONTRAST)))));
+                MenuItem.checkbox(m.light(), "", !checks.followSystem() && checks.appearance() == ThemeAppearance.LIGHT,
+                        () -> selectAppearance(session, ThemeAppearance.LIGHT)),
+                MenuItem.checkbox(m.dark(), "", !checks.followSystem() && checks.appearance() == ThemeAppearance.DARK,
+                        () -> selectAppearance(session, ThemeAppearance.DARK)),
+                MenuItem.checkbox(m.highContrast(), "", !checks.followSystem() && checks.appearance() == ThemeAppearance.HIGH_CONTRAST,
+                        () -> selectAppearance(session, ThemeAppearance.HIGH_CONTRAST)))));
         viewItems.add(MenuItem.submenu(m.menuDensity(), List.of(
-                MenuItem.of(m.compact(), () -> state.theme.set(state.theme.peek().withDensity(Density.COMPACT))),
-                MenuItem.of(m.comfortable(), () -> state.theme.set(state.theme.peek().withDensity(Density.COMFORTABLE))),
-                MenuItem.of(m.touch(), () -> state.theme.set(state.theme.peek().withDensity(Density.TOUCH))))));
+                MenuItem.checkbox(m.compact(), "", checks.density() == Density.COMPACT,
+                        () -> state.theme.set(state.theme.peek().withDensity(Density.COMPACT))),
+                MenuItem.checkbox(m.comfortable(), "", checks.density() == Density.COMFORTABLE,
+                        () -> state.theme.set(state.theme.peek().withDensity(Density.COMFORTABLE))),
+                MenuItem.checkbox(m.touch(), "", checks.density() == Density.TOUCH,
+                        () -> state.theme.set(state.theme.peek().withDensity(Density.TOUCH))))));
         if (tools != null) {
             viewItems.add(MenuItem.separator());
-            viewItems.add(MenuItem.of(m.menuDevtools(), () -> tools.setOpen(!tools.isOpen())));
+            viewItems.add(MenuItem.checkbox(m.menuDevtools(), "", checks.inspector(), () -> tools.setOpen(!tools.isOpen())));
         }
 
         return MenuBar.of(List.of(
@@ -627,11 +651,12 @@ final class OrutoShowcase {
                         MenuItem.of(m.menuQuit(), host.eventLoop()::requestExit))),
                 new MenuBarMenu(m.menuView(), viewItems),
                 new MenuBarMenu(m.menuRenderer(), options.stream().map(option ->
-                        MenuItem.of(backendLabel(option), () -> host.eventLoop().post(() -> {
-                            if (session.runtime().isClosed()) return;
-                            var result = switchTo(session, option.id());
-                            session.runtime().runEventBatch(() -> reportSwitch(option, result));
-                        }))).toList()),
+                        MenuItem.checkbox(backendLabel(option), "", option.id().equalsIgnoreCase(checks.backend()),
+                                () -> host.eventLoop().post(() -> {
+                                    if (session.runtime().isClosed()) return;
+                                    var result = switchTo(session, option.id());
+                                    session.runtime().runEventBatch(() -> reportSwitch(option, result));
+                                }))).toList()),
                 new MenuBarMenu(m.menuHelp(), List.of(
                         MenuItem.of(m.menuShortcuts(), () -> state.page.set(GalleryState.PAGE_CONTROLS))))));
     }
@@ -639,13 +664,13 @@ final class OrutoShowcase {
     /// Builds appearance, density, and optional Inspector controls placed in the header trailing slot.
     private Widget headerControls(WindowHostSession session, @Nullable DevToolsSession tools, StudioMessages m) {
         var names = List.of(m.followSystem(), m.light(), m.dark(), m.highContrast());
-        int current = state.followSystem ? 0 : switch (state.theme.peek().appearance()) {
+        var current = Signal.computed(() -> state.followSystem.get() ? 0 : switch (state.theme.get().appearance()) {
             case LIGHT -> 1;
             case DARK -> 2;
             case HIGH_CONTRAST -> 3;
-        };
-        var appearance = ComboBox.of(List.of(0, 1, 2, 3), names::get, current)
-                .onChange(choice -> selectAppearance(session, switch (choice) {
+        });
+        var appearance = ComboBox.controlled(List.of(0, 1, 2, 3), names::get, current,
+                choice -> selectAppearance(session, switch (choice) {
                     case 0 -> null;
                     case 1 -> ThemeAppearance.LIGHT;
                     case 2 -> ThemeAppearance.DARK;
@@ -663,9 +688,9 @@ final class OrutoShowcase {
         items.add(density);
         if (tools != null) {
             items.add(ActionButton.of(m.inspector(), () -> tools.setOpen(!tools.isOpen()))
-                    .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE));
+                    .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
         }
-        return Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        return Flex.create(FlexDirection.INLINE).gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
     }
 

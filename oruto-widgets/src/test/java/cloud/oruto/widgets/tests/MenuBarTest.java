@@ -1,4 +1,11 @@
 package cloud.oruto.widgets.tests;
+import cloud.oruto.core.widgets.Row;
+import cloud.oruto.core.widgets.Box;
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.widgets.theme.ControlSize;
+import cloud.oruto.widgets.theme.Density;
+import cloud.oruto.widgets.theme.Theme;
+import cloud.oruto.widgets.theme.Themes;
 import cloud.oruto.spi.host.AppMenu;
 import cloud.oruto.spi.host.AppMenuCapability;
 
@@ -91,6 +98,83 @@ final class MenuBarTest {
             assertEquals(first.y(), second.bounds().y());
             app.click(second);
             assertEquals(1, calls.get());
+        }
+    }
+
+    private static MenuBar viewBar(String command) {
+        return MenuBar.of(List.of(new MenuBarMenu("View", List.of(
+                MenuItem.submenu("More", List.of(MenuItem.of(command, () -> {})))))));
+    }
+
+    @Test void menuBarTriggerSizingIsCompactAndSymmetric() {
+        for (var density : Density.values()) try (var app = host()) {
+            var theme = Themes.light().withDensity(density);
+            var standalone = Menu.of("View", List.of(MenuItem.of("Save", () -> {})));
+            app.mount(Column.create().children(viewBar("Save"), standalone), Environment.empty().with(Theme.KEY, theme));
+            var trigger = requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View")).bounds();
+            assertEquals(theme.height(ControlSize.S), trigger.height());
+            assertTrue(trigger.width() < requireNonNull(standalone.layoutGeometry()).snappedLogicalBounds().width());
+        }
+    }
+
+    @Test void submenuSizesIndependentlyFromRootPanel() {
+        String command = "A Very Long Submenu Command Label";
+        try (var app = HeadlessTestPlatform.create(new Size(720, 320), 1, Color.WHITE)) {
+            app.mount(Column.create().children(viewBar(command)));
+            var trigger = requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View"));
+            app.click(trigger);
+            var row = requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "More")).bounds();
+            app.pressKey(RIGHT, 0, null);
+            var child = requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, command)).bounds();
+            assertEquals(156f, row.width());
+            assertTrue(child.width() > row.width() + 40);
+            assertEquals(row.y(), child.y());
+            assertEquals(row.maxX() + 2, child.x());
+            assertEquals(trigger.bounds().maxY() + 6, row.y());
+        }
+    }
+
+    @Test void adaptiveLeadingGutterAndPanelPadding() {
+        try (var app = host()) {
+            var menu = Menu.of("File", List.of(MenuItem.of("New", () -> {}), MenuItem.separator(),
+                    MenuItem.checkbox("Visible", "", true, () -> {})));
+            app.mount(Column.create().children(menu));
+            app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "File")));
+            var parts = menu.subParts();
+            var panel = parts.getFirst().localBounds();
+            var first = parts.get(1).localBounds();
+            assertEquals(2 * Themes.light().height(ControlSize.S) + 9 + 8, panel.height());
+            assertEquals(panel.y() + 4, first.y());
+            assertEquals(panel.x(), first.x());
+            assertEquals(panel.width(), first.width());
+            assertEquals(panel.maxY() - 4, parts.getLast().localBounds().maxY());
+        }
+        assertEquals(16f, flyoutWidth(true) - flyoutWidth(false));
+    }
+
+    private static float flyoutWidth(boolean checked) {
+        String command = "A Very Long Submenu Command Label";
+        try (var app = HeadlessTestPlatform.create(new Size(720, 320), 1, Color.WHITE)) {
+            var leaf = MenuItem.checkbox(command, "", checked, () -> {});
+            var branch = MenuItem.submenu("More", List.of(leaf));
+            app.mount(Column.create().children(MenuBar.of(List.of(new MenuBarMenu("View", List.of(branch))))));
+            app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View")));
+            app.pressKey(RIGHT, 0, null);
+            return requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, command)).bounds().width();
+        }
+    }
+
+    @Test void rtlSubmenuOpensToLeft() {
+        try (var app = host()) {
+            app.mount(Row.create().children(Box.create().width(310), viewBar("Open")), Environment.empty()
+                    .with(Environment.TEXT_DIRECTION, TextDirection.RTL));
+            var trigger = requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View"));
+            app.click(trigger);
+            var parent = requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "More")).bounds();
+            app.pressKey(RIGHT, 0, null);
+            var child = requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "Open")).bounds();
+            assertEquals(trigger.bounds().maxX(), parent.maxX());
+            assertEquals(parent.x() - 2, child.maxX());
         }
     }
 }

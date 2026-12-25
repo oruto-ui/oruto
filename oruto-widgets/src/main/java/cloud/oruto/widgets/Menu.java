@@ -32,6 +32,7 @@ public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
     }
 
     @Override int parentIndex(int i) { return i < 0 ? -1 : parents[i]; }
+    @Override boolean isMenuBarItem() { return bar != null; }
     @Override int rootCount() { return roots; }
     @Override boolean checked(int i) { return items.get(i).checked(); }
     @Override boolean branch(int i) { return i >= 0 && !items.get(i).children().isEmpty(); }

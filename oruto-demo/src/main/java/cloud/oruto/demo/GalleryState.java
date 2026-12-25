@@ -79,7 +79,7 @@ final class GalleryState {
     /// Active visual theme shared by shell chrome and controls.
     final Signal<Theme> theme = Signal.of(Themes.light());
     /// Whether OS appearance changes override manual theme selection.
-    boolean followSystem = true;
+    final Signal<Boolean> followSystem = Signal.of(true);
     /// Active navigation rail destination index.
     final Signal<Integer> page = Signal.of(PAGE_OVERVIEW);
     /// Effective renderer identifier reflecting active device or fallback.
@@ -103,7 +103,7 @@ final class GalleryState {
     /// Enables optional vertical glyph grid fitting.
     final BooleanSignal hinting = Signal.ofBoolean(false);
     /// Whether manual language selection locks out automatic display locale syncing.
-    private boolean automatic = true;
+    private final Signal<Boolean> automatic = Signal.of(true);
 
     // --- Overview Hero Animation ---
 
@@ -489,7 +489,7 @@ final class GalleryState {
 
     /// Selects a manual locale or restores automatic system matching when choice is null.
     void selectLanguage(@Nullable Locale choice) {
-        automatic = choice == null;
+        automatic.set(choice == null);
         var next = choice == null ? displayLanguage() : StudioMessages.forLocale(choice).locale();
         if (next.equals(locale.peek())) return;
         boolean defaultHeadline = typeHeadline.peek().equals(defaultTypeHeadline());
@@ -502,11 +502,11 @@ final class GalleryState {
 
     /// Rechecks the JVM display language on window reactivation when in automatic mode.
     void refreshLanguage() {
-        if (automatic) selectLanguage(null);
+        if (automatic.peek()) selectLanguage(null);
     }
 
     /// Returns whether the UI language automatically tracks the system display locale.
     boolean isAutomatic() {
-        return automatic;
+        return automatic.get();
     }
 }

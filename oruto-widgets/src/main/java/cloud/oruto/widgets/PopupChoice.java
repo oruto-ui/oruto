@@ -300,10 +300,22 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         }
     }
 
-    /// Text geometry uses the same writing mode as the trigger.
-    final @Nullable TextLayoutResult label(String text) {
-        return shape(text, 0, environment().get(Environment.WRITING_MODE), theme().fontSize(ControlSize.M));
+    /// Reports whether the trigger belongs to a menu bar.
+    boolean isMenuBarItem() { return false; }
+
+    /// Bar titles and their commands use the same desktop font size.
+    final float menuFontSize() {
+        return isMenuBarItem() ? theme().fontSize(ControlSize.S) + 1f : theme().fontSize(ControlSize.M);
     }
+
+    /// Shapes text in the current writing mode.
+    final @Nullable TextLayoutResult label(String text, float fontSize) {
+        return shape(text, 0, environment().get(Environment.WRITING_MODE), fontSize);
+    }
+
+    final @Nullable TextLayoutResult menuItemLabel(String text) { return label(text, menuFontSize()); }
+
+    final @Nullable TextLayoutResult hintLabel(String text) { return label(text, theme().fontSize(ControlSize.S)); }
 
     /// Shared input policy independent of popup appearance.
     @NotNullByDefault
@@ -381,6 +393,10 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         }
     }
 
+    /// Padding along the row stacking axis.
+    private static final float PANEL_PADDING = 4f;
+    /// Distance between adjacent panels.
+    private static final float SUBMENU_GAP = 2f;
     /// Height of a separator slot inside the popup list.
     private static final float SEPARATOR_EXTENT = 9f;
 
@@ -451,27 +467,44 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
 
     /// Logical extent of one row in the popup list.
     private float rowExtent(int index) {
-        return separator(index) ? SEPARATOR_EXTENT : theme().height(ControlSize.M);
+        if (separator(index)) return SEPARATOR_EXTENT;
+        return combo ? theme().height(ControlSize.M) : Math.max(24f, theme().height(ControlSize.S));
     }
 
-    /// Measures preferred dropdown inline width from labels, hints and checkmark gutter.
-    private float preferredWidth(Rect b, boolean vertical) {
-        float maxInline = vertical ? 140f : Math.max(140f, b.width());
-        float leading = 36f;
+    /// Checked siblings share a gutter so their labels stay aligned.
+    final boolean hasLeadingIndicator(int parent) {
+        if (combo) return true;
+        for (int i = 0; i < labels.size(); i++) if (parentIndex(i) == parent && checked(i)) return true;
+        return false;
+    }
+
+    private boolean hasBranchItem(int parent) {
+        for (int i = 0; i < labels.size(); i++) if (parentIndex(i) == parent && branch(i)) return true;
+        return false;
+    }
+
+    private static float inlineSize(String text, @Nullable TextLayoutResult layout, boolean vertical) {
+        return layout == null ? text.length() * 8f : vertical ? layout.extent().height() : layout.extent().width();
+    }
+
+    /// Each flyout reserves only the columns used by its own items.
+    private float preferredWidth(int parent, Rect b, boolean vertical) {
+        float width = combo ? Math.max(140f, b.width()) : 156f;
+        if (!combo && parent == -1 && anchor == null) width = Math.max(width, vertical ? b.height() : b.width());
+        float leading = hasLeadingIndicator(parent) ? 28f : 12f;
+        boolean branches = hasBranchItem(parent);
         for (int i = 0; i < labels.size(); i++) {
-            if (separator(i)) continue;
-            @Nullable var main = label(labels.get(i));
-            float w = main == null ? labels.get(i).length() * 8f
-                    : (vertical ? main.extent().height() : main.extent().width());
+            if (parentIndex(i) != parent || separator(i)) continue;
+            String text = labels.get(i);
+            float trailing = branches ? 26f : 12f;
             String shortcut = hint(i);
             if (!shortcut.isEmpty()) {
-                @Nullable var h = label(shortcut);
-                w += 20f + (h == null ? shortcut.length() * 8f
-                        : (vertical ? h.extent().height() : h.extent().width()));
+                trailing = Math.max(trailing, (branch(i) ? 26f : 12f) + 24f
+                        + inlineSize(shortcut, hintLabel(shortcut), vertical));
             }
-            maxInline = Math.max(maxInline, leading + w + 20f);
+            width = Math.max(width, leading + inlineSize(text, menuItemLabel(text), vertical) + trailing);
         }
-        return maxInline;
+        return width;
     }
 
     /// Fits a window of rows within the enclosing clip, flipping to the other side as needed.
@@ -483,18 +516,22 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         float x = world.x() + (anchor == null ? 0 : anchor.x());
         float y = world.y() + (anchor == null ? 0 : anchor.y());
         float edge = v ? x : y;
-        float start = edge + (anchor == null ? (v ? b.width() : b.height()) + 4 : 0);
+        float gap = isMenuBarItem() ? 2f : 4f;
+        float start = edge + (anchor == null ? (v ? b.width() : b.height()) + gap : 0);
         float after = (v ? clip.maxX() : clip.maxY()) - start;
-        float before = edge - (v ? clip.x() : clip.y()) - 4;
-        float total = 0;
+        float before = edge - (v ? clip.x() : clip.y()) - gap;
+        float total = PANEL_PADDING * 2;
         for (int i = 0; i < rootCount(); i++) total += rowExtent(i);
         float available = Math.max(theme().height(ControlSize.M), Math.max(after, before));
         float extent = Math.min(total, available);
         boolean reverse = environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL;
-        float pos = (reverse ? before >= extent || before > after : after < extent) ? edge - extent - 4 : start;
-        float prefW = preferredWidth(b, v);
+        float pos = (reverse ? before >= extent || before > after : after < extent) ? edge - extent - gap : start;
+        float prefW = preferredWidth(-1, b, v);
         float w = Math.max(0, Math.min(clip.width(), v ? extent : prefW));
         float h = Math.max(0, Math.min(clip.height(), v ? prefW : extent));
+        if (!v && anchor == null && environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL) {
+            x = world.maxX() - w;
+        }
         float px = Math.max(clip.x(), Math.min(v ? pos : x, clip.maxX() - w));
         float py = Math.max(clip.y(), Math.min(v ? y : pos, clip.maxY() - h));
         return new Rect(px - world.x(), py - world.y(), w, h);
@@ -509,11 +546,12 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         var mode = environment().get(Environment.WRITING_MODE);
         boolean v = mode.isVertical();
         float panelExtent = v ? panel.width() : panel.height();
+        float contentExtent = Math.max(1, panelExtent - PANEL_PADDING * 2);
         float tail = 0;
         int maxFirst = Math.max(0, rootCount() - 1);
         for (int i = rootCount() - 1; i >= 0; i--) {
             float size = rowExtent(i);
-            if (i < rootCount() - 1 && tail + size > panelExtent + 0.5f) break;
+            if (i < rootCount() - 1 && tail + size > contentExtent + 0.5f) break;
             tail += size;
             maxFirst = i;
         }
@@ -522,7 +560,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         int count = 0;
         for (int i = 0; i < rootCount(); i++) {
             float size = rowExtent(i);
-            if (count > 0 && acc + size > panelExtent + 0.5f) break;
+            if (count > 0 && acc + size > contentExtent + 0.5f) break;
             acc += size;
             count++;
         }
@@ -535,7 +573,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             if (selectedRoot < scrollIndex) scrollIndex = selectedRoot;
             float span = 0;
             for (int i = scrollIndex; i <= selectedRoot; i++) span += rowExtent(i);
-            while (scrollIndex < selectedRoot && span > panelExtent + 0.5f) {
+            while (scrollIndex < selectedRoot && span > contentExtent + 0.5f) {
                 span -= rowExtent(scrollIndex++);
             }
             scrollIndex = Math.clamp(scrollIndex, 0, maxFirst);
@@ -546,8 +584,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         boolean reverse = mode == WritingMode.VERTICAL_RL;
         for (int i = scrollIndex; i < rootCount(); i++) {
             float size = rowExtent(i);
-            if (!out.isEmpty() && offset + size > panelExtent + 0.5f) break;
-            float d = reverse ? panelExtent - offset - size : offset;
+            if (!out.isEmpty() && offset + size > contentExtent + 0.5f) break;
+            float d = reverse ? panelExtent - PANEL_PADDING - offset - size : PANEL_PADDING + offset;
             var area = v ? new Rect(panel.x() + d, panel.y(), size, panel.height())
                     : new Rect(panel.x(), panel.y() + d, panel.width(), size);
             out.add(new RowSlot(i, area));
@@ -570,27 +608,24 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         canvas.withClip(area, c -> c.drawGlyphRuns(text.glyphRuns(), tx, ty, Brush.solid(ink)));
     }
 
-    /// Draws shortcut hints aligned toward the end edge of a row slot (left-aligned in horizontal RTL).
-    private static void drawEnd(Canvas canvas, Rect area, @Nullable TextLayoutResult text,
-                                cloud.oruto.base.color.Color ink, boolean rtl) {
-        if (text == null || area.isEmpty()) return;
-        float tx = rtl ? area.x() : area.maxX() - text.extent().width();
-        canvas.withClip(area, c -> c.drawGlyphRuns(text.glyphRuns(), tx,
-                area.centerY() - text.extent().height() / 2, Brush.solid(ink)));
-    }
-
     /// Shared geometry of command and selection lists.
     @NotNullByDefault
     private static final class Skin<C extends PopupChoice<C>> implements ControlSkin<C> {
-        /// Trigger dimensions reserve room for the longest command.
+        /// Only standalone triggers reserve space for the longest command.
         @Override public LayoutMetrics measure(C c, LayoutContext cx, BoxConstraints limits) {
-            if (c instanceof Menu menu && menu.bar != null) {
-                var label = c.label(c.caption());
+            if (c.isMenuBarItem()) {
+                var label = c.menuItemLabel(c.caption());
                 boolean vertical = cx.writingMode().isVertical();
                 float inline = label == null ? c.caption().length() * 8
                         : vertical ? label.extent().height() : label.extent().width();
-                float block = c.theme().height(ControlSize.M);
-                var size = limits.constrain(vertical ? new Size(block, inline + 38) : new Size(inline + 38, block));
+                float block = c.theme().height(ControlSize.S);
+                float padding = switch (c.theme().density()) {
+                    case COMPACT -> 8f;
+                    case COMFORTABLE -> 10f;
+                    case TOUCH -> 12f;
+                };
+                inline += padding * 2;
+                var size = limits.constrain(vertical ? new Size(block, inline) : new Size(inline, block));
                 return LayoutMetrics.of(size.width(), size.height());
             }
             float width = 132;
@@ -598,7 +633,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             for (int i = 0; i < c.labels.size(); i++) {
                 if (c.separator(i)) continue;
                 String text = c.labels.get(i) + c.hint(i);
-                @Nullable var label = c.label(text);
+                @Nullable var label = c.menuItemLabel(text);
                 float inline = label == null ? text.length() * 8 : mode.isVertical()
                         ? label.extent().height() : label.extent().width();
                 width = Math.max(width, inline + 52);
@@ -631,6 +666,22 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             int mask = c.pseudoStateMask();
             boolean pressed = !disabled && (mask & cloud.oruto.core.style.PseudoState.PRESSED.mask()) != 0;
             boolean hover = !disabled && (mask & cloud.oruto.core.style.PseudoState.HOVERED.mask()) != 0;
+            if (c.isMenuBarItem()) {
+                boolean active = pressed || c.isExpanded();
+                if (!disabled && (hover || active)) {
+                    var chip = RoundedRect.of(b, CornerRadii.all(5));
+                    canvas.fillRoundedRect(chip, Brush.solid(active ? p.surfaceActive() : p.surfaceHover()));
+                    if (c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST) {
+                        canvas.strokeRoundedRect(chip, 1, Brush.solid(active ? p.accent() : p.borderStrong()));
+                    }
+                }
+                var label = c.menuItemLabel(c.caption());
+                if (label != null) canvas.withClip(b, clip -> clip.drawGlyphRuns(label.glyphRuns(),
+                        b.centerX() - label.extent().width() / 2, b.centerY() - label.extent().height() / 2,
+                        Brush.solid(disabled ? p.textDisabled() : p.textPrimary())));
+                c.ring(canvas, b, 5, null);
+                return;
+            }
             var fill = disabled ? p.surfaceSubtle() : pressed ? p.surfaceActive()
                     : hover ? p.surfaceHover() : p.surface();
             var border = c.isExpanded() ? p.accent() : disabled ? p.borderSubtle()
@@ -647,7 +698,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                     icon, ink, 1.5f);
             var textRect = v ? new Rect(b.x(), b.y() + 10, b.width(), Math.max(0, b.height() - 34))
                     : new Rect(b.x() + (rtl ? 24 : 10), b.y(), Math.max(0, b.width() - 34), b.height());
-            drawStart(canvas, textRect, c.label(c.caption()), ink, v, rtl);
+            drawStart(canvas, textRect, c.menuItemLabel(c.caption()), ink, v, rtl);
             c.ring(canvas, b, 6, null);
         }
 
@@ -663,7 +714,9 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             for (var level : c.panels(b, c.popup(b))) {
                 var box = level.box();
                 var rows = level.rows();
-                var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 7);
+                int parent = rows.isEmpty() ? -1 : c.parentIndex(rows.getFirst().index());
+                float lead = c.hasLeadingIndicator(parent) ? 28f : 12f;
+                var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 8);
                 canvas.drawShadow(shape, c.theme().metrics().elevationMd());
                 canvas.fillRoundedRect(shape, Brush.solid(p.surfaceElevated()));
                 canvas.withClip(shape, clip -> {
@@ -671,20 +724,26 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                         int i = slot.index();
                         var r = slot.rect();
                         if (c.separator(i)) {
-                            var line = v ? new Rect(r.centerX() - 0.5f, r.y() + 6, 1, Math.max(0, r.height() - 12))
-                                    : new Rect(r.x() + 8, r.centerY() - 0.5f, Math.max(0, r.width() - 16), 1);
+                            var line = v ? new Rect(r.centerX() - 0.5f, r.y() + 10, 1, Math.max(0, r.height() - 20))
+                                    : new Rect(r.x() + 10, r.centerY() - 0.5f, Math.max(0, r.width() - 20), 1);
                             clip.fillRect(line, Brush.solid(p.borderSubtle()));
                             continue;
                         }
                         if (c.inPath(i)) {
-                            var pill = RoundedRect.of(r.inset(3, 2), CornerRadii.all(5));
+                            var pill = RoundedRect.of(v ? r.inset(1, 4) : r.inset(4, 1), CornerRadii.all(5));
                             clip.fillRoundedRect(pill, Brush.solid(p.selectionFill()));
+                            if (c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST) {
+                                clip.strokeRoundedRect(pill, 1, Brush.solid(p.accent()));
+                            }
                         }
                         var ink = c.disabledAt(i) ? p.textDisabled() : p.textPrimary();
-                        float lead = 28f;
-                        if (c.branch(i)) VectorIcons.paint(clip, v ? StandardIcon.CHEVRON_DOWN : StandardIcon.CHEVRON_RIGHT,
-                                v ? new Rect(r.centerX() - 7, r.maxY() - 20, 14, 14)
-                                        : new Rect(r.maxX() - 20, r.centerY() - 7, 14, 14), ink, 1.5f);
+                        if (c.branch(i)) {
+                            var arrow = v ? StandardIcon.CHEVRON_DOWN
+                                    : rtl ? StandardIcon.CHEVRON_LEFT : StandardIcon.CHEVRON_RIGHT;
+                            var icon = v ? new Rect(r.centerX() - 7, r.maxY() - 20, 14, 14)
+                                    : new Rect(rtl ? r.x() + 6 : r.maxX() - 20, r.centerY() - 7, 14, 14);
+                            VectorIcons.paint(clip, arrow, icon, c.disabledAt(i) || c.inPath(i) ? ink : p.textSecondary(), 1.5f);
+                        }
                         if (c.checked(i) || c.combo && i == c.selectedIndex()) {
                             var checkRect = v
                                     ? new Rect(r.centerX() - 7, r.y() + 6, 14, 14)
@@ -692,38 +751,27 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                             VectorIcons.paint(clip, StandardIcon.CHECK, checkRect, p.accent(), 1.7f);
                         }
                         String shortcut = c.hint(i);
-                        float hintW = 0;
-                        @Nullable TextLayoutResult hintLayout = null;
+                        float trailing = c.branch(i) ? 24f : 12f;
                         if (!shortcut.isEmpty()) {
-                            hintLayout = c.label(shortcut);
-                            float measured = hintLayout == null ? shortcut.length() * 8f
-                                    : v ? hintLayout.extent().height() : hintLayout.extent().width();
-                            hintW = measured + 14f;
+                            var hint = c.hintLabel(shortcut);
+                            float size = inlineSize(shortcut, hint, v);
+                            var area = v ? new Rect(r.x(), r.maxY() - trailing - size, r.width(), size)
+                                    : new Rect(rtl ? r.x() + trailing : r.maxX() - trailing - size, r.y(), size, r.height());
+                            drawStart(clip, area, hint, c.disabledAt(i) ? p.textDisabled() : p.textSecondary(), v, rtl);
+                            trailing += size + 24;
                         }
                         var labelArea = v
-                                ? new Rect(r.x(), r.y() + lead, r.width(),
-                                        Math.max(0, r.height() - lead - (c.branch(i) ? 22 : 8) - hintW))
-                                : new Rect(r.x() + (rtl ? 10 + hintW : lead), r.y(),
-                                        Math.max(0, r.width() - lead - 10 - hintW), r.height());
-                        drawStart(clip, labelArea, c.label(c.labels.get(i)), ink, v, rtl);
-                        if (hintLayout != null) {
-                            if (v) {
-                                float hy = r.maxY() - 8f - hintLayout.extent().height();
-                                clip.drawGlyphRuns(hintLayout.glyphRuns(),
-                                        r.centerX() - hintLayout.extent().width() / 2, hy, Brush.solid(p.textSecondary()));
-                            } else {
-                                drawEnd(clip, new Rect(r.x() + (rtl ? 10 : lead), r.y(),
-                                        Math.max(0, r.width() - lead - 10), r.height()),
-                                        hintLayout, p.textSecondary(), rtl);
-                            }
-                        }
+                                ? new Rect(r.x(), r.y() + lead, r.width(), Math.max(0, r.height() - lead - trailing))
+                                : new Rect(r.x() + (rtl ? trailing : lead), r.y(),
+                                        Math.max(0, r.width() - lead - trailing), r.height());
+                        drawStart(clip, labelArea, c.menuItemLabel(c.labels.get(i)), ink, v, rtl);
                     }
                     if (!rows.isEmpty() && c.parentIndex(rows.getFirst().index()) < 0 && c.rootCount() > rows.size()) {
                         float total = c.rootCount();
-                        float track = v ? box.width() : box.height();
-                        float thumb = Math.max(18f, track * rows.size() / total);
+                        float track = Math.max(0, (v ? box.width() : box.height()) - 2 * PANEL_PADDING);
+                        float thumb = Math.min(track, Math.max(18f, track * rows.size() / total));
                         float frac = (float) Math.max(0, c.scrollIndex) / Math.max(1, c.lastMaxFirst);
-                        float pos = (reverse ? 1f - frac : frac) * Math.max(0, track - thumb);
+                        float pos = PANEL_PADDING + (reverse ? 1f - frac : frac) * Math.max(0, track - thumb);
                         var bar = v ? RoundedRect.of(box.x() + pos, box.maxY() - 4, thumb, 3, 1.5f)
                                 : RoundedRect.of(rtl ? box.x() + 1 : box.maxX() - 4, box.y() + pos, 3, thumb, 1.5f);
                         clip.fillRoundedRect(bar, Brush.solid(p.borderStrong()));
@@ -802,17 +850,28 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                     if (inPath(i)) next = i;
                 }
                 var row = anchor.rect();
-                float w = vertical ? Math.min(extent, clip.width()) : root.width();
-                float h = vertical ? root.height() : Math.min(extent, clip.height());
-                float x = world.x() + (vertical ? row.x() : row.maxX());
-                float y = world.y() + (vertical ? row.maxY() : row.y());
-                if (vertical && y + h > clip.maxY()) y = world.y() + row.y() - h;
-                if (!vertical && x + w > clip.maxX()) x = world.x() + row.x() - w;
+                float inline = preferredWidth(parent, b, vertical);
+                float total = extent + 2 * PANEL_PADDING;
+                float w = Math.min(vertical ? total : inline, clip.width());
+                float h = Math.min(vertical ? inline : total, clip.height());
+                float x, y;
+                if (vertical) {
+                    x = world.x() + (reverse ? row.maxX() + PANEL_PADDING - w : row.x() - PANEL_PADDING);
+                    y = world.y() + row.maxY() + SUBMENU_GAP;
+                    if (y + h > clip.maxY()) y = world.y() + row.y() - h - SUBMENU_GAP;
+                } else {
+                    float left = world.x() + row.x() - w - SUBMENU_GAP;
+                    float right = world.x() + row.maxX() + SUBMENU_GAP;
+                    boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+                    boolean openLeft = rtl ? left >= clip.x() : right + w > clip.maxX();
+                    x = openLeft ? left : right;
+                    y = world.y() + row.y() - PANEL_PADDING;
+                }
                 x = Math.max(clip.x(), Math.min(x, clip.maxX() - w)) - world.x();
                 y = Math.max(clip.y(), Math.min(y, clip.maxY() - h)) - world.y();
                 var panel = new Rect(x, y, w, h);
                 var children = new ArrayList<RowSlot>();
-                float offset = 0;
+                float offset = PANEL_PADDING;
                 for (int i = 0; i < ids.size(); i++) if (parentIndex(i) == parent) {
                     float step = rowExtent(i);
                     var region = vertical ? new Rect(reverse ? panel.maxX() - offset - step : x + offset, y, step, h)
