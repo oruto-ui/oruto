@@ -50,7 +50,13 @@ final class GalleryIcons {
         /// Card grid icon.
         GRID,
         /// Sparkle badge glyph.
-        SPARK
+        SPARK,
+        /// Light, dark and high-contrast appearance indicators.
+        SUN, MOON, CONTRAST,
+        /// Current control spacing.
+        DENSITY_COMPACT, DENSITY_COMFORTABLE, DENSITY_TOUCH,
+        /// Window inspection tool.
+        INSPECTOR
     }
 
     /// Utility container only.
@@ -160,6 +166,61 @@ final class GalleryIcons {
                     c.strokeRoundedRect(RoundedRect.of(8.8f, 2f, 5.2f, 5.2f, 1.1f), strokeWidth, brush);
                     c.strokeRoundedRect(RoundedRect.of(2f, 8.8f, 5.2f, 5.2f, 1.1f), strokeWidth, brush);
                     c.strokeRoundedRect(RoundedRect.of(8.8f, 8.8f, 5.2f, 5.2f, 1.1f), strokeWidth, brush);
+                }
+                case SUN -> {
+                    c.strokeCircle(8f, 8f, 3f, strokeWidth, brush);
+                    var p = Path.builder();
+                    for (int i = 0; i < 8; i++) {
+                        float x = (float) Math.cos(i * Math.PI / 4);
+                        float y = (float) Math.sin(i * Math.PI / 4);
+                        p.moveTo(8f + 5.2f * x, 8f + 5.2f * y);
+                        p.lineTo(8f + 6.8f * x, 8f + 6.8f * y);
+                    }
+                    c.strokePath(p.build(), stroke, brush);
+                }
+                case MOON -> {
+                    var p = Path.builder();
+                    p.moveTo(7f, 2.5f);
+                    p.cubicTo(3.8f, 3f, 2.5f, 5.4f, 2.5f, 8f);
+                    p.cubicTo(2.5f, 11f, 5f, 13.5f, 8f, 13.5f);
+                    p.cubicTo(10.6f, 13.5f, 13f, 12.2f, 13.5f, 9f);
+                    p.cubicTo(9.3f, 10.6f, 5.4f, 6.7f, 7f, 2.5f);
+                    p.closePath();
+                    c.strokePath(p.build(), stroke, brush);
+                }
+                case CONTRAST -> {
+                    c.strokeCircle(8f, 8f, 5.6f, strokeWidth, brush);
+                    var p = Path.builder();
+                    p.moveTo(8f, 2.4f);
+                    p.cubicTo(4.91f, 2.4f, 2.4f, 4.91f, 2.4f, 8f);
+                    p.cubicTo(2.4f, 11.09f, 4.91f, 13.6f, 8f, 13.6f);
+                    p.closePath();
+                    c.fillPath(p.build(), cloud.oruto.scene.FillRule.NON_ZERO, brush);
+                }
+                case DENSITY_COMPACT, DENSITY_COMFORTABLE, DENSITY_TOUCH -> {
+                    float gap = icon == Icon.DENSITY_COMPACT ? 3.4f : icon == Icon.DENSITY_TOUCH ? 5f : 4.4f;
+                    var p = Path.builder();
+                    for (int i = -1; i <= 1; i++) {
+                        float y = 8f + i * gap;
+                        p.moveTo(2.5f, y);
+                        p.lineTo(13.5f, y);
+                        if (icon == Icon.DENSITY_TOUCH) c.fillCircle(2.5f, y, 1.25f, brush);
+                    }
+                    c.strokePath(p.build(), stroke, brush);
+                }
+                case INSPECTOR -> {
+                    c.strokeRoundedRect(RoundedRect.of(2.2f, 2.6f, 11.6f, 9.8f, 1.8f), strokeWidth, brush);
+                    var bar = Path.builder();
+                    bar.moveTo(2.2f, 5.4f);
+                    bar.lineTo(13.8f, 5.4f);
+                    c.strokePath(bar.build(), stroke, brush);
+                    var p = Path.builder();
+                    p.moveTo(9.5f, 8.2f);
+                    p.lineTo(14f, 10.6f);
+                    p.lineTo(11.6f, 11.3f);
+                    p.lineTo(10.9f, 13.8f);
+                    p.closePath();
+                    c.fillPath(p.build(), cloud.oruto.scene.FillRule.NON_ZERO, brush);
                 }
                 case SPARK -> {
                     var p = Path.builder();

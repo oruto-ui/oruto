@@ -829,4 +829,82 @@ final class GalleryComponents {
             }
         }
     }
+
+    /// Compact titlebar action with a stable keyboard focus target.
+    @NotNullByDefault
+    static final class HeaderIconButton extends Component {
+        /// Both axes track the small menu trigger height.
+        private static final StyleKey<Float> SIDE = new StyleKey<>(28f, DirtyDomain.LAYOUT, null);
+        private final Supplier<GalleryIcons.Icon> icon;
+        private final ReadableSignal<Boolean> active;
+        private final Supplier<String> accessibleName;
+        private final Runnable action;
+
+        HeaderIconButton(GalleryIcons.Icon icon, ReadableSignal<Boolean> active,
+                         Supplier<String> accessibleName, Runnable action) {
+            this(() -> icon, active, accessibleName, action);
+        }
+
+        HeaderIconButton(Supplier<GalleryIcons.Icon> icon, ReadableSignal<Boolean> active,
+                         Supplier<String> accessibleName, Runnable action) {
+            this.icon = icon;
+            this.active = active;
+            this.accessibleName = accessibleName;
+            this.action = action;
+        }
+
+        @Override protected Widget build(BuildContext cx) {
+            var button = Button.of("", action);
+            button.semanticName(accessibleName.get());
+            button.skin(new Skin(this));
+            button.style(s -> s.cursor(CursorShape.POINTER)
+                    .bind(SIDE, () -> Theme.from(button.environment()).height(ControlSize.S))
+                    .bind(StyleKey.FOREGROUND, () -> {
+                        icon.get();
+                        var palette = Theme.from(button.environment()).palette();
+                        return active.get() ? palette.accent() : palette.textSecondary();
+                    }));
+            return button;
+        }
+
+        /// Quiet utility glyph with separate toggle and keyboard focus feedback.
+        @NotNullByDefault
+        private record Skin(HeaderIconButton owner) implements ControlSkin<Button> {
+            @Override public float intrinsic(Button c, IntrinsicKind kind, float crossExtent) {
+                return c.target(SIDE);
+            }
+
+            @Override public LayoutMetrics measure(Button c, LayoutContext cx, BoxConstraints limits) {
+                float side = c.target(SIDE);
+                var size = limits.constrain(new Size(side, side));
+                return LayoutMetrics.of(size.width(), size.height());
+            }
+
+            @Override public void paint(Button c, Canvas canvas, Rect box, float scale) {
+                var theme = Theme.from(c.environment());
+                var p = theme.palette();
+                boolean contrast = theme.appearance() == ThemeAppearance.HIGH_CONTRAST;
+                int mask = c.pseudoStateMask();
+                boolean disabled = c.isEffectivelyDisabled();
+                boolean on = !disabled && owner.active.peek();
+                boolean pressed = !disabled && (mask & PseudoState.PRESSED.mask()) != 0;
+                boolean hover = !disabled && (mask & PseudoState.HOVERED.mask()) != 0;
+                if (on || pressed || hover) {
+                    var chip = RoundedRect.of(box, CornerRadii.all(5));
+                    canvas.fillRoundedRect(chip, Brush.solid(on ? p.selectionFill()
+                            : pressed ? p.surfaceActive() : p.surfaceHover()));
+                    if (contrast) canvas.strokeRoundedRect(chip, 1, Brush.solid(on ? p.accent() : p.borderStrong()));
+                }
+                var ink = disabled ? p.textDisabled() : on ? p.accent()
+                        : hover || pressed ? p.textPrimary() : p.textSecondary();
+                float size = box.width() < 26f ? 14f : 16f;
+                var bounds = new Rect(box.centerX() - size / 2, box.centerY() - size / 2, size, size);
+                GalleryIcons.paint(canvas, owner.icon.get(), bounds, ink, 1.45f);
+                if (!disabled && (mask & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
+                    canvas.strokeRoundedRect(RoundedRect.of(box.inset(1, 1), CornerRadii.all(4)),
+                            2, Brush.solid(p.focusRing()));
+                }
+            }
+        }
+    }
 }
