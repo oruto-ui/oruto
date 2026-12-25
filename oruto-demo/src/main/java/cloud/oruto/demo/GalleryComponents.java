@@ -323,7 +323,6 @@ final class GalleryComponents {
             if (tag != null) button.testTag(tag);
             button.skin(new Skin(this));
             button.style(s -> s
-                    .cursor(CursorShape.POINTER)
                     .bind(StyleKey.BACKGROUND, () -> {
                         boolean active = Boolean.TRUE.equals(selected.get());
                         var p = Theme.from(button.environment()).palette();
@@ -497,7 +496,6 @@ final class GalleryComponents {
             button.semanticName(label);
             button.skin(new Skin(this));
             button.style(s -> s
-                    .cursor(CursorShape.POINTER)
                     .bind(StyleKey.BACKGROUND, () -> {
                         boolean active = Boolean.TRUE.equals(selected.get());
                         var p = Theme.from(button.environment()).palette();
@@ -857,7 +855,7 @@ final class GalleryComponents {
             var button = Button.of("", action);
             button.semanticName(accessibleName.get());
             button.skin(new Skin(this));
-            button.style(s -> s.cursor(CursorShape.POINTER)
+            button.style(s -> s
                     .bind(SIDE, () -> Theme.from(button.environment()).height(ControlSize.S))
                     .bind(StyleKey.FOREGROUND, () -> {
                         icon.get();

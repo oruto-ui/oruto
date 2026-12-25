@@ -39,7 +39,6 @@ import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.core.widgets.VirtualList;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
-import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.text.FontFallbackChain;
 import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
@@ -360,7 +359,6 @@ final class FontPicker {
                 Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                         .children(check, FlexItem.grow(1).applyTo(name), meta));
         row.style(s -> s
-                .cursor(CursorShape.POINTER)
                 .rounded(6f).paddingInline(10f).paddingBlock(6f)
                 .bind(StyleKey.BACKGROUND, () -> {
                     var p = Theme.from(row.environment()).palette();
@@ -523,7 +521,6 @@ final class FontPicker {
             var button = Button.of(labelRef[0], () -> opener.open(holder[0], mode, selected, onSelect));
             holder[0] = button;
             button.skin(new TriggerSkin(mode, selected, labelRef, activeAnchor));
-            button.style(s -> s.cursor(CursorShape.POINTER));
             button.onKey(EventPhase.AT_TARGET, eventCx -> {
                 if (eventCx.event().action() == KeyAction.DOWN
                         && eventCx.event().physicalKey() == PhysicalKey.DOWN) {

@@ -118,13 +118,15 @@ final class CursorResolutionTest {
             var field = new TextInput("");
             var slider = new RangeSlider(0, 100, 1, 25, 75);
             var editor = new TextEditor(new PieceTableDocument());
+            var link = Box.create().size(40, 20).focusable(true).style(s -> s.cursor(POINTER));
             var child = Box.create().size(50, 25).focusable(true);
             var parent = Box.create().child(child).style(s -> s.cursor(CROSSHAIR));
-            session.mount(Column.create().children(button, field, slider, parent, editor));
+            session.mount(Column.create().children(button, field, slider, parent, editor, link));
             var hits = ui.lastHitTestSnapshot();
             assertNotNull(hits);
             var save = hits.entry(button, null).worldBounds();
             var thumb = hits.entry(slider, RangeSlider.LOWER_THUMB).worldBounds();
+            assertEquals(DEFAULT, button.cursorShape(false, false));
             assertEquals(CROSSHAIR, child.presented(StyleKey.CURSOR));
             send(session, ENTER, save);
             send(session, MOVE, save);
@@ -139,8 +141,9 @@ final class CursorResolutionTest {
             send(session, MOVE, save);
             send(session, UP, save);
             send(session, MOVE, hits.entry(editor, null).worldBounds());
+            send(session, MOVE, hits.entry(link, null).worldBounds());
             send(session, LEAVE, save);
-            assertEquals(List.of(POINTER, NOT_ALLOWED, WAIT, CROSSHAIR, TEXT, GRAB, GRABBING, WAIT, TEXT, DEFAULT),
+            assertEquals(List.of(NOT_ALLOWED, WAIT, CROSSHAIR, TEXT, GRAB, GRABBING, WAIT, TEXT, POINTER, DEFAULT),
                     host.changes);
         }
     }

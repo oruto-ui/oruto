@@ -1,7 +1,6 @@
 package cloud.oruto.widgets.collection;
 
 import cloud.oruto.core.focus.*;
-import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
@@ -398,7 +397,6 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         var column = columns.get(i);
         var caption = ActionButton.of(column.title(), () -> cycle(i))
                 .controlStyle(ControlStyle.QUIET).variant(ControlVariant.PRIMARY);
-        if (column.comparator() == null) caption.style(s -> s.cursor(CursorShape.DEFAULT));
         caption.focusable(false);
         caption.touchSlopEnabled(false);
         float rightPad = column.comparator() == null ? 0f : 18f;

@@ -34,7 +34,6 @@ import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.DisplayList;
 import cloud.oruto.scene.Gradient;
-import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.theme.ControlSize;
 import cloud.oruto.widgets.theme.ControlStyle;
@@ -215,7 +214,6 @@ final class OverviewPage {
             semanticName(label);
             surface = Box.create();
             surface.style(s -> s
-                    .cursor(CursorShape.POINTER)
                     .rounded(12f).paddingInline(16f).paddingBlock(vertical ? 22f : 12f).borderWidth(1f)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(surface.environment()).palette().surface()))
                     .bind(StyleKey.BORDER_COLOR, () -> {

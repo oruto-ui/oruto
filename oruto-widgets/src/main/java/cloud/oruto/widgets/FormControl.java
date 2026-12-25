@@ -1,8 +1,5 @@
 package cloud.oruto.widgets;
 
-import cloud.oruto.core.style.StyleSheet;
-import cloud.oruto.core.style.StyleBuilder;
-import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.core.control.*;
@@ -22,12 +19,6 @@ import org.jetbrains.annotations.Nullable;
 /// Common activation model for labeled controls and exclusive option groups.
 @NotNullByDefault
 abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> {
-    /// Default pointer feedback for this control.
-    private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.POINTER).build();
-
-    /// Preserves cursor feedback when the application customizes other properties.
-    @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
-
     /// Binds the press behavior to a replaceable skin.
     FormControl(ControlSkin<C> skin) {
         super(new Press<>(), skin);
