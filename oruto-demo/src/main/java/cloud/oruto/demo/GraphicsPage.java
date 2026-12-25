@@ -54,6 +54,7 @@ import cloud.oruto.scene.ImageSampling;
 import cloud.oruto.scene.LayerSpec;
 import cloud.oruto.scene.OpticalGlassSpec;
 import cloud.oruto.scene.Path;
+import cloud.oruto.scene.RadialGradient;
 import cloud.oruto.scene.Shadow;
 import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.TriangleMesh;
@@ -70,6 +71,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Graphics, optical glass, interactive Bezier vectors, stress benchmark, springs, and image codecs page.
 @NotNullByDefault
@@ -101,22 +103,22 @@ final class GraphicsPage {
 
         var grabHandle = Box.create().size(32f, 3f).style(s -> s
                 .set(StyleKey.CORNER_RADII, CornerRadii.all(999f))
-                .bg(Color.argb8(0x52ffffff)));
+                .bg(Color.argb8(0x48ffffff)));
 
         var lensBody = Box.create().size(236f, 88f).style(s -> s
                 .cursor(CursorShape.GRAB)
                 .set(StyleKey.CORNER_RADII, CornerRadii.all(44f))
-                .set(StyleKey.SHADOW, Shadow.outer(0f, 16f, 36f, -4f, Color.argb8(0x66040914)))
+                .set(StyleKey.SHADOW, Shadow.outer(0f, 16f, 36f, -4f, Color.argb8(0x88000000)))
                 .bind(StyleKey.OPTICAL_GLASS, () -> Optional.of(OpticalGlassSpec.liquid(
                         state.glassBlur.get(), state.glassRefraction.get(), state.glassDispersion.get(),
-                        0.92f, Color.argb8(0x0affffff)))))
+                        0.94f, Color.argb8(0x06e6f0ff)))))
                 .child(Stack.create().alignment(Alignment.BOTTOM_CENTER).children(
                         Box.create().style(s -> s.paddingBlock(8f)).child(grabHandle)));
 
         var stage = Box.create().height(284f).clipContent(true).style(s -> s.rounded(14f)).child(
                 new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                         new GlassStage(mesh, TextWidget.of(m.grFluidBg()).maxLines(1)
-                                .style(s -> s.fontSize(46f).fontWeight(700).foreground(Color.argb8(0xf6ffffff))),
+                                .style(s -> s.fontSize(42f).fontWeight(700).foreground(Color.argb8(0xebffffff))),
                                 lensBody)));
 
         var animate = ToggleSwitch.controlled(m.grAnimate(), state.meshAnimated, enabled -> {
@@ -326,7 +328,7 @@ final class GraphicsPage {
                         controls));
     }
 
-    /// Builds a smooth coastal-aurora silk mesh displaced gently by animation phase.
+    /// Builds a deep-space cosmic nebula mesh displaced gently by animation phase.
     private static TriangleMesh fluidMesh(double phase) {
         int cols = 9;
         int rows = 5;
@@ -342,7 +344,7 @@ final class GraphicsPage {
                 double angle = x * 0.9 + y * 1.4;
                 xy[p * 2] = x * 80f + (x == 0 || x == cols - 1 ? 0f : (float) Math.sin(phase + angle) * 24f);
                 xy[p * 2 + 1] = y * 60f + (y == 0 || y == rows - 1 ? 0f : (float) Math.cos(phase - angle) * 16f);
-                rgba[p] = auroraColor(u, v, phase);
+                rgba[p] = toMeshRgba(cosmosColor(u, v, phase));
                 if (x == 0 || y == 0) continue;
                 indices[next++] = p - cols - 1;
                 indices[next++] = p - cols;
@@ -355,25 +357,18 @@ final class GraphicsPage {
         return TriangleMesh.of(xy, null, rgba, indices, null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 1f);
     }
 
-    /// Evaluates a cohesive nocturnal coastal-aurora palette across normalized mesh coordinates.
-    private static int auroraColor(float u, float v, double phase) {
-        float drift = (float) Math.sin(phase * 0.6) * 0.05f;
-        // Midnight navy base deepening at corners into twilight indigo on the far right.
-        int base = lerpArgb(0xff061022, 0xff0b1d42, smoothstep(0.0f, 1.0f, v));
-        base = lerpArgb(base, 0xff1f1d58, smoothstep(0.45f, 1.0f, u) * smoothstep(0.0f, 0.9f, 1.0f - v));
-        // Diagonal luminous aurora ribbon sweeping from sapphire through glacial cyan to warm apricot.
-        float axis = 0.78f - 0.56f * u + drift * (u - 0.5f);
-        float ribbon = Math.max(0f, 1f - Math.abs(v - axis) / 0.44f);
-        ribbon = ribbon * ribbon * (3f - 2f * ribbon);
-        int cool = lerpArgb(0xff123c8c, 0xff189db8, smoothstep(0.08f, 0.60f, u));
-        int warm = lerpArgb(0xffe88d55, 0xfff4be72, smoothstep(0.45f, 0.90f, u));
-        int band = lerpArgb(cool, warm, smoothstep(0.38f, 0.76f, u));
-        // Peak coral-gold shimmer centered softly along the mid-right arc.
-        float glowDist = (float) Math.hypot((u - 0.62f) * 1.15f, (v - 0.42f) * 1.35f);
-        float glow = Math.max(0f, 1f - glowDist / 0.55f);
-        glow = glow * glow;
-        int out = lerpArgb(base, band, ribbon * 0.88f);
-        return lerpArgb(out, 0xfff4be72, glow * 0.36f);
+    /// Converts 0xAARRGGBB into TriangleMesh's low-byte-red 0xAABBGGRR format.
+    private static int toMeshRgba(int argb) {
+        return (argb & 0xff00ff00) | ((argb & 0xff) << 16) | ((argb >>> 16) & 0xff);
+    }
+
+    /// Evaluates an obsidian space void with only a whisper of midnight indigo behind the nucleus.
+    private static int cosmosColor(float u, float v, double phase) {
+        float drift = (float) Math.sin(phase * 0.4) * 0.02f;
+        float dist = (float) Math.hypot((u - (0.50f + drift)) * 1.15f, (v - 0.52f) * 1.55f);
+        float inner = Math.max(0f, 1f - dist / 0.72f);
+        inner = inner * inner * (3f - 2f * inner);
+        return lerpArgb(0xff020308, 0xff050916, inner);
     }
 
     /// Cubic Hermite smoothstep between edge0 and edge1.
@@ -473,15 +468,220 @@ final class GraphicsPage {
         }
     }
 
-    /// Responsive fluid mesh canvas scaled cleanly across its container bounds.
+    /// Responsive deep-space canvas featuring a rotating 3D-tilted spiral galaxy (Astra promo style).
     @NotNullByDefault
     private static final class FluidMeshCanvas extends MeshWidget implements FrameTicker {
+        /// Number of distant static void stars.
+        private static final int FIELD_STAR_COUNT = 90;
+        /// Normalized horizontal void star coordinates.
+        private static final float @Unmodifiable [] FIELD_U = new float[FIELD_STAR_COUNT];
+        /// Normalized vertical void star coordinates.
+        private static final float @Unmodifiable [] FIELD_V = new float[FIELD_STAR_COUNT];
+        /// Void star radii in logical pixels.
+        private static final float @Unmodifiable [] FIELD_R = new float[FIELD_STAR_COUNT];
+        /// Void star baseline opacity.
+        private static final float @Unmodifiable [] FIELD_ALPHA = new float[FIELD_STAR_COUNT];
+        /// Void star packed RGB tints.
+        private static final int @Unmodifiable [] FIELD_RGB = new int[FIELD_STAR_COUNT];
+        /// Void star scintillation phase offsets.
+        private static final float @Unmodifiable [] FIELD_PHASE = new float[FIELD_STAR_COUNT];
+
+        /// Number of stars orbiting inside the three-population spiral galaxy.
+        private static final int GALAXY_STAR_COUNT = 660;
+        /// Normalized galactic radii in [0.01, 1.0].
+        private static final float @Unmodifiable [] GAL_R = new float[GALAXY_STAR_COUNT];
+        /// Intrinsic polar angles in radians along the logarithmic spiral arms.
+        private static final float @Unmodifiable [] GAL_ANGLE = new float[GALAXY_STAR_COUNT];
+        /// Intrinsic star core radii in logical pixels.
+        private static final float @Unmodifiable [] GAL_SIZE = new float[GALAXY_STAR_COUNT];
+        /// Intrinsic baseline star opacity.
+        private static final float @Unmodifiable [] GAL_ALPHA = new float[GALAXY_STAR_COUNT];
+        /// Spectral RGB star colors by galactic radius.
+        private static final int @Unmodifiable [] GAL_RGB = new int[GALAXY_STAR_COUNT];
+        /// Scintillation phase offsets for galactic stars.
+        private static final float @Unmodifiable [] GAL_PHASE = new float[GALAXY_STAR_COUNT];
+
+        /// Number of soft rotating nebula mist wisps embedded along the primary spiral arms.
+        private static final int NEBULA_COUNT = 14;
+        /// Normalized radial positions of nebula wisps.
+        private static final float @Unmodifiable [] NEB_R = new float[NEBULA_COUNT];
+        /// Intrinsic polar angles of nebula wisps.
+        private static final float @Unmodifiable [] NEB_ANGLE = new float[NEBULA_COUNT];
+        /// Wisp radii relative to the galactic major radius.
+        private static final float @Unmodifiable [] NEB_SIZE = new float[NEBULA_COUNT];
+        /// Packed RGB colors (without alpha) for nebula wisps.
+        private static final int @Unmodifiable [] NEB_RGB = new int[NEBULA_COUNT];
+        /// Low peak opacity bytes (22..32) for seamless Gaussian mist layering.
+        private static final int @Unmodifiable [] NEB_ALPHA = new int[NEBULA_COUNT];
+
+        /// Number of subtle rotating 4-point diffraction star glints on the arms.
+        private static final int HERO_COUNT = 6;
+        /// Normalized radii of hero arm stars.
+        private static final float @Unmodifiable [] HERO_R = new float[HERO_COUNT];
+        /// Intrinsic polar angles of hero arm stars.
+        private static final float @Unmodifiable [] HERO_ANGLE = new float[HERO_COUNT];
+        /// Spike lengths in logical pixels.
+        private static final float @Unmodifiable [] HERO_SPIKE = new float[HERO_COUNT];
+        /// Packed RGB tints of hero stars.
+        private static final int @Unmodifiable [] HERO_RGB = new int[HERO_COUNT];
+
+        /// Diagonal tilt angle of the galactic plane in radians.
+        private static final float PLANE_TILT = -0.18f;
+        /// Cosine of galactic plane inclination.
+        private static final float COS_TILT = (float) Math.cos(PLANE_TILT);
+        /// Sine of galactic plane inclination.
+        private static final float SIN_TILT = (float) Math.sin(PLANE_TILT);
+        /// Elliptical vertical foreshortening factor for 3D oblique perspective.
+        private static final float DISK_TILT_Y = 0.36f;
+
+        /// Core spectral tints.
+        private static final int @Unmodifiable [] CORE_TINTS = {0xffffff, 0xfff6e8, 0xe0f2fe};
+        /// Mid spiral-arm O/B star tints.
+        private static final int @Unmodifiable [] ARM_TINTS = {0xffffff, 0xdbeafe, 0x7dd3fc, 0x93c5fd};
+        /// Outer dusty arm tints.
+        private static final int @Unmodifiable [] OUTER_TINTS = {0xa5b4fc, 0xc4b5fd, 0xcfe8ff};
+        /// Distant field star tints.
+        private static final int @Unmodifiable [] FIELD_TINTS = {0xffffff, 0xcfe8ff, 0x93c5fd, 0xfff5e4, 0xd8b4fe};
+        /// Subtle deep-space spiral mist RGB palette (never opaque white).
+        private static final int @Unmodifiable [] NEBULA_RGB_PALETTE = {
+                0x1d4ed8, 0x2563eb, 0x0284c7, 0x6366f1, 0x7c3aed
+        };
+
+        static {
+            long seed = 0x51a7_a574_a0c0_2026L;
+            // Distant static field stars across the near-black void.
+            for (int i = 0; i < FIELD_STAR_COUNT; i++) {
+                seed = nextRand(seed);
+                FIELD_U[i] = randFloat(seed);
+                seed = nextRand(seed);
+                FIELD_V[i] = randFloat(seed);
+                seed = nextRand(seed);
+                float sp = randFloat(seed);
+                FIELD_R[i] = 0.45f + sp * sp * 0.65f;
+                seed = nextRand(seed);
+                FIELD_ALPHA[i] = 0.18f + randFloat(seed) * 0.54f;
+                seed = nextRand(seed);
+                FIELD_RGB[i] = FIELD_TINTS[(int) (randFloat(seed) * FIELD_TINTS.length)];
+                seed = nextRand(seed);
+                FIELD_PHASE[i] = randFloat(seed) * 6.283185f;
+            }
+            // Population 1: dense sparkling galactic nucleus (100 stars).
+            for (int i = 0; i < 100; i++) {
+                seed = nextRand(seed);
+                float u = randFloat(seed);
+                float r = 0.01f + u * u * 0.24f;
+                seed = nextRand(seed);
+                GAL_R[i] = r;
+                GAL_ANGLE[i] = randFloat(seed) * 6.283185f;
+                seed = nextRand(seed);
+                float sp = randFloat(seed);
+                GAL_SIZE[i] = 0.50f + sp * sp * 0.85f;
+                seed = nextRand(seed);
+                GAL_ALPHA[i] = 0.42f + randFloat(seed) * 0.54f;
+                seed = nextRand(seed);
+                GAL_RGB[i] = CORE_TINTS[(int) (randFloat(seed) * CORE_TINTS.length)];
+                seed = nextRand(seed);
+                GAL_PHASE[i] = randFloat(seed) * 6.283185f;
+            }
+            // Population 2: fine spiral dust-lane micro-stars (340 stars).
+            for (int i = 100; i < 440; i++) {
+                seed = nextRand(seed);
+                float u = randFloat(seed);
+                float r = 0.08f + (float) Math.pow(u, 1.15) * 0.92f;
+                boolean spur = (i % 4 == 3);
+                float armBase = spur
+                        ? ((i / 4) % 2 == 0 ? 1.5707964f : 4.712389f)
+                        : ((i % 2) * 3.1415927f);
+                seed = nextRand(seed);
+                float g1 = randFloat(seed);
+                seed = nextRand(seed);
+                float g2 = randFloat(seed);
+                seed = nextRand(seed);
+                float g3 = randFloat(seed);
+                float scatter = (g1 + g2 + g3 - 1.5f) * (0.07f + 0.28f * r) * (spur ? 1.25f : 1.0f);
+                GAL_R[i] = r;
+                GAL_ANGLE[i] = armBase + r * 4.6f + scatter;
+                seed = nextRand(seed);
+                GAL_SIZE[i] = 0.45f + randFloat(seed) * 0.50f;
+                seed = nextRand(seed);
+                GAL_ALPHA[i] = 0.18f + randFloat(seed) * 0.38f;
+                seed = nextRand(seed);
+                int[] palette = r < 0.26f ? CORE_TINTS : (r < 0.72f ? ARM_TINTS : OUTER_TINTS);
+                GAL_RGB[i] = palette[(int) (randFloat(seed) * palette.length)];
+                seed = nextRand(seed);
+                GAL_PHASE[i] = randFloat(seed) * 6.283185f;
+            }
+            // Population 3: bright O/B ridge stars tightly tracing both main spiral arms (220 stars).
+            for (int i = 440; i < GALAXY_STAR_COUNT; i++) {
+                seed = nextRand(seed);
+                float u = randFloat(seed);
+                float r = 0.08f + (float) Math.pow(u, 1.10) * 0.90f;
+                float armBase = (i % 2) * 3.1415927f;
+                seed = nextRand(seed);
+                float g1 = randFloat(seed);
+                seed = nextRand(seed);
+                float g2 = randFloat(seed);
+                float scatter = (g1 + g2 - 1.0f) * (0.04f + 0.16f * r);
+                GAL_R[i] = r;
+                GAL_ANGLE[i] = armBase + r * 4.6f + scatter;
+                seed = nextRand(seed);
+                float sp = randFloat(seed);
+                GAL_SIZE[i] = 0.75f + sp * sp * 0.90f;
+                seed = nextRand(seed);
+                GAL_ALPHA[i] = 0.48f + randFloat(seed) * 0.50f;
+                seed = nextRand(seed);
+                int[] palette = r < 0.22f ? CORE_TINTS : (r < 0.70f ? ARM_TINTS : OUTER_TINTS);
+                GAL_RGB[i] = palette[(int) (randFloat(seed) * palette.length)];
+                seed = nextRand(seed);
+                GAL_PHASE[i] = randFloat(seed) * 6.283185f;
+            }
+            // Soft deep-toned Gaussian mist wisps along both primary spiral arms.
+            for (int i = 0; i < NEBULA_COUNT; i++) {
+                float frac = i / (float) (NEBULA_COUNT - 1);
+                float r = 0.18f + frac * 0.62f;
+                float armBase = (i % 2) * 3.1415927f;
+                seed = nextRand(seed);
+                float jitter = (randFloat(seed) - 0.5f) * 0.14f;
+                NEB_R[i] = r;
+                NEB_ANGLE[i] = armBase + r * 4.6f + jitter;
+                NEB_SIZE[i] = 0.16f + 0.08f * (1.0f - frac * 0.4f);
+                NEB_RGB[i] = NEBULA_RGB_PALETTE[i % NEBULA_RGB_PALETTE.length];
+                seed = nextRand(seed);
+                NEB_ALPHA[i] = 0x16 + Math.round(randFloat(seed) * 0x0a);
+            }
+            // Six subtle rotating diffraction glints embedded on the primary spiral arms.
+            float[] heroRadii = {0.26f, 0.42f, 0.55f, 0.64f, 0.78f, 0.85f};
+            float[] heroSpikes = {10f, 8.5f, 9f, 8f, 7f, 6.5f};
+            int[] heroColors = {0xffffff, 0xcfe8ff, 0xe0f2fe, 0xfff6e8, 0x93c5fd, 0xc4b5fd};
+            for (int i = 0; i < HERO_COUNT; i++) {
+                float r = heroRadii[i];
+                HERO_R[i] = r;
+                HERO_ANGLE[i] = (i % 2) * 3.1415927f + r * 4.6f + (i == 2 ? 0.12f : -0.08f);
+                HERO_SPIKE[i] = heroSpikes[i];
+                HERO_RGB[i] = heroColors[i];
+            }
+        }
+
+        /// Advances the deterministic 64-bit LCG state.
+        private static long nextRand(long s) {
+            return s * 6364136223846793005L + 1442695040888963407L;
+        }
+
+        /// Maps upper bits of a 64-bit LCG state to [0, 1).
+        private static float randFloat(long s) {
+            return ((s >>> 40) & 0xffffff) / (float) (1 << 24);
+        }
+
         /// Shared graphics lab state.
         private final GalleryState state;
-        /// Latest displaced mesh snapshot.
+        /// Latest displaced void mesh snapshot.
         private TriangleMesh current = fluidMesh(0d);
+        /// Continuous rotation angle in radians, preserved cleanly across pause/resume.
+        private double currentPhase;
+        /// Previous frame timestamp for seamless delta accumulation, or -1 before first tick.
+        private long lastTickNanos = -1L;
 
-        /// Creates the mesh canvas.
+        /// Creates the galaxy canvas.
         FluidMeshCanvas(GalleryState state) {
             super(fluidMesh(0d));
             this.state = state;
@@ -494,17 +694,27 @@ final class GraphicsPage {
             watchPaint(state.meshAnimated::get);
         }
 
-        /// Runs only when mesh animation is active.
+        /// Runs only when animation is active.
         @Override
         public boolean isActive() {
             return state.meshAnimated.peek();
         }
 
-        /// Displaces vertices smoothly over time.
+        /// Advances galactic rotation smoothly via clamped frame deltas (~14s per revolution).
         @Override
         public void tick(long nanos) {
-            if (!state.meshAnimated.peek()) return;
-            current = fluidMesh(nanos * 1.4e-9);
+            if (!state.meshAnimated.peek()) {
+                lastTickNanos = -1L;
+                return;
+            }
+            if (lastTickNanos >= 0L) {
+                long dt = nanos - lastTickNanos;
+                if (dt > 0L && dt < 250_000_000L) {
+                    currentPhase += dt * 0.45e-9;
+                }
+            }
+            lastTickNanos = nanos;
+            current = fluidMesh(currentPhase);
             runtime().scheduleAfterCommit(() -> markDirty(DirtyDomain.PAINT));
         }
 
@@ -517,121 +727,122 @@ final class GraphicsPage {
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Stretches only the aurora mesh while painting crisp editorial artwork in 1:1 logical pixels.
+        /// Draws the deep-space mesh and paints the 3D-tilted rotating spiral galaxy in 1:1 logical pixels.
         @Override
         public void paintOverlay(Canvas canvas, Rect area) {
             if (area.width() <= 0f || area.height() <= 0f) return;
             canvas.withTransform(Affine.scale(area.width() / 640f, area.height() / 240f),
                     scaled -> scaled.drawTriangleMesh(current));
-            paintEditorialBackdrop(canvas, area.width(), area.height());
+            paintGalaxyBackdrop(canvas, area.width(), area.height(), currentPhase);
         }
 
-        /// Paints atmospheric blooms, studio hairlines, an obsidian art card, and a 2x2 tile cluster.
-        private static void paintEditorialBackdrop(Canvas canvas, float w, float h) {
-            // Soft atmospheric radial light blooms reinforcing aurora depth.
-            canvas.fillRect(new Rect(0f, 0f, w, h),
-                    Gradient.radial(w * 0.28f, h * 0.72f, Math.max(w, h) * 0.42f,
-                            Color.argb8(0x4022d3ee), Color.argb8(0x00061022)));
-            canvas.fillRect(new Rect(0f, 0f, w, h),
-                    Gradient.radial(w * 0.68f, h * 0.30f, Math.max(w, h) * 0.36f,
-                            Color.argb8(0x48fb923c), Color.argb8(0x00061022)));
-
-            // Delicate horizon line and true-circle studio rings.
-            canvas.fillRect(new Rect(0f, h * 0.5f, w, 1f), Brush.solid(Color.argb8(0x1effffff)));
-            canvas.strokeCircle(w * 0.5f, h * 0.5f, Math.min(w, h) * 0.43f, 1f, Brush.solid(Color.argb8(0x24ffffff)));
-            canvas.strokeCircle(w * 0.5f, h * 0.5f, Math.min(w, h) * 0.64f, 1f, Brush.solid(Color.argb8(0x16ffffff)));
-
-            // Left translucent obsidian editorial card with Swiss geometric artwork.
-            float cardW = 156f, cardH = 196f;
-            float cardX = 28f, cardY = (h - cardH) * 0.5f;
-            var card = RoundedRect.of(cardX, cardY, cardW, cardH, 20f);
-            canvas.drawShadow(card, Shadow.outer(0f, 12f, 28f, -4f, Color.argb8(0x50020612)));
-            canvas.fillRoundedRect(card, Brush.solid(Color.argb8(0x8c070f20)));
-            canvas.strokeRoundedRect(card, 1f, Brush.solid(Color.argb8(0x26ffffff)));
-
-            var artRect = RoundedRect.of(cardX + 14f, cardY + 14f, cardW - 28f, 92f, 12f);
-            canvas.fillRoundedRect(artRect, Gradient.linear(
-                    new Point(artRect.bounds().x(), artRect.bounds().y()),
-                    new Point(artRect.bounds().maxX(), artRect.bounds().maxY()),
-                    List.of(
-                            new ColorStop(0f, Color.argb8(0xff1e3a8a)),
-                            new ColorStop(0.55f, Color.argb8(0xff0ea5e9)),
-                            new ColorStop(1f, Color.argb8(0xfff59e0b))),
-                    GradientSpread.CLAMP, GradientInterpolation.OKLAB));
-            // Crisp circular aperture emblem inside the artwork ribbon.
-            float cx = artRect.bounds().centerX(), cy = artRect.bounds().centerY();
-            canvas.strokeCircle(cx, cy, 24f, 1.5f, Brush.solid(Color.argb8(0xd8ffffff)));
-            canvas.fillCircle(cx, cy, 10f, Brush.solid(Color.argb8(0xe8ffffff)));
-            canvas.strokeCircle(cx, cy, 34f, 1f, Brush.solid(Color.argb8(0x40ffffff)));
-
-            // Minimal Swiss hairline rules and accent dots below the emblem.
-            float ruleX = cardX + 18f, ruleW = cardW - 36f;
-            canvas.fillRect(new Rect(ruleX, cardY + 124f, ruleW, 1f), Brush.solid(Color.argb8(0x28ffffff)));
-            canvas.fillRoundedRect(RoundedRect.of(ruleX, cardY + 138f, 76f, 6f, 3f),
-                    Brush.solid(Color.argb8(0xd0ffffff)));
-            canvas.fillRect(new Rect(ruleX, cardY + 156f, ruleW * 0.65f, 1f), Brush.solid(Color.argb8(0x22ffffff)));
-            canvas.fillCircle(ruleX + 6f, cardY + 174f, 4f, Brush.solid(Color.argb8(0xff38bdf8)));
-            canvas.fillCircle(ruleX + 20f, cardY + 174f, 4f, Brush.solid(Color.argb8(0xfffb923c)));
-            canvas.fillCircle(ruleX + 34f, cardY + 174f, 4f, Brush.solid(Color.argb8(0xfff4be72)));
-
-            // Right 2x2 macOS-style square artwork tile cluster anchored cleanly in 1:1 pixels.
-            float tile = 56f, gap = 12f;
-            float gx = Math.max(cardX + cardW + 24f, w - 156f);
-            float gy = (h - (tile * 2f + gap)) * 0.5f;
-            paintStudioTile(canvas, gx, gy, tile, 0xffff6b6b, 0xfffbbf24, true, 0);
-            paintStudioTile(canvas, gx + tile + gap, gy, tile, 0xff2563eb, 0xff22d3ee, true, 1);
-            paintStudioTile(canvas, gx, gy + tile + gap, tile, 0xff059669, 0xff2dd4bf, true, 2);
-            paintStudioTile(canvas, gx + tile + gap, gy + tile + gap, tile, 0xfff2f8fc, 0xfff2f8fc, false, 3);
+        /// Builds a 6-stop perceptual Gaussian radial gradient that fades cleanly to zero with no ring edge.
+        private static RadialGradient gaussianRadial(float cx, float cy, float radius, int rgb, int peakAlpha) {
+            int a0 = Math.clamp(peakAlpha, 0, 255);
+            int a1 = Math.round(a0 * 0.62f);
+            int a2 = Math.round(a0 * 0.28f);
+            int a3 = Math.round(a0 * 0.09f);
+            int a4 = Math.round(a0 * 0.018f);
+            return Gradient.radial(new Point(cx, cy), radius, List.of(
+                    new ColorStop(0.00f, Color.argb8((a0 << 24) | rgb)),
+                    new ColorStop(0.20f, Color.argb8((a1 << 24) | rgb)),
+                    new ColorStop(0.40f, Color.argb8((a2 << 24) | rgb)),
+                    new ColorStop(0.60f, Color.argb8((a3 << 24) | rgb)),
+                    new ColorStop(0.80f, Color.argb8((a4 << 24) | rgb)),
+                    new ColorStop(1.00f, Color.argb8(rgb))),
+                    GradientSpread.CLAMP, GradientInterpolation.SRGB);
         }
 
-        /// Paints one shadowed rounded-square studio medallion with a crisp geometric emblem.
-        private static void paintStudioTile(Canvas canvas, float x, float y, float size,
-                                            int startArgb, int endArgb, boolean darkEmblemBg, int emblem) {
-            var shape = RoundedRect.of(x, y, size, size, 15f);
-            canvas.drawShadow(shape, Shadow.outer(0f, 8f, 18f, -2f, Color.argb8(0x48040914)));
-            if (startArgb == endArgb) {
-                canvas.fillRoundedRect(shape, Brush.solid(Color.argb8(startArgb)));
-                canvas.strokeRoundedRect(shape, 1f, Brush.solid(Color.argb8(0x280f172a)));
-            } else {
-                canvas.fillRoundedRect(shape, Gradient.linear(
-                        new Point(x, y), new Point(x + size, y + size),
-                        List.of(new ColorStop(0f, Color.argb8(startArgb)),
-                                new ColorStop(1f, Color.argb8(endArgb))),
-                        GradientSpread.CLAMP, GradientInterpolation.OKLAB));
-                canvas.strokeRoundedRect(shape, 1f, Brush.solid(Color.argb8(0x36ffffff)));
+        /// Paints outer void stars, Gaussian spiral mist wisps, radiant nucleus, 660 stars, and subtle glints.
+        private static void paintGalaxyBackdrop(Canvas canvas, float w, float h, double phase) {
+            float cx = w * 0.50f;
+            float cy = h * 0.52f;
+            float majorR = Math.min(w * 0.44f, h * 1.25f);
+
+            // 1. Distant static outer-space field stars with gentle scintillation.
+            for (int i = 0; i < FIELD_STAR_COUNT; i++) {
+                float sx = FIELD_U[i] * w;
+                float sy = FIELD_V[i] * h;
+                float twinkle = 0.84f + 0.16f * (float) Math.sin(phase * 2.2 + FIELD_PHASE[i]);
+                int aByte = Math.round(Math.clamp(FIELD_ALPHA[i] * twinkle, 0f, 1f) * 255f);
+                canvas.fillCircle(sx, sy, FIELD_R[i], Brush.solid(Color.argb8((aByte << 24) | FIELD_RGB[i])));
             }
-            float cx = x + size * 0.5f, cy = y + size * 0.5f;
-            var fg = Brush.solid(Color.argb8(darkEmblemBg ? 0xf2ffffff : 0xff0f172a));
-            var subtle = Brush.solid(Color.argb8(darkEmblemBg ? 0x66ffffff : 0x440f172a));
-            switch (emblem) {
-                case 0 -> {
-                    canvas.strokeCircle(cx, cy, 14f, 2f, fg);
-                    canvas.strokeCircle(cx, cy, 7f, 1.5f, subtle);
-                    canvas.fillCircle(cx, cy, 3f, fg);
-                }
-                case 1 -> {
-                    var arc = Path.builder();
-                    arc.moveTo(cx - 14f, cy + 5f);
-                    arc.cubicTo(cx - 7f, cy - 11f, cx + 7f, cy + 16f, cx + 14f, cy - 4f);
-                    canvas.strokePath(arc.build(), Stroke.width(2.5f).capRound(), fg);
-                    canvas.strokeCircle(cx, cy - 1f, 15f, 1f, subtle);
-                }
-                case 2 -> {
-                    var diamond = Path.builder();
-                    diamond.moveTo(cx, cy - 14f);
-                    diamond.lineTo(cx + 12f, cy);
-                    diamond.lineTo(cx, cy + 14f);
-                    diamond.lineTo(cx - 12f, cy);
-                    diamond.closePath();
-                    canvas.strokePath(diamond.build(), Stroke.width(2f).joinRound(), fg);
-                    canvas.fillCircle(cx, cy, 3.5f, fg);
-                }
-                default -> {
-                    canvas.strokeCircle(cx, cy, 15f, 2.2f, fg);
-                    canvas.strokeCircle(cx, cy, 9f, 1.6f, subtle);
-                    canvas.fillCircle(cx, cy, 4f, Brush.solid(Color.argb8(0xff2563eb)));
-                }
+
+            // 2. Subtle axis-aligned elliptical galactic disk halo (avoids rotated radial gradient distortion).
+            canvas.withTransform(
+                    Affine.translate(cx, cy).multiply(Affine.scale(1f, 0.44f)),
+                    disk -> disk.fillCircle(0f, 0f, majorR * 1.02f,
+                            gaussianRadial(0f, 0f, majorR * 1.02f, 0x1d4ed8, 0x26)));
+
+            // 3. Soft rotating spiral-arm mist wisps flattened with axis-aligned Gaussian falloff.
+            for (int i = 0; i < NEBULA_COUNT; i++) {
+                double ang = NEB_ANGLE[i] - phase;
+                float lx = (float) Math.cos(ang) * NEB_R[i] * majorR;
+                float ly = (float) Math.sin(ang) * NEB_R[i] * majorR * DISK_TILT_Y;
+                float sx = cx + lx * COS_TILT - ly * SIN_TILT;
+                float sy = cy + lx * SIN_TILT + ly * COS_TILT;
+                float cloudR = NEB_SIZE[i] * majorR;
+                int rgb = NEB_RGB[i];
+                int peakAlpha = NEB_ALPHA[i];
+                canvas.withTransform(
+                        Affine.translate(sx, sy).multiply(Affine.scale(1f, 0.55f)),
+                        wisp -> wisp.fillCircle(0f, 0f, cloudR, gaussianRadial(0f, 0f, cloudR, rgb, peakAlpha)));
             }
+
+            // 4. Seamless multi-layered Gaussian galactic nucleus (axis-aligned flattening).
+            canvas.withTransform(
+                    Affine.translate(cx, cy).multiply(Affine.scale(1f, 0.46f)),
+                    bulge -> {
+                        bulge.fillCircle(0f, 0f, majorR * 0.40f,
+                                gaussianRadial(0f, 0f, majorR * 0.40f, 0x3b82f6, 0x34));
+                        bulge.fillCircle(0f, 0f, majorR * 0.22f,
+                                gaussianRadial(0f, 0f, majorR * 0.22f, 0xbae6fd, 0x48));
+                    });
+            canvas.fillCircle(cx, cy, 34f, gaussianRadial(cx, cy, 34f, 0xffffff, 0x62));
+
+            // 5. Three-population rotating spiral stars with 3D front/back depth modulation.
+            for (int i = 0; i < GALAXY_STAR_COUNT; i++) {
+                double ang = GAL_ANGLE[i] - phase;
+                float sinA = (float) Math.sin(ang);
+                float lx = (float) Math.cos(ang) * GAL_R[i] * majorR;
+                float ly = sinA * GAL_R[i] * majorR * DISK_TILT_Y;
+                float sx = cx + lx * COS_TILT - ly * SIN_TILT;
+                float sy = cy + lx * SIN_TILT + ly * COS_TILT;
+                float depth = 0.84f + 0.28f * (0.5f + 0.5f * sinA);
+                float twinkle = 0.86f + 0.14f * (float) Math.sin(phase * 2.4 + GAL_PHASE[i]);
+                float alpha = Math.clamp(GAL_ALPHA[i] * depth * twinkle, 0f, 1f);
+                float r = GAL_SIZE[i];
+                int rgb = GAL_RGB[i];
+                if (r >= 1.38f) {
+                    int haloA = Math.round(alpha * 56f);
+                    canvas.fillCircle(sx, sy, r * 4.2f, gaussianRadial(sx, sy, r * 4.2f, rgb, haloA));
+                }
+                int aByte = Math.round(alpha * 255f);
+                canvas.fillCircle(sx, sy, r, Brush.solid(Color.argb8((aByte << 24) | rgb)));
+            }
+
+            // 6. Six rotating 4-point diffraction star glints along the primary arms.
+            for (int i = 0; i < HERO_COUNT; i++) {
+                double ang = HERO_ANGLE[i] - phase;
+                float lx = (float) Math.cos(ang) * HERO_R[i] * majorR;
+                float ly = (float) Math.sin(ang) * HERO_R[i] * majorR * DISK_TILT_Y;
+                float sx = cx + lx * COS_TILT - ly * SIN_TILT;
+                float sy = cy + lx * SIN_TILT + ly * COS_TILT;
+                paintHeroStar(canvas, sx, sy, HERO_SPIKE[i], HERO_RGB[i]);
+            }
+        }
+
+        /// Paints a crisp star core with delicate cross diffraction spikes and Gaussian halo.
+        private static void paintHeroStar(Canvas canvas, float cx, float cy, float spikeLen, int rgb) {
+            canvas.fillCircle(cx, cy, spikeLen * 1.1f, gaussianRadial(cx, cy, spikeLen * 1.1f, rgb, 0x38));
+            var spikes = Path.builder();
+            spikes.moveTo(cx - spikeLen, cy);
+            spikes.lineTo(cx + spikeLen, cy);
+            spikes.moveTo(cx, cy - spikeLen);
+            spikes.lineTo(cx, cy + spikeLen);
+            canvas.strokePath(spikes.build(), Stroke.width(0.85f).capRound(),
+                    Brush.solid(Color.argb8(0x88000000 | rgb)));
+            canvas.fillCircle(cx, cy, 1.9f, Brush.solid(Color.argb8(0xffffffff)));
         }
     }
 
