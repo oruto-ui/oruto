@@ -13,6 +13,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -54,6 +56,7 @@ public final class OrutoDemoMain {
             else if (arg.startsWith("--web-host=")) options.put("web.host", arg.substring(11));
             else if (arg.startsWith("--web-port=")) options.put("web.port", arg.substring(11));
             else if (arg.startsWith("--web-unix-socket=")) options.put("web.unixSocket", arg.substring(18));
+            else if (arg.startsWith("--web-allowed-origins=")) options.put("web.allowedOrigins", arg.substring(22));
             else if (arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
         }
         return Map.copyOf(options);
@@ -100,6 +103,7 @@ public final class OrutoDemoMain {
         boolean mirror = false, interactive = false;
         String mirrorHost = "127.0.0.1";
         int mirrorPort = 0;
+        Set<String> mirrorAllowedOrigins = Set.of();
         for (String arg : args) {
             if (arg.startsWith("--platform=")) platform = arg.substring(11);
             else if (arg.startsWith("--xdg-backend=")) xdgBackend = arg.substring(14);
@@ -122,6 +126,11 @@ public final class OrutoDemoMain {
             }
             else if (arg.startsWith("--mirror-port=")) mirrorPort = Integer.parseInt(arg.substring(14));
             else if (arg.startsWith("--mirror-host=")) mirrorHost = arg.substring(14);
+            else if (arg.startsWith("--mirror-allowed-origins=")) {
+                mirrorAllowedOrigins = java.util.Arrays.stream(arg.substring(25).split(","))
+                        .map(String::strip).filter(s -> !s.isEmpty())
+                        .collect(Collectors.toUnmodifiableSet());
+            }
             else if (arg.equals("--smoke")) smoke = true;
             else if (arg.equals("--devtools")) devtools = true;
             else if (!arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
@@ -144,14 +153,11 @@ public final class OrutoDemoMain {
                 .map(ServiceLoader.Provider::get).toList());
         if (mirror && (provider.kind() == PlatformHostKind.WEB || preview != null))
             throw new IllegalArgumentException("Mirroring requires a native desktop window");
-        @Nullable var mirrorConfig = mirror ? cloud.oruto.platform.web.WebMirrorConfig.builder()
-                .listenAddress(new cloud.oruto.platform.web.WebListenAddress.Tcp(java.net.InetAddress.ofLiteral(mirrorHost), mirrorPort))
-                .allowInteractive(interactive).webGpuEnabled(!webMode.equals("raster")).build() : null;
+        @Nullable var mirrorConfig = mirror ? buildMirrorConfig(mirrorHost, mirrorPort, interactive,
+                mirrorAllowedOrigins, !webMode.equals("raster")) : null;
         var options = webOptions(args);
         if (platform.equals("auto") && provider.kind() == PlatformHostKind.WEB) {
             System.out.println("No native desktop available in this session. Falling back to the browser.");
-            options = Map.of("web.host", "127.0.0.1", "web.requireAuth", "true",
-                    "web.port", options.get("web.port"));
         }
         if (provider.kind() == PlatformHostKind.WEB && (backend.equals("cpu") || webMode.equals("raster"))) {
             var software = new HashMap<>(options);
@@ -169,5 +175,17 @@ public final class OrutoDemoMain {
             OrutoShowcase.show(host, preview, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig);
         }
         if (smoke) System.out.println("Oruto demo smoke OK (" + provider.id() + ", " + backend + ")");
+    }
+
+    /// Builds mirror server configuration preserving optional explicit origin restrictions.
+    private static cloud.oruto.platform.web.WebMirrorConfig buildMirrorConfig(
+            String host, int port, boolean interactive, Set<String> allowedOrigins, boolean webGpuEnabled) {
+        var builder = cloud.oruto.platform.web.WebMirrorConfig.builder()
+                .listenAddress(new cloud.oruto.platform.web.WebListenAddress.Tcp(
+                        java.net.InetAddress.ofLiteral(host), port))
+                .allowInteractive(interactive)
+                .webGpuEnabled(webGpuEnabled);
+        if (!allowedOrigins.isEmpty()) builder.allowedOrigins(allowedOrigins);
+        return builder.build();
     }
 }

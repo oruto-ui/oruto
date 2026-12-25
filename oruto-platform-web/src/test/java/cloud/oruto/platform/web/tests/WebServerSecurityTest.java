@@ -2,6 +2,7 @@ package cloud.oruto.platform.web.tests;
 
 import cloud.oruto.platform.web.*;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -9,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.util.Base64;
 import java.util.Objects;
+import java.util.Set;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -102,6 +104,53 @@ final class WebServerSecurityTest {
             String origin = "\r\nOrigin: http://[::1]:" + host.port();
             String cookie = "\r\nCookie: oruto_session=" + host.authToken();
             assertTrue(status(address, origin, cookie).startsWith("HTTP/1.1 101"));
+        }
+    }
+
+    /// Requests an upgrade with explicit Host, Origin, and Cookie headers.
+    private static String status(InetSocketAddress address, String hostHeader, String origin, String cookie)
+            throws IOException {
+        try (var peer = new ProtocolPeer(address)) {
+            return peer.upgrade(hostHeader, origin, cookie);
+        }
+    }
+
+    /// Wildcard binds allow matching same-Host origins while still blocking missing or cross-site origins.
+    @Test void wildcardBindAllowsSameHostOriginAndBlocksCrossOrigin() throws Exception {
+        var config = WebServerConfig.builder()
+                .listenAddress(new WebListenAddress.Tcp(InetAddress.ofLiteral("0.0.0.0"), 0))
+                .build();
+        try (var host = new WebPlatformHost(config)) {
+            int port = host.port();
+            var address = new InetSocketAddress("127.0.0.1", port);
+            String cookie = "\r\nCookie: oruto_session=" + host.authToken();
+            assertTrue(status(address, "127.0.0.1:" + port, "\r\nOrigin: http://127.0.0.1:" + port, cookie)
+                    .startsWith("HTTP/1.1 101"));
+            assertTrue(status(address, "192.168.1.50:" + port, "\r\nOrigin: http://192.168.1.50:" + port, cookie)
+                    .startsWith("HTTP/1.1 101"));
+            assertTrue(status(address, "demo.example.com", "\r\nOrigin: https://demo.example.com", cookie)
+                    .startsWith("HTTP/1.1 101"));
+            assertTrue(status(address, "192.168.1.50:" + port, "\r\nOrigin: https://evil.example", cookie)
+                    .startsWith("HTTP/1.1 403"));
+            assertTrue(status(address, "192.168.1.50:" + port, "", cookie)
+                    .startsWith("HTTP/1.1 403"));
+        }
+    }
+
+    /// Explicit allowlists remain strictly enforced even on wildcard listeners.
+    @Test void wildcardBindRespectsExplicitAllowedOrigins() throws Exception {
+        var config = WebServerConfig.builder()
+                .listenAddress(new WebListenAddress.Tcp(InetAddress.ofLiteral("0.0.0.0"), 0))
+                .allowedOrigins(Set.of("https://trusted.example"))
+                .build();
+        try (var host = new WebPlatformHost(config)) {
+            int port = host.port();
+            var address = new InetSocketAddress("127.0.0.1", port);
+            String cookie = "\r\nCookie: oruto_session=" + host.authToken();
+            assertTrue(status(address, "trusted.example", "\r\nOrigin: https://trusted.example", cookie)
+                    .startsWith("HTTP/1.1 101"));
+            assertTrue(status(address, "192.168.1.50:" + port, "\r\nOrigin: http://192.168.1.50:" + port, cookie)
+                    .startsWith("HTTP/1.1 403"));
         }
     }
 }

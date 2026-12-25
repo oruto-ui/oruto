@@ -45,6 +45,21 @@ final class PlatformSelectionTest {
         assertThrows(IllegalStateException.class, () -> OrutoDemoMain.selectPlatform("native-only", candidates));
     }
 
+    /// Accepts wildcard bind hosts and explicit allowed origins while rejecting unknown web flags.
+    @Test void webOptionsSupportsWildcardHostAndAllowedOrigins() {
+        assertEquals(Map.of(
+                        "web.host", "0.0.0.0",
+                        "web.port", "8080",
+                        "web.requireAuth", "true",
+                        "web.allowedOrigins", "https://a.example,http://192.168.1.10:8080"),
+                OrutoDemoMain.webOptions(new String[]{
+                        "--web-host=0.0.0.0",
+                        "--web-port=8080",
+                        "--web-allowed-origins=https://a.example,http://192.168.1.10:8080"
+                }));
+        assertThrows(IllegalArgumentException.class, () -> OrutoDemoMain.webOptions(new String[]{"--web-unknown=1"}));
+    }
+
     /// Even on another OS native provider metadata must be readable without native access.
     @Test void servicesAreDiscoverable() {
         var hosts = ServiceLoader.load(PlatformHostProvider.class).stream().map(p -> p.get().id()).toList();

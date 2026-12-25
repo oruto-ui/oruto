@@ -286,13 +286,20 @@ public final class WebServer implements AutoCloseable {
         if (!origin.startsWith("http://") && !origin.startsWith("https://")) return false;
         if (config.allowedOrigins().contains(origin)) return true;
         if (baseUri == null) return config.allowedOrigins().isEmpty()
-                && (origin.equals("http://" + host) || origin.equals("https://" + host));
-        if (origin.equals("http://" + baseUri.getRawAuthority())) return true;
-        return config.listenAddress() instanceof cloud.oruto.platform.web.WebListenAddress.Tcp tcp
-                && tcp.bindAddress().isLoopbackAddress()
-                && (origin.equals("http://localhost:" + port())
-                        || origin.equals("http://127.0.0.1:" + port())
-                        || origin.equals("http://[::1]:" + port()));
+                && (origin.equalsIgnoreCase("http://" + host) || origin.equalsIgnoreCase("https://" + host));
+        if (origin.equalsIgnoreCase("http://" + baseUri.getRawAuthority())) return true;
+        if (config.listenAddress() instanceof cloud.oruto.platform.web.WebListenAddress.Tcp tcp) {
+            if (tcp.bindAddress().isLoopbackAddress()) {
+                return origin.equalsIgnoreCase("http://localhost:" + port())
+                        || origin.equalsIgnoreCase("http://127.0.0.1:" + port())
+                        || origin.equalsIgnoreCase("http://[::1]:" + port());
+            }
+            if (tcp.bindAddress().isAnyLocalAddress()) {
+                return config.allowedOrigins().isEmpty()
+                        && (origin.equalsIgnoreCase("http://" + host) || origin.equalsIgnoreCase("https://" + host));
+            }
+        }
+        return false;
     }
 
     /// Cookies are shared across TCP ports by the browser.
