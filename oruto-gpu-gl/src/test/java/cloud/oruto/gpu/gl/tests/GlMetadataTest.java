@@ -1,0 +1,33 @@
+package cloud.oruto.gpu.gl.tests;
+
+import cloud.oruto.gpu.gl.GlGpuHal;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Verifies OpenGL / GLES 3.0 native-image reachability metadata is packaged and reflection-free.
+@NotNullByDefault
+class GlMetadataTest {
+    /// Checks metadata presence, canonical foreign entries, and absence of reflection config.
+    @Test
+    void metadataPresentAndReflectionFree() throws IOException {
+        String path = "META-INF/native-image/cloud.oruto/oruto-gpu-gl/reachability-metadata.json";
+        try (@Nullable InputStream stream = GlGpuHal.class.getModule().getResourceAsStream(path)) {
+            assertNotNull(stream, path);
+            String json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(json.contains("\"foreign\""));
+            assertTrue(json.contains("\"downcalls\""));
+            assertFalse(json.contains("\"reflection\""));
+            // Verify key 37A 3D depth downcall signatures are declared.
+            assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"int\", \"int\", \"int\", \"void*\"]}"));
+            assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"byte\"]}"));
+            assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"double\"]}"));
+            assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"float\"]}"));
+        }
+    }
+}

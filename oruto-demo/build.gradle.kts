@@ -127,3 +127,115 @@ val smokeChecks = listOf(
     launch("shadowJarWin32Smoke", "win32", bundled = true)
 )
 tasks.check { dependsOn(smokeChecks) }
+
+// --- Opt-in GraalVM 25 native-image & fast JDK 25 jlink packaging (never wired into check/build) ---
+
+tasks.register<Exec>("buildNativeImage") {
+    group = "distribution"
+    description = "Compile oruto-demo into a standalone native binary using GraalVM 25 (opt-in)."
+    dependsOn(shadowJar)
+
+    val jarFile = shadowJar.flatMap { it.archiveFile }
+    val outDir = layout.buildDirectory.dir("native")
+    val quickBuild = providers.gradleProperty("oruto.native.quick").map { it.toBoolean() }.orElse(false)
+    val threadCount = providers.gradleProperty("oruto.native.threads")
+    val gcMode = providers.gradleProperty("oruto.native.gc").orElse("serial")
+    val explicitBinary = providers.gradleProperty("oruto.native.binary")
+    val graalHome = providers.environmentVariable("GRAALVM_HOME")
+    val javaHome = providers.environmentVariable("JAVA_HOME")
+    val pathEnv = providers.environmentVariable("PATH")
+    val isWindows = System.getProperty("os.name").startsWith("Windows")
+
+    inputs.file(jarFile)
+    outputs.dir(outDir)
+
+    doFirst {
+        val candidates = buildList {
+            explicitBinary.orNull?.let { add(File(it)) }
+            val binName = if (isWindows) "native-image.cmd" else "native-image"
+            graalHome.orNull?.let { add(File(it, "bin/$binName")) }
+            javaHome.orNull?.let { add(File(it, "bin/$binName")) }
+            pathEnv.orNull?.split(File.pathSeparator)?.forEach { dir ->
+                add(File(dir, binName))
+                if (isWindows) add(File(dir, "native-image.exe"))
+            }
+        }
+        val binary = candidates.firstOrNull { it.isFile }
+            ?: throw GradleException(
+                "GraalVM 25 native-image executable not found. " +
+                    "Set GRAALVM_HOME to a GraalVM 25 installation or pass -Poruto.native.binary=<path>."
+            )
+
+        val dir = outDir.get().asFile
+        dir.mkdirs()
+        executable(binary.absolutePath)
+        val cmdArgs = mutableListOf(
+            "--no-fallback",
+            "--enable-native-access=ALL-UNNAMED",
+            "--gc=${gcMode.get()}",
+            "-H:Name=oruto-demo",
+            "-H:Path=${dir.absolutePath}",
+            "-jar", jarFile.get().asFile.absolutePath
+        )
+        if (quickBuild.get()) {
+            cmdArgs.add("-Ob")
+        }
+        threadCount.orNull?.let { n ->
+            cmdArgs.add("--parallelism=$n")
+            cmdArgs.add("-J-XX:ActiveProcessorCount=$n")
+        }
+        args(cmdArgs)
+    }
+}
+
+tasks.register<Exec>("buildJlinkImage") {
+    group = "distribution"
+    description = "Package oruto-demo with a minimal java.desktop-free JDK 25 jlink runtime (opt-in)."
+    dependsOn(shadowJar)
+
+    val jarFile = shadowJar.flatMap { it.archiveFile }
+    val bundleDir = layout.buildDirectory.dir("jlink/oruto-demo")
+    val runtimeDir = bundleDir.map { it.dir("runtime") }
+    val launcher = javaToolchains.launcherFor(java.toolchain)
+    val isWindows = System.getProperty("os.name").startsWith("Windows")
+
+    inputs.file(jarFile)
+    outputs.dir(bundleDir)
+
+    doFirst {
+        val out = bundleDir.get().asFile
+        if (out.exists()) out.deleteRecursively()
+        out.mkdirs()
+        val javaBin = launcher.get().metadata.installationPath.dir("bin").asFile
+        val jlinkExe = File(javaBin, if (isWindows) "jlink.exe" else "jlink")
+        if (!jlinkExe.isFile) {
+            throw GradleException("jlink not found at ${jlinkExe.absolutePath}")
+        }
+        executable(jlinkExe.absolutePath)
+        args(
+            "--add-modules", "java.base,java.net.http,jdk.management",
+            "--strip-debug",
+            "--no-man-pages",
+            "--no-header-files",
+            "--compress=zip-6",
+            "--output", runtimeDir.get().asFile.absolutePath
+        )
+    }
+
+    doLast {
+        val out = bundleDir.get().asFile
+        val srcJar = jarFile.get().asFile
+        srcJar.copyTo(File(out, srcJar.name), overwrite = true)
+        val flags = "-XX:InitialHeapSize=16m -XX:MinHeapFreeRatio=15 -XX:MaxHeapFreeRatio=35 " +
+            "-XX:G1PeriodicGCInterval=15000 --enable-native-access=ALL-UNNAMED"
+        File(out, "run-oruto-demo.bat").writeText(
+            "@echo off\r\n\"%~dp0runtime\\bin\\java.exe\" $flags -jar \"%~dp0${srcJar.name}\" %*\r\n"
+        )
+        val sh = File(out, "run-oruto-demo.sh")
+        sh.writeText(
+            "#!/bin/sh\nDIR=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\n" +
+                "exec \"\$DIR/runtime/bin/java\" $flags -jar \"\$DIR/${srcJar.name}\" \"\$@\"\n"
+        )
+        sh.setExecutable(true)
+    }
+}

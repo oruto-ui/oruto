@@ -37,17 +37,17 @@
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Controls, Browser, & Tooling (widgets / webview* / devtools / test)    │
+│  Controls, Charts, 3D, WebView & Tooling (widgets/charts/3d/webview)    │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Core UI Runtime (oruto-core: signals, layout, focus, input, animation) │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Typography & Images (oruto-font, oruto-text, oruto-image)              │
 ├═══════════════════[ Immutable Scene & Input Seam ]══════════════════════┤
-│  Retained Scene & DisplayLists (oruto-scene) + Shader IR (oruto-shader) │
+│  Scene (oruto-scene) + Shader IR (oruto-shader) + PDF (oruto-print)     │
 ├───────────────────────────────────┬─────────────────────────────────────┤
 │  CPU Rasterizer (oruto-render-cpu)│ GPU Batcher (oruto-render-gpu)      │
 ├───────────────────────────────────┴─────────────────────────────────────┤
-│  Backends: platform-{win32,macos,xdg,web} × gpu-{d3d11,vulkan,metal}    │
+│  Backends: platform-{win32,macos,xdg,web} × gpu-{d3d11,vulkan,metal,gl} │
 │            output-{spout,...} × webview-{system,jcef}                   │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Foundation & Portable SPIs (oruto-base, oruto-spi)                     │
@@ -57,32 +57,36 @@
 ### 2.2 Acyclic Module Graph
 
 ```text
-Implemented — Core & Linker-Free (17 modules guarded by :oruto-arch-checks):
+Implemented — Core & Linker-Free (22 modules guarded by :oruto-arch-checks):
   spi             ──► base
   i18n            ──► base                 (build-time MF2/Fluent codegen)
   font / image    ──► base, spi
   text            ──► base, font, spi
   scene           ──► base, spi
   shader          ──► base
+  print           ──► base, font, scene, spi (widget-free pure-Java vector PDF)
   render-cpu      ──► scene, spi
   render-gpu      ──► scene, spi
   core            ──► base, font, text, image, scene, spi
   widgets         ──► core
+  charts          ──► base, scene, text, core, widgets
+  3d              ──► base, spi, scene, core (math, meshes, picking, SW/GPU Z-buffer, Viewport3D)
   devtools        ──► core, scene
   webview         ──► core, spi
   test            ──► core, render-cpu
   platform-web    ──► spi, scene, render-cpu, image
-  demo            ──► core, i18n, widgets, devtools, webview, render-cpu, render-gpu, platform-web
+  demo            ──► core, i18n, widgets, charts, 3d, print, devtools, webview, render-cpu, render-gpu, platform-web
+  example-common  ──► core, widgets, i18n, font, text, image
+  example-chat    ──► example-common
 
-Implemented — Native FFM Backends (8 modules guarded by :oruto-arch-checks):
-  platform-{win32,macos,xdg}  ──► spi  (image where clipboard/tray needs PNG)
-  gpu-{d3d11,vulkan,metal}    ──► spi, shader
-  output-spout                ──► spi
-  webview-system              ──► webview
+Implemented — Native FFM Backends (9 modules guarded by :oruto-arch-checks):
+  platform-{win32,macos,xdg}     ──► spi  (image where clipboard/tray needs PNG)
+  gpu-{d3d11,vulkan,metal,gl}    ──► spi, shader
+  output-spout                   ──► spi
+  webview-system                 ──► webview
 
 Planned Optional Modules:
   webview-jcef    ──► webview              (JVM-only JBR/jcefmaven OSR bridge; isolated outside AOT/desktop-free set)
-  print           ──► scene, font, spi     (widget-free vector PDF backend)
   tui             ──► core, widgets        (ANSI/VT terminal skins & cell-diff renderer)
   remote-codec    ──► scene, spi           (portable SceneDelta wire codec)
 ```
@@ -190,12 +194,9 @@ The lower graphics stack (`base` + `font`/`text`/`image` + `scene` + `render-*`)
 ### 7.2 Focus Architecture *(Implemented Baseline + Planned Upgrades)*
 Focus is governed by a single-writer, commit-synchronized **`FocusManager`** per window session treating keyboard, pointer, gamepad, accessibility, and embedded native views as one coherent state machine:
 - **Implemented Baseline**:
-  - `FocusTarget(Widget, @Nullable PartId)` validated against the committed `HitTestSnapshot`; `PseudoState.FOCUSED` vs. `FOCUS_VISIBLE`; sequential `Tab` traversal (`tabIndex` + `isTabStop` roving tabindex); 2D spatial directional navigation (`FocusDirection`) with nested `ScrollView`/`VirtualList` auto-reveal; modal `trapFocus` & `HitTestSnapshot.isBlocked`; guarded `onUnmount` ancestor fallback; `Dialog` `MountGuard` save/restore; IME session sync.
-- **Planned Focus Upgrades** *(target specification)*:
-  1. **`FocusOrigin`, `FOCUS_WITHIN`, & Typed `FocusEvent`s**: Replace the boolean keyboard flag with `FocusOrigin` (`POINTER`, `KEYBOARD`, `GAMEPAD`, `PROGRAMMATIC`, `ACCESSIBILITY`, `WINDOW_RESTORE`); propagate **`PseudoState.FOCUS_WITHIN`** along the focused ancestor chain in $O(\text{depth})$; dispatch `FOCUS`/`BLUR` and bubbling `FOCUS_IN`/`FOCUS_OUT` events carrying `relatedTarget` and `FocusOrigin`.
-  2. **Richer `FocusScope`s & Reactive `FocusHandle`**: Add `rememberLastFocus` (restoring the last focused child across IDE split panes, drawers, and tabs), declarative `autoFocus`, `inert` (`descendantsFocusable = false`) exclusion without `DISABLED` visuals, boundary policies (`WRAP`/`CLAMP`/`EXIT_TO_PARENT`), explicit directional neighbor overrides (`nextFocusUp/Down/Left/Right`), and GPUI/Flutter-style **`FocusHandle`** (`focus`/`blur`, reactive `isFocused()`/`isFocusWithin()` signals, focus-scoped shortcut/command dispatch).
-  3. **Window Deactivation Preservation (`Alt+Tab`) & Virtualized Keyed Focus**: Retain `(savedTarget, MountGuard, savedOrigin)` across OS window blur (suspending IME/caret while keeping inactive styling) and automatically restore focus (`FocusOrigin.WINDOW_RESTORE`) on reactivation unless an activating click chose another target. Add business-keyed `FocusKey` persistence and boundary scroll-to-realize continuation across `VirtualList`/`VirtualGrid`/`VirtualTable`/`VirtualTree`.
-  4. **Cross-Boundary Focus Handoff**: Bidirectional focus sync between `NativeViewWidget` and embedded OS views (participating in `Tab`, clearing Oruto's caret/IME when an embedded view takes OS focus, advancing focus on child focus-exit such as WebView2 `MoveFocusRequested`), coordinated `PopupSurface` trigger restoration, and `FocusPolicy.NEVER_ACTIVATE` for non-activating tooltips/autocomplete/IME overlays.
+  - `FocusTarget(Widget, @Nullable PartId)` validated against the committed `HitTestSnapshot`; `PseudoState.FOCUSED`, `FOCUS_VISIBLE`, and **`FOCUS_WITHIN`**; `FocusOrigin` (`POINTER`, `KEYBOARD`, `GAMEPAD`, `PROGRAMMATIC`, `ACCESSIBILITY`, `WINDOW_RESTORE`); sequential `Tab` traversal (`tabIndex` + `isTabStop` roving tabindex); 2D spatial directional navigation (`FocusDirection`) with nested `ScrollView`/`VirtualList` auto-reveal; `FocusScope.rememberLastFocus`, modal `trapFocus` & `HitTestSnapshot.isBlocked`; guarded `onUnmount` ancestor fallback; `Dialog` `MountGuard` save/restore; window deactivation focus restoration; business-keyed `FocusKey` persistence; IME session sync.
+- **Remaining Optional Enhancements**:
+  - Cross-boundary OS focus handoff for embedded `NativeViewHost` controls (e.g., WebView2 `MoveFocusRequested`), `FocusPolicy.NEVER_ACTIVATE` overlays, and explicit directional neighbor overrides.
 
 ---
 
@@ -228,25 +229,30 @@ Embedded content exposes one `Linker`-free, `java.desktop`-free **`oruto-webview
 
 | Area | Status | Key Modules |
 | :--- | :--- | :--- |
-| Core runtime, signals, layout, animations, Spectrum 2 controls, collections, rich editor | **Implemented** | `base`, `spi`, `core`, `widgets` |
-| Pure-Java fonts (glyf/CFF/Variable/COLR), Unicode shaping, Mongolian/RTL, image SPI | **Implemented** | `font`, `text`, `image` |
-| Scene graph, CPU tile rasterizer, pure-Java Shader IR, GPU renderer (`D3D11`/`Vulkan`/`Metal`/`OpenGL 3.3`/`GLES 3.0`) | **Implemented** | `scene`, `shader`, `render-cpu`, `render-gpu`, `gpu-*` |
+| Core runtime, signals, layout, animations, Spectrum 2 controls, pickers, `CommandPalette`, `Autocomplete`, dynamic `Tabs`, DnD, `VirtualTable` pinning/editing, `WindowManager`, `WindowInitialPlacement` | **Implemented** | `base`, `spi`, `core`, `widgets` |
+| Pure-Java fonts (glyf/CFF/Variable/COLR/WOFF2/subsetting), Unicode shaping, Mongolian/RTL, image SPI | **Implemented** | `font`, `text`, `image` |
+| Scene graph, CPU tile rasterizer, pure-Java Shader IR (`SPIR-V`/`HLSL`/`MSL`/`WGSL`/`GLSL 330`/`ESSL 300`), GPU renderer (`D3D11`/`Vulkan`/`Metal`/`OpenGL 3.3`/`GLES 3.0`), hardware Z-buffered 3D (`Gpu3dCapability`, `Oruto3dShaders`) | **Implemented** | `scene`, `shader`, `render-cpu`, `render-gpu`, `gpu-*` |
+| Pure-Java vector PDF printing, Plotly-style interactive charts, pure-Java 3D scene graph / software Z-buffer / `Viewport3D` | **Implemented** | `print`, `charts`, `3d` |
 | Native desktop hosts (Win32, macOS, Wayland+XCB+D-Bus), utilities, multi-vendor gamepads | **Implemented** | `platform-{win32,macos,xdg}` |
-| Browser-presented JVM (`Raster` + `WebGPU`) & opt-in Native Web Mirroring | **Implemented** | `platform-web` |
+| Browser-presented JVM (`WebGPU -> WebGL2 -> Raster PNG` ladder) & opt-in Native Web Mirroring | **Implemented** | `platform-web` |
 | Headless virtual outputs, GPU shared texture export/import, zero-`Spout.dll` Spout2 | **Implemented** | `spi`, `core`, `gpu-*`, `output-spout` |
 | Hybrid composition (`NativeViewHost` & `ExternalSurface` OSR) + zero-bundle system WebViews | **Implemented** | `webview`, `webview-system` |
-| DevTools, headless test harness, architecture guardrails, 3-OS CI, unified demo | **Implemented** | `devtools`, `test`, `arch-checks`, `demo` |
+| DevTools, headless test harness, architecture & AOT metadata guardrails, 3-OS CI, opt-in GraalVM 25 `native-image.yml`, unified demo & examples | **Implemented** | `devtools`, `test`, `arch-checks`, `demo`, `example-*` |
 | Optional JCEF / JBR OSR bridge (`:oruto-webview-jcef`) | **Planned (Next)** | `webview-jcef` |
-| Focus Architecture upgrade (Section 7.2: `FOCUS_WITHIN`, `FocusHandle`, `Alt+Tab`, cross-boundary) | **Planned (Next)** | `spi`, `core`, `widgets`, `platform-*`, `webview*` |
 | Browser-grade typography (Section 5: `FontManager`/`mmap`, `GSUB 5–8`/`GPOS 3–8`, Indic/USE, `WOFF2`, `CBDT`/`sbix`, hinting) | **Phases 1–3, web fonts and static subsetting** | `font`, `text`, `core`, `render-*`, `platform-*` |
-| Build-time localization, CLDR plurals and live locale changes | **Implemented** | `i18n`, `demo` |
-| Vector PDF printing (`oruto-print`), Terminal UI (`oruto-tui`) | **Planned** | `print`, `tui` |
-| Full `native-image` CI, HDR / `EXACT_BYPASS` / YUV underlays, `Syphon`/`PipeWire`, `MediaSessionHost`, Tier-3 targets | **Planned / Exploratory** | Optional SPI extensions |
+| Build-time localization, CLDR plurals and live locale changes | **Implemented** | `i18n`, `demo`, `example-chat` |
+| Terminal UI (`oruto-tui`), HDR / `EXACT_BYPASS` / YUV underlays, `Syphon`/`PipeWire`, `MediaSessionHost`, Tier-3 targets | **Planned / Exploratory** | Optional SPI extensions |
 
 ### 10.2 Engineering Budgets
 - **Idle & Background**: `0` periodic wakeups when idle/occluded; **`0 B` framework VRAM** in `HIBERNATED` mode.
 - **Steady-State Render Path**: `0 B/frame` heap allocations in hot flattening/binning/batching loops after warmup.
 - **Explicit Memory Accounting**: Separately budgeted across Java heap, `mmap` font slices, bounded LRU atlases, and swapchain surfaces (`16 KiB` L1 CPU tile vs. explicit framebuffer size).
+
+### 10.3 Tier-2 AOT & Minimal Runtime Packaging
+- **Always-On Static Guardrails (`:oruto-arch-checks`)**: `AotMetadataGuardrailsTest` validates every `META-INF/native-image/cloud.oruto/<module>/reachability-metadata.json` schema/ABI signature/uniqueness, confirms all 9 native FFM backends declare foreign metadata, verifies classpath resources are covered by `resources` globs, and ensures `ServiceLoader` calls use constant `Class` literals with public zero-arg providers in `< 1s` on standard OpenJDK 25.
+- **Regular `./gradlew check` stays fast**: Neither `./gradlew check` nor `.github/workflows/ci.yml` invokes `native-image`.
+- **Opt-In GraalVM 25 Native Binary**: Run `./gradlew :oruto-demo:buildNativeImage -Poruto.native.quick=true -Poruto.native.threads=4` (or `:examples:example-chat:buildNativeImage`) with `GRAALVM_HOME` set, or trigger `.github/workflows/native-image.yml` manually / via `v*` release tags.
+- **Fast Local `jlink` Bundle (OpenJDK 25)**: Run `./gradlew :oruto-demo:buildJlinkImage` to build a `java.desktop`-free custom runtime (`java.base,java.net.http,jdk.management`) in seconds with launcher scripts using Oruto's compact G1 heap flags.
 
 ### Compact desktop JVM settings
 

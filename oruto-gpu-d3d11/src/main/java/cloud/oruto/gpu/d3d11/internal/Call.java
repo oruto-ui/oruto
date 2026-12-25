@@ -556,7 +556,8 @@ public enum Call {
                     .map(t -> "\"" + t + "\"").collect(Collectors.joining(", "));
             signatures.add("      {\"returnType\": \"" + type + "\", \"parameterTypes\": [" + args + "]}");
         }
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", signatures) + "\n    ]\n  }\n}\n";
+        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", signatures) + "\n    ]\n  },\n"
+                + "  \"resources\": [\n    {\"glob\": \"cloud/oruto/gpu/d3d11/shaders/**\"}\n  ]\n}\n";
     }
 
     /// Canonical C type for this ABI.

@@ -1,0 +1,89 @@
+name: GraalVM 25 Native Image (Opt-In)
+
+"on":
+  workflow_dispatch:
+    inputs:
+      quick_build:
+        description: Use GraalVM -Ob quick-build mode (faster compile)
+        type: boolean
+        default: true
+      platforms:
+        description: Target platforms to build
+        type: choice
+        default: all
+        options:
+          - all
+          - windows
+          - linux
+          - macos
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  native-image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows
+            ext: .exe
+          - os: ubuntu-latest
+            label: linux
+            ext: ''
+          - os: macos-latest
+            label: macos
+            ext: ''
+    if: >-
+      github.event_name == 'push' ||
+      inputs.platforms == 'all' ||
+      inputs.platforms == matrix.label
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Linux headless graphics headers
+        if: matrix.label == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-client0 libxcb1 libxkbcommon0 mesa-vulkan-drivers fonts-dejavu-core
+      - name: Build native image
+        shell: bash
+        run: |
+          QUICK="${{ inputs.quick_build || 'false' }}"
+          if [ "${{ github.event_name }}" = "push" ]; then QUICK="false"; fi
+          chmod +x gradlew
+          ./gradlew :oruto-demo:buildNativeImage -Poruto.native.quick="$QUICK" --configuration-cache
+      - name: Smoke test native binary (PNG frames + vector PDF)
+        shell: bash
+        run: |
+          BIN="oruto-demo/build/native/oruto-demo${{ matrix.ext }}"
+          test -f "$BIN"
+          OUT_DIR="$(mktemp -d)"
+          START_MS=$(date +%s%3N || date +%s000)
+          "$BIN" --platform=headless --backend=cpu --export-frames="$OUT_DIR/frames" --export-count=2 --export-size=320x200
+          "$BIN" --platform=headless --backend=cpu --preview-page=0 --export-pdf="$OUT_DIR/overview.pdf"
+          END_MS=$(date +%s%3N || date +%s000)
+          test -s "$OUT_DIR/overview.pdf"
+          SIZE_BYTES=$(wc -c < "$BIN")
+          ELAPSED_MS=$((END_MS - START_MS))
+          {
+            echo "### Native Image Summary (${{ matrix.label }})"
+            echo "- Binary: \`$BIN\`"
+            echo "- Size: \`$SIZE_BYTES\` bytes"
+            echo "- Headless PNG + PDF smoke time: \`${ELAPSED_MS} ms\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oruto-demo-${{ matrix.label }}
+          path: oruto-demo/build/native/oruto-demo${{ matrix.ext }}
+          if-no-files-found: error

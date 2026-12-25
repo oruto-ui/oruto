@@ -1,0 +1,5 @@
+{
+  "resources": [
+    {"glob": "cloud/oruto/platform/web/client/**"}
+  ]
+}

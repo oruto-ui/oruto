@@ -35,5 +35,8 @@
       {"returnType": "int", "parameterTypes": ["void*", "int", "int", "int", "int", "int"]},
       {"returnType": "int", "parameterTypes": ["void*", "int", "int", "void*"]}
     ]
-  }
+  },
+  "resources": [
+    {"glob": "cloud/oruto/gpu/d3d11/shaders/**"}
+  ]
 }

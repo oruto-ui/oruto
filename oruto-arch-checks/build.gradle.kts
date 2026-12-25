@@ -41,17 +41,33 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
     @get:Classpath
     abstract val backends: ConfigurableFileCollection
 
-    override fun asArguments() = listOf("-Doruto.classes=${directories.asPath}", "-Doruto.backends=${backends.asPath}")
+    @get:Internal
+    abstract val rootDir: Property<String>
+
+    override fun asArguments() = listOf(
+        "-Doruto.classes=${directories.asPath}",
+        "-Doruto.backends=${backends.asPath}",
+        "-Doruto.root=${rootDir.get()}"
+    )
 }
 
 val classPaths = objects.newInstance<CoreClassPaths>()
 classPaths.directories.from(coreClasses)
 classPaths.backends.from(platformClasses)
+classPaths.rootDir.set(rootProject.projectDir.absolutePath)
 
 tasks.test {
     inputs.files(rootProject.fileTree(".") {
-        include("oruto-gpu-*/src/main/java/**/*.java", "oruto-platform-*/src/main/java/**/*.java",
-            "oruto-output-*/src/main/java/**/*.java", "oruto-webview-system/src/main/java/**/*.java")
+        include(
+            "oruto-gpu-*/src/main/java/**/*.java",
+            "oruto-platform-*/src/main/java/**/*.java",
+            "oruto-output-*/src/main/java/**/*.java",
+            "oruto-webview-system/src/main/java/**/*.java",
+            "oruto-*/src/main/resources/META-INF/native-image/**/reachability-metadata.json",
+            "examples/*/src/main/resources/META-INF/native-image/**/reachability-metadata.json",
+            "oruto-*/src/main/resources/META-INF/services/**",
+            "examples/*/src/main/resources/META-INF/services/**"
+        )
     })
     useJUnitPlatform()
     jvmArgs("--illegal-native-access=deny")
