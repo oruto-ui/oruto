@@ -20,7 +20,7 @@ public final class MetalObjc {
     /// Message signatures omit the implicit receiver and selector.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "p", "pp", "ppp", "pppp", "pl", "pll", "l", "ll", "b", "bp", "bpp",
-            "v", "vl", "vp", "vb", "vpl", "vpll", "vll", "vllll", "vS", "vD", "vC",
+            "v", "vl", "vd", "vp", "vb", "vpl", "vpll", "vll", "vlll", "vlllpl", "vllll", "vS", "vD", "vC",
             "vV", "vRlpl", "vplRl", "vpllOOpllO", "O", "pppl", "pb", "vpp");
 
     /// Utility class.
@@ -32,6 +32,7 @@ public final class MetalObjc {
             case 'p' -> ADDRESS;
             case 'i' -> JAVA_INT;
             case 'l' -> JAVA_LONG;
+            case 'd' -> JAVA_DOUBLE;
             case 'b' -> JAVA_BYTE;
             case 'O' -> MetalStructs.ORIGIN;
             case 'S' -> MetalStructs.SCISSOR;
@@ -177,6 +178,7 @@ public final class MetalObjc {
             var arg = args[i];
             code.append(switch (arg) {
                 case Long ignored -> 'l';
+                case Double ignored -> 'd';
                 case Byte ignored -> 'b';
                 case MemorySegment ignored -> 'p';
                 case Aggregate group -> group.type;

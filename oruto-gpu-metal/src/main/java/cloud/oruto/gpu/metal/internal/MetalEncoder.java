@@ -9,10 +9,10 @@ import static cloud.oruto.gpu.metal.internal.MetalObjc.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 
-/// Encodes ordered draws and off-pass copies into one retained command buffer.
+/// Encodes ordered UI and hardware Z-buffered 3D passes into one retained command buffer.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MetalEncoder implements GpuCommandEncoder {
+final class MetalEncoder implements GpuCommandEncoder, Gpu3dCapability {
     /// Owning queue.
     private final MetalDevice device;
     /// Transferred to the device on submission.
@@ -21,6 +21,8 @@ final class MetalEncoder implements GpuCommandEncoder {
     private MemorySegment pass = NULL;
     /// Logical attachment and viewport persist across blits.
     private @Nullable MetalTexture target;
+    /// True while encoding inside a 3D depth pass.
+    private boolean in3dPass;
     /// Last requested viewport.
     private @Nullable GpuViewport viewport;
     /// Clamped, half-open scissor.
@@ -29,6 +31,11 @@ final class MetalEncoder implements GpuCommandEncoder {
     private MemorySegment boundUniforms = NULL;
     /// Lifecycle guards.
     private boolean submitted, closed;
+
+    /// Exposes the hardware Z-buffer 3D command capability.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == Gpu3dCapability.class ? type.cast(this) : null;
+    }
 
     /// Reserves an isolated set of shared buffers.
     MetalEncoder(MetalDevice device) {
@@ -210,9 +217,126 @@ final class MetalEncoder implements GpuCommandEncoder {
 
     /// Makes attachment writes visible to later passes.
     @Override public void endRenderPass() {
-        if (pass.address() == 0) throw new IllegalStateException("No render pass");
+        if (pass.address() == 0 || in3dPass) throw new IllegalStateException("No render pass");
         end();
         target = null;
+        viewport = null;
+    }
+
+    // --- Gpu3dCapability ---
+
+    @Override public void begin3dPass(GpuTexture colorTarget, GpuTexture depthTarget, GpuLoadOp colorLoadOp,
+                                      boolean clearDepth, float clearDepthValue, GpuViewport vp) {
+        if (closed || submitted || target != null) throw new IllegalStateException("Invalid 3D pass");
+        var color = device.texture(colorTarget);
+        var depth = device.texture(depthTarget);
+        if (depth.format() != GpuTextureFormat.DEPTH32_FLOAT) {
+            throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
+        }
+        if (color.width() != depth.width() || color.height() != depth.height()) {
+            throw new IllegalArgumentException("Color and depth attachment dimensions must match");
+        }
+        device.pipelines.ensureMesh3d();
+        target = color;
+        in3dPass = true;
+        viewport = vp;
+        left = vp.x(); top = vp.y(); width = vp.width(); height = vp.height();
+        try (var arena = Arena.ofConfined(); var pool = pool()) {
+            var descriptor = ptr(cls("MTLRenderPassDescriptor"), "renderPassDescriptor");
+            var colorAtt = ptr(ptr(descriptor, "colorAttachments"), "objectAtIndexedSubscript:", 0L);
+            send(colorAtt, "setTexture:", color.handle);
+            send(colorAtt, "setLoadAction:", switch (colorLoadOp.action()) {
+                case DONT_CARE -> 0L;
+                case LOAD -> 1L;
+                case CLEAR -> 2L;
+            });
+            send(colorAtt, "setStoreAction:", 1L);
+            if (colorLoadOp.action() == GpuLoadAction.CLEAR) {
+                var c = colorLoadOp.clearColor().toLinearSrgb();
+                double a = c.alpha();
+                send(colorAtt, "setClearColor:", doubles(MetalStructs.clearColor(arena, c.c0() * a, c.c1() * a, c.c2() * a, a)));
+            }
+            var depthAtt = ptr(descriptor, "depthAttachment");
+            send(depthAtt, "setTexture:", depth.handle);
+            send(depthAtt, "setLoadAction:", clearDepth ? 2L : 1L);
+            send(depthAtt, "setStoreAction:", 1L);
+            send(depthAtt, "setClearDepth:", (double) clearDepthValue);
+
+            var encoder = ptr(slot.command, "renderCommandEncoderWithDescriptor:", descriptor);
+            if (encoder.address() == 0) throw device.markLost("Metal 3D render encoder unavailable");
+            pass = retain(encoder);
+            boundUniforms = NULL;
+            send(pass, "setViewport:", doubles(MetalStructs.viewport(arena, vp)));
+            send(pass, "setFrontFacingWinding:", 1L); // MTLWindingCounterClockwise
+            bindScissor(arena);
+        }
+    }
+
+    @Override public void set3dScissor(int x, int y, int w, int h) {
+        if (!in3dPass || target == null || pass.address() == 0) throw new IllegalStateException("No active 3D pass");
+        setScissor(x, y, w, h);
+    }
+
+    @Override public void drawMesh3d(Gpu3dPipelineKind pipeline, GpuBlendState blendState, GpuDepthState depthState,
+                                     GpuCullMode cullMode, GpuTopology topology,
+                                     GpuBuffer vertexBuffer, int vertexOffsetBytes, int vertexCount,
+                                     @Nullable GpuBuffer indexBuffer, int indexOffsetBytes, int indexCount,
+                                     GpuBuffer uniformBuffer, int uniformOffsetBytes,
+                                     @Nullable GpuTexture albedoTexture, GpuFilterMode filter) {
+        if (!in3dPass || target == null || pass.address() == 0) throw new IllegalStateException("No active 3D pass");
+        if (!(vertexBuffer instanceof MetalBuffer vb) || vb.device != device || vb.closed) {
+            throw new IllegalArgumentException("Invalid vertex buffer");
+        }
+        if (!(uniformBuffer instanceof MetalBuffer ub) || ub.device != device || ub.closed) {
+            throw new IllegalArgumentException("Invalid uniform buffer");
+        }
+        if (width == 0 || height == 0) return;
+        try (var pool = pool()) {
+            var states = device.pipelines;
+            send(pass, "setRenderPipelineState:", states.pipeline3d(pipeline, blendState, target.pixelFormat()));
+            send(pass, "setDepthStencilState:", states.depthState(depthState));
+            send(pass, "setCullMode:", switch (cullMode) {
+                case NONE -> 0L;
+                case FRONT -> 1L;
+                case BACK -> 2L;
+            });
+
+            var uSlice = slot.uniforms.allocate(Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+            MemorySegment.copy(ub.shadow, uniformOffsetBytes, uSlice, 0, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+            send(pass, "setVertexBuffer:offset:atIndex:", slot.uniforms.buffer, slot.uniforms.offset, 0L);
+            send(pass, "setFragmentBuffer:offset:atIndex:", slot.uniforms.buffer, slot.uniforms.offset, 0L);
+
+            long vBytes = vb.byteSize() - vertexOffsetBytes;
+            var vSlice = slot.instances.allocate(vBytes);
+            MemorySegment.copy(vb.shadow, vertexOffsetBytes, vSlice, 0, vBytes);
+            send(pass, "setVertexBuffer:offset:atIndex:", slot.instances.buffer, slot.instances.offset, 1L);
+
+            var tex = albedoTexture == null ? device.dummy : device.texture(albedoTexture);
+            send(pass, "setFragmentTexture:atIndex:", tex.handle, 0L);
+            send(pass, "setFragmentSamplerState:atIndex:", states.sampler(filter), 0L);
+
+            long prim = topology == GpuTopology.LINES ? 1L : 3L;
+            if (indexBuffer != null) {
+                if (!(indexBuffer instanceof MetalBuffer ib) || ib.device != device || ib.closed) {
+                    throw new IllegalArgumentException("Invalid index buffer");
+                }
+                long iBytes = (long) indexCount * 4L;
+                var iSlice = slot.instances.allocate(iBytes);
+                MemorySegment.copy(ib.shadow, indexOffsetBytes, iSlice, 0, iBytes);
+                send(pass, "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:",
+                        prim, (long) indexCount, 1L /* MTLIndexTypeUInt32 */,
+                        slot.instances.buffer, slot.instances.offset);
+            } else {
+                send(pass, "drawPrimitives:vertexStart:vertexCount:", prim, 0L, (long) vertexCount);
+            }
+        }
+    }
+
+    @Override public void end3dPass() {
+        if (!in3dPass || pass.address() == 0) throw new IllegalStateException("No active 3D pass");
+        end();
+        target = null;
+        in3dPass = false;
         viewport = null;
     }
 

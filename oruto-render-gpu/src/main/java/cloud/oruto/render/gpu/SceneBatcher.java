@@ -164,7 +164,7 @@ final class SceneBatcher extends SceneTraversal {
         rendered = true;
         visit(scene.root());
         if (damage == null) external.sweep();
-        return stream.submit(strips);
+        return stream.submit(strips, external.drainPending3d());
     }
 
     /// Whether the most recent render call submitted a command buffer.

@@ -56,6 +56,7 @@ class MetalMetadataAndMappingTest {
                 case BGRA8_UNORM -> 80;
                 case R8_UNORM -> 10;
                 case RGBA16_FLOAT -> 115;
+                case DEPTH32_FLOAT -> 252;
             };
             int usage = GpuTextureUsage.SAMPLED.mask();
             assertEquals(linear, MetalFormats.pixelFormat(format, usage));

@@ -349,6 +349,14 @@ gr-img-format = ᠬᠡᠯᠪᠡᠷᠢ
 gr-img-fit = ᠲᠠᠭᠠᠷᠠᠭᠤᠯᠬᠤ
 gr-img-nearest = Nearest
 gr-img-meta = { $format } · { INTEGER($bytes) } bytes · { INTEGER($micros) } us
+gr-3d-title = Z-Buffer 3D Viewport
+gr-3d-reset = Reset View
+gr-3d-lit = Lit Shading
+gr-3d-autorotate = Auto-Rotate
+gr-3d-hw = GPU 3D
+gr-3d-sw = Software Z-Buffer
+gr-3d-pick-none = Click any 3D object to pick
+gr-3d-pick-hit = { $id } ({ NUMBER($x, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($y, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($z, minimumFractionDigits: 2, maximumFractionDigits: 2) })
 
 ## WebView & Hybrid
 wv-title = ᠬᠣᠯᠢᠮᠠᠭ ᠠᠵᠢᠯ ᠤᠨ ᠲᠠᠪᠴᠠᠩ

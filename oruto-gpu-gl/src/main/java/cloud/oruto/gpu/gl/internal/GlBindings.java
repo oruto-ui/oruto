@@ -16,12 +16,23 @@ import static java.lang.foreign.ValueLayout.*;
 @NotNullByDefault
 final class GlBindings {
     // Common GL 3.3 Core / GLES 3.0 constants.
+    static final int GL_DEPTH_BUFFER_BIT = 0x00000100;
     static final int GL_COLOR_BUFFER_BIT = 0x00004000;
     static final int GL_NO_ERROR = 0;
     static final int GL_ZERO = 0;
     static final int GL_ONE = 1;
+    static final int GL_LINES = 0x0001;
     static final int GL_TRIANGLES = 0x0004;
     static final int GL_TRIANGLE_STRIP = 0x0005;
+    static final int GL_LESS = 0x0201;
+    static final int GL_LEQUAL = 0x0203;
+    static final int GL_GREATER = 0x0204;
+    static final int GL_GEQUAL = 0x0206;
+    static final int GL_ALWAYS = 0x0207;
+    static final int GL_FRONT = 0x0404;
+    static final int GL_BACK = 0x0405;
+    static final int GL_CW = 0x0900;
+    static final int GL_CCW = 0x0901;
     static final int GL_SRC_COLOR = 0x0300;
     static final int GL_ONE_MINUS_SRC_COLOR = 0x0301;
     static final int GL_SRC_ALPHA = 0x0302;
@@ -62,8 +73,10 @@ final class GlBindings {
     static final int GL_TEXTURE_2D = 0x0DE1;
 
     static final int GL_UNSIGNED_BYTE = 0x1401;
+    static final int GL_UNSIGNED_INT = 0x1405;
     static final int GL_FLOAT = 0x1406;
     static final int GL_HALF_FLOAT = 0x140B;
+    static final int GL_DEPTH_COMPONENT = 0x1902;
     static final int GL_RED = 0x1903;
     static final int GL_RGBA = 0x1908;
     static final int GL_BGRA = 0x80E1;
@@ -71,8 +84,10 @@ final class GlBindings {
     static final int GL_RGBA8 = 0x8058;
     static final int GL_SRGB8_ALPHA8 = 0x8C43;
     static final int GL_RGBA16F = 0x881A;
+    static final int GL_DEPTH_COMPONENT32F = 0x8CAC;
 
     static final int GL_ARRAY_BUFFER = 0x8892;
+    static final int GL_ELEMENT_ARRAY_BUFFER = 0x8893;
     static final int GL_UNIFORM_BUFFER = 0x8A11;
     static final int GL_STREAM_DRAW = 0x88E0;
     static final int GL_DYNAMIC_DRAW = 0x88E8;
@@ -80,8 +95,10 @@ final class GlBindings {
     static final int GL_FRAMEBUFFER = 0x8D40;
     static final int GL_READ_FRAMEBUFFER = 0x8CA8;
     static final int GL_DRAW_FRAMEBUFFER = 0x8CA9;
+    static final int GL_DEPTH_ATTACHMENT = 0x8D00;
     static final int GL_COLOR_ATTACHMENT0 = 0x8CE0;
     static final int GL_FRAMEBUFFER_COMPLETE = 0x8CD5;
+    static final int GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT = 0x8A34;
 
     static final int GL_FRAGMENT_SHADER = 0x8B30;
     static final int GL_VERTEX_SHADER = 0x8B31;
@@ -166,6 +183,13 @@ final class GlBindings {
     private final MethodHandle glUniform1i;
     private final MethodHandle glDrawArrays;
     private final MethodHandle glDrawArraysInstanced;
+    private final MethodHandle glDrawElements;
+    private final MethodHandle glDepthMask;
+    private final MethodHandle glDepthFunc;
+    private final MethodHandle glFrontFace;
+    private final MethodHandle glCullFace;
+    private final @Nullable MethodHandle glClearDepth;
+    private final @Nullable MethodHandle glClearDepthf;
 
     private final @Nullable MethodHandle glGetProgramBinary;
     private final @Nullable MethodHandle glProgramBinary;
@@ -273,6 +297,14 @@ final class GlBindings {
         glUniform1i = req(platform, "glUniform1i", voidIntInt);
         glDrawArrays = req(platform, "glDrawArrays", voidIntIntInt);
         glDrawArraysInstanced = req(platform, "glDrawArraysInstanced", voidIntIntIntInt);
+        glDrawElements = req(platform, "glDrawElements",
+                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS));
+        glDepthMask = req(platform, "glDepthMask", FunctionDescriptor.ofVoid(JAVA_BYTE));
+        glDepthFunc = req(platform, "glDepthFunc", voidInt);
+        glFrontFace = req(platform, "glFrontFace", voidInt);
+        glCullFace = req(platform, "glCullFace", voidInt);
+        glClearDepth = opt(platform, "glClearDepth", FunctionDescriptor.ofVoid(JAVA_DOUBLE));
+        glClearDepthf = opt(platform, "glClearDepthf", FunctionDescriptor.ofVoid(JAVA_FLOAT));
 
         glGetProgramBinary = opt(platform, "glGetProgramBinary",
                 FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
@@ -575,6 +607,38 @@ final class GlBindings {
 
     void drawArraysInstanced(int mode, int first, int count, int instanceCount) {
         try { glDrawArraysInstanced.invokeExact(mode, first, count, instanceCount); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void drawElements(int mode, int count, int type, long offsetBytes) {
+        try {
+            glDrawElements.invokeExact(mode, count, type, MemorySegment.ofAddress(offsetBytes));
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void depthMask(boolean flag) {
+        try { glDepthMask.invokeExact((byte) (flag ? 1 : 0)); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void depthFunc(int func) {
+        try { glDepthFunc.invokeExact(func); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void frontFace(int mode) {
+        try { glFrontFace.invokeExact(mode); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void cullFace(int mode) {
+        try { glCullFace.invokeExact(mode); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void clearDepth(float value) {
+        try {
+            if (glClearDepthf != null) {
+                glClearDepthf.invokeExact(value);
+            } else if (glClearDepth != null) {
+                glClearDepth.invokeExact((double) value);
+            }
+        } catch (Throwable t) { throw rethrow(t); }
     }
 
     void programParameteri(int program, int pname, int value) {

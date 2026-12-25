@@ -1,5 +1,5 @@
 // WebGL2 remote GPU renderer consuming the shared GPU_BATCH binary stream and Slice 33A ESSL 300 shaders.
-const texelBytes = [4, 4, 1, 8];
+const texelBytes = [4, 4, 1, 8, 4];
 
 // Mirrors WebGPU/Oruto GpuBlendState ordinals 0..15.
 function resolveBlend(gl, blend) {
@@ -120,9 +120,11 @@ export class WebGl2Renderer {
         this.canvas = canvas;
         this.entries = init.entryNames;
         this.essl = init.essl;
+        this.essl3d = init.essl3d || null;
         this.buffers = new Map();
         this.textures = new Map();
         this.programs = new Map();
+        this.programs3d = new Map();
         this.snapshots = new Map();
         this.screen = null;
         this.blitProgram = null;
@@ -136,7 +138,9 @@ export class WebGl2Renderer {
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
         this.vao = gl.createVertexArray();
+        this.meshVao = gl.createVertexArray();
         this.blitVao = gl.createVertexArray();
+        this.depthFbo = gl.createFramebuffer();
         gl.bindVertexArray(this.vao);
         this.ubo = gl.createBuffer();
         gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
@@ -189,6 +193,8 @@ export class WebGl2Renderer {
             internalFormat = gl.R8; format = gl.RED; glType = gl.UNSIGNED_BYTE;
         } else if (type === 3) {
             internalFormat = gl.RGBA16F; format = gl.RGBA; glType = gl.HALF_FLOAT;
+        } else if (type === 4) {
+            internalFormat = gl.DEPTH_COMPONENT32F; format = gl.DEPTH_COMPONENT; glType = gl.FLOAT;
         } else {
             internalFormat = render ? gl.SRGB8_ALPHA8 : gl.RGBA8;
             format = gl.RGBA; glType = gl.UNSIGNED_BYTE;
@@ -204,12 +210,28 @@ export class WebGl2Renderer {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, w, h, 0, format, glType, null);
         let fbo = null;
-        if (render) {
+        if (render && type !== 4) {
             fbo = gl.createFramebuffer();
             gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
             gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
         }
         this.textures.set(id, {texture, fbo, w, h, type, internalFormat, format, glType, bpp: texelBytes[type]});
+    }
+
+    program3d(kind) {
+        if (!this.programs3d.has(kind)) {
+            const vsName = kind === 0 ? "vs_mesh3d_lit" : "vs_mesh3d_unlit";
+            const fsName = kind === 0 ? "fs_mesh3d_lit" : "fs_mesh3d_unlit";
+            const gl = this.gl;
+            const prog = linkProgram(gl, this.essl3d[vsName], this.essl3d[fsName], vsName);
+            const block = gl.getUniformBlockIndex(prog, "Mesh3dUniforms");
+            if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(prog, block, 0);
+            gl.useProgram(prog);
+            const loc = gl.getUniformLocation(prog, "albedoTex");
+            if (loc !== null) gl.uniform1i(loc, 0);
+            this.programs3d.set(kind, prog);
+        }
+        return this.programs3d.get(kind);
     }
 
     ensureScreen(width, height) {
@@ -330,19 +352,20 @@ export class WebGl2Renderer {
         for (let i = 0; i < count; i++) {
             switch (reader.byte()) {
                 case 1: {
-                    const id = reader.uint(), size = reader.uint();
-                    reader.uint();
+                    const id = reader.uint(), size = reader.uint(), usage = reader.uint();
+                    const bindTarget = (usage & 2) ? gl.ELEMENT_ARRAY_BUFFER
+                        : (usage & 8) ? gl.UNIFORM_BUFFER : gl.ARRAY_BUFFER;
                     const buffer = gl.createBuffer();
-                    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-                    gl.bufferData(gl.ARRAY_BUFFER, size, gl.STREAM_DRAW);
-                    buffers.set(id, {buffer, size});
+                    gl.bindBuffer(bindTarget, buffer);
+                    gl.bufferData(bindTarget, size, gl.STREAM_DRAW);
+                    buffers.set(id, {buffer, size, target: bindTarget});
                     break;
                 }
                 case 2: {
-                    const {buffer} = buffers.get(reader.uint());
+                    const entry = buffers.get(reader.uint());
                     const offset = reader.uint(), data = reader.payload();
-                    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-                    gl.bufferSubData(gl.ARRAY_BUFFER, offset, data);
+                    gl.bindBuffer(entry.target, entry.buffer);
+                    gl.bufferSubData(entry.target, offset, data);
                     break;
                 }
                 case 3: {
@@ -440,6 +463,98 @@ export class WebGl2Renderer {
                     reader.at += 16;
                     this.presentScreen();
                     break;
+                case 12: {
+                    const colorId = reader.uint(), depthId = reader.uint(), action = reader.byte();
+                    const clear = reader.vec(), clearDepth = !!reader.byte(), clearDepthVal = reader.float();
+                    viewport = scissor = reader.rect();
+                    target = colorId ? textures.get(colorId) : this.ensureScreen(viewport[2], viewport[3]);
+                    const depth = textures.get(depthId);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, this.depthFbo);
+                    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+                    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth.texture, 0);
+                    gl.viewport(...viewport);
+                    gl.bindVertexArray(this.meshVao);
+                    gl.frontFace(gl.CW); // GlslEmitter flips clip-space Y into top-left FBO row 0.
+                    let mask = 0;
+                    if (action !== 1) {
+                        if (target.internalFormat === gl.SRGB8_ALPHA8) {
+                            gl.clearColor(linearToSrgb(clear[0]), linearToSrgb(clear[1]),
+                                linearToSrgb(clear[2]), clear[3]);
+                        } else {
+                            gl.clearColor(...clear);
+                        }
+                        mask |= gl.COLOR_BUFFER_BIT;
+                    }
+                    if (clearDepth) {
+                        gl.depthMask(true);
+                        gl.clearDepth(clearDepthVal);
+                        mask |= gl.DEPTH_BUFFER_BIT;
+                    }
+                    if (mask) {
+                        gl.disable(gl.SCISSOR_TEST);
+                        gl.clear(mask);
+                        gl.enable(gl.SCISSOR_TEST);
+                    }
+                    gl.scissor(...scissor);
+                    break;
+                }
+                case 13:
+                    scissor = reader.rect();
+                    gl.scissor(...scissor);
+                    break;
+                case 14: {
+                    const kind = reader.byte(), blend = reader.byte();
+                    const dTest = reader.byte(), dWrite = reader.byte(), cmpOp = reader.byte();
+                    const cull = reader.byte(), topo = reader.byte();
+                    const vbId = reader.uint(), vbOff = reader.uint(), vCount = reader.uint();
+                    const ibId = reader.uint(), ibOff = reader.uint(), iCount = reader.uint();
+                    const ubId = reader.uint(), ubOff = reader.uint();
+                    const texId = reader.uint(), filter = reader.byte();
+                    gl.useProgram(this.program3d(kind));
+                    gl.blendFuncSeparate(...resolveBlend(gl, blend));
+                    if (dTest) {
+                        gl.enable(gl.DEPTH_TEST);
+                        const funcs = [gl.ALWAYS, gl.LESS, gl.LEQUAL, gl.GREATER, gl.GEQUAL];
+                        gl.depthFunc(funcs[cmpOp] ?? gl.LESS);
+                    } else {
+                        gl.disable(gl.DEPTH_TEST);
+                    }
+                    gl.depthMask(!!dWrite);
+                    if (cull === 0) {
+                        gl.disable(gl.CULL_FACE);
+                    } else {
+                        gl.enable(gl.CULL_FACE);
+                        gl.cullFace(cull === 1 ? gl.BACK : gl.FRONT);
+                    }
+                    gl.bindBufferRange(gl.UNIFORM_BUFFER, 0, buffers.get(ubId).buffer, ubOff, 256);
+                    gl.bindBuffer(gl.ARRAY_BUFFER, buffers.get(vbId).buffer);
+                    for (let loc = 0; loc < 4; loc++) {
+                        gl.enableVertexAttribArray(loc);
+                        gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 64, vbOff + 16 * loc);
+                        gl.vertexAttribDivisor(loc, 0);
+                    }
+                    gl.activeTexture(gl.TEXTURE0);
+                    gl.bindTexture(gl.TEXTURE_2D, texId === 0 ? this.dummy
+                        : texId === 0xffffffff ? this.screen.texture : textures.get(texId).texture);
+                    gl.bindSampler(0, this.samplers[filter]);
+                    const glMode = topo === 1 ? gl.LINES : gl.TRIANGLES;
+                    if (ibId) {
+                        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.get(ibId).buffer);
+                        gl.drawElements(glMode, iCount, gl.UNSIGNED_INT, ibOff);
+                    } else {
+                        gl.drawArrays(glMode, 0, vCount);
+                    }
+                    break;
+                }
+                case 15:
+                    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+                    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
+                    gl.bindVertexArray(this.vao);
+                    gl.disable(gl.DEPTH_TEST);
+                    gl.disable(gl.CULL_FACE);
+                    gl.depthMask(true);
+                    gl.frontFace(gl.CCW);
+                    break;
                 default: throw new Error("Unknown GPU command");
             }
         }
@@ -456,6 +571,7 @@ export class WebGl2Renderer {
         }
         for (const copy of this.snapshots.values()) gl.deleteTexture(copy.texture);
         for (const prog of this.programs.values()) gl.deleteProgram(prog);
+        for (const prog of this.programs3d.values()) gl.deleteProgram(prog);
         if (this.blitProgram) gl.deleteProgram(this.blitProgram);
         if (this.screen) {
             gl.deleteFramebuffer(this.screen.fbo);
@@ -464,12 +580,15 @@ export class WebGl2Renderer {
         for (const s of this.samplers) gl.deleteSampler(s);
         gl.deleteTexture(this.dummy);
         gl.deleteBuffer(this.ubo);
+        gl.deleteFramebuffer(this.depthFbo);
+        gl.deleteVertexArray(this.meshVao);
         gl.deleteVertexArray(this.blitVao);
         gl.deleteVertexArray(this.vao);
         this.buffers.clear();
         this.textures.clear();
         this.snapshots.clear();
         this.programs.clear();
+        this.programs3d.clear();
         this.screen = null;
     }
 }

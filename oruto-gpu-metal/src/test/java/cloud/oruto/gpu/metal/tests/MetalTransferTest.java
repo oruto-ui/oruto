@@ -48,6 +48,7 @@ class MetalTransferTest {
             var read = Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class));
             int initial = device.liveHandleCount();
             for (var format : GpuTextureFormat.values()) {
+                if (format == GpuTextureFormat.DEPTH32_FLOAT) continue;
                 int bpp = format.bytesPerPixel(), stride = 5 * bpp + 8;
                 var desc = new GpuTextureDescriptor(5, 4, format, USAGE, "Padded rows");
                 try (var texture = device.createTexture(desc)) {

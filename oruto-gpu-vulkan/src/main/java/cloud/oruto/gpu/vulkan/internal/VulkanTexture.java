@@ -40,6 +40,7 @@ final class VulkanTexture implements GpuTexture {
             case BGRA8_UNORM -> target ? 50 : 44;
             case R8_UNORM -> 9;
             case RGBA16_FLOAT -> 97;
+            case DEPTH32_FLOAT -> 126; // VK_FORMAT_D32_SFLOAT
         };
     }
 
@@ -72,11 +73,11 @@ final class VulkanTexture implements GpuTexture {
         this.d = d;
         this.desc = desc;
         this.format = format;
-        this.transferSrc = !export;
+        this.transferSrc = !export && format != 126;
         image = borrowed;
-        int usage = 3;
-        if ((usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0) usage |= 4;
-        if ((usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0) usage |= 16;
+        int usage = format == 126 ? 32 : 3;
+        if (format != 126 && (usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0) usage |= 4;
+        if (format != 126 && (usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0) usage |= 16;
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(JAVA_LONG);
             if (borrowed == 0) {
@@ -143,7 +144,7 @@ final class VulkanTexture implements GpuTexture {
                 put(info, 24, image);
                 i(info, 32, 1);
                 i(info, 36, format);
-                range(info, 56);
+                range(info, 56, format == 126 ? 2 : 1);
                 d.check(d.vk.call(CREATE_VIEW, d.handle, info, 0L, out));
                 view = out.get(JAVA_LONG, 0);
             }
@@ -182,18 +183,19 @@ final class VulkanTexture implements GpuTexture {
         }
     }
 
-    /// Single color aspect, mip and layer.
-    private static void range(MemorySegment data, int offset) {
-        i(data, offset, 1);
+    /// Single aspect (color=1, depth=2), mip and layer.
+    private static void range(MemorySegment data, int offset, int aspect) {
+        i(data, offset, aspect);
         i(data, offset + 8, 1);
         i(data, offset + 16, 1);
     }
 
-    /// Color attachment, shader read and transfer access scopes.
+    /// Color/depth attachment, shader read and transfer access scopes.
     private static int access(int layout) {
         return switch (layout) {
             case 1 -> 0x18000;
             case 2 -> 0x180;
+            case 3 -> 0x600; // DEPTH_STENCIL_ATTACHMENT_READ | WRITE
             case 5 -> 0x20;
             case 6 -> 0x800;
             case 7 -> 0x1000;
@@ -213,7 +215,7 @@ final class VulkanTexture implements GpuTexture {
             i(barrier, 32, next == 1 ? d.family : layout == 1 ? -2 : -1);
             i(barrier, 36, next == 1 ? -2 : layout == 1 ? d.family : -1);
             put(barrier, 40, image);
-            range(barrier, 48);
+            range(barrier, 48, format == 126 ? 2 : 1);
             d.vk.cmdPipelineBarrier(cmd, 0x10000, 0x10000, 0, 0, 0L, 0, 0L, 1, barrier);
             layout = next;
         }

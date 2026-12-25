@@ -41,6 +41,8 @@ public enum Call {
     CreateShaderResourceView(7, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 9.
     CreateRenderTargetView(9, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
+    /// COM slot 10.
+    CreateDepthStencilView(10, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 11.
     CreateInputLayout(11, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS),
     /// COM slot 12.
@@ -49,6 +51,8 @@ public enum Call {
     CreatePixelShader(15, JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS),
     /// COM slot 20.
     CreateBlendState(20, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// COM slot 21.
+    CreateDepthStencilState(21, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 22.
     CreateRasterizerState(22, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 23.
@@ -67,6 +71,10 @@ public enum Call {
     PSSetSamplers(10, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
     /// COM slot 11.
     VSSetShader(11, null, ADDRESS, ADDRESS, ADDRESS, JAVA_INT),
+    /// COM slot 12.
+    DrawIndexed(12, null, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT),
+    /// COM slot 13.
+    Draw(13, null, ADDRESS, JAVA_INT, JAVA_INT),
     /// COM slot 14.
     Map(14, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS),
     /// COM slot 15.
@@ -77,6 +85,8 @@ public enum Call {
     IASetInputLayout(17, null, ADDRESS, ADDRESS),
     /// COM slot 18.
     IASetVertexBuffers(18, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// COM slot 19.
+    IASetIndexBuffer(19, null, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT),
     /// COM slot 21.
     DrawInstanced(21, null, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT),
     /// COM slot 24.
@@ -89,18 +99,24 @@ public enum Call {
     OMSetRenderTargets(33, null, ADDRESS, JAVA_INT, ADDRESS, ADDRESS),
     /// COM slot 35.
     OMSetBlendState(35, null, ADDRESS, ADDRESS, ADDRESS, JAVA_INT),
+    /// COM slot 36.
+    OMSetDepthStencilState(36, null, ADDRESS, ADDRESS, JAVA_INT),
     /// COM slot 43.
     RSSetState(43, null, ADDRESS, ADDRESS),
     /// COM slot 44.
     RSSetViewports(44, null, ADDRESS, JAVA_INT, ADDRESS),
     /// COM slot 45.
     RSSetScissorRects(45, null, ADDRESS, JAVA_INT, ADDRESS),
+    /// COM slot 46.
+    CopySubresourceRegion(46, null, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
     /// COM slot 47.
     CopyResource(47, null, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 48.
     UpdateSubresource(48, null, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT),
     /// COM slot 50.
     ClearRenderTargetView(50, null, ADDRESS, ADDRESS, ADDRESS),
+    /// COM slot 53.
+    ClearDepthStencilView(53, null, ADDRESS, ADDRESS, JAVA_INT, JAVA_FLOAT, JAVA_BYTE),
     /// COM slot 110.
     ClearState(110, null, ADDRESS),
     /// COM slot 111.
@@ -356,6 +372,51 @@ public enum Call {
         }
     }
 
+    /// Typed dispatch for DrawIndexed.
+    void run(MemorySegment a0, int a1, int a2, int a3) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for Draw.
+    void run(MemorySegment a0, int a1, int a2) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for IASetIndexBuffer.
+    void run(MemorySegment a0, MemorySegment a1, int a2, int a3) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for CopySubresourceRegion.
+    void run(MemorySegment a0, MemorySegment a1, int a2, int a3, int a4, int a5, MemorySegment a6, int a7, MemorySegment a8) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4, a5, a6, a7, a8);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for ClearDepthStencilView.
+    void run(MemorySegment a0, MemorySegment a1, int a2, float a3, byte a4) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
     /// Typed dispatch for IASetPrimitiveTopology.
     void run(MemorySegment a0, int a1) {
         try {
@@ -503,6 +564,8 @@ public enum Call {
         if (layout.equals(ADDRESS)) return "void*";
         if (layout.equals(JAVA_INT)) return "int";
         if (layout.equals(JAVA_LONG)) return "long long";
+        if (layout.equals(JAVA_FLOAT)) return "float";
+        if (layout.equals(JAVA_BYTE)) return "byte";
         throw new IllegalArgumentException(layout.toString());
     }
 }

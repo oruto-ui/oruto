@@ -42,8 +42,9 @@ final class MetalTexture implements GpuTexture {
                     send(spec, "setWidth:", (long) width());
                     send(spec, "setHeight:", (long) height());
                     send(spec, "setPixelFormat:", (long) pixelFormat());
-                    send(spec, "setStorageMode:", device.unified ? 0L : 1L);
-                    long usage = has(GpuTextureUsage.RENDER_TARGET) ? 4L : 0L;
+                    boolean depth = format() == GpuTextureFormat.DEPTH32_FLOAT;
+                    send(spec, "setStorageMode:", depth ? 2L : (device.unified ? 0L : 1L));
+                    long usage = (has(GpuTextureUsage.RENDER_TARGET) || has(GpuTextureUsage.DEPTH_ATTACHMENT)) ? 4L : 0L;
                     if (has(GpuTextureUsage.SAMPLED)) usage |= 1;
                     send(spec, "setUsage:", usage);
                     handle = ptr(device.device, "newTextureWithDescriptor:", spec);

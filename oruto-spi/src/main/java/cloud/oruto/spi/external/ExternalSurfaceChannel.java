@@ -9,6 +9,7 @@ import cloud.oruto.base.resource.ExternalSurfaceId;
 import java.lang.foreign.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /// Single-producer-stream mailbox. Callbacks run outside the lock on the publishing thread.
 @NotNullByDefault
@@ -42,6 +43,10 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     private @Nullable ExternalPixelFrame pixels;
     /// Latest GPU descriptor.
     private @Nullable ExternalSharedFrame shared;
+    /// Latest offscreen hardware 3D descriptor.
+    private @Nullable External3dFrame frame3d;
+    /// Lazy software pixel fallback supplier for the active 3D revision.
+    private @Nullable Supplier<@Nullable ExternalPixelFrame> fallback3d;
     /// Visible popup.
     private @Nullable ExternalPopupFrame overlay;
     /// Repaint notification.
@@ -100,6 +105,8 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
             }
             premultiplied = alpha;
             pixels = null;
+            frame3d = null;
+            fallback3d = null;
             release = discard();
             result = ++revision;
         }
@@ -117,15 +124,33 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     }
 
     /// Freezes a consumed revision once. Outstanding snapshots survive resize and shutdown.
-    public synchronized @Nullable ExternalPixelFrame pixelFrame() {
-        if (closed || shared != null || arena == null) return null;
-        if (pixels == null) {
-            var snapshot = Arena.ofAuto().allocate(staging.byteSize(), 8).copyFrom(staging);
-            pixels = new ExternalPixelFrame(revision, width, height, stride, format, premultiplied, snapshot, pending);
-            pending.clear();
-            full = false;
+    public @Nullable ExternalPixelFrame pixelFrame() {
+        @Nullable Supplier<@Nullable ExternalPixelFrame> lazySupplier;
+        long lazyRevision;
+        synchronized (this) {
+            if (closed || shared != null) return null;
+            if (pixels != null) return pixels;
+            if (frame3d != null) {
+                lazySupplier = fallback3d;
+                lazyRevision = revision;
+            } else {
+                if (arena == null) return null;
+                var snapshot = Arena.ofAuto().allocate(staging.byteSize(), 8).copyFrom(staging);
+                pixels = new ExternalPixelFrame(revision, width, height, stride, format, premultiplied, snapshot, pending);
+                pending.clear();
+                full = false;
+                return pixels;
+            }
         }
-        return pixels;
+        if (lazySupplier == null) return null;
+        @Nullable var generated = lazySupplier.get();
+        if (generated == null) return null;
+        synchronized (this) {
+            if (!closed && revision == lazyRevision && pixels == null) {
+                pixels = generated;
+            }
+            return pixels != null ? pixels : generated;
+        }
     }
 
     /// Drops unpublished GPU frames. The importing renderer owns claimed callbacks.
@@ -146,12 +171,40 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
             release = discard();
             result = ++revision;
             shared = new ExternalSharedFrame(result, descriptor, alpha, callback);
+            frame3d = null;
+            fallback3d = null;
             pixels = null;
             pending.clear();
         }
         if (release != null) release.run();
         signal();
         return result;
+    }
+
+    /// Publishes an offscreen hardware Z-buffered 3D frame with an optional lazy software pixel fallback.
+    public long submit3d(int w, int h, External3dProducer producer,
+                         @Nullable Supplier<@Nullable ExternalPixelFrame> pixelFallback) {
+        if (w <= 0 || h <= 0) throw new IllegalArgumentException("Invalid 3D frame dimensions");
+        Objects.requireNonNull(producer);
+        @Nullable Runnable release;
+        long result;
+        synchronized (this) {
+            check();
+            release = discard();
+            result = ++revision;
+            frame3d = new External3dFrame(result, w, h, producer);
+            fallback3d = pixelFallback;
+            pixels = null;
+            pending.clear();
+        }
+        if (release != null) release.run();
+        signal();
+        return result;
+    }
+
+    /// Latest offscreen hardware 3D frame descriptor, or null when inactive or closed.
+    public synchronized @Nullable External3dFrame frame3d() {
+        return closed ? null : frame3d;
     }
 
     /// Transfers release responsibility to the GPU consumer for the current revision.
@@ -192,6 +245,8 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
             closed = true;
             listener = null;
             pixels = null;
+            frame3d = null;
+            fallback3d = null;
             overlay = null;
             release = discard();
             pending.clear();

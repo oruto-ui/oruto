@@ -11,9 +11,9 @@ import static cloud.oruto.gpu.vulkan.internal.VkCall.*;
 import static cloud.oruto.gpu.vulkan.internal.VkUtil.*;
 import static java.lang.foreign.ValueLayout.*;
 
-/// Records ordered UI passes with frame-private input data and descriptors.
+/// Records ordered UI and hardware Z-buffered 3D passes with frame-private input data and descriptors.
 @NotNullByDefault
-final class VulkanEncoder implements GpuCommandEncoder {
+final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
     /// Device owning all bound objects.
     private final VulkanDevice d;
     /// Command storage and deferred lifetimes.
@@ -26,10 +26,17 @@ final class VulkanEncoder implements GpuCommandEncoder {
     private final IdentityHashMap<VulkanTexture, Integer> original = new IdentityHashMap<>();
     /// Attachment for the open pass.
     private @Nullable VulkanTexture target;
+    /// True while inside a 3D depth pass.
+    private boolean in3dPass;
     /// Pixel viewport retained across suspensions.
     private @Nullable GpuViewport viewport;
     /// Clipped render bounds retained across suspensions.
     private int left, top, width, height;
+
+    /// Exposes the hardware Z-buffer 3D command capability.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == Gpu3dCapability.class ? type.cast(this) : null;
+    }
 
     /// Borrows an already recording slot.
     VulkanEncoder(VulkanDevice d, VulkanFrameSlot slot) {
@@ -211,9 +218,139 @@ final class VulkanEncoder implements GpuCommandEncoder {
 
     /// Ends the current pass without changing its attachment layout.
     @Override public void endRenderPass() {
-        if (closed || target == null) throw new IllegalStateException("No active pass");
+        if (closed || target == null || in3dPass) throw new IllegalStateException("No active pass");
         d.vk.cmdEndRenderPass(slot.cmd);
         target = null;
+        viewport = null;
+    }
+
+    // --- Gpu3dCapability ---
+
+    @Override public void begin3dPass(GpuTexture colorTarget, GpuTexture depthTarget, GpuLoadOp colorLoadOp,
+                                      boolean clearDepth, float clearDepthValue, GpuViewport vp) {
+        finish();
+        var color = d.texture(colorTarget);
+        var depth = d.texture(depthTarget);
+        if (depth.format() != GpuTextureFormat.DEPTH32_FLOAT) {
+            throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
+        }
+        if (color.width() != depth.width() || color.height() != depth.height()) {
+            throw new IllegalArgumentException("Color and depth attachment dimensions must match");
+        }
+        target = color;
+        in3dPass = true;
+        viewport = vp;
+        left = vp.x(); top = vp.y(); width = vp.width(); height = vp.height();
+        original.putIfAbsent(color, color.layout);
+        original.putIfAbsent(depth, depth.layout);
+        color.transition(slot.cmd, 2);
+        depth.transition(slot.cmd, 3);
+
+        long pass = d.pipelines.pass3d(color.format, colorLoadOp.action(), clearDepth);
+        try (var a = Arena.ofConfined()) {
+            var fbInfo = struct(a, 64, 37);
+            put(fbInfo, 24, pass);
+            i(fbInfo, 32, 2);
+            ptr(fbInfo, 40, a.allocateFrom(JAVA_LONG, color.view, depth.view));
+            i(fbInfo, 48, color.width());
+            i(fbInfo, 52, color.height());
+            i(fbInfo, 56, 1);
+            var out = a.allocate(JAVA_LONG);
+            d.check(d.vk.call(CREATE_FRAMEBUFFER, d.handle, fbInfo, 0L, out));
+            long fb = out.get(JAVA_LONG, 0);
+            slot.defer(() -> d.vk.call(DESTROY_FRAMEBUFFER, d.handle, fb, 0L));
+
+            var begin = struct(a, 64, 43);
+            put(begin, 16, pass);
+            put(begin, 24, fb);
+            i(begin, 40, color.width());
+            i(begin, 44, color.height());
+            var clears = a.allocate(32, 4);
+            if (colorLoadOp.action() == GpuLoadAction.CLEAR) {
+                var c = colorLoadOp.clearColor().toLinearSrgb();
+                float alpha = c.alpha();
+                f(clears, 0, c.c0() * alpha);
+                f(clears, 4, c.c1() * alpha);
+                f(clears, 8, c.c2() * alpha);
+                f(clears, 12, alpha);
+            }
+            f(clears, 16, clearDepthValue);
+            i(clears, 20, 0);
+            i(begin, 48, 2);
+            ptr(begin, 56, clears);
+            d.vk.cmdBeginRenderPass(slot.cmd, begin, 0);
+            var vSeg = a.allocateFrom(JAVA_FLOAT, vp.x(), vp.y() + vp.height(), vp.width(), -vp.height(), 0, 1);
+            d.vk.cmdSetViewport(slot.cmd, 0, 1, vSeg);
+            scissor(a);
+        }
+    }
+
+    @Override public void set3dScissor(int x, int y, int w, int h) {
+        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        setScissor(x, y, w, h);
+    }
+
+    @Override public void drawMesh3d(Gpu3dPipelineKind pipeline, GpuBlendState blendState, GpuDepthState depthState,
+                                     GpuCullMode cullMode, GpuTopology topology,
+                                     GpuBuffer vertexBuffer, int vertexOffsetBytes, int vertexCount,
+                                     @Nullable GpuBuffer indexBuffer, int indexOffsetBytes, int indexCount,
+                                     GpuBuffer uniformBuffer, int uniformOffsetBytes,
+                                     @Nullable GpuTexture albedoTexture, GpuFilterMode filter) {
+        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        if (!(vertexBuffer instanceof VulkanBuffer vb) || vb.device != d || vb.closed) {
+            throw new IllegalArgumentException("Invalid vertex buffer");
+        }
+        if (!(uniformBuffer instanceof VulkanBuffer ub) || ub.device != d || ub.closed) {
+            throw new IllegalArgumentException("Invalid uniform buffer");
+        }
+        if (width == 0 || height == 0) return;
+        long vBytes = vb.byteSize() - vertexOffsetBytes;
+        var uniforms = slot.uniforms.reserve(Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+        long uOffset = slot.uniforms.offset;
+        MemorySegment.copy(ub.shadow, uniformOffsetBytes, uniforms.pixels, uOffset,
+                Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+
+        var vertices = slot.instances.reserve(vBytes);
+        long vOffset = slot.instances.offset;
+        MemorySegment.copy(vb.shadow, vertexOffsetBytes, vertices.pixels, vOffset, vBytes);
+
+        var tex = albedoTexture == null ? d.dummy : d.texture(albedoTexture);
+        var p = d.pipelines;
+        try (var a = Arena.ofConfined()) {
+            long set = slot.descriptorFor(a, p.meshDescriptorLayout);
+            var writes = a.allocate(3 * 64, 8);
+            write(writes, set, 0, 8, a.allocateFrom(JAVA_LONG, uniforms.handle, 0, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES));
+            write(writes, set, 1, 2, a.allocateFrom(JAVA_LONG, 0, tex.view, 5));
+            write(writes, set, 2, 0, a.allocateFrom(JAVA_LONG, p.sampler(filter), 0, 0));
+            d.vk.updateDescriptorSets(d.handle, 3, writes, 0, 0L);
+
+            d.vk.cmdBindPipeline(slot.cmd, 0,
+                    p.pipeline3d(pipeline, blendState, depthState, cullMode, topology, target.format));
+            d.vk.cmdBindDescriptorSets(slot.cmd, 0, p.meshLayout, 0, 1, a.allocateFrom(JAVA_LONG, set),
+                    1, a.allocateFrom(JAVA_INT, Math.toIntExact(uOffset)));
+            d.vk.cmdBindVertexBuffers(slot.cmd, 0, 1, a.allocateFrom(JAVA_LONG, vertices.handle),
+                    a.allocateFrom(JAVA_LONG, vOffset));
+            if (indexBuffer != null) {
+                if (!(indexBuffer instanceof VulkanBuffer ib) || ib.device != d || ib.closed) {
+                    throw new IllegalArgumentException("Invalid index buffer");
+                }
+                long iBytes = (long) indexCount * 4L;
+                var indices = slot.instances.reserve(iBytes);
+                long iOffset = slot.instances.offset;
+                MemorySegment.copy(ib.shadow, indexOffsetBytes, indices.pixels, iOffset, iBytes);
+                d.vk.cmdBindIndexBuffer(slot.cmd, indices.handle, iOffset, 1); // VK_INDEX_TYPE_UINT32
+                d.vk.cmdDrawIndexed(slot.cmd, indexCount, 1, 0, 0, 0);
+            } else {
+                d.vk.cmdDraw(slot.cmd, vertexCount, 1, 0, 0);
+            }
+        }
+    }
+
+    @Override public void end3dPass() {
+        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        d.vk.cmdEndRenderPass(slot.cmd);
+        target = null;
+        in3dPass = false;
         viewport = null;
     }
 

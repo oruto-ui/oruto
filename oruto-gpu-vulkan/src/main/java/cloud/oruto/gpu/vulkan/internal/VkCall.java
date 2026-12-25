@@ -207,8 +207,12 @@ public enum VkCall {
     CMD_BIND_DESCRIPTOR_SETS("vkCmdBindDescriptorSets", "vpipiipip"),
     /// vkCmdBindVertexBuffers.
     CMD_BIND_VERTEX_BUFFERS("vkCmdBindVertexBuffers", "vpiipp"),
+    /// vkCmdBindIndexBuffer.
+    CMD_BIND_INDEX_BUFFER("vkCmdBindIndexBuffer", "vppli"),
     /// vkCmdDraw.
-    CMD_DRAW("vkCmdDraw", "vpiiii");
+    CMD_DRAW("vkCmdDraw", "vpiiii"),
+    /// vkCmdDrawIndexed.
+    CMD_DRAW_INDEXED("vkCmdDrawIndexed", "vpiiiii");
 
     /// Exported name or dispatch key.
     final String symbol;

@@ -125,7 +125,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
         features.set(JAVA_INT, 28, dualSource);
         // Report dual-source blending false until pipelines and shaders emit a secondary blend output.
         caps = new GpuCapabilities(GpuBackendKind.VULKAN, properties.get(JAVA_INT, 300),
-                dualSource != 0, true, properties.getString(20));
+                dualSource != 0, true, properties.getString(20), true);
         uniformAlignment = Math.toIntExact(properties.get(JAVA_LONG, 616));
         var familyInfo = struct(a, 40, 2);
         i(familyInfo, 20, family);

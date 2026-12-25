@@ -46,9 +46,19 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                 format, frame.premultipliedAlpha() ? CpuAlphaMode.PREMULTIPLIED : CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
     }
 
-    /// Resolves imported handles before falling back to pixel rows.
+    /// Resolves offscreen hardware 3D passes and imported handles before falling back to pixel rows.
     private @Nullable GpuExternalSurface externalTexture(ExternalSurfaceId id) {
         if (session == null) return null;
+        if (device != null) {
+            session.drainRetiredExternal3d(device.deviceGeneration());
+            if (device.capabilities().supports3dDepthPass()) {
+                @Nullable var f3d = session.resolveExternal3dFrame(id);
+                if (f3d != null) {
+                    return new GpuExternalSurface.Rendered3d(f3d.width(), f3d.height(), f3d.revision(),
+                            (dev, enc, col, dep) -> f3d.producer().render(dev, enc, col, dep));
+                }
+            }
+        }
         @Nullable var shared = session.resolveExternalSharedFrame(id);
         if (shared != null) return new GpuExternalSurface.SharedSurface(shared);
         @Nullable var frame = session.resolveExternalPixelFrame(id);
@@ -330,6 +340,13 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         @Nullable GpuDevice adapter = device;
         @Nullable GpuRenderer batches = renderer;
         @Nullable GpuSwapchain queue = chain;
+        if (adapter != null && session != null && !adapter.isLost()) {
+            try {
+                session.releaseExternal3dResources(adapter.deviceGeneration());
+            } catch (RuntimeException ignored) {
+                // Device loss or teardown race already invalidated cached 3D buffers.
+            }
+        }
         try (adapter; batches; queue) {
             chain = null;
             renderer = null;

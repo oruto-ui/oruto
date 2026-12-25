@@ -50,7 +50,7 @@ final class WebGpuDevice implements GpuDevice {
                  GpuBackendKind backendKind, String adapterName) {
         this.session = session;
         this.format = format;
-        caps = new GpuCapabilities(backendKind, limit, false, true, adapterName);
+        caps = new GpuCapabilities(backendKind, limit, false, true, adapterName, true);
         fence = completed = initial;
     }
 

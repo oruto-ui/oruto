@@ -1,6 +1,7 @@
 package cloud.oruto.gpu.gl.internal;
 
 import cloud.oruto.gpu.gl.GlApi;
+import cloud.oruto.shader.ui.Oruto3dShaders;
 import cloud.oruto.shader.ui.OrutoUiShaders;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.resource.QueueKey;
@@ -69,6 +70,16 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
             """;
     /// Compiled shader program handles indexed by `GpuPipelineKind.ordinal()`.
     private final int[] programs = new int[GpuPipelineKind.values().length];
+    /// Lazily compiled 3D mesh shader program handles indexed by `Gpu3dPipelineKind.ordinal()`.
+    private final int[] meshPrograms = new int[Gpu3dPipelineKind.values().length];
+    /// Dedicated VAO for 64-byte per-vertex 3D draws.
+    private int meshVao;
+    /// Staging 256-byte UBO used when a 3D draw passes an unaligned uniform offset.
+    private int meshUniformBuffer;
+    /// Minimum driver alignment for `glBindBufferRange(GL_UNIFORM_BUFFER, ...)`.
+    final int uboAlignment;
+    /// Reusable FBO for attaching a 3D color texture alongside a `DEPTH32_FLOAT` texture.
+    private int depthFbo;
     /// Lazily compiled fullscreen blit program for GLES 3.0 sRGB-safe presentation.
     private int glesBlitProgram;
     /// Dedicated empty VAO used for GLES 3.0 fullscreen triangle presentation.
@@ -163,7 +174,9 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
         boolean dualSource = !platform.isGles() || hasExtension("GL_EXT_blend_func_extended");
         capabilities = new GpuCapabilities(
                 api == GlApi.OPENGL_3_3 ? GpuBackendKind.OPENGL : GpuBackendKind.GLES3,
-                maxTex, dualSource, true, renderer);
+                maxTex, dualSource, true, renderer, true);
+        gl.getIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, intScratch);
+        uboAlignment = Math.max(16, intScratch.get(JAVA_INT, 0));
 
         boolean binarySupported = false;
         if (gl.hasProgramBinarySymbols()) {
@@ -396,6 +409,61 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
     /// Returns the compiled program handle for the specified pipeline kind.
     int program(GpuPipelineKind kind) { return programs[kind.ordinal()]; }
 
+    /// Lazily compiles the 3D mesh shaders, creates the 3D VAO, staging UBO, and shared depth FBO.
+    void ensureMesh3d() {
+        if (meshVao != 0) return;
+        meshVao = genVertexArray();
+        depthFbo = genFramebuffer();
+        meshUniformBuffer = genBuffer();
+        gl.bindBuffer(GL_UNIFORM_BUFFER, meshUniformBuffer);
+        gl.bufferData(GL_UNIFORM_BUFFER, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES, MemorySegment.NULL, GL_DYNAMIC_DRAW);
+        for (var kind : Gpu3dPipelineKind.values()) {
+            String vsName = kind == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.VS_LIT : Oruto3dShaders.VS_UNLIT;
+            String fsName = kind == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.FS_LIT : Oruto3dShaders.FS_UNLIT;
+            String vsSrc = api == GlApi.OPENGL_3_3
+                    ? Oruto3dShaders.glsl330Source(vsName) : Oruto3dShaders.essl300Source(vsName);
+            String fsSrc = api == GlApi.OPENGL_3_3
+                    ? Oruto3dShaders.glsl330Source(fsName) : Oruto3dShaders.essl300Source(fsName);
+            int prog = link3dProgram(vsName, vsSrc, fsSrc);
+            meshPrograms[kind.ordinal()] = prog;
+        }
+    }
+
+    /// Links a 3D program and binds `Mesh3dUniforms` to block 0 and `albedoTex` to unit 0.
+    private int link3dProgram(String name, String vsSource, String fsSource) {
+        int program = gl.createProgram();
+        int vs = compileShader(GL_VERTEX_SHADER, name + ".vert", vsSource);
+        int fs = 0;
+        try {
+            fs = compileShader(GL_FRAGMENT_SHADER, name + ".frag", fsSource);
+            gl.attachShader(program, vs);
+            gl.attachShader(program, fs);
+            gl.linkProgram(program);
+            gl.getProgramiv(program, GL_LINK_STATUS, intScratch);
+            if (intScratch.get(JAVA_INT, 0) == 0) {
+                throw new IllegalStateException("3D program link failed for " + name + ": " + programInfoLog(program));
+            }
+            try (var local = Arena.ofConfined()) {
+                int block = gl.getUniformBlockIndex(program, local.allocateFrom("Mesh3dUniforms"));
+                if (block != GL_INVALID_INDEX) gl.uniformBlockBinding(program, block, 0);
+                gl.useProgram(program);
+                bindSamplerUnit(program, local.allocateFrom("albedoTex"), 0);
+            }
+            return program;
+        } catch (RuntimeException | Error failure) {
+            gl.deleteProgram(program);
+            throw failure;
+        } finally {
+            gl.deleteShader(vs);
+            if (fs != 0) gl.deleteShader(fs);
+        }
+    }
+
+    int meshProgram(Gpu3dPipelineKind kind) { return meshPrograms[kind.ordinal()]; }
+    int meshVao() { return meshVao; }
+    int meshUniformBuffer() { return meshUniformBuffer; }
+    int depthFbo() { return depthFbo; }
+
     /// Returns or lazily compiles the GLES 3.0 sRGB-encoding fullscreen blit program and empty VAO.
     int glesBlitProgram() {
         if (glesBlitProgram != 0) return glesBlitProgram;
@@ -581,6 +649,15 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
                     programs[i] = 0;
                 }
             }
+            for (int i = 0; i < meshPrograms.length; i++) {
+                if (meshPrograms[i] != 0) {
+                    gl.deleteProgram(meshPrograms[i]);
+                    meshPrograms[i] = 0;
+                }
+            }
+            if (depthFbo != 0) { deleteFramebuffer(depthFbo); depthFbo = 0; }
+            if (meshUniformBuffer != 0) { deleteBuffer(meshUniformBuffer); meshUniformBuffer = 0; }
+            if (meshVao != 0) { deleteVertexArray(meshVao); meshVao = 0; }
             if (glesBlitProgram != 0) {
                 gl.deleteProgram(glesBlitProgram);
                 glesBlitProgram = 0;

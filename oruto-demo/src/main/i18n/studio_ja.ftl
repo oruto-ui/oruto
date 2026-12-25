@@ -349,6 +349,14 @@ gr-img-format = 形式
 gr-img-fit = フィット
 gr-img-nearest = 最近傍補間
 gr-img-meta = { $format } · { INTEGER($bytes) } bytes · { INTEGER($micros) } us
+gr-3d-title = Z-Buffer 3D ビューポート
+gr-3d-reset = 視点リセット
+gr-3d-lit = ライティング
+gr-3d-autorotate = 自動回転
+gr-3d-hw = GPU 3D
+gr-3d-sw = Software Z-Buffer
+gr-3d-pick-none = 3D オブジェクトをクリックして選択
+gr-3d-pick-hit = { $id } を選択 ({ NUMBER($x, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($y, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($z, minimumFractionDigits: 2, maximumFractionDigits: 2) })
 
 ## WebView & Hybrid
 wv-title = ハイブリッド作業台

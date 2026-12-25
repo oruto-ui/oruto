@@ -1,0 +1,516 @@
+package cloud.oruto.scene3d;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.scene3d.math.Mat4;
+import cloud.oruto.scene3d.math.Vec3;
+import cloud.oruto.scene3d.math.Vec4;
+import cloud.oruto.scene3d.mesh.Mesh3d;
+import cloud.oruto.spi.gpu.GpuCompareOp;
+import cloud.oruto.spi.gpu.GpuCullMode;
+import cloud.oruto.spi.gpu.GpuDepthState;
+import cloud.oruto.spi.gpu.GpuFilterMode;
+import cloud.oruto.spi.gpu.GpuTopology;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Pure-Java software Z-buffer rasterizer matching {@code Oruto3dShaders}'s canonical {@code [0, 1]} clip depth,
+/// CCW front-face culling, perspective-correct interpolation, hemisphere/Blinn-Phong lighting, and premultiplied
+/// linear-to-sRGB output.
+///
+/// Scratch color and depth arrays are reused across calls of equal or smaller resolution.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class Software3dRasterizer {
+    /// Floats stored per clipped vertex: clip(4), normal(3), uv(2), color(4).
+    private static final int CLIP_STRIDE = 13;
+
+    /// Reusable premultiplied sRGB pixel buffer packed as {@code 0xRRGGBBAA}.
+    private int[] pixels = new int[0];
+    /// Reusable per-pixel depth buffer initialized to {@code 1.0f}.
+    private float[] zBuffer = new float[0];
+    /// Reusable vertex attribute clip polygon buffers for Sutherland-Hodgman near clipping.
+    private float[] polyA = new float[CLIP_STRIDE * 6];
+    /// Secondary clip polygon buffer.
+    private float[] polyB = new float[CLIP_STRIDE * 6];
+    /// Reusable node sorting lists.
+    private final List<Node3d> opaque = new ArrayList<>();
+    /// Translucent nodes sorted back-to-front.
+    private final List<SortItem> translucent = new ArrayList<>();
+    /// Scratch matrix normal rows.
+    private final float[] nrmMat = new float[9];
+
+    /// Creates a reusable software rasterizer instance.
+    public Software3dRasterizer() {}
+
+    /// Ensures color and depth scratch storage covers {@code width * height} pixels.
+    private void ensureBuffers(int width, int height) {
+        int total = Math.multiplyExact(width, height);
+        if (pixels.length < total) {
+            pixels = new int[total];
+            zBuffer = new float[total];
+        }
+    }
+
+    /// Renders {@code scene} and returns a fresh {@code width * height} array of premultiplied {@code 0xRRGGBBAA} pixels.
+    public int[] render(Scene3d scene, int width, int height) {
+        renderInternal(scene, width, height);
+        return Arrays.copyOf(pixels, width * height);
+    }
+
+    /// Renders {@code scene} as tightly packed premultiplied sRGB {@code RGBA8} bytes into {@code dst}.
+    public void render(Scene3d scene, int width, int height, MemorySegment dst) {
+        long needed = (long) width * height * 4L;
+        if (dst.byteSize() < needed) {
+            throw new IllegalArgumentException("Destination segment too small: " + dst.byteSize() + " < " + needed);
+        }
+        renderInternal(scene, width, height);
+        int count = width * height;
+        for (int i = 0; i < count; i++) {
+            int rgba = pixels[i];
+            long off = (long) i * 4L;
+            dst.set(ValueLayout.JAVA_BYTE, off, (byte) ((rgba >>> 24) & 0xff));
+            dst.set(ValueLayout.JAVA_BYTE, off + 1, (byte) ((rgba >>> 16) & 0xff));
+            dst.set(ValueLayout.JAVA_BYTE, off + 2, (byte) ((rgba >>> 8) & 0xff));
+            dst.set(ValueLayout.JAVA_BYTE, off + 3, (byte) (rgba & 0xff));
+        }
+    }
+
+    /// Executes the full software Z-buffer frame into internal scratch arrays.
+    private void renderInternal(Scene3d scene, int width, int height) {
+        Objects.requireNonNull(scene);
+        if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid raster dimensions");
+        ensureBuffers(width, height);
+
+        int count = width * height;
+        int clearRgba = scene.backgroundColor().toPremultipliedRgba8();
+        Arrays.fill(pixels, 0, count, clearRgba);
+        Arrays.fill(zBuffer, 0, count, 1.0f);
+
+        float aspect = (float) width / (float) height;
+        Camera3d camera = scene.camera();
+        Mat4 vp = camera.viewProjectionMatrix(aspect);
+        Vec3 camPos = camera.position();
+
+        opaque.clear();
+        translucent.clear();
+        List<Node3d> nodes = scene.nodes();
+        for (int i = 0; i < nodes.size(); i++) {
+            Node3d node = nodes.get(i);
+            if (!node.visible()) continue;
+            if (node.material().transparent()) {
+                Vec3 center = node.worldBounds().center();
+                float distSq = center.sub(camPos).lengthSquared();
+                translucent.add(new SortItem(node, distSq));
+            } else {
+                opaque.add(node);
+            }
+        }
+        translucent.sort(Comparator.comparingDouble(SortItem::distSq).reversed());
+
+        LightRig3d lights = scene.lights();
+        Color keyLin = lights.keyColor().toLinearSrgb();
+        Color skyLin = lights.ambientSky().toLinearSrgb();
+        Color gndLin = lights.ambientGround().toLinearSrgb();
+        Vec3 lightDir = lights.keyDirection();
+
+        for (int i = 0; i < opaque.size(); i++) {
+            drawNode(opaque.get(i), vp, lightDir, keyLin, lights.keyIntensity(),
+                    skyLin, gndLin, lights.ambientIntensity(), width, height);
+        }
+        for (int i = 0; i < translucent.size(); i++) {
+            drawNode(translucent.get(i).node(), vp, lightDir, keyLin, lights.keyIntensity(),
+                    skyLin, gndLin, lights.ambientIntensity(), width, height);
+        }
+    }
+
+    /// Transforms and rasterizes one scene node.
+    private void drawNode(Node3d node, Mat4 vp, Vec3 lightDir, Color keyLin, float keyIntensity,
+                          Color skyLin, Color gndLin, float ambIntensity, int width, int height) {
+        Mesh3d mesh = node.mesh();
+        int idxCount = mesh.indexCount();
+        if (idxCount == 0) return;
+
+        Material3d mat = node.material();
+        Mat4 model = node.transform();
+        Mat4 mvp = vp.multiply(model);
+        computeNormalMat(model);
+        // Match Oruto3dShaders: viewDir = safeNorm(normalMat * (-mvp3.xyz)).
+        Vec3 vdRaw = mulNormalMat(-mvp.m30, -mvp.m31, -mvp.m32).normalized();
+        Vec3 viewDir = vdRaw.lengthSquared() < 0.5f ? Vec3.UNIT_Z : vdRaw;
+
+        Color tint = mat.baseColor().toLinearSrgb();
+        float tr = tint.c0(), tg = tint.c1(), tb = tint.c2(), ta = tint.alpha();
+
+        if (mesh.topology() == GpuTopology.LINES) {
+            for (int i = 0; i < idxCount; i += 2) {
+                int i0 = mesh.indexAt(i);
+                int i1 = mesh.indexAt(i + 1);
+                loadVertex(mesh, i0, mvp, tr, tg, tb, ta, polyA, 0);
+                loadVertex(mesh, i1, mvp, tr, tg, tb, ta, polyA, CLIP_STRIDE);
+                drawClippedLine(mat, width, height);
+            }
+            return;
+        }
+
+        boolean lit = mat.lit();
+        float specStrength = mat.specularStrength();
+        float shininess = mat.shininess();
+        float alphaCutoff = mat.alphaCutoff();
+        @Nullable Texture3d tex = mat.albedoTexture();
+        GpuCullMode cull = mat.cullMode();
+        GpuDepthState depth = mat.depthState();
+        boolean blend = mat.transparent();
+
+        for (int i = 0; i < idxCount; i += 3) {
+            loadVertex(mesh, mesh.indexAt(i), mvp, tr, tg, tb, ta, polyA, 0);
+            loadVertex(mesh, mesh.indexAt(i + 1), mvp, tr, tg, tb, ta, polyA, CLIP_STRIDE);
+            loadVertex(mesh, mesh.indexAt(i + 2), mvp, tr, tg, tb, ta, polyA, CLIP_STRIDE * 2);
+
+            int clipped = clipNearPlane(3, polyA, polyB);
+            if (clipped < 3) continue;
+            for (int t = 1; t + 1 < clipped; t++) {
+                rasterTriangle(polyB, 0, t * CLIP_STRIDE, (t + 1) * CLIP_STRIDE,
+                        width, height, cull, depth, blend, lit,
+                        viewDir, lightDir, keyLin, keyIntensity,
+                        skyLin, gndLin, ambIntensity,
+                        specStrength, shininess, alphaCutoff, tex);
+            }
+        }
+    }
+
+    /// Loads one canonical mesh vertex transformed to clip space into {@code dst} at {@code off}.
+    private void loadVertex(Mesh3d mesh, int index, Mat4 mvp, float tr, float tg, float tb, float ta,
+                            float[] dst, int off) {
+        int vo = index * Mesh3d.FLOATS_PER_VERTEX;
+        float px = mesh.vertexFloat(vo);
+        float py = mesh.vertexFloat(vo + 1);
+        float pz = mesh.vertexFloat(vo + 2);
+        dst[off] = mvp.m00 * px + mvp.m01 * py + mvp.m02 * pz + mvp.m03;
+        dst[off + 1] = mvp.m10 * px + mvp.m11 * py + mvp.m12 * pz + mvp.m13;
+        dst[off + 2] = mvp.m20 * px + mvp.m21 * py + mvp.m22 * pz + mvp.m23;
+        dst[off + 3] = mvp.m30 * px + mvp.m31 * py + mvp.m32 * pz + mvp.m33;
+
+        Vec3 wn = mulNormalMat(mesh.vertexFloat(vo + 4), mesh.vertexFloat(vo + 5), mesh.vertexFloat(vo + 6)).normalized();
+        if (wn.lengthSquared() < 0.5f) wn = Vec3.UNIT_Z;
+        dst[off + 4] = wn.x();
+        dst[off + 5] = wn.y();
+        dst[off + 6] = wn.z();
+
+        dst[off + 7] = mesh.vertexFloat(vo + 8);
+        dst[off + 8] = mesh.vertexFloat(vo + 9);
+
+        dst[off + 9] = mesh.vertexFloat(vo + 12) * tr;
+        dst[off + 10] = mesh.vertexFloat(vo + 13) * tg;
+        dst[off + 11] = mesh.vertexFloat(vo + 14) * tb;
+        dst[off + 12] = mesh.vertexFloat(vo + 15) * ta;
+    }
+
+    /// Computes upper-left 3x3 inverse-transpose rows into {@link #nrmMat}.
+    private void computeNormalMat(Mat4 m) {
+        Vec4[] rows = m.normalMatrixRows();
+        nrmMat[0] = rows[0].x(); nrmMat[1] = rows[0].y(); nrmMat[2] = rows[0].z();
+        nrmMat[3] = rows[1].x(); nrmMat[4] = rows[1].y(); nrmMat[5] = rows[1].z();
+        nrmMat[6] = rows[2].x(); nrmMat[7] = rows[2].y(); nrmMat[8] = rows[2].z();
+    }
+
+    /// Multiplies a 3D vector by {@link #nrmMat}.
+    private Vec3 mulNormalMat(float x, float y, float z) {
+        return new Vec3(
+                nrmMat[0] * x + nrmMat[1] * y + nrmMat[2] * z,
+                nrmMat[3] * x + nrmMat[4] * y + nrmMat[5] * z,
+                nrmMat[6] * x + nrmMat[7] * y + nrmMat[8] * z);
+    }
+
+    /// Sutherland-Hodgman clips polygon {@code in} against canonical near plane {@code z_clip >= 0}.
+    private static int clipNearPlane(int vertCount, float[] in, float[] out) {
+        int outCount = 0;
+        int prevOff = (vertCount - 1) * CLIP_STRIDE;
+        float prevDist = in[prevOff + 2];
+        boolean prevIn = prevDist >= 0f && in[prevOff + 3] > 1e-5f;
+
+        for (int i = 0; i < vertCount; i++) {
+            int currOff = i * CLIP_STRIDE;
+            float currDist = in[currOff + 2];
+            boolean currIn = currDist >= 0f && in[currOff + 3] > 1e-5f;
+
+            if (currIn != prevIn) {
+                float denom = prevDist - currDist;
+                float t = Math.abs(denom) < 1e-8f ? 0f : prevDist / denom;
+                int dstOff = outCount * CLIP_STRIDE;
+                for (int k = 0; k < CLIP_STRIDE; k++) {
+                    out[dstOff + k] = in[prevOff + k] + (in[currOff + k] - in[prevOff + k]) * t;
+                }
+                if (out[dstOff + 3] < 1e-5f) out[dstOff + 3] = 1e-5f;
+                outCount++;
+            }
+            if (currIn) {
+                System.arraycopy(in, currOff, out, outCount * CLIP_STRIDE, CLIP_STRIDE);
+                outCount++;
+            }
+            prevOff = currOff;
+            prevDist = currDist;
+            prevIn = currIn;
+        }
+        return outCount;
+    }
+
+    /// Clips and rasterizes a single line segment with per-pixel depth testing.
+    private void drawClippedLine(Material3d mat, int width, int height) {
+        int o0 = 0, o1 = CLIP_STRIDE;
+        float z0 = polyA[o0 + 2], z1 = polyA[o1 + 2];
+        boolean in0 = z0 >= 0f && polyA[o0 + 3] > 1e-5f;
+        boolean in1 = z1 >= 0f && polyA[o1 + 3] > 1e-5f;
+        if (!in0 && !in1) return;
+        if (!in0 || !in1) {
+            float t = z0 / (z0 - z1);
+            int replace = !in0 ? o0 : o1;
+            for (int k = 0; k < CLIP_STRIDE; k++) {
+                polyA[replace + k] = polyA[o0 + k] + (polyA[o1 + k] - polyA[o0 + k]) * t;
+            }
+            if (polyA[replace + 3] < 1e-5f) polyA[replace + 3] = 1e-5f;
+        }
+        float iw0 = 1f / polyA[o0 + 3], iw1 = 1f / polyA[o1 + 3];
+        float x0 = (polyA[o0] * iw0 * 0.5f + 0.5f) * width;
+        float y0 = (0.5f - polyA[o0 + 1] * iw0 * 0.5f) * height;
+        float ndcZ0 = polyA[o0 + 2] * iw0;
+
+        float x1 = (polyA[o1] * iw1 * 0.5f + 0.5f) * width;
+        float y1 = (0.5f - polyA[o1 + 1] * iw1 * 0.5f) * height;
+        float ndcZ1 = polyA[o1 + 2] * iw1;
+
+        float dx = x1 - x0, dy = y1 - y0;
+        int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
+        if (steps > 8192) return;
+        GpuDepthState depth = mat.depthState();
+        boolean blend = mat.transparent();
+
+        for (int s = 0; s <= steps; s++) {
+            float t = (float) s / steps;
+            int px = (int) Math.floor(x0 + dx * t);
+            int py = (int) Math.floor(y0 + dy * t);
+            if (px < 0 || py < 0 || px >= width || py >= height) continue;
+            float z = ndcZ0 + (ndcZ1 - ndcZ0) * t;
+            if (z < 0f || z > 1f) continue;
+            int idx = py * width + px;
+            if (depth.testEnabled() && !passesDepth(z, zBuffer[idx], depth.compareOp())) continue;
+            float r = polyA[o0 + 9] + (polyA[o1 + 9] - polyA[o0 + 9]) * t;
+            float g = polyA[o0 + 10] + (polyA[o1 + 10] - polyA[o0 + 10]) * t;
+            float b = polyA[o0 + 11] + (polyA[o1 + 11] - polyA[o0 + 11]) * t;
+            float a = polyA[o0 + 12] + (polyA[o1 + 12] - polyA[o0 + 12]) * t;
+            if (depth.writeEnabled()) zBuffer[idx] = z;
+            writePixel(idx, r * a, g * a, b * a, a, blend);
+        }
+    }
+
+    /// Rasterizes one near-clipped triangle with perspective-correct attribute interpolation and Z-buffering.
+    private void rasterTriangle(float[] v, int o0, int o1, int o2,
+                                int width, int height, GpuCullMode cull, GpuDepthState depth, boolean blend, boolean lit,
+                                Vec3 viewDir, Vec3 lightDir, Color keyLin, float keyIntensity,
+                                Color skyLin, Color gndLin, float ambIntensity,
+                                float specStrength, float shininess, float alphaCutoff,
+                                @Nullable Texture3d tex) {
+        float iw0 = 1f / v[o0 + 3];
+        float iw1 = 1f / v[o1 + 3];
+        float iw2 = 1f / v[o2 + 3];
+
+        float x0 = (v[o0] * iw0 * 0.5f + 0.5f) * width;
+        float y0 = (0.5f - v[o0 + 1] * iw0 * 0.5f) * height;
+        float z0 = v[o0 + 2] * iw0;
+
+        float x1 = (v[o1] * iw1 * 0.5f + 0.5f) * width;
+        float y1 = (0.5f - v[o1 + 1] * iw1 * 0.5f) * height;
+        float z1 = v[o1 + 2] * iw1;
+
+        float x2 = (v[o2] * iw2 * 0.5f + 0.5f) * width;
+        float y2 = (0.5f - v[o2 + 1] * iw2 * 0.5f) * height;
+        float z2 = v[o2 + 2] * iw2;
+
+        // Positive area corresponds to CCW front-facing triangles in Y-down screen coordinates.
+        float area = (y1 - y0) * (x2 - x0) - (x1 - x0) * (y2 - y0);
+        if (Math.abs(area) < 1e-6f) return;
+        if (cull == GpuCullMode.BACK && area < 0f) return;
+        if (cull == GpuCullMode.FRONT && area > 0f) return;
+        float sign = area < 0f ? -1f : 1f;
+        float invArea = 1f / Math.abs(area);
+
+        int minX = Math.max(0, (int) Math.floor(Math.min(x0, Math.min(x1, x2))));
+        int maxX = Math.min(width - 1, (int) Math.ceil(Math.max(x0, Math.max(x1, x2))));
+        int minY = Math.max(0, (int) Math.floor(Math.min(y0, Math.min(y1, y2))));
+        int maxY = Math.min(height - 1, (int) Math.ceil(Math.max(y0, Math.max(y1, y2))));
+        if (minX > maxX || minY > maxY) return;
+
+        Vec3 hVec = lit ? lightDir.add(viewDir).normalized() : Vec3.UNIT_Z;
+        float lkr = keyLin.c0() * keyIntensity;
+        float lkg = keyLin.c1() * keyIntensity;
+        float lkb = keyLin.c2() * keyIntensity;
+
+        for (int py = minY; py <= maxY; py++) {
+            float cy = py + 0.5f;
+            int rowBase = py * width;
+            for (int px = minX; px <= maxX; px++) {
+                float cx = px + 0.5f;
+                float e0 = ((y2 - y1) * (cx - x1) - (x2 - x1) * (cy - y1)) * sign;
+                if (e0 < 0f) continue;
+                float e1 = ((y0 - y2) * (cx - x2) - (x0 - x2) * (cy - y2)) * sign;
+                if (e1 < 0f) continue;
+                float e2 = ((y1 - y0) * (cx - x0) - (x1 - x0) * (cy - y0)) * sign;
+                if (e2 < 0f) continue;
+
+                float b0 = e0 * invArea;
+                float b1 = e1 * invArea;
+                float b2 = e2 * invArea;
+                float z = b0 * z0 + b1 * z1 + b2 * z2;
+                if (z < 0f || z > 1f) continue;
+
+                int idx = rowBase + px;
+                if (depth.testEnabled() && !passesDepth(z, zBuffer[idx], depth.compareOp())) continue;
+
+                float pb0 = b0 * iw0;
+                float pb1 = b1 * iw1;
+                float pb2 = b2 * iw2;
+                float invW = pb0 + pb1 + pb2;
+                if (invW <= 1e-12f) continue;
+                float w = 1f / invW;
+                pb0 *= w; pb1 *= w; pb2 *= w;
+
+                float ar = pb0 * v[o0 + 9] + pb1 * v[o1 + 9] + pb2 * v[o2 + 9];
+                float ag = pb0 * v[o0 + 10] + pb1 * v[o1 + 10] + pb2 * v[o2 + 10];
+                float ab = pb0 * v[o0 + 11] + pb1 * v[o1 + 11] + pb2 * v[o2 + 11];
+                float aa = pb0 * v[o0 + 12] + pb1 * v[o1 + 12] + pb2 * v[o2 + 12];
+
+                if (tex != null) {
+                    float u = pb0 * v[o0 + 7] + pb1 * v[o1 + 7] + pb2 * v[o2 + 7];
+                    float tv = pb0 * v[o0 + 8] + pb1 * v[o1 + 8] + pb2 * v[o2 + 8];
+                    int s = sampleTexture(tex, u, tv);
+                    ar *= Color.srgb8ToLinear((s >>> 24) & 0xff);
+                    ag *= Color.srgb8ToLinear((s >>> 16) & 0xff);
+                    ab *= Color.srgb8ToLinear((s >>> 8) & 0xff);
+                    aa *= (s & 0xff) / 255f;
+                }
+                if (alphaCutoff > 0f && aa < alphaCutoff) continue;
+
+                float outR = ar, outG = ag, outB = ab;
+                if (lit) {
+                    float nx = pb0 * v[o0 + 4] + pb1 * v[o1 + 4] + pb2 * v[o2 + 4];
+                    float ny = pb0 * v[o0 + 5] + pb1 * v[o1 + 5] + pb2 * v[o2 + 5];
+                    float nz = pb0 * v[o0 + 6] + pb1 * v[o1 + 6] + pb2 * v[o2 + 6];
+                    Vec3 n = new Vec3(nx, ny, nz).normalized();
+                    if (n.lengthSquared() < 0.5f) n = Vec3.UNIT_Z;
+                    // Two-sided lighting: match Oruto3dShaders normal flip toward camera ray.
+                    if (n.dot(viewDir) < 0f) n = n.negate();
+
+                    float hemiT = Math.clamp(n.y() * 0.5f + 0.5f, 0f, 1f);
+                    float hr = (gndLin.c0() + (skyLin.c0() - gndLin.c0()) * hemiT) * ambIntensity;
+                    float hg = (gndLin.c1() + (skyLin.c1() - gndLin.c1()) * hemiT) * ambIntensity;
+                    float hb = (gndLin.c2() + (skyLin.c2() - gndLin.c2()) * hemiT) * ambIntensity;
+
+                    float ndotl = Math.max(0f, n.dot(lightDir));
+                    float ndoth = Math.max(0f, n.dot(hVec));
+                    float spec = (float) Math.pow(ndoth, shininess) * specStrength;
+
+                    outR = ar * (hr + lkr * ndotl) + lkr * spec;
+                    outG = ag * (hg + lkg * ndotl) + lkg * spec;
+                    outB = ab * (hb + lkb * ndotl) + lkb * spec;
+                }
+
+                if (depth.writeEnabled()) zBuffer[idx] = z;
+                writePixel(idx, outR * aa, outG * aa, outB * aa, aa, blend);
+            }
+        }
+    }
+
+    /// Tests fragment depth {@code z} against stored {@code dst} using {@code op}.
+    private static boolean passesDepth(float z, float dst, GpuCompareOp op) {
+        return switch (op) {
+            case ALWAYS -> true;
+            case LESS -> z < dst;
+            case LESS_EQUAL -> z <= dst;
+            case GREATER -> z > dst;
+            case GREATER_EQUAL -> z >= dst;
+        };
+    }
+
+    /// Samples an RGBA8 texture with repeat/clamp wrapping matching default nearest or linear filtering.
+    private static int sampleTexture(Texture3d tex, float u, float v) {
+        int w = tex.width(), h = tex.height();
+        float fu = u - (float) Math.floor(u);
+        float fv = v - (float) Math.floor(v);
+        if (tex.filterMode() == GpuFilterMode.NEAREST) {
+            int tx = Math.clamp((int) (fu * w), 0, w - 1);
+            int ty = Math.clamp((int) (fv * h), 0, h - 1);
+            int off = (ty * w + tx) * 4;
+            return (tex.sampleByte(off) << 24)
+                    | (tex.sampleByte(off + 1) << 16)
+                    | (tex.sampleByte(off + 2) << 8)
+                    | tex.sampleByte(off + 3);
+        }
+        float sx = fu * w - 0.5f;
+        float sy = fv * h - 0.5f;
+        int x0 = Math.floorMod((int) Math.floor(sx), w);
+        int y0 = Math.floorMod((int) Math.floor(sy), h);
+        int x1 = (x0 + 1) % w;
+        int y1 = (y0 + 1) % h;
+        float tx = sx - (float) Math.floor(sx);
+        float ty = sy - (float) Math.floor(sy);
+        int o00 = (y0 * w + x0) * 4;
+        int o10 = (y0 * w + x1) * 4;
+        int o01 = (y1 * w + x0) * 4;
+        int o11 = (y1 * w + x1) * 4;
+        int r = bilerpByte(tex, o00, o10, o01, o11, 0, tx, ty);
+        int g = bilerpByte(tex, o00, o10, o01, o11, 1, tx, ty);
+        int b = bilerpByte(tex, o00, o10, o01, o11, 2, tx, ty);
+        int a = bilerpByte(tex, o00, o10, o01, o11, 3, tx, ty);
+        return (r << 24) | (g << 16) | (b << 8) | a;
+    }
+
+    /// Bilinearly interpolates one unsigned byte channel.
+    private static int bilerpByte(Texture3d tex, int o00, int o10, int o01, int o11, int ch, float tx, float ty) {
+        float c00 = tex.sampleByte(o00 + ch);
+        float c10 = tex.sampleByte(o10 + ch);
+        float c01 = tex.sampleByte(o01 + ch);
+        float c11 = tex.sampleByte(o11 + ch);
+        float top = c00 + (c10 - c00) * tx;
+        float bot = c01 + (c11 - c01) * tx;
+        return Math.clamp(Math.round(top + (bot - top) * ty), 0, 255);
+    }
+
+    /// Converts premultiplied linear RGBA to sRGB and either writes or Porter-Duff SRC_OVER blends into {@link #pixels}.
+    private void writePixel(int idx, float pr, float pg, float pb, float pa, boolean blend) {
+        float a = Math.clamp(pa, 0f, 1f);
+        float sr = Math.clamp(Color.linearToSrgb(Math.max(0f, pr)), 0f, 1f);
+        float sg = Math.clamp(Color.linearToSrgb(Math.max(0f, pg)), 0f, 1f);
+        float sb = Math.clamp(Color.linearToSrgb(Math.max(0f, pb)), 0f, 1f);
+        if (!blend) {
+            pixels[idx] = (Math.round(sr * 255f) << 24)
+                    | (Math.round(sg * 255f) << 16)
+                    | (Math.round(sb * 255f) << 8)
+                    | Math.round(a * 255f);
+            return;
+        }
+        int dst = pixels[idx];
+        float dr = Color.srgb8ToLinear((dst >>> 24) & 0xff);
+        float dg = Color.srgb8ToLinear((dst >>> 16) & 0xff);
+        float db = Color.srgb8ToLinear((dst >>> 8) & 0xff);
+        float da = (dst & 0xff) / 255f;
+        float invA = 1f - a;
+        float or = Math.max(0f, pr) + dr * invA;
+        float og = Math.max(0f, pg) + dg * invA;
+        float ob = Math.max(0f, pb) + db * invA;
+        float oa = Math.clamp(a + da * invA, 0f, 1f);
+        pixels[idx] = (Color.linearToSrgb8(or) << 24)
+                | (Color.linearToSrgb8(og) << 16)
+                | (Color.linearToSrgb8(ob) << 8)
+                | Math.round(oa * 255f);
+    }
+
+    /// Distance sort wrapper for translucent nodes.
+    @NotNullByDefault
+    private record SortItem(Node3d node, float distSq) {}
+}

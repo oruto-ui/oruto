@@ -4,11 +4,9 @@ import cloud.oruto.shader.bundle.ShaderBundle;
 import cloud.oruto.shader.bundle.ShaderEntryReflection;
 import cloud.oruto.shader.bundle.ShaderTarget;
 import cloud.oruto.shader.ir.ShaderType;
+import cloud.oruto.shader.ui.Oruto3dShaders;
 import cloud.oruto.shader.ui.OrutoUiShaders;
-import cloud.oruto.spi.gpu.GpuBlendState;
-import cloud.oruto.spi.gpu.GpuFilterMode;
-import cloud.oruto.spi.gpu.GpuLoadAction;
-import cloud.oruto.spi.gpu.GpuPipelineKind;
+import cloud.oruto.spi.gpu.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
@@ -34,6 +32,15 @@ final class VulkanPipelines implements AutoCloseable {
     @NotNullByDefault
     private record Pipeline(GpuPipelineKind kind, GpuBlendState blend, int format) {}
 
+    /// 3D render pass key covering color format and load ops.
+    @NotNullByDefault
+    private record Pass3d(int colorFormat, GpuLoadAction colorLoad, boolean clearDepth) {}
+
+    /// 3D pipeline cache key.
+    @NotNullByDefault
+    private record Pipeline3d(Gpu3dPipelineKind kind, GpuBlendState blend, GpuDepthState depth,
+                              GpuCullMode cull, GpuTopology topology, int colorFormat) {}
+
     /// Device owning all cached handles.
     private final VulkanDevice d;
     /// Named SPIR-V stages and host-side interface metadata.
@@ -56,6 +63,13 @@ final class VulkanPipelines implements AutoCloseable {
     private final long linear;
     /// Vulkan pipeline cache handle.
     private long cache;
+    /// Lazily initialized 3D mesh shader bundle, descriptor layout, pipeline layout, passes, and pipelines.
+    private @org.jetbrains.annotations.Nullable ShaderBundle meshShaders;
+    private final Map<String, Long> meshModules = new HashMap<>();
+    private final Map<Pass3d, Long> meshPasses = new HashMap<>();
+    private final Map<Pipeline3d, Long> meshPipelines = new HashMap<>();
+    long meshDescriptorLayout;
+    long meshLayout;
 
     /// Creates immutable resources while deferring pipeline specialization until first draw.
     VulkanPipelines(VulkanDevice d) {
@@ -290,8 +304,156 @@ final class VulkanPipelines implements AutoCloseable {
         if (handle != 0) d.vk.call(call, d.handle, handle, 0L);
     }
 
+    /// Lazily initializes 3D shader modules, descriptor set layout, and pipeline layout.
+    void ensureMesh3d() {
+        if (meshLayout != 0) return;
+        meshShaders = Oruto3dShaders.compileBundle();
+        try (var a = Arena.ofConfined()) {
+            for (var entry : meshShaders.entries().values()) {
+                byte[] code = meshShaders.payload(entry.name(), ShaderTarget.SPIRV_1_3);
+                var info = struct(a, 40, 16);
+                put(info, 24, code.length);
+                ptr(info, 32, a.allocate(code.length, 4).copyFrom(MemorySegment.ofArray(code)));
+                meshModules.put(entry.name(), create(a, CREATE_SHADER_MODULE, info));
+            }
+            var data = a.allocate(24L * 3, 8);
+            // binding 0: dynamic uniform buffer (VS | FS = 17)
+            i(data, 0, 0); i(data, 4, 8); i(data, 8, 1); i(data, 12, 17);
+            // binding 1: sampled image (FS = 16)
+            i(data, 24, 1); i(data, 28, 2); i(data, 32, 1); i(data, 36, 16);
+            // binding 2: sampler (FS = 16)
+            i(data, 48, 2); i(data, 52, 0); i(data, 56, 1); i(data, 60, 16);
+            var setInfo = struct(a, 32, 32);
+            i(setInfo, 20, 3);
+            ptr(setInfo, 24, data);
+            meshDescriptorLayout = create(a, CREATE_DESCRIPTOR_SET_LAYOUT, setInfo);
+
+            var layoutInfo = struct(a, 48, 30);
+            i(layoutInfo, 20, 1);
+            ptr(layoutInfo, 24, a.allocateFrom(JAVA_LONG, meshDescriptorLayout));
+            meshLayout = create(a, CREATE_PIPELINE_LAYOUT, layoutInfo);
+        }
+    }
+
+    /// Returns a 2-attachment color + D32_SFLOAT render pass.
+    long pass3d(int colorFormat, GpuLoadAction colorLoad, boolean clearDepth) {
+        ensureMesh3d();
+        return meshPasses.computeIfAbsent(new Pass3d(colorFormat, colorLoad, clearDepth), this::createPass3d);
+    }
+
+    /// Creates a color + depth render pass preserving both attachments.
+    private long createPass3d(Pass3d pass) {
+        try (var a = Arena.ofConfined()) {
+            int cLoad = switch (pass.colorLoad()) {
+                case LOAD -> 0;
+                case CLEAR -> 1;
+                case DONT_CARE -> 2;
+            };
+            int dLoad = pass.clearDepth() ? 1 : 0;
+            var attachments = a.allocateFrom(JAVA_INT,
+                    0, pass.colorFormat(), 1, cLoad, 0, 2, 1, 2, 2,
+                    0, 126, 1, dLoad, 0, 2, 1, 3, 3);
+            var subpass = a.allocate(72, 8);
+            i(subpass, 24, 1);
+            ptr(subpass, 32, a.allocateFrom(JAVA_INT, 0, 2));
+            ptr(subpass, 48, a.allocateFrom(JAVA_INT, 1, 3));
+            var info = struct(a, 64, 38);
+            i(info, 20, 2);
+            ptr(info, 24, attachments);
+            i(info, 32, 1);
+            ptr(info, 40, subpass);
+            return create(a, CREATE_RENDER_PASS, info);
+        }
+    }
+
+    /// Returns a cached 3D graphics pipeline.
+    long pipeline3d(Gpu3dPipelineKind kind, GpuBlendState blend, GpuDepthState depth,
+                    GpuCullMode cull, GpuTopology topology, int colorFormat) {
+        ensureMesh3d();
+        return meshPipelines.computeIfAbsent(
+                new Pipeline3d(kind, blend, depth, cull, topology, colorFormat), this::createPipeline3d);
+    }
+
+    /// Builds a 3D graphics pipeline with 64-byte per-vertex layout, CCW front faces, and hardware depth state.
+    private long createPipeline3d(Pipeline3d key) {
+        try (var a = Arena.ofConfined()) {
+            String vsName = key.kind() == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.VS_LIT : Oruto3dShaders.VS_UNLIT;
+            String fsName = key.kind() == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.FS_LIT : Oruto3dShaders.FS_UNLIT;
+            var stages = a.allocate(96, 8);
+            i(stages, 0, 18); i(stages, 20, 1); put(stages, 24, meshModules.get(vsName)); ptr(stages, 32, a.allocateFrom(vsName));
+            var fs = stages.asSlice(48);
+            i(fs, 0, 18); i(fs, 20, 16); put(fs, 24, meshModules.get(fsName)); ptr(fs, 32, a.allocateFrom(fsName));
+
+            var attrs = a.allocate(16L * 4, 4);
+            for (int idx = 0; idx < 4; idx++) {
+                i(attrs, idx * 16, idx);
+                i(attrs, idx * 16 + 4, 0);
+                i(attrs, idx * 16 + 8, 109); // VK_FORMAT_R32G32B32A32_SFLOAT
+                i(attrs, idx * 16 + 12, idx * 16);
+            }
+            var vInput = struct(a, 48, 19);
+            i(vInput, 20, 1);
+            ptr(vInput, 24, a.allocateFrom(JAVA_INT, 0, Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, 0));
+            i(vInput, 32, 4);
+            ptr(vInput, 40, attrs);
+
+            var assembly = struct(a, 32, 20);
+            i(assembly, 20, key.topology() == GpuTopology.LINES ? 1 : 3);
+            var viewport = struct(a, 48, 22);
+            i(viewport, 20, 1);
+            i(viewport, 32, 1);
+            var raster = struct(a, 64, 23);
+            i(raster, 32, switch (key.cull()) {
+                case NONE -> 0;
+                case FRONT -> 1;
+                case BACK -> 2;
+            });
+            i(raster, 36, 0); // VK_FRONT_FACE_COUNTER_CLOCKWISE
+            f(raster, 56, 1f);
+            var multisample = struct(a, 48, 24);
+            i(multisample, 20, 1);
+            var depth = struct(a, 72, 25);
+            i(depth, 20, key.depth().testEnabled() ? 1 : 0);
+            i(depth, 24, key.depth().writeEnabled() ? 1 : 0);
+            i(depth, 28, switch (key.depth().compareOp()) {
+                case LESS -> 1;
+                case LESS_EQUAL -> 3;
+                case GREATER -> 4;
+                case GREATER_EQUAL -> 6;
+                case ALWAYS -> 7;
+            });
+            var dynamic = struct(a, 32, 27);
+            i(dynamic, 20, 2);
+            ptr(dynamic, 24, a.allocateFrom(JAVA_INT, 0, 1));
+
+            var info = struct(a, 144, 28);
+            i(info, 20, 2);
+            ptr(info, 24, stages);
+            ptr(info, 32, vInput);
+            ptr(info, 40, assembly);
+            ptr(info, 56, viewport);
+            ptr(info, 64, raster);
+            ptr(info, 72, multisample);
+            ptr(info, 80, depth);
+            ptr(info, 88, blend(a, key.blend()));
+            ptr(info, 96, dynamic);
+            put(info, 104, meshLayout);
+            put(info, 112, pass3d(key.colorFormat(), GpuLoadAction.LOAD, false));
+            i(info, 136, -1);
+            var out = a.allocate(JAVA_LONG);
+            d.check(d.vk.call(CREATE_GRAPHICS_PIPELINES, d.handle, cache, 1, info, 0L, out));
+            return out.get(JAVA_LONG, 0);
+        }
+    }
+
     /// Also handles partial initialization failures.
     private void destroy() {
+        for (long p : meshPipelines.values()) release(DESTROY_PIPELINE, p);
+        for (long p : meshPasses.values()) release(DESTROY_RENDER_PASS, p);
+        for (long m : meshModules.values()) release(DESTROY_SHADER_MODULE, m);
+        release(DESTROY_PIPELINE_LAYOUT, meshLayout);
+        release(DESTROY_DESCRIPTOR_SET_LAYOUT, meshDescriptorLayout);
+        meshLayout = meshDescriptorLayout = 0;
         for (long p : pipelines.values()) release(DESTROY_PIPELINE, p);
         for (long p : passes.values()) release(DESTROY_RENDER_PASS, p);
         for (long p : modules.values()) release(DESTROY_SHADER_MODULE, p);

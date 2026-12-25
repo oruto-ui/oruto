@@ -17,13 +17,26 @@ final class ExternalTextureCache {
     private final Set<ExternalSurfaceId> seen = new HashSet<>();
     /// Native handles waiting for this submission's fence.
     private final ArrayList<Runnable> releases = new ArrayList<>();
-    /// Current sampled resource.
+    /// Dirty offscreen 3D passes scheduled to execute before the main 2D UI pass.
+    private final ArrayList<Pending3d> pending3d = new ArrayList<>();
+    /// Current sampled resource and optional companion depth buffer for 3D surfaces.
     @NotNullByDefault
     record Entry(GpuTexture texture, boolean premultiplied, long revision, @Nullable ImportedTexture imported,
-                 @Nullable Runnable callback) {}
+                 @Nullable Runnable callback, @Nullable GpuTexture depth) {}
+    /// One queued offscreen 3D render pass executed inside the frame encoder.
+    @NotNullByDefault
+    record Pending3d(Gpu3dSurfaceProducer producer, GpuTexture color, GpuTexture depth) {}
 
     /// Uses the caller's queue.
     ExternalTextureCache(PagedAtlasCache atlas) { this.atlas = atlas; }
+
+    /// Returns and clears all queued 3D passes for the current frame submission.
+    List<Pending3d> drainPending3d() {
+        if (pending3d.isEmpty()) return List.of();
+        var copy = List.copyOf(pending3d);
+        pending3d.clear();
+        return copy;
+    }
 
     /// Updates a stable allocation or replaces its native import.
     @Nullable Entry resolve(ExternalSurfaceId id, @Nullable GpuExternalSurface source) {
@@ -36,7 +49,8 @@ final class ExternalTextureCache {
         Entry next;
         if (source instanceof GpuExternalSurface.PixelSurface pixel) {
             var f = pixel.frame();
-            boolean reuse = old != null && old.imported == null && old.texture.width() == f.width()
+            boolean reuse = old != null && old.imported == null && old.depth == null
+                    && old.texture.width() == f.width()
                     && old.texture.height() == f.height() && old.texture.format() == f.format();
             if (reuse && old.revision == f.revision()) return old;
             var texture = reuse ? old.texture : atlas.device.createTexture(new GpuTextureDescriptor(f.width(), f.height(),
@@ -52,7 +66,33 @@ final class ExternalTextureCache {
                 if (!reuse) texture.close();
                 throw failure;
             }
-            next = new Entry(texture, f.premultipliedAlpha(), f.revision(), null, null);
+            next = new Entry(texture, f.premultipliedAlpha(), f.revision(), null, null, null);
+        } else if (source instanceof GpuExternalSurface.Rendered3d r3d) {
+            if (!atlas.device.capabilities().supports3dDepthPass()) {
+                if (old != null) retire(entries.remove(id), true);
+                return null;
+            }
+            boolean reuse = old != null && old.depth != null
+                    && old.texture.width() == r3d.width() && old.texture.height() == r3d.height();
+            if (reuse && old.revision == r3d.revision()) return old;
+            GpuTexture color = reuse ? old.texture : atlas.device.createTexture(new GpuTextureDescriptor(
+                    r3d.width(), r3d.height(), GpuTextureFormat.RGBA8_UNORM,
+                    GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask(), "3D surface color"));
+            GpuTexture depth;
+            if (reuse) {
+                depth = Objects.requireNonNull(old.depth);
+            } else {
+                try {
+                    depth = atlas.device.createTexture(new GpuTextureDescriptor(
+                            r3d.width(), r3d.height(), GpuTextureFormat.DEPTH32_FLOAT,
+                            GpuTextureUsage.DEPTH_ATTACHMENT.mask(), "3D surface depth"));
+                } catch (RuntimeException | Error failure) {
+                    color.close();
+                    throw failure;
+                }
+            }
+            pending3d.add(new Pending3d(r3d.producer(), color, depth));
+            next = new Entry(color, true, r3d.revision(), null, null, depth);
         } else {
             var f = ((GpuExternalSurface.SharedSurface) source).frame();
             boolean reuse = old != null && old.imported != null && old.imported.descriptor().equals(f.descriptor());
@@ -69,7 +109,7 @@ final class ExternalTextureCache {
                 if (f.onGpuRelease() != null) f.onGpuRelease().run();
                 throw failure;
             }
-            next = new Entry(imported.texture(), f.premultipliedAlpha(), f.revision(), imported, f.onGpuRelease());
+            next = new Entry(imported.texture(), f.premultipliedAlpha(), f.revision(), imported, f.onGpuRelease(), null);
         }
         entries.put(id, next);
         if (old != null) retire(old, old.texture != next.texture);
@@ -78,7 +118,10 @@ final class ExternalTextureCache {
 
     /// Retires frame leases separately from reused handles.
     private void retire(Entry entry, boolean close) {
-        if (close) releases.add(entry.imported == null ? entry.texture::close : entry.imported::close);
+        if (close) {
+            releases.add(entry.imported == null ? entry.texture::close : entry.imported::close);
+            if (entry.depth != null) releases.add(entry.depth::close);
+        }
         if (entry.callback != null) releases.add(entry.callback);
     }
 
@@ -97,6 +140,7 @@ final class ExternalTextureCache {
 
     /// Enqueues all releases behind the last possible read.
     void finish(long fence) {
+        pending3d.clear();
         for (int i = 0; i < releases.size(); i++)
             atlas.tracker.retireOwned(atlas.device.primaryQueue(), fence, releases.get(i));
         releases.clear();

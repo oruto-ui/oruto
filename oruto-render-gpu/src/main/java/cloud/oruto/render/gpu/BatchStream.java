@@ -204,6 +204,11 @@ final class BatchStream {
 
     /// Uploads once, then submits all passes on the primary queue.
     long submit(StripRasterizer strips) {
+        return submit(strips, java.util.List.of());
+    }
+
+    /// Executes any dirty offscreen 3D passes before submitting the 2D UI passes inside one command encoder.
+    long submit(StripRasterizer strips, java.util.List<ExternalTextureCache.Pending3d> passes3d) {
         samples(strips);
         for (int p = 0; p < passCount; p++) pack(passes[p].first, end(p));
         long bytes = (long) count * GpuInstanceLayout.STRIDE_BYTES;
@@ -217,6 +222,10 @@ final class BatchStream {
             buffer.upload(upload, 0, 0, bytes);
         }
         try (var encoder = device.beginFrame()) {
+            for (int i = 0; i < passes3d.size(); i++) {
+                var p3d = passes3d.get(i);
+                p3d.producer().render(device, encoder, p3d.color(), p3d.depth());
+            }
             for (int p = 0; p < passCount; p++) encode(encoder, passes[p], end(p));
             fence = device.submit(encoder);
             return fence;

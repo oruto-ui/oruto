@@ -1,6 +1,7 @@
 package cloud.oruto.platform.web;
 
 import cloud.oruto.platform.web.internal.net.Connection;
+import cloud.oruto.shader.ui.Oruto3dShaders;
 import cloud.oruto.shader.ui.OrutoUiShaders;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.surface.RemoteGpuCapability;
@@ -87,6 +88,7 @@ final class WebGpuSession implements RemoteGpuCapability {
         }
         @Nullable String wgslInit = needWebGpu
                 ? Wire.message("gpu_init", surface.id, "api", "webgpu", "wgsl", OrutoUiShaders.wgslSource(),
+                        "wgsl3d", Oruto3dShaders.wgslSource(),
                         "entryNames", names, "bindings", bindings)
                 : null;
         @Nullable String esslInit = null;
@@ -95,8 +97,13 @@ final class WebGpuSession implements RemoteGpuCapability {
             for (String entryName : names) {
                 essl.put(entryName, OrutoUiShaders.essl300Source(entryName));
             }
+            var essl3d = new LinkedHashMap<String, String>(4);
+            for (String entry3d : List.of(Oruto3dShaders.VS_LIT, Oruto3dShaders.FS_LIT,
+                    Oruto3dShaders.VS_UNLIT, Oruto3dShaders.FS_UNLIT)) {
+                essl3d.put(entry3d, Oruto3dShaders.essl300Source(entry3d));
+            }
             esslInit = Wire.message("gpu_init", surface.id, "api", "webgl2", "essl", essl,
-                    "entryNames", names, "bindings", bindings);
+                    "essl3d", essl3d, "entryNames", names, "bindings", bindings);
         }
         synchronized (this) {
             if (!isRemoteGpuReady() || peers.isEmpty()) throw new GpuDeviceLostException("Browser GPU disconnected");

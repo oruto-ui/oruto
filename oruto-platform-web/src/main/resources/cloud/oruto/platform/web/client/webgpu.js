@@ -1,6 +1,8 @@
 // GPU_BATCH uses network byte order for command fields and native little-endian instance payloads.
-const formats = ["rgba8unorm", "bgra8unorm", "r8unorm", "rgba16float"];
-const texelBytes = [4, 4, 1, 8];
+const formats = ["rgba8unorm", "bgra8unorm", "r8unorm", "rgba16float", "depth32float"];
+const texelBytes = [4, 4, 1, 8, 4];
+const compareOps = ["always", "less", "less-equal", "greater", "greater-equal"];
+const cullModes = ["none", "back", "front"];
 const blendFactors = [
     ["one", "one-minus-src-alpha"], ["one", "zero"], ["zero", "zero"],
     ["one-minus-dst-alpha", "one"], ["dst-alpha", "zero"], ["zero", "src-alpha"],
@@ -42,6 +44,15 @@ export class WebGpuRenderer {
         this.pipelines = new Map();
         this.entries = init.entryNames;
         this.module = device.createShaderModule({code: init.wgsl});
+        this.module3d = init.wgsl3d ? device.createShaderModule({code: init.wgsl3d}) : null;
+        this.pipelines3d = new Map();
+        this.layout3d = device.createBindGroupLayout({entries: [
+            {binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+                buffer: {type: "uniform", minBindingSize: 256}},
+            {binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: {}},
+            {binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: {}}
+        ]});
+        this.pipelineLayout3d = device.createPipelineLayout({bindGroupLayouts: [this.layout3d]});
         this.alignment = Math.max(32, device.limits.minUniformBufferOffsetAlignment);
         this.layout = device.createBindGroupLayout({entries: [
             {binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
@@ -83,12 +94,47 @@ export class WebGpuRenderer {
 
     createTexture(reader) {
         const id = reader.uint(), size = [reader.uint(), reader.uint()];
-        const type = reader.byte(), render = !!(reader.uint() & 2);
-        const format = formats[type] + (render && type < 2 ? "-srgb" : "");
-        const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST |
-            GPUTextureUsage.COPY_SRC | (render ? GPUTextureUsage.RENDER_ATTACHMENT : 0);
+        const type = reader.byte(), usageMask = reader.uint();
+        const isDepth = type === 4;
+        const render = !!(usageMask & 2);
+        const format = formats[type] + (!isDepth && render && type < 2 ? "-srgb" : "");
+        const usage = isDepth
+            ? GPUTextureUsage.RENDER_ATTACHMENT | (usageMask & 1 ? GPUTextureUsage.TEXTURE_BINDING : 0)
+            : GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST |
+              GPUTextureUsage.COPY_SRC | (render ? GPUTextureUsage.RENDER_ATTACHMENT : 0);
         const texture = this.device.createTexture({size, format, usage});
         this.textures.set(id, {texture, format, view: texture.createView(), bpp: texelBytes[type]});
+    }
+
+    pipeline3d(kind, blend, depthTest, depthWrite, compareOp, cullMode, topology, format) {
+        const key = `${kind}/${blend}/${depthTest}/${depthWrite}/${compareOp}/${cullMode}/${topology}/${format}`;
+        if (!this.pipelines3d.has(key)) {
+            const [srcFactor, dstFactor] = blendFactors[blend];
+            const color = {srcFactor, dstFactor};
+            const alpha = {...color, dstFactor: dstFactor === "one-minus-src" ? "one-minus-src-alpha" : dstFactor};
+            const vsEntry = kind === 0 ? "vs_mesh3d_lit" : "vs_mesh3d_unlit";
+            const fsEntry = kind === 0 ? "fs_mesh3d_lit" : "fs_mesh3d_unlit";
+            this.pipelines3d.set(key, this.device.createRenderPipeline({
+                layout: this.pipelineLayout3d,
+                vertex: {module: this.module3d, entryPoint: vsEntry,
+                    buffers: [{arrayStride: 64, stepMode: "vertex",
+                        attributes: [0, 1, 2, 3].map(shaderLocation =>
+                            ({shaderLocation, format: "float32x4", offset: 16 * shaderLocation}))}]},
+                fragment: {module: this.module3d, entryPoint: fsEntry,
+                    targets: [{format, blend: {color, alpha}}]},
+                primitive: {
+                    topology: topology === 1 ? "line-list" : "triangle-list",
+                    frontFace: "ccw",
+                    cullMode: cullModes[cullMode] || "none"
+                },
+                depthStencil: {
+                    format: "depth32float",
+                    depthWriteEnabled: !!depthWrite,
+                    depthCompare: depthTest ? (compareOps[compareOp] || "less") : "always"
+                }
+            }));
+        }
+        return this.pipelines3d.get(key);
     }
 
     // WebGPU writes whole words. Keep neighboring bytes intact for arbitrary byte-range updates.
@@ -189,8 +235,13 @@ export class WebGpuRenderer {
             switch (reader.byte()) {
                 case 1: {
                     const id = reader.uint(), size = Math.ceil(reader.uint() / 4) * 4;
-                    reader.uint();
-                    const buffer = device.createBuffer({size, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST});
+                    const usageMask = reader.uint();
+                    let usage = GPUBufferUsage.COPY_DST;
+                    if (usageMask & 1 || usageMask & 4) usage |= GPUBufferUsage.VERTEX;
+                    if (usageMask & 2) usage |= GPUBufferUsage.INDEX;
+                    if (usageMask & 8) usage |= GPUBufferUsage.UNIFORM;
+                    if (usage === GPUBufferUsage.COPY_DST) usage |= GPUBufferUsage.VERTEX;
+                    const buffer = device.createBuffer({size, usage});
                     buffers.set(id, {buffer, bytes: new Uint8Array(size)});
                     break;
                 }
@@ -234,6 +285,56 @@ export class WebGpuRenderer {
                 case 9: draw(); break;
                 case 10: pass.end(); break;
                 case 11: reader.at += 16; break;
+                case 12: {
+                    const colorId = reader.uint(), depthId = reader.uint(), action = reader.byte();
+                    const clear = reader.vec(), clearDepth = !!reader.byte(), clearDepthVal = reader.float();
+                    viewport = scissor = reader.rect();
+                    target = colorId ? textures.get(colorId) : backbuffer();
+                    const depth = textures.get(depthId);
+                    pass = commands.beginRenderPass({
+                        colorAttachments: [{view: target.view, loadOp: action === 1 ? "load" : "clear",
+                            storeOp: "store", clearValue: clear}],
+                        depthStencilAttachment: {view: depth.view,
+                            depthLoadOp: clearDepth ? "clear" : "load",
+                            depthStoreOp: "store", depthClearValue: clearDepthVal}
+                    });
+                    pass.setViewport(...viewport, 0, 1);
+                    pass.setScissorRect(...scissor);
+                    break;
+                }
+                case 13:
+                    scissor = reader.rect();
+                    pass.setScissorRect(...scissor);
+                    break;
+                case 14: {
+                    const kind = reader.byte(), blend = reader.byte();
+                    const dTest = reader.byte(), dWrite = reader.byte(), cmpOp = reader.byte();
+                    const cull = reader.byte(), topo = reader.byte();
+                    const vbId = reader.uint(), vbOff = reader.uint(), vCount = reader.uint();
+                    const ibId = reader.uint(), ibOff = reader.uint(), iCount = reader.uint();
+                    const ubId = reader.uint(), ubOff = reader.uint();
+                    const texId = reader.uint(), filter = reader.byte();
+                    const vb = buffers.get(vbId).buffer;
+                    const ub = buffers.get(ubId).buffer;
+                    const texView = texId === 0 ? this.empty
+                        : texId === 0xffffffff ? backbuffer().view : textures.get(texId).view;
+                    const group = device.createBindGroup({layout: this.layout3d, entries: [
+                        {binding: 0, resource: {buffer: ub, offset: ubOff, size: 256}},
+                        {binding: 1, resource: texView},
+                        {binding: 2, resource: this.samplers[filter]}
+                    ]});
+                    pass.setPipeline(this.pipeline3d(kind, blend, dTest, dWrite, cmpOp, cull, topo, target.format));
+                    pass.setBindGroup(0, group);
+                    pass.setVertexBuffer(0, vb, vbOff);
+                    if (ibId) {
+                        pass.setIndexBuffer(buffers.get(ibId).buffer, "uint32", ibOff);
+                        pass.drawIndexed(iCount);
+                    } else {
+                        pass.draw(vCount);
+                    }
+                    break;
+                }
+                case 15: pass.end(); break;
                 default: throw new Error("Unknown GPU command");
             }
         }

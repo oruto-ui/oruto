@@ -356,6 +356,14 @@ gr-img-format = الصيغة
 gr-img-fit = الملاءمة
 gr-img-nearest = أقرب جار
 gr-img-meta = { $format } · { INTEGER($bytes) } بايت · { INTEGER($micros) } us
+gr-3d-title = منفذ عرض Z-Buffer ثلاثي الأبعاد
+gr-3d-reset = إعادة ضبط العرض
+gr-3d-lit = تظليل مضاء
+gr-3d-autorotate = تدوير تلقائي
+gr-3d-hw = GPU 3D
+gr-3d-sw = Software Z-Buffer
+gr-3d-pick-none = انقر على أي جسم ثلاثي الأبعاد لاختياره
+gr-3d-pick-hit = { $id } ({ NUMBER($x, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($y, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($z, minimumFractionDigits: 2, maximumFractionDigits: 2) })
 
 ## WebView & Hybrid
 wv-title = مساحة العمل الهجينة

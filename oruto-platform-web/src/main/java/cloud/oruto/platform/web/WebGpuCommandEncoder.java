@@ -4,15 +4,22 @@ import cloud.oruto.spi.gpu.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// One ordered sequence of browser render passes.
+/// One ordered sequence of browser 2D and hardware Z-buffered 3D render passes.
 @NotNullByDefault
-final class WebGpuCommandEncoder implements GpuCommandEncoder {
+final class WebGpuCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
     /// Generation owning every referenced handle.
     private final WebGpuDevice device;
     /// Pass nesting state.
     boolean inPass;
+    /// Whether the active pass is a 3D depth pass.
+    private boolean in3dPass;
     /// Submission or cancellation permanently ends recording.
     boolean ended;
+
+    /// Exposes the hardware Z-buffer 3D command capability.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == Gpu3dCapability.class ? type.cast(this) : null;
+    }
 
     /// Begins with no attachment bound.
     WebGpuCommandEncoder(WebGpuDevice device) { this.device = device; }
@@ -91,8 +98,76 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder {
     /// Completes the active pass.
     @Override public void endRenderPass() {
         require(true);
+        if (in3dPass) throw new IllegalStateException("Expected end3dPass");
         device.commands.op(10);
         inPass = false;
+    }
+
+    // --- Gpu3dCapability ---
+
+    @Override public void begin3dPass(GpuTexture colorTarget, GpuTexture depthTarget, GpuLoadOp colorLoadOp,
+                                      boolean clearDepth, float clearDepthValue, GpuViewport vp) {
+        require(false);
+        if (depthTarget.format() != GpuTextureFormat.DEPTH32_FLOAT) {
+            throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
+        }
+        int colorId = ((WebGpuTexture) colorTarget).handle(device);
+        int depthId = ((WebGpuTexture) depthTarget).handle(device);
+        var c = colorLoadOp.clearColor().toLinearSrgb();
+        float a = c.alpha();
+        device.commands.op(12).word(colorId).word(depthId).octet(colorLoadOp.action().ordinal())
+                .scalar(c.c0() * a).scalar(c.c1() * a).scalar(c.c2() * a).scalar(a)
+                .octet(clearDepth ? 1 : 0).scalar(clearDepthValue)
+                .word(vp.x()).word(vp.y()).word(vp.width()).word(vp.height());
+        inPass = true;
+        in3dPass = true;
+    }
+
+    @Override public void set3dScissor(int x, int y, int width, int height) {
+        require(true);
+        if (!in3dPass) throw new IllegalStateException("No active 3D pass");
+        device.commands.op(13).word(x).word(y).word(width).word(height);
+    }
+
+    @Override public void drawMesh3d(Gpu3dPipelineKind pipeline, GpuBlendState blendState, GpuDepthState depthState,
+                                     GpuCullMode cullMode, GpuTopology topology,
+                                     GpuBuffer vertexBuffer, int vertexOffsetBytes, int vertexCount,
+                                     @Nullable GpuBuffer indexBuffer, int indexOffsetBytes, int indexCount,
+                                     GpuBuffer uniformBuffer, int uniformOffsetBytes,
+                                     @Nullable GpuTexture albedoTexture, GpuFilterMode filter) {
+        require(true);
+        if (!in3dPass) throw new IllegalStateException("No active 3D pass");
+        if (!(vertexBuffer instanceof WebGpuBuffer vb) || vb.device != device || vb.closed) {
+            throw new IllegalArgumentException("Invalid vertex buffer");
+        }
+        if (!(uniformBuffer instanceof WebGpuBuffer ub) || ub.device != device || ub.closed) {
+            throw new IllegalArgumentException("Invalid uniform buffer");
+        }
+        int ibId = 0;
+        if (indexBuffer != null) {
+            if (!(indexBuffer instanceof WebGpuBuffer ib) || ib.device != device || ib.closed) {
+                throw new IllegalArgumentException("Invalid index buffer");
+            }
+            ibId = ib.id;
+        }
+        int texId = texture(albedoTexture);
+        device.commands.op(14)
+                .octet(pipeline.ordinal()).octet(blendState.ordinal())
+                .octet(depthState.testEnabled() ? 1 : 0).octet(depthState.writeEnabled() ? 1 : 0)
+                .octet(depthState.compareOp().ordinal())
+                .octet(cullMode.ordinal()).octet(topology.ordinal())
+                .word(vb.id).word(vertexOffsetBytes).word(vertexCount)
+                .word(ibId).word(indexOffsetBytes).word(indexCount)
+                .word(ub.id).word(uniformOffsetBytes)
+                .word(texId).octet(filter.ordinal());
+    }
+
+    @Override public void end3dPass() {
+        require(true);
+        if (!in3dPass) throw new IllegalStateException("No active 3D pass");
+        device.commands.op(15);
+        inPass = false;
+        in3dPass = false;
     }
 
     /// Cancels unfinished command streams.

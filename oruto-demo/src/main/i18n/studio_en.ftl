@@ -352,6 +352,14 @@ gr-img-format = Format
 gr-img-fit = Fit
 gr-img-nearest = Nearest sampling
 gr-img-meta = { $format } · { INTEGER($bytes) } bytes · { INTEGER($micros) } us decode
+gr-3d-title = Interactive Z-Buffer 3D Viewport
+gr-3d-reset = Reset View
+gr-3d-lit = Lit Shading
+gr-3d-autorotate = Auto-Rotate
+gr-3d-hw = GPU 3D
+gr-3d-sw = Software Z-Buffer
+gr-3d-pick-none = Click any 3D object to pick
+gr-3d-pick-hit = Picked { $id } at ({ NUMBER($x, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($y, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($z, minimumFractionDigits: 2, maximumFractionDigits: 2) })
 
 ## WebView & Hybrid
 wv-title = Hybrid Workbench

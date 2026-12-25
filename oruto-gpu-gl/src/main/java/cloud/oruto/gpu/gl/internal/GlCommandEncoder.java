@@ -10,11 +10,18 @@ import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 
 /// Zero-allocation OpenGL 3.3 Core / OpenGL ES 3.0 command encoder reusing device-owned scratch state.
 @NotNullByDefault
-final class GlCommandEncoder implements GpuCommandEncoder {
+final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
     /// Owning logical device.
     private final GlDevice device;
     /// Active render target for the open pass.
     private @Nullable GlTexture target;
+    /// True while recording inside a hardware Z-buffered 3D pass.
+    private boolean in3dPass;
+
+    /// Exposes the hardware Z-buffer 3D command capability.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == Gpu3dCapability.class ? type.cast(this) : null;
+    }
     /// Active viewport for the open pass.
     private int vpX, vpY, vpW, vpH;
     /// Reusable snapshot textures for feedback-loop avoidance and separable blend backdrops.
@@ -364,8 +371,187 @@ final class GlCommandEncoder implements GpuCommandEncoder {
 
     /// Ends the active render pass.
     @Override public void endRenderPass() {
-        if (closed || target == null) throw new IllegalStateException("No active pass");
+        if (closed || target == null || in3dPass) throw new IllegalStateException("No active pass");
         target = null;
+    }
+
+    // --- Gpu3dCapability ---
+
+    @Override public void begin3dPass(GpuTexture colorTarget, GpuTexture depthTarget, GpuLoadOp colorLoadOp,
+                                      boolean clearDepth, float clearDepthValue, GpuViewport vp) {
+        if (closed || sealed || target != null) throw new IllegalStateException("Invalid 3D pass start");
+        var color = device.texture(colorTarget);
+        var depth = device.texture(depthTarget);
+        if (depth.format() != GpuTextureFormat.DEPTH32_FLOAT) {
+            throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
+        }
+        if (color.width() != depth.width() || color.height() != depth.height()) {
+            throw new IllegalArgumentException("Color and depth attachment dimensions must match");
+        }
+        device.ensureCurrent();
+        device.ensureMesh3d();
+        var gl = device.gl;
+        target = color;
+        in3dPass = true;
+        vpX = vp.x(); vpY = vp.y(); vpW = vp.width(); vpH = vp.height();
+
+        int fbo = device.depthFbo();
+        gl.bindFramebuffer(GL_FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color.handle, 0);
+        gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth.handle, 0);
+        int status = gl.checkFramebufferStatus(GL_FRAMEBUFFER);
+        if (status != GL_FRAMEBUFFER_COMPLETE) {
+            throw new IllegalStateException("Incomplete 3D framebuffer: 0x" + Integer.toHexString(status));
+        }
+
+        gl.viewport(vpX, vpY, vpW, vpH);
+        gl.bindVertexArray(device.meshVao());
+        gl.enable(GL_BLEND);
+        gl.enable(GL_SCISSOR_TEST);
+        gl.colorMask(true, true, true, true);
+        gl.blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+        // GlslEmitter flips clip-space Y into top-left FBO row 0, inverting triangle winding inside the FBO.
+        gl.frontFace(GL_CW);
+
+        int clearMask = 0;
+        if (colorLoadOp.action() == GpuLoadAction.CLEAR) {
+            var c = colorLoadOp.clearColor().toLinearSrgb();
+            float a = c.alpha();
+            float r = c.c0() * a, g = c.c1() * a, b = c.c2() * a;
+            if (device.isGles() && color.internalFormat == GL_SRGB8_ALPHA8) {
+                r = Color.linearToSrgb(r);
+                g = Color.linearToSrgb(g);
+                b = Color.linearToSrgb(b);
+            }
+            gl.clearColor(r, g, b, a);
+            clearMask |= GL_COLOR_BUFFER_BIT;
+        }
+        if (clearDepth) {
+            gl.depthMask(true);
+            gl.clearDepth(clearDepthValue);
+            clearMask |= GL_DEPTH_BUFFER_BIT;
+        }
+        if (clearMask != 0) {
+            gl.disable(GL_SCISSOR_TEST);
+            gl.clear(clearMask);
+            gl.enable(GL_SCISSOR_TEST);
+        }
+        scissorW = -1;
+        applyScissor(vpX, vpY, vpW, vpH);
+        boundProgram = -1;
+        boundBlend = null;
+        boundSampler0 = boundSampler1 = -1;
+        boundTex0 = boundTex1 = boundTex2 = -1;
+        uniformValid = false;
+    }
+
+    @Override public void set3dScissor(int x, int y, int width, int height) {
+        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        setScissor(x, y, width, height);
+    }
+
+    @Override public void drawMesh3d(Gpu3dPipelineKind pipeline, GpuBlendState blendState, GpuDepthState depthState,
+                                     GpuCullMode cullMode, GpuTopology topology,
+                                     GpuBuffer vertexBuffer, int vertexOffsetBytes, int vertexCount,
+                                     @Nullable GpuBuffer indexBuffer, int indexOffsetBytes, int indexCount,
+                                     GpuBuffer uniformBuffer, int uniformOffsetBytes,
+                                     @Nullable GpuTexture albedoTexture, GpuFilterMode filter) {
+        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        if (!(vertexBuffer instanceof GlBuffer vb) || vb.device != device || vb.closed) {
+            throw new IllegalArgumentException("Invalid vertex buffer");
+        }
+        if (!(uniformBuffer instanceof GlBuffer ub) || ub.device != device || ub.closed) {
+            throw new IllegalArgumentException("Invalid uniform buffer");
+        }
+        if (vertexOffsetBytes < 0 || uniformOffsetBytes < 0
+                || uniformOffsetBytes + (long) Gpu3dPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
+            throw new IllegalArgumentException("Buffer offset out of bounds");
+        }
+        var gl = device.gl;
+        int prog = device.meshProgram(pipeline);
+        gl.useProgram(prog);
+        applyBlend(gl, blendState);
+
+        if (depthState.testEnabled()) {
+            gl.enable(GL_DEPTH_TEST);
+            gl.depthFunc(switch (depthState.compareOp()) {
+                case ALWAYS -> GL_ALWAYS;
+                case LESS -> GL_LESS;
+                case LESS_EQUAL -> GL_LEQUAL;
+                case GREATER -> GL_GREATER;
+                case GREATER_EQUAL -> GL_GEQUAL;
+            });
+        } else {
+            gl.disable(GL_DEPTH_TEST);
+        }
+        gl.depthMask(depthState.writeEnabled());
+
+        if (cullMode == GpuCullMode.NONE) {
+            gl.disable(GL_CULL_FACE);
+        } else {
+            gl.enable(GL_CULL_FACE);
+            gl.cullFace(cullMode == GpuCullMode.BACK ? GL_BACK : GL_FRONT);
+        }
+
+        if (uniformOffsetBytes % device.uboAlignment == 0) {
+            gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, ub.handle,
+                    uniformOffsetBytes, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+        } else {
+            gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, device.meshUniformBuffer(),
+                    0, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+        }
+
+        gl.bindBuffer(GL_ARRAY_BUFFER, vb.handle);
+        for (int i = 0; i < 4; i++) {
+            gl.enableVertexAttribArray(i);
+            gl.vertexAttribPointer(i, 4, GL_FLOAT, false,
+                    Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, vertexOffsetBytes + i * 16L);
+            gl.vertexAttribDivisor(i, 0);
+        }
+
+        int texHandle = albedoTexture == null ? device.dummyTexture.handle : device.texture(albedoTexture).handle;
+        int smp = filter == GpuFilterMode.LINEAR ? device.linearSampler : device.nearestSampler;
+        gl.activeTexture(GL_TEXTURE0);
+        gl.bindTexture(GL_TEXTURE_2D, texHandle);
+        gl.bindSampler(0, smp);
+        device.textureUnitDirty[0] = true;
+
+        int glMode = topology == GpuTopology.LINES ? GL_LINES : GL_TRIANGLES;
+        if (indexBuffer != null) {
+            if (!(indexBuffer instanceof GlBuffer ib) || ib.device != device || ib.closed) {
+                throw new IllegalArgumentException("Invalid index buffer");
+            }
+            if (indexOffsetBytes < 0 || indexOffsetBytes + (long) indexCount * 4L > ib.byteSize()) {
+                throw new IllegalArgumentException("Index span out of bounds");
+            }
+            gl.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib.handle);
+            gl.drawElements(glMode, indexCount, GL_UNSIGNED_INT, indexOffsetBytes);
+        } else {
+            gl.drawArrays(glMode, 0, vertexCount);
+        }
+    }
+
+    @Override public void end3dPass() {
+        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        var gl = device.gl;
+        gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+        gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+        gl.bindFramebuffer(GL_FRAMEBUFFER, 0);
+        gl.bindVertexArray(device.vao);
+        gl.disable(GL_DEPTH_TEST);
+        gl.disable(GL_CULL_FACE);
+        gl.depthMask(true);
+        gl.frontFace(GL_CCW);
+        device.invalidateVertexBuffer();
+        device.textureUnitDirty[0] = true;
+        target = null;
+        in3dPass = false;
+        boundProgram = -1;
+        boundBlend = null;
+        boundSampler0 = boundSampler1 = -1;
+        boundTex0 = boundTex1 = boundTex2 = -1;
+        scissorW = -1;
+        uniformValid = false;
     }
 
     /// Validates that the encoder is ready for queue submission.
@@ -387,6 +573,7 @@ final class GlCommandEncoder implements GpuCommandEncoder {
         if (closed) return;
         closed = true;
         target = null;
+        in3dPass = false;
         device.finishEncoder(this);
     }
 }

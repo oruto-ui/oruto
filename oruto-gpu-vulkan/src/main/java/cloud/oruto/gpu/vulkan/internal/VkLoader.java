@@ -404,4 +404,24 @@ final class VkLoader implements AutoCloseable {
             throw new IllegalStateException(CMD_DRAW.symbol, failure);
         }
     }
+
+    /// Typed vkCmdBindIndexBuffer dispatch.
+    void cmdBindIndexBuffer(long a0, long a1, long a2, int a3) {
+        try {
+            command(CMD_BIND_INDEX_BUFFER).invokeExact(
+                    MemorySegment.ofAddress(a0), MemorySegment.ofAddress(a1), a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_BIND_INDEX_BUFFER.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdDrawIndexed dispatch.
+    void cmdDrawIndexed(long a0, int a1, int a2, int a3, int a4, int a5) {
+        try {
+            command(CMD_DRAW_INDEXED).invokeExact(
+                    MemorySegment.ofAddress(a0), a1, a2, a3, a4, a5);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_DRAW_INDEXED.symbol, failure);
+        }
+    }
 }

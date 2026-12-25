@@ -58,6 +58,19 @@ import cloud.oruto.scene.RadialGradient;
 import cloud.oruto.scene.Shadow;
 import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.TriangleMesh;
+import cloud.oruto.scene3d.Camera3d;
+import cloud.oruto.scene3d.LightRig3d;
+import cloud.oruto.scene3d.Material3d;
+import cloud.oruto.scene3d.Node3d;
+import cloud.oruto.scene3d.OrbitCameraController;
+import cloud.oruto.scene3d.Scene3d;
+import cloud.oruto.scene3d.Texture3d;
+import cloud.oruto.scene3d.Viewport3D;
+import cloud.oruto.scene3d.math.Mat4;
+import cloud.oruto.scene3d.math.Vec3;
+import cloud.oruto.scene3d.mesh.Mesh3d;
+import cloud.oruto.scene3d.mesh.Primitives3d;
+import cloud.oruto.spi.gpu.GpuCullMode;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
@@ -95,6 +108,7 @@ final class GraphicsPage {
         var header = GalleryComponents.pageHeader(m.grTitle(), null, null);
 
         var meshCard = opticalGlassCard(state);
+        var scene3dCard = viewport3dCard(state);
         var midRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
                 FlexItem.grow(1).applyTo(vectorLabCard(state)),
                 FlexItem.grow(1).applyTo(benchmarkCard(state)));
@@ -103,7 +117,171 @@ final class GraphicsPage {
                 FlexItem.grow(1).applyTo(imageCodecCard(state, imageStore)));
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, meshCard, midRow, botRow);
+                .children(header, meshCard, scene3dCard, midRow, botRow);
+    }
+
+    /// Card featuring an interactive hardware/software Z-buffered 3D viewport with intersecting geometry and picking.
+    private static Widget viewport3dCard(GalleryState state) {
+        var m = state.messages();
+        var controller = new OrbitCameraController(new Vec3(0f, 0.2f, 0f), 5.8f, 0.62f, 0.36f, 45f);
+        var lit = Signal.ofBoolean(true);
+        var autoRotate = Signal.ofBoolean(false);
+        var useGpu3d = Signal.ofBoolean(true);
+        var spinAngle = Signal.ofFloat(0f);
+        var pickedId = Signal.of("");
+        var pickedText = Signal.of(m.gr3dPickNone());
+
+        Mesh3d cubeMesh = Primitives3d.box(1.55f, 1.55f, 1.55f);
+        Texture3d checker = Primitives3d.checkerTexture(64, 8, Color.argb8(0xffe2e8f0), Color.argb8(0xff334155));
+        Mesh3d torusMesh = Primitives3d.torus(1.18f, 0.34f, 40, 20);
+        Mesh3d sphereMesh = Primitives3d.uvSphere(0.62f, 28, 18);
+        Mesh3d gridMesh = Primitives3d.gridLines(3.6f, 12, Color.argb8(0xff475569), Color.argb8(0xff1e293b));
+        Mesh3d axesMesh = Primitives3d.axesLines(2.2f);
+
+        java.util.function.Function<Camera3d, Scene3d> buildScene = cam -> {
+            boolean isLit = lit.get();
+            float spin = spinAngle.get();
+            String selected = pickedId.get();
+            Mat4 groupRot = Mat4.rotationY(spin);
+
+            Color cubeColor = "Cube".equals(selected) ? Color.argb8(0xfffde047) : Color.WHITE;
+            Color torusColor = "Torus".equals(selected) ? Color.argb8(0xfffbbf24) : Color.argb8(0xff38bdf8);
+            Color sphereColor = "Sphere".equals(selected)
+                    ? Color.argb8(0xccfb7185) : Color.argb8(0x9934d399);
+
+            var cubeMat = Material3d.builder().lit(isLit).baseColor(cubeColor)
+                    .albedoTexture(checker).specularStrength(0.28f).shininess(24f).build();
+            var torusMat = Material3d.builder().lit(isLit).baseColor(torusColor)
+                    .specularStrength(0.55f).shininess(48f).build();
+            var sphereMat = Material3d.builder().lit(isLit).baseColor(sphereColor)
+                    .specularStrength(0.65f).shininess(64f).transparent(true).build();
+            var lineMat = Material3d.builder().lit(false).cullMode(GpuCullMode.NONE).build();
+
+            return new Scene3d(
+                    cam,
+                    LightRig3d.STUDIO_DEFAULT,
+                    Color.argb8(0xff0b1220),
+                    List.of(
+                            Node3d.helper("Grid", gridMesh, lineMat, Mat4.translation(0f, -0.95f, 0f)),
+                            Node3d.helper("Axes", axesMesh, lineMat, Mat4.translation(0f, -0.94f, 0f)),
+                            Node3d.of("Cube", cubeMesh, cubeMat, groupRot.multiply(Mat4.translation(0f, 0.1f, 0f))),
+                            Node3d.of("Torus", torusMesh, torusMat,
+                                    groupRot.multiply(Mat4.translation(0f, 0.1f, 0f))
+                                            .multiply(Mat4.rotationZ(0.45f))
+                                            .multiply(Mat4.rotationX(0.92f))),
+                            Node3d.of("Sphere", sphereMesh, sphereMat,
+                                    groupRot.multiply(Mat4.translation(1.55f, 0.95f, 0.65f)))));
+        };
+
+        var viewport = Viewport3D.orbit(controller, buildScene);
+        viewport.preferHardwareGpu(useGpu3d.peek());
+        viewport.onPick(hit -> {
+            if (hit == null) {
+                pickedId.set("");
+                pickedText.set(state.messages().gr3dPickNone());
+            } else {
+                pickedId.set(hit.node().id());
+                var pt = hit.worldPoint();
+                pickedText.set(state.messages().gr3dPickHit(hit.node().id(), pt.x(), pt.y(), pt.z()));
+            }
+        });
+
+        var spinner = new AutoRotate3dHost(autoRotate, spinAngle, viewport);
+
+        var resetBtn = ActionButton.of(m.gr3dReset(), viewport::resetView)
+                .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
+        var litToggle = ToggleSwitch.controlled(m.gr3dLit(), lit, lit::set);
+        var rotateToggle = ToggleSwitch.controlled(m.gr3dAutorotate(), autoRotate, on -> {
+            autoRotate.set(on);
+            spinner.markDirty(DirtyDomain.PAINT);
+        });
+        var gpuToggle = ToggleSwitch.controlled(m.gr3dHw(), useGpu3d, on -> {
+            useGpu3d.set(on);
+            viewport.preferHardwareGpu(on);
+        });
+
+        var modeBadge = GalleryComponents.badge(
+                () -> useGpu3d.get() ? state.messages().gr3dHw() : state.messages().gr3dSw(),
+                GalleryComponents.Tone.INFORMATIVE);
+        var headerControls = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(modeBadge, gpuToggle, litToggle, rotateToggle, resetBtn);
+
+        var pickCaption = GalleryComponents.boundText(pickedText::get, 12, 500, true);
+        var frame = new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
+                Box.create().height(300f).clipContent(true).style(s -> s.rounded(12f)).child(spinner));
+
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.gr3dTitle(), null, headerControls),
+                        frame,
+                        pickCaption));
+    }
+
+    /// Zero-idle-wakeup wrapper advancing the 3D scene rotation only while auto-rotate is enabled.
+    @NotNullByDefault
+    private static final class AutoRotate3dHost extends ContainerWidget implements FrameTicker {
+        /// Toggle enabling continuous spin.
+        private final BooleanSignal active;
+        /// Rotation angle in radians.
+        private final cloud.oruto.base.reactive.FloatSignal angle;
+        /// Wrapped 3D viewport invalidated when {@link #angle} updates.
+        private final Viewport3D viewport;
+        /// Previous frame timestamp for delta clamping.
+        private long lastNanos = -1L;
+
+        /// Wraps {@code viewport} with optional ticker-driven rotation.
+        AutoRotate3dHost(BooleanSignal active, cloud.oruto.base.reactive.FloatSignal angle, Viewport3D viewport) {
+            this.active = active;
+            this.angle = angle;
+            this.viewport = viewport;
+            children(viewport);
+        }
+
+        /// Registers the ticker for the mount lifetime (dormant while {@link #active} is false).
+        @Override
+        protected void onMount() {
+            super.onMount();
+            runtime().addTicker(mountScope(), this);
+            watchPaint(() -> {
+                if (!active.get()) lastNanos = -1L;
+            });
+        }
+
+        /// Only wakes the frame loop when auto-rotate is explicitly toggled on.
+        @Override
+        public boolean isActive() {
+            return active.peek();
+        }
+
+        /// Advances Y-axis spin smoothly.
+        @Override
+        public void tick(long nanos) {
+            if (!active.peek()) {
+                lastNanos = -1L;
+                return;
+            }
+            if (lastNanos >= 0L) {
+                long dt = nanos - lastNanos;
+                if (dt > 0L && dt < 250_000_000L) {
+                    angle.set(angle.peek() + (float) (dt * 0.65e-9));
+                }
+            }
+            lastNanos = nanos;
+            runtime().scheduleAfterCommit(() -> {
+                if (isMounted() && active.peek()) viewport.invalidateScene();
+            });
+        }
+
+        /// Passes full container size straight through to the inner {@link Viewport3D}.
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 480f;
+            float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 300f;
+            var size = limits.constrain(new Size(w, h));
+            cx.layout(viewport, BoxConstraints.tightFor(size.width(), size.height()), false);
+            cx.place(viewport, 0f, 0f);
+            return LayoutMetrics.of(size.width(), size.height());
+        }
     }
 
     /// Card featuring a fluid triangle mesh and a pointer-draggable OpticalGlassSpec lens.

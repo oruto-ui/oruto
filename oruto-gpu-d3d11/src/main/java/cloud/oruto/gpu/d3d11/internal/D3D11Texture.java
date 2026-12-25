@@ -19,8 +19,8 @@ final class D3D11Texture implements GpuTexture {
     final GpuTextureDescriptor desc;
     /// Native texture.
     final Com handle;
-    /// Attachment and sampled views.
-    private @Nullable Com rtv, srv;
+    /// Attachment, depth-stencil, and sampled views.
+    private @Nullable Com rtv, dsv, srv;
     /// Underlying resource format, also used for staging.
     private final int storage;
 
@@ -29,22 +29,33 @@ final class D3D11Texture implements GpuTexture {
         this.device = device;
         this.desc = desc;
         if (desc.width() > 16384 || desc.height() > 16384) throw new IllegalArgumentException("Texture too large");
-        boolean target = has(GpuTextureUsage.RENDER_TARGET);
+        boolean depth = desc.format() == GpuTextureFormat.DEPTH32_FLOAT;
+        boolean target = !depth && has(GpuTextureUsage.RENDER_TARGET);
+        boolean depthTarget = depth && has(GpuTextureUsage.DEPTH_ATTACHMENT);
         boolean sampled = has(GpuTextureUsage.SAMPLED);
         int view = switch (desc.format()) {
             case RGBA8_UNORM -> target ? 29 : 28;
             case BGRA8_UNORM -> target ? 91 : 87;
             case R8_UNORM -> 61;
             case RGBA16_FLOAT -> 10;
+            case DEPTH32_FLOAT -> 40;
         };
-        storage = backbuffer != null ? D3D11SharedRenderTarget.format(desc.format()) : view == 29 ? 27 : view == 91 ? 90 : view;
+        if (depth) {
+            storage = sampled ? 39 : 40; // R32_TYPELESS when both depth and SRV are needed, else D32_FLOAT.
+        } else {
+            storage = backbuffer != null ? D3D11SharedRenderTarget.format(desc.format())
+                    : view == 29 ? 27 : view == 91 ? 90 : view;
+        }
+        int bindFlags = (target ? 32 : 0) | (depthTarget ? 64 : 0) | (sampled ? 8 : 0);
         try (var arena = Arena.ofConfined()) {
-            handle = backbuffer != null ? backbuffer : allocate(arena, false, (target ? 32 : 0) | (sampled ? 8 : 0));
+            handle = backbuffer != null ? backbuffer : allocate(arena, false, bindFlags);
             try {
                 if (target) rtv = create(CreateRenderTargetView, device.ptr(), handle.ptr(),
                         ints(arena, view, 4, 0, 0, 0));
+                if (depthTarget) dsv = create(CreateDepthStencilView, device.ptr(), handle.ptr(),
+                        ints(arena, 40, 3, 0, 0));
                 if (sampled) srv = create(CreateShaderResourceView, device.ptr(), handle.ptr(),
-                        ints(arena, view, 4, 0, 1, 0, 0));
+                        ints(arena, depth ? 41 : view, 4, 0, 1, 0, 0));
                 device.live.add(this);
             } catch (RuntimeException | Error failure) {
                 close();
@@ -68,6 +79,12 @@ final class D3D11Texture implements GpuTexture {
     MemorySegment attachment() {
         if (rtv == null) throw new IllegalStateException("Texture is not renderable");
         return rtv.ptr();
+    }
+
+    /// Borrowed depth-stencil view.
+    MemorySegment depthAttachment() {
+        if (dsv == null) throw new IllegalStateException("Texture is not a depth attachment");
+        return dsv.ptr();
     }
 
     /// Borrowed sampled view.
@@ -137,6 +154,7 @@ final class D3D11Texture implements GpuTexture {
     /// Releases views before storage.
     @Override public void close() {
         if (srv != null) srv.close();
+        if (dsv != null) dsv.close();
         if (rtv != null) rtv.close();
         handle.close();
         device.live.remove(this);

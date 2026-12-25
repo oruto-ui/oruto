@@ -11,7 +11,7 @@ import static java.lang.foreign.ValueLayout.*;
 /// Immediate-context encoder. The device permits only one active frame.
 @SuppressWarnings("exports")
 @NotNullByDefault
-final class Encoder implements GpuCommandEncoder {
+final class Encoder implements GpuCommandEncoder, Gpu3dCapability {
     /// Owner and immutable pipeline objects.
     private final D3D11Device device;
     /// Borrowed native context.
@@ -22,14 +22,21 @@ final class Encoder implements GpuCommandEncoder {
     private final MemorySegment scratch = frame.allocate(32, 8);
     /// IASetVertexBuffers borrows these alongside the pointer at offset zero.
     private final MemorySegment strideArg = scratch.asSlice(8, 4), offsetArg = scratch.asSlice(12, 4);
-    /// Render pass target.
-    private @Nullable D3D11Texture target;
+    /// Render pass target and optional 3D depth target.
+    private @Nullable D3D11Texture target, depthTarget;
+    /// True while inside a 3D depth pass.
+    private boolean in3dPass;
     /// Current pixel viewport.
     private @Nullable GpuViewport viewport;
     /// Reusable copies for non-sampleable sources, auxiliary textures, and destination-dependent blends.
     private @Nullable D3D11Texture sourceCopy, auxCopy, backdropCopy;
     /// Closed or submitted state.
     private boolean closed, sealed;
+
+    /// Exposes the hardware Z-buffer 3D command capability.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == Gpu3dCapability.class ? type.cast(this) : null;
+    }
 
     /// Reserves the immediate context.
     Encoder(D3D11Device device) {
@@ -73,6 +80,7 @@ final class Encoder implements GpuCommandEncoder {
         setScissor(vp.x(), vp.y(), vp.width(), vp.height());
         if (shader < 0) {
             RSSetState.run(ctx, states.raster);
+            OMSetDepthStencilState.run(ctx, NULL, 0);
             IASetInputLayout.run(ctx, states.layout);
             IASetPrimitiveTopology.run(ctx, 5);
             scratch.set(ADDRESS, 0, states.uniforms);
@@ -219,10 +227,146 @@ final class Encoder implements GpuCommandEncoder {
 
     /// Makes the attachment available for sampling.
     @Override public void endRenderPass() {
-        if (closed || target == null) throw new IllegalStateException("No active pass");
+        if (closed || target == null || in3dPass) throw new IllegalStateException("No active pass");
         unbindTextures();
         OMSetRenderTargets.run(ctx, 0, NULL, NULL);
         target = null;
+    }
+
+    // --- Gpu3dCapability ---
+
+    @Override public void begin3dPass(GpuTexture colorTarget, GpuTexture depth, GpuLoadOp colorLoadOp,
+                                      boolean clearDepth, float clearDepthValue, GpuViewport vp) {
+        if (closed || sealed || target != null) throw new IllegalStateException("Invalid 3D pass start");
+        var color = device.texture(colorTarget);
+        var d = device.texture(depth);
+        if (d.format() != GpuTextureFormat.DEPTH32_FLOAT) {
+            throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
+        }
+        if (color.width() != d.width() || color.height() != d.height()) {
+            throw new IllegalArgumentException("Color and depth attachment dimensions must match");
+        }
+        device.pipelines.ensureMesh3d();
+        target = color;
+        depthTarget = d;
+        in3dPass = true;
+        viewport = vp;
+        scratch.set(ADDRESS, 0, color.attachment());
+        OMSetRenderTargets.run(ctx, 1, scratch, d.depthAttachment());
+        floats(vp.x(), vp.y(), vp.width(), vp.height());
+        scratch.set(JAVA_FLOAT, 16, 0f);
+        scratch.set(JAVA_FLOAT, 20, 1f);
+        RSSetViewports.run(ctx, 1, scratch);
+        scissorWidth = -1;
+        setScissor(vp.x(), vp.y(), vp.width(), vp.height());
+        if (colorLoadOp.action() == GpuLoadAction.CLEAR) {
+            var c = colorLoadOp.clearColor().toLinearSrgb();
+            float a = c.alpha();
+            floats(c.c0() * a, c.c1() * a, c.c2() * a, a);
+            ClearRenderTargetView.run(ctx, color.attachment(), scratch);
+        }
+        if (clearDepth) {
+            ClearDepthStencilView.run(ctx, d.depthAttachment(), 1, clearDepthValue, (byte) 0);
+        }
+        // Invalidate 2D pipeline caches so the next 2D pass rebinds its own state cleanly.
+        shader = -1;
+        blending = null;
+        sampler0 = sampler1 = null;
+        vertices = null;
+        uniformValid = false;
+    }
+
+    @Override public void set3dScissor(int x, int y, int width, int height) {
+        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        setScissor(x, y, width, height);
+    }
+
+    @Override public void drawMesh3d(Gpu3dPipelineKind pipeline, GpuBlendState blendState, GpuDepthState depthState,
+                                     GpuCullMode cullMode, GpuTopology topology,
+                                     GpuBuffer vertexBuffer, int vertexOffsetBytes, int vertexCount,
+                                     @Nullable GpuBuffer indexBuffer, int indexOffsetBytes, int indexCount,
+                                     GpuBuffer uniformBuffer, int uniformOffsetBytes,
+                                     @Nullable GpuTexture albedoTexture, GpuFilterMode filter) {
+        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        if (!(vertexBuffer instanceof D3D11Buffer vb) || vb.device != device) {
+            throw new IllegalArgumentException("Invalid vertex buffer");
+        }
+        if (!(uniformBuffer instanceof D3D11Buffer ub) || ub.device != device) {
+            throw new IllegalArgumentException("Invalid uniform buffer");
+        }
+        if (vertexOffsetBytes < 0 || uniformOffsetBytes < 0
+                || uniformOffsetBytes + (long) Gpu3dPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
+            throw new IllegalArgumentException("Buffer offset out of bounds");
+        }
+        var p = device.pipelines;
+        IASetInputLayout.run(ctx, p.meshLayout());
+        IASetPrimitiveTopology.run(ctx, topology == GpuTopology.LINES ? 2 : 4);
+        VSSetShader.run(ctx, p.meshVs(pipeline), NULL, 0);
+        PSSetShader.run(ctx, p.meshPs(pipeline), NULL, 0);
+        OMSetBlendState.run(ctx, p.blends[blendState.ordinal()], NULL, -1);
+        OMSetDepthStencilState.run(ctx, p.depthStateFor(depthState), 0);
+        RSSetState.run(ctx, p.rasterFor(cullMode));
+
+        MemorySegment cbPtr;
+        if (uniformOffsetBytes == 0) {
+            cbPtr = ub.buffer.ptr();
+        } else {
+            scratch.set(JAVA_INT, 0, uniformOffsetBytes);
+            scratch.set(JAVA_INT, 4, 0);
+            scratch.set(JAVA_INT, 8, 0);
+            scratch.set(JAVA_INT, 12, uniformOffsetBytes + Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+            scratch.set(JAVA_INT, 16, 1);
+            scratch.set(JAVA_INT, 20, 1);
+            CopySubresourceRegion.run(ctx, p.meshUniforms(), 0, 0, 0, 0, ub.buffer.ptr(), 0, scratch);
+            cbPtr = p.meshUniforms();
+        }
+        scratch.set(ADDRESS, 0, cbPtr);
+        VSSetConstantBuffers.run(ctx, 0, 1, scratch);
+        PSSetConstantBuffers.run(ctx, 0, 1, scratch);
+
+        scratch.set(ADDRESS, 0, vb.buffer.ptr());
+        strideArg.set(JAVA_INT, 0, Gpu3dPipelineKind.VERTEX_STRIDE_BYTES);
+        offsetArg.set(JAVA_INT, 0, vertexOffsetBytes);
+        IASetVertexBuffers.run(ctx, 0, 1, scratch, strideArg, offsetArg);
+
+        @Nullable D3D11Texture tex = albedoTexture == null ? null : device.texture(albedoTexture);
+        scratch.setAtIndex(ADDRESS, 0, tex == null ? NULL : tex.sampled());
+        scratch.setAtIndex(ADDRESS, 1, NULL);
+        scratch.setAtIndex(ADDRESS, 2, NULL);
+        PSSetShaderResources.run(ctx, 0, 3, scratch);
+        scratch.setAtIndex(ADDRESS, 0, p.samplers[filter.ordinal()]);
+        scratch.setAtIndex(ADDRESS, 1, p.samplers[filter.ordinal()]);
+        PSSetSamplers.run(ctx, 0, 2, scratch);
+
+        if (indexBuffer != null) {
+            if (!(indexBuffer instanceof D3D11Buffer ib) || ib.device != device) {
+                throw new IllegalArgumentException("Invalid index buffer");
+            }
+            if (indexOffsetBytes < 0 || indexOffsetBytes + (long) indexCount * 4 > ib.byteSize()) {
+                throw new IllegalArgumentException("Index span out of bounds");
+            }
+            // DXGI_FORMAT_R32_UINT = 42.
+            IASetIndexBuffer.run(ctx, ib.buffer.ptr(), 42, indexOffsetBytes);
+            DrawIndexed.run(ctx, indexCount, 0, 0);
+        } else {
+            Draw.run(ctx, vertexCount, 0);
+        }
+    }
+
+    @Override public void end3dPass() {
+        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        unbindTextures();
+        OMSetDepthStencilState.run(ctx, NULL, 0);
+        OMSetRenderTargets.run(ctx, 0, NULL, NULL);
+        target = null;
+        depthTarget = null;
+        in3dPass = false;
+        shader = -1;
+        blending = null;
+        sampler0 = sampler1 = null;
+        vertices = null;
+        scissorWidth = -1;
+        uniformValid = false;
     }
 
     /// Rejects incomplete and duplicate submissions.
@@ -256,6 +400,8 @@ final class Encoder implements GpuCommandEncoder {
         closed = true;
         ClearState.run(ctx);
         target = null;
+        depthTarget = null;
+        in3dPass = false;
         viewport = null;
         device.finish(this);
     }

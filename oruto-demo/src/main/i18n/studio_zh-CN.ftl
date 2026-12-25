@@ -349,6 +349,14 @@ gr-img-format = 格式
 gr-img-fit = 适配模式
 gr-img-nearest = 最近邻采样
 gr-img-meta = { $format } · { INTEGER($bytes) } 字节 · 解码 { INTEGER($micros) } us
+gr-3d-title = 交互式 Z-Buffer 3D 视口
+gr-3d-reset = 重置视角
+gr-3d-lit = 光照着色
+gr-3d-autorotate = 自动旋转
+gr-3d-hw = GPU 3D
+gr-3d-sw = 软件 Z-Buffer
+gr-3d-pick-none = 点击任意 3D 物体进行拾取
+gr-3d-pick-hit = 已拾取 { $id }，坐标 ({ NUMBER($x, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($y, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($z, minimumFractionDigits: 2, maximumFractionDigits: 2) })
 
 ## WebView & Hybrid
 wv-title = 混合渲染工作台

@@ -13,7 +13,9 @@ public enum GpuTextureUsage {
     /// Copy src.
     COPY_SRC,
     /// Copy dst.
-    COPY_DST;
+    COPY_DST,
+    /// Depth-stencil attachment for hardware Z-buffer passes.
+    DEPTH_ATTACHMENT;
 
     /// Bit to combine with other flags using bitwise OR.
     public int mask() {
@@ -22,6 +24,6 @@ public enum GpuTextureUsage {
 
     /// Validates an allocation request.
     static void validate(int mask) {
-        if (mask <= 0 || mask >= 16) throw new IllegalArgumentException("Invalid usage flags");
+        if (mask <= 0 || mask >= 32) throw new IllegalArgumentException("Invalid usage flags");
     }
 }

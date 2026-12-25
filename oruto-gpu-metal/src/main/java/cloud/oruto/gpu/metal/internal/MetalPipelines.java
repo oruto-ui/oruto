@@ -1,5 +1,6 @@
 package cloud.oruto.gpu.metal.internal;
 
+import cloud.oruto.shader.ui.Oruto3dShaders;
 import cloud.oruto.shader.ui.OrutoUiShaders;
 import cloud.oruto.spi.gpu.*;
 import java.io.IOException;
@@ -20,12 +21,20 @@ final class MetalPipelines implements AutoCloseable {
     @NotNullByDefault
     private record Key(GpuPipelineKind kind, GpuBlendState blend, long pixelFormat) {}
 
+    /// 3D render pipeline cache key.
+    @NotNullByDefault
+    private record Key3d(Gpu3dPipelineKind kind, GpuBlendState blend, long colorFormat) {}
+
     /// Borrowed device, released by the owner after this cache.
     private final MemorySegment device;
     /// Optional archive destination.
     private final @Nullable Path file;
     /// Retained render states.
     private final Map<Key, MemorySegment> states = new HashMap<>();
+    /// Lazily initialized 3D MSL library, pipelines, and depth-stencil states.
+    private MemorySegment library3d = NULL;
+    private final Map<Key3d, MemorySegment> states3d = new HashMap<>();
+    private final Map<GpuDepthState, MemorySegment> depthStates = new HashMap<>();
     /// Owned Objective-C references.
     private MemorySegment library = NULL, nearest = NULL, linear = NULL, archive = NULL;
     /// Avoid persisting an empty archive.
@@ -188,12 +197,120 @@ final class MetalPipelines implements AutoCloseable {
         }
     }
 
+    /// Lazily compiles the 3D Metal shader library once on first 3D pass.
+    void ensureMesh3d() {
+        if (library3d.address() != 0) return;
+        try (var ignored = pool(); var arena = Arena.ofConfined()) {
+            var error = arena.allocate(ADDRESS);
+            var options = descriptor("MTLCompileOptions");
+            try {
+                send(options, "setLanguageVersion:", 0x20001L);
+                send(options, "setFastMathEnabled:", (byte) 0);
+                library3d = ptr(device, "newLibraryWithSource:options:error:",
+                        string(Oruto3dShaders.mslSource()), options, error);
+                check(library3d, error, "Metal 3D shader compilation");
+            } finally {
+                release(options);
+            }
+        }
+    }
+
+    /// Returns a cached 3D render pipeline configured for DEPTH32_FLOAT attachment and 64-byte vertex layout.
+    MemorySegment pipeline3d(Gpu3dPipelineKind kind, GpuBlendState blend, long colorFormat) {
+        ensureMesh3d();
+        return states3d.computeIfAbsent(new Key3d(kind, blend, colorFormat), this::compile3d);
+    }
+
+    /// Returns a cached MTLDepthStencilState for {@code state}.
+    MemorySegment depthState(GpuDepthState state) {
+        return depthStates.computeIfAbsent(state, this::createDepthState);
+    }
+
+    private MemorySegment createDepthState(GpuDepthState state) {
+        try (var ignored = pool()) {
+            var desc = descriptor("MTLDepthStencilDescriptor");
+            try {
+                long func = switch (state.compareOp()) {
+                    case LESS -> 1L;
+                    case LESS_EQUAL -> 3L;
+                    case GREATER -> 4L;
+                    case GREATER_EQUAL -> 6L;
+                    case ALWAYS -> 7L;
+                };
+                send(desc, "setDepthCompareFunction:", state.testEnabled() ? func : 7L);
+                send(desc, "setDepthWriteEnabled:", (byte) (state.writeEnabled() ? 1 : 0));
+                var result = ptr(device, "newDepthStencilStateWithDescriptor:", desc);
+                if (result.address() == 0) throw new IllegalStateException("Metal depth state creation failed");
+                return result;
+            } finally {
+                release(desc);
+            }
+        }
+    }
+
+    private MemorySegment compile3d(Key3d key) {
+        try (var ignored = pool(); var arena = Arena.ofConfined()) {
+            var desc = descriptor("MTLRenderPipelineDescriptor");
+            var vDesc = descriptor("MTLVertexDescriptor");
+            try {
+                String vsName = key.kind() == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.VS_LIT : Oruto3dShaders.VS_UNLIT;
+                String fsName = key.kind() == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.FS_LIT : Oruto3dShaders.FS_UNLIT;
+                var vs = ptr(library3d, "newFunctionWithName:", string(vsName));
+                var fs = ptr(library3d, "newFunctionWithName:", string(fsName));
+                if (vs.address() == 0 || fs.address() == 0) throw new IllegalStateException("Missing Metal 3D entry");
+                try {
+                    send(desc, "setVertexFunction:", vs);
+                    send(desc, "setFragmentFunction:", fs);
+                } finally {
+                    release(vs);
+                    release(fs);
+                }
+                var attrs = ptr(vDesc, "attributes");
+                for (long i = 0; i < 4; i++) {
+                    var attr = ptr(attrs, "objectAtIndexedSubscript:", i);
+                    send(attr, "setFormat:", 30L); // MTLVertexFormatFloat4
+                    send(attr, "setOffset:", i * 16L);
+                    send(attr, "setBufferIndex:", 1L);
+                }
+                var layout = ptr(ptr(vDesc, "layouts"), "objectAtIndexedSubscript:", 1L);
+                send(layout, "setStride:", (long) Gpu3dPipelineKind.VERTEX_STRIDE_BYTES);
+                send(layout, "setStepFunction:", 1L); // MTLVertexStepFunctionPerVertex
+                send(layout, "setStepRate:", 1L);
+                send(desc, "setVertexDescriptor:", vDesc);
+
+                var attachment = ptr(ptr(desc, "colorAttachments"), "objectAtIndexedSubscript:", 0L);
+                send(attachment, "setPixelFormat:", key.colorFormat());
+                var factors = MetalBlendMapper.factors(key.blend());
+                send(attachment, "setBlendingEnabled:", (byte) 1);
+                send(attachment, "setSourceRGBBlendFactor:", (long) factors.srcRgb());
+                send(attachment, "setDestinationRGBBlendFactor:", (long) factors.dstRgb());
+                send(attachment, "setSourceAlphaBlendFactor:", (long) factors.srcAlpha());
+                send(attachment, "setDestinationAlphaBlendFactor:", (long) factors.dstAlpha());
+                send(desc, "setDepthAttachmentPixelFormat:", 252L); // MTLPixelFormatDepth32Float
+
+                var error = arena.allocate(ADDRESS);
+                var result = ptr(device, "newRenderPipelineStateWithDescriptor:error:", desc, error);
+                check(result, error, "Metal 3D pipeline " + key);
+                return result;
+            } finally {
+                release(vDesc);
+                release(desc);
+            }
+        }
+    }
+
     /// Retires the device's states and the source library.
     @Override public void close() {
         try {
             if (dirty && file != null) save(file);
         } finally {
             dirty = false;
+            for (var state : depthStates.values()) release(state);
+            depthStates.clear();
+            for (var state : states3d.values()) release(state);
+            states3d.clear();
+            if (library3d.address() != 0) release(library3d);
+            library3d = NULL;
             for (var state : states.values()) release(state);
             states.clear();
             if (archive.address() != 0) release(archive);

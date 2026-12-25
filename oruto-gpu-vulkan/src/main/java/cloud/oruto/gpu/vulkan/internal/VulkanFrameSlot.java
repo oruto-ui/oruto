@@ -43,7 +43,7 @@ final class VulkanFrameSlot implements AutoCloseable {
     VulkanFrameSlot(VulkanDevice d) {
         this.d = d;
         uniforms = new Ring(16, d.uniformAlignment);
-        instances = new Ring(128, 16);
+        instances = new Ring(128 | 64, 16); // VERTEX_BUFFER_BIT | INDEX_BUFFER_BIT
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(JAVA_LONG);
             var info = struct(a, 24, 39);
@@ -78,6 +78,11 @@ final class VulkanFrameSlot implements AutoCloseable {
 
     /// Allocates a fresh set, retaining all earlier pools until the fence signals.
     long descriptor(Arena a) {
+        return descriptorFor(a, d.pipelines.descriptorLayout);
+    }
+
+    /// Allocates a fresh descriptor set using an explicit descriptor set layout.
+    long descriptorFor(Arena a, long setLayout) {
         int index = draws / SETS;
         var out = a.allocate(JAVA_LONG);
         if (index == pools.size()) {
@@ -92,7 +97,7 @@ final class VulkanFrameSlot implements AutoCloseable {
         var alloc = struct(a, 40, 34);
         put(alloc, 16, pools.get(index));
         i(alloc, 24, 1);
-        ptr(alloc, 32, a.allocateFrom(JAVA_LONG, d.pipelines.descriptorLayout));
+        ptr(alloc, 32, a.allocateFrom(JAVA_LONG, setLayout));
         d.check(d.vk.call(ALLOCATE_DESCRIPTOR_SETS, d.handle, alloc, out));
         draws++;
         return out.get(JAVA_LONG, 0);

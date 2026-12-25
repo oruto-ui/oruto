@@ -71,6 +71,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Render-thread lookups by stable external identity.
     private final java.util.Map<ExternalSurfaceId, ExternalSurfaceChannel> externalChannels =
             new java.util.concurrent.ConcurrentHashMap<>();
+    /// Retired 3D producers awaiting device-resource release on the render thread.
+    private final java.util.concurrent.ConcurrentLinkedQueue<External3dProducer> retired3d =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
     /// Commit-time hooks for native placement and focus.
     private final java.util.List<Runnable> embeddingHooks = new java.util.ArrayList<>();
 
@@ -983,6 +986,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             throw new IllegalStateException("Surface already mounted");
         externalChannels.put(channel.popupId(), channel);
         return () -> {
+            @Nullable var f3d = channel.frame3d();
+            if (f3d != null) retired3d.add(f3d.producer());
             externalChannels.remove(channel.viewId(), channel);
             externalChannels.remove(channel.popupId(), channel);
         };
@@ -1001,6 +1006,31 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public @Nullable ExternalSharedFrame resolveExternalSharedFrame(ExternalSurfaceId id) {
         @Nullable var channel = externalChannels.get(id);
         return channel != null && id.equals(channel.viewId()) ? channel.sharedFrame() : null;
+    }
+
+    /// Resolves an offscreen hardware Z-buffered 3D frame descriptor for an accelerated main view.
+    public @Nullable External3dFrame resolveExternal3dFrame(ExternalSurfaceId id) {
+        @Nullable var channel = externalChannels.get(id);
+        return channel != null && id.equals(channel.viewId()) ? channel.frame3d() : null;
+    }
+
+    /// Releases cached GPU 3D resources for all retired and currently mounted channels on {@code deviceGeneration}.
+    public void releaseExternal3dResources(long deviceGeneration) {
+        drainRetiredExternal3d(deviceGeneration);
+        for (var entry : externalChannels.entrySet()) {
+            var ch = entry.getValue();
+            if (!entry.getKey().equals(ch.viewId())) continue;
+            @Nullable var f = ch.frame3d();
+            if (f != null) f.producer().releaseDeviceResources(deviceGeneration);
+        }
+    }
+
+    /// Drains any unmounted 3D producers and releases their resources for {@code deviceGeneration}.
+    public void drainRetiredExternal3d(long deviceGeneration) {
+        @Nullable External3dProducer producer;
+        while ((producer = retired3d.poll()) != null) {
+            producer.releaseDeviceResources(deviceGeneration);
+        }
     }
 
     /// Optional geometry-only mirror, independent of input permissions.

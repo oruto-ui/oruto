@@ -27,7 +27,7 @@ dependencies {
     implementation(project(":oruto-i18n"))
     implementation(project(":oruto-devtools"))
     implementation(project(":oruto-webview"))
-    for (module in listOf("platform-web", "core", "widgets", "charts", "render-cpu", "render-gpu", "font", "text", "image", "print", "spi")) {
+    for (module in listOf("platform-web", "core", "widgets", "charts", "3d", "render-cpu", "render-gpu", "font", "text", "image", "print", "spi")) {
         implementation(project(":oruto-$module"))
     }
     for (backend in listOf("platform-macos", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system")) {
