@@ -51,6 +51,19 @@ reset = リセット
 apply = 適用
 clear = クリア
 close = 閉じる
+menu-font = フォント
+font-system-default = システム既定
+font-sans = ゴシック (Sans-serif)
+font-serif = 明朝 (Serif)
+font-mono = 等幅 (Monospace)
+font-load-file = ローカルフォントを読み込む…
+font-browse-all = すべてのフォントを参照…
+font-reset = フォントをリセット
+font-ui-switched = UI フォントを { $name } に切り替えました
+font-load-dlg = ローカルフォントファイルを開く
+font-files = フォントファイル
+font-loaded = { $name } を読み込みました（{ INTEGER($count) } ファミリー）
+font-load-failed = フォントファイル { $name } を読み込めませんでした
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25
@@ -202,6 +215,26 @@ ty-hyphen-sample = ソフトハイフンと自動ハイフネーション: inter
 ty-ar-sample = واجهة عربية متكاملة مع Oruto 25 بسرعة 60 FPS واتجاه من اليمين إلى اليسار.
 ty-mn-sample = ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ ᠦᠨ ᠪᠣᠰᠤᠭ᠎ᠠ ᠪᠢᠴᠢᠯᠭᠡ
 ty-ui-lang = 現在の表示言語
+ty-font-title = フォント切替とインストール済みカタログ
+ty-font-help = UI 全体のフォントやサンプルフォントを即時切替し、ローカルフォントも読み込めます。
+ty-ui-font = UI 全体フォント
+ty-font-search = インストール済みフォントを絞り込み…
+ty-filter-all = すべて
+ty-filter-var = バリアブル
+ty-filter-custom = 読み込み済み
+ty-font-count = { INTEGER($count) } ファミリー
+ty-use-specimen = サンプルに適用
+ty-active-specimen = サンプル適用中
+ty-use-ui = UI に適用
+ty-active-ui = UI 適用中
+ty-specimen-auto = 自動（バリアブル既定）
+ty-specimen-badge = サンプル: { $name }
+ty-apply-ui = サンプルフォントを UI に適用
+ty-meta-var = バリアブル
+ty-meta-color = カラー
+ty-meta-custom = 読み込み済み
+ty-meta-faces = { INTEGER($count) } フェイス
+ty-no-fonts = 一致するフォントファミリーが見つかりません。
 
 ## Collections
 co-eyebrow = ワークスペース

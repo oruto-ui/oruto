@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 
 import cloud.oruto.core.font.FontManager;
 import cloud.oruto.core.host.DirectorySystemFontProvider;
+import cloud.oruto.font.FontCollection;
 import cloud.oruto.font.FontFace;
 import cloud.oruto.font.TableTag;
 import cloud.oruto.render.cpu.ImageResourceResolver;
@@ -18,25 +19,75 @@ import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Window-local typography shared with popup and mirror presenters.
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class DemoFonts implements AutoCloseable {
+    /// Default specimen stack used before the user selects an explicit sample family.
+    private static final @Unmodifiable List<String> DEFAULT_SPECIMEN_STACK =
+            List.of("Segoe UI Variable", "Inter Variable", "system-ui");
+
+    /// Aggregated entry for one discoverable system or runtime-loaded font family.
+    @NotNullByDefault
+    record FontFamilyEntry(long id, String name, boolean variable, boolean color, boolean custom, int faceCount) {}
+
+    /// Mutable accumulator used while merging individual faces into one family descriptor.
+    @NotNullByDefault
+    private static final class FamilyAccumulator {
+        /// Canonical display family name.
+        private final String name;
+        /// Whether any face in the family exposes variable axes.
+        private boolean variable;
+        /// Whether any face in the family carries color outlines or bitmap strikes.
+        private boolean color;
+        /// Total number of discovered faces in this family.
+        private int faceCount;
+
+        /// Starts an empty accumulator for the given family name.
+        private FamilyAccumulator(String name) {
+            this.name = name;
+        }
+
+        /// Incorporates capability flags from one font face.
+        private void merge(boolean faceVariable, boolean faceColor) {
+            variable |= faceVariable;
+            color |= faceColor;
+            faceCount++;
+        }
+
+        /// Freezes the accumulated metadata into an immutable entry.
+        private FontFamilyEntry toEntry(long id, boolean custom) {
+            return new FontFamilyEntry(id, name, variable, color, custom, faceCount);
+        }
+    }
+
+    /// Backing font catalog provider retained for lazy family enumeration.
+    private final SystemFontProvider provider;
     /// Lifetime of the window's mapped fonts and bitmap strikes.
     private final FontManager manager;
     /// Default chain for controls that shape text directly.
     private final FontFallbackChain chain;
+    /// Monotonic identifier allocator for stable VirtualList keys.
+    private long nextFamilyId;
+    /// Cached deduplicated system font family catalog.
+    private @Nullable @Unmodifiable List<FontFamilyEntry> systemFamilies;
+    /// Runtime-loaded custom font families keyed by normalized family name.
+    private final LinkedHashMap<String, FontFamilyEntry> customFamilies = new LinkedHashMap<>();
 
     /// Uses the standard directory catalog.
     public DemoFonts(ResourceLifecycleTracker tracker) { this(tracker, null); }
 
     /// Prefers the host's native family links when available.
     DemoFonts(ResourceLifecycleTracker tracker, @Nullable SystemFontProvider provider) {
-        manager = new FontManager(provider == null ? DirectorySystemFontProvider.systemDefault() : provider, tracker);
+        this.provider = provider == null ? DirectorySystemFontProvider.systemDefault() : provider;
+        manager = new FontManager(this.provider, tracker);
         try {
             ensurePrimaryFace();
             manager.registerWebFont(new WebFontFaceSource("Noto Sans Mongolian",
@@ -47,6 +98,91 @@ public final class DemoFonts implements AutoCloseable {
             manager.close();
             throw failure;
         }
+    }
+
+    /// Builds a CSS-like UI family stack retaining system-ui fallback for multilingual coverage.
+    static @Unmodifiable List<String> familyStack(@Nullable String primary) {
+        if (primary == null || primary.isBlank() || "system-ui".equals(primary)) {
+            return List.of("system-ui");
+        }
+        return List.of(primary, "system-ui");
+    }
+
+    /// Builds a specimen family stack preserving the default variable-font preference when unset.
+    static @Unmodifiable List<String> specimenFamilyStack(@Nullable String primary) {
+        if (primary == null || primary.isBlank()) {
+            return DEFAULT_SPECIMEN_STACK;
+        }
+        return List.of(primary, "system-ui");
+    }
+
+    /// Normalizes a family name for case-insensitive deduplication.
+    private static String familyKey(String name) {
+        return name.strip().toLowerCase(Locale.ROOT);
+    }
+
+    /// Lazily enumerates installed system families and prepends runtime-loaded custom families.
+    synchronized @Unmodifiable List<FontFamilyEntry> catalog() {
+        @Nullable var cached = systemFamilies;
+        if (cached == null) {
+            var grouped = new LinkedHashMap<String, FamilyAccumulator>();
+            for (var font : provider.availableFonts()) {
+                String raw = font.familyName().strip();
+                String key = familyKey(raw);
+                if (key.isEmpty() || key.replace(" ", "").equals("lastresort")) continue;
+                var acc = grouped.computeIfAbsent(key, ignored -> new FamilyAccumulator(raw));
+                acc.merge(font.variable(), font.isColor());
+            }
+            var sorted = new ArrayList<FamilyAccumulator>(grouped.values());
+            sorted.sort(Comparator.comparing(acc -> acc.name, String.CASE_INSENSITIVE_ORDER));
+            var list = new ArrayList<FontFamilyEntry>(sorted.size());
+            for (var acc : sorted) {
+                list.add(acc.toEntry(++nextFamilyId, false));
+            }
+            cached = List.copyOf(list);
+            systemFamilies = cached;
+        }
+        if (customFamilies.isEmpty()) return cached;
+        var merged = new ArrayList<FontFamilyEntry>(customFamilies.size() + cached.size());
+        merged.addAll(customFamilies.values());
+        for (var entry : cached) {
+            if (!customFamilies.containsKey(familyKey(entry.name()))) {
+                merged.add(entry);
+            }
+        }
+        return List.copyOf(merged);
+    }
+
+    /// Reads and registers a local font file (TTF, OTF, TTC, OTC, WOFF, or WOFF2) without locking it on disk.
+    @Unmodifiable List<String> loadFontFile(Path file) throws IOException {
+        byte[] bytes = Files.readAllBytes(file);
+        var collection = FontCollection.parse(MemorySegment.ofArray(bytes));
+        @Nullable var fileName = file.getFileName();
+        String fallbackName = fileName == null ? "Custom Font" : fileName.toString();
+        var discovered = new LinkedHashMap<String, FamilyAccumulator>();
+        for (int i = 0; i < collection.faceCount(); i++) {
+            var face = collection.face(i);
+            @Nullable String rawName = face.familyName();
+            String family = rawName == null || rawName.isBlank() ? fallbackName : rawName.strip();
+            var acc = discovered.computeIfAbsent(family, FamilyAccumulator::new);
+            acc.merge(face.isVariable(), face.hasColorOutlines() || face.hasBitmapStrikes());
+        }
+        manager.registerFontBytes(bytes);
+        synchronized (this) {
+            for (var entry : discovered.entrySet()) {
+                String key = familyKey(entry.getKey());
+                @Nullable var existing = customFamilies.get(key);
+                var acc = entry.getValue();
+                if (existing != null) {
+                    customFamilies.put(key, new FontFamilyEntry(existing.id(), acc.name,
+                            existing.variable() || acc.variable, existing.color() || acc.color,
+                            true, existing.faceCount() + acc.faceCount));
+                } else {
+                    customFamilies.put(key, acc.toEntry(++nextFamilyId, true));
+                }
+            }
+        }
+        return List.copyOf(discovered.keySet());
     }
 
     /// Loads the OFL fallback only on a matching character missing from earlier families.
@@ -70,9 +206,21 @@ public final class DemoFonts implements AutoCloseable {
 
     /// Reuses the emergency face on machines without an installed system font.
     FontFallbackChain chain(Locale locale) {
+        return chain(locale, null);
+    }
+
+    /// Resolves a UI fallback chain preferring the selected family while preserving system-ui fallback.
+    FontFallbackChain chain(Locale locale, @Nullable String primaryFamily) {
         try {
-            return manager.resolveChain(List.of("system-ui"), 400, FontSlant.NORMAL, FontSynthesis.ALL, locale);
+            return manager.resolveChain(familyStack(primaryFamily), 400, FontSlant.NORMAL, FontSynthesis.ALL, locale);
         } catch (IllegalStateException unavailable) {
+            if (primaryFamily != null && !primaryFamily.isBlank() && !"system-ui".equals(primaryFamily)) {
+                try {
+                    return manager.resolveChain(List.of("system-ui"), 400, FontSlant.NORMAL, FontSynthesis.ALL, locale);
+                } catch (IllegalStateException ignored) {
+                    return chain;
+                }
+            }
             return chain;
         }
     }

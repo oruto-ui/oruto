@@ -54,6 +54,19 @@ reset = Reset
 apply = Apply
 clear = Clear
 close = Close
+menu-font = Font
+font-system-default = System Default
+font-sans = Sans-serif
+font-serif = Serif
+font-mono = Monospace
+font-load-file = Load Font File…
+font-browse-all = Browse All Fonts…
+font-reset = Reset Fonts
+font-ui-switched = UI font switched to { $name }
+font-load-dlg = Load local font file
+font-files = Font files
+font-loaded = Loaded { $name } ({ INTEGER($count) } families)
+font-load-failed = Could not load font file { $name }
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25
@@ -205,6 +218,26 @@ ty-hyphen-sample = Soft hy­phens and automatic hyphenation in internationalizat
 ty-ar-sample = واجهة عربية متكاملة مع Oruto 25 بسرعة 60 FPS واتجاه من اليمين إلى اليسار.
 ty-mn-sample = ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ ᠦᠨ ᠪᠣᠰᠤᠭ᠎ᠠ ᠪᠢᠴᠢᠯᠭᠡ
 ty-ui-lang = Active interface language
+ty-font-title = Font Switcher & Installed Catalog
+ty-font-help = Switch the global interface font, pick an independent specimen family, or load local font files.
+ty-ui-font = Global UI font
+ty-font-search = Filter installed fonts…
+ty-filter-all = All
+ty-filter-var = Variable
+ty-filter-custom = Loaded
+ty-font-count = { INTEGER($count) } families
+ty-use-specimen = Specimen
+ty-active-specimen = Active Specimen
+ty-use-ui = Use for UI
+ty-active-ui = Active UI
+ty-specimen-auto = Auto (Variable Default)
+ty-specimen-badge = Specimen: { $name }
+ty-apply-ui = Apply Specimen to UI
+ty-meta-var = Variable
+ty-meta-color = Color
+ty-meta-custom = Loaded
+ty-meta-faces = { INTEGER($count) } faces
+ty-no-fonts = No matching font families found.
 
 ## Collections
 co-eyebrow = WORKSPACES

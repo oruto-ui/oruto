@@ -44,6 +44,7 @@ import cloud.oruto.font.VariationSetting;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.spi.surface.CursorShape;
+import cloud.oruto.text.FontFallbackChain;
 import cloud.oruto.text.TextAlign;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.TextLayoutConstraints;
@@ -350,6 +351,8 @@ final class GalleryComponents {
             private @Nullable TextLayoutResult layout;
             /// Weight used when shaping the cached label.
             private float cachedWeight = -1f;
+            /// Fallback font chain used when shaping the cached label.
+            private @Nullable FontFallbackChain cachedFonts;
 
             /// Binds the skin to its navigation item descriptor.
             Skin(NavItem owner) {
@@ -359,7 +362,9 @@ final class GalleryComponents {
             /// Shapes the label using the environment font chain and requested weight.
             private TextLayoutResult shape(Button c, float weight) {
                 var env = c.environment();
-                var style = TextStyle.builder(env.get(TextWidget.FONTS), Theme.from(env).fontSize(ControlSize.M))
+                var chain = env.get(TextWidget.FONTS);
+                cachedFonts = chain;
+                var style = TextStyle.builder(chain, Theme.from(env).fontSize(ControlSize.M))
                         .variations(java.util.List.of(VariationSetting.weight(weight))).build();
                 var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY,
                         env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
@@ -432,7 +437,8 @@ final class GalleryComponents {
                     canvas.fillRoundedRect(pill, Brush.solid(p.surfaceHover()));
                 }
                 float desiredWeight = active ? 600f : 400f;
-                if (layout == null || cachedWeight != desiredWeight) {
+                var currentFonts = env.get(TextWidget.FONTS);
+                if (layout == null || cachedWeight != desiredWeight || cachedFonts != currentFonts) {
                     layout = shape(c, desiredWeight);
                     cachedWeight = desiredWeight;
                 }
@@ -517,6 +523,8 @@ final class GalleryComponents {
             private final FilterChip owner;
             /// Latest shaped label.
             private @Nullable TextLayoutResult layout;
+            /// Fallback font chain used when shaping the cached label.
+            private @Nullable FontFallbackChain cachedFonts;
 
             /// Binds the skin to its chip descriptor.
             Skin(FilterChip owner) {
@@ -526,7 +534,9 @@ final class GalleryComponents {
             /// Shapes the label at compact size.
             private TextLayoutResult shape(Button c) {
                 var env = c.environment();
-                var style = TextStyle.builder(env.get(TextWidget.FONTS), Theme.from(env).fontSize(ControlSize.S))
+                var chain = env.get(TextWidget.FONTS);
+                cachedFonts = chain;
+                var style = TextStyle.builder(chain, Theme.from(env).fontSize(ControlSize.S))
                         .variations(java.util.List.of(VariationSetting.weight(500f))).build();
                 var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY,
                         env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
@@ -584,7 +594,7 @@ final class GalleryComponents {
                     canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(0f, radius - 0.5f))),
                             1f, Brush.solid(hover ? p.borderStrong() : p.border()));
                 }
-                if (layout == null) layout = shape(c);
+                if (layout == null || cachedFonts != env.get(TextWidget.FONTS)) layout = shape(c);
                 var shaped = layout;
                 boolean vertical = env.get(Environment.WRITING_MODE).isVertical();
                 boolean rtl = !vertical && env.get(Environment.TEXT_DIRECTION) == TextDirection.RTL;

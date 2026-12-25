@@ -68,6 +68,16 @@ final class GalleryState {
 
     /// Resolved UI display language, independent of edited documents.
     final Signal<Locale> locale = Signal.of(displayLanguage());
+    /// Active global interface font family ("system-ui", generic family, or installed/loaded family name).
+    final Signal<String> uiFontFamily = Signal.of("system-ui");
+    /// Active specimen font family for Typography & i18n, or empty string for automatic variable default.
+    final Signal<String> specimenFontFamily = Signal.of("");
+    /// Search query filtering the installed font catalog on Typography & i18n.
+    final Signal<String> fontSearch = Signal.of("");
+    /// Active font catalog filter chip ("all", "variable", or "custom").
+    final Signal<String> fontFilter = Signal.of("all");
+    /// Revision counter incremented when runtime font files are added to the catalog.
+    final IntSignal fontCatalogRevision = Signal.ofInt(0);
     /// Active visual theme shared by shell chrome and controls.
     final Signal<Theme> theme = Signal.of(Themes.light());
     /// Whether OS appearance changes override manual theme selection.
@@ -425,6 +435,19 @@ final class GalleryState {
         streamEvents.set(List.of());
     }
 
+    /// Returns a localized display label for the active global UI font family.
+    String uiFontDisplayLabel() {
+        var m = messages();
+        String family = uiFontFamily.get();
+        return switch (family) {
+            case "", "system-ui" -> m.fontSystemDefault();
+            case "sans-serif" -> m.fontSans();
+            case "serif" -> m.fontSerif();
+            case "monospace" -> m.fontMono();
+            default -> family;
+        };
+    }
+
     /// Registers persistent application state with the DevTools hot-reload coordinator.
     void registerReloadState(ReloadableStateRegistry registry, EffectScope scope) {
         registry.register(scope, "page", page::peek, page::set);
@@ -432,6 +455,8 @@ final class GalleryState {
         registry.register(scope, "typeHeadline", typeHeadline::peek, typeHeadline::set);
         registry.register(scope, "catalogSearch", catalogSearch::peek, catalogSearch::set);
         registry.register(scope, "projectName", projectName::peek, projectName::set);
+        registry.register(scope, "uiFontFamily", uiFontFamily::peek, uiFontFamily::set);
+        registry.register(scope, "specimenFontFamily", specimenFontFamily::peek, specimenFontFamily::set);
     }
 
     /// Resolves the initial UI language from the JVM display locale.

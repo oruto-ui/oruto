@@ -37,6 +37,8 @@ import cloud.oruto.image.PixelBuffer;
 import cloud.oruto.image.PixelFormat;
 import cloud.oruto.platform.web.WebMirrorConfig;
 import cloud.oruto.scene.Brush;
+import cloud.oruto.spi.dialog.FileDialogRequest;
+import cloud.oruto.spi.dialog.FileFilter;
 import cloud.oruto.spi.font.SystemFontProvider;
 import cloud.oruto.spi.gpu.GpuHal;
 import cloud.oruto.spi.host.ColorScheme;
@@ -84,6 +86,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -117,24 +120,32 @@ final class OrutoShowcase {
     /// Launches one gallery window using default preview settings.
     static void show(PlatformHost host, @Nullable Path preview, String backend, String webMode,
                      boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig) throws IOException {
-        show(host, preview, 0, null, backend, webMode, smoke, devtools, mirrorConfig);
+        show(host, preview, 0, null, null, backend, webMode, smoke, devtools, mirrorConfig);
     }
 
     /// Launches one gallery window with optional preview page and theme overrides.
     static void show(PlatformHost host, @Nullable Path preview, int previewPage, @Nullable ThemeAppearance previewTheme,
                      String backend, String webMode, boolean smoke, boolean devtools,
                      @Nullable WebMirrorConfig mirrorConfig) throws IOException {
+        show(host, preview, previewPage, previewTheme, null, backend, webMode, smoke, devtools, mirrorConfig);
+    }
+
+    /// Launches one gallery window with optional preview page, theme, and UI font overrides.
+    static void show(PlatformHost host, @Nullable Path preview, int previewPage, @Nullable ThemeAppearance previewTheme,
+                     @Nullable String previewFont, String backend, String webMode, boolean smoke, boolean devtools,
+                     @Nullable WebMirrorConfig mirrorConfig) throws IOException {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker, host.queryCapability(SystemFontProvider.class))) {
-            showWindow(host, preview, previewPage, previewTheme, backend, webMode, smoke, devtools,
+            showWindow(host, preview, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools,
                     mirrorConfig, tracker, fonts);
         }
     }
 
     /// Keeps mapped fonts alive until all asynchronous presenters and sessions have stopped.
     private static void showWindow(PlatformHost host, @Nullable Path preview, int previewPage,
-                                   @Nullable ThemeAppearance previewTheme, String backend, String webMode,
-                                   boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig,
+                                   @Nullable ThemeAppearance previewTheme, @Nullable String previewFont,
+                                   String backend, String webMode, boolean smoke, boolean devtools,
+                                   @Nullable WebMirrorConfig mirrorConfig,
                                    ResourceLifecycleTracker tracker, DemoFonts fonts) throws IOException {
         var window = host.createWindow(new WindowDescriptor("Oruto Gallery", new Size(1240, 820), true, true));
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
@@ -153,6 +164,9 @@ final class OrutoShowcase {
                 state.followSystem = false;
                 state.theme.set(state.theme.peek().withAppearance(previewTheme));
             }
+            if (previewFont != null && !previewFont.isBlank()) {
+                state.uiFontFamily.set(previewFont);
+            }
         }
         var utility = new CaptureUtility(host, window, fonts, tracker, state.interactive, state);
         var imageStore = new DemoImageStore(tracker, utility);
@@ -166,7 +180,7 @@ final class OrutoShowcase {
         var app = new OrutoShowcase(state, utility, presenter, available);
         var initial = app.state.messages();
         var env = Environment.empty()
-                .with(TextWidget.FONTS, fonts.chain(initial.locale()))
+                .with(TextWidget.FONTS, fonts.chain(initial.locale(), app.state.uiFontFamily.peek()))
                 .with(Environment.FONT_MANAGER, fonts.manager())
                 .with(Environment.LOCALE, initial.locale())
                 .with(Environment.WRITING_MODE, state.vertical() ? WritingMode.VERTICAL_LR : WritingMode.HORIZONTAL_TB)
@@ -176,7 +190,7 @@ final class OrutoShowcase {
         var jobs = Executors.newVirtualThreadPerTaskExecutor();
         @Nullable var tools = devtools || state.interactive
                 ? DevToolsSession.attach(runtime, presenter,
-                        () -> app.view(host, Objects.requireNonNull(owner.get()), window, jobs, imageStore, toolsRef.get()))
+                        () -> app.view(host, Objects.requireNonNull(owner.get()), window, jobs, fonts, imageStore, toolsRef.get()))
                 : null;
         toolsRef.set(tools);
         var primary = tools == null ? presenter : tools.presenter();
@@ -207,7 +221,7 @@ final class OrutoShowcase {
             }
             session.setCloseHandler(host.eventLoop()::requestExit);
             var root = tools == null
-                    ? app.view(host, session, window, jobs, imageStore, null)
+                    ? app.view(host, session, window, jobs, fonts, imageStore, null)
                     : tools.rootWidget();
             app.state.refreshText = () -> host.eventLoop().post(() -> {
                 if (!root.isMounted()) return;
@@ -245,15 +259,20 @@ final class OrutoShowcase {
                 focused[0] = active;
             });
             var applied = new StudioMessages[]{initial};
+            var appliedFont = new String[]{app.state.uiFontFamily.peek()};
             root.mountScope().effect(() -> {
                 var messages = app.state.messages();
-                if (messages == applied[0]) return;
+                String fontFamily = app.state.uiFontFamily.get();
+                boolean localeChanged = messages != applied[0];
+                boolean fontChanged = !fontFamily.equals(appliedFont[0]);
+                if (!localeChanged && !fontChanged) return;
                 applied[0] = messages;
+                appliedFont[0] = fontFamily;
                 session.runtime().scheduleAfterCommit(() -> {
                     if (!root.isMounted()) return;
                     var language = messages.locale();
-                    var chain = fonts.chain(language);
-                    app.dismiss();
+                    var chain = fonts.chain(language, fontFamily);
+                    if (localeChanged) app.dismiss();
                     session.setLocale(language, messages.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR,
                             state.vertical() ? WritingMode.VERTICAL_LR : WritingMode.HORIZONTAL_TB, chain);
                 });
@@ -403,9 +422,65 @@ final class OrutoShowcase {
         else state.theme.set(state.theme.peek().withAppearance(choice));
     }
 
+    /// Updates the global UI font family across text widgets, controls, and menus.
+    private void selectUiFont(String family) {
+        String normalized = family.isBlank() ? "system-ui" : family;
+        if (normalized.equals(state.uiFontFamily.peek())) return;
+        state.uiFontFamily.set(normalized);
+        state.notifyUser(state.messages().fontUiSwitched(state.uiFontDisplayLabel()));
+    }
+
+    /// Prompts for a local font file, loads it off the UI thread, and selects it for specimen preview.
+    private void chooseFontFile(WindowSurface window, WindowHostSession session, ExecutorService jobs, DemoFonts fonts) {
+        var root = Objects.requireNonNull(session.runtime().root());
+        var env = root.environment();
+        @Nullable var dialogs = env.get(Environment.FILE_DIALOG);
+        var m = state.messages();
+        if (dialogs == null) {
+            state.notifyUser(m.dkNoPicker());
+            return;
+        }
+        var ui = env.get(Environment.UI_EXECUTOR);
+        var filter = new FileFilter(m.fontFiles(), List.of("ttf", "otf", "ttc", "otc", "woff", "woff2"));
+        var request = FileDialogRequest.open(m.fontLoadDlg(), filter);
+        dialogs.showFileDialog(window, request).whenCompleteAsync((files, failure) -> {
+            if (failure != null) {
+                state.notifyUser(state.messages().dkPickerFailed());
+                return;
+            }
+            if (files.isEmpty()) return;
+            var path = files.getFirst();
+            @Nullable var fileName = path.getFileName();
+            String displayName = fileName == null ? path.toString() : fileName.toString();
+            try {
+                jobs.execute(() -> {
+                    try {
+                        var loaded = fonts.loadFontFile(path);
+                        ui.execute(() -> {
+                            state.fontCatalogRevision.inc();
+                            String primary = loaded.getFirst();
+                            state.specimenFontFamily.set(primary);
+                            state.page.set(GalleryState.PAGE_TYPOGRAPHY);
+                            state.notifyUser(state.messages().fontLoaded(primary, loaded.size()));
+                        });
+                    } catch (IOException | RuntimeException ex) {
+                        try {
+                            ui.execute(() -> state.notifyUser(state.messages().fontLoadFailed(displayName)));
+                        } catch (RejectedExecutionException ignored) {
+                            // Host is shutting down.
+                        }
+                    }
+                });
+            } catch (RejectedExecutionException ignored) {
+                // Executor closed during shutdown.
+            }
+        }, ui);
+    }
+
     /// Builds the root ToastHost and reactive locale Switch wrapper.
     private Widget view(PlatformHost host, WindowHostSession session, WindowSurface window,
-                        ExecutorService jobs, DemoImageStore imageStore, @Nullable DevToolsSession tools) {
+                        ExecutorService jobs, DemoFonts fonts, DemoImageStore imageStore,
+                        @Nullable DevToolsSession tools) {
         applySystemTheme(session.systemAppearance());
         session.setAppearanceListener(this::applySystemTheme);
         var files = new NoteFiles(host, window, session, state.document, state.page,
@@ -413,13 +488,14 @@ final class OrutoShowcase {
         session.setDropHandler(files::drop);
 
         return ToastHost.of(state.toasts, Switch.of(state.locale,
-                locale -> localizedView(host, session, window, files, imageStore, tools,
+                locale -> localizedView(host, session, window, jobs, fonts, files, imageStore, tools,
                         StudioMessages.forLocale(locale))));
     }
 
     /// Builds the Spectrum 2 application chrome for the active locale and writing mode.
     private Widget localizedView(PlatformHost host, WindowHostSession session, WindowSurface window,
-                                 NoteFiles files, DemoImageStore imageStore, @Nullable DevToolsSession tools,
+                                 ExecutorService jobs, DemoFonts fonts, NoteFiles files,
+                                 DemoImageStore imageStore, @Nullable DevToolsSession tools,
                                  StudioMessages m) {
         var resetDialog = Dialog.of(m.ctResetTitle(), TextWidget.of(m.ctResetBody()))
                 .actions(m.reset(), m.cancel()).autoFocusCancel(true)
@@ -429,7 +505,7 @@ final class OrutoShowcase {
                 .actions(m.apply(), m.cancel())
                 .onConfirm(() -> state.toasts.show(ToastRequest.success(m.ctApplied())));
 
-        var menus = buildMenuBar(host, session, files, tools, m);
+        var menus = buildMenuBar(host, session, window, jobs, fonts, files, tools, m);
         var controls = headerControls(session, tools, m);
         var header = buildHeader(host, window, state.vertical() ? Box.create() : menus,
                 state.vertical() ? Box.create() : controls, m);
@@ -439,8 +515,9 @@ final class OrutoShowcase {
             var content = switch (current) {
                 case GalleryState.PAGE_CONTROLS -> ControlsPage.build(state, resetDialog::open,
                         applyDialog::open, owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)));
-                case GalleryState.PAGE_TYPOGRAPHY -> TypographyPage.build(state, state::selectLanguage,
-                        state::isAutomatic);
+                case GalleryState.PAGE_TYPOGRAPHY -> TypographyPage.build(state, fonts, state::selectLanguage,
+                        state::isAutomatic, this::selectUiFont,
+                        () -> chooseFontFile(window, session, jobs, fonts));
                 case GalleryState.PAGE_COLLECTIONS -> CollectionsPage.build(state);
                 case GalleryState.PAGE_EDITOR -> EditorPage.build(state, files);
                 case GalleryState.PAGE_GRAPHICS -> GraphicsPage.build(state, imageStore, this::activeBackendLabel);
@@ -488,13 +565,15 @@ final class OrutoShowcase {
         });
 
         var canvas = Box.create().child(body);
-        canvas.style(s -> s.bind(StyleKey.BACKGROUND,
-                () -> Brush.solid(Theme.from(canvas.environment()).palette().canvas())));
+        canvas.style(s -> s
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(canvas.environment()).palette().canvas()))
+                .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
         return Stack.create().children(canvas, resetDialog, applyDialog);
     }
 
     /// Builds the concise 4-group application MenuBar integrated directly into the titlebar chrome.
-    private MenuBar buildMenuBar(PlatformHost host, WindowHostSession session, NoteFiles files,
+    private MenuBar buildMenuBar(PlatformHost host, WindowHostSession session, WindowSurface window,
+                                 ExecutorService jobs, DemoFonts fonts, NoteFiles files,
                                  @Nullable DevToolsSession tools, StudioMessages m) {
         var viewItems = new ArrayList<MenuItem>();
         viewItems.add(MenuItem.submenu(m.menuLanguage(), List.of(
@@ -505,6 +584,15 @@ final class OrutoShowcase {
                 MenuItem.of("日本語", () -> state.selectLanguage(Locale.JAPANESE)),
                 MenuItem.of("العربية", () -> state.selectLanguage(Locale.forLanguageTag("ar"))),
                 MenuItem.of("ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ", () -> state.selectLanguage(Locale.forLanguageTag("mn-Mong"))))));
+        viewItems.add(MenuItem.submenu(m.menuFont(), List.of(
+                MenuItem.of(m.fontSystemDefault(), () -> selectUiFont("system-ui")),
+                MenuItem.separator(),
+                MenuItem.of(m.fontSans(), () -> selectUiFont("sans-serif")),
+                MenuItem.of(m.fontSerif(), () -> selectUiFont("serif")),
+                MenuItem.of(m.fontMono(), () -> selectUiFont("monospace")),
+                MenuItem.separator(),
+                MenuItem.of(m.fontLoadFile(), () -> chooseFontFile(window, session, jobs, fonts)),
+                MenuItem.of(m.fontBrowseAll(), () -> state.page.set(GalleryState.PAGE_TYPOGRAPHY)))));
         viewItems.add(MenuItem.submenu(m.menuTheme(), List.of(
                 MenuItem.of(m.followSystem(), () -> selectAppearance(session, null)),
                 MenuItem.separator(),
@@ -693,6 +781,8 @@ final class OrutoShowcase {
             }).maxLines(1).style(s -> s.fontSize(11.5f).fontWeight(600).foreground(Color.argb8(0xffe04b38))));
         }
         rightItems.add(GalleryComponents.boundText(this::activeBackendLabel, 11.5f, 600, true).maxLines(1));
+        rightItems.add(GalleryComponents.text("·", 11.5f, 400, true));
+        rightItems.add(GalleryComponents.boundText(state::uiFontDisplayLabel, 11.5f, 500, true).maxLines(1));
         rightItems.add(GalleryComponents.text("·", 11.5f, 400, true));
         rightItems.add(GalleryComponents.boundText(() -> {
             var loc = state.locale.get();

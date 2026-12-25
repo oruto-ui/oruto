@@ -51,6 +51,19 @@ reset = 重置
 apply = 应用
 clear = 清除
 close = 关闭
+menu-font = 字体
+font-system-default = 系统默认
+font-sans = 无衬线 (Sans-serif)
+font-serif = 衬线 (Serif)
+font-mono = 等宽 (Monospace)
+font-load-file = 加载本地字体…
+font-browse-all = 浏览全部字体…
+font-reset = 重置字体
+font-ui-switched = 界面字体已切换为 { $name }
+font-load-dlg = 加载本地字体文件
+font-files = 字体文件
+font-loaded = 已加载 { $name }（共 { INTEGER($count) } 个字体族）
+font-load-failed = 无法加载字体文件 { $name }
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25
@@ -202,6 +215,26 @@ ty-hyphen-sample = 软连字符与自动断词示例：inter­nationalization �
 ty-ar-sample = واجهة عربية متكاملة مع Oruto 25 بسرعة 60 FPS واتجاه من اليمين إلى اليسار.
 ty-mn-sample = ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ ᠦᠨ ᠪᠣᠰᠤᠭ᠎ᠠ ᠪᠢᠴᠢᠯᠭᠡ
 ty-ui-lang = 当前界面语言
+ty-font-title = 字体切换与已安装字体库
+ty-font-help = 实时切换全局界面字体、单独指定样张字体，或导入本地字体文件。
+ty-ui-font = 全局界面字体
+ty-font-search = 筛选已安装字体…
+ty-filter-all = 全部
+ty-filter-var = 可变字体
+ty-filter-custom = 已导入
+ty-font-count = { INTEGER($count) } 个字体族
+ty-use-specimen = 设为样张
+ty-active-specimen = 当前样张
+ty-use-ui = 设为界面字体
+ty-active-ui = 当前界面字体
+ty-specimen-auto = 自动（可变字体默认）
+ty-specimen-badge = 样张：{ $name }
+ty-apply-ui = 将样张字体应用到界面
+ty-meta-var = 可变
+ty-meta-color = 彩色
+ty-meta-custom = 已导入
+ty-meta-faces = { INTEGER($count) } 个字面
+ty-no-fonts = 未找到匹配的字体族。
 
 ## Collections
 co-eyebrow = 工作区

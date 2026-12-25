@@ -51,6 +51,19 @@ reset = ᠰᠡᠷᠭᠦᠭᠡᠬᠦ
 apply = ᠬᠡᠷᠡᠭᠯᠡᠬᠦ
 clear = ᠠᠷᠢᠯᠭᠠᠬᠤ
 close = ᠬᠠᠭᠠᠬᠤ
+menu-font = ᠦᠰᠦᠭ
+font-system-default = ᠰᠢᠰᠲ᠋ᠧᠮ ᠦᠨ ᠠᠩᠬᠠᠨ ᠤ
+font-sans = Sans-serif
+font-serif = Serif
+font-mono = Monospace
+font-load-file = ᠦᠰᠦᠭ ᠦᠨ ᠹᠠᠢᠯ ᠨᠡᠭᠡᠭᠡᠬᠦ…
+font-browse-all = ᠪᠦᠬᠦ ᠦᠰᠦᠭ ᠦᠵᠡᠬᠦ…
+font-reset = ᠦᠰᠦᠭ ᠰᠡᠷᠭᠦᠭᠡᠬᠦ
+font-ui-switched = { $name } ᠦᠰᠦᠭ ᠳᠦ ᠰᠣᠯᠢᠪᠠ
+font-load-dlg = ᠦᠰᠦᠭ ᠦᠨ ᠹᠠᠢᠯ ᠰᠣᠩᠭᠣᠬᠤ
+font-files = ᠦᠰᠦᠭ ᠦᠨ ᠹᠠᠢᠯ
+font-loaded = { $name } ({ INTEGER($count) }) ᠠᠴᠢᠶᠠᠯᠠᠪᠠ
+font-load-failed = { $name } ᠹᠠᠢᠯ ᠨᠡᠭᠡᠭᠡᠵᠦ ᠴᠢᠳᠠᠭᠰᠠᠨ ᠦᠭᠡᠢ
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25
@@ -202,6 +215,26 @@ ty-hyphen-sample = inter­nationalization ᠪᠠ telecommunications᠃
 ty-ar-sample = Oruto 25 · 60 FPS · RTL
 ty-mn-sample = ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ ᠦᠨ ᠪᠣᠰᠤᠭ᠎ᠠ ᠪᠢᠴᠢᠯᠭᠡ
 ty-ui-lang = ᠬᠡᠯᠡ ᠰᠣᠩᠭᠣᠬᠤ
+ty-font-title = ᠦᠰᠦᠭ ᠰᠣᠯᠢᠬᠤ ᠪᠠ ᠰᠠᠩ
+ty-font-help = ᠴᠣᠩᠬᠣ ᠶᠢᠨ ᠦᠰᠦᠭ᠂ ᠵᠠᠭᠪᠤᠷ ᠦᠰᠦᠭ ᠰᠣᠯᠢᠬᠤ ᠪᠤᠶᠤ ᠹᠠᠢᠯ ᠨᠡᠭᠡᠭᠡᠨ᠎ᠠ᠃
+ty-ui-font = ᠴᠣᠩᠬᠣ ᠶᠢᠨ ᠦᠰᠦᠭ
+ty-font-search = ᠦᠰᠦᠭ ᠬᠠᠢᠬᠤ…
+ty-filter-all = ᠪᠦᠬᠦᠨ
+ty-filter-var = ᠬᠤᠪᠢᠷᠠᠬᠤ
+ty-filter-custom = ᠨᠡᠮᠡᠯᠲᠡ
+ty-font-count = { INTEGER($count) } ᠦᠰᠦᠭ
+ty-use-specimen = ᠵᠠᠭᠪᠤᠷ
+ty-active-specimen = ᠢᠳᠡᠪᠬᠢᠲᠡᠢ ᠵᠠᠭᠪᠤᠷ
+ty-use-ui = ᠬᠡᠷᠡᠭᠯᠡᠬᠦ
+ty-active-ui = ᠢᠳᠡᠪᠬᠢᠲᠡᠢ ᠦᠰᠦᠭ
+ty-specimen-auto = ᠠᠦ᠋ᠲ᠋ᠣ᠋
+ty-specimen-badge = ᠵᠠᠭᠪᠤᠷ᠄ { $name }
+ty-apply-ui = ᠵᠠᠭᠪᠤᠷ ᠢ ᠬᠡᠷᠡᠭᠯᠡᠬᠦ
+ty-meta-var = ᠬᠤᠪᠢᠷᠠᠬᠤ
+ty-meta-color = ᠥᠩᠭᠡᠲᠦ
+ty-meta-custom = ᠨᠡᠮᠡᠯᠲᠡ
+ty-meta-faces = { INTEGER($count) }
+ty-no-fonts = ᠦᠰᠦᠭ ᠣᠯᠳᠠᠭᠰᠠᠨ ᠦᠭᠡᠢ᠃
 
 ## Collections
 co-eyebrow = ᠠᠵᠢᠯ ᠤᠨ ᠣᠷᠣᠨ

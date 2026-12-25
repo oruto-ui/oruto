@@ -58,6 +58,19 @@ reset = إعادة ضبط
 apply = تطبيق
 clear = مسح
 close = إغلاق
+menu-font = الخط
+font-system-default = افتراضي النظام
+font-sans = بدون تذييل (Sans-serif)
+font-serif = بتذييل (Serif)
+font-mono = أحادي العرض (Monospace)
+font-load-file = تحميل ملف خط…
+font-browse-all = تصفح جميع الخطوط…
+font-reset = إعادة ضبط الخطوط
+font-ui-switched = تم تغيير خط الواجهة إلى { $name }
+font-load-dlg = تحميل ملف خط محلي
+font-files = ملفات الخطوط
+font-loaded = تم تحميل { $name } ({ INTEGER($count) } عائلات)
+font-load-failed = تعذر تحميل ملف الخط { $name }
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25
@@ -209,6 +222,26 @@ ty-hyphen-sample = وصل تلقائي للكلمات الطويلة مثل inte
 ty-ar-sample = واجهة عربية متكاملة مع Oruto 25 بسرعة 60 FPS واتجاه من اليمين إلى اليسار.
 ty-mn-sample = ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ ᠦᠨ ᠪᠣᠰᠤᠭ᠎ᠠ ᠪᠢᠴᠢᠯᠭᠡ
 ty-ui-lang = لغة الواجهة الحالية
+ty-font-title = مبدل الخطوط وفهرس الخطوط المثبتة
+ty-font-help = بدّل خط الواجهة بالكامل أو اختر خط عينة مستقلاً أو حمّل ملف خط محلي.
+ty-ui-font = خط الواجهة العام
+ty-font-search = تصفية الخطوط المثبتة…
+ty-filter-all = الكل
+ty-filter-var = متغير
+ty-filter-custom = محمّل
+ty-font-count = { INTEGER($count) } عائلة
+ty-use-specimen = للعينة
+ty-active-specimen = خط العينة الحالي
+ty-use-ui = للواجهة
+ty-active-ui = خط الواجهة الحالي
+ty-specimen-auto = تلقائي (متغير افتراضي)
+ty-specimen-badge = العينة: { $name }
+ty-apply-ui = تطبيق خط العينة على الواجهة
+ty-meta-var = متغير
+ty-meta-color = ملون
+ty-meta-custom = محمّل
+ty-meta-faces = { INTEGER($count) } وجوه
+ty-no-fonts = لم يتم العثور على عائلات خطوط مطابقة.
 
 ## Collections
 co-eyebrow = مساحات العمل
