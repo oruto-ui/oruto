@@ -74,10 +74,22 @@ import cloud.oruto.spi.gpu.GpuCullMode;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.ColorPicker;
+import cloud.oruto.widgets.IconButton;
+import cloud.oruto.widgets.SegmentedControl;
+import cloud.oruto.widgets.SegmentOption;
 import cloud.oruto.widgets.Slider;
+import cloud.oruto.widgets.SvgIcons;
+import cloud.oruto.widgets.TextArea;
 import cloud.oruto.widgets.FormField;
 import cloud.oruto.widgets.ComboBox;
 import cloud.oruto.widgets.ToggleSwitch;
+import cloud.oruto.print.PdfDocument;
+import cloud.oruto.print.PdfResources;
+import cloud.oruto.svg.SvgAspectFit;
+import cloud.oruto.svg.SvgDocument;
+import cloud.oruto.svg.SvgException;
+import cloud.oruto.svg.SvgRenderOptions;
 import cloud.oruto.widgets.theme.ControlSize;
 import cloud.oruto.widgets.theme.ControlStyle;
 import cloud.oruto.widgets.theme.ControlVariant;
@@ -109,6 +121,7 @@ final class GraphicsPage {
 
         var meshCard = opticalGlassCard(state);
         var scene3dCard = viewport3dCard(state);
+        var svgCard = svgStudioCard(state);
         var midRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
                 FlexItem.grow(1).applyTo(vectorLabCard(state)),
                 FlexItem.grow(1).applyTo(benchmarkCard(state)));
@@ -117,7 +130,7 @@ final class GraphicsPage {
                 FlexItem.grow(1).applyTo(imageCodecCard(state, imageStore)));
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, meshCard, scene3dCard, midRow, botRow);
+                .children(header, meshCard, scene3dCard, svgCard, midRow, botRow);
     }
 
     /// Card featuring an interactive hardware/software Z-buffered 3D viewport with intersecting geometry and picking.
@@ -1339,6 +1352,216 @@ final class GraphicsPage {
                     canvas.fillCircle(x, y, 3.8f, brush);
                 }
             }
+        }
+    }
+
+    /// Curated pure-SVG emblem demonstrating CSS `<style>`, linear/radial gradients, `<clipPath>`, and `<use>`.
+    private static final String SVG_PRESET_EMBLEM = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+              <style>
+                .ring { fill: none; stroke: url(#edgeGrad); stroke-width: 6; }
+                .petal { fill: url(#coreGrad); opacity: 0.88; }
+              </style>
+              <defs>
+                <linearGradient id="edgeGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#38bdf8"/>
+                  <stop offset="50%" stop-color="#6366f1"/>
+                  <stop offset="100%" stop-color="#ec4899"/>
+                </linearGradient>
+                <radialGradient id="coreGrad" cx="0.5" cy="0.35" r="0.65">
+                  <stop offset="0%" stop-color="#fde047"/>
+                  <stop offset="100%" stop-color="#f97316"/>
+                </radialGradient>
+                <clipPath id="badgeClip">
+                  <circle cx="80" cy="80" r="64"/>
+                </clipPath>
+                <path id="blade" d="M80 28C96 50 96 68 80 80C64 68 64 50 80 28Z"/>
+              </defs>
+              <circle cx="80" cy="80" r="66" fill="#0f172a"/>
+              <g clip-path="url(#badgeClip)">
+                <use href="#blade" class="petal"/>
+                <use href="#blade" class="petal" transform="rotate(60 80 80)"/>
+                <use href="#blade" class="petal" transform="rotate(120 80 80)"/>
+                <use href="#blade" class="petal" transform="rotate(180 80 80)"/>
+                <use href="#blade" class="petal" transform="rotate(240 80 80)"/>
+                <use href="#blade" class="petal" transform="rotate(300 80 80)"/>
+              </g>
+              <circle cx="80" cy="80" r="66" class="ring"/>
+              <circle cx="80" cy="80" r="14" fill="#f8fafc"/>
+            </svg>
+            """;
+
+    /// Curated pure-SVG geometric arcs demonstrating exact W3C F.6.5/F.6.6 elliptical arcs and dash arrays.
+    private static final String SVG_PRESET_ARCS = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+              <rect x="0" y="0" width="160" height="160" rx="16" fill="#111827"/>
+              <g transform="translate(80 80)">
+                <path d="M-52 0a52 52 0 01104 0a52 52 0 01-104 0Z" fill="none" stroke="#334155" stroke-width="2" stroke-dasharray="6 4"/>
+                <path d="M-44 0A44 44 0 0 1 44 0" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round"/>
+                <path d="M0 -44A44 44 0 0 1 44 0" fill="none" stroke="#a855f7" stroke-width="4" stroke-linecap="round" transform="rotate(45)"/>
+                <path d="M-28 0a28 18 25 0156 0a28 18 25 01-56 0Z" fill="none" stroke="#34d399" stroke-width="3"/>
+                <path d="M-28 0a28 18 -25 0156 0a28 18 -25 01-56 0Z" fill="none" stroke="#fbbf24" stroke-width="3"/>
+                <circle cx="0" cy="0" r="7" fill="#f8fafc"/>
+              </g>
+            </svg>
+            """;
+
+    /// Lucide-style SVGO-minified `currentColor` icon specimens.
+    private static final String SVG_ICON_SPARK = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8Z"/>
+            </svg>
+            """;
+
+    private static final String SVG_ICON_LAYERS = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+            </svg>
+            """;
+
+    private static final String SVG_ICON_COMPASS = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M16 8l-2 6-6 2 2-6z"/>
+            </svg>
+            """;
+
+    private static final String SVG_ICON_PEN = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 19l7-7 3 3-7 7-3-3zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
+            </svg>
+            """;
+
+    /// Builds the interactive Pure-Java SVG Vector Studio card.
+    private static Widget svgStudioCard(GalleryState state) {
+        var m = state.messages();
+        var preset = Signal.of("emblem");
+        var zoom = Signal.of(1.0f);
+        var tint = Signal.of(Color.argb8(0xff38bdf8));
+        var source = Signal.of(SVG_PRESET_EMBLEM);
+        var docSignal = Signal.of(SvgDocument.parse(SVG_PRESET_EMBLEM));
+        var statusText = Signal.of(m.grSvgParseOk(Integer.toString(docSignal.peek().nodeCount())));
+
+        var sparkDoc = SvgDocument.parse(SVG_ICON_SPARK);
+        var layersDoc = SvgDocument.parse(SVG_ICON_LAYERS);
+        var compassDoc = SvgDocument.parse(SVG_ICON_COMPASS);
+        var penDoc = SvgDocument.parse(SVG_ICON_PEN);
+
+        java.util.function.Consumer<String> applySource = xml -> {
+            source.set(xml);
+            try {
+                var parsed = SvgDocument.parse(xml);
+                docSignal.set(parsed);
+                statusText.set(m.grSvgParseOk(Integer.toString(parsed.nodeCount())));
+            } catch (SvgException ex) {
+                statusText.set(m.grSvgParseError(ex.getMessage() == null ? "error" : ex.getMessage()));
+            }
+        };
+
+        var presetSelector = SegmentedControl.controlled(List.of(
+                SegmentOption.of("emblem", m.grSvgPresetEmblem()),
+                SegmentOption.of("arcs", m.grSvgPresetArcs()),
+                SegmentOption.of("icons", m.grSvgPresetIcons())),
+                preset,
+                next -> {
+                    preset.set(next);
+                    switch (next) {
+                        case "arcs" -> applySource.accept(SVG_PRESET_ARCS);
+                        case "icons" -> applySource.accept(SVG_ICON_SPARK);
+                        default -> applySource.accept(SVG_PRESET_EMBLEM);
+                    }
+                });
+
+        var zoomSlider = sliderField(m.grSvgZoom(), zoom, 0.5f, 8.0f, 0.25f,
+                v -> String.format("%.2fx", v));
+        var tintPicker = FormField.of(m.grSvgTint(), ColorPicker.controlled(tint, tint::set));
+
+        var preview = new SvgStudioPreview(docSignal, zoom, tint);
+
+        var iconRow = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                IconButton.custom(SvgIcons.painter(sparkDoc), "Spark", () -> applySource.accept(SVG_ICON_SPARK)),
+                IconButton.custom(SvgIcons.painter(layersDoc), "Layers", () -> applySource.accept(SVG_ICON_LAYERS)),
+                IconButton.custom(SvgIcons.painter(compassDoc), "Compass", () -> applySource.accept(SVG_ICON_COMPASS)),
+                IconButton.custom(SvgIcons.painter(penDoc), "Pen", () -> applySource.accept(SVG_ICON_PEN)));
+
+        var editor = TextArea.controlled(source, applySource::accept).rows(8);
+
+        var exportButton = ActionButton.of(m.grSvgExportPdf(), () -> {
+            var doc = docSignal.peek();
+            var scene = doc.toScene(doc.intrinsicSize(), Color.WHITE,
+                    SvgRenderOptions.DEFAULT.withCurrentColor(tint.peek()).withFit(SvgAspectFit.CONTAIN));
+            byte[] pdfBytes = PdfDocument.create().addPage(scene).toByteArray(PdfResources.EMPTY);
+            statusText.set(m.grSvgExportDone(Integer.toString(pdfBytes.length)));
+        }).variant(ControlVariant.ACCENT).size(ControlSize.S);
+
+        var controls = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                presetSelector,
+                iconRow,
+                exportButton);
+
+        var bodyRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
+                FlexItem.grow(1).applyTo(Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(preview, zoomSlider, tintPicker)),
+                FlexItem.grow(1).applyTo(Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(
+                                FormField.of(m.grSvgSource(), editor),
+                                GalleryComponents.boundText(statusText::get, 11, 500, false))));
+
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(GalleryComponents.text(m.grSvgTitle(), 15f, 600, false), controls, bodyRow));
+    }
+
+    /// Zoomable vector preview surface for the SVG Vector Studio card.
+    @NotNullByDefault
+    private static final class SvgStudioPreview extends Widget implements OverlayPainter {
+        /// Active parsed SVG document.
+        private final Signal<SvgDocument> docSignal;
+        /// Live zoom factor (`0.5` .. `8.0`).
+        private final Signal<Float> zoom;
+        /// Live `currentColor` tint swatch.
+        private final Signal<Color> tint;
+
+        /// Creates a preview bound to reactive SVG document, zoom, and tint signals.
+        SvgStudioPreview(Signal<SvgDocument> docSignal, Signal<Float> zoom, Signal<Color> tint) {
+            this.docSignal = docSignal;
+            this.zoom = zoom;
+            this.tint = tint;
+        }
+
+        /// Subscribes to preview inputs and active theme palette.
+        @Override
+        protected void onMount() {
+            watchPaint(() -> {
+                docSignal.get();
+                zoom.get();
+                tint.get();
+                Theme.from(environment());
+            });
+        }
+
+        /// Reserves a balanced vector viewport inside the card.
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 280f;
+            var size = limits.constrain(new Size(w, 220f));
+            return LayoutMetrics.of(size.width(), size.height());
+        }
+
+        /// Renders the vector SVG clipped to the preview area at the selected zoom level.
+        @Override
+        public void paintOverlay(Canvas canvas, Rect area) {
+            var palette = Theme.from(environment()).palette();
+            canvas.fillRect(area, Brush.solid(palette.surfaceSubtle()));
+            var doc = docSignal.peek();
+            float z = zoom.peek();
+            float drawW = 160f * z;
+            float drawH = 160f * z;
+            var dest = new Rect(area.centerX() - drawW * 0.5f, area.centerY() - drawH * 0.5f, drawW, drawH);
+            var opts = SvgRenderOptions.DEFAULT
+                    .withCurrentColor(doc.usesCurrentColor() ? tint.peek() : palette.textPrimary())
+                    .withFit(SvgAspectFit.CONTAIN);
+            canvas.withClip(area, clipped -> doc.paint(clipped, dest, opts));
         }
     }
 }

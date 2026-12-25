@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     api(project(":oruto-core"))
+    api(project(":oruto-svg"))
     testImplementation(project(":oruto-test"))
     testImplementation(project(":oruto-render-cpu"))
 }

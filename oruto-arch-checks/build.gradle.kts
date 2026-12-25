@@ -21,7 +21,7 @@ dependencies {
     for (module in listOf("platform-macos", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
-    for (module in listOf("base", "spi", "font", "text", "image", "scene", "shader", "print", "render-cpu", "render-gpu",
+    for (module in listOf("base", "spi", "font", "text", "image", "scene", "svg", "shader", "print", "render-cpu", "render-gpu",
             "core", "widgets", "charts", "3d", "devtools", "webview", "i18n", "test", "platform-web", "demo")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }

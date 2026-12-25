@@ -2,6 +2,7 @@
 module cloud.oruto.widgets {
     requires static org.jetbrains.annotations;
     requires transitive cloud.oruto.core;
+    requires transitive cloud.oruto.svg;
 
     exports cloud.oruto.widgets;
     exports cloud.oruto.widgets.theme;
