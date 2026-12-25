@@ -646,7 +646,7 @@ final class ChatShell implements AutoCloseable {
                 @Nullable var a = store.activeConversation().get().announcement();
                 return a == null ? "" : a.text();
             }).maxLines(1).overflow(TextOverflow.ELLIPSIS).selectable(false);
-            label.style(s -> s.fontSize(12f).fontWeight(400).cursor(CursorShape.POINTER)
+            label.style(s -> s.fontSize(12f).fontWeight(400)
                     .bind(StyleKey.FOREGROUND, () -> Theme.from(label.environment()).palette().textSecondary()));
             var openEdit = new ClickBox(label, this::openAnnouncementDialog);
             var dismissBtn = new IconButton(() -> ChatIcons.Icon.CLOSE, () -> false,
@@ -855,8 +855,10 @@ final class ChatShell implements AutoCloseable {
         var msg = item.peek();
         var image = ImageWidget.of(Objects.requireNonNull(msg.imageId()), new Size(srcW, srcH)).fit(ImageFit.CONTAIN);
         var imageFrame = Box.create().size(w, h).clipContent(true)
-                .style(s -> s.rounded(8f)).child(image);
-        return new ClickBox(imageFrame, () -> store.openLightbox(item.peek()));
+                .style(s -> s.rounded(8f).cursor(CursorShape.POINTER)).child(image);
+        var clickable = new ClickBox(imageFrame, () -> store.openLightbox(item.peek()));
+        clickable.style(s -> s.cursor(CursorShape.POINTER));
+        return clickable;
     }
 
     /// Renders a frameless 104x104 procedural sticker.
@@ -1060,7 +1062,9 @@ final class ChatShell implements AutoCloseable {
                                 .style(s -> s.rounded(6f).cursor(CursorShape.POINTER))
                                 .child(ImageWidget.of(id,
                                         new Size(Math.max(1, msg.imageWidth()), Math.max(1, msg.imageHeight()))).fit(ImageFit.COVER));
-                        thumbs.add(new ClickBox(tile, () -> store.openLightbox(msg)));
+                        var thumb = new ClickBox(tile, () -> store.openLightbox(msg));
+                        thumb.style(s -> s.cursor(CursorShape.POINTER));
+                        thumbs.add(thumb);
                     }
                     return Column.create().gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                             text(m.sectionSharedMedia(media.size()), 12f, 600, false),
@@ -1137,7 +1141,7 @@ final class ChatShell implements AutoCloseable {
                 @Nullable var a = store.activeConversation().get().announcement();
                 return a == null ? "" : a.text();
             }).maxLines(1).overflow(TextOverflow.ELLIPSIS).selectable(false)
-                    .style(s -> s.fontSize(11.5f).fontWeight(400).cursor(CursorShape.POINTER)
+                    .style(s -> s.fontSize(11.5f).fontWeight(400)
                             .bind(StyleKey.FOREGROUND, () -> Theme.from(header.environment()).palette().textSecondary()));
             var strip = Box.create().width(38f).child(
                     Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -1248,6 +1252,7 @@ final class ChatShell implements AutoCloseable {
                 .style(s -> s.rounded(8f).cursor(CursorShape.POINTER))
                 .child(ImageWidget.of(Objects.requireNonNull(msg.imageId()), new Size(srcW, srcH)).fit(ImageFit.CONTAIN));
         var clickable = new ClickBox(frame, () -> store.openLightbox(msg));
+        clickable.style(s -> s.cursor(CursorShape.POINTER));
         Widget body = msg.text().isBlank() ? clickable
                 : Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.START).children(
                         new MaxExtentBox(150f, true, TextWidget.of(msg.text()).style(s -> s.fontSize(12f)
@@ -2082,7 +2087,6 @@ final class ChatShell implements AutoCloseable {
             this.height = height;
             semanticName(semanticName);
             focusable(true);
-            style(s -> s.cursor(CursorShape.POINTER));
             onPointer(EventPhase.AT_TARGET, cx -> {
                 if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
                     action.run();
@@ -2139,7 +2143,6 @@ final class ChatShell implements AutoCloseable {
             this.count = count;
             semanticName(semanticName);
             focusable(true);
-            style(s -> s.cursor(CursorShape.POINTER));
             onPointer(EventPhase.AT_TARGET, cx -> {
                 if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
                     action.run();
@@ -2223,7 +2226,6 @@ final class ChatShell implements AutoCloseable {
             this.active = active;
             semanticName(semanticName);
             focusable(true);
-            style(s -> s.cursor(CursorShape.POINTER));
             onPointer(EventPhase.AT_TARGET, cx -> {
                 if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
                     action.run();
@@ -2290,7 +2292,6 @@ final class ChatShell implements AutoCloseable {
             this.child = child;
             this.hovered = hovered;
             children(child);
-            style(s -> s.cursor(CursorShape.POINTER));
             onPointer(EventPhase.AT_TARGET, cx -> {
                 if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
                     onClick.run();
