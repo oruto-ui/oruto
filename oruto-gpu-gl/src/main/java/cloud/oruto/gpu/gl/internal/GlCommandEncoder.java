@@ -1,5 +1,6 @@
 package cloud.oruto.gpu.gl.internal;
 
+import cloud.oruto.base.color.Color;
 import cloud.oruto.spi.gpu.*;
 import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -77,8 +78,17 @@ final class GlCommandEncoder implements GpuCommandEncoder {
         if (load.action() == GpuLoadAction.CLEAR) {
             var c = load.clearColor().toLinearSrgb();
             float a = c.alpha();
+            float r = c.c0() * a;
+            float g = c.c1() * a;
+            float b = c.c2() * a;
+            if (device.isGles() && tex.internalFormat == GL_SRGB8_ALPHA8) {
+                // GLES 3.0 glClear does not apply linear->sRGB encoding on SRGB8_ALPHA8 attachments.
+                r = Color.linearToSrgb(r);
+                g = Color.linearToSrgb(g);
+                b = Color.linearToSrgb(b);
+            }
             gl.disable(GL_SCISSOR_TEST);
-            gl.clearColor(c.c0() * a, c.c1() * a, c.c2() * a, a);
+            gl.clearColor(r, g, b, a);
             gl.clear(GL_COLOR_BUFFER_BIT);
             gl.enable(GL_SCISSOR_TEST);
             scissorW = -1;

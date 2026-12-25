@@ -164,6 +164,7 @@ final class GlBindings {
     private final MethodHandle glUniformBlockBinding;
     private final MethodHandle glGetUniformLocation;
     private final MethodHandle glUniform1i;
+    private final MethodHandle glDrawArrays;
     private final MethodHandle glDrawArraysInstanced;
 
     private final @Nullable MethodHandle glGetProgramBinary;
@@ -270,6 +271,7 @@ final class GlBindings {
         glGetUniformLocation = req(platform, "glGetUniformLocation",
                 FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS));
         glUniform1i = req(platform, "glUniform1i", voidIntInt);
+        glDrawArrays = req(platform, "glDrawArrays", voidIntIntInt);
         glDrawArraysInstanced = req(platform, "glDrawArraysInstanced", voidIntIntIntInt);
 
         glGetProgramBinary = opt(platform, "glGetProgramBinary",
@@ -565,6 +567,10 @@ final class GlBindings {
 
     void uniform1i(int location, int v0) {
         try { glUniform1i.invokeExact(location, v0); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void drawArrays(int mode, int first, int count) {
+        try { glDrawArrays.invokeExact(mode, first, count); } catch (Throwable t) { throw rethrow(t); }
     }
 
     void drawArraysInstanced(int mode, int first, int count, int instanceCount) {

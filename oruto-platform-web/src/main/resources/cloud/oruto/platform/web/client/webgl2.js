@@ -29,6 +29,12 @@ class Reader {
     }
 }
 
+// IEC 61966-2-1 linear -> sRGB transfer for GLES 3.0 / WebGL2 glClearColor on SRGB8_ALPHA8 attachments.
+function linearToSrgb(c) {
+    const v = Math.max(0, Math.min(1, c));
+    return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+}
+
 const BLIT_VS = `#version 300 es
 out vec2 v_uv;
 void main() {
@@ -119,8 +125,6 @@ export class WebGl2Renderer {
         this.programs = new Map();
         this.snapshots = new Map();
         this.screen = null;
-        this.blitChecked = false;
-        this.useBlitShader = false;
         this.blitProgram = null;
         this.uniformData = new Float32Array(8);
 
@@ -132,6 +136,7 @@ export class WebGl2Renderer {
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
         this.vao = gl.createVertexArray();
+        this.blitVao = gl.createVertexArray();
         gl.bindVertexArray(this.vao);
         this.ubo = gl.createBuffer();
         gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
@@ -264,37 +269,24 @@ export class WebGl2Renderer {
         const screen = this.screen;
         if (!screen) return;
         const w = screen.w, h = screen.h;
-        gl.disable(gl.SCISSOR_TEST);
-        if (!this.useBlitShader) {
-            if (!this.blitChecked) {
-                while (gl.getError() !== gl.NO_ERROR) {}
-            }
-            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, screen.fbo);
-            gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-            gl.blitFramebuffer(0, h, w, 0, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-            if (!this.blitChecked) {
-                this.blitChecked = true;
-                if (gl.getError() === gl.INVALID_OPERATION) {
-                    this.useBlitShader = true;
-                }
-            }
-        }
-        if (this.useBlitShader) {
-            if (!this.blitProgram) {
-                this.blitProgram = linkProgram(gl, BLIT_VS, BLIT_FS, "screen_blit");
-                gl.useProgram(this.blitProgram);
-                gl.uniform1i(gl.getUniformLocation(this.blitProgram, "srcTex"), 0);
-            }
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            gl.viewport(0, 0, w, h);
-            gl.disable(gl.BLEND);
+        if (!this.blitProgram) {
+            this.blitProgram = linkProgram(gl, BLIT_VS, BLIT_FS, "screen_blit");
             gl.useProgram(this.blitProgram);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, screen.texture);
-            gl.bindSampler(0, this.samplers[0]);
-            gl.drawArrays(gl.TRIANGLES, 0, 3);
-            gl.enable(gl.BLEND);
+            gl.uniform1i(gl.getUniformLocation(this.blitProgram, "srcTex"), 0);
         }
+        // Sample SRGB8_ALPHA8 (hardware sRGB -> linear) and re-encode linear -> sRGB into linear Canvas FBO 0.
+        gl.disable(gl.SCISSOR_TEST);
+        gl.disable(gl.BLEND);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, w, h);
+        gl.bindVertexArray(this.blitVao);
+        gl.useProgram(this.blitProgram);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, screen.texture);
+        gl.bindSampler(0, this.samplers[0]);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindVertexArray(this.vao);
+        gl.enable(gl.BLEND);
         gl.enable(gl.SCISSOR_TEST);
     }
 
@@ -385,7 +377,13 @@ export class WebGl2Renderer {
                     gl.viewport(...viewport);
                     if (action !== 1) {
                         gl.disable(gl.SCISSOR_TEST);
-                        gl.clearColor(...clear);
+                        if (target.internalFormat === gl.SRGB8_ALPHA8) {
+                            // WebGL2 glClear does not apply linear->sRGB encoding on SRGB8_ALPHA8 attachments.
+                            gl.clearColor(linearToSrgb(clear[0]), linearToSrgb(clear[1]),
+                                linearToSrgb(clear[2]), clear[3]);
+                        } else {
+                            gl.clearColor(...clear);
+                        }
                         gl.clear(gl.COLOR_BUFFER_BIT);
                         gl.enable(gl.SCISSOR_TEST);
                     }
@@ -466,6 +464,7 @@ export class WebGl2Renderer {
         for (const s of this.samplers) gl.deleteSampler(s);
         gl.deleteTexture(this.dummy);
         gl.deleteBuffer(this.ubo);
+        gl.deleteVertexArray(this.blitVao);
         gl.deleteVertexArray(this.vao);
         this.buffers.clear();
         this.textures.clear();

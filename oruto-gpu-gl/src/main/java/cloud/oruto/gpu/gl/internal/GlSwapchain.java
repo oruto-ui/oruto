@@ -107,12 +107,25 @@ final class GlSwapchain implements GpuSwapchain {
         if (!device.isGles()) {
             // Copy sRGB-encoded 8-bit bytes verbatim into the window default framebuffer.
             gl.disable(GL_FRAMEBUFFER_SRGB);
-        }
-        gl.bindFramebuffer(GL_READ_FRAMEBUFFER, fb);
-        gl.bindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-        gl.blitFramebuffer(0, h, w, 0, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        if (!device.isGles()) {
+            gl.bindFramebuffer(GL_READ_FRAMEBUFFER, fb);
+            gl.bindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            gl.blitFramebuffer(0, h, w, 0, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             gl.enable(GL_FRAMEBUFFER_SRGB);
+        } else {
+            // Sample SRGB8_ALPHA8 (hardware sRGB -> linear) and encode linear -> sRGB into default FBO 0.
+            int prog = device.glesBlitProgram();
+            gl.disable(GL_BLEND);
+            gl.bindFramebuffer(GL_FRAMEBUFFER, 0);
+            gl.viewport(0, 0, w, h);
+            gl.bindVertexArray(device.glesBlitVao());
+            gl.useProgram(prog);
+            gl.activeTexture(GL_TEXTURE0);
+            gl.bindTexture(GL_TEXTURE_2D, backbuffer.handle);
+            gl.bindSampler(0, device.nearestSampler);
+            gl.drawArrays(GL_TRIANGLES, 0, 3);
+            gl.bindVertexArray(device.vao);
+            gl.enable(GL_BLEND);
+            device.invalidateTextureUnit(0);
         }
         gl.enable(GL_SCISSOR_TEST);
         device.invalidateScissor();

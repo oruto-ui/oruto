@@ -1,11 +1,13 @@
 package cloud.oruto.gpu.gl.tests;
 
+import cloud.oruto.base.color.Color;
 import cloud.oruto.gpu.gl.GlApi;
 import cloud.oruto.gpu.gl.GlGpuHal;
 import cloud.oruto.gpu.gl.internal.ProgramBinaryCache;
 import cloud.oruto.parity.CpuParitySuite;
 import cloud.oruto.parity.GlyphParity;
 import cloud.oruto.spi.gpu.*;
+import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.ServiceLoader;
@@ -76,6 +78,7 @@ class GlBackendTest {
             assertEquals(GpuBackendKind.OPENGL, device.capabilities().backendKind());
             assertTrue(device.capabilities().supportsDualSourceBlending());
             assertNotNull(device.queryCapability(GpuReadbackCapability.class));
+            verifyMidGrayClear(device);
             GlyphParity.compare(device);
         }
     }
@@ -86,7 +89,31 @@ class GlBackendTest {
         try (var device = new GlGpuHal(GlApi.GLES_3_0).createDevice()) {
             assertEquals(GpuBackendKind.GLES3, device.capabilities().backendKind());
             assertNotNull(device.queryCapability(GpuReadbackCapability.class));
+            verifyMidGrayClear(device);
             GlyphParity.compare(device);
+        }
+    }
+
+    /// Verifies clearing an sRGB render target to mid-gray produces ~128 (not ~54 raw linear).
+    private static void verifyMidGrayClear(GpuDevice device) {
+        int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask();
+        try (var target = device.createTexture(new GpuTextureDescriptor(4, 4, GpuTextureFormat.RGBA8_UNORM, usage, "ClearGamma"))) {
+            try (var encoder = device.beginFrame()) {
+                encoder.beginRenderPass(target, GpuLoadOp.clear(Color.srgb(0.5f, 0.5f, 0.5f, 1f)),
+                        new GpuViewport(0, 0, 4, 4));
+                encoder.endRenderPass();
+                device.submit(encoder);
+            }
+            byte[] pixels = new byte[4 * 4 * 4];
+            device.queryCapability(GpuReadbackCapability.class).readback(target, MemorySegment.ofArray(pixels), 16);
+            int r = pixels[0] & 255;
+            int g = pixels[1] & 255;
+            int b = pixels[2] & 255;
+            int a = pixels[3] & 255;
+            assertTrue(Math.abs(r - 128) <= 1, "Expected sRGB R~128, got " + r);
+            assertTrue(Math.abs(g - 128) <= 1, "Expected sRGB G~128, got " + g);
+            assertTrue(Math.abs(b - 128) <= 1, "Expected sRGB B~128, got " + b);
+            assertEquals(255, a);
         }
     }
 

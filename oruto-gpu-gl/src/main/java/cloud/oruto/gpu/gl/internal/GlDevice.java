@@ -40,8 +40,39 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
     private final GpuCapabilities capabilities;
     /// Optional driver program binary cache.
     private final ProgramBinaryCache binaryCache;
+    /// Fullscreen triangle vertex shader flipping top-left FBO rows for GLES 3.0 present.
+    private static final String GLES_BLIT_VS = """
+            #version 300 es
+            out vec2 v_uv;
+            void main() {
+                vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+                v_uv = vec2(p.x, 1.0 - p.y);
+                gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+            }
+            """;
+    /// Linear-to-sRGB fragment shader for presenting `SRGB8_ALPHA8` FBOs into linear GLES 3.0 default FBO 0.
+    private static final String GLES_BLIT_FS = """
+            #version 300 es
+            precision highp float;
+            uniform sampler2D srcTex;
+            in vec2 v_uv;
+            out vec4 fragColor;
+            vec3 linearToSrgb(vec3 c) {
+                vec3 lo = c * 12.92;
+                vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+                return mix(lo, hi, step(vec3(0.0031308), c));
+            }
+            void main() {
+                vec4 c = texture(srcTex, v_uv);
+                fragColor = vec4(linearToSrgb(c.rgb), c.a);
+            }
+            """;
     /// Compiled shader program handles indexed by `GpuPipelineKind.ordinal()`.
     private final int[] programs = new int[GpuPipelineKind.values().length];
+    /// Lazily compiled fullscreen blit program for GLES 3.0 sRGB-safe presentation.
+    private int glesBlitProgram;
+    /// Dedicated empty VAO used for GLES 3.0 fullscreen triangle presentation.
+    private int glesBlitVao;
     /// Single VAO used for all instanced draws.
     final int vao;
     /// Persistent 32-byte UBO bound to binding point 0.
@@ -365,6 +396,46 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
     /// Returns the compiled program handle for the specified pipeline kind.
     int program(GpuPipelineKind kind) { return programs[kind.ordinal()]; }
 
+    /// Returns or lazily compiles the GLES 3.0 sRGB-encoding fullscreen blit program and empty VAO.
+    int glesBlitProgram() {
+        if (glesBlitProgram != 0) return glesBlitProgram;
+        glesBlitVao = genVertexArray();
+        int vs = compileShader(GL_VERTEX_SHADER, "gles_blit.vert", GLES_BLIT_VS);
+        int fs = 0;
+        int program = gl.createProgram();
+        try {
+            fs = compileShader(GL_FRAGMENT_SHADER, "gles_blit.frag", GLES_BLIT_FS);
+            gl.attachShader(program, vs);
+            gl.attachShader(program, fs);
+            gl.linkProgram(program);
+            gl.getProgramiv(program, GL_LINK_STATUS, intScratch);
+            if (intScratch.get(JAVA_INT, 0) == 0) {
+                throw new IllegalStateException("GLES blit program link failed: " + programInfoLog(program));
+            }
+            gl.useProgram(program);
+            try (var local = Arena.ofConfined()) {
+                bindSamplerUnit(program, local.allocateFrom("srcTex"), 0);
+            }
+            glesBlitProgram = program;
+            return program;
+        } catch (RuntimeException | Error failure) {
+            gl.deleteProgram(program);
+            if (glesBlitVao != 0) {
+                deleteVertexArray(glesBlitVao);
+                glesBlitVao = 0;
+            }
+            throw failure;
+        } finally {
+            gl.deleteShader(vs);
+            if (fs != 0) gl.deleteShader(fs);
+        }
+    }
+
+    /// Returns the dedicated empty VAO for GLES 3.0 fullscreen presentation.
+    int glesBlitVao() {
+        return glesBlitVao;
+    }
+
     /// Validates texture ownership before native operations.
     GlTexture texture(GpuTexture value) {
         ensureOpen();
@@ -509,6 +580,14 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
                     gl.deleteProgram(programs[i]);
                     programs[i] = 0;
                 }
+            }
+            if (glesBlitProgram != 0) {
+                gl.deleteProgram(glesBlitProgram);
+                glesBlitProgram = 0;
+            }
+            if (glesBlitVao != 0) {
+                deleteVertexArray(glesBlitVao);
+                glesBlitVao = 0;
             }
             deleteSampler(nearestSampler);
             deleteSampler(linearSampler);

@@ -88,6 +88,9 @@ final class WebGl2NegotiationTest {
             assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("text/javascript"));
             assertTrue(response.body().contains("export function probeWebGl2()"));
             assertTrue(response.body().contains("export class WebGl2Renderer"));
+            assertTrue(response.body().contains("linearToSrgb(clear[0])"));
+            assertTrue(response.body().contains("fragColor = vec4(linearToSrgb(c.rgb), c.a);"));
+            assertFalse(response.body().contains("blitFramebuffer("));
 
             var cap = Objects.requireNonNull(window.queryCapability(RemoteGpuCapability.class));
             var viewer = new ViewerState();
