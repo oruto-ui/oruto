@@ -15,24 +15,24 @@ plugins {
     id("oruto.java-library")
 }
 
-/// Configures the module, entry class, i18n bundle, and shadow JAR name for a runnable Oruto example.
+/** Configures the module, entry class, i18n bundle, and shadow JAR name for a runnable Oruto example. */
 interface ExampleAppExtension {
-    /// JPMS module name containing the application entry point.
+    /** JPMS module name containing the application entry point. */
     val mainModule: Property<String>
 
-    /// Fully qualified class name declaring `main(String[])`.
+    /** Fully qualified class name declaring `main(String[])`. */
     val mainClass: Property<String>
 
-    /// Generated message bundle package (defaults to the package of `mainClass`).
+    /** Generated message bundle package (defaults to the package of `mainClass`). */
     val i18nPackage: Property<String>
 
-    /// Generated message bundle class name (required when `src/main/i18n` is present).
+    /** Generated message bundle class name (required when `src/main/i18n` is present). */
     val i18nClass: Property<String>
 
-    /// Base locale tag validated strictly against sibling catalogs.
+    /** Base locale tag validated strictly against sibling catalogs. */
     val i18nBaseLocale: Property<String>
 
-    /// File name of the executable shadow JAR produced under `build/libs`.
+    /** File name of the executable shadow JAR produced under `build/libs`. */
     val archiveName: Property<String>
 }
 
@@ -49,11 +49,8 @@ val i18nCompiler = configurations.create("i18nCompiler") {
 dependencies {
     i18nCompiler(project(":oruto-i18n"))
     implementation(project(":examples:example-common"))
-    for (module in listOf("i18n", "core", "widgets", "image", "text", "font", "spi", "render-cpu", "render-gpu", "scene", "base")) {
-        implementation(project(":oruto-$module"))
-    }
     for (backend in listOf("platform-macos", "platform-xdg", "platform-win32", "platform-web",
-        "gpu-d3d11", "gpu-vulkan", "gpu-metal")) {
+        "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl")) {
         runtimeOnly(project(":oruto-$backend"))
     }
 }
@@ -78,7 +75,7 @@ if (i18nDir.asFile.isDirectory) {
 val appClasspath = files(tasks.jar, configurations.runtimeClasspath)
 val isMacOs = System.getProperty("os.name").lowercase().contains("mac")
 val nativeAccessArg = "--enable-native-access=cloud.oruto.platform.macos,cloud.oruto.platform.xdg," +
-    "cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan,cloud.oruto.gpu.metal"
+    "cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan,cloud.oruto.gpu.metal,cloud.oruto.gpu.gl"
 
 val shadowJar = tasks.register<ShadowJar>("shadowJar") {
     group = "distribution"
@@ -137,8 +134,7 @@ val shadowJarSmoke = tasks.register<JavaExec>("shadowJarSmoke") {
     group = "verification"
     description = "Run a portable headless CPU smoke check from the executable shadow JAR."
     classpath = files(shadowJar)
-    mainClass.set(exampleApp.mainClass)
-    jvmArgs("--illegal-native-access=deny", "--enable-native-access=ALL-UNNAMED")
+    jvmArgs("--illegal-native-access=deny")
     args("--platform=headless", "--backend=cpu", "--smoke")
 }
 
@@ -147,7 +143,7 @@ tasks.test {
     jvmArgumentProviders.add(ExampleJarArgumentProvider(shadowJarFile))
 }
 
-/// Configuration-cache-safe provider exposing the packaged shadow JAR path as `-Doruto.exampleJar`.
+/** Configuration-cache-safe provider exposing the packaged shadow JAR path as `-Doruto.exampleJar`. */
 class ExampleJarArgumentProvider(
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)

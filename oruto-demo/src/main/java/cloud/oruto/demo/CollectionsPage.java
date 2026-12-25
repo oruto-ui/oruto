@@ -173,26 +173,27 @@ final class CollectionsPage {
                         : FlexItem.grow(1).applyTo(search),
                 viewSwitch, columnsBtn, starBtn, clearBtn);
 
-        var tableMenu = new ContextMenu(table, List.of(
-                new MenuItem(m.coStar(), "", false, () -> {
-                    @Nullable var entry = selectedEntry(state);
-                    if (entry != null) state.toggleStar(entry.id());
-                }),
-                MenuItem.separator(),
-                new MenuItem(m.coClearSel(), "", false, state.tableSelection::clear)));
-
-        var grid = new VirtualGrid<>(state.filteredEntries, GalleryState.CatalogEntry::id,
-                (item, index) -> gridTile(state, item),
-                172f, 74f, 10f, 10f, 0, 0f, 48, state.gridSelection);
-        var gridMenu = new ContextMenu(Box.create().style(s -> s.paddingInline(10f).paddingBlock(10f)).child(grid), List.of(
-                new MenuItem(m.coStar(), "", false, () -> {
-                    @Nullable var entry = selectedEntry(state);
-                    if (entry != null) state.toggleStar(entry.id());
-                }),
-                MenuItem.separator(),
-                new MenuItem(m.coClearSel(), "", false, state.gridSelection::clear)));
-
-        var centerPane = Switch.of(state.catalogGridView, isGrid -> isGrid ? gridMenu : tableMenu);
+        var centerPane = Switch.of(state.catalogGridView, isGrid -> {
+            if (isGrid) {
+                var grid = new VirtualGrid<>(state.filteredEntries, GalleryState.CatalogEntry::id,
+                        (item, index) -> gridTile(state, item),
+                        172f, 74f, 10f, 10f, 0, 0f, 48, state.gridSelection);
+                return new ContextMenu(Box.create().style(s -> s.paddingInline(10f).paddingBlock(10f)).child(grid), List.of(
+                        new MenuItem(m.coStar(), "", false, () -> {
+                            @Nullable var entry = selectedEntry(state);
+                            if (entry != null) state.toggleStar(entry.id());
+                        }),
+                        MenuItem.separator(),
+                        new MenuItem(m.coClearSel(), "", false, state.gridSelection::clear)));
+            }
+            return new ContextMenu(table, List.of(
+                    new MenuItem(m.coStar(), "", false, () -> {
+                        @Nullable var entry = selectedEntry(state);
+                        if (entry != null) state.toggleStar(entry.id());
+                    }),
+                    MenuItem.separator(),
+                    new MenuItem(m.coClearSel(), "", false, state.tableSelection::clear)));
+        });
         var inspector = inspectorPane(state);
 
         var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
@@ -417,7 +418,6 @@ final class CollectionsPage {
             if (entry == null) {
                 return GalleryComponents.text(m.coEmptySel(), 12.5f, 400, true).maxLines(3);
             }
-            boolean starred = state.starredIds.peek().contains(entry.id());
             return Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                     GalleryComponents.text(entry.name(), 15f, 600, false).maxLines(2),
                     Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.START)
@@ -428,7 +428,8 @@ final class CollectionsPage {
                     detailRow(m.coColFootprint(), LocaleFormatter.formatInteger(m.locale(), entry.footprintKb()) + " KiB"),
                     detailRow(m.coColLatency(), String.format(m.locale(), "%.2f ms", entry.latencyMs())),
                     GalleryComponents.divider(false),
-                    ActionButton.of(starred ? m.coStarred() : m.coStar(), () -> state.toggleStar(entry.id()))
+                    ActionButton.of(m.coStar(), () -> state.toggleStar(entry.id()))
+                            .bindLabel(() -> state.starredIds.get().contains(entry.id()) ? m.coStarred() : m.coStar())
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
                     ActionButton.of(m.ctCtxCopy(), () -> state.notifyUser(m.coCopiedMsg(entry.name())))
                             .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
@@ -452,17 +453,6 @@ final class CollectionsPage {
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(box.environment()).palette().borderSubtle()));
         return box;
-    }
-
-    /// Creates a folder filter chip syncing both the query signal and VirtualTree selection.
-    private static Widget folderChip(GalleryState state, String key, String label) {
-        return new GalleryComponents.FilterChip(
-                Signal.computed(() -> key.equals(state.catalogFolder.get())),
-                label,
-                () -> {
-                    state.catalogFolder.set(key);
-                    state.treeSelection.selectSingle(key);
-                });
     }
 
     /// Renders one virtualized marquee-selectable tile inside VirtualGrid.
@@ -510,21 +500,10 @@ final class CollectionsPage {
         for (Object key : active) {
             if (key instanceof Integer id) {
                 @Nullable var entry = state.findEntry(id);
-                if (entry != null && list.contains(entry)) return entry;
+                if (entry != null && state.matchesCatalogFilter(entry)) return entry;
             }
         }
         return list.getFirst();
-    }
-
-    /// Localizes top-level category labels without altering filter keys.
-    private static String categoryLabel(String key, StudioMessages m) {
-        return switch (key) {
-            case "UI" -> m.coUi();
-            case "Graphics" -> m.coGraphics();
-            case "Text" -> m.coText();
-            case "Platform" -> m.coPlatform();
-            default -> key;
-        };
     }
 
     /// Localizes tree folder keys while preserving stable selection IDs.

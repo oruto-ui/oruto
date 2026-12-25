@@ -86,19 +86,21 @@ public final class ChatAssets {
                 if (edge > 1.02f) continue;
                 float alpha = clamp((1.02f - edge) * 32f, 0f, 1f);
 
-                float[] rgb = switch (style) {
-                    case 0 -> grad(x, y, s, 255, 224, 92, 255, 166, 38);
-                    case 1 -> grad(x, y, s, 64, 198, 255, 36, 108, 240);
-                    case 2 -> grad(x, y, s, 148, 114, 255, 76, 62, 220);
-                    case 3 -> grad(x, y, s, 255, 126, 179, 255, 92, 92);
-                    case 4 -> grad(x, y, s, 186, 134, 94, 112, 72, 48);
-                    case 5 -> grad(x, y, s, 255, 168, 52, 232, 62, 44);
-                    case 6 -> grad(x, y, s, 58, 214, 172, 22, 138, 142);
-                    default -> grad(x, y, s, 255, 196, 86, 182, 92, 248);
-                };
-                float r = rgb[0];
-                float g = rgb[1];
-                float b = rgb[2];
+                float r0, g0, b0, r1, g1, b1;
+                switch (style) {
+                    case 0 -> { r0 = 255; g0 = 224; b0 = 92;  r1 = 255; g1 = 166; b1 = 38; }
+                    case 1 -> { r0 = 64;  g0 = 198; b0 = 255; r1 = 36;  g1 = 108; b1 = 240; }
+                    case 2 -> { r0 = 148; g0 = 114; b0 = 255; r1 = 76;  g1 = 62;  b1 = 220; }
+                    case 3 -> { r0 = 255; g0 = 126; b0 = 179; r1 = 255; g1 = 92;  b1 = 92; }
+                    case 4 -> { r0 = 186; g0 = 134; b0 = 94;  r1 = 112; g1 = 72;  b1 = 48; }
+                    case 5 -> { r0 = 255; g0 = 168; b0 = 52;  r1 = 232; g1 = 62;  b1 = 44; }
+                    case 6 -> { r0 = 58;  g0 = 214; b0 = 172; r1 = 22;  g1 = 138; b1 = 142; }
+                    default -> { r0 = 255; g0 = 196; b0 = 86; r1 = 182; g1 = 92; b1 = 248; }
+                }
+                float gt = clamp((x + y) / (float) (2 * s), 0f, 1f);
+                float r = lerp(r0, r1, gt);
+                float g = lerp(g0, g1, gt);
+                float b = lerp(b0, b1, gt);
 
                 // Soft glossy upper highlight.
                 float sheen = clamp((1f - (float) Math.hypot(dx, dy + 32f) / 48f), 0f, 1f) * 0.30f;
@@ -425,12 +427,6 @@ public final class ChatAssets {
             }
         }
         return buf;
-    }
-
-    /// Computes a diagonal two-stop RGB gradient.
-    private static float[] grad(int x, int y, int size, float r0, float g0, float b0, float r1, float g1, float b1) {
-        float t = clamp((x + y) / (float) (2 * size), 0f, 1f);
-        return new float[]{lerp(r0, r1, t), lerp(g0, g1, t), lerp(b0, b1, t)};
     }
 
     /// Returns shortest Euclidean distance from point `(px, py)` to segment `(x1, y1)-(x2, y2)`.

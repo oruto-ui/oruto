@@ -28,7 +28,7 @@ public class CpuRendererBenchmark {
     /// Renderer and scratch storage private to this worker.
     private final CpuRenderer renderer = new CpuRenderer();
     /// Lifetime of the native target.
-    private final Arena arena = Arena.ofShared();
+    private final Arena arena = Arena.ofConfined();
     /// Shared dimensions and color encoding for the heap trials.
     private final CpuRenderTarget heap = target(MemorySegment.ofArray(new byte[1920 * 1080 * 4]), 1920, 1080);
     /// Equivalent native storage.

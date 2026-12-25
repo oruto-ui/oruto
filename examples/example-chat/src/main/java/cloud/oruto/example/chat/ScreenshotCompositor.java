@@ -4,6 +4,7 @@ import cloud.oruto.base.geometry.Point;
 import cloud.oruto.base.geometry.Rect;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Pure-Java image cropper and annotation compositor producing pixel-accurate exports matching the live overlay.
@@ -100,10 +101,12 @@ public final class ScreenshotCompositor {
         }
 
         float scale = (scaleX + scaleY) * 0.5f;
-        // Apply pixel mosaics before crisp vector overlays so drawings remain razor sharp on top of redactions.
+        // Clone once across all mosaic strokes instead of cloning the full buffer per stroke.
+        byte @Nullable [] mosaicSnapshot = null;
         for (var ann : annotations) {
             if (ann instanceof MosaicAnnotation mosaic) {
-                applyMosaic(out, outW, outH, outStride, bgra, x0, y0, scaleX, scaleY, mosaic);
+                if (mosaicSnapshot == null) mosaicSnapshot = out.clone();
+                applyMosaic(out, mosaicSnapshot, outW, outH, outStride, bgra, x0, y0, scaleX, scaleY, mosaic);
             }
         }
         for (var ann : annotations) {
@@ -123,7 +126,7 @@ public final class ScreenshotCompositor {
     }
 
     /// Block-averages square regions touched by a mosaic stroke to redact sensitive text or imagery.
-    private static void applyMosaic(byte[] buf, int w, int h, int stride, boolean bgra,
+    private static void applyMosaic(byte[] buf, byte[] snapshot, int w, int h, int stride, boolean bgra,
                                     int originX, int originY, float scaleX, float scaleY, MosaicAnnotation mosaic) {
         if (mosaic.points().isEmpty()) return;
         int cell = Math.max(4, Math.round(mosaic.blockSize() * ((scaleX + scaleY) * 0.5f)));
@@ -151,7 +154,6 @@ public final class ScreenshotCompositor {
             }
         }
         // Read averages from the unmodified snapshot so neighboring cells never bleed into each other.
-        byte[] snapshot = buf.clone();
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
                 if (!touched[r * cols + c]) continue;

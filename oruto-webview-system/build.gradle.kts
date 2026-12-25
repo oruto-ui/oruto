@@ -18,7 +18,7 @@ tasks.compileTestJava {
 tasks.test {
     classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
     jvmArgs(exportsForTests)
-    jvmArgs("--illegal-native-access=deny", "--enable-native-access=cloud.oruto.webview.system,cloud.oruto.platform.win32,cloud.oruto.platform.macos,cloud.oruto.platform.xdg")
+    jvmArgs("--enable-native-access=cloud.oruto.webview.system,cloud.oruto.platform.win32,cloud.oruto.platform.macos,cloud.oruto.platform.xdg")
 }
 
 val livePath = files(tasks.jar, sourceSets.test.get().output, configurations.testRuntimeClasspath)

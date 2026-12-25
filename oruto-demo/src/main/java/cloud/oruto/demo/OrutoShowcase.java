@@ -113,7 +113,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Spectrum 2 desktop application shell hosting the 8-room Oruto Gallery showcase.
+/// Spectrum 2 desktop application shell hosting the 9-room Oruto Gallery showcase.
 @NotNullByDefault
 final class OrutoShowcase {
     /// Persistent gallery model shared across pages, theme updates, locale changes, and hot remounts.
@@ -144,7 +144,6 @@ final class OrutoShowcase {
         if (remoteMode && !options.isEmpty() && options.getFirst().gpu()) {
             this.lastRemoteGpuId = options.getFirst().id();
         }
-        utility.notifications = state.toasts;
     }
 
     /// Launches one gallery window using default preview settings.
@@ -240,7 +239,8 @@ final class OrutoShowcase {
                 RenderThreadingMode.INLINE);
         windowManager.closePolicy(WindowClosePolicy.EXIT_WHEN_PRIMARY_CLOSED);
         var baseEnv = env.with(Theme.KEY, Theme.dynamic(app.state.theme))
-                .with(Environment.HIGH_CONTRAST, false);
+                .with(Environment.HIGH_CONTRAST,
+                        app.state.theme.peek().appearance() == ThemeAppearance.HIGH_CONTRAST);
         windowManager.baseEnvironment(baseEnv);
         try (presenter; jobs; tools; imageStore; utility;
              @Nullable var mirror = mirrorConfig == null ? null : new NativeMirror(
@@ -334,18 +334,32 @@ final class OrutoShowcase {
                 });
             });
             var lastBg = new Color[]{app.state.theme.peek().palette().canvas()};
+            var lastHighContrast = new boolean[]{
+                    app.state.theme.peek().appearance() == ThemeAppearance.HIGH_CONTRAST};
             root.mountScope().effect(() -> {
-                var next = app.state.theme.get().palette().canvas();
-                if (!next.equals(lastBg[0])) {
+                var currentTheme = app.state.theme.get();
+                var next = currentTheme.palette().canvas();
+                boolean highContrast = currentTheme.appearance() == ThemeAppearance.HIGH_CONTRAST;
+                boolean bgChanged = !next.equals(lastBg[0]);
+                boolean hcChanged = highContrast != lastHighContrast[0];
+                if (bgChanged || hcChanged) {
                     lastBg[0] = next;
-                    session.runtime().scheduleAfterCommit(() -> session.setBackgroundColor(next));
+                    lastHighContrast[0] = highContrast;
+                    session.runtime().scheduleAfterCommit(() -> {
+                        if (bgChanged) session.setBackgroundColor(next);
+                        if (hcChanged && root.isMounted()) {
+                            windowManager.updateBaseEnvironment(current ->
+                                    current.with(Environment.HIGH_CONTRAST, highContrast));
+                        }
+                    });
                 }
             });
             if (tools != null) {
                 app.state.registerReloadState(tools.reload().registry(), root.mountScope());
             }
-            if (smoke && Boolean.getBoolean("oruto.i18nSmoke")) {
-                DemoSmokeHarness.checkLanguages(session, app.state);
+            if (smoke && OrutoDemoMain.isI18nSmoke()) {
+                boolean fullRoundTrip = !"auto".equalsIgnoreCase(System.getProperty("oruto.i18nSmoke", ""));
+                DemoSmokeHarness.checkLanguages(session, app.state, fullRoundTrip);
                 return;
             }
             if (smoke && Boolean.getBoolean("oruto.switchSmoke")) {
@@ -416,15 +430,6 @@ final class OrutoShowcase {
             default -> lastRemoteGpuId;
         };
         return List.of(BackendOption.of(gpuId), BackendOption.of("raster"));
-    }
-
-    /// Resolves the localized label of the currently active backend option.
-    private String activeBackendLabel() {
-        String id = state.backendId.get();
-        for (var option : options) {
-            if (option.id().equals(id)) return backendLabel(option);
-        }
-        return backendLabel(BackendOption.of(id));
     }
 
     /// Reports switch outcomes without losing native error diagnostics.
@@ -632,7 +637,7 @@ final class OrutoShowcase {
                         () -> chooseFontFile(window, session, jobs, fonts, state.specimenFontFamily::set));
                 case GalleryState.PAGE_COLLECTIONS -> CollectionsPage.build(state);
                 case GalleryState.PAGE_EDITOR -> EditorPage.build(state, files, fonts, activeFontPicker, fontOpener);
-                case GalleryState.PAGE_GRAPHICS -> GraphicsPage.build(state, imageStore, this::activeBackendLabel);
+                case GalleryState.PAGE_GRAPHICS -> GraphicsPage.build(state, imageStore);
                 case GalleryState.PAGE_WEBVIEW -> WebViewPage.build(state, host, session, fonts);
                 case GalleryState.PAGE_DESKTOP -> DesktopPage.build(state, utility, window);
                 case GalleryState.PAGE_CHARTS -> ChartsPage.build(state,
@@ -1148,6 +1153,8 @@ final class OrutoShowcase {
 
     /// Encodes the retained pixels of the window's latest software frame into a PNG file.
     private static void savePreview(WindowSurface window, Path path) throws IOException {
+        @Nullable Path parent = path.getParent();
+        if (parent != null) Files.createDirectories(parent);
         var size = window.metrics().physicalSize();
         var capability = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));
         try (var frame = Objects.requireNonNull(capability.acquireFrame(size.width(), size.height()));

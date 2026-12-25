@@ -71,30 +71,19 @@ final class OverviewPage {
                         GalleryComponents.Tone.POSITIVE)),
                 FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_EDITOR, GalleryIcons.Icon.EDITOR,
                         m.navEditor(), m.ovCardEditor(), null, GalleryComponents.Tone.NOTICE)));
-        var rootCol = Flex.create(FlexDirection.BLOCK).gap(state.vertical() ? 32f : 14f)
-                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        if (state.vertical()) {
-            var row3 = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS,
-                            m.navGraphics(), m.ovCardGraphics(), null, GalleryComponents.Tone.ACCENT)),
-                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_WEBVIEW, GalleryIcons.Icon.WEBVIEW,
-                            m.navWebview(), m.ovCardWebview(), null, GalleryComponents.Tone.INFORMATIVE)));
-            var row4 = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP,
-                            m.navDesktop(), m.ovCardDesktop(), null, GalleryComponents.Tone.POSITIVE)),
-                    FlexItem.grow(1).applyTo(Box.create()));
-            rootCol.children(hero, quickBar, roomsHeader, row1, row2, row3, row4);
-        } else {
-            var row3 = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS,
-                            m.navGraphics(), m.ovCardGraphics(), null, GalleryComponents.Tone.ACCENT)),
-                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_WEBVIEW, GalleryIcons.Icon.WEBVIEW,
-                            m.navWebview(), m.ovCardWebview(), null, GalleryComponents.Tone.INFORMATIVE)),
-                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP,
-                            m.navDesktop(), m.ovCardDesktop(), null, GalleryComponents.Tone.POSITIVE)));
-            rootCol.children(hero, quickBar, roomsHeader, row1, row2, row3);
-        }
-        return rootCol;
+        var row3 = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS,
+                        m.navGraphics(), m.ovCardGraphics(), null, GalleryComponents.Tone.ACCENT)),
+                FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_WEBVIEW, GalleryIcons.Icon.WEBVIEW,
+                        m.navWebview(), m.ovCardWebview(), null, GalleryComponents.Tone.INFORMATIVE)));
+        var row4 = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP,
+                        m.navDesktop(), m.ovCardDesktop(), null, GalleryComponents.Tone.POSITIVE)),
+                FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_CHARTS, GalleryIcons.Icon.CHARTS,
+                        m.navCharts(), m.chSubtitle(), null, GalleryComponents.Tone.ACCENT)));
+        return Flex.create(FlexDirection.BLOCK).gap(state.vertical() ? 32f : 14f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(hero, quickBar, roomsHeader, row1, row2, row3, row4);
     }
 
     /// Builds the compact Spectrum 2 hero banner with animated ambient background and action controls.

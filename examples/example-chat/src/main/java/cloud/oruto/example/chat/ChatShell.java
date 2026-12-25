@@ -140,12 +140,8 @@ final class ChatShell implements AutoCloseable {
     private final ChatAssets.Bundle assets;
     /// Fullscreen screenshot capture, annotation, and pin coordinator.
     private final ScreenshotOverlay screenshot;
-    /// Scheduler driving simulated contact typing indicators and replies.
-    private final ScheduledExecutorService replyTimer = Executors.newSingleThreadScheduledExecutor(r -> {
-        var t = new Thread(r, "oruto-chat-replies");
-        t.setDaemon(true);
-        return t;
-    });
+    /// Scheduler created lazily on first simulated DM reply so idle apps spawn zero background threads.
+    private @Nullable ScheduledExecutorService replyTimer;
     /// Composer text buffer retained across conversation and locale switches.
     private final PieceTableDocument composerDoc = new PieceTableDocument("");
     /// Placement policy for in-window anchored popovers.
@@ -170,6 +166,8 @@ final class ChatShell implements AutoCloseable {
     private final Signal<@Nullable ActivePopover> activePopover = Signal.of(null);
     /// Active OS global capture shortcut handle when toggled on.
     private @Nullable GlobalShortcutHandle hotkey;
+    /// Guards against concurrent global-hotkey registration requests.
+    private boolean registeringHotkey;
     /// Draft text bound to the Edit Announcement dialog input.
     private final Signal<String> announcementDraft = Signal.of("");
     /// Edit Announcement dialog reference for the currently active locale shell.
@@ -185,6 +183,7 @@ final class ChatShell implements AutoCloseable {
         this.store = store;
         this.assets = assets;
         this.appliedStoreLocale = ctx.locale().peek();
+        this.store.setImageReleaser(ctx.images()::release);
         this.screenshot = new ScreenshotOverlay(ctx, store::messages, this::deliverScreenshot, store::notifySuccess);
     }
 
@@ -730,37 +729,45 @@ final class ChatShell implements AutoCloseable {
                             avatar, content, FlexItem.grow(1).applyTo(Box.create()));
 
             return Box.create().style(s -> s.paddingBlock(4f))
-                    .child(new ContextMenu(row, messageMenuItems(item.peek(), m)));
+                    .child(new ContextMenu(row, messageMenuItems(item, m)));
         });
     }
 
-    /// Creates a fresh message body switcher for one branch so lazy builders never share attached widgets.
+    /// Switches message bodies on kind and media ID so recycled VirtualList rows never show stale images or stickers.
     private Widget buildMessageBody(ReadableSignal<ChatMessage> item, boolean outgoing) {
-        return Switch.of(Signal.computed(() -> item.get().kind()), kind -> switch (kind) {
+        return Switch.of(Signal.computed(() -> {
+            var msg = item.get();
+            if (msg.kind() == MessageKind.IMAGE || msg.kind() == MessageKind.STICKER) {
+                return msg.kind().name() + ":" + (msg.imageId() == null ? 0L : msg.imageId().value());
+            }
+            return msg.kind().name();
+        }), ignored -> switch (item.peek().kind()) {
             case STICKER -> buildStickerBody(item);
             case IMAGE -> buildImageBody(item, outgoing);
             default -> buildTextBody(item, outgoing);
         });
     }
 
-    /// Creates localized context-menu actions for one chat message.
-    private List<MenuItem> messageMenuItems(ChatMessage message, ChatMessages m) {
+    /// Creates localized context-menu actions reading the live recycled message signal at click time.
+    private List<MenuItem> messageMenuItems(ReadableSignal<ChatMessage> item, ChatMessages m) {
+        var snapshot = item.peek();
         var actions = new ArrayList<MenuItem>();
         actions.add(MenuItem.of(m.menuReply(), () -> {
-            store.setReplyTarget(message);
+            store.setReplyTarget(item.peek());
             focusComposer();
         }));
-        actions.add(MenuItem.of(m.menuCopyText(), () -> copyMessageText(message, m)));
-        if (message.kind() == MessageKind.IMAGE && message.imageId() != null) {
+        actions.add(MenuItem.of(m.menuCopyText(), () -> copyMessageText(item.peek(), m)));
+        if (snapshot.kind() == MessageKind.IMAGE && snapshot.imageId() != null) {
             actions.add(MenuItem.of(m.menuPinDesktop(), () -> {
-                if (message.imageId() != null) {
-                    screenshot.pinImage(message.imageId(), message.imageWidth(), message.imageHeight(), message.imageLabel());
+                var current = item.peek();
+                if (current.imageId() != null) {
+                    screenshot.pinImage(current.imageId(), current.imageWidth(), current.imageHeight(), current.imageLabel());
                 }
             }));
         }
-        if (message.outgoing()) {
+        if (snapshot.outgoing()) {
             actions.add(MenuItem.separator());
-            actions.add(MenuItem.of(m.menuRecall(), () -> store.recallMessage(message.id())));
+            actions.add(MenuItem.of(m.menuRecall(), () -> store.recallMessage(item.peek().id())));
         }
         return actions;
     }
@@ -1225,7 +1232,7 @@ final class ChatShell implements AutoCloseable {
                         .children(FlexItem.grow(1).applyTo(Box.create()), content, avatar)
                 : Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.START)
                         .children(avatar, content, FlexItem.grow(1).applyTo(Box.create()));
-        return new ContextMenu(column, messageMenuItems(msg, m));
+        return new ContextMenu(column, messageMenuItems(Signal.of(msg), m));
     }
 
     /// Renders a shrink-wrapped vertical Mongolian text bubble wrapping across horizontal columns.
@@ -1339,12 +1346,6 @@ final class ChatShell implements AutoCloseable {
                         .fitHeight(true));
         drawer.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(drawer.environment()).palette().surface())));
         return drawer;
-    }
-
-    /// Returns the mounted root node when resolving hover brushes on recreated list items.
-    private Widget hOwnerFallback() {
-        @Nullable var root = ctx.session().runtime().root();
-        return root != null ? root : Box.create();
     }
 
     /// Toggles the collapsible in-conversation message search strip.
@@ -1511,12 +1512,27 @@ final class ChatShell implements AutoCloseable {
     /// Schedules a simulated typing indicator followed by a local contact reply.
     private void scheduleAutoReply(ChatStore.ReplyPlan plan) {
         if (!ctx.interactive() || closed) return;
-        replyTimer.schedule(() -> ctx.host().eventLoop().post(() -> {
+        var scheduler = replyScheduler();
+        scheduler.schedule(() -> ctx.host().eventLoop().post(() -> {
             if (!closed) ctx.session().runtime().runEventBatch(() -> store.setTyping(plan.conversationId(), true));
         }), 300L, TimeUnit.MILLISECONDS);
-        replyTimer.schedule(() -> ctx.host().eventLoop().post(() -> {
+        scheduler.schedule(() -> ctx.host().eventLoop().post(() -> {
             if (!closed) ctx.session().runtime().runEventBatch(() -> store.deliverReply(plan));
         }), 1150L, TimeUnit.MILLISECONDS);
+    }
+
+    /// Lazily allocates the simulated-reply daemon scheduler.
+    private ScheduledExecutorService replyScheduler() {
+        var timer = replyTimer;
+        if (timer == null) {
+            timer = Executors.newSingleThreadScheduledExecutor(r -> {
+                var t = new Thread(r, "oruto-chat-replies");
+                t.setDaemon(true);
+                return t;
+            });
+            replyTimer = timer;
+        }
+        return timer;
     }
 
     /// Opens an asynchronous OS file dialog to attach local images.
@@ -1577,12 +1593,14 @@ final class ChatShell implements AutoCloseable {
                 try {
                     var registered = ctx.images().registerEncodedImage(png);
                     ctx.host().eventLoop().post(() -> {
-                        if (!closed) {
-                            ctx.session().runtime().runEventBatch(() -> {
-                                store.addAttachment(registered, "clipboard-image.png");
-                                store.notifyInfo(store.messages().toastClipboardPasted());
-                            });
+                        if (closed) {
+                            ctx.images().release(registered.id());
+                            return;
                         }
+                        ctx.session().runtime().runEventBatch(() -> {
+                            store.addAttachment(registered, "clipboard-image.png");
+                            store.notifyInfo(store.messages().toastClipboardPasted());
+                        });
                     });
                 } catch (RuntimeException ignored) {
                     // Ignore non-decodable clipboard payloads silently.
@@ -1605,7 +1623,9 @@ final class ChatShell implements AutoCloseable {
         for (String uri : list) {
             try {
                 Path path = Path.of(URI.create(uri));
-                String lower = path.getFileName().toString().toLowerCase(Locale.ROOT);
+                @Nullable var fileName = path.getFileName();
+                if (fileName == null) continue;
+                String lower = fileName.toString().toLowerCase(Locale.ROOT);
                 if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
                         || lower.endsWith(".webp") || lower.endsWith(".bmp") || lower.endsWith(".qoi")) {
                     decodeAndAttachFile(path);
@@ -1620,6 +1640,7 @@ final class ChatShell implements AutoCloseable {
 
     /// Registers or unregisters the optional global Ctrl+Alt+A screenshot shortcut.
     private void toggleGlobalHotkey(ChatMessages m) {
+        if (registeringHotkey) return;
         if (hotkey != null && hotkey.isActive()) {
             hotkey.close();
             hotkey = null;
@@ -1632,21 +1653,31 @@ final class ChatShell implements AutoCloseable {
             store.notifyWarning(m.toastHotkeyUnavailable());
             return;
         }
+        registeringHotkey = true;
         service.registerShortcut(
                 new GlobalShortcut("chat-capture", m.btnScreenshot(), GlobalShortcut.CTRL | GlobalShortcut.ALT, ShortcutKey.A),
-                () -> ctx.host().eventLoop().post(() -> screenshot.startCapture(store.hideWindowOnCapture().peek())))
+                () -> ctx.host().eventLoop().post(() -> {
+                    if (!closed) {
+                        ctx.session().runtime().runEventBatch(
+                                () -> screenshot.startCapture(store.hideWindowOnCapture().peek()));
+                    }
+                }))
                 .whenComplete((handle, error) -> ctx.host().eventLoop().post(() -> {
+                    registeringHotkey = false;
                     if (closed) {
                         if (handle != null) handle.close();
                         return;
                     }
-                    if (error != null || handle == null) {
-                        store.notifyWarning(store.messages().toastHotkeyFailed());
-                        return;
-                    }
-                    hotkey = handle;
-                    store.globalShortcutActive().set(true);
-                    store.notifySuccess(store.messages().toastHotkeyActive());
+                    ctx.session().runtime().runEventBatch(() -> {
+                        if (error != null || handle == null) {
+                            store.notifyWarning(store.messages().toastHotkeyFailed());
+                            return;
+                        }
+                        if (hotkey != null) hotkey.close();
+                        hotkey = handle;
+                        store.globalShortcutActive().set(true);
+                        store.notifySuccess(store.messages().toastHotkeyActive());
+                    });
                 }));
     }
 
@@ -1777,7 +1808,10 @@ final class ChatShell implements AutoCloseable {
             hotkey.close();
             hotkey = null;
         }
-        replyTimer.shutdownNow();
+        if (replyTimer != null) {
+            replyTimer.shutdownNow();
+            replyTimer = null;
+        }
         screenshot.close();
     }
 
@@ -2137,6 +2171,8 @@ final class ChatShell implements AutoCloseable {
         /// Reactive unread count.
         private final ReadableSignal<Integer> count;
 
+        /// Cached writing direction/layout engine for unread counter badges.
+        private final TextLayoutEngine textEngine = new TextLayoutEngine();
         /// Constructs a 38x38 icon button displaying an overlaid corner badge when `count > 0`.
         BadgedIconButton(ChatIcons.Icon icon, Supplier<Boolean> active, ReadableSignal<Integer> count,
                          String semanticName, Runnable action) {
@@ -2196,7 +2232,7 @@ final class ChatShell implements AutoCloseable {
             if (unread > 0) {
                 String label = unread > 99 ? "99+" : Integer.toString(unread);
                 var style = TextStyle.builder(env.get(TextWidget.FONTS), 9.5f).build().withWeight(700f);
-                var layout = new TextLayoutEngine().layout(TextParagraph.of(label, style),
+                var layout = textEngine.layout(TextParagraph.of(label, style),
                         new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
                                 TextDirection.LTR, TextAlign.START, 0, 1));
                 float pw = Math.max(15f, layout.extent().width() + 7f);

@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
 /// Bespoke 16px stroke icons and Spectrum 2 brand emblem used throughout Oruto Gallery.
 @NotNullByDefault
 final class GalleryIcons {
-    /// Icon identifiers matching the eight gallery pages and shared toolbar actions.
+    /// Icon identifiers matching the nine gallery pages and shared toolbar actions.
     enum Icon {
         /// Dashboard grid icon for Overview.
         OVERVIEW,

@@ -58,6 +58,7 @@ classPaths.rootDir.set(rootProject.projectDir.absolutePath)
 
 tasks.test {
     inputs.files(rootProject.fileTree(".") {
+        exclude("**/build/**", ".gradle/**", ".git/**")
         include(
             "oruto-gpu-*/src/main/java/**/*.java",
             "oruto-platform-*/src/main/java/**/*.java",

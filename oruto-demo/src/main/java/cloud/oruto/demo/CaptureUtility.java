@@ -152,12 +152,13 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     /// Background executor used for PNG encoding.
     private @Nullable Executor jobs;
     /// Notification queue receiving clipboard success alerts.
-    ToastController notifications = new ToastController();
+    private final ToastController notifications;
 
     /// Constructs the host utility without initiating any OS requests.
     CaptureUtility(PlatformHost host, WindowSurface window, DemoFonts fonts, ResourceLifecycleTracker tracker,
                    boolean interactive, GalleryState state) {
         this.state = state;
+        this.notifications = state.toasts;
         this.host = host;
         this.window = window;
         this.fonts = fonts;

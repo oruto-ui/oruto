@@ -46,7 +46,7 @@ final class DemoSmokeHarness {
     /// Utility container only.
     private DemoSmokeHarness() {}
 
-    /// Executes standard smoke verification across DevTools, all 8 gallery rooms, hibernation, and probes.
+    /// Executes standard smoke verification across DevTools, all 9 gallery rooms, hibernation, and probes.
     static void runSmoke(PlatformHost host, WindowSurface window, WindowHostSession session,
                          DemoPresenter presenter, @Nullable DevToolsSession tools, GalleryState state,
                          CaptureUtility utility, boolean browser, boolean accelerate,
@@ -195,8 +195,9 @@ final class DemoSmokeHarness {
         var clock = new AtomicLong(host.nanoTime());
         session.runtime().setFrameClock(ignored -> clock.addAndGet(16_666_667L));
         long pid = ProcessHandle.current().pid();
+        long pauseMs = Long.getLong("oruto.demo.profilePauseMs", 0L);
         System.out.println("idle " + pid);
-        LockSupport.parkNanos(1_500_000_000L);
+        if (pauseMs > 0L) LockSupport.parkNanos(pauseMs * 1_000_000L);
         clickMotionButton(host, session);
         double initial = state.heroPhase.peek();
         long before = bean.getCurrentThreadAllocatedBytes();
@@ -214,14 +215,14 @@ final class DemoSmokeHarness {
             throw new IllegalStateException("Motion did not advance on GPU", session.runtime().lastFailure());
         }
         System.out.println("play " + pid + " " + allocated + " " + elapsed + " " + state.heroPhase.peek());
-        LockSupport.parkNanos(1_500_000_000L);
+        if (pauseMs > 0L) LockSupport.parkNanos(pauseMs * 1_000_000L);
         System.gc();
         long live = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         System.out.println("budget " + measured + " " + live);
     }
 
     /// Exercises live locale, RTL, and Mongolian vertical round trips on a single mounted window.
-    static void checkLanguages(WindowHostSession session, GalleryState state) {
+    static void checkLanguages(WindowHostSession session, GalleryState state, boolean fullRoundTrip) {
         var ui = session.runtime();
         var root = Objects.requireNonNull(ui.root());
         var subscription = ui.semanticsBus().subscribe(patch -> {});
@@ -238,6 +239,7 @@ final class DemoSmokeHarness {
             throw new AssertionError("Incorrect initial document");
         }
         System.out.println("Automatic language " + expected.locale().toLanguageTag());
+        if (!fullRoundTrip) return;
         ui.runEventBatch(() -> state.typeHeadline.set("Edited sample"));
         for (String tag : List.of("en", "zh-CN", "ja", "ar", "mn-Mong", "en")) {
             var locale = Locale.forLanguageTag(tag);

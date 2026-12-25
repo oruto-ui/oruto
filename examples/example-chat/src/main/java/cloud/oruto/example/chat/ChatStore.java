@@ -38,6 +38,12 @@ public final class ChatStore {
 
     /// Monotonic identifier generator for user-created messages and pending attachments.
     private final AtomicLong nextId = new AtomicLong(USER_MESSAGE_ID_BASE);
+    /// Seeded message IDs recalled by the user so locale switches do not resurrect them.
+    private final Set<Long> recalledSeedIds = new HashSet<>();
+    /// User-supplied dynamic image IDs eligible for reclamation on removal or recall.
+    private final Set<cloud.oruto.base.resource.ImageResourceId> dynamicImageIds = new HashSet<>();
+    /// Optional callback releasing dynamic image IDs from the shared image registry.
+    private @Nullable Consumer<cloud.oruto.base.resource.ImageResourceId> imageReleaser;
     /// Asset bundle retained so `applyLocale` can refresh seeded conversation text without regenerating images.
     private final ChatAssets.Bundle assets;
     /// Active localized message bundle.
@@ -225,7 +231,14 @@ public final class ChatStore {
                 refreshed.add(seeded);
                 continue;
             }
-            var mergedMessages = new ArrayList<ChatMessage>(seeded.messages());
+            var mergedMessages = new ArrayList<ChatMessage>(seeded.messages().size() + existing.messages().size());
+            for (var sm : seeded.messages()) {
+                if (recalledSeedIds.contains(sm.id())) {
+                    mergedMessages.add(systemMessage(sm.id(), next.msgRecalledSystem(), sm.timestamp()));
+                } else {
+                    mergedMessages.add(sm);
+                }
+            }
             var userIds = new HashSet<Long>();
             for (var msg : existing.messages()) {
                 if (msg.id() >= USER_MESSAGE_ID_BASE) {
@@ -247,6 +260,18 @@ public final class ChatStore {
                     announcement, seeded.members(), List.copyOf(mergedMessages), lastTime));
         }
         conversations.set(List.copyOf(refreshed));
+    }
+
+    /// Installs a callback invoked when user-owned dynamic attachments or message images are discarded.
+    void setImageReleaser(@Nullable Consumer<cloud.oruto.base.resource.ImageResourceId> releaser) {
+        this.imageReleaser = releaser;
+    }
+
+    /// Releases a dynamic image resource if owned by user uploads or captures (never static assets).
+    private void releaseIfDynamic(@Nullable cloud.oruto.base.resource.ImageResourceId id) {
+        if (id != null && dynamicImageIds.remove(id) && imageReleaser != null) {
+            imageReleaser.accept(id);
+        }
     }
 
     /// Switches to the given conversation, clearing its unread count and transient reply state.
@@ -293,22 +318,28 @@ public final class ChatStore {
     /// Adds an encoded/registered image to the pending attachment dock above the composer.
     public void addAttachment(ExampleImageRegistry.RegisteredImage image, String label) {
         var list = new ArrayList<>(pendingAttachments.peek());
+        dynamicImageIds.add(image.id());
         list.add(new PendingAttachment(nextId.incrementAndGet(), image.id(), image.width(), image.height(), label));
         pendingAttachments.set(List.copyOf(list));
     }
 
-    /// Removes one staged attachment by identifier.
+    /// Removes one staged attachment by identifier and releases its dynamic image resource.
     void removeAttachment(long attachmentId) {
         var next = new ArrayList<PendingAttachment>();
         for (var item : pendingAttachments.peek()) {
             if (item.id() != attachmentId) next.add(item);
+            else releaseIfDynamic(item.imageId());
         }
         pendingAttachments.set(List.copyOf(next));
     }
 
-    /// Clears all staged attachments.
+    /// Clears all staged attachments and releases their dynamic image resources.
     void clearAttachments() {
-        if (!pendingAttachments.peek().isEmpty()) pendingAttachments.set(List.of());
+        var current = pendingAttachments.peek();
+        if (!current.isEmpty()) {
+            for (var item : current) releaseIfDynamic(item.imageId());
+            pendingAttachments.set(List.of());
+        }
     }
 
     /// Sends staged attachments and/or text into the active conversation, optionally triggering a local auto-reply.
@@ -386,14 +417,17 @@ public final class ChatStore {
         });
     }
 
-    /// Replaces an outgoing message with a subtle recall notice.
+    /// Replaces an outgoing message with a subtle recall notice preserving seeded recall tombstones.
     public void recallMessage(long messageId) {
         var conv = activeConversation.peek();
         var nextMessages = new ArrayList<ChatMessage>(conv.messages().size());
         boolean recalled = false;
         for (var msg : conv.messages()) {
             if (msg.id() == messageId && msg.outgoing() && msg.kind() != MessageKind.SYSTEM) {
-                nextMessages.add(systemMessage(nextId.incrementAndGet(), messages.msgRecalledSystem(), msg.timestamp()));
+                long replacementId = msg.id() < USER_MESSAGE_ID_BASE ? msg.id() : nextId.incrementAndGet();
+                if (msg.id() < USER_MESSAGE_ID_BASE) recalledSeedIds.add(msg.id());
+                releaseIfDynamic(msg.imageId());
+                nextMessages.add(systemMessage(replacementId, messages.msgRecalledSystem(), msg.timestamp()));
                 recalled = true;
             } else {
                 nextMessages.add(msg);

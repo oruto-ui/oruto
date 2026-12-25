@@ -90,16 +90,6 @@ public final class ChatModels {
                 case MEMBER -> "";
             };
         }
-
-        /// Returns a short English role pill label, or empty string for standard members.
-        public String roleBadge() {
-            return switch (role) {
-                case OWNER -> "Owner";
-                case ADMIN -> "Admin";
-                case BOT -> "Bot";
-                case MEMBER -> "";
-            };
-        }
     }
 
     /// Pinned notice shown at the top of a group chat and in its right drawer.
@@ -140,16 +130,6 @@ public final class ChatModels {
                 case TEXT -> text.replace('\n', ' ');
                 case IMAGE -> messages.previewImage(text.isBlank() ? imageLabel : text.replace('\n', ' '));
                 case STICKER -> messages.previewSticker(imageLabel);
-                case SYSTEM -> text;
-            };
-        }
-
-        /// Returns a short single-line preview for conversation rows and reply quotes.
-        public String summary() {
-            return switch (kind) {
-                case TEXT -> text.replace('\n', ' ');
-                case IMAGE -> text.isBlank() ? "[Image] " + imageLabel : "[Image] " + text.replace('\n', ' ');
-                case STICKER -> "[Sticker] " + imageLabel;
                 case SYSTEM -> text;
             };
         }
@@ -212,11 +192,6 @@ public final class ChatModels {
         /// Returns the localized latest message preview or the conversation subtitle when empty.
         public String previewText(ChatMessages bundle) {
             return messages.isEmpty() ? subtitle : messages.getLast().summary(bundle);
-        }
-
-        /// Returns the latest message preview or the conversation subtitle when empty.
-        public String previewText() {
-            return messages.isEmpty() ? subtitle : messages.getLast().summary();
         }
     }
 

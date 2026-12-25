@@ -52,8 +52,17 @@ val shadowJar = tasks.register<ShadowJar>("shadowJar") {
 }
 
 tasks.test {
-    inputs.file(shadowJar.flatMap { it.archiveFile })
-    systemProperty("oruto.demoJar", shadowJar.get().archiveFile.get().asFile.absolutePath)
+    jvmArgumentProviders.add(DemoJarArgumentProvider(shadowJar.flatMap { it.archiveFile }))
+}
+
+/** Configuration-cache-safe provider exposing the packaged demo JAR path as `-Doruto.demoJar`. */
+class DemoJarArgumentProvider(
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    val jarFile: Provider<RegularFile>
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> =
+        listOf("-Doruto.demoJar=${jarFile.get().asFile.absolutePath}")
 }
 
 fun launch(name: String, platform: String, backend: String = "auto", bundled: Boolean = false) =
@@ -96,9 +105,13 @@ launch("runDemo", "auto").configure {
 launch("runWebDemo", "web")
 val smokeChecks = listOf(
     launch("headlessExportSmoke", "headless", "cpu").also { task ->
+        val exportOut = layout.buildDirectory.dir("headless-export-smoke")
         task.configure {
-            args("--export-frames=" + layout.buildDirectory.dir("headless-export-smoke").get().asFile,
-                "--export-count=3", "--export-size=320x200", "--transparent")
+            outputs.dir(exportOut)
+            argumentProviders.add(CommandLineArgumentProvider {
+                listOf("--export-frames=${exportOut.get().asFile.absolutePath}")
+            })
+            args("--export-count=3", "--export-size=320x200", "--transparent")
         }
     },
     launch("spout2DemoSmoke", "win32", "d3d11").also { task ->
@@ -130,62 +143,20 @@ tasks.check { dependsOn(smokeChecks) }
 
 // --- Opt-in GraalVM 25 native-image & fast JDK 25 jlink packaging (never wired into check/build) ---
 
-tasks.register<Exec>("buildNativeImage") {
+tasks.register<BuildNativeImageTask>("buildNativeImage") {
     group = "distribution"
     description = "Compile oruto-demo into a standalone native binary using GraalVM 25 (opt-in)."
     dependsOn(shadowJar)
-
-    val jarFile = shadowJar.flatMap { it.archiveFile }
-    val outDir = layout.buildDirectory.dir("native")
-    val quickBuild = providers.gradleProperty("oruto.native.quick").map { it.toBoolean() }.orElse(false)
-    val threadCount = providers.gradleProperty("oruto.native.threads")
-    val gcMode = providers.gradleProperty("oruto.native.gc").orElse("serial")
-    val explicitBinary = providers.gradleProperty("oruto.native.binary")
-    val graalHome = providers.environmentVariable("GRAALVM_HOME")
-    val javaHome = providers.environmentVariable("JAVA_HOME")
-    val pathEnv = providers.environmentVariable("PATH")
-    val isWindows = System.getProperty("os.name").startsWith("Windows")
-
-    inputs.file(jarFile)
-    outputs.dir(outDir)
-
-    doFirst {
-        val candidates = buildList {
-            explicitBinary.orNull?.let { add(File(it)) }
-            val binName = if (isWindows) "native-image.cmd" else "native-image"
-            graalHome.orNull?.let { add(File(it, "bin/$binName")) }
-            javaHome.orNull?.let { add(File(it, "bin/$binName")) }
-            pathEnv.orNull?.split(File.pathSeparator)?.forEach { dir ->
-                add(File(dir, binName))
-                if (isWindows) add(File(dir, "native-image.exe"))
-            }
-        }
-        val binary = candidates.firstOrNull { it.isFile }
-            ?: throw GradleException(
-                "GraalVM 25 native-image executable not found. " +
-                    "Set GRAALVM_HOME to a GraalVM 25 installation or pass -Poruto.native.binary=<path>."
-            )
-
-        val dir = outDir.get().asFile
-        dir.mkdirs()
-        executable(binary.absolutePath)
-        val cmdArgs = mutableListOf(
-            "--no-fallback",
-            "--enable-native-access=ALL-UNNAMED",
-            "--gc=${gcMode.get()}",
-            "-H:Name=oruto-demo",
-            "-H:Path=${dir.absolutePath}",
-            "-jar", jarFile.get().asFile.absolutePath
-        )
-        if (quickBuild.get()) {
-            cmdArgs.add("-Ob")
-        }
-        threadCount.orNull?.let { n ->
-            cmdArgs.add("--parallelism=$n")
-            cmdArgs.add("-J-XX:ActiveProcessorCount=$n")
-        }
-        args(cmdArgs)
-    }
+    jarFile.set(shadowJar.flatMap { it.archiveFile })
+    outputDir.set(layout.buildDirectory.dir("native"))
+    imageName.set("oruto-demo")
+    quickBuild.set(providers.gradleProperty("oruto.native.quick").map { it.toBoolean() }.orElse(false))
+    gcMode.set(providers.gradleProperty("oruto.native.gc").orElse("serial"))
+    threadCount.set(providers.gradleProperty("oruto.native.threads"))
+    explicitBinary.set(providers.gradleProperty("oruto.native.binary"))
+    graalHome.set(providers.environmentVariable("GRAALVM_HOME"))
+    javaHome.set(providers.environmentVariable("JAVA_HOME"))
+    pathEnv.set(providers.environmentVariable("PATH"))
 }
 
 tasks.register<Exec>("buildJlinkImage") {
@@ -200,6 +171,7 @@ tasks.register<Exec>("buildJlinkImage") {
     val isWindows = System.getProperty("os.name").startsWith("Windows")
 
     inputs.file(jarFile)
+    inputs.property("jdkVersion", launcher.map { it.metadata.jvmVersion })
     outputs.dir(bundleDir)
 
     doFirst {

@@ -153,7 +153,6 @@ class ChatExampleTest {
                 assertEquals(60, decoded.width());
                 assertEquals(44, decoded.height());
             }
-            assertNotNull(new Size(60, 44));
         }
         assertEquals(0, tracker.activeResourceCount());
     }

@@ -156,7 +156,7 @@ public final class OrutoDemoMain {
             }
             return;
         }
-        if (smoke && platform.equals("headless") && (Boolean.getBoolean("oruto.switchSmoke") || Boolean.getBoolean("oruto.i18nSmoke"))) {
+        if (smoke && platform.equals("headless") && (Boolean.getBoolean("oruto.switchSmoke") || isI18nSmoke())) {
             try (var host = new cloud.oruto.core.host.VirtualOutputHost()) {
                 OrutoShowcase.show(host, null, "cpu", webMode, true, false, null);
             }
@@ -196,6 +196,12 @@ public final class OrutoDemoMain {
             OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig);
         }
         if (smoke) System.out.println("Oruto demo smoke OK (" + provider.id() + ", " + backend + ")");
+    }
+
+    /// Returns whether `-Doruto.i18nSmoke` enables automatic or full-round-trip locale verification.
+    static boolean isI18nSmoke() {
+        String mode = System.getProperty("oruto.i18nSmoke", "");
+        return !mode.isEmpty() && !"false".equalsIgnoreCase(mode);
     }
 
     /// Builds mirror server configuration preserving optional explicit origin restrictions and web GPU mode.

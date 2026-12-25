@@ -51,18 +51,6 @@ final class PdfExporter {
                 });
     }
 
-    /// Exports an immutable scene snapshot to a single-page vector PDF byte array.
-    static byte[] exportBytes(Scene scene, String title, DemoFonts fonts, DemoImageStore imageStore,
-                              @Nullable WindowHostSession session) {
-        var meta = PdfMetadata.EMPTY
-                .withTitle(title)
-                .withCreator("Oruto Gallery")
-                .withCreationDate(Instant.now());
-        return PdfDocument.create(meta)
-                .addPage(scene, PageOptions.exactViewport(scene.viewportSize()))
-                .toByteArray(resources(fonts, imageStore, session));
-    }
-
     /// Exports an immutable scene snapshot to a vector PDF file on disk.
     static void exportFile(Scene scene, Path destination, String title, DemoFonts fonts, DemoImageStore imageStore,
                            @Nullable WindowHostSession session) throws IOException {

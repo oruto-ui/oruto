@@ -96,7 +96,6 @@ import cloud.oruto.widgets.theme.ControlVariant;
 import cloud.oruto.widgets.theme.Theme;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
@@ -115,7 +114,7 @@ final class GraphicsPage {
     }
 
     /// Builds the Graphics & Motion exhibition page.
-    static Widget build(GalleryState state, DemoImageStore imageStore, Supplier<String> backendLabel) {
+    static Widget build(GalleryState state, DemoImageStore imageStore) {
         var m = state.messages();
         var header = GalleryComponents.pageHeader(m.grTitle(), null, null);
 
@@ -577,12 +576,6 @@ final class GraphicsPage {
         return lerpArgb(0xff020308, 0xff050916, inner);
     }
 
-    /// Cubic Hermite smoothstep between edge0 and edge1.
-    private static float smoothstep(float edge0, float edge1, float value) {
-        float t = Math.clamp((value - edge0) / (edge1 - edge0), 0f, 1f);
-        return t * t * (3f - 2f * t);
-    }
-
     /// Linearly blends two opaque packed ARGB colors channel by channel.
     private static int lerpArgb(int a, int b, float t) {
         float k = Math.clamp(t, 0f, 1f);
@@ -618,6 +611,13 @@ final class GraphicsPage {
             children(mesh, watermark, lens);
             onPointer(EventPhase.CAPTURING, this::handlePointer);
             onPointer(EventPhase.AT_TARGET, this::handlePointer);
+        }
+
+        /// Clears active lens drag state on unmount.
+        @Override
+        protected void onUnmount() {
+            dragPointer = -1;
+            super.onUnmount();
         }
 
         /// Allows dragging the glass lens smoothly anywhere inside the stage bounds.
@@ -1101,6 +1101,14 @@ final class GraphicsPage {
                 dashed.get();
                 blendMode.get();
             });
+        }
+
+        /// Clears active handle drag state on unmount.
+        @Override
+        protected void onUnmount() {
+            dragPointer = -1;
+            activeHandle = -1;
+            super.onUnmount();
         }
 
         /// Hit-tests and drags the closest Bezier control handle.

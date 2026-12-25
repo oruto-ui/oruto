@@ -229,9 +229,11 @@ final class GalleryState {
     final Signal<String> projectName = Signal.of("Oruto Desktop App");
     /// Shared form and drawer notes.
     final Signal<String> projectNotes = Signal.of("");
-    /// Masked access key string in the workspace settings form.
+    /// Worker count slider value in Controls & Forms.
     final Signal<Double> workers = Signal.of(8d);
+    /// Filter query text in Controls & Forms.
     final Signal<String> filter = Signal.of("");
+    /// Masked access key string in the workspace settings form.
     final Signal<String> accessKey = Signal.of("");
     /// Selected environment key.
     final Signal<String> environment = Signal.of("prod");
@@ -525,27 +527,40 @@ final class GalleryState {
         var all = allEntries();
         String folder = catalogFolder.get();
         String query = catalogSearch.get().trim().toLowerCase(Locale.ROOT);
-        @Unmodifiable Set<Integer> stars = starredIds.get();
         boolean onlyStarred = "Starred".equals(folder);
+        @Unmodifiable Set<Integer> stars = onlyStarred ? starredIds.get() : Set.of();
         if ("All".equals(folder) && query.isEmpty()) return all;
         var out = new ArrayList<CatalogEntry>(Math.min(all.size(), 512));
         for (int i = 0; i < all.size(); i++) {
             var item = all.get(i);
-            if (onlyStarred) {
-                if (!stars.contains(item.id())) continue;
-            } else if (!"All".equals(folder) && !item.category().equals(folder) && !item.folder().equals(folder)) {
-                continue;
+            if (matchesCatalogFilter(item, folder, query, stars)) {
+                out.add(item);
             }
-            if (!query.isEmpty()
-                    && !item.name().toLowerCase(Locale.ROOT).contains(query)
-                    && !item.module().toLowerCase(Locale.ROOT).contains(query)
-                    && !item.folder().toLowerCase(Locale.ROOT).contains(query)
-                    && !item.status().toLowerCase(Locale.ROOT).contains(query)) {
-                continue;
-            }
-            out.add(item);
         }
         return List.copyOf(out);
+    }
+
+    /// Tests whether one catalog entry satisfies the active folder, star, and search filters.
+    boolean matchesCatalogFilter(CatalogEntry item) {
+        String folder = catalogFolder.peek();
+        String query = catalogSearch.peek().trim().toLowerCase(Locale.ROOT);
+        @Unmodifiable Set<Integer> stars = "Starred".equals(folder) ? starredIds.peek() : Set.of();
+        return matchesCatalogFilter(item, folder, query, stars);
+    }
+
+    /// Evaluates catalog membership against pre-normalized filter values.
+    private static boolean matchesCatalogFilter(CatalogEntry item, String folder, String query,
+                                                @Unmodifiable Set<Integer> stars) {
+        if ("Starred".equals(folder)) {
+            if (!stars.contains(item.id())) return false;
+        } else if (!"All".equals(folder) && !item.category().equals(folder) && !item.folder().equals(folder)) {
+            return false;
+        }
+        return query.isEmpty()
+                || item.name().toLowerCase(Locale.ROOT).contains(query)
+                || item.module().toLowerCase(Locale.ROOT).contains(query)
+                || item.folder().toLowerCase(Locale.ROOT).contains(query)
+                || item.status().toLowerCase(Locale.ROOT).contains(query);
     }
 
     /// Looks up a catalog entry by its one-based identifier.

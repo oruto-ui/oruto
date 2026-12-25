@@ -180,19 +180,19 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             boolean wantGpu = preferRemoteGpu && ready;
             if (wantGpu && active.gpu()) return new BackendSwitchResult(false, active, null);
             if (!wantGpu && active.id().equals("raster")) return new BackendSwitchResult(false, active, null);
+            @Nullable var factory = wantGpu ? remote.createRemoteGpuHal() : null;
+            if (wantGpu && factory == null) {
+                preferRemoteGpu = automatic;
+                return unavailable(target);
+            }
             hibernate();
             String id = "raster";
-            if (wantGpu) {
+            if (factory != null) {
                 try {
-                    @Nullable var factory = remote.createRemoteGpuHal();
-                    if (factory == null) {
-                        preferRemoteGpu = automatic;
-                        return unavailable(target);
-                    }
                     open(factory);
                     id = remoteBackendId(Objects.requireNonNull(device).capabilities());
                 } catch (RuntimeException failure) {
-                    close();
+                    closeGpu();
                     preferRemoteGpu = automatic;
                     return new BackendSwitchResult(false, active, "Browser GPU unavailable: " + failure.getMessage());
                 }
@@ -217,12 +217,12 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             if (next != null) open(next);
         } catch (RuntimeException failure) {
             try {
-                close();
+                closeGpu();
                 resetSurface();
                 if (previous != null) open(previous);
                 selectNative(previous);
             } catch (RuntimeException recovery) {
-                close();
+                closeGpu();
                 selectNative(null);
             }
             return new BackendSwitchResult(false, active, "Failed to switch to " + target + ": " + failure.getMessage());
@@ -238,7 +238,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Releases the flip chain before painting the replacement DIB.
     private boolean recover(Surface surface, Scene scene, @Nullable Rect damage) {
-        close();
+        closeGpu();
         if (remote == null) {
             selectNative(null);
             resetSurface();
@@ -261,7 +261,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     private boolean browser(RemoteGpuCapability capability, Scene scene, @Nullable Rect damage) {
         if (device == null && !capability.isRemoteGpuReady()) activate("raster");
         if (device != null && (device.isLost() || !capability.isRemoteGpuReady())) {
-            close();
+            closeGpu();
             damage = null;
             activate("raster");
             System.out.println("Browser renderer: Raster PNG");
@@ -329,14 +329,14 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Releases the entire device generation and software scratch memory.
     @Override public void hibernate() {
         try {
-            close();
+            closeGpu();
         } finally {
             for (var presenter : cpus) presenter.hibernate();
         }
     }
 
-    /// Retires the swapchain before the session destroys its HWND.
-    @Override public void close() {
+    /// Retires the GPU device generation without tearing down thread-local software presenters.
+    private void closeGpu() {
         @Nullable GpuDevice adapter = device;
         @Nullable GpuRenderer batches = renderer;
         @Nullable GpuSwapchain queue = chain;
@@ -358,6 +358,17 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                     // Device loss already invalidated the pending generation.
                 }
             }
+        }
+    }
+
+    /// Retires the swapchain and thread-local software presenters before the session destroys its HWND.
+    @Override public void close() {
+        try {
+            closeGpu();
+        } finally {
+            for (var presenter : cpus) presenter.hibernate();
+            cpus.clear();
+            cpu.remove();
         }
     }
 

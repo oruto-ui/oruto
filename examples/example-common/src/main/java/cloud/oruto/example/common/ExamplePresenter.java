@@ -98,6 +98,8 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
             case "d3d11" -> "D3D11";
             case "vulkan" -> "Vulkan";
             case "metal" -> "Metal";
+            case "opengl" -> "OpenGL";
+            case "gles" -> "GLES";
             case "webgpu" -> "WebGPU";
             default -> "CPU";
         };
@@ -156,8 +158,9 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
 
     /// Permanently degrades to software presentation if the GPU device fails or is lost.
     private boolean recover(Surface surface, Scene scene, @Nullable Rect damage) {
-        close();
+        closeGpu();
         hal = null;
+        fallback = null;
         activeLabel = "CPU";
         resetSurface();
         return cpu.get().present(surface, scene, null);
@@ -167,15 +170,26 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
     @Override
     public void hibernate() {
         try {
-            close();
+            closeGpu();
         } finally {
             for (var instance : cpus) instance.hibernate();
         }
     }
 
-    /// Releases the GPU swapchain, renderer, and device in safe teardown order.
+    /// Releases the GPU swapchain, renderer, device, and cached CPU scratch buffers in safe teardown order.
     @Override
     public void close() {
+        try {
+            closeGpu();
+        } finally {
+            for (var instance : cpus) instance.hibernate();
+            cpus.clear();
+            cpu.remove();
+        }
+    }
+
+    /// Releases active GPU resources without tearing down thread-local CPU fallback presenters.
+    private void closeGpu() {
         @Nullable GpuDevice adapter = device;
         @Nullable PagedAtlasCache cache = atlas;
         @Nullable GpuRenderer batches = renderer;

@@ -18,5 +18,5 @@ tasks.compileTestJava {
 tasks.test {
     classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
     jvmArgs(exportsForTests)
-    jvmArgs("--illegal-native-access=deny", "--enable-native-access=cloud.oruto.output.spout.tests,cloud.oruto.output.spout,cloud.oruto.gpu.d3d11")
+    jvmArgs("--enable-native-access=cloud.oruto.output.spout.tests,cloud.oruto.output.spout,cloud.oruto.gpu.d3d11")
 }

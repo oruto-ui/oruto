@@ -36,7 +36,6 @@ class RuntimeBackendSwitchTest {
             assertEquals(0, process.exitValue(), output);
             assertTrue(output.contains("Verified backend cpu"), output);
             assertTrue(output.contains("Verified backend " + backend), output);
-            System.out.print(output);
         } finally {
             process.destroyForcibly();
         }

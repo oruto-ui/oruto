@@ -28,6 +28,8 @@ import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.TextOverflow;
 import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.FormField;
+import cloud.oruto.widgets.Slider;
 import cloud.oruto.widgets.ToggleSwitch;
 import cloud.oruto.widgets.theme.ControlSize;
 import cloud.oruto.widgets.theme.ControlStyle;
@@ -36,6 +38,7 @@ import cloud.oruto.widgets.theme.Theme;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -43,6 +46,14 @@ import org.jetbrains.annotations.Nullable;
 /// Dedicated typography laboratory showcasing variable axes, OpenType features, emoji, RTL, and vertical scripts.
 @NotNullByDefault
 final class TypographyPage {
+    /// Builds a labeled standard slider bound to a float signal with a live formatted readout.
+    private static Widget sliderField(String label, Signal<Float> value, float min, float max, float step,
+                                      Function<Float, String> format) {
+        var slider = Slider.controlled(min, max, step, Signal.computed(() -> value.get().doubleValue()),
+                next -> value.set(next.floatValue())).showValueBubble(true).formatValue(v -> format.apply((float) v));
+        return FormField.of(label, slider)
+                .trailing(GalleryComponents.boundText(() -> format.apply(value.get()), 12, 600, true));
+    }
     /// Utility container only.
     private TypographyPage() {}
 
@@ -93,11 +104,11 @@ final class TypographyPage {
         if (!state.vertical()) specimenBox.height(92f);
 
         var sliders = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.tyWeight(), state.typeWeight, 100f, 900f, 10f,
+                FlexItem.grow(1).applyTo(sliderField(m.tyWeight(), state.typeWeight, 100f, 900f, 10f,
                         v -> String.valueOf(Math.round(v)))),
-                FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.tySize(), state.typeSize, 14f, 44f, 1f,
+                FlexItem.grow(1).applyTo(sliderField(m.tySize(), state.typeSize, 14f, 44f, 1f,
                         v -> Math.round(v) + " px")),
-                FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.tyStretch(), state.typeStretch, 75f, 125f, 1f,
+                FlexItem.grow(1).applyTo(sliderField(m.tyStretch(), state.typeStretch, 75f, 125f, 1f,
                         v -> Math.round(v) + "%")));
 
         var toggles = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -212,7 +223,7 @@ final class TypographyPage {
                                         .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB)
                                         .with(Environment.TEXT_DIRECTION, TextDirection.LTR),
                                 new ResizableColumn(state, hyphenText)),
-                        GalleryComponents.sliderRow(m.tyHyphenWidth(), state.hyphenColumnWidth, 130f, 300f, 5f,
+                        sliderField(m.tyHyphenWidth(), state.hyphenColumnWidth, 130f, 300f, 5f,
                                 v -> Math.round(v) + " px")));
 
         var grid = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(

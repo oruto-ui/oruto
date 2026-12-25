@@ -103,12 +103,8 @@ final class ScreenshotOverlay implements AutoCloseable {
     private final Consumer<String> onNotify;
     /// Supplier returning the active localized message bundle.
     private final Supplier<ChatMessages> messages;
-    /// Single scheduler used solely to wait briefly after hiding the main window before capturing.
-    private final ScheduledExecutorService delay = Executors.newSingleThreadScheduledExecutor(r -> {
-        var t = new Thread(r, "oruto-chat-capture-delay");
-        t.setDaemon(true);
-        return t;
-    });
+    /// Scheduler created lazily on first delayed capture so idle apps spawn zero background threads.
+    private @Nullable ScheduledExecutorService delay;
     /// Currently open floating always-on-top pin window sessions.
     private final List<WindowHostSession> pins = new ArrayList<>();
     /// Active fullscreen capture overlay session, or null when idle.
@@ -151,9 +147,45 @@ final class ScreenshotOverlay implements AutoCloseable {
         boolean restoreMain = hideMainWindow && ctx.interactive();
         if (restoreMain) ctx.window().setVisible(false);
         long waitMs = restoreMain ? 180L : 0L;
-        delay.schedule(() -> captureCap.captureDisplay(display.displayId()).whenComplete((frame, error) ->
-                ctx.host().eventLoop().post(() -> handleCaptured(frame, error, bounds, restoreMain))),
-                waitMs, TimeUnit.MILLISECONDS);
+        if (waitMs == 0L) {
+            try {
+                captureCap.captureDisplay(display.displayId()).whenComplete((frame, error) ->
+                        ctx.host().eventLoop().post(() -> handleCaptured(frame, error, bounds, restoreMain)));
+            } catch (RuntimeException failure) {
+                capturing = false;
+                if (restoreMain) ctx.window().setVisible(true);
+                onNotify.accept(messages.get().toastScreenshotUnavailable());
+            }
+            return;
+        }
+        try {
+            scheduler().schedule(() -> {
+                try {
+                    captureCap.captureDisplay(display.displayId()).whenComplete((frame, error) ->
+                            ctx.host().eventLoop().post(() -> handleCaptured(frame, error, bounds, restoreMain)));
+                } catch (RuntimeException failure) {
+                    ctx.host().eventLoop().post(() -> handleCaptured(null, failure, bounds, restoreMain));
+                }
+            }, waitMs, TimeUnit.MILLISECONDS);
+        } catch (RuntimeException failure) {
+            capturing = false;
+            if (restoreMain) ctx.window().setVisible(true);
+            onNotify.accept(messages.get().toastScreenshotUnavailable());
+        }
+    }
+
+    /// Lazily initializes the daemon scheduler used for delayed captures.
+    private ScheduledExecutorService scheduler() {
+        var s = delay;
+        if (s == null) {
+            s = Executors.newSingleThreadScheduledExecutor(r -> {
+                var t = new Thread(r, "oruto-chat-capture-delay");
+                t.setDaemon(true);
+                return t;
+            });
+            delay = s;
+        }
+        return s;
     }
 
     /// Materializes a native display snapshot on the platform thread and opens the annotation overlay.
@@ -245,8 +277,16 @@ final class ScreenshotOverlay implements AutoCloseable {
 
     /// Opens an always-on-top borderless floating window displaying any image or screenshot.
     void pinImage(ImageResourceId imageId, int width, int height, String title) {
+        pinImage(imageId, width, height, title, false);
+    }
+
+    /// Opens a floating pin window, releasing `imageId` on close when `ownsImage` is true.
+    private void pinImage(ImageResourceId imageId, int width, int height, String title, boolean ownsImage) {
         byte @Nullable [] png = ctx.images().pngBytes(imageId);
-        if (png == null) return;
+        if (png == null) {
+            if (ownsImage) ctx.images().release(imageId);
+            return;
+        }
         float maxW = 520f;
         float maxH = 380f;
         float ratio = Math.min(1f, Math.min(maxW / Math.max(1, width), maxH / Math.max(1, height)));
@@ -263,7 +303,13 @@ final class ScreenshotOverlay implements AutoCloseable {
                 ledger, RenderThreadingMode.INLINE);
         pins.add(session);
         Runnable closeThis = () -> {
-            if (pins.remove(session)) session.close();
+            if (pins.remove(session)) {
+                try {
+                    session.close();
+                } finally {
+                    if (ownsImage) ctx.images().release(imageId);
+                }
+            }
         };
         try {
             @Nullable var overlay = target.queryCapability(OverlayCapability.class);
@@ -354,7 +400,10 @@ final class ScreenshotOverlay implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
-        delay.shutdownNow();
+        if (delay != null) {
+            delay.shutdownNow();
+            delay = null;
+        }
         closeOverlay(false, false);
         for (var pin : List.copyOf(pins)) pin.close();
         pins.clear();
@@ -637,8 +686,7 @@ final class ScreenshotOverlay implements AutoCloseable {
             var registered = renderResult();
             closeOverlay(false, restoreMain);
             var m = messages.get();
-            pinImage(registered.id(), registered.width(), registered.height(), m.btnPin());
-            onNotify.accept(m.toastScreenshotSent(registered.width(), registered.height()));
+            pinImage(registered.id(), registered.width(), registered.height(), m.btnPin(), true);
         }
 
         /// Opens a PNG save dialog for the finished screenshot.
@@ -698,10 +746,7 @@ final class ScreenshotOverlay implements AutoCloseable {
                 case RectAnnotation r -> canvas.strokeRoundedRect(
                         RoundedRect.of(r.bounds().x(), r.bounds().y(), r.bounds().width(), r.bounds().height(), 0f),
                         r.strokeWidth(), Brush.solid(Color.argb8(r.argb())));
-                case EllipseAnnotation e -> canvas.strokeRoundedRect(
-                        RoundedRect.of(e.bounds().x(), e.bounds().y(), e.bounds().width(), e.bounds().height(),
-                                Math.min(e.bounds().width(), e.bounds().height()) * 0.5f),
-                        e.strokeWidth(), Brush.solid(Color.argb8(e.argb())));
+                case EllipseAnnotation e -> paintEllipse(canvas, e.bounds(), e.strokeWidth(), Color.argb8(e.argb()));
                 case ArrowAnnotation a -> paintArrow(canvas, a.start(), a.end(), a.argb(), a.strokeWidth());
                 case BrushAnnotation b -> paintPolyline(canvas, b.points(), b.argb(), b.strokeWidth());
                 case MosaicAnnotation m -> paintMosaicPreview(canvas, m.points(), m.radius(), m.blockSize());
@@ -720,14 +765,32 @@ final class ScreenshotOverlay implements AutoCloseable {
                 }
                 case ELLIPSE -> {
                     var r = normalize(anchorX, anchorY, mouseX, mouseY);
-                    canvas.strokeRoundedRect(RoundedRect.of(r.x(), r.y(), r.width(), r.height(),
-                            Math.min(r.width(), r.height()) * 0.5f), sw, Brush.solid(Color.argb8(argb)));
+                    paintEllipse(canvas, r, sw, Color.argb8(argb));
                 }
                 case ARROW -> paintArrow(canvas, new Point(anchorX, anchorY), new Point(mouseX, mouseY), argb, sw);
                 case BRUSH -> paintPolyline(canvas, draftPoints, argb, sw);
                 case MOSAIC -> paintMosaicPreview(canvas, draftPoints, 14f + sw * 2f, 10);
                 case SELECT -> {}
             }
+        }
+
+        /// Strokes a true axis-aligned ellipse matching ScreenshotCompositor's exported geometry.
+        private static void paintEllipse(Canvas canvas, Rect r, float strokeW, Color color) {
+            if (r.width() <= 0f || r.height() <= 0f) return;
+            float rx = r.width() * 0.5f;
+            float ry = r.height() * 0.5f;
+            float cx = r.centerX();
+            float cy = r.centerY();
+            float kx = rx * 0.55228475f;
+            float ky = ry * 0.55228475f;
+            var path = Path.builder();
+            path.moveTo(cx, cy - ry);
+            path.cubicTo(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy);
+            path.cubicTo(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
+            path.cubicTo(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy);
+            path.cubicTo(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry);
+            path.closePath();
+            canvas.strokePath(path.build(), Stroke.width(strokeW), Brush.solid(color));
         }
 
         /// Draws a crisp arrow preview using shaft stroke and triangular arrowhead fill.
@@ -766,14 +829,17 @@ final class ScreenshotOverlay implements AutoCloseable {
                     Brush.solid(Color.argb8(argb)));
         }
 
-        /// Draws sampled opaque block previews approximating the exact exported mosaic cells.
+        /// Draws sampled opaque block previews deduplicating cells hit repeatedly by long strokes.
         private void paintMosaicPreview(Canvas canvas, List<Point> points, float radius, int cell) {
+            var seen = new java.util.HashSet<Long>();
             for (var p : points) {
                 int bx0 = Math.floorDiv((int) (p.x() - radius), cell) * cell;
                 int by0 = Math.floorDiv((int) (p.y() - radius), cell) * cell;
                 for (int y = by0; y <= p.y() + radius; y += cell) {
                     for (int x = bx0; x <= p.x() + radius; x += cell) {
                         if (Math.hypot(x + cell * 0.5f - p.x(), y + cell * 0.5f - p.y()) > radius) continue;
+                        long key = (((long) x) << 32) | (y & 0xffffffffL);
+                        if (!seen.add(key)) continue;
                         int argb = ScreenshotCompositor.sampleColor(
                                 snap.pixels(), snap.width(), snap.height(), snap.stride(), snap.bgra(),
                                 Math.round((x + cell * 0.5f) * snap.scaleX()),
@@ -942,7 +1008,7 @@ final class ScreenshotOverlay implements AutoCloseable {
         private void drawLabel(Canvas canvas, String text, float x, float y, float fontSize, Color color) {
             var env = environment();
             var style = TextStyle.builder(env.get(TextWidget.FONTS), fontSize).build().withWeight(600f);
-            var layout = new TextLayoutEngine().layout(TextParagraph.of(text, style),
+            var layout = textEngine.layout(TextParagraph.of(text, style),
                     new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
                             TextDirection.LTR, TextAlign.START, 0, 1));
             canvas.drawGlyphRuns(layout.glyphRuns(), x, y, Brush.solid(color));
@@ -1076,10 +1142,12 @@ final class ScreenshotOverlay implements AutoCloseable {
                     startBounds = placement.screenBounds();
                 }
             } else if (e.action() == PointerAction.MOVE && dragging && placement != null) {
+                // Rebase against current bounds because e.x()/e.y() are relative to the moving window.
+                var cur = placement.screenBounds();
                 placement.setScreenBounds(new Rect(
-                        startBounds.x() + (e.x() - dragStartX),
-                        startBounds.y() + (e.y() - dragStartY),
-                        startBounds.width(), startBounds.height()));
+                        cur.x() + (e.x() - dragStartX),
+                        cur.y() + (e.y() - dragStartY),
+                        cur.width(), cur.height()));
             } else if (e.action() == PointerAction.UP) {
                 dragging = false;
             }

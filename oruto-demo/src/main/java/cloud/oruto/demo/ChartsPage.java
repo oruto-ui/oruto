@@ -93,7 +93,7 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Six-tab interactive charts showcase covering Slices 36A, 36B, and 36C:
+/// Seven-tab interactive charts showcase covering Slices 36A, 36B, 36C, and 3D scientific plots:
 /// Telemetry/Linked/Bubble, Financial Subplots, Statistics/Heatmap, Live Streaming,
 /// Polar/Waterfall/Contour, and Hierarchy/Flow (Treemap + Sankey).
 @NotNullByDefault
@@ -115,7 +115,7 @@ final class ChartsPage {
     /// Utility container only.
     private ChartsPage() {}
 
-    /// Builds the six-tab Charts gallery room.
+    /// Builds the seven-tab Charts gallery room.
     static Widget build(GalleryState state, Consumer<Scene> exportChartPdf) {
         var m = state.messages();
         var tabs = Tabs.of(List.of(
@@ -445,8 +445,6 @@ final class ChartsPage {
         private final StudioMessages m;
         /// PDF export callback.
         private final Consumer<Scene> exportChartPdf;
-        /// Sample X cursor.
-        private double cursorX;
         /// Batch scratch arrays avoiding per-tick allocations.
         private final double[] bx = new double[3];
         private final double[] by = new double[3];
@@ -460,6 +458,7 @@ final class ChartsPage {
         /// Builds the live oscilloscope card and binds its paused-by-default frame ticker to the mount scope.
         @Override
         protected Widget build(BuildContext cx) {
+            double[] cursor = cx.state("cursor", () -> new double[]{11.9});
             var series = cx.state("series", () -> {
                 var seeded = StreamingSeries.withCapacity(600);
                 double[] initX = new double[120];
@@ -468,7 +467,7 @@ final class ChartsPage {
                     double x = i * 0.1;
                     initX[i] = x;
                     initY[i] = sampleWave(x);
-                    cursorX = x;
+                    cursor[0] = x;
                 }
                 seeded.appendBatch(initX, initY, initX.length);
                 return seeded;
@@ -480,9 +479,9 @@ final class ChartsPage {
             Runnable appendSample = () -> {
                 if (!guard.isAlive() || !running.peek()) return;
                 for (int i = 0; i < 3; i++) {
-                    cursorX += 0.1;
-                    bx[i] = cursorX;
-                    by[i] = sampleWave(cursorX);
+                    cursor[0] += 0.1;
+                    bx[i] = cursor[0];
+                    by[i] = sampleWave(cursor[0]);
                 }
                 series.appendBatch(bx, by, 3);
             };
@@ -522,7 +521,7 @@ final class ChartsPage {
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL));
             var clearBtn = ActionButton.of(m.clear(), () -> {
                 series.clear();
-                cursorX = 0.0;
+                cursor[0] = 0.0;
             }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
 
             var header = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(

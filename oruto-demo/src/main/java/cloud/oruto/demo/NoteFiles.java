@@ -108,7 +108,7 @@ final class NoteFiles {
                             try {
                                 if (downloads != null) downloads.download(path);
                                 status.set(downloads == null
-                                        ? m -> m.dkSaved(path.getFileName().toString())
+                                        ? m -> m.dkSaved(fileName(path))
                                         : StudioMessages::dkDownload);
                             } catch (IllegalArgumentException | UncheckedIOException unavailable) {
                                 status.set(StudioMessages::dkNoDownload);
@@ -118,18 +118,24 @@ final class NoteFiles {
                         String text = Files.readString(path);
                         postUi(ui, () -> {
                             if (document.snapshot() != snapshot) status.set(StudioMessages::dkChanged);
-                            else replace(text, m -> m.dkOpened(path.getFileName().toString()));
+                            else replace(text, m -> m.dkOpened(fileName(path)));
                         });
                     }
                 } catch (IOException | SecurityException ex) {
                     postUi(ui, () -> status.set(m -> save
-                            ? m.dkSaveFailed(path.getFileName().toString())
-                            : m.dkOpenFailed(path.getFileName().toString())));
+                            ? m.dkSaveFailed(fileName(path))
+                            : m.dkOpenFailed(fileName(path))));
                 }
             });
         } catch (RejectedExecutionException stopped) {
             status.set(StudioMessages::dkClosed);
         }
+    }
+
+    /// Returns the display file name, falling back to the full path string for root paths.
+    private static String fileName(Path path) {
+        @Nullable Path name = path.getFileName();
+        return name == null ? path.toString() : name.toString();
     }
 
     /// Posts a status callback while ignoring shutdown rejections.

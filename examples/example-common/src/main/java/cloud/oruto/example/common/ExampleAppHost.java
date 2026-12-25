@@ -131,7 +131,8 @@ public final class ExampleAppHost {
                             .with(Environment.LOCALE, initialLocale)
                             .with(Environment.TEXT_DIRECTION, ExampleLocales.textDirectionFor(initialLocale))
                             .with(Environment.WRITING_MODE, ExampleLocales.writingModeFor(initialLocale))
-                            .with(Environment.HIGH_CONTRAST, false);
+                            .with(Environment.HIGH_CONTRAST,
+                                    theme.peek().appearance() == ThemeAppearance.HIGH_CONTRAST);
 
                     session.mount(app.root(), env);
                     var focused = new boolean[]{session.isWindowFocused()};
@@ -230,36 +231,37 @@ public final class ExampleAppHost {
         context.theme().set(context.theme().peek().withAppearance(next));
     }
 
-    /// Writes the latest committed scene to disk as a PNG, supporting both native and headless surfaces.
+    /// Writes the latest committed scene to disk as a PNG, rasterizing offscreen to avoid GPU/CPU swapchain conflicts.
     static void writeScenePng(WindowSurface window, WindowHostSession session, ExampleFonts fonts,
                               ExampleImageRegistry images, Path path) throws IOException {
         @Nullable Path parent = path.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
 
-        @Nullable var software = window.queryCapability(SoftwarePresentCapability.class);
         var size = window.metrics().physicalSize();
-        if (software != null) {
-            try (var frame = Objects.requireNonNull(software.acquireFrame(size.width(), size.height()));
-                 var buffer = PixelBuffer.wrapBorrowed(frame.pixels(), frame.width(), frame.height(),
-                         frame.strideBytes(), frame.bgraOrder() ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM,
-                         AlphaMode.OPAQUE, ColorSpace.SRGB);
+        @Nullable var scene = session.runtime().lastScene();
+        if (scene != null) {
+            int w = Math.max(1, size.width());
+            int h = Math.max(1, size.height());
+            int stride = w * 4;
+            byte[] bytes = new byte[stride * h];
+            var segment = MemorySegment.ofArray(bytes);
+            var target = CpuRenderTarget.of(segment, w, h, stride,
+                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+            new CpuRenderer().render(scene, target, fonts.resources(images), null);
+            try (var buffer = PixelBuffer.wrapBorrowed(segment, w, h, stride,
+                    PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
                  var out = Files.newOutputStream(path)) {
                 ImageCodecRegistry.withBuiltins().encode(ImageFormat.PNG, buffer, EncodeOptions.defaults(), out);
             }
             return;
         }
 
-        var scene = Objects.requireNonNull(session.runtime().lastScene(), "No committed scene to export");
-        int w = Math.max(1, size.width());
-        int h = Math.max(1, size.height());
-        int stride = w * 4;
-        byte[] bytes = new byte[stride * h];
-        var segment = MemorySegment.ofArray(bytes);
-        var target = CpuRenderTarget.of(segment, w, h, stride,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
-        new CpuRenderer().render(scene, target, fonts.resources(images), null);
-        try (var buffer = PixelBuffer.wrapBorrowed(segment, w, h, stride,
-                PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
+        @Nullable var software = window.queryCapability(SoftwarePresentCapability.class);
+        if (software == null) throw new IllegalStateException("No committed scene to export");
+        try (var frame = Objects.requireNonNull(software.acquireFrame(size.width(), size.height()));
+             var buffer = PixelBuffer.wrapBorrowed(frame.pixels(), frame.width(), frame.height(),
+                     frame.strideBytes(), frame.bgraOrder() ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM,
+                     AlphaMode.OPAQUE, ColorSpace.SRGB);
              var out = Files.newOutputStream(path)) {
             ImageCodecRegistry.withBuiltins().encode(ImageFormat.PNG, buffer, EncodeOptions.defaults(), out);
         }

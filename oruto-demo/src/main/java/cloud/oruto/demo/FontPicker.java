@@ -184,16 +184,14 @@ final class FontPicker {
                 GalleryComponents.badge(() -> state.messages().tyFontCount(matchCount.get()),
                         GalleryComponents.Tone.NEUTRAL));
 
-        var list = new VirtualList<>(items, PickerItem::id,
-                (item, index) -> pickerRow(state, item, selected, onSelect, dismiss),
-                34f, 96f, 24, AnchorGravity.START);
-
         var body = Switch.of(Signal.computed(() -> matchCount.get() == 0), empty -> {
             if (empty) {
                 return Box.create().style(s -> s.paddingInline(14f).paddingBlock(18f))
                         .child(GalleryComponents.text(state.messages().tyNoFonts(), 12.5f, 400, true).maxLines(2));
             }
-            return list;
+            return new VirtualList<>(items, PickerItem::id,
+                    (item, index) -> pickerRow(state, item, selected, onSelect, dismiss),
+                    34f, 96f, 24, AnchorGravity.START);
         });
 
         var footer = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -561,6 +559,8 @@ final class FontPicker {
         private final ReadableSignal<@Nullable Widget> activeAnchor;
         /// Cached shaped text layout.
         private @Nullable TextLayoutResult layout;
+        /// Reused text layout engine.
+        private final TextLayoutEngine textEngine = new TextLayoutEngine();
         /// Family value used for the cached layout.
         private @Nullable String cachedValue;
         /// Display label used for the cached layout.
@@ -600,7 +600,7 @@ final class FontPicker {
             var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY,
                     env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
                     TextAlign.START, 0, 64);
-            return new TextLayoutEngine().layout(TextParagraph.of(label, style), limits);
+            return textEngine.layout(TextParagraph.of(label, style), limits);
         }
 
         /// Reports density-aware ComboBox trigger size.

@@ -65,7 +65,8 @@ final class HeadlessOutputRunner {
                 boolean check = smoke, alpha = transparent;
                 window.setFrameSink((id, w, h, stride, bgra, pixels, damage) -> {
                     var path = folder.resolve(String.format(Locale.ROOT, "frame-%04d.png", id));
-                    try (var image = PixelBuffer.wrapBorrowed(pixels, w, h, stride, PixelFormat.RGBA8_UNORM,
+                    try (var image = PixelBuffer.wrapBorrowed(pixels, w, h, stride,
+                            bgra ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM,
                             alpha ? AlphaMode.PREMULTIPLIED : AlphaMode.OPAQUE, ColorSpace.SRGB)) {
                         Files.write(path, codecs.encodeToBytes(ImageFormat.PNG, image, EncodeOptions.defaults()));
                         if (check) verify(codecs, path, width, height, alpha);

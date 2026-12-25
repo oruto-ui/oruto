@@ -279,6 +279,7 @@ final class WebViewPage {
                     case "page/editor" -> state.page.set(GalleryState.PAGE_EDITOR);
                     case "page/graphics" -> state.page.set(GalleryState.PAGE_GRAPHICS);
                     case "page/desktop" -> state.page.set(GalleryState.PAGE_DESKTOP);
+                    case "page/charts" -> state.page.set(GalleryState.PAGE_CHARTS);
                     case "toast" -> state.toasts.show(ToastRequest.info(m.wvBridgeToast()));
                 }
             }
@@ -294,6 +295,11 @@ final class WebViewPage {
         private final Widget card;
 
         OsrViewport() {
+            card = Switch.of(Signal.computed(overlay::get), on -> on ? buildOverlayPanel() : Box.create());
+            children(surface, card);
+        }
+
+        private Widget buildOverlayPanel() {
             var title = row().children(FlexItem.grow(1).applyTo(
                     GalleryComponents.text(m.wvOsrOverlayTitle(), 14, 700, false)),
                     action("×", () -> overlay.set(false)));
@@ -304,8 +310,7 @@ final class WebViewPage {
                     .bind(StyleKey.SHADOW, () -> Theme.from(panel.environment()).metrics().elevationMd())
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(panel.environment()).palette().surfaceElevated())));
             panel.hitTestPolicy(HitTestPolicy.OPAQUE);
-            card = Switch.of(Signal.computed(overlay::get), on -> on ? panel : Box.create());
-            children(surface, card);
+            return panel;
         }
 
         @Override protected void onMount() {
@@ -368,6 +373,11 @@ final class WebViewPage {
             watchLayout(visible::get);
         }
 
+        @Override protected void onUnmount() {
+            pointer = -1;
+            super.onUnmount();
+        }
+
         private void drag(RoutedEventContext<PointerEvent> cx) {
             var ev = cx.event();
             var dispatcher = runtime().inputDispatcher();
@@ -380,7 +390,7 @@ final class WebViewPage {
                 var glass = hits == null ? null : hits.entry(lens, null);
                 if (stage == null || glass == null || !visible.peek()) return;
                 var box = glass.worldBounds();
-                if (ev.action() == PointerAction.DOWN && ev.button() == 1 && pointer < 0) {
+                if (ev.action() == PointerAction.DOWN && ev.button() <= 1 && pointer < 0) {
                     pointer = ev.pointerId();
                     grabX = ev.x() - box.centerX();
                     grabY = ev.y() - box.centerY();

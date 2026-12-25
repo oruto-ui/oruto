@@ -1,14 +1,11 @@
 package cloud.oruto.demo;
 
 import cloud.oruto.base.color.Color;
-import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.ReadableSignal;
-import cloud.oruto.base.reactive.Signal;
-import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.BuildContext;
 import cloud.oruto.core.component.Component;
 import cloud.oruto.core.component.Widget;
@@ -16,34 +13,21 @@ import cloud.oruto.core.control.Button;
 import cloud.oruto.core.control.ControlSkin;
 import cloud.oruto.core.control.TextInput;
 import cloud.oruto.core.environment.Environment;
-import cloud.oruto.core.focus.FocusTarget;
-import cloud.oruto.core.input.EventPhase;
-import cloud.oruto.core.input.KeyAction;
-import cloud.oruto.core.input.KeyEvent;
-import cloud.oruto.core.input.PointerAction;
-import cloud.oruto.core.input.PointerEvent;
-import cloud.oruto.core.input.RoutedEventContext;
 import cloud.oruto.core.layout.BoxConstraints;
 import cloud.oruto.core.layout.IntrinsicKind;
 import cloud.oruto.core.layout.LayoutContext;
 import cloud.oruto.core.layout.LayoutMetrics;
-import cloud.oruto.core.scene.OverlayPainter;
-import cloud.oruto.core.semantics.SemanticRole;
 import cloud.oruto.core.style.PseudoState;
-import cloud.oruto.core.style.StyleBuilder;
 import cloud.oruto.core.style.StyleKey;
-import cloud.oruto.core.style.StyleSheet;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.CrossAxisAlignment;
 import cloud.oruto.core.widgets.Flex;
 import cloud.oruto.core.widgets.FlexDirection;
 import cloud.oruto.core.widgets.FlexItem;
-import cloud.oruto.core.widgets.Row;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.font.VariationSetting;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
-import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.text.FontFallbackChain;
 import cloud.oruto.text.TextAlign;
 import cloud.oruto.text.TextDirection;
@@ -56,8 +40,6 @@ import cloud.oruto.widgets.theme.ControlSize;
 import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.ThemeAppearance;
 import cloud.oruto.widgets.theme.ThemePalette;
-import java.util.Objects;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -115,13 +97,6 @@ final class GalleryComponents {
                 .rounded(12f)
                 .paddingInline(18f)
                 .paddingBlock(14f));
-        return box;
-    }
-
-    /// Creates an elevated Spectrum 2 card with subtle outer shadow for featured panels.
-    static Box elevatedCard(Widget content) {
-        var box = surfaceCard(content);
-        box.style(s -> s.bind(StyleKey.SHADOW, () -> Theme.from(box.environment()).metrics().elevationSm()));
         return box;
     }
 
@@ -232,18 +207,6 @@ final class GalleryComponents {
         return input;
     }
 
-    /// Builds a labeled single-value slider row with formatted readout.
-    static Widget sliderRow(String label, Signal<Float> value, float min, float max, float step,
-                            Function<Float, String> format) {
-        var title = text(label, 12.5f, 600, false).maxLines(1);
-        var readout = boundText(() -> format.apply(value.get()), 12f, 600, true).maxLines(1);
-        var header = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexItem.grow(1).applyTo(title), readout);
-        var slider = new GallerySlider(value, min, max, step).semanticName(label);
-        return Flex.create(FlexDirection.BLOCK).gap(3f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, slider);
-    }
-
     /// Resolves a calibrated badge background tint for the given semantic tone.
     static Color toneBg(Theme theme, Tone tone) {
         ThemePalette p = theme.palette();
@@ -343,6 +306,8 @@ final class GalleryComponents {
             private final NavItem owner;
             /// Cached label shaping snapshot from the latest measure pass.
             private @Nullable TextLayoutResult layout;
+            /// Reused text layout engine.
+            private final TextLayoutEngine textEngine = new TextLayoutEngine();
             /// Weight used when shaping the cached label.
             private float cachedWeight = -1f;
             /// Fallback font chain used when shaping the cached label.
@@ -363,7 +328,7 @@ final class GalleryComponents {
                 var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY,
                         env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
                         TextAlign.START, 0, 64);
-                return new TextLayoutEngine().layout(TextParagraph.of(owner.label, style), limits);
+                return textEngine.layout(TextParagraph.of(owner.label, style), limits);
             }
 
             /// Reports density-aware intrinsic extent.
@@ -438,7 +403,7 @@ final class GalleryComponents {
                 }
                 var shaped = layout;
                 var iconColor = disabled ? p.textDisabled() : active ? p.accent() : p.textSecondary();
-                var textColor = disabled ? p.textDisabled() : active ? p.textPrimary() : p.textPrimary();
+                var textColor = disabled ? p.textDisabled() : active ? p.textPrimary() : p.textSecondary();
                 canvas.withClip(pill, clip -> {
                     if (vertical) {
                         var iconRect = new Rect(box.centerX() - 8f, box.y() + 10f, 16f, 16f);
@@ -516,6 +481,8 @@ final class GalleryComponents {
             private final FilterChip owner;
             /// Latest shaped label.
             private @Nullable TextLayoutResult layout;
+            /// Reused text layout engine.
+            private final TextLayoutEngine textEngine = new TextLayoutEngine();
             /// Fallback font chain used when shaping the cached label.
             private @Nullable FontFallbackChain cachedFonts;
 
@@ -534,7 +501,7 @@ final class GalleryComponents {
                 var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY,
                         env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
                         TextAlign.START, 0, 64);
-                return new TextLayoutEngine().layout(TextParagraph.of(owner.label, style), limits);
+                return textEngine.layout(TextParagraph.of(owner.label, style), limits);
             }
 
             /// Reports intrinsic inline or block extent.
@@ -619,211 +586,6 @@ final class GalleryComponents {
                     canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(0f, radius - 1f))),
                             2f, Brush.solid(p.focusRing()));
                 }
-            }
-        }
-    }
-
-    /// Accessible single-value Spectrum 2 slider bound directly to a float signal.
-    @NotNullByDefault
-    static final class GallerySlider extends Widget implements OverlayPainter {
-        /// Default grab cursor feedback.
-        private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.GRAB).build();
-        /// Reactive value backing the slider.
-        private final Signal<Float> value;
-        /// Inclusive minimum domain bound.
-        private final float min;
-        /// Inclusive maximum domain bound.
-        private final float max;
-        /// Snap/keyboard step increment.
-        private final float step;
-        /// Captured pointer identifier, or -1 when idle.
-        private int dragPointer = -1;
-
-        /// Creates a slider over the finite interval [min, max].
-        GallerySlider(Signal<Float> value, float min, float max, float step) {
-            this.value = Objects.requireNonNull(value);
-            this.min = min;
-            this.max = max;
-            this.step = step;
-            focusable(true);
-            onPointer(EventPhase.AT_TARGET, this::handlePointer);
-            onKey(EventPhase.AT_TARGET, this::handleKey);
-        }
-
-        /// Supplies grab cursor feedback without overriding inline styles.
-        @Override
-        protected StyleSheet defaultStyle() {
-            return DEFAULT_STYLE;
-        }
-
-        /// Publishes slider semantics for assistive clients.
-        @Override
-        public SemanticRole semanticRole() {
-            return SemanticRole.SLIDER;
-        }
-
-        /// Publishes the minimum domain value.
-        @Override
-        public @Nullable Double semanticValueMin() {
-            return (double) min;
-        }
-
-        /// Publishes the maximum domain value.
-        @Override
-        public @Nullable Double semanticValueMax() {
-            return (double) max;
-        }
-
-        /// Publishes the current clamped value.
-        @Override
-        public @Nullable Double semanticValueNow() {
-            return (double) clamped();
-        }
-
-        /// Tracks value and theme changes for repaint.
-        @Override
-        protected void onMount() {
-            super.onMount();
-            watchPaint(() -> {
-                value.get();
-                Theme.from(environment());
-            });
-        }
-
-        /// Drops active drag pointer state on unmount.
-        @Override
-        protected void onUnmount() {
-            dragPointer = -1;
-            super.onUnmount();
-        }
-
-        /// Returns the current value clamped to [min, max].
-        private float clamped() {
-            return Math.clamp(value.peek(), min, max);
-        }
-
-        /// Writes a clamped value and invalidates semantics on change.
-        private void setValue(float next) {
-            float bounded = Math.clamp(next, min, max);
-            if (Float.compare(value.peek(), bounded) != 0) {
-                value.set(bounded);
-                if (isMounted()) markDirty(DirtyDomain.SEMANTICS);
-            }
-        }
-
-        /// Quantizes a normalized fraction into the slider domain.
-        private void applyFraction(float fraction) {
-            float raw = min + Math.clamp(fraction, 0f, 1f) * (max - min);
-            float snapped = step > 0f ? min + Math.round((raw - min) / step) * step : raw;
-            setValue(snapped);
-        }
-
-        /// Handles click, drag capture, and release.
-        private void handlePointer(RoutedEventContext<PointerEvent> cx) {
-            var ev = cx.event();
-            var dispatcher = runtime().inputDispatcher();
-            if (ev.action() == PointerAction.CANCEL && ev.pointerId() == dragPointer) {
-                dispatcher.releasePointerCapture(dragPointer);
-                dragPointer = -1;
-                setPseudoState(PseudoState.PRESSED, false);
-                cx.preventDefault();
-                cx.stopPropagation();
-                return;
-            }
-            var hits = runtime().lastHitTestSnapshot();
-            var entry = hits == null ? null : hits.entry(this, null);
-            if (entry == null) return;
-            var bounds = entry.worldBounds();
-            boolean vertical = environment().get(Environment.WRITING_MODE).isVertical();
-            float fraction = vertical
-                    ? (bounds.maxY() - ev.y() - 9f) / Math.max(1f, bounds.height() - 18f)
-                    : (ev.x() - bounds.x() - 9f) / Math.max(1f, bounds.width() - 18f);
-            if (ev.action() == PointerAction.DOWN && ev.button() <= 1 && dragPointer < 0) {
-                if (isDisabled() || hits.isBlocked(this, null)) return;
-                dragPointer = ev.pointerId();
-                runtime().focusManager().requestFocus(new FocusTarget(this, null), false);
-                dispatcher.setPointerCapture(dragPointer, this, null);
-                setPseudoState(PseudoState.PRESSED, true);
-                applyFraction(fraction);
-                cx.preventDefault();
-                cx.stopPropagation();
-            } else if (ev.pointerId() == dragPointer) {
-                if (ev.action() == PointerAction.MOVE) {
-                    applyFraction(fraction);
-                } else if (ev.action() == PointerAction.UP) {
-                    dispatcher.releasePointerCapture(dragPointer);
-                    dragPointer = -1;
-                    setPseudoState(PseudoState.PRESSED, false);
-                }
-                cx.preventDefault();
-                cx.stopPropagation();
-            }
-        }
-
-        /// Handles arrow and boundary keys.
-        private void handleKey(RoutedEventContext<KeyEvent> cx) {
-            if (isDisabled()) return;
-            if (cx.event().action() != KeyAction.DOWN && cx.event().action() != KeyAction.REPEAT) return;
-            float current = clamped();
-            float delta = step > 0f ? step : (max - min) * 0.05f;
-            float next = switch (cx.event().physicalKey()) {
-                case LEFT, DOWN -> current - delta;
-                case RIGHT, UP -> current + delta;
-                case HOME -> min;
-                case END -> max;
-                default -> Float.NaN;
-            };
-            if (!Float.isNaN(next)) {
-                setValue(next);
-                cx.preventDefault();
-                cx.stopPropagation();
-            }
-        }
-
-        /// Reserves full inline span with a 24dp hit target.
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            boolean vertical = cx.writingMode().isVertical();
-            float span = vertical ? limits.maxHeight() : limits.maxWidth();
-            if (!Float.isFinite(span)) span = 200f;
-            var size = limits.constrain(vertical ? new Size(24f, span) : new Size(span, 24f));
-            return LayoutMetrics.of(size.width(), size.height());
-        }
-
-        /// Draws the track and thumb along the active writing axis.
-        @Override
-        public void paintOverlay(Canvas canvas, Rect area) {
-            if (environment().get(Environment.WRITING_MODE).isVertical()) {
-                canvas.withTransform(new Affine(0f, 1f, 0f, -1f, 0f, area.height()),
-                        c -> paintTrack(c, area.height(), area.width()));
-            } else {
-                paintTrack(canvas, area.width(), area.height());
-            }
-        }
-
-        /// Renders the Spectrum 2 track, accent fill, circular thumb, and focus halo.
-        private void paintTrack(Canvas canvas, float length, float thickness) {
-            if (length < 20f || thickness <= 0f) return;
-            var theme = Theme.from(environment());
-            var p = theme.palette();
-            float pad = 9f;
-            float trackW = Math.max(1f, length - pad * 2f);
-            float cy = thickness / 2f;
-            float trackH = 4f;
-            float frac = Math.clamp((clamped() - min) / Math.max(1e-6f, max - min), 0f, 1f);
-            float thumbX = pad + frac * trackW;
-            canvas.fillRoundedRect(RoundedRect.of(pad, cy - trackH / 2f, trackW, trackH, trackH / 2f),
-                    Brush.solid(p.surfaceActive()));
-            canvas.fillRoundedRect(RoundedRect.of(pad, cy - trackH / 2f, Math.max(0f, thumbX - pad), trackH, trackH / 2f),
-                    Brush.solid(isDisabled() ? p.textDisabled() : p.accent()));
-            float r = (pseudoStateMask() & PseudoState.PRESSED.mask()) != 0 ? 8f : 7f;
-            var thumb = RoundedRect.of(thumbX - r, cy - r, r * 2f, r * 2f, r);
-            canvas.drawShadow(thumb, theme.metrics().elevationSm());
-            canvas.fillRoundedRect(thumb, Brush.solid(p.surface()));
-            canvas.strokeRoundedRect(thumb, 2f, Brush.solid(isDisabled() ? p.textDisabled() : p.accent()));
-            if ((pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
-                var ring = RoundedRect.of(thumbX - r - 3f, cy - r - 3f, (r + 3f) * 2f, (r + 3f) * 2f, r + 3f);
-                canvas.strokeRoundedRect(ring, 2f, Brush.solid(p.focusRing()));
             }
         }
     }
