@@ -14,7 +14,6 @@ import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.i18n.LocaleFormatter;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.widgets.ActionButton;
-import cloud.oruto.widgets.ComboBox;
 import cloud.oruto.widgets.SplitOrientation;
 import cloud.oruto.widgets.SplitPane;
 import cloud.oruto.widgets.SplitPaneItem;
@@ -46,7 +45,7 @@ final class EditorPage {
         var editor = new TextEditor(state.document).showLineNumbers(true).highlighter((snapshot, index) -> {
             String line = snapshot.lineText(index);
             var palette = Theme.from(holder[0].environment()).palette();
-            return highlightLine(line, palette);
+            return highlightJsonLine(line, palette);
         });
         holder[0] = editor;
         editor.monospace(fonts.editorChain(state.locale.peek(), state.editorFontFamily.peek()));
@@ -55,12 +54,6 @@ final class EditorPage {
                 12f, 500, true).maxLines(1);
         var header = GalleryComponents.pageHeader(m.edTitle(), null, revText);
 
-        var presetSelect = ComboBox.of(List.of(0, 1, 2), i -> switch (i) {
-            case 1 -> m.edPresetI18n();
-            case 2 -> m.edPresetNotes();
-            default -> m.edPresetUi();
-        }, 0).onChange(state::loadEditorPreset);
-
         var toolbar = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.edOpen(), () -> files.choose(false)).size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
@@ -68,8 +61,6 @@ final class EditorPage {
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
                 ActionButton.of(m.edUndo(), editor::undo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
                 ActionButton.of(m.edRedo(), editor::redo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
-                GalleryComponents.divider(!state.vertical()),
-                presetSelect,
                 FlexItem.grow(1).applyTo(GalleryComponents.boundText(files::status, 12f, 400, true).maxLines(1)));
 
         var editorBox = Box.create().clipContent(true).child(editor);
@@ -120,55 +111,196 @@ final class EditorPage {
                         .children(header, toolbar, FlexItem.grow(1).applyTo(split)));
     }
 
-    /// Highlights headings, comments, blockquotes, annotations, timestamps, bracketed tags, and strings.
-    private static List<HighlightSpan> highlightLine(String line, ThemePalette p) {
-        if (line.isEmpty()) return List.of();
-        if (line.startsWith("#")) {
-            return List.of(new HighlightSpan(0, line.length(), p.accent(), true, false));
-        }
-        String trimmed = line.stripLeading();
-        if (trimmed.startsWith("//") || trimmed.startsWith(">")) {
-            return List.of(new HighlightSpan(0, line.length(), p.textSecondary(), false, true));
-        }
+    /// Highlights one line of RFC 8259 JSON with ordered, non-overlapping spans.
+    private static List<HighlightSpan> highlightJsonLine(String line, ThemePalette p) {
+        int len = line.length();
+        if (len == 0) return List.of();
         var spans = new ArrayList<HighlightSpan>();
         int i = 0;
-        while (i < line.length()) {
+        while (i < len) {
             char ch = line.charAt(i);
-            if (ch == '[') {
-                int end = line.indexOf(']', i + 1);
-                if (end > i) {
-                    spans.add(new HighlightSpan(i, end + 1, p.positive(), true, false));
-                    i = end + 1;
-                    continue;
-                }
-            } else if (ch == '"') {
-                int end = line.indexOf('"', i + 1);
-                if (end > i) {
-                    spans.add(new HighlightSpan(i, end + 1, p.notice(), false, false));
-                    i = end + 1;
-                    continue;
-                }
-            } else if (ch == '@') {
-                int end = i + 1;
-                while (end < line.length() && Character.isJavaIdentifierPart(line.charAt(end))) end++;
-                if (end > i + 1) {
-                    spans.add(new HighlightSpan(i, end, p.accent(), false, false));
-                    i = end;
-                    continue;
-                }
-            } else if (i + 5 <= line.length()
-                    && Character.isDigit(line.charAt(i))
-                    && Character.isDigit(line.charAt(i + 1))
-                    && line.charAt(i + 2) == ':'
-                    && Character.isDigit(line.charAt(i + 3))
-                    && Character.isDigit(line.charAt(i + 4))) {
-                spans.add(new HighlightSpan(i, i + 5, p.informative(), true, false));
-                i += 5;
+            if (Character.isWhitespace(ch)) {
+                i++;
                 continue;
             }
+            if (isJsonPunctuation(ch)) {
+                spans.add(new HighlightSpan(i, i + 1, p.textSecondary(), false, false));
+                i++;
+                continue;
+            }
+            if (ch == '"') {
+                i = scanJsonString(line, i, spans, p);
+                continue;
+            }
+            if (ch == '-' || (ch >= '0' && ch <= '9')) {
+                i = scanJsonNumber(line, i, spans, p);
+                continue;
+            }
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_') {
+                int start = i;
+                i++;
+                while (i < len && (Character.isLetterOrDigit(line.charAt(i)) || line.charAt(i) == '_')) i++;
+                String word = line.substring(start, i);
+                if ("true".equals(word) || "false".equals(word)) {
+                    spans.add(new HighlightSpan(start, i, p.notice(), true, false));
+                } else if ("null".equals(word)) {
+                    spans.add(new HighlightSpan(start, i, p.notice(), false, true));
+                } else {
+                    spans.add(new HighlightSpan(start, i, p.negative(), false, false));
+                }
+                continue;
+            }
+            int start = i;
             i++;
+            while (i < len) {
+                char next = line.charAt(i);
+                if (Character.isWhitespace(next) || next == '"' || isJsonPunctuation(next)) break;
+                i++;
+            }
+            spans.add(new HighlightSpan(start, i, p.negative(), false, false));
         }
         return spans;
+    }
+
+    /// Scans a double-quoted JSON key or string literal and highlights valid or invalid escape sequences.
+    private static int scanJsonString(String line, int start, List<HighlightSpan> spans, ThemePalette p) {
+        int len = line.length();
+        int close = -1;
+        for (int j = start + 1; j < len; j++) {
+            char c = line.charAt(j);
+            if (c == '\\') {
+                j++;
+            } else if (c == '"') {
+                close = j;
+                break;
+            }
+        }
+        if (close < 0) {
+            spans.add(new HighlightSpan(start, len, p.negative(), false, false));
+            return len;
+        }
+        int look = close + 1;
+        while (look < len && Character.isWhitespace(line.charAt(look))) look++;
+        boolean isKey = look < len && line.charAt(look) == ':';
+        var baseColor = isKey ? p.accent() : p.positive();
+        boolean bold = isKey;
+        int end = close + 1;
+        int segStart = start;
+        int j = start + 1;
+        while (j < close) {
+            if (line.charAt(j) != '\\') {
+                j++;
+                continue;
+            }
+            if (j > segStart) {
+                spans.add(new HighlightSpan(segStart, j, baseColor, bold, false));
+            }
+            if (j + 1 >= close) {
+                spans.add(new HighlightSpan(j, close, p.negative(), true, false));
+                segStart = close;
+                break;
+            }
+            char esc = line.charAt(j + 1);
+            if (esc == 'u') {
+                int avail = Math.min(close, j + 6);
+                boolean validHex = (avail == j + 6);
+                if (validHex) {
+                    for (int h = j + 2; h < j + 6; h++) {
+                        if (!isHexDigit(line.charAt(h))) {
+                            validHex = false;
+                            break;
+                        }
+                    }
+                }
+                spans.add(new HighlightSpan(j, avail, validHex ? p.notice() : p.negative(), true, false));
+                j = avail;
+                segStart = avail;
+            } else if (isSimpleJsonEscape(esc)) {
+                spans.add(new HighlightSpan(j, j + 2, p.notice(), true, false));
+                j += 2;
+                segStart = j;
+            } else {
+                spans.add(new HighlightSpan(j, j + 2, p.negative(), true, false));
+                j += 2;
+                segStart = j;
+            }
+        }
+        if (segStart < end) {
+            spans.add(new HighlightSpan(segStart, end, baseColor, bold, false));
+        }
+        return end;
+    }
+
+    /// Scans an RFC 8259 numeric literal and flags malformed tokens in negative color.
+    private static int scanJsonNumber(String line, int start, List<HighlightSpan> spans, ThemePalette p) {
+        int len = line.length();
+        int j = start;
+        boolean valid = true;
+        if (line.charAt(j) == '-') j++;
+        if (j >= len || !isAsciiDigit(line.charAt(j))) {
+            valid = false;
+        } else if (line.charAt(j) == '0') {
+            j++;
+        } else {
+            j++;
+            while (j < len && isAsciiDigit(line.charAt(j))) j++;
+        }
+        if (valid && j < len && line.charAt(j) == '.') {
+            j++;
+            if (j >= len || !isAsciiDigit(line.charAt(j))) {
+                valid = false;
+            } else {
+                while (j < len && isAsciiDigit(line.charAt(j))) j++;
+            }
+        }
+        if (valid && j < len && (line.charAt(j) == 'e' || line.charAt(j) == 'E')) {
+            j++;
+            if (j < len && (line.charAt(j) == '+' || line.charAt(j) == '-')) j++;
+            if (j >= len || !isAsciiDigit(line.charAt(j))) {
+                valid = false;
+            } else {
+                while (j < len && isAsciiDigit(line.charAt(j))) j++;
+            }
+        }
+        if (valid && j < len && isNumberTrailer(line.charAt(j))) {
+            valid = false;
+        }
+        if (!valid) {
+            while (j < len) {
+                char c = line.charAt(j);
+                if (Character.isWhitespace(c) || c == '"' || isJsonPunctuation(c)) break;
+                j++;
+            }
+            spans.add(new HighlightSpan(start, j, p.negative(), false, false));
+            return j;
+        }
+        spans.add(new HighlightSpan(start, j, p.informative(), false, false));
+        return j;
+    }
+
+    /// Returns whether a character is RFC 8259 structural punctuation.
+    private static boolean isJsonPunctuation(char ch) {
+        return ch == '{' || ch == '}' || ch == '[' || ch == ']' || ch == ':' || ch == ',';
+    }
+
+    /// Returns whether a character following '\\\\' is a valid single-char JSON escape.
+    private static boolean isSimpleJsonEscape(char ch) {
+        return ch == '"' || ch == '\\' || ch == '/' || ch == 'b' || ch == 'f' || ch == 'n' || ch == 'r' || ch == 't';
+    }
+
+    /// Returns whether a character is an ASCII hexadecimal digit.
+    private static boolean isHexDigit(char ch) {
+        return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+    }
+
+    /// Returns whether a character is an ASCII decimal digit.
+    private static boolean isAsciiDigit(char ch) {
+        return ch >= '0' && ch <= '9';
+    }
+
+    /// Returns whether a character invalidates the boundary immediately after a JSON number.
+    private static boolean isNumberTrailer(char ch) {
+        return isAsciiDigit(ch) || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' || ch == '.';
     }
 
     /// Builds one compact selectable key-value metric line for the editor inspector.

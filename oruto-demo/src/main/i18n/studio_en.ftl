@@ -295,9 +295,6 @@ ed-open = Open…
 ed-save = Save…
 ed-undo = Undo
 ed-redo = Redo
-ed-preset-ui = Oruto UI
-ed-preset-i18n = Fluent i18n
-ed-preset-notes = Release Notes
 ed-lines = Lines
 ed-words = Words
 ed-chars = Characters
@@ -307,10 +304,6 @@ ed-summary-title = Selectable Summary
 ed-summary-help = Drag across the lines below to select and copy metadata.
 ed-select-hint = Drop any .txt, .md, or .java file onto the window to open it.
 ed-sample-title = Oruto Gallery Notes
-ed-sample-l1 = Architecture overview with pure-Java rendering
-ed-sample-l2 = Validate D3D11, Vulkan, Metal, and CPU parity
-ed-sample-l3 = Test Arabic RTL and Mongolian vertical flow
-ed-sample-tip = Edit freely: switching UI languages preserves this document.
 ed-font = Editor font
 
 ## Graphics & Motion

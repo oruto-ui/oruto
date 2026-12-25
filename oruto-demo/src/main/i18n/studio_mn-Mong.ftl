@@ -292,9 +292,6 @@ ed-open = ᠨᠡᠭᠡᠭᠡᠬᠦ…
 ed-save = ᠬᠠᠳᠠᠭᠠᠯᠠᠬᠤ…
 ed-undo = ᠪᠤᠴᠠᠭᠠᠬᠤ
 ed-redo = ᠳᠠᠬᠢᠬᠤ
-ed-preset-ui = Oruto UI
-ed-preset-i18n = Fluent i18n
-ed-preset-notes = ᠲᠡᠮᠳᠡᠭᠯᠡᠯ
 ed-lines = ᠮᠥᠷ
 ed-words = ᠦᠭᠡ
 ed-chars = ᠦᠰᠦᠭ
@@ -304,10 +301,6 @@ ed-summary-title = ᠰᠣᠩᠭᠣᠬᠤ ᠲᠣᠪᠴᠢ
 ed-summary-help = ᠳᠣᠣᠷᠠᠬᠢ ᠮᠥᠷ ᠢ ᠴᠢᠷᠴᠦ ᠬᠠᠭᠤᠯᠤᠭᠠᠷᠠᠢ᠃
 ed-select-hint = .txt᠂ .md᠂ .java ᠹᠠᠢᠯ ᠢ ᠴᠢᠷᠴᠦ ᠨᠡᠭᠡᠭᠡᠨ᠎ᠡ᠃
 ed-sample-title = Oruto ᠦᠵᠡᠰᠭᠦᠯᠡᠩ ᠦᠨ ᠲᠡᠮᠳᠡᠭᠯᠡᠯ
-ed-sample-l1 = ᠴᠡᠪᠡᠷ Java ᠵᠢᠷᠤᠭᠯᠠᠯᠲᠠ ᠶᠢᠨ ᠪᠦᠲᠦᠴᠡ
-ed-sample-l2 = D3D11᠂ Vulkan᠂ Metal ᠪᠠ CPU ᠰᠢᠯᠭᠠᠯᠲᠠ
-ed-sample-l3 = RTL ᠪᠠ ᠮᠣᠩᠭᠣᠯ ᠪᠣᠰᠤᠭ᠎ᠠ ᠪᠢᠴᠢᠯᠭᠡ ᠶᠢ ᠰᠢᠯᠭᠠᠬᠤ
-ed-sample-tip = ᠬᠡᠯᠡ ᠰᠣᠯᠢᠭᠰᠠᠨ ᠴᠤ ᠡᠨᠡ ᠪᠠᠷᠢᠮᠲᠠ ᠬᠠᠳᠠᠭᠠᠯᠠᠭᠳᠠᠨ᠎ᠠ᠃
 ed-font = ᠨᠠᠶᠢᠷᠠᠭᠤᠯᠤᠭᠤᠷ ᠤᠨ ᠦᠰᠦᠭ
 
 ## Graphics & Motion

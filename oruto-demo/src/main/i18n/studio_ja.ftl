@@ -292,9 +292,6 @@ ed-open = 開く…
 ed-save = 保存…
 ed-undo = 元に戻す
 ed-redo = やり直す
-ed-preset-ui = Oruto UI
-ed-preset-i18n = Fluent i18n
-ed-preset-notes = リリースノート
 ed-lines = 行数
 ed-words = 単語数
 ed-chars = 文字数
@@ -304,10 +301,6 @@ ed-summary-title = 選択可能なサマリー
 ed-summary-help = 下のテキストをドラッグしてメタデータをコピーできます。
 ed-select-hint = .txt・.md・.java ファイルをドロップして開けます。
 ed-sample-title = Oruto ギャラリーノート
-ed-sample-l1 = 純粋 Java レンダリングによるアーキテクチャ概要
-ed-sample-l2 = D3D11・Vulkan・Metal・CPU の描画一致を検証
-ed-sample-l3 = アラビア語 RTL とモンゴル語縦書きを確認
-ed-sample-tip = 自由に編集できます。言語を切り替えても文書は保持されます。
 ed-font = エディターフォント
 
 ## Graphics & Motion

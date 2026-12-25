@@ -292,9 +292,6 @@ ed-open = 打开…
 ed-save = 保存…
 ed-undo = 撤销
 ed-redo = 重做
-ed-preset-ui = Oruto UI
-ed-preset-i18n = Fluent i18n
-ed-preset-notes = 发布说明
 ed-lines = 行数
 ed-words = 词数
 ed-chars = 字符数
@@ -304,10 +301,6 @@ ed-summary-title = 可选取摘要
 ed-summary-help = 拖动选取下方文字即可复制当前文档信息。
 ed-select-hint = 将任意 .txt、.md 或 .java 文件拖到窗口即可打开。
 ed-sample-title = Oruto 展厅笔记
-ed-sample-l1 = 采用纯 Java 渲染管线的架构概览
-ed-sample-l2 = 校验 D3D11、Vulkan、Metal 与 CPU 一致性
-ed-sample-l3 = 测试阿拉伯语 RTL 与传统蒙文竖排布局
-ed-sample-tip = 可自由编辑：切换界面语言不会覆盖此文档。
 ed-font = 编辑器字体
 
 ## Graphics & Motion

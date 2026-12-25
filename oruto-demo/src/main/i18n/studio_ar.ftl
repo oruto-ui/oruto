@@ -299,9 +299,6 @@ ed-open = فتح…
 ed-save = حفظ…
 ed-undo = تراجع
 ed-redo = إعادة
-ed-preset-ui = Oruto UI
-ed-preset-i18n = Fluent i18n
-ed-preset-notes = ملاحظات الإصدار
 ed-lines = الأسطر
 ed-words = الكلمات
 ed-chars = الأحرف
@@ -311,10 +308,6 @@ ed-summary-title = ملخص قابل للتحديد
 ed-summary-help = اسحب فوق السطور أدناه لتحديد البيانات ونسخها.
 ed-select-hint = أفلت ملف .txt أو .md أو .java لفتحه.
 ed-sample-title = ملاحظات معرض Oruto
-ed-sample-l1 = نظرة معمارية على العرض بلغة Java النقية
-ed-sample-l2 = التحقق من تطابق D3D11 وVulkan وMetal وCPU
-ed-sample-l3 = اختبار العربية RTL والمنغولية العمودية
-ed-sample-tip = حرّر بحرية: تغيير لغة الواجهة يحتفظ بهذا المستند.
 ed-font = خط المحرر
 
 ## Graphics & Motion

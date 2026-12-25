@@ -254,47 +254,65 @@ final class GalleryState {
         toasts.show(ToastRequest.info(message));
     }
 
-    /// Builds the localized initial editor document once at startup.
+    /// Builds the localized initial JSON document once at startup.
     private String initialDocument() {
         var m = messages();
-        return "# " + m.edSampleTitle() + "\n\n"
-                + "00:00   [ARCH]  " + m.edSampleL1() + "\n"
-                + "00:12   [GPU]   " + m.edSampleL2() + "\n"
-                + "00:24   [I18N]  " + m.edSampleL3() + "\n\n"
-                + "// " + m.edSampleTip() + "\n";
+        return """
+                {
+                  "name": "oruto-gallery",
+                  "title": "%s",
+                  "version": "1.0.0",
+                  "runtime": {
+                    "java": 25,
+                    "targetVSyncHz": 60,
+                    "steadyAllocBytes": 0,
+                    "nativeReflection": false,
+                    "configurationCache": true,
+                    "fallbackBackend": null
+                  },
+                  "rendering": {
+                    "backends": ["d3d11", "vulkan", "metal", "webgpu", "cpu"],
+                    "opticalGlass": {
+                      "ior": 1.52,
+                      "blurPx": 1.2,
+                      "refraction": 28.0,
+                      "dispersion": 4.0,
+                      "rimHighlight": 0.94,
+                      "shadowOffsetY": -4
+                    },
+                    "colorSpace": "linear-sRGB",
+                    "subpixelLcd": false
+                  },
+                  "typography": {
+                    "shaper": "HarfRust",
+                    "features": ["calt", "liga", "tnum"],
+                    "writingModes": ["horizontal-tb", "vertical-lr", "rtl"],
+                    "sampleEscape": "Line 1\\n\\t\\"Oruto UI\\" \\u2014 pure Java"
+                  }
+                }
+                """.formatted(escapeJson(m.edSampleTitle()));
     }
 
-    /// Replaces the editor content with a curated sample document as one undoable edit.
-    void loadEditorPreset(int index) {
-        String text = switch (index) {
-            case 1 -> """
-                    # Fluent Localization Sample
-                    app-title = Oruto Gallery
-                    item-count = { $count ->
-                        [one] { INTEGER($count) } item
-                       *[other] { INTEGER($count) } items
-                    }
-                    // Generated at build time into strongly typed Java methods.
-                    """;
-            case 2 -> """
-                    # Oruto Release Notes
-                    [NEW]   Spectrum 2 design tokens across all 8 gallery rooms
-                    [PERF]  0 B/frame steady-state animation canvas allocations
-                    [FIX]   Clean merged titlebar and native menu bar integration
-                    > Drop any .txt, .md, or .java file onto the window to inspect it.
-                    """;
-            default -> """
-                    // Pure-Java UI runtime sample
-                    @NotNullByDefault
-                    final class OrutoShowcase {
-                        void renderFrame() {
-                            var badge = "Oruto 25 · 60 FPS";
-                            // Switch tabs freely; undo/redo history stays intact.
-                        }
-                    }
-                    """;
-        };
-        document.replace(0, document.snapshot().length(), text);
+    /// Escapes a string value for embedding inside a JSON double-quoted literal.
+    private static String escapeJson(String value) {
+        var out = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            switch (ch) {
+                case '"' -> out.append("\\\"");
+                case '\\' -> out.append("\\\\");
+                case '\b' -> out.append("\\b");
+                case '\f' -> out.append("\\f");
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                default -> {
+                    if (ch < 0x20) out.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
+                    else out.append(ch);
+                }
+            }
+        }
+        return out.toString();
     }
 
     /// Resets the Controls & Forms workspace settings model to defaults.

@@ -85,9 +85,9 @@ final class NoteFiles {
         var snapshot = document.snapshot();
         var ui = environment().get(Environment.UI_EXECUTOR);
         var m = state.messages();
-        var filter = new FileFilter(m.dkTextFiles(), List.of("txt", "java", "md"));
+        var filter = new FileFilter(m.dkTextFiles(), List.of("json", "txt", "java", "md"));
         var request = save
-                ? FileDialogRequest.save(m.dkSaveDlg(), "notes.txt", filter)
+                ? FileDialogRequest.save(m.dkSaveDlg(), "oruto-studio.json", filter)
                 : FileDialogRequest.open(m.dkOpenDlg(), filter);
         dialogs.showFileDialog(window, request).whenCompleteAsync((files, failure) -> {
             if (failure != null) status.set(StudioMessages::dkPickerFailed);
