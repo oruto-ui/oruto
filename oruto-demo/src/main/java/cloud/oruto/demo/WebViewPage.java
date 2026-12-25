@@ -20,6 +20,7 @@ import cloud.oruto.core.widgets.FlexDirection;
 import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.scene.OpticalGlassSpec;
+import cloud.oruto.scene.Shadow;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.text.WritingMode;
 import cloud.oruto.webview.WebResourceResponse;
@@ -114,8 +115,8 @@ final class WebViewPage {
         var glassPill = Box.create().style(s -> s
                 .set(StyleKey.CORNER_RADII, CornerRadii.all(999f))
                 .set(StyleKey.OPTICAL_GLASS, Optional.of(OpticalGlassSpec.liquid(
-                        10f, 14f, 2.2f, 0.76f, Color.argb8(0x6616203a))))
-                .borderWidth(1f).borderColor(Color.argb8(0x78ffffff))
+                        4f, 20f, 2.8f, 0.88f, Color.argb8(0x48121c34))))
+                .set(StyleKey.SHADOW, Shadow.outer(0f, 10f, 24f, -2f, Color.argb8(0x48050a18)))
                 .paddingInline(20f).paddingBlock(10f))
                 .child(TextWidget.of(m.wvOsrPill()).maxLines(1)
                         .style(s -> s.fontSize(13f).fontWeight(600).foreground(Color.WHITE)));

@@ -88,11 +88,11 @@ final class Commands extends CommandTable {
         int i = box(GLASS, r.x(), r.y(), r.width(), r.height(), radii.topLeft(), radii.topRight(),
                 radii.bottomRight(), radii.bottomLeft(), 0, 1);
         color(i, spec.tint());
-        blur[i] = spec.blurRadius()*scale[i]*0.5f;
+        blur[i] = spec.blurRadius()*scale[i];
         ox[i] = spec.refractionStrength()*scale[i];
         oy[i] = spec.dispersion()*scale[i];
         opacity[i] = spec.rimHighlight();
-        spread[i] = Math.max(6, Math.min(w[i], h[i])*0.25f)*scale[i];
+        spread[i] = Math.max(6, Math.min(w[i], h[i])*0.28f)*scale[i];
         halo = Math.min(Math.max(width, height), Math.addExact(halo,
                 (int)Math.min(Math.max(width, height), Math.ceil(spec.halo()*stretch())+2)));
     }

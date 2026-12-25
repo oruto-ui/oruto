@@ -3,6 +3,7 @@ package cloud.oruto.demo;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.CornerRadii;
+import cloud.oruto.base.geometry.Point;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Size;
@@ -45,11 +46,15 @@ import cloud.oruto.image.ImageFormat;
 import cloud.oruto.scene.BlendMode;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
+import cloud.oruto.scene.ColorStop;
 import cloud.oruto.scene.Gradient;
+import cloud.oruto.scene.GradientInterpolation;
+import cloud.oruto.scene.GradientSpread;
 import cloud.oruto.scene.ImageSampling;
 import cloud.oruto.scene.LayerSpec;
 import cloud.oruto.scene.OpticalGlassSpec;
 import cloud.oruto.scene.Path;
+import cloud.oruto.scene.Shadow;
 import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.TriangleMesh;
 import cloud.oruto.spi.surface.CursorShape;
@@ -94,18 +99,18 @@ final class GraphicsPage {
         var m = state.messages();
         var mesh = new FluidMeshCanvas(state);
 
-        var lensBody = Box.create().size(220f, 104f).style(s -> s
+        var lensBody = Box.create().size(252f, 104f).style(s -> s
                 .cursor(CursorShape.GRAB)
                 .set(StyleKey.CORNER_RADII, CornerRadii.all(52f))
+                .set(StyleKey.SHADOW, Shadow.outer(0f, 14f, 30f, -2f, Color.argb8(0x52060d1f)))
                 .bind(StyleKey.OPTICAL_GLASS, () -> Optional.of(OpticalGlassSpec.liquid(
                         state.glassBlur.get(), state.glassRefraction.get(), state.glassDispersion.get(),
-                        0.80f, Color.argb8(0x1cffffff))))
-                .borderWidth(1f).borderColor(Color.argb8(0x78ffffff)));
+                        0.90f, Color.argb8(0x14ffffff)))));
 
-        var stage = Box.create().height(236f).clipContent(true).style(s -> s.rounded(14f)).child(
+        var stage = Box.create().height(264f).clipContent(true).style(s -> s.rounded(14f)).child(
                 new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                         new GlassStage(mesh, TextWidget.of(m.grFluidBg()).maxLines(1)
-                                .style(s -> s.fontSize(52f).fontWeight(700).foreground(Color.argb8(0x72ffffff))),
+                                .style(s -> s.fontSize(44f).fontWeight(800).foreground(Color.argb8(0xf4ffffff))),
                                 lensBody)));
 
         var animate = ToggleSwitch.controlled(m.grAnimate(), state.meshAnimated, enabled -> {
@@ -115,10 +120,10 @@ final class GraphicsPage {
         });
 
         var presets = Flex.create(FlexDirection.INLINE).gap(6f).children(
-                glassPreset(m.grFrost(), () -> setGlass(state, 18f, 8f, 1.0f)),
-                glassPreset(m.grLiquid(), () -> setGlass(state, 12f, 18f, 3.0f)),
-                glassPreset(m.grPrism(), () -> setGlass(state, 6f, 28f, 6.5f)),
-                glassPreset(m.grClear(), () -> setGlass(state, 2f, 4f, 0.5f)));
+                glassPreset(m.grLiquid(), () -> setGlass(state, 3.0f, 24.0f, 3.5f)),
+                glassPreset(m.grFrost(), () -> setGlass(state, 16.0f, 10.0f, 1.2f)),
+                glassPreset(m.grPrism(), () -> setGlass(state, 1.0f, 34.0f, 7.5f)),
+                glassPreset(m.grClear(), () -> setGlass(state, 0.0f, 20.0f, 1.5f)));
 
         var sliders = Flex.create(FlexDirection.INLINE).gap(16f).children(
                 FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.grBlur(), state.glassBlur, 0f, 32f, 0.5f,
@@ -330,12 +335,12 @@ final class GraphicsPage {
                 xy[p * 2] = x * 80f + (x == 0 || x == cols - 1 ? 0f : (float) Math.sin(phase + angle) * 26f);
                 xy[p * 2 + 1] = y * 60f + (y == 0 || y == rows - 1 ? 0f : (float) Math.cos(phase - angle) * 18f);
                 rgba[p] = switch ((x + 2 * y) % 6) {
-                    case 0 -> 0xff16347a;
-                    case 1 -> 0xffdf4a22;
-                    case 2 -> 0xffe8c630;
-                    case 3 -> 0xffdb49a8;
-                    case 4 -> 0xff5a46eb;
-                    default -> 0xff2899f5;
+                    case 0 -> 0xff0c1e4a;
+                    case 1 -> 0xffff3b5c;
+                    case 2 -> 0xffffb800;
+                    case 3 -> 0xff00c2e0;
+                    case 4 -> 0xff6344f5;
+                    default -> 0xff10b981;
                 };
                 if (x == 0 || y == 0) continue;
                 indices[next++] = p - cols - 1;
@@ -365,7 +370,7 @@ final class GraphicsPage {
         /// Captured drag pointer ID, or -1 when idle.
         private int dragPointer = -1;
         /// Cached stage width and height from latest layout.
-        private float stageW = 640f, stageH = 236f;
+        private float stageW = 640f, stageH = 264f;
 
         /// Configures the draggable lens stage.
         GlassStage(Widget mesh, Widget watermark, Widget lens) {
@@ -470,17 +475,67 @@ final class GraphicsPage {
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 640f;
-            float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 236f;
+            float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 264f;
             var size = limits.constrain(new Size(w, h));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Scales the 640x240 logical mesh across the actual stage bounds.
+        /// Scales the 640x240 logical mesh and crisp optical reference layers across the stage bounds.
         @Override
         public void paintOverlay(Canvas canvas, Rect area) {
             if (area.width() <= 0f || area.height() <= 0f) return;
-            canvas.withTransform(Affine.scale(area.width() / 640f, area.height() / 240f),
-                    scaled -> scaled.drawTriangleMesh(current));
+            canvas.withTransform(Affine.scale(area.width() / 640f, area.height() / 240f), scaled -> {
+                scaled.drawTriangleMesh(current);
+                paintOpticalBackdrop(scaled);
+            });
+        }
+
+        /// Paints reference grid lines, contrasting sample cards, and rings to highlight Snell refraction.
+        private static void paintOpticalBackdrop(Canvas canvas) {
+            var gridBrush = Brush.solid(Color.argb8(0x28ffffff));
+            for (float x = 28f; x < 640f; x += 28f) {
+                canvas.fillRect(new Rect(x, 0f, 1f, 240f), gridBrush);
+            }
+            for (float y = 28f; y < 240f; y += 28f) {
+                canvas.fillRect(new Rect(0f, y, 640f, 1f), gridBrush);
+            }
+
+            // Geometric rings that bend cleanly and reveal chromatic dispersion through the glass bevel.
+            var ringBrush = Brush.solid(Color.argb8(0x42ffffff));
+            canvas.strokeCircle(166f, 120f, 62f, 1.2f, ringBrush);
+            canvas.strokeCircle(474f, 120f, 62f, 1.2f, ringBrush);
+
+            // Symmetric horizontal contrast band behind the center watermark with no hard edge.
+            canvas.fillRect(new Rect(0f, 64f, 640f, 112f),
+                    Gradient.linear(new Point(0f, 64f), new Point(0f, 176f), List.of(
+                            new ColorStop(0f, Color.argb8(0x00060d1f)),
+                            new ColorStop(0.5f, Color.argb8(0x3a060d1f)),
+                            new ColorStop(1f, Color.argb8(0x00060d1f))),
+                            GradientSpread.CLAMP, GradientInterpolation.SRGB));
+
+            // Left dark sample card with high-contrast accent bars.
+            var darkCard = RoundedRect.of(18f, 26f, 146f, 188f, 18f);
+            canvas.fillRoundedRect(darkCard, Brush.solid(Color.argb8(0xb8091224)));
+            canvas.strokeRoundedRect(darkCard, 1f, Brush.solid(Color.argb8(0x36ffffff)));
+            canvas.fillRoundedRect(RoundedRect.of(34f, 46f, 76f, 10f, 5f), Brush.solid(Color.argb8(0xe8ffffff)));
+            canvas.fillRoundedRect(RoundedRect.of(34f, 68f, 114f, 7f, 3.5f), Brush.solid(Color.argb8(0x70e2e8f0)));
+            canvas.fillRoundedRect(RoundedRect.of(34f, 94f, 114f, 14f, 7f), Brush.solid(Color.argb8(0xff38bdf8)));
+            canvas.fillRoundedRect(RoundedRect.of(34f, 120f, 92f, 14f, 7f), Brush.solid(Color.argb8(0xfffb7185)));
+            canvas.fillRoundedRect(RoundedRect.of(34f, 146f, 104f, 14f, 7f), Brush.solid(Color.argb8(0xfffbbf24)));
+            canvas.fillRoundedRect(RoundedRect.of(34f, 176f, 62f, 18f, 9f), Brush.solid(Color.argb8(0x30ffffff)));
+
+            // Right light sample card with dark bars and vivid swatches to showcase Fresnel depth contrast.
+            var lightCard = RoundedRect.of(476f, 26f, 146f, 188f, 18f);
+            canvas.fillRoundedRect(lightCard, Brush.solid(Color.argb8(0xe8ffffff)));
+            canvas.strokeRoundedRect(lightCard, 1f, Brush.solid(Color.argb8(0x220f172a)));
+            canvas.fillRoundedRect(RoundedRect.of(492f, 46f, 82f, 10f, 5f), Brush.solid(Color.argb8(0xff1e293b)));
+            canvas.fillRoundedRect(RoundedRect.of(492f, 68f, 114f, 7f, 3.5f), Brush.solid(Color.argb8(0xff64748b)));
+            canvas.fillRoundedRect(RoundedRect.of(492f, 84f, 96f, 7f, 3.5f), Brush.solid(Color.argb8(0x9964748b)));
+            canvas.fillCircle(508f, 130f, 16f, Brush.solid(Color.argb8(0xff2563eb)));
+            canvas.fillCircle(549f, 130f, 16f, Brush.solid(Color.argb8(0xffec4899)));
+            canvas.fillCircle(590f, 130f, 16f, Brush.solid(Color.argb8(0xff10b981)));
+            canvas.fillRoundedRect(RoundedRect.of(492f, 168f, 114f, 10f, 5f), Brush.solid(Color.argb8(0xff1e293b)));
+            canvas.fillRoundedRect(RoundedRect.of(492f, 186f, 84f, 8f, 4f), Brush.solid(Color.argb8(0xff64748b)));
         }
     }
 

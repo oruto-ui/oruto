@@ -10,8 +10,10 @@ import cloud.oruto.scene.strips.*;
 import cloud.oruto.scene.tree.*;
 import cloud.oruto.spi.gpu.*;
 import java.util.Arrays;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 import static cloud.oruto.spi.gpu.GpuBlendState.SRC_OVER_PREMULTIPLIED;
 import static cloud.oruto.spi.gpu.GpuFilterMode.*;
@@ -25,6 +27,25 @@ final class SceneBatcher extends SceneTraversal {
     private static final GpuLoadOp CLEAR = GpuLoadOp.clear(Color.TRANSPARENT);
     /// Coverage brush for isolation masks.
     private static final Brush WHITE = Brush.solid(Color.WHITE);
+    /// Multi-pass optical glass blur step weights keeping reach inside halo and stride ghost-free.
+    private static final float @Unmodifiable [] GLASS_BLUR_2 = {0.28f, 0.49f};
+    /// Three-pass optical glass blur weights for medium-small radii.
+    private static final float @Unmodifiable [] GLASS_BLUR_3 = {0.13f, 0.27f, 0.48f};
+    /// Four-pass optical glass blur weights for medium radii.
+    private static final float @Unmodifiable [] GLASS_BLUR_4 = {0.065f, 0.145f, 0.27f, 0.47f};
+    /// Five-pass optical glass blur weights for large radii.
+    private static final float @Unmodifiable [] GLASS_BLUR_5 = {0.035f, 0.075f, 0.15f, 0.27f, 0.47f};
+    /// Six-pass optical glass blur weights for very large radii.
+    private static final float @Unmodifiable [] GLASS_BLUR_6 = {0.02f, 0.04f, 0.08f, 0.14f, 0.25f, 0.47f};
+
+    /// Selects the shared CPU/GPU optical glass blur weight schedule for a physical radius.
+    private static float @Unmodifiable [] glassBlurSchedule(float blurPx) {
+        if (blurPx <= 2.5f) return GLASS_BLUR_2;
+        if (blurPx <= 7.0f) return GLASS_BLUR_3;
+        if (blurPx <= 18.0f) return GLASS_BLUR_4;
+        if (blurPx <= 36.0f) return GLASS_BLUR_5;
+        return GLASS_BLUR_6;
+    }
     /// Maps explicitly so changes in either enumeration cannot silently change blending.
     private static GpuBlendState blend(BlendMode mode) {
         return switch (mode) {
@@ -398,14 +419,13 @@ final class SceneBatcher extends SceneTraversal {
         }
     }
 
-    /// Captures a halo around the lens in attachment-relative coordinates.
+    /// Captures a halo around the lens with multi-pass Gaussian tent blurring in attachment-relative coordinates.
     @Override public void drawOpticalGlass(cloud.oruto.base.geometry.RoundedRect bounds, OpticalGlassSpec spec) {
         materialize();
         if (empty()) return;
         var r = bounds.bounds();
         var radii = bounds.normalizedRadii();
         var parent = target;
-        var snapshot = pool.acquire(validW, validH);
         save();
         stream.left = ox;
         stream.top = oy;
@@ -414,12 +434,34 @@ final class SceneBatcher extends SceneTraversal {
         float pad = spec.halo() + 2 / Math.max(0.001f, scale());
         intersect(r.x()-pad, r.y()-pad, r.width()+2*pad, r.height()+2*pad);
         if (empty()) {
-            pool.release(snapshot);
             popClip();
             return;
         }
-        stream.begin(snapshot, CLEAR, ox, oy, validW, validH);
-        composite(parent, null, ox, oy, validW, validH, 1, spec.blurRadius()*scale()*0.5f, GpuBlendState.SRC);
+        float blurPx = spec.blurRadius() * scale();
+        GpuTexture snapshot;
+        if (blurPx <= 0.05f) {
+            snapshot = pool.acquire(validW, validH);
+            stream.begin(snapshot, CLEAR, ox, oy, validW, validH);
+            composite(parent, null, ox, oy, validW, validH, 1, 0, GpuBlendState.SRC);
+        } else {
+            float[] weights = glassBlurSchedule(blurPx);
+            GpuTexture dst = pool.acquire(validW, validH);
+            @Nullable GpuTexture alt = weights.length > 1 ? pool.acquire(validW, validH) : null;
+            stream.begin(dst, CLEAR, ox, oy, validW, validH);
+            composite(parent, null, ox, oy, validW, validH, 1, blurPx * weights[0], GpuBlendState.SRC);
+            GpuTexture src = dst;
+            float scMinX = stream.left - ox, scMinY = stream.top - oy;
+            float scMaxX = stream.right - ox, scMaxY = stream.bottom - oy;
+            for (int p = 1; p < weights.length; p++) {
+                dst = Objects.requireNonNull(alt);
+                alt = src;
+                stream.begin(dst, CLEAR, ox, oy, validW, validH);
+                compositeClamped(src, ox, oy, scMinX, scMinY, scMaxX, scMaxY, blurPx * weights[p]);
+                src = dst;
+            }
+            if (alt != null) pool.release(alt);
+            snapshot = src;
+        }
         popClip();
         stream.begin(parent, GpuLoadOp.load(), ox, oy, validW, validH);
         int i = stream.add(OPTICAL_GLASS, SRC_OVER_PREMULTIPLIED, snapshot, LINEAR, null);
@@ -427,7 +469,7 @@ final class SceneBatcher extends SceneTraversal {
                 radii.bottomRight(), radii.bottomLeft());
         color(i+8, spec.tint());
         stream.put(i+12, spec.refractionStrength()*scale(), spec.dispersion()*scale(), spec.rimHighlight(),
-                Math.max(6*scale(), Math.min(stream.data[i+2], stream.data[i+3])*0.25f));
+                Math.max(6*scale(), Math.min(stream.data[i+2], stream.data[i+3])*0.28f));
         pool.release(snapshot);
     }
 
@@ -581,6 +623,17 @@ final class SceneBatcher extends SceneTraversal {
         if (blur > 0) {
             stream.put(i + 12, 0f, 0f, (float) srcValidW / src.width(), (float) srcValidH / src.height());
         }
+    }
+
+    /// Blurs a populated sub-rectangle of an intermediate attachment while clamping taps to its edges.
+    private void compositeClamped(GpuTexture src, int x, int y, float minX, float minY, float maxX, float maxY,
+                                  float blur) {
+        int i = stream.add(KAWASE_BLUR, GpuBlendState.SRC, src, LINEAR, null);
+        stream.put(i, stream.left, stream.top, stream.right - stream.left, stream.bottom - stream.top);
+        stream.put(i + 4, (float) (stream.left - x) / src.width(), (float) (stream.top - y) / src.height(),
+                (float) (stream.right - x) / src.width(), (float) (stream.bottom - y) / src.height());
+        stream.put(i + 8, 1f, blur / src.width(), blur / src.height(), 0f);
+        stream.put(i + 12, minX / src.width(), minY / src.height(), maxX / src.width(), maxY / src.height());
     }
 
     /// Starts a masked group. The mask and color attachment use identical buckets.

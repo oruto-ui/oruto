@@ -41,8 +41,28 @@ public final class TilePipeline {
     private float[] @Nullable [] masks = new float[8][];
     /// Per-depth active rectangles.
     private int[] bounds = new int[32];
+    /// Multi-pass optical glass blur step weights matching SceneBatcher exactly.
+    private static final float @Unmodifiable [] GLASS_BLUR_2 = {0.28f, 0.49f};
+    /// Three-pass optical glass blur weights for medium-small radii.
+    private static final float @Unmodifiable [] GLASS_BLUR_3 = {0.13f, 0.27f, 0.48f};
+    /// Four-pass optical glass blur weights for medium radii.
+    private static final float @Unmodifiable [] GLASS_BLUR_4 = {0.065f, 0.145f, 0.27f, 0.47f};
+    /// Five-pass optical glass blur weights for large radii.
+    private static final float @Unmodifiable [] GLASS_BLUR_5 = {0.035f, 0.075f, 0.15f, 0.27f, 0.47f};
+    /// Six-pass optical glass blur weights for very large radii.
+    private static final float @Unmodifiable [] GLASS_BLUR_6 = {0.02f, 0.04f, 0.08f, 0.14f, 0.25f, 0.47f};
+
+    /// Selects the shared CPU/GPU optical glass blur weight schedule for a physical radius.
+    private static float @Unmodifiable [] glassBlurSchedule(float blurPx) {
+        if (blurPx <= 2.5f) return GLASS_BLUR_2;
+        if (blurPx <= 7.0f) return GLASS_BLUR_3;
+        if (blurPx <= 18.0f) return GLASS_BLUR_4;
+        if (blurPx <= 36.0f) return GLASS_BLUR_5;
+        return GLASS_BLUR_6;
+    }
+
     /// Strip and blur workspaces.
-    private float[] coverage = new float[1024], scratch = new float[0];
+    private float[] coverage = new float[1024], scratch = new float[0], scratch2 = new float[0];
     /// One output row.
     private final byte[] row = new byte[128];
     /// Current work rectangle including the optional blur halo.
@@ -297,14 +317,56 @@ public final class TilePipeline {
         return (data[p]*(1-fx)+data[p+dx]*fx)*(1-fy)+(data[p+dy]*(1-fx)+data[p+dy+dx]*fx)*fy;
     }
 
-    /// Five-tap Kawase snapshot before any lens pixels are written.
+    /// Multi-pass separable [1, 2, 1] / 4 snapshot matching the GPU 9-tap Gaussian tent schedule.
     private void snapshot(float radius) {
         if (scratch.length < channels) scratch = new float[channels];
-        float[] data = layers[layer];
-        for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) for (int k = 0; k < 4; k++) {
-            int p = (y*width+x)*4+k;
-            scratch[p] = (4*data[p]+tap(data,x-radius,y-radius,k)+tap(data,x+radius,y-radius,k)
-                    +tap(data,x-radius,y+radius,k)+tap(data,x+radius,y+radius,k))*0.125f;
+        System.arraycopy(layers[layer], 0, scratch, 0, channels);
+        if (radius <= 0.05f) return;
+        if (scratch2.length < channels) scratch2 = new float[channels];
+        for (float weight : glassBlurSchedule(radius)) {
+            float r = radius * weight;
+            // Horizontal pass: scratch -> scratch2.
+            for (int y = 0; y < height; y++) {
+                int rowOff = y * width;
+                for (int x = 0; x < width; x++) {
+                    float xm = Math.clamp(x - r, 0f, width - 1f);
+                    float xp = Math.clamp(x + r, 0f, width - 1f);
+                    int x0m = (int) xm, x1m = x0m == width - 1 ? x0m : x0m + 1;
+                    float fxm = xm - x0m;
+                    int x0p = (int) xp, x1p = x0p == width - 1 ? x0p : x0p + 1;
+                    float fxp = xp - x0p;
+                    int pc = (rowOff + x) * 4;
+                    int pm0 = (rowOff + x0m) * 4, pm1 = (rowOff + x1m) * 4;
+                    int pp0 = (rowOff + x0p) * 4, pp1 = (rowOff + x1p) * 4;
+                    for (int k = 0; k < 4; k++) {
+                        float left = scratch[pm0 + k] * (1f - fxm) + scratch[pm1 + k] * fxm;
+                        float right = scratch[pp0 + k] * (1f - fxp) + scratch[pp1 + k] * fxp;
+                        scratch2[pc + k] = (scratch[pc + k] * 2f + left + right) * 0.25f;
+                    }
+                }
+            }
+            // Vertical pass: scratch2 -> scratch.
+            for (int y = 0; y < height; y++) {
+                float ym = Math.clamp(y - r, 0f, height - 1f);
+                float yp = Math.clamp(y + r, 0f, height - 1f);
+                int y0m = (int) ym, y1m = y0m == height - 1 ? y0m : y0m + 1;
+                float fym = ym - y0m;
+                int y0p = (int) yp, y1p = y0p == height - 1 ? y0p : y0p + 1;
+                float fyp = yp - y0p;
+                int rowC = y * width;
+                int rowM0 = y0m * width, rowM1 = y1m * width;
+                int rowP0 = y0p * width, rowP1 = y1p * width;
+                for (int x = 0; x < width; x++) {
+                    int pc = (rowC + x) * 4;
+                    int pm0 = (rowM0 + x) * 4, pm1 = (rowM1 + x) * 4;
+                    int pp0 = (rowP0 + x) * 4, pp1 = (rowP1 + x) * 4;
+                    for (int k = 0; k < 4; k++) {
+                        float up = scratch2[pm0 + k] * (1f - fym) + scratch2[pm1 + k] * fym;
+                        float down = scratch2[pp0 + k] * (1f - fyp) + scratch2[pp1 + k] * fyp;
+                        scratch[pc + k] = (scratch2[pc + k] * 2f + up + down) * 0.25f;
+                    }
+                }
+            }
         }
     }
 
@@ -313,32 +375,109 @@ public final class TilePipeline {
         return (float)Sdf.distance(x, y, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i])*t.scale[i];
     }
 
-    /// Refracts channels independently across the curved rim.
+    /// Evaluates 3D convex squircle bevel refraction, continuous dispersion, vibrancy, and dual-lobe specular.
     private void lens(int i, int p, double u, double v, float coverage) {
-        double h = 0.5/t.scale[i];
-        float d = distance(i,u,v);
-        float gx = distance(i,u+h,v)-distance(i,u-h,v), gy = distance(i,u,v+h)-distance(i,u,v-h);
+        double h = 0.5 / t.scale[i];
+        float d = distance(i, u, v);
+        float gx = distance(i, u + h, v) - distance(i, u - h, v);
+        float gy = distance(i, u, v + h) - distance(i, u, v - h);
         // Transform local SDF gradient to device space via the Jacobian transpose of the inverse affine.
         float nx = (float) (gx * t.a[i] + gy * t.d[i]);
         float ny = (float) (gx * t.b[i] + gy * t.e[i]);
-        float length = Math.max(1e-5f, (float)Math.sqrt(nx*nx+ny*ny));
-        nx /= length;
-        ny /= length;
-        float rim = Sdf.cover(1+d/Math.max(1,t.spread[i]));
-        float sheen = Sdf.cover(1-Math.abs(d+1)*0.5f)*t.opacity[i]*(0.55f+0.45f*Sdf.cover(-nx*0.6f-ny*0.8f));
-        float[] tint = t.paint[i].samples, result = sampler.result;
-        for (int k = 0; k < 4; k++) {
-            float bend = rim*rim*(t.ox[i]+(k == 0 ? t.oy[i] : k == 2 ? -t.oy[i] : 0));
-            result[k] = tint[k]+(1-tint[3])*tap(scratch,p%width-nx*bend,p/width-ny*bend,k)+(k == 3 ? 0 : sheen);
+        float len = Math.max(1e-5f, (float) Math.sqrt(nx * nx + ny * ny));
+        nx /= len;
+        ny /= len;
+        // Squircle bevel profile and Snell refraction (IOR 1.5 -> 1/IOR = 0.6666667).
+        float bevelT = Sdf.cover(1f + d / Math.max(1f, t.spread[i]));
+        float t2 = bevelT * bevelT;
+        float t4 = t2 * t2;
+        float slope = (t2 * bevelT) / (float) Math.sqrt(Math.max(0.08f, 1f - 0.92f * t4));
+        float sg = 0.65f * slope;
+        float invLen = 1f / (float) Math.sqrt(1f + sg * sg);
+        float sinT = sg * invLen * 0.6666667f;
+        float cosT = (float) Math.sqrt(Math.max(1e-4f, 1f - sinT * sinT));
+        float refract = Sdf.cover((sinT / cosT) * 1.294f);
+        // Forward-map local offset from box center back to physical pixels via the inverse of inverse affine.
+        double det = t.a[i] * t.e[i] - t.b[i] * t.d[i];
+        double du = u - t.w[i] * 0.5, dv = v - t.h[i] * 0.5;
+        float rx = det == 0 ? 0f : (float) ((du * t.e[i] - dv * t.b[i]) / det);
+        float ry = det == 0 ? 0f : (float) ((dv * t.a[i] - du * t.d[i]) / det);
+        float halfW = t.w[i] * 0.5f * t.scale[i];
+        float halfH = t.h[i] * 0.5f * t.scale[i];
+        float maxHalf = Math.max(Math.max(halfW, halfH), 1f);
+        float cDenom = Math.max((float) Math.hypot(rx, ry), maxHalf);
+        float cVecX = rx / cDenom, cVecY = ry / cDenom;
+        float bendX = (-nx * refract - cVecX * 0.09f * (1f - refract)) * t.ox[i];
+        float bendY = (-ny * refract - cVecY * 0.09f * (1f - refract)) * t.ox[i];
+        float bx = (p % width) + bendX;
+        float by = (p / width) + bendY;
+        float sr, sgC, sb, sa;
+        if (t.oy[i] <= 0f) {
+            sr = tap(scratch, bx, by, 0);
+            sgC = tap(scratch, bx, by, 1);
+            sb = tap(scratch, bx, by, 2);
+            sa = tap(scratch, bx, by, 3);
+        } else {
+            float dispX = -nx * (refract * t.oy[i]);
+            float dispY = -ny * (refract * t.oy[i]);
+            float hDispX = dispX * 0.5f, hDispY = dispY * 0.5f;
+            sr = 0.55f * tap(scratch, bx + dispX, by + dispY, 0)
+                    + 0.35f * tap(scratch, bx + hDispX, by + hDispY, 0)
+                    + 0.10f * tap(scratch, bx, by, 0);
+            sgC = 0.25f * tap(scratch, bx + hDispX, by + hDispY, 1)
+                    + 0.50f * tap(scratch, bx, by, 1)
+                    + 0.25f * tap(scratch, bx - hDispX, by - hDispY, 1);
+            sb = 0.10f * tap(scratch, bx, by, 2)
+                    + 0.35f * tap(scratch, bx - hDispX, by - hDispY, 2)
+                    + 0.55f * tap(scratch, bx - dispX, by - dispY, 2);
+            sa = 0.25f * tap(scratch, bx + hDispX, by + hDispY, 3)
+                    + 0.50f * tap(scratch, bx, by, 3)
+                    + 0.25f * tap(scratch, bx - hDispX, by - hDispY, 3);
         }
+        // Subtle vibrancy boost, Fresnel grazing depth contrast, and premultiplied tint.
+        float lum = sr * 0.2126f + sgC * 0.7152f + sb * 0.0722f;
+        float sat = 1.15f + 0.10f * refract;
+        float vr = Math.clamp(lum + (sr - lum) * sat, 0f, sa);
+        float vg = Math.clamp(lum + (sgC - lum) * sat, 0f, sa);
+        float vb = Math.clamp(lum + (sb - lum) * sat, 0f, sa);
+        float fresnelBase = 1f - invLen;
+        float fresnel = fresnelBase * fresnelBase;
+        float align = nx * -0.6f + ny * -0.8f;
+        float rimStrength = t.opacity[i];
+        float rimDepth = fresnel * (0.28f + 0.22f * Sdf.cover(-align)) * rimStrength;
+        float bodyScale = 1f - rimDepth;
+        float[] tint = t.paint[i].samples;
+        float invTintA = 1f - tint[3];
+        float tintedR = tint[0] + vr * bodyScale * invTintA;
+        float tintedG = tint[1] + vg * bodyScale * invTintA;
+        float tintedB = tint[2] + vb * bodyScale * invTintA;
+        float tintedA = tint[3] + sa * invTintA;
+        // Dual-lobe directional specular rim, broad bevel sheen, and subtle upper dome gloss.
+        float top = Sdf.cover(align);
+        float top2 = top * top;
+        float top4 = top2 * top2;
+        float bot = Sdf.cover(-align);
+        float bot2 = bot * bot;
+        float bot4 = bot2 * bot2;
+        float edgeBand = Sdf.cover(1f - Math.abs(d + 1f) / 1.6f);
+        float edgeCurve = edgeBand * edgeBand * (3f - 2f * edgeBand);
+        float rimSpec = edgeCurve * (0.06f + 0.94f * top4 + 0.62f * bot4);
+        float bevelSheen = fresnel * (0.14f + 0.55f * top2 + 0.26f * bot2);
+        float topSlope = Sdf.cover(0.5f - (float) (v * t.scale[i]) / Math.max(t.h[i] * t.scale[i], 1f));
+        float domeGloss = topSlope * topSlope * 0.20f * (1f - 0.5f * fresnel);
+        float spec = (rimSpec * 0.72f + bevelSheen * 0.52f + domeGloss) * rimStrength;
+        float litR = Math.clamp(tintedR + spec * (1f - tintedR * 0.55f), 0f, 1f);
+        float litG = Math.clamp(tintedG + spec * (1f - tintedG * 0.55f), 0f, 1f);
+        float litB = Math.clamp(tintedB + spec * (1f - tintedB * 0.55f), 0f, 1f);
+        float outA = Sdf.cover(tintedA + spec * 0.35f * (1f - tintedA));
         // Replace background proportionally to coverage because result already includes the refracted backdrop.
         float[] dst = layers[layer];
         int o = p * 4;
         float inv = 1f - coverage;
-        dst[o] = dst[o] * inv + result[0] * coverage;
-        dst[o + 1] = dst[o + 1] * inv + result[1] * coverage;
-        dst[o + 2] = dst[o + 2] * inv + result[2] * coverage;
-        dst[o + 3] = dst[o + 3] * inv + result[3] * coverage;
+        dst[o] = dst[o] * inv + litR * coverage;
+        dst[o + 1] = dst[o + 1] * inv + litG * coverage;
+        dst[o + 2] = dst[o + 2] * inv + litB * coverage;
+        dst[o + 3] = dst[o + 3] * inv + outA * coverage;
     }
 
     /// Evaluates one command only over its intersection with the active clip.

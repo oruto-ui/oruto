@@ -205,11 +205,11 @@ final class GalleryState {
     // --- Graphics & Motion ---
 
     /// Optical glass Gaussian blur radius.
-    final Signal<Float> glassBlur = Signal.of(12f);
+    final Signal<Float> glassBlur = Signal.of(3.0f);
     /// Optical glass refraction offset.
-    final Signal<Float> glassRefraction = Signal.of(18f);
+    final Signal<Float> glassRefraction = Signal.of(24.0f);
     /// Optical glass chromatic dispersion strength.
-    final Signal<Float> glassDispersion = Signal.of(3.0f);
+    final Signal<Float> glassDispersion = Signal.of(3.5f);
     /// Whether the fluid triangle mesh animates continuously.
     final BooleanSignal meshAnimated = Signal.ofBoolean(false);
     /// Number of primitives drawn by the real-time stress benchmark.
