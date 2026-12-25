@@ -467,6 +467,9 @@ public final class FontManager implements AutoCloseable {
     /// Supplies screen-oriented paths. Synthetic shear is applied at the run baseline during projection.
     public GlyphOutlineResolver outlineResolver() { return artwork; }
 
+    /// Looks up a loaded font face by resource identifier for vector export backends.
+    public @Nullable FontFace resolveFace(FontResourceId id) { return artwork.resolve(id); }
+
     /// Supplies baseline-relative COLR and bitmap display lists.
     public GlyphColorResolver colorResolver() { return artwork; }
 

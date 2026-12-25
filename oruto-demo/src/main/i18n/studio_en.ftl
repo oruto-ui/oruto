@@ -536,3 +536,9 @@ mw-selected-entry = Selected Entry
 mw-starred-count = { INTEGER($count) } starred
 mw-close = Close Window
 mw-unsupported = Native multi-window requires desktop mode.
+
+menu-export-pdf = Export PDF…
+pdf-export-dlg = Export PDF
+pdf-files = PDF files
+pdf-exported = Exported PDF to { $name }
+pdf-export-failed = Could not export PDF { $name }

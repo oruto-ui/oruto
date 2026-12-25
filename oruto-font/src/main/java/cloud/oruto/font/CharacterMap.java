@@ -152,6 +152,96 @@ final class CharacterMap {
         return -1;
     }
 
+    /// Finds a first mapped Unicode scalar for each requested glyph ID by scanning selected cmap subtables once.
+    java.util.Map<Integer, Integer> unicodeMappingsForGlyphs(java.util.Set<Integer> wanted, int glyphCount) {
+        var result = new java.util.LinkedHashMap<Integer, Integer>();
+        if (wanted.isEmpty()) return result;
+        @Nullable MemorySegment full = formats[12];
+        if (full != null) {
+            long groups = u32(full, 12);
+            for (long i = 0; i < groups && result.size() < wanted.size(); i++) {
+                long p = 16 + 12 * i;
+                int start = (int) u32(full, p), end = (int) u32(full, p + 4);
+                int startGid = (int) u32(full, p + 8);
+                for (int cp = start; cp <= end; cp++) {
+                    if (!scalar(cp)) continue;
+                    int gid = startGid + (cp - start);
+                    if (gid > 0 && gid < glyphCount && wanted.contains(gid)) {
+                        result.putIfAbsent(gid, cp);
+                    }
+                }
+            }
+        }
+        @Nullable MemorySegment bmp = formats[4];
+        if (bmp != null && result.size() < wanted.size()) {
+            int segBytes = u16(bmp, 6);
+            int segCount = segBytes / 2;
+            for (int i = 0; i < segCount && result.size() < wanted.size(); i++) {
+                int end = u16(bmp, 14 + i * 2);
+                int p = 16 + segBytes + i * 2;
+                int start = u16(bmp, p);
+                if (start == 0xffff && end == 0xffff) break;
+                int delta = s16(bmp, p + segBytes);
+                int field = p + 2 * segBytes;
+                int offset = u16(bmp, field);
+                for (int cp = start; cp <= end; cp++) {
+                    if (!scalar(cp)) continue;
+                    int gid;
+                    if (offset == 0) {
+                        gid = (cp + delta) & 65535;
+                    } else {
+                        int raw = u16(bmp, field + offset + (cp - start) * 2);
+                        gid = raw == 0 ? 0 : (raw + delta) & 65535;
+                    }
+                    if (gid > 0 && gid < glyphCount && wanted.contains(gid)) {
+                        result.putIfAbsent(gid, cp);
+                    }
+                }
+            }
+        }
+        @Nullable MemorySegment trimmed = formats[6];
+        if (trimmed != null && result.size() < wanted.size()) {
+            int first = u16(trimmed, 6), count = u16(trimmed, 8);
+            for (int i = 0; i < count; i++) {
+                int cp = first + i;
+                int gid = u16(trimmed, 10 + 2 * i);
+                if (scalar(cp) && gid > 0 && gid < glyphCount && wanted.contains(gid)) {
+                    result.putIfAbsent(gid, cp);
+                }
+            }
+        }
+        @Nullable MemorySegment bytes = formats[0];
+        if (bytes != null && result.size() < wanted.size()) {
+            for (int cp = 0; cp < 256; cp++) {
+                int gid = u8(bytes, 6 + cp);
+                if (gid > 0 && gid < glyphCount && wanted.contains(gid)) {
+                    result.putIfAbsent(gid, cp);
+                }
+            }
+        }
+        if (!hasUnicode && result.size() < wanted.size()) {
+            if (legacy6 != null) {
+                int first = u16(legacy6, 6), count = u16(legacy6, 8);
+                for (int i = 0; i < count; i++) {
+                    int cp = first + i;
+                    int gid = u16(legacy6, 10 + 2 * i);
+                    if (cp < 128 && gid > 0 && gid < glyphCount && wanted.contains(gid)) {
+                        result.putIfAbsent(gid, cp);
+                    }
+                }
+            }
+            if (legacy0 != null) {
+                for (int cp = 0; cp < 128; cp++) {
+                    int gid = u8(legacy0, 6 + cp);
+                    if (gid > 0 && gid < glyphCount && wanted.contains(gid)) {
+                        result.putIfAbsent(gid, cp);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
     /// Both default UVS ranges and absent mappings use the base character map.
     int glyph(int cp, int selector) {
         if (!scalar(cp)) return 0;

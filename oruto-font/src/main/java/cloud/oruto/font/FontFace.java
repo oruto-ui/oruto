@@ -457,6 +457,16 @@ public final class FontFace {
         return index(cmap.glyph(codepoint), glyphCount);
     }
 
+    /// Resolves the first mapped Unicode scalar value for each requested glyph ID using this face's character map.
+    public java.util.@Unmodifiable Map<Integer, Integer> unicodeMappingsForGlyphs(java.util.Collection<Integer> glyphIds) {
+        if (glyphIds.isEmpty()) return java.util.Map.of();
+        var wanted = new java.util.HashSet<Integer>();
+        for (int gid : glyphIds) {
+            if (gid > 0 && gid < glyphCount) wanted.add(gid);
+        }
+        return java.util.Map.copyOf(cmap.unicodeMappingsForGlyphs(wanted, glyphCount));
+    }
+
     /// Uses the default mapping for unknown variation sequences.
     public int glyphId(int codepoint, int variationSelector) {
         return index(cmap.glyph(codepoint, variationSelector), glyphCount);

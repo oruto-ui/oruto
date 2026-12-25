@@ -540,3 +540,9 @@ mw-selected-entry = العنصر المحدد
 mw-starred-count = { INTEGER($count) } مميز بنجمة
 mw-close = إغلاق النافذة
 mw-unsupported = يتطلب تعدد النوافذ الأصلي وضع سطح المكتب.
+
+menu-export-pdf = تصدير PDF…
+pdf-export-dlg = تصدير PDF
+pdf-files = ملفات PDF
+pdf-exported = تم تصدير PDF إلى { $name }
+pdf-export-failed = تعذر تصدير PDF { $name }

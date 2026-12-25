@@ -72,6 +72,9 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Publishes a design before exposing its id to layout.
     void add(FontResourceId id, FontFace face) { faces.put(id, face); }
 
+    /// Looks up a loaded font face by its resource identifier.
+    @Nullable FontFace resolve(FontResourceId id) { return faces.get(id); }
+
     /// Number of loaded base designs.
     int count() { return faces.size(); }
 

@@ -533,3 +533,9 @@ mw-selected-entry = 選択中の項目
 mw-starred-count = スター { INTEGER($count) } 件
 mw-close = ウィンドウを閉じる
 mw-unsupported = ネイティブマルチウィンドウはデスクトップモードで利用できます。
+
+menu-export-pdf = PDF を書き出し…
+pdf-export-dlg = PDF を書き出し
+pdf-files = PDF ファイル
+pdf-exported = PDF を書き出しました: { $name }
+pdf-export-failed = PDF を書き出せません: { $name }

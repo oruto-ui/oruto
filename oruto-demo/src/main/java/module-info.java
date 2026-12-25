@@ -11,6 +11,7 @@ module cloud.oruto.demo {
     requires cloud.oruto.render.cpu;
     requires cloud.oruto.render.gpu;
     requires cloud.oruto.image;
+    requires cloud.oruto.print;
     requires cloud.oruto.font;
     requires cloud.oruto.text;
     requires cloud.oruto.spi;

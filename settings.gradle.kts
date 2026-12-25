@@ -11,7 +11,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "oruto"
 
-include(":oruto-i18n", ":oruto-base", ":oruto-spi", ":oruto-font", ":oruto-text", ":oruto-image", ":oruto-scene", ":oruto-shader", ":oruto-render-cpu",
+include(":oruto-i18n", ":oruto-base", ":oruto-spi", ":oruto-font", ":oruto-text", ":oruto-image", ":oruto-scene", ":oruto-shader", ":oruto-print", ":oruto-render-cpu",
     ":oruto-render-gpu", ":oruto-core", ":oruto-widgets", ":oruto-devtools", ":oruto-webview", ":oruto-webview-system", ":oruto-test", ":oruto-arch-checks")
 include(":oruto-benchmarks")
 include(":oruto-platform-macos", ":oruto-platform-xdg", ":oruto-platform-win32", ":oruto-gpu-d3d11", ":oruto-gpu-vulkan", ":oruto-gpu-metal", ":oruto-gpu-gl")

@@ -533,3 +533,9 @@ mw-selected-entry = 当前选中项
 mw-starred-count = 已收藏 { INTEGER($count) } 项
 mw-close = 关闭窗口
 mw-unsupported = 原生多窗口需要在桌面模式下使用。
+
+menu-export-pdf = 导出 PDF…
+pdf-export-dlg = 导出 PDF
+pdf-files = PDF 文件
+pdf-exported = 已导出 PDF：{ $name }
+pdf-export-failed = 无法导出 PDF：{ $name }

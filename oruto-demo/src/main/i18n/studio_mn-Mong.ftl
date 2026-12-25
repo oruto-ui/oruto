@@ -533,3 +533,9 @@ mw-selected-entry = ᠰᠣᠩᠭᠣᠭᠰᠠᠨ ᠵᠦᠢᠯ
 mw-starred-count = { INTEGER($count) } ᠣᠳᠣᠲᠠᠢ
 mw-close = ᠴᠣᠩᠬᠤ ᠬᠠᠭᠠᠬᠤ
 mw-unsupported = ᠣᠯᠠᠨ ᠴᠣᠩᠬᠤ ᠵᠥᠪᠬᠡᠨ ᠱᠢᠷᠡᠭᠡᠨ ᠦ ᠭᠣᠷᠢᠮ ᠳᠤ ᠠᠵᠢᠯᠯᠠᠨ᠎ᠠ᠃
+
+menu-export-pdf = PDF ᠭᠠᠷᠭᠠᠬᠤ…
+pdf-export-dlg = PDF ᠭᠠᠷᠭᠠᠬᠤ
+pdf-files = PDF ᠹᠠᠢᠯ
+pdf-exported = PDF ᠭᠠᠷᠭᠠᠪᠠ: { $name }
+pdf-export-failed = PDF ᠭᠠᠷᠭᠠᠵᠤ ᠴᠢᠳᠠᠭᠰᠠᠨ ᠦᠭᠡᠢ: { $name }

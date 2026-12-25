@@ -164,15 +164,22 @@ final class OrutoShowcase {
     static void show(PlatformHost host, @Nullable Path preview, int previewPage, @Nullable ThemeAppearance previewTheme,
                      @Nullable String previewFont, String backend, String webMode, boolean smoke, boolean devtools,
                      @Nullable WebMirrorConfig mirrorConfig) throws IOException {
+        show(host, preview, null, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig);
+    }
+
+    /// Launches one gallery window with optional PNG preview, vector PDF export, page, theme, and UI font overrides.
+    static void show(PlatformHost host, @Nullable Path preview, @Nullable Path exportPdf, int previewPage,
+                     @Nullable ThemeAppearance previewTheme, @Nullable String previewFont, String backend,
+                     String webMode, boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig) throws IOException {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker, host.queryCapability(SystemFontProvider.class))) {
-            showWindow(host, preview, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools,
+            showWindow(host, preview, exportPdf, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools,
                     mirrorConfig, tracker, fonts);
         }
     }
 
     /// Keeps mapped fonts alive until all asynchronous presenters and sessions have stopped.
-    private static void showWindow(PlatformHost host, @Nullable Path preview, int previewPage,
+    private static void showWindow(PlatformHost host, @Nullable Path preview, @Nullable Path exportPdf, int previewPage,
                                    @Nullable ThemeAppearance previewTheme, @Nullable String previewFont,
                                    String backend, String webMode, boolean smoke, boolean devtools,
                                    @Nullable WebMirrorConfig mirrorConfig,
@@ -181,15 +188,16 @@ final class OrutoShowcase {
         var window = host.createWindow(galleryDescriptor);
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
-        @Nullable GpuHal hal = OrutoDemoMain.gpu(preview == null ? backend : "cpu",
+        boolean headlessExport = preview != null || exportPdf != null;
+        @Nullable GpuHal hal = OrutoDemoMain.gpu(headlessExport ? "cpu" : backend,
                 window.queryCapability(NativeHandleCapability.class) != null);
         @Nullable var endpoint = host.queryCapability(RemoteEndpointCapability.class);
-        boolean browser = endpoint != null && preview == null;
+        boolean browser = endpoint != null && !headlessExport;
         boolean accelerate = browser && !webMode.equals("raster") && !backend.equals("cpu");
         @Nullable var remote = accelerate ? window.queryCapability(RemoteGpuCapability.class) : null;
         var state = new GalleryState();
-        state.interactive = !smoke && preview == null;
-        if (preview != null) {
+        state.interactive = !smoke && !headlessExport;
+        if (headlessExport) {
             state.page.set(Math.clamp(previewPage, 0, GalleryState.PAGE_COUNT - 1));
             if (previewTheme != null) {
                 state.followSystem.set(false);
@@ -206,7 +214,7 @@ final class OrutoShowcase {
         var runtime = new UiRuntime();
         var available = browser && remote == null
                 ? List.of(BackendOption.of("raster"))
-                : OrutoDemoMain.availableBackends(preview == null
+                : OrutoDemoMain.availableBackends(!headlessExport
                         && window.queryCapability(NativeHandleCapability.class) != null, remote, webMode);
         var app = new OrutoShowcase(state, utility, presenter, available, remote != null);
         var initial = app.state.messages();
@@ -361,16 +369,20 @@ final class OrutoShowcase {
                                         }))));
                 return;
             }
-            if (preview != null) {
+            if (headlessExport) {
                 host.eventLoop().post(() -> {
                     session.commit();
                     host.eventLoop().requestExit();
                 });
                 host.eventLoop().runLoop();
                 if (session.presentedCommitVersion() == 0) {
-                    throw new IllegalStateException("Preview did not render", session.runtime().lastFailure());
+                    throw new IllegalStateException("Export did not render", session.runtime().lastFailure());
                 }
-                savePreview(window, preview);
+                if (preview != null) savePreview(window, preview);
+                if (exportPdf != null) {
+                    var scene = Objects.requireNonNull(session.runtime().lastScene());
+                    PdfExporter.exportFile(scene, exportPdf, app.state.messages().appTitle(), fonts, imageStore, session);
+                }
                 return;
             }
             window.setVisible(true);
@@ -601,8 +613,8 @@ final class OrutoShowcase {
         var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.followSystem.get(),
                 state.theme.get().appearance(), state.theme.get().density(), state.uiFontFamily.get(),
                 state.backendId.get(), tools != null && tools.state().open().get(), state.verticalRl()));
-        var menus = Switch.of(checks, current -> buildMenuBar(host, session, window, jobs, fonts, files, tools, m, current));
-        var launcher = launcher(host, session, tools, m, resetDialog::open);
+        var menus = Switch.of(checks, current -> buildMenuBar(host, session, window, jobs, fonts, imageStore, files, tools, m, current));
+        var launcher = launcher(host, session, window, jobs, fonts, imageStore, tools, m, resetDialog::open);
         var controls = headerControls(session, tools, m, launcher);
         var header = buildHeader(host, window, state.vertical() ? Box.create() : menus,
                 state.vertical() ? Box.create() : controls, m);
@@ -692,7 +704,7 @@ final class OrutoShowcase {
 
     /// Builds the application menus for the current locale and preferences.
     private MenuBar buildMenuBar(PlatformHost host, WindowHostSession session, WindowSurface window,
-                                 ExecutorService jobs, DemoFonts fonts, NoteFiles files,
+                                 ExecutorService jobs, DemoFonts fonts, DemoImageStore imageStore, NoteFiles files,
                                  @Nullable DevToolsSession tools, StudioMessages m, MenuChecks checks) {
         var viewItems = new ArrayList<MenuItem>();
         viewItems.add(MenuItem.submenu(m.menuLanguage(), List.of(
@@ -749,6 +761,7 @@ final class OrutoShowcase {
                 new MenuBarMenu(m.menuFile(), List.of(
                         MenuItem.of(m.menuOpenDoc(), () -> files.choose(false)),
                         MenuItem.of(m.menuSaveDoc(), () -> files.choose(true)),
+                        MenuItem.of(m.menuExportPdf(), () -> exportPdfAsync(window, session, jobs, fonts, imageStore)),
                         MenuItem.separator(),
                         MenuItem.of(m.menuResetState(), state::resetSettingsForm),
                         MenuItem.separator(),
@@ -1046,6 +1059,51 @@ final class OrutoShowcase {
         }
     }
 
+    /// Exports the latest immutable scene snapshot to a vector PDF off the UI thread.
+    private void exportPdfAsync(WindowSurface window, WindowHostSession session, ExecutorService jobs,
+                                DemoFonts fonts, DemoImageStore imageStore) {
+        @Nullable var scene = session.runtime().lastScene();
+        if (scene == null) return;
+        var root = Objects.requireNonNull(session.runtime().root());
+        var env = root.environment();
+        var ui = env.get(Environment.UI_EXECUTOR);
+        var m = state.messages();
+        @Nullable var dialogs = env.get(Environment.FILE_DIALOG);
+        Consumer<Path> writePdf = target -> {
+            @Nullable var fileName = target.getFileName();
+            String displayName = fileName == null ? target.toString() : fileName.toString();
+            try {
+                jobs.execute(() -> {
+                    try {
+                        PdfExporter.exportFile(scene, target, m.appTitle(), fonts, imageStore, session);
+                        ui.execute(() -> state.toasts.show(ToastRequest.success(m.pdfExported(displayName))));
+                    } catch (IOException | RuntimeException ex) {
+                        try {
+                            ui.execute(() -> state.toasts.show(ToastRequest.error(m.pdfExportFailed(displayName))));
+                        } catch (RejectedExecutionException ignored) {
+                            // Host is shutting down.
+                        }
+                    }
+                });
+            } catch (RejectedExecutionException ignored) {
+                // Executor closed during shutdown.
+            }
+        };
+        if (dialogs == null) {
+            writePdf.accept(Path.of("oruto-gallery-export.pdf"));
+            return;
+        }
+        var filter = new FileFilter(m.pdfFiles(), List.of("pdf"));
+        var request = FileDialogRequest.save(m.pdfExportDlg(), "oruto-gallery-export.pdf", filter);
+        dialogs.showFileDialog(window, request).whenCompleteAsync((files, failure) -> {
+            if (failure != null) {
+                state.toasts.show(ToastRequest.error(m.pdfExportFailed("oruto-gallery-export.pdf")));
+                return;
+            }
+            if (!files.isEmpty()) writePdf.accept(files.getFirst());
+        }, ui);
+    }
+
     /// Opens or focuses the singleton secondary inspector window synced with {@link GalleryState}.
     private void openSyncedInspector(PlatformHost host, WindowManager manager, DemoFonts fonts, DemoImageStore imageStore) {
         if (!manager.supportsMultipleWindows()) {
@@ -1097,8 +1155,9 @@ final class OrutoShowcase {
     }
 
     /// Window commands reuse the same state transitions as the menu bar.
-    private CommandPalette launcher(PlatformHost host, WindowHostSession session, @Nullable DevToolsSession tools,
-                                    StudioMessages m, Runnable reset) {
+    private CommandPalette launcher(PlatformHost host, WindowHostSession session, WindowSurface window,
+                                    ExecutorService jobs, DemoFonts fonts, DemoImageStore imageStore,
+                                    @Nullable DevToolsSession tools, StudioMessages m, Runnable reset) {
         var commands = new ArrayList<CommandItem>();
         var pages = List.of(m.navOverview(), m.navControls(), m.navTypography(), m.navCollections(),
                 m.navEditor(), m.navGraphics(), m.navWebview(), m.navDesktop());
@@ -1147,6 +1206,8 @@ final class OrutoShowcase {
         }
         if (tools != null) commands.add(CommandItem.of("inspector", m.menuDevtools(), "F12", tools::toggle)
                 .withGroup(m.cmdTools()));
+        commands.add(CommandItem.of("export-pdf", m.menuExportPdf(),
+                () -> exportPdfAsync(window, session, jobs, fonts, imageStore)).withGroup(m.cmdTools()));
         commands.add(CommandItem.of("synced-inspector", m.mwOpen(), () -> state.openSyncedInspector.run())
                 .withGroup(m.cmdTools()));
         commands.add(CommandItem.of("reset", m.menuResetState(), reset).withGroup(m.cmdTools()));

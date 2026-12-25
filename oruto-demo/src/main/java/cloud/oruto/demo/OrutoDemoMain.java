@@ -108,6 +108,7 @@ public final class OrutoDemoMain {
         if (HeadlessOutputRunner.run(args)) return;
         String platform = "auto", backend = "auto", webMode = "auto", xdgBackend = "auto";
         @Nullable Path preview = null;
+        @Nullable Path exportPdf = null;
         int previewPage = 0;
         @Nullable cloud.oruto.widgets.theme.ThemeAppearance previewTheme = null;
         @Nullable String previewFont = null;
@@ -122,6 +123,7 @@ public final class OrutoDemoMain {
             else if (arg.startsWith("--backend=")) backend = arg.substring(10);
             else if (arg.startsWith("--web-mode=")) webMode = arg.substring(11);
             else if (arg.startsWith("--preview=")) preview = Path.of(arg.substring(10));
+            else if (arg.startsWith("--export-pdf=")) exportPdf = Path.of(arg.substring(13));
             else if (arg.startsWith("--preview-page=")) previewPage = Integer.parseInt(arg.substring(15));
             else if (arg.startsWith("--preview-font=")) previewFont = arg.substring(15);
             else if (arg.startsWith("--preview-theme=")) {
@@ -147,6 +149,13 @@ public final class OrutoDemoMain {
             else if (arg.equals("--devtools")) devtools = true;
             else if (!arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
         }
+        if (platform.equals("headless") && exportPdf != null) {
+            try (var host = new cloud.oruto.core.host.VirtualOutputHost()) {
+                OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTheme, previewFont,
+                        "cpu", webMode, false, false, null);
+            }
+            return;
+        }
         if (smoke && platform.equals("headless") && (Boolean.getBoolean("oruto.switchSmoke") || Boolean.getBoolean("oruto.i18nSmoke"))) {
             try (var host = new cloud.oruto.core.host.VirtualOutputHost()) {
                 OrutoShowcase.show(host, null, "cpu", webMode, true, false, null);
@@ -163,7 +172,7 @@ public final class OrutoDemoMain {
         }
         var provider = selectPlatform(platform, ServiceLoader.load(PlatformHostProvider.class).stream()
                 .map(ServiceLoader.Provider::get).toList());
-        if (mirror && (provider.kind() == PlatformHostKind.WEB || preview != null))
+        if (mirror && (provider.kind() == PlatformHostKind.WEB || preview != null || exportPdf != null))
             throw new IllegalArgumentException("Mirroring requires a native desktop window");
         @Nullable var mirrorConfig = mirror ? buildMirrorConfig(mirrorHost, mirrorPort, interactive,
                 mirrorAllowedOrigins, webMode) : null;
@@ -184,7 +193,7 @@ public final class OrutoDemoMain {
                 if (endpoint.endpointUri() != null) System.out.println("Open " + endpoint.endpointUri());
                 else System.out.println("Unix socket: " + endpoint.unixSocketPath());
             }
-            OrutoShowcase.show(host, preview, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig);
+            OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig);
         }
         if (smoke) System.out.println("Oruto demo smoke OK (" + provider.id() + ", " + backend + ")");
     }
