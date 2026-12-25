@@ -251,7 +251,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                     open(factory);
                     activate("webgpu");
                     damage = null;
-                    System.out.println("Browser renderer: WebGPU");
+                    System.out.println("Browser renderer: " + device.capabilities().adapterName());
                 }
                 return submit(scene, damage);
             } catch (GpuDeviceLostException lost) {

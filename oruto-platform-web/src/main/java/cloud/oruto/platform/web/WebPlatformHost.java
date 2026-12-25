@@ -293,7 +293,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
                     throw ex;
                 }
             } else if (primary != null && !primary.closed()) connect(peer, tab, primary);
-            else peer.text(Wire.message("hello", 0, "title", "Oruto", "webgpu", false));
+            else peer.text(Wire.message("hello", 0, "title", "Oruto", "webgpu", false, "webgl2", false));
             tab.pads.join(peer);
             if (handler == null && tab.clipboard.observing() && peer.role() == WebMirrorRole.INTERACTIVE)
                 peer.text(Wire.message("clipboard_watch", 0, "enabled", true));

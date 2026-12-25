@@ -17,6 +17,8 @@ final class WebGpuSession implements RemoteGpuCapability {
     /// A zero limit denotes raster or negotiation in progress.
     @NotNullByDefault
     private static final class Viewer {
+        /// Negotiated remote GPU API (`"webgpu"`, `"webgl2"`, or `""` for raster).
+        String gpuApi = "";
         /// Device limit in physical pixels.
         int limit;
         /// Preferred presentation format.
@@ -77,16 +79,46 @@ final class WebGpuSession implements RemoteGpuCapability {
         var bindings = entries.get(names.getFirst()).bindings().stream()
                 .map(b -> Map.of("name", b.name(), "set", b.set(), "binding", b.binding(), "kind", b.kind().name()))
                 .toList();
-        String init = Wire.message("gpu_init", surface.id, "wgsl", OrutoUiShaders.wgslSource(),
-                "entryNames", names, "bindings", bindings);
+        boolean needWebGpu;
+        boolean needWebGl2;
+        synchronized (this) {
+            needWebGpu = peers.values().stream().anyMatch(v -> v.gpuApi.equals("webgpu"));
+            needWebGl2 = peers.values().stream().anyMatch(v -> v.gpuApi.equals("webgl2"));
+        }
+        @Nullable String wgslInit = needWebGpu
+                ? Wire.message("gpu_init", surface.id, "api", "webgpu", "wgsl", OrutoUiShaders.wgslSource(),
+                        "entryNames", names, "bindings", bindings)
+                : null;
+        @Nullable String esslInit = null;
+        if (needWebGl2) {
+            var essl = new LinkedHashMap<String, String>(names.size());
+            for (String entryName : names) {
+                essl.put(entryName, OrutoUiShaders.essl300Source(entryName));
+            }
+            esslInit = Wire.message("gpu_init", surface.id, "api", "webgl2", "essl", essl,
+                    "entryNames", names, "bindings", bindings);
+        }
         synchronized (this) {
             if (!isRemoteGpuReady() || peers.isEmpty()) throw new GpuDeviceLostException("Browser GPU disconnected");
             if (active != null) throw new IllegalStateException("Canvas already has a GPU device");
-            var device = new WebGpuDevice(this, limit, peers.values().iterator().next().format, sent);
+            boolean hasWebGpu = peers.values().stream().anyMatch(v -> v.gpuApi.equals("webgpu"));
+            boolean hasWebGl2 = peers.values().stream().anyMatch(v -> v.gpuApi.equals("webgl2"));
+            if ((hasWebGpu && wgslInit == null) || (hasWebGl2 && esslInit == null)) {
+                throw new GpuDeviceLostException("Browser GPU capabilities changed during initialization");
+            }
+            var format = hasWebGl2 ? GpuTextureFormat.RGBA8_UNORM : peers.values().iterator().next().format;
+            var backendKind = hasWebGl2 && !hasWebGpu ? GpuBackendKind.GLES3 : GpuBackendKind.WEBGPU;
+            var label = hasWebGpu && hasWebGl2 ? "Browser WebGPU+WebGL2"
+                    : hasWebGl2 ? "Browser WebGL2" : "Browser WebGPU";
+            var device = new WebGpuDevice(this, limit, format, sent, backendKind, label);
             surface.frames.gpuActive(true);
             active = device;
             for (var peer : peers.entrySet()) {
-                peer.getValue().completed = sent;
+                var viewer = peer.getValue();
+                viewer.completed = sent;
+                String init = viewer.gpuApi.equals("webgl2")
+                        ? Objects.requireNonNull(esslInit)
+                        : Objects.requireNonNull(wgslInit);
                 peer.getKey().text(init);
             }
             return device;
@@ -127,14 +159,30 @@ final class WebGpuSession implements RemoteGpuCapability {
     /// Only the slowest viewer advances the shared retirement fence.
     boolean receive(Connection peer, Wire wire) {
         if (wire.type().equals("client_caps")) {
-            if (!surface.host.config.webGpuEnabled()) return true;
+            boolean allowGpu = surface.host.config.webGpuEnabled();
+            boolean allowGl2 = surface.host.config.webGl2Enabled();
+            if (!allowGpu && !allowGl2) return true;
+            String api;
+            if (wire.fields().containsKey("gpuApi")) {
+                api = wire.text("gpuApi", "");
+            } else if (wire.flag("webgpu")) {
+                api = "webgpu";
+            } else if (wire.flag("webgl2")) {
+                api = "webgl2";
+            } else {
+                api = "";
+            }
+            boolean allowed = (api.equals("webgpu") && allowGpu) || (api.equals("webgl2") && allowGl2);
             int requested = wire.number("maxTextureDimension", 8192).intValue();
-            int size = wire.flag("webgpu") && requested >= 2048 ? Math.min(requested, 16384) : 0;
-            var format = wire.text("preferredFormat", "").equals("rgba8unorm")
+            int size = allowed && requested >= 2048 ? Math.min(requested, 16384) : 0;
+            String normalizedApi = size > 0 ? api : "";
+            var format = normalizedApi.equals("webgl2") || wire.text("preferredFormat", "").equals("rgba8unorm")
                     ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.BGRA8_UNORM;
             synchronized (this) {
                 var viewer = peers.get(peer);
-                if (viewer == null || viewer.limit == size && viewer.format == format) return true;
+                if (viewer == null || (viewer.limit == size && viewer.format == format
+                        && viewer.gpuApi.equals(normalizedApi))) return true;
+                viewer.gpuApi = normalizedApi;
                 viewer.limit = size;
                 viewer.format = format;
             }

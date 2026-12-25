@@ -32,7 +32,8 @@ public final class WebPlatformHostProvider implements PlatformHostProvider {
 
     /// Parses web options. Invalid boolean values never disable authentication.
     @Override public WebPlatformHost create(@Unmodifiable Map<String, String> options) {
-        var config = WebServerConfig.builder().webGpuEnabled(!"raster".equals(options.get("web.mode")));
+        boolean accelerate = !"raster".equals(options.get("web.mode"));
+        var config = WebServerConfig.builder().webGpuEnabled(accelerate).webGl2Enabled(accelerate);
         @Nullable String path = options.get("web.unixSocket");
         if (path != null) config.listenAddress(new WebListenAddress.UnixDomain(Path.of(path), true));
         else {

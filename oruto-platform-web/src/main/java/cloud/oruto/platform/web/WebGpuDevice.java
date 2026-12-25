@@ -42,9 +42,15 @@ final class WebGpuDevice implements GpuDevice {
 
     /// Starts a clean generation at the surface's fence watermark.
     WebGpuDevice(WebGpuSession session, int limit, GpuTextureFormat format, long initial) {
+        this(session, limit, format, initial, GpuBackendKind.WEBGPU, "Browser WebGPU");
+    }
+
+    /// Starts a clean generation reporting the negotiated remote API backend kind and label.
+    WebGpuDevice(WebGpuSession session, int limit, GpuTextureFormat format, long initial,
+                 GpuBackendKind backendKind, String adapterName) {
         this.session = session;
         this.format = format;
-        caps = new GpuCapabilities(GpuBackendKind.WEBGPU, limit, false, true, "Browser WebGPU");
+        caps = new GpuCapabilities(backendKind, limit, false, true, adapterName);
         fence = completed = initial;
     }
 

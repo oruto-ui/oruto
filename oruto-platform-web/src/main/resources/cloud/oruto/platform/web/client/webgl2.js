@@ -1,0 +1,476 @@
+// WebGL2 remote GPU renderer consuming the shared GPU_BATCH binary stream and Slice 33A ESSL 300 shaders.
+const texelBytes = [4, 4, 1, 8];
+
+// Mirrors WebGPU/Oruto GpuBlendState ordinals 0..15.
+function resolveBlend(gl, blend) {
+    const table = [
+        [gl.ONE, gl.ONE_MINUS_SRC_ALPHA], [gl.ONE, gl.ZERO], [gl.ZERO, gl.ZERO],
+        [gl.ONE_MINUS_DST_ALPHA, gl.ONE], [gl.DST_ALPHA, gl.ZERO], [gl.ZERO, gl.SRC_ALPHA],
+        [gl.ONE_MINUS_DST_ALPHA, gl.ZERO], [gl.ZERO, gl.ONE_MINUS_SRC_ALPHA], [gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA],
+        [gl.ONE, gl.ONE], [gl.ONE, gl.ZERO], [gl.ONE, gl.ONE_MINUS_SRC_COLOR], [gl.ONE, gl.ZERO],
+        [gl.ONE, gl.ZERO], [gl.ONE, gl.ZERO], [gl.ONE, gl.ONE_MINUS_SRC_ALPHA]
+    ];
+    const [src, dst] = table[blend] ?? table[0];
+    return [src, dst, src, dst === gl.ONE_MINUS_SRC_COLOR ? gl.ONE_MINUS_SRC_ALPHA : dst];
+}
+
+class Reader {
+    constructor(view) { this.view = view; this.at = 17; }
+    byte() { return this.view.getUint8(this.at++); }
+    uint() { this.at += 4; return this.view.getUint32(this.at - 4); }
+    int() { this.at += 4; return this.view.getInt32(this.at - 4); }
+    float() { this.at += 4; return this.view.getFloat32(this.at - 4); }
+    rect() { return [this.int(), this.int(), this.int(), this.int()]; }
+    vec() { return [this.float(), this.float(), this.float(), this.float()]; }
+    payload() {
+        const n = this.uint();
+        this.at += n;
+        return new Uint8Array(this.view.buffer, this.view.byteOffset + this.at - n, n);
+    }
+}
+
+const BLIT_VS = `#version 300 es
+out vec2 v_uv;
+void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    v_uv = vec2(p.x, 1.0 - p.y);
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+const BLIT_FS = `#version 300 es
+precision highp float;
+uniform sampler2D srcTex;
+in vec2 v_uv;
+out vec4 fragColor;
+vec3 linearToSrgb(vec3 c) {
+    vec3 lo = c * 12.92;
+    vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+    return mix(lo, hi, step(vec3(0.0031308), c));
+}
+void main() {
+    vec4 c = texture(srcTex, v_uv);
+    fragColor = vec4(linearToSrgb(c.rgb), c.a);
+}
+`;
+
+export function probeWebGl2() {
+    try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const gl = canvas.getContext("webgl2", {
+            alpha: false, antialias: false, depth: false, stencil: false,
+            preserveDrawingBuffer: false, powerPreference: "high-performance"
+        });
+        if (!gl) return null;
+        const maxTextureDimension = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
+        const colorBufferFloat = !!gl.getExtension("EXT_color_buffer_float");
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        return {maxTextureDimension, colorBufferFloat};
+    } catch {
+        return null;
+    }
+}
+
+function compileShader(gl, type, source, label) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        const log = gl.getShaderInfoLog(shader) || "unknown error";
+        gl.deleteShader(shader);
+        throw new Error("WebGL2 shader compile failed (" + label + "): " + log);
+    }
+    return shader;
+}
+
+function linkProgram(gl, vsSource, fsSource, label) {
+    const vs = compileShader(gl, gl.VERTEX_SHADER, vsSource, label + ".vert");
+    const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSource, label + ".frag");
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        const log = gl.getProgramInfoLog(prog) || "unknown error";
+        gl.deleteProgram(prog);
+        throw new Error("WebGL2 program link failed (" + label + "): " + log);
+    }
+    return prog;
+}
+
+// One WebGL2 renderer owns the GPU objects for a single remote device generation.
+export class WebGl2Renderer {
+    constructor(canvas, init) {
+        const gl = canvas.getContext("webgl2", {
+            alpha: false, antialias: false, depth: false, stencil: false,
+            preserveDrawingBuffer: false, powerPreference: "high-performance"
+        });
+        if (!gl) throw new Error("WebGL2 canvas unavailable");
+        this.gl = gl;
+        this.canvas = canvas;
+        this.entries = init.entryNames;
+        this.essl = init.essl;
+        this.buffers = new Map();
+        this.textures = new Map();
+        this.programs = new Map();
+        this.snapshots = new Map();
+        this.screen = null;
+        this.blitChecked = false;
+        this.useBlitShader = false;
+        this.blitProgram = null;
+        this.uniformData = new Float32Array(8);
+
+        gl.getExtension("EXT_color_buffer_float");
+        gl.disable(gl.CULL_FACE);
+        gl.disable(gl.DEPTH_TEST);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.enable(gl.BLEND);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+
+        this.vao = gl.createVertexArray();
+        gl.bindVertexArray(this.vao);
+        this.ubo = gl.createBuffer();
+        gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
+        gl.bufferData(gl.UNIFORM_BUFFER, 32, gl.DYNAMIC_DRAW);
+        gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
+
+        this.samplers = [gl.NEAREST, gl.LINEAR].map(filter => {
+            const s = gl.createSampler();
+            gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, filter);
+            gl.samplerParameteri(s, gl.TEXTURE_MAG_FILTER, filter);
+            gl.samplerParameteri(s, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.samplerParameteri(s, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            return s;
+        });
+
+        this.dummy = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.dummy);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    }
+
+    program(kind) {
+        if (!this.programs.has(kind)) {
+            const vsName = this.entries[2 * kind];
+            const fsName = this.entries[2 * kind + 1];
+            const gl = this.gl;
+            const prog = linkProgram(gl, this.essl[vsName], this.essl[fsName], vsName);
+            const block = gl.getUniformBlockIndex(prog, "FrameUniforms");
+            if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(prog, block, 0);
+            gl.useProgram(prog);
+            for (const [name, unit] of [["texture0", 0], ["texture1", 1], ["backdrop", 2]]) {
+                const loc = gl.getUniformLocation(prog, name);
+                if (loc !== null) gl.uniform1i(loc, unit);
+            }
+            this.programs.set(kind, prog);
+        }
+        return this.programs.get(kind);
+    }
+
+    createTexture(reader) {
+        const id = reader.uint(), w = reader.uint(), h = reader.uint();
+        const type = reader.byte(), render = !!(reader.uint() & 2);
+        const gl = this.gl;
+        let internalFormat, format, glType;
+        if (type === 2) {
+            internalFormat = gl.R8; format = gl.RED; glType = gl.UNSIGNED_BYTE;
+        } else if (type === 3) {
+            internalFormat = gl.RGBA16F; format = gl.RGBA; glType = gl.HALF_FLOAT;
+        } else {
+            internalFormat = render ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+            format = gl.RGBA; glType = gl.UNSIGNED_BYTE;
+        }
+        const texture = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, w, h, 0, format, glType, null);
+        let fbo = null;
+        if (render) {
+            fbo = gl.createFramebuffer();
+            gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        }
+        this.textures.set(id, {texture, fbo, w, h, type, internalFormat, format, glType, bpp: texelBytes[type]});
+    }
+
+    ensureScreen(width, height) {
+        if (this.screen && this.screen.w === width && this.screen.h === height) return this.screen;
+        const gl = this.gl;
+        if (this.screen) {
+            gl.deleteFramebuffer(this.screen.fbo);
+            gl.deleteTexture(this.screen.texture);
+        }
+        const texture = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        this.screen = {texture, fbo, w: width, h: height, type: 0, internalFormat: gl.SRGB8_ALPHA8,
+            format: gl.RGBA, glType: gl.UNSIGNED_BYTE, bpp: 4};
+        return this.screen;
+    }
+
+    snapshot(target) {
+        const gl = this.gl;
+        const key = target.internalFormat + "/" + target.w + "/" + target.h;
+        let copy = this.snapshots.get(key);
+        if (!copy) {
+            const texture = gl.createTexture();
+            gl.activeTexture(gl.TEXTURE2);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            gl.texImage2D(gl.TEXTURE_2D, 0, target.internalFormat, target.w, target.h,
+                0, target.format, target.glType, null);
+            copy = {texture};
+            this.snapshots.set(key, copy);
+        }
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.fbo);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, copy.texture);
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, target.w, target.h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+        return copy.texture;
+    }
+
+    presentScreen() {
+        const gl = this.gl;
+        const screen = this.screen;
+        if (!screen) return;
+        const w = screen.w, h = screen.h;
+        gl.disable(gl.SCISSOR_TEST);
+        if (!this.useBlitShader) {
+            if (!this.blitChecked) {
+                while (gl.getError() !== gl.NO_ERROR) {}
+            }
+            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, screen.fbo);
+            gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+            gl.blitFramebuffer(0, h, w, 0, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+            if (!this.blitChecked) {
+                this.blitChecked = true;
+                if (gl.getError() === gl.INVALID_OPERATION) {
+                    this.useBlitShader = true;
+                }
+            }
+        }
+        if (this.useBlitShader) {
+            if (!this.blitProgram) {
+                this.blitProgram = linkProgram(gl, BLIT_VS, BLIT_FS, "screen_blit");
+                gl.useProgram(this.blitProgram);
+                gl.uniform1i(gl.getUniformLocation(this.blitProgram, "srcTex"), 0);
+            }
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            gl.viewport(0, 0, w, h);
+            gl.disable(gl.BLEND);
+            gl.useProgram(this.blitProgram);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, screen.texture);
+            gl.bindSampler(0, this.samplers[0]);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.enable(gl.BLEND);
+        }
+        gl.enable(gl.SCISSOR_TEST);
+    }
+
+    uploadTexture(reader) {
+        const tex = this.textures.get(reader.uint());
+        const [x, y, w, h] = reader.rect();
+        let data = reader.payload();
+        if (tex.type === 1) {
+            // Swap BGRA -> RGBA without mutating the shared wire buffer.
+            const swapped = new Uint8Array(data.length);
+            for (let i = 0; i < data.length; i += 4) {
+                swapped[i] = data[i + 2];
+                swapped[i + 1] = data[i + 1];
+                swapped[i + 2] = data[i];
+                swapped[i + 3] = data[i + 3];
+            }
+            data = swapped;
+        } else if (tex.glType === this.gl.HALF_FLOAT) {
+            const aligned = data.byteOffset % 2 === 0
+                ? data : new Uint8Array(data);
+            data = new Uint16Array(aligned.buffer, aligned.byteOffset, aligned.byteLength / 2);
+        }
+        const gl = this.gl;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex.texture);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, tex.format, tex.glType, data);
+    }
+
+    batch(view) {
+        const reader = new Reader(view);
+        const count = reader.uint();
+        const gl = this.gl;
+        const {buffers, textures} = this;
+        let target = null, viewport = null, scissor = null;
+        const end = view.byteLength;
+        const hasPresent = end >= 38 && view.getUint8(end - 17) === 11;
+
+        gl.bindVertexArray(this.vao);
+        gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
+
+        for (let i = 0; i < count; i++) {
+            switch (reader.byte()) {
+                case 1: {
+                    const id = reader.uint(), size = reader.uint();
+                    reader.uint();
+                    const buffer = gl.createBuffer();
+                    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+                    gl.bufferData(gl.ARRAY_BUFFER, size, gl.STREAM_DRAW);
+                    buffers.set(id, {buffer, size});
+                    break;
+                }
+                case 2: {
+                    const {buffer} = buffers.get(reader.uint());
+                    const offset = reader.uint(), data = reader.payload();
+                    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+                    gl.bufferSubData(gl.ARRAY_BUFFER, offset, data);
+                    break;
+                }
+                case 3: {
+                    const id = reader.uint();
+                    gl.deleteBuffer(buffers.get(id).buffer);
+                    buffers.delete(id);
+                    break;
+                }
+                case 4: this.createTexture(reader); break;
+                case 5: this.uploadTexture(reader); break;
+                case 6: {
+                    const id = reader.uint();
+                    const entry = textures.get(id);
+                    if (entry.fbo) gl.deleteFramebuffer(entry.fbo);
+                    gl.deleteTexture(entry.texture);
+                    textures.delete(id);
+                    break;
+                }
+                case 7: {
+                    const id = reader.uint(), action = reader.byte(), clear = reader.vec();
+                    viewport = scissor = reader.rect();
+                    if (id === 0) {
+                        const width = hasPresent ? view.getUint32(end - 8) : viewport[2];
+                        const height = hasPresent ? view.getUint32(end - 4) : viewport[3];
+                        if (this.canvas.width !== width) this.canvas.width = width;
+                        if (this.canvas.height !== height) this.canvas.height = height;
+                        target = this.ensureScreen(width, height);
+                    } else {
+                        target = textures.get(id);
+                    }
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+                    gl.viewport(...viewport);
+                    if (action !== 1) {
+                        gl.disable(gl.SCISSOR_TEST);
+                        gl.clearColor(...clear);
+                        gl.clear(gl.COLOR_BUFFER_BIT);
+                        gl.enable(gl.SCISSOR_TEST);
+                    }
+                    gl.scissor(...scissor);
+                    break;
+                }
+                case 8:
+                    scissor = reader.rect();
+                    gl.scissor(...scissor);
+                    break;
+                case 9: {
+                    const kind = reader.byte(), blend = reader.byte();
+                    const {buffer} = buffers.get(reader.uint()), first = reader.uint(), instances = reader.uint();
+                    const tex0 = reader.uint(), filter0 = reader.byte(), tex1 = reader.uint(), filter1 = reader.byte();
+                    const params = reader.vec();
+                    const advanced = params[2] > 0;
+                    const resolve = id => id === 0xffffffff ? this.screen : id === 0 ? null : textures.get(id);
+                    const source = resolve(tex0), auxiliary = resolve(tex1);
+                    const feedback = (advanced || source === target || auxiliary === target)
+                        ? this.snapshot(target) : null;
+
+                    this.uniformData[0] = params[0];
+                    this.uniformData[1] = params[1];
+                    this.uniformData[2] = params[2];
+                    this.uniformData[3] = params[3];
+                    this.uniformData[4] = viewport[2];
+                    this.uniformData[5] = viewport[3];
+                    this.uniformData[6] = 0;
+                    this.uniformData[7] = 0;
+                    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.uniformData);
+
+                    gl.useProgram(this.program(kind));
+                    gl.blendFuncSeparate(...resolveBlend(gl, blend));
+                    gl.bindSampler(0, this.samplers[filter0]);
+                    gl.bindSampler(1, this.samplers[filter1]);
+                    gl.activeTexture(gl.TEXTURE0);
+                    gl.bindTexture(gl.TEXTURE_2D, source === target ? feedback : source ? source.texture : this.dummy);
+                    gl.activeTexture(gl.TEXTURE1);
+                    gl.bindTexture(gl.TEXTURE_2D, auxiliary === target ? feedback : auxiliary ? auxiliary.texture : this.dummy);
+                    gl.activeTexture(gl.TEXTURE2);
+                    gl.bindTexture(gl.TEXTURE_2D, advanced ? feedback : this.dummy);
+
+                    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+                    for (let loc = 0; loc < 4; loc++) {
+                        gl.enableVertexAttribArray(loc);
+                        gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 64, first + 16 * loc);
+                        gl.vertexAttribDivisor(loc, 1);
+                    }
+                    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instances);
+                    break;
+                }
+                case 10: break;
+                case 11:
+                    reader.at += 16;
+                    this.presentScreen();
+                    break;
+                default: throw new Error("Unknown GPU command");
+            }
+        }
+        if (reader.at !== end) throw new Error("Invalid GPU packet length");
+        return Promise.resolve();
+    }
+
+    close() {
+        const gl = this.gl;
+        for (const {buffer} of this.buffers.values()) gl.deleteBuffer(buffer);
+        for (const entry of this.textures.values()) {
+            if (entry.fbo) gl.deleteFramebuffer(entry.fbo);
+            gl.deleteTexture(entry.texture);
+        }
+        for (const copy of this.snapshots.values()) gl.deleteTexture(copy.texture);
+        for (const prog of this.programs.values()) gl.deleteProgram(prog);
+        if (this.blitProgram) gl.deleteProgram(this.blitProgram);
+        if (this.screen) {
+            gl.deleteFramebuffer(this.screen.fbo);
+            gl.deleteTexture(this.screen.texture);
+        }
+        for (const s of this.samplers) gl.deleteSampler(s);
+        gl.deleteTexture(this.dummy);
+        gl.deleteBuffer(this.ubo);
+        gl.deleteVertexArray(this.vao);
+        this.buffers.clear();
+        this.textures.clear();
+        this.snapshots.clear();
+        this.programs.clear();
+        this.screen = null;
+    }
+}

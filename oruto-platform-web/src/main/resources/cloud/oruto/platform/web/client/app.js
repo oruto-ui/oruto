@@ -1,4 +1,5 @@
 import {probeGpu, WebGpuRenderer} from "./webgpu.js";
+import {probeWebGl2, WebGl2Renderer} from "./webgl2.js";
 
 import {fit, logicalPoint, controllerDelta, nativeViewPlacement} from "./mirror.js";
 
@@ -67,7 +68,12 @@ window.addEventListener("message", event => {
         send("native_view_message", {id:Number(m.id), channel:m.channel, payload:m.payload});
 });
 
-const rasterOnly = new URLSearchParams(location.search).get("mode") === "raster";
+const queryParams = new URLSearchParams(location.search);
+const rendererOverride = (() => {
+    const explicit = queryParams.get("renderer");
+    if (explicit === "webgpu" || explicit === "webgl2" || explicit === "raster") return explicit;
+    return queryParams.get("mode") === "raster" ? "raster" : "auto";
+})();
 // Authentication is carried by the host's HttpOnly cookie after the initial navigation.
 history.replaceState(null, "", location.pathname + (role ? "?role=" + role : ""));
 let main = document.querySelector("#oruto-main");
@@ -249,23 +255,33 @@ function download(m) {
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
-let gpu;
+let gpu, gpuApi = "raster";
+let serverAllowGpu = false, serverAllowGl2 = false, webgl2Failed = false;
 let capsPayload = null;
 function sendCaps(surfaceId) {
     if (capsPayload) send("client_caps", capsPayload, surfaceId);
 }
-async function negotiate(ws, id) {
+async function negotiate(ws, id, allowGpu = serverAllowGpu, allowGl2 = serverAllowGl2) {
     capsPayload = null;
     try {
-        const candidate = rasterOnly ? null : await probeGpu();
+        let candidate = null;
+        let selectedApi = "raster";
+        if (allowGpu && rendererOverride !== "webgl2" && rendererOverride !== "raster") {
+            candidate = await probeGpu();
+            if (candidate) selectedApi = "webgpu";
+        }
         if (socket !== ws || ws.readyState !== WebSocket.OPEN || primary !== id) {
-            candidate?.device.destroy();
+            candidate?.device?.destroy();
             return;
         }
         const previousGpu = gpu;
-        gpu = candidate;
-        if (previousGpu && previousGpu !== candidate) previousGpu.device.destroy();
-        if (gpu) {
+        const previousApi = gpuApi;
+        if (previousGpu && previousApi === "webgpu" && previousGpu !== candidate) {
+            previousGpu.device?.destroy();
+        }
+        if (selectedApi === "webgpu") {
+            gpu = candidate;
+            gpuApi = "webgpu";
             const {device, preferredFormat} = gpu;
             device.lost.then(info => {
                 if (gpu === candidate) fallback(info.message);
@@ -273,10 +289,28 @@ async function negotiate(ws, id) {
             device.addEventListener("uncapturederror", e => {
                 if (gpu === candidate) fallback(e.error);
             });
-            capsPayload = {webgpu: true, preferredFormat,
+            capsPayload = {webgpu: true, webgl2: false, gpuApi: "webgpu", preferredFormat,
                 maxTextureDimension: device.limits.maxTextureDimension2D};
+            console.info("Browser renderer: WebGPU");
+        } else if (allowGl2 && !webgl2Failed && rendererOverride !== "raster" && rendererOverride !== "webgpu") {
+            const gl2 = probeWebGl2();
+            if (gl2) {
+                gpu = gl2;
+                gpuApi = "webgl2";
+                capsPayload = {webgpu: false, webgl2: true, gpuApi: "webgl2", preferredFormat: "rgba8unorm",
+                    maxTextureDimension: gl2.maxTextureDimension};
+                console.info("Browser renderer: WebGL2");
+            } else {
+                gpu = null;
+                gpuApi = "raster";
+                capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster"};
+                console.info("Browser renderer: Raster PNG");
+            }
         } else {
-            capsPayload = {webgpu: false};
+            gpu = null;
+            gpuApi = "raster";
+            capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster"};
+            console.info("Browser renderer: Raster PNG");
         }
         for (const sid of surfaces.keys()) sendCaps(sid);
     } catch (error) {
@@ -285,16 +319,30 @@ async function negotiate(ws, id) {
 }
 
 function fallback(error) {
-    console.warn("WebGPU unavailable", error);
+    const failedApi = gpuApi;
+    console.warn((failedApi === "webgl2" ? "WebGL2" : "WebGPU") + " unavailable", error);
     const previous = gpu;
     gpu = null;
+    gpuApi = "raster";
+    if (failedApi === "webgpu") {
+        previous?.device?.destroy();
+        if (serverAllowGl2 && !webgl2Failed && rendererOverride !== "webgpu" && rendererOverride !== "raster") {
+            for (const [id, surface] of surfaces) {
+                if (surface.renderer) resetGpu(id);
+            }
+            negotiate(socket, primary, false, true);
+            return;
+        }
+    } else if (failedApi === "webgl2") {
+        webgl2Failed = true;
+    }
+    capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster"};
     for (const [id, surface] of surfaces) {
         if (surface.renderer || id === primary) {
             resetGpu(id);
-            send("client_caps", {webgpu: false}, id);
+            send("client_caps", capsPayload, id);
         }
     }
-    previous?.device.destroy();
 }
 
 // A canvas cannot switch context types. Replacement also retires queued PNG decodes.
@@ -325,7 +373,16 @@ function initializeGpu(init) {
     try {
         surfaces.get(id).renderer?.close();
         const canvas = replaceCanvas(id);
-        const renderer = new WebGpuRenderer(gpu, canvas, init);
+        let renderer;
+        if (init.api === "webgl2") {
+            renderer = new WebGl2Renderer(canvas, init);
+            canvas.addEventListener("webglcontextlost", e => {
+                e.preventDefault();
+                if (surfaces.get(id)?.renderer === renderer) fallback(new Error("WebGL2 context lost"));
+            }, {once: true});
+        } else {
+            renderer = new WebGpuRenderer(gpu, canvas, init);
+        }
         surfaces.get(id).renderer = renderer;
     } catch (error) {
         replaceCanvas(id);
@@ -691,13 +748,18 @@ function message(m) {
             for (const view of nativeViews.values()) view.remove();
             nativeViews.clear();
             register(id, main);
-            if (m.webgpu === false) {
+            serverAllowGpu = m.webgpu !== false;
+            serverAllowGl2 = m.webgl2 === true;
+            webgl2Failed = false;
+            if (!serverAllowGpu && !serverAllowGl2) {
                 const previousGpu = gpu;
+                const previousApi = gpuApi;
                 gpu = null;
-                previousGpu?.device.destroy();
-                capsPayload = {webgpu: false};
+                gpuApi = "raster";
+                if (previousApi === "webgpu") previousGpu?.device?.destroy();
+                capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster"};
                 sendCaps(id);
-            } else negotiate(socket, id);
+            } else negotiate(socket, id, serverAllowGpu, serverAllowGl2);
             appearance();
             document.title = m.title || "Oruto";
             metrics();

@@ -31,6 +31,8 @@ public final class WebServerConfig {
     private final int maxUploadBytes;
     /// Whether viewers may request remote command streams.
     private final boolean webGpuEnabled;
+    /// Whether viewers may negotiate remote WebGL2 command streams.
+    private final boolean webGl2Enabled;
     /// PNG compression effort.
     private final int pngCompressionLevel;
     /// Clipboard reply deadline.
@@ -50,6 +52,7 @@ public final class WebServerConfig {
         maxWebSocketPayloadBytes = b.maxWebSocketPayloadBytes;
         maxUploadBytes = b.maxUploadBytes;
         webGpuEnabled = b.webGpuEnabled;
+        webGl2Enabled = b.webGl2Enabled != null ? b.webGl2Enabled : b.webGpuEnabled;
         if (maxUploadBytes < 1) throw new IllegalArgumentException("Invalid upload limit");
         pngCompressionLevel = b.pngCompressionLevel;
         clipboardReadTimeoutMillis = b.clipboardReadTimeoutMillis;
@@ -98,6 +101,9 @@ public final class WebServerConfig {
 
     /// Allows the browser to probe and advertise WebGPU.
     public boolean webGpuEnabled() { return webGpuEnabled; }
+
+    /// Allows the browser to probe and advertise WebGL2.
+    public boolean webGl2Enabled() { return webGl2Enabled; }
 
     /// PNG compression level.
     public int pngCompressionLevel() { return pngCompressionLevel; }
@@ -172,10 +178,18 @@ public final class WebServerConfig {
         private int maxUploadBytes = 4 * 1024 * 1024;
         /// Negotiation is enabled unless the application forces raster mode.
         private boolean webGpuEnabled = true;
+        /// Optional explicit override for WebGL2 negotiation; follows `webGpuEnabled` when unset.
+        private @Nullable Boolean webGl2Enabled;
 
         /// Disables adapter creation for software-only applications.
         public Builder webGpuEnabled(boolean value) {
             webGpuEnabled = value;
+            return this;
+        }
+
+        /// Explicitly enables or disables WebGL2 negotiation independently of WebGPU.
+        public Builder webGl2Enabled(boolean value) {
+            webGl2Enabled = value;
             return this;
         }
 
