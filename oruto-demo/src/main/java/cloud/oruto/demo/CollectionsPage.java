@@ -30,17 +30,23 @@ import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.Badge;
 import cloud.oruto.widgets.BadgeVariant;
+import cloud.oruto.widgets.CheckState;
+import cloud.oruto.widgets.Checkbox;
 import cloud.oruto.widgets.ContextMenu;
 import cloud.oruto.widgets.Draggable;
 import cloud.oruto.widgets.DropIndicator;
 import cloud.oruto.widgets.DropZone;
 import cloud.oruto.widgets.MenuItem;
+import cloud.oruto.widgets.Popover;
+import cloud.oruto.widgets.PopoverPlacement;
 import cloud.oruto.widgets.SplitOrientation;
 import cloud.oruto.widgets.SplitPane;
 import cloud.oruto.widgets.SplitPaneItem;
 import cloud.oruto.widgets.TabItem;
 import cloud.oruto.widgets.Tabs;
+import cloud.oruto.widgets.TextField;
 import cloud.oruto.widgets.ToggleSwitch;
+import cloud.oruto.widgets.collection.ColumnPin;
 import cloud.oruto.widgets.collection.TableColumn;
 import cloud.oruto.widgets.collection.TreeDataSource;
 import cloud.oruto.widgets.collection.VirtualGrid;
@@ -111,11 +117,6 @@ final class CollectionsPage {
             state.tableSelection.clear();
         }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
 
-        var toolbar = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                state.vertical() ? Box.create().size(38f, 180f).child(search)
-                        : FlexItem.grow(1).applyTo(search),
-                viewSwitch, starBtn, clearBtn);
-
         var tree = new VirtualTree<>(new FolderTree(m), 30, 30, 30, state.treeSelection);
         var treePane = Box.create().style(s -> s.paddingInline(6f).paddingBlock(8f))
                 .child(Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
@@ -123,23 +124,54 @@ final class CollectionsPage {
                                 FlexItem.grow(1).applyTo(new FolderSync(state, tree))));
 
         var table = new VirtualTable<>(state.filteredEntries, GalleryState.CatalogEntry::id, List.of(
-                new TableColumn<>("name", m.coColName(), 192, 120, 340, true,
+                new TableColumn<GalleryState.CatalogEntry>("name", m.coColName(), 192, 120, 340, true,
                         Comparator.comparing(GalleryState.CatalogEntry::name),
                         (item, index) -> TextWidget.bind(() -> {
                             var e = item.get();
                             boolean starred = state.starredIds.get().contains(e.id());
                             return (starred ? "\u2605 " : "") + e.name();
-                        }).maxLines(1)),
-                new TableColumn<>("module", m.coColModule(), 186, 120, 260, true,
+                        }).maxLines(1))
+                        .withPin(ColumnPin.LEFT),
+                new TableColumn<>("module", m.coColModule(), 180, 120, 260, true,
                         Comparator.comparing(GalleryState.CatalogEntry::module),
                         (item, index) -> TextWidget.bind(() -> item.get().module()).maxLines(1)),
-                new TableColumn<>("footprint", m.coColFootprint(), 84, 68, 140, true,
+                new TableColumn<GalleryState.CatalogEntry>("owner", m.coColOwner(), 140, 96, 220, true,
+                        Comparator.comparing(state::ownerOf),
+                        (item, index) -> TextWidget.bind(() -> {
+                            state.ownerRevision.get();
+                            return state.ownerOf(item.get());
+                        }).maxLines(1))
+                        .withEditor(ctx -> {
+                            var draft = Signal.of(state.ownerOf(ctx.rowValue()));
+                            ctx.onCommit(() -> state.setOwner(ctx.rowValue().id(), draft.peek()));
+                            return TextField.controlled(draft, draft::set).size(ControlSize.S);
+                        }),
+                new TableColumn<>("footprint", m.coColFootprint(), 96, 68, 160, true,
                         Comparator.comparingInt(GalleryState.CatalogEntry::footprintKb),
                         (item, index) -> TextWidget.bind(() -> item.get().footprintKb() + " KiB").maxLines(1)),
-                new TableColumn<>("latency", m.coColLatency(), 80, 64, 140, true,
+                new TableColumn<>("latency", m.coColLatency(), 96, 64, 160, true,
                         Comparator.comparingDouble(GalleryState.CatalogEntry::latencyMs),
-                        (item, index) -> TextWidget.bind(() -> String.format(m.locale(), "%.2f ms", item.get().latencyMs())).maxLines(1))),
+                        (item, index) -> TextWidget.bind(() -> String.format(m.locale(), "%.2f ms", item.get().latencyMs())).maxLines(1)),
+                new TableColumn<GalleryState.CatalogEntry>("status", m.coColStatus(), 96, 72, 160, true,
+                        Comparator.comparing(GalleryState.CatalogEntry::status),
+                        (item, index) -> TextWidget.bind(() -> item.get().status()).maxLines(1))
+                        .withPin(ColumnPin.RIGHT)),
                 32, state.tableSelection);
+
+        var columnsMenuOpen = Signal.ofBoolean(false);
+        var columnsBtn = Popover.controlled(
+                ActionButton.of(m.coColumns(), columnsMenuOpen::toggle)
+                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
+                columnsMenuOpen,
+                columnsMenuOpen::set,
+                () -> columnsPopoverContent(state, table, columnsMenuOpen))
+                .placement(PopoverPlacement.BOTTOM_END)
+                .padding(10, 10);
+
+        var toolbar = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                state.vertical() ? Box.create().size(38f, 180f).child(search)
+                        : FlexItem.grow(1).applyTo(search),
+                viewSwitch, columnsBtn, starBtn, clearBtn);
 
         var tableMenu = new ContextMenu(table, List.of(
                 new MenuItem(m.coStar(), "", false, () -> {
@@ -173,6 +205,62 @@ final class CollectionsPage {
         return Box.create().style(s -> s.paddingBlock(12f)).child(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(toolbar, FlexItem.grow(1).applyTo(body)));
+    }
+
+    /// Builds the Columns popover allowing visibility toggling, pin cycling, and layout reset.
+    private static Widget columnsPopoverContent(GalleryState state,
+                                                VirtualTable<GalleryState.CatalogEntry> table,
+                                                cloud.oruto.base.reactive.BooleanSignal open) {
+        var m = state.messages();
+        record ColMeta(String id, String label, ColumnPin defaultPin, float defaultWidth) {}
+        var metas = List.of(
+                new ColMeta("name", m.coColName(), ColumnPin.LEFT, 192f),
+                new ColMeta("module", m.coColModule(), ColumnPin.NONE, 180f),
+                new ColMeta("owner", m.coColOwner(), ColumnPin.NONE, 140f),
+                new ColMeta("footprint", m.coColFootprint(), ColumnPin.NONE, 96f),
+                new ColMeta("latency", m.coColLatency(), ColumnPin.NONE, 96f),
+                new ColMeta("status", m.coColStatus(), ColumnPin.RIGHT, 96f));
+        var rows = new java.util.ArrayList<Widget>(metas.size() + 2);
+        for (var meta : metas) {
+            var visible = Signal.of(table.isColumnVisible(meta.id()) ? CheckState.CHECKED : CheckState.UNCHECKED);
+            var pin = Signal.of(table.columnPin(meta.id()));
+            var check = Checkbox.controlled(meta.label(), visible, next -> {
+                visible.set(next);
+                table.setColumnVisible(meta.id(), next == CheckState.CHECKED);
+            });
+            var pinBtn = Switch.of(pin, p -> ActionButton.of(switch (p) {
+                case LEFT -> m.coPinLeft();
+                case RIGHT -> m.coPinRight();
+                case NONE -> m.coPinNone();
+            }, () -> {
+                ColumnPin next = switch (p) {
+                    case NONE -> ColumnPin.LEFT;
+                    case LEFT -> ColumnPin.RIGHT;
+                    case RIGHT -> ColumnPin.NONE;
+                };
+                pin.set(next);
+                table.pinColumn(meta.id(), next);
+            }).size(ControlSize.S).controlStyle(ControlStyle.QUIET));
+            rows.add(Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(FlexItem.grow(1).applyTo(check), pinBtn));
+        }
+        rows.add(ActionButton.of(m.coColumnsReset(), () -> {
+            int centerIdx = 0;
+            for (var meta : metas) {
+                table.setColumnVisible(meta.id(), true);
+                table.pinColumn(meta.id(), meta.defaultPin());
+                table.resizeColumn(meta.id(), meta.defaultWidth());
+            }
+            for (var meta : metas) {
+                if (meta.defaultPin() == ColumnPin.NONE) {
+                    table.reorderColumn(meta.id(), centerIdx++);
+                }
+            }
+            table.sortBy(List.of());
+            open.set(false);
+        }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE));
+        return Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(rows.toArray(Widget[]::new));
     }
 
     /// Builds Tab 2: interactive drag-and-drop Kanban task board supporting cross-column moves and reordering.

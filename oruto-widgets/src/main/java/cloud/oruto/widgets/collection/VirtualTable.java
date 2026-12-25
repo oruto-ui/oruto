@@ -1,15 +1,17 @@
 package cloud.oruto.widgets.collection;
 
-import cloud.oruto.core.focus.*;
 import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.reactive.*;
-import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.CommitPhase;
+import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.*;
 import cloud.oruto.core.control.PartId;
-import cloud.oruto.core.focus.FocusTarget;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.focus.*;
+import cloud.oruto.core.font.FontManager;
 import cloud.oruto.core.input.*;
 import cloud.oruto.core.layout.*;
 import cloud.oruto.core.scene.OverlayPainter;
@@ -17,49 +19,109 @@ import cloud.oruto.core.semantics.*;
 import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.CrossAxisAlignment;
-import cloud.oruto.core.widgets.Row;
+import cloud.oruto.core.widgets.FlexItem;
+import cloud.oruto.core.widgets.ScrollBarPolicy;
+import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
+import cloud.oruto.scene.Gradient;
+import cloud.oruto.spi.surface.CursorShape;
+import cloud.oruto.text.FontFallbackChain;
+import cloud.oruto.text.FontSlant;
+import cloud.oruto.text.FontSynthesis;
+import cloud.oruto.text.TextAlign;
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.TextLayoutConstraints;
+import cloud.oruto.text.TextLayoutEngine;
+import cloud.oruto.text.TextParagraph;
+import cloud.oruto.text.TextStyle;
+import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.icon.StandardIcon;
 import cloud.oruto.widgets.icon.VectorIcons;
 import cloud.oruto.widgets.theme.*;
 import java.util.*;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Fixed-height, keyed table with a pinned header and independently virtualized columns.
-/// During interaction the order is stable, including rows awaiting removal.
+/// Fixed-height, keyed virtualized table with pinned left/right column zones, column visibility,
+/// drag-reorder, double-click auto-fit, multi-column sorting, inline cell editing with automatic
+/// {@link OrderLock}, and interactive dual-axis overlay scrollbars.
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class VirtualTable<T> extends ContainerWidget implements OverlayPainter, VirtualFocusHost {
+    /// Drag activation distance for column header reordering in logical units.
+    private static final float HEADER_DRAG_THRESHOLD_DP = 5f;
+    /// Half-width of the resize handle hit zone along a column's trailing edge.
+    private static final float RESIZE_GRIP_DP = 5f;
+    /// Maximum interval between two presses treated as a double-click.
+    private static final long DOUBLE_CLICK_NANOS = 400_000_000L;
+    /// Maximum pointer movement allowed between double-click presses.
+    private static final float DOUBLE_CLICK_SLOP_DP = 4f;
+    /// Thickness of the interactive scrollbar hit track.
+    private static final float SCROLLBAR_HIT_WIDTH = 10f;
+    /// Soft drop shadow width drawn beside pinned column boundaries when center content scrolls under them.
+    private static final float PIN_SHADOW_WIDTH = 6f;
+
     /// Immutable row snapshots.
     private final ReadableSignal<List<T>> items;
     /// Unique stable identity.
     private final Function<? super T, ?> key;
-    /// Shared descriptions in display order.
+    /// Immutable source column definitions.
     private final @Unmodifiable List<TableColumn<T>> columns;
-    /// Column identifiers mapped to positions.
+    /// Column identifiers mapped to original positions in {@link #columns}.
     private final Map<String, Integer> positions = new HashMap<>();
     /// Height of both the header and a data row.
     private final float height;
-    /// Current column widths.
+    /// Current runtime column widths indexed by original column position.
     private final float[] widths;
-    /// Shared column boundaries in document coordinates.
-    private final double[] edges;
+    /// Current runtime column pin zones indexed by original column position.
+    private final ColumnPin[] pins;
+    /// Current runtime column visibility flags indexed by original column position.
+    private final boolean[] visible;
+    /// Mutable relative display order of all column indices.
+    private final List<Integer> displayOrder;
     /// Active row selection.
     private final SelectionModel<Object> selection;
-    /// Requested sort, applied on reconciliation.
-    private final Signal<SortSpec> sort;
+    /// Active multi-column sort specifications (empty means unsorted).
+    private final Signal<@Unmodifiable List<SortSpec>> sorts = Signal.of(List.of());
+    /// Active inline cell edit coordinate, or {@code null} when not editing.
+    private final Signal<@Nullable CellCoord> editing = Signal.of(null);
     /// Explicit release invalidates the structural selector.
     private final IntSignal refresh = Signal.ofInt(0);
+
+    // --- Derived Three-Zone Column Partitions ---
+
+    /// Visible columns pinned to the left edge.
+    private int[] leftCols = new int[0];
+    /// Prefix edges for {@link #leftCols}.
+    private double[] leftEdges = {0d};
+    /// Total width of {@link #leftCols}.
+    private float leftWidth;
+    /// Visible columns scrolling horizontally in the center zone.
+    private int[] centerCols = new int[0];
+    /// Prefix edges for {@link #centerCols}.
+    private double[] centerEdges = {0d};
+    /// Total width of {@link #centerCols}.
+    private float centerWidth;
+    /// Visible columns pinned to the right edge.
+    private int[] rightCols = new int[0];
+    /// Prefix edges for {@link #rightCols}.
+    private double[] rightEdges = {0d};
+    /// Total width of {@link #rightCols}.
+    private float rightWidth;
+
+    // --- Row & Slot State ---
+
     /// Retained business keys in visual order.
     private @Unmodifiable List<Object> order = List.of();
     /// Latest values by stable identity.
     private Map<Object, T> data = new HashMap<>();
-    /// Visible header cells by column.
+    /// Visible header cells by original column index.
     private Map<Integer, Slot> headers = new HashMap<>();
     /// Visible data rows by business key.
     private Map<Object, Row> rows = new HashMap<>();
@@ -69,7 +131,10 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     private int locks;
     /// Sorting or membership changes deferred until the last release.
     private boolean pending;
-    /// Horizontal document coordinate.
+
+    // --- Viewport & Scroll State ---
+
+    /// Horizontal document coordinate of the center zone.
     private double x;
     /// Vertical document coordinate, excluding header.
     private double y;
@@ -77,20 +142,84 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     private float body;
     /// Viewport width available to columns.
     private float viewportWidth;
-    /// First intersecting column.
+    /// Viewport width available to the scrollable center zone.
+    private float centerViewportWidth;
+    /// First intersecting index inside {@link #centerCols}.
     private int first;
-    /// Exclusive upper column bound.
+    /// Exclusive upper bound inside {@link #centerCols}.
     private int limit;
-    /// Pointer tracking a divider or header.
-    private int pointer;
-    /// Column currently being pressed.
+    /// Vertical scrollbar visibility policy.
+    private ScrollBarPolicy vScrollPolicy = ScrollBarPolicy.AUTO;
+    /// Horizontal scrollbar visibility policy.
+    private ScrollBarPolicy hScrollPolicy = ScrollBarPolicy.AUTO;
+    /// Active scrollbar drag axis: 0 none, 1 vertical, 2 horizontal.
+    private int scrollDragAxis;
+    /// Pointer capturing a scrollbar thumb drag.
+    private int scrollDragPointer = -1;
+    /// Grab offset along the active scrollbar thumb.
+    private float scrollDragGrab;
+    /// Hovered scrollbar axis: 0 none, 1 vertical, 2 horizontal.
+    private int scrollHoverAxis;
+
+    // --- Header Interaction & Reorder State ---
+
+    /// Pointer tracking a header divider or drag-reorder gesture.
+    private int pointer = -1;
+    /// Original column index currently being pressed in the header.
     private int pressed = -1;
-    /// Whether this press started in the resize handle.
+    /// Whether this header press started in a resize grip.
     private boolean sizing;
-    /// Pointer position at grab.
+    /// Whether this header press has crossed the drag-reorder threshold.
+    private boolean reordering;
+    /// Target insertion index within the dragged column's pin zone.
+    private int reorderTargetIndex = -1;
+    /// Current drag ghost X coordinate in table-local coordinates.
+    private float reorderPointerX;
+    /// Pointer X coordinate at header press.
     private float startX;
-    /// Width at grab.
+    /// Width at resize grab.
     private float startWidth;
+    /// Last pointer timestamp for resize-handle double-click auto-fit.
+    private long lastGripClickNanos;
+    /// Whether {@link #lastGripClickNanos} holds a valid prior press.
+    private boolean hasLastGripClick;
+    /// Column index of the previous resize-handle press.
+    private int lastGripCol = -1;
+    /// Previous resize-handle press X coordinate.
+    private float lastGripX;
+    /// Last pointer timestamp for body cell double-click edit detection.
+    private long lastCellClickNanos;
+    /// Whether {@link #lastCellClickNanos} holds a valid prior cell press.
+    private boolean hasLastCellClick;
+    /// Previous clicked row key for double-click editing.
+    private @Nullable Object lastCellRowKey;
+    /// Previous clicked column index for double-click editing.
+    private int lastCellCol = -1;
+    /// Previous clicked cell X coordinate.
+    private float lastCellX;
+    /// Previous clicked cell Y coordinate.
+    private float lastCellY;
+    /// Dynamic hover cursor shape when resting on resize handles.
+    private CursorShape hoverCursor = CursorShape.DEFAULT;
+
+    // --- Callbacks & Inline Editing ---
+
+    /// Optional listener notified when column display order changes.
+    private @Nullable Consumer<@Unmodifiable List<String>> orderChangeListener;
+    /// Optional listener notified when a column width changes.
+    private @Nullable BiConsumer<String, Float> widthChangeListener;
+    /// Whether clicking outside the active editor commits instead of cancelling.
+    private boolean commitOnBlur = true;
+    /// Visual order lock held while a cell is actively editing.
+    private @Nullable OrderLock editOrderLock;
+    /// Context for the currently active cell editor.
+    private @Nullable CellEditContext<T> activeEditContext;
+    /// Editor widget currently mounted inside the active cell slot.
+    private @Nullable Widget activeEditorWidget;
+    /// Slot currently hosting the active cell editor.
+    private @Nullable Slot activeEditorSlot;
+    /// Whether focus should be moved into the newly mounted editor after commit.
+    private boolean focusEditorPending;
 
     /// Creates a table with a single selection and 32 dp rows.
     public VirtualTable(ReadableSignal<List<T>> items, Function<? super T, ?> key,
@@ -109,20 +238,26 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         this.columns = List.copyOf(columns);
         this.selection = Objects.requireNonNull(selection);
         height = rowHeight;
-        widths = new float[columns.size()];
-        edges = new double[columns.size() + 1];
-        for (int i = 0; i < columns.size(); i++) {
+        int count = columns.size();
+        widths = new float[count];
+        pins = new ColumnPin[count];
+        visible = new boolean[count];
+        displayOrder = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
             var column = columns.get(i);
             if (positions.put(column.id(), i) != null) throw new IllegalArgumentException("Duplicate column");
             widths[i] = column.width();
+            pins[i] = column.pin();
+            visible[i] = column.visible();
+            displayOrder.add(i);
         }
-        indexWidths();
-        sort = Signal.of(new SortSpec(columns.getFirst().id(), SortDirection.NONE));
+        rebuildColumnZones();
         focusable(true);
         onPointer(EventPhase.CAPTURING, this::pointerEvent);
         onPointer(EventPhase.AT_TARGET, this::pointerEvent);
         onPointer(EventPhase.BUBBLING, this::pointerEvent);
         onKey(EventPhase.AT_TARGET, this::keyEvent);
+        onKey(EventPhase.BUBBLING, this::editingKeyEvent);
     }
 
     /// Columns and the item source exclusively determine the child slots.
@@ -142,11 +277,16 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     /// Vertical position for input versioning.
     @Override public double viewportOffsetY() { return y; }
 
-    /// Current horizontal offset.
+    /// Current horizontal offset of the center scrollable zone.
     public double scrollX() { return x; }
 
     /// Current vertical offset.
     public double scrollY() { return y; }
+
+    /// Returns the dynamic cursor shape for resize dividers.
+    @Override protected CursorShape pointerCursor(CursorShape fallback) {
+        return hoverCursor != CursorShape.DEFAULT ? hoverCursor : fallback;
+    }
 
     /// Clamps to the document at measurement time.
     public VirtualTable<T> scrollTo(double horizontal, double vertical) {
@@ -164,29 +304,90 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     /// Scrolls by logical distances.
     public VirtualTable<T> scrollBy(double dx, double dy) { return scrollTo(x + dx, y + dy); }
 
+    /// Configures vertical overlay scrollbar visibility.
+    public VirtualTable<T> verticalScrollBarPolicy(ScrollBarPolicy policy) {
+        checkMutation();
+        vScrollPolicy = Objects.requireNonNull(policy);
+        if (vScrollPolicy == ScrollBarPolicy.NEVER && scrollDragAxis == 1) cancelScrollDrag();
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Configures horizontal overlay scrollbar visibility.
+    public VirtualTable<T> horizontalScrollBarPolicy(ScrollBarPolicy policy) {
+        checkMutation();
+        hScrollPolicy = Objects.requireNonNull(policy);
+        if (hScrollPolicy == ScrollBarPolicy.NEVER && scrollDragAxis == 2) cancelScrollDrag();
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Configures both vertical and horizontal overlay scrollbar policies.
+    public VirtualTable<T> scrollBarPolicy(ScrollBarPolicy policy) {
+        verticalScrollBarPolicy(policy);
+        return horizontalScrollBarPolicy(policy);
+    }
+
     /// Current row selection.
     public SelectionModel<Object> selection() { return selection; }
 
     /// Committed row keys including offscreen rows.
     public @Unmodifiable List<Object> visualKeys() { return order; }
 
-    /// Latest requested order.
-    public SortSpec sortSpec() { return sort.peek(); }
+    /// Primary active sort specification, or {@link SortDirection#NONE} when unsorted.
+    public SortSpec sortSpec() {
+        var list = sorts.peek();
+        return list.isEmpty() ? new SortSpec(columns.getFirst().id(), SortDirection.NONE) : list.getFirst();
+    }
 
-    /// Requests a stable sort at the next structural phase.
+    /// Active multi-column sort specifications in priority order.
+    public @Unmodifiable List<SortSpec> sortSpecs() {
+        return sorts.peek();
+    }
+
+    /// Requests a single-column stable sort at the next structural phase.
     public VirtualTable<T> sortBy(SortSpec spec) {
+        Objects.requireNonNull(spec);
+        return sortBy(spec.direction() == SortDirection.NONE ? List.of() : List.of(spec));
+    }
+
+    /// Requests a multi-column stable sort at the next structural phase.
+    /// Deduplicates column IDs preserving priority order and drops {@link SortDirection#NONE} entries.
+    public VirtualTable<T> sortBy(List<SortSpec> specs) {
         checkMutation();
-        if (columns.get(index(spec.columnId())).comparator() == null && spec.direction() != SortDirection.NONE) {
-            throw new IllegalArgumentException("Unsortable column");
+        Objects.requireNonNull(specs);
+        var seen = new HashSet<String>();
+        var next = new ArrayList<SortSpec>(specs.size());
+        for (var spec : specs) {
+            Objects.requireNonNull(spec);
+            if (spec.direction() == SortDirection.NONE) continue;
+            if (columns.get(index(spec.columnId())).comparator() == null) {
+                throw new IllegalArgumentException("Unsortable column: " + spec.columnId());
+            }
+            if (seen.add(spec.columnId())) next.add(spec);
         }
-        sort.set(spec);
+        sorts.set(List.copyOf(next));
         return this;
     }
 
-    /// Finds a valid column.
+    /// Registers a listener notified when column display order changes.
+    public VirtualTable<T> onColumnOrderChange(@Nullable Consumer<@Unmodifiable List<String>> listener) {
+        checkMutation();
+        orderChangeListener = listener;
+        return this;
+    }
+
+    /// Registers a listener notified when any column width changes.
+    public VirtualTable<T> onColumnWidthChange(@Nullable BiConsumer<String, Float> listener) {
+        checkMutation();
+        widthChangeListener = listener;
+        return this;
+    }
+
+    /// Finds a valid column index in {@link #columns}.
     private int index(String id) {
         @Nullable Integer i = positions.get(id);
-        if (i == null) throw new IllegalArgumentException("Unknown column");
+        if (i == null) throw new IllegalArgumentException("Unknown column: " + id);
         return i;
     }
 
@@ -200,15 +401,188 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         int i = index(id);
         var column = columns.get(i);
         if (!column.resizable()) return;
-        widths[i] = Math.clamp(width, column.minWidth(), column.maxWidth());
-        indexWidths();
+        float clamped = Math.clamp(width, column.minWidth(), column.maxWidth());
+        if (widths[i] == clamped) return;
+        widths[i] = clamped;
+        rebuildColumnZones();
         invalidateRows();
         markDirty(DirtyDomain.LAYOUT);
+        if (widthChangeListener != null) widthChangeListener.accept(id, clamped);
     }
 
-    /// Recomputes shared edges after a width change.
-    private void indexWidths() {
-        for (int i = 0; i < widths.length; i++) edges[i + 1] = edges[i] + widths[i];
+    /// Shows or hides a column at runtime without rebuilding the table.
+    public VirtualTable<T> setColumnVisible(String id, boolean nextVisible) {
+        checkMutation();
+        int i = index(id);
+        if (visible[i] == nextVisible) return this;
+        if (!nextVisible && editing.peek() != null && editing.peek().columnId().equals(id)) {
+            cancelEdit();
+        }
+        visible[i] = nextVisible;
+        rebuildColumnZones();
+        invalidateRows();
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Returns whether the specified column is currently visible.
+    public boolean isColumnVisible(String id) {
+        return visible[index(id)];
+    }
+
+    /// Returns the immutable set of currently hidden column identifiers.
+    public @Unmodifiable Set<String> hiddenColumns() {
+        var hidden = new LinkedHashSet<String>();
+        for (int i = 0; i < columns.size(); i++) {
+            if (!visible[i]) hidden.add(columns.get(i).id());
+        }
+        return Set.copyOf(hidden);
+    }
+
+    /// Changes a column's horizontal pin zone at runtime.
+    public VirtualTable<T> pinColumn(String id, ColumnPin pin) {
+        checkMutation();
+        Objects.requireNonNull(pin);
+        int i = index(id);
+        if (pins[i] == pin) return this;
+        pins[i] = pin;
+        rebuildColumnZones();
+        invalidateRows();
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Returns the current horizontal pin zone for the specified column.
+    public ColumnPin columnPin(String id) {
+        return pins[index(id)];
+    }
+
+    /// Moves a column to {@code targetIndexInZone} (zero-based, clamped) within its current pin zone.
+    public VirtualTable<T> reorderColumn(String columnId, int targetIndexInZone) {
+        checkMutation();
+        int col = index(columnId);
+        ColumnPin zone = pins[col];
+        var zoneIndices = new ArrayList<Integer>();
+        for (int idx : displayOrder) {
+            if (pins[idx] == zone) zoneIndices.add(idx);
+        }
+        int from = zoneIndices.indexOf(col);
+        if (from < 0) return this;
+        int to = Math.clamp(targetIndexInZone, 0, zoneIndices.size() - 1);
+        if (from == to) return this;
+        zoneIndices.remove(from);
+        zoneIndices.add(to, col);
+        int cursor = 0;
+        for (int i = 0; i < displayOrder.size(); i++) {
+            if (pins[displayOrder.get(i)] == zone) {
+                displayOrder.set(i, zoneIndices.get(cursor++));
+            }
+        }
+        rebuildColumnZones();
+        invalidateRows();
+        markDirty(DirtyDomain.LAYOUT);
+        if (orderChangeListener != null) orderChangeListener.accept(columnOrder());
+        return this;
+    }
+
+    /// Returns all column identifiers grouped by pin zone ({@code LEFT}, {@code NONE}, {@code RIGHT})
+    /// in their current relative display order.
+    public @Unmodifiable List<String> columnOrder() {
+        var result = new ArrayList<String>(columns.size());
+        for (ColumnPin zone : new ColumnPin[]{ColumnPin.LEFT, ColumnPin.NONE, ColumnPin.RIGHT}) {
+            for (int idx : displayOrder) {
+                if (pins[idx] == zone) result.add(columns.get(idx).id());
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /// Measures header text and realized visible cells in the specified column, resizing within its bounds.
+    public VirtualTable<T> autoFitColumn(String id) {
+        checkMutation();
+        int col = index(id);
+        var column = columns.get(col);
+        if (!column.resizable()) return this;
+        float needed = measureHeaderWidth(column) + 28f;
+        for (var row : rows.values()) {
+            @Nullable Slot slot = row.cells.get(col);
+            if (slot == null) continue;
+            float cellW = measureSubtreeWidth(slot) + 24f;
+            if (cellW > needed) needed = cellW;
+        }
+        float fitted = Math.clamp(needed, column.minWidth(), column.maxWidth());
+        resizeColumn(id, fitted);
+        return this;
+    }
+
+    /// Estimates header label width using the active font chain when available.
+    private float measureHeaderWidth(TableColumn<T> column) {
+        float extra = column.comparator() == null ? 0f : 22f;
+        @Nullable FontFallbackChain chain = resolveFontChain();
+        if (chain == null) {
+            return column.title().length() * 8f + extra;
+        }
+        var style = TextStyle.builder(chain, 12.5f).build();
+        var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
+                TextDirection.AUTO, TextAlign.START, 1L, 1);
+        var result = new TextLayoutEngine().layout(TextParagraph.of(column.title(), style), limits);
+        return result.extent().width() + extra;
+    }
+
+    /// Computes preferred single-line content width inside a realized cell slot without triggering relayout.
+    private float measureSubtreeWidth(Widget widget) {
+        if (widget instanceof TextWidget text && text.lastLayoutResult() != null) {
+            return text.lastLayoutResult().extent().width();
+        }
+        float maxChild = 0f;
+        var children = widget.children();
+        for (int i = 0; i < children.size(); i++) {
+            float w = measureSubtreeWidth(children.get(i));
+            if (w > maxChild) maxChild = w;
+        }
+        if (maxChild > 0f) return maxChild;
+        @Nullable LayoutGeometry g = widget.layoutGeometry();
+        return g == null ? 0f : g.snappedLogicalBounds().width();
+    }
+
+    /// Rebuilds the three horizontal partition arrays and prefix sums after any column layout change.
+    private void rebuildColumnZones() {
+        var left = new ArrayList<Integer>();
+        var center = new ArrayList<Integer>();
+        var right = new ArrayList<Integer>();
+        for (int idx : displayOrder) {
+            if (!visible[idx]) continue;
+            switch (pins[idx]) {
+                case LEFT -> left.add(idx);
+                case NONE -> center.add(idx);
+                case RIGHT -> right.add(idx);
+            }
+        }
+        leftCols = toArray(left);
+        leftEdges = buildEdges(leftCols);
+        leftWidth = (float) leftEdges[leftCols.length];
+
+        centerCols = toArray(center);
+        centerEdges = buildEdges(centerCols);
+        centerWidth = (float) centerEdges[centerCols.length];
+
+        rightCols = toArray(right);
+        rightEdges = buildEdges(rightCols);
+        rightWidth = (float) rightEdges[rightCols.length];
+    }
+
+    /// Converts an integer list into a primitive array.
+    private static int[] toArray(List<Integer> list) {
+        var out = new int[list.size()];
+        for (int i = 0; i < list.size(); i++) out[i] = list.get(i);
+        return out;
+    }
+
+    /// Builds prefix-sum column boundaries for a single zone.
+    private double[] buildEdges(int[] cols) {
+        var result = new double[cols.length + 1];
+        for (int i = 0; i < cols.length; i++) result[i + 1] = result[i] + widths[cols[i]];
+        return result;
     }
 
     /// Invalidates horizontal windows without reconstructing retained cells.
@@ -254,20 +628,194 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         } else runtime().scheduleAfterCommit(refresh::inc);
     }
 
+    // --- Inline Cell Editing ---
+
+    /// Currently edited cell coordinate, or {@code null} when not editing.
+    public @Nullable CellCoord editingCell() {
+        return editing.peek();
+    }
+
+    /// Reactive signal reporting the currently edited cell coordinate.
+    public ReadableSignal<@Nullable CellCoord> editingCellSignal() {
+        return editing;
+    }
+
+    /// Configures whether clicking outside the active editor commits ({@code true}) or cancels ({@code false}).
+    public VirtualTable<T> commitOnBlur(boolean enabled) {
+        checkMutation();
+        commitOnBlur = enabled;
+        return this;
+    }
+
+    /// Opens an inline editor for {@code (rowKey, columnId)}, acquiring an automatic {@link OrderLock}.
+    /// Returns {@code true} if editing started (or was already active for that exact cell).
+    public boolean startEditing(Object rowKey, String columnId) {
+        checkMutation();
+        if (isDisabled()) return false;
+        @Nullable Integer colIdx = positions.get(columnId);
+        if (colIdx == null || !visible[colIdx] || columns.get(colIdx).editor() == null) return false;
+        int rowIdx = order.indexOf(rowKey);
+        if (rowIdx < 0 || !data.containsKey(rowKey)) return false;
+        var coord = new CellCoord(rowKey, columnId);
+        if (coord.equals(editing.peek())) return true;
+        if (editing.peek() != null) commitEdit();
+        editOrderLock = freezeVisualOrder();
+        scrollCellIntoView(rowIdx, colIdx);
+        var context = new CellEditContext<>(data.get(rowKey), rowKey, rowIdx, columnId,
+                this::commitEdit, this::cancelEdit);
+        activeEditContext = context;
+        activeEditorWidget = Objects.requireNonNull(columns.get(colIdx).editor()).createEditor(context);
+        focusEditorPending = true;
+        editing.set(coord);
+        @Nullable Row row = rows.get(rowKey);
+        if (row != null) row.markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.LAYOUT);
+        return true;
+    }
+
+    /// Commits the active cell edit, releases its {@link OrderLock}, and returns focus to the table.
+    public void commitEdit() {
+        checkMutation();
+        finishEdit(true);
+    }
+
+    /// Cancels the active cell edit without invoking {@link CellEditContext#onCommit(Runnable)}.
+    public void cancelEdit() {
+        checkMutation();
+        finishEdit(false);
+    }
+
+    /// Completes or discards an active inline edit cleanly.
+    private void finishEdit(boolean commit) {
+        @Nullable CellCoord current = editing.peek();
+        if (current == null) return;
+        @Nullable CellEditContext<T> ctx = activeEditContext;
+        @Nullable OrderLock lock = editOrderLock;
+        activeEditContext = null;
+        activeEditorWidget = null;
+        activeEditorSlot = null;
+        editOrderLock = null;
+        focusEditorPending = false;
+        editing.set(null);
+        if (ctx != null) {
+            if (commit) ctx.runCommitHook();
+            else ctx.clearCommitHook();
+        }
+        @Nullable Row row = rows.get(current.rowKey());
+        if (row != null) row.markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.LAYOUT);
+        if (lock != null) lock.close();
+        if (isMounted()) {
+            var phase = runtime().currentPhase();
+            if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH || phase == CommitPhase.POST_COMMIT_EFFECTS) {
+                runtime().focusManager().requestFocus(new FocusTarget(this), false);
+            } else {
+                runtime().scheduleAfterCommit(() -> {
+                    if (isMounted()) runtime().focusManager().requestFocus(new FocusTarget(this), false);
+                });
+            }
+        }
+    }
+
+    /// Scrolls a target row and (if unpinned) column completely into view.
+    private void scrollCellIntoView(int rowIdx, int colIdx) {
+        double nextY = y;
+        double top = rowIdx * (double) height;
+        if (body > 0) {
+            nextY = top < y ? top : Math.max(y, top + height - body);
+        }
+        double nextX = x;
+        if (pins[colIdx] == ColumnPin.NONE && centerViewportWidth > 0) {
+            for (int k = 0; k < centerCols.length; k++) {
+                if (centerCols[k] == colIdx) {
+                    double left = centerEdges[k];
+                    double right = centerEdges[k + 1];
+                    if (left < x) nextX = left;
+                    else if (right > x + centerViewportWidth) nextX = right - centerViewportWidth;
+                    break;
+                }
+            }
+        }
+        scrollTo(nextX, nextY);
+    }
+
+    /// Returns visible editable columns in visual reading order ({@code LEFT}, {@code NONE}, {@code RIGHT}).
+    private List<Integer> editableColumnsInOrder() {
+        var out = new ArrayList<Integer>();
+        for (int idx : leftCols) if (columns.get(idx).editor() != null) out.add(idx);
+        for (int idx : centerCols) if (columns.get(idx).editor() != null) out.add(idx);
+        for (int idx : rightCols) if (columns.get(idx).editor() != null) out.add(idx);
+        return out;
+    }
+
+    /// Advances editing to the next or previous visible editable cell, wrapping across rows.
+    private void stepEditCell(int delta) {
+        @Nullable CellCoord current = editing.peek();
+        if (current == null || order.isEmpty()) return;
+        var editable = editableColumnsInOrder();
+        if (editable.isEmpty()) return;
+        int colIdx = index(current.columnId());
+        int ec = editable.indexOf(colIdx);
+        int ri = order.indexOf(current.rowKey());
+        if (ec < 0 || ri < 0) return;
+        int nextEc = ec + delta;
+        int nextRi = ri;
+        if (nextEc >= editable.size()) {
+            nextEc = 0;
+            nextRi = Math.min(order.size() - 1, ri + 1);
+            if (nextRi == ri) {
+                commitEdit();
+                return;
+            }
+        } else if (nextEc < 0) {
+            nextEc = editable.size() - 1;
+            nextRi = Math.max(0, ri - 1);
+            if (nextRi == ri) {
+                commitEdit();
+                return;
+            }
+        }
+        Object nextRowKey = order.get(nextRi);
+        String nextColId = columns.get(editable.get(nextEc)).id();
+        commitEdit();
+        selection.selectSingle(nextRowKey);
+        startEditing(nextRowKey, nextColId);
+    }
+
     /// Tracks input changes and active theme updates without reordering during scrolling.
     @Override protected void onMount() {
         watchLayout(() -> {
             items.get();
-            sort.get();
+            sorts.get();
             refresh.get();
             Theme.from(environment());
         });
+        watchPaint(() -> editing.get());
     }
 
-    /// Forgets retired slots on remount.
+    /// Forgets retired slots and releases any held edit lock safely on unmount.
     @Override protected void onUnmount() {
         presses.clear();
         pressed = -1;
+        reordering = false;
+        reorderTargetIndex = -1;
+        scrollDragAxis = 0;
+        scrollDragPointer = -1;
+        scrollHoverAxis = 0;
+        hoverCursor = CursorShape.DEFAULT;
+        @Nullable OrderLock lock = editOrderLock;
+        editOrderLock = null;
+        if (activeEditContext != null) {
+            activeEditContext.clearCommitHook();
+            activeEditContext = null;
+        }
+        activeEditorWidget = null;
+        activeEditorSlot = null;
+        focusEditorPending = false;
+        if (lock != null) lock.close();
+        if (!runtime().isClosed() && editing.peek() != null) {
+            runtime().scheduleAfterCommit(() -> editing.set(null));
+        }
         rows.clear();
         headers.clear();
         clearGenerated();
@@ -275,11 +823,16 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
 
     /// Updates live values even when the associated row movements are deferred.
     @Override protected void onReconcile() {
-        var spec = sort.peek();
+        var activeSorts = sorts.peek();
         var snapshot = new ArrayList<>(items.peek());
-        if (spec.direction() != SortDirection.NONE) {
-            var cmp = Objects.requireNonNull(columns.get(index(spec.columnId())).comparator());
-            snapshot.sort(spec.direction() == SortDirection.ASCENDING ? cmp : cmp.reversed());
+        if (!activeSorts.isEmpty()) {
+            @Nullable Comparator<T> combined = null;
+            for (var spec : activeSorts) {
+                var base = Objects.requireNonNull(columns.get(index(spec.columnId())).comparator());
+                var step = spec.direction() == SortDirection.ASCENDING ? base : base.reversed();
+                combined = combined == null ? step : combined.thenComparing(step);
+            }
+            if (combined != null) snapshot.sort(combined);
         }
         var next = HashMap.<Object, T>newHashMap(snapshot.size());
         var sorted = new ArrayList<Object>(snapshot.size());
@@ -307,16 +860,34 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     private static final class Slot extends ContainerWidget {
         /// Role of this heading or data field.
         private final SemanticRole role;
+        /// Whether this slot currently hosts an inline editor widget.
+        final boolean editing;
+        /// Whether this slot was built with an opaque pinned background.
+        final boolean pinned;
 
         /// Clips the supplied content to its column.
-        Slot(SemanticRole role, Box box) {
+        Slot(SemanticRole role, Box box, boolean editing, boolean pinned) {
             this.role = role;
+            this.editing = editing;
+            this.pinned = pinned;
             children(box.clipContent(true));
             hitTestPolicy(HitTestPolicy.OPAQUE);
         }
 
         /// Native table cell role.
         @Override public SemanticRole semanticRole() { return role; }
+    }
+
+    /// Alpha-composites {@code overlay} over {@code base} so pinned selected cells stay strictly opaque.
+    private static Color blendOpaque(Color base, Color overlay) {
+        if (overlay.alpha() <= 0f) return base;
+        if (overlay.alpha() >= 1f) return overlay;
+        var b = base.toLinearSrgb();
+        var o = overlay.toLinearSrgb();
+        float a = o.alpha();
+        float inv = 1f - a;
+        return Color.linearSrgb(o.c0() * a + b.c0() * inv, o.c1() * a + b.c1() * inv,
+                o.c2() * a + b.c2() * inv, 1f).toSrgb();
     }
 
     /// A visible business row owns signals shared by its currently visible cells.
@@ -354,67 +925,215 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             return selection.selectedKeys().peek().contains(id) ? SemanticFlag.SELECTED.mask() : 0;
         }
 
-        /// Creates vertically centered, padded cell content on entry into the horizontal window.
-        private Slot cell(int column) {
+        /// Creates vertically centered, padded cell content or mounts the active inline editor.
+        private Slot cell(int column, boolean isEditing, boolean isPinned) {
+            if (isEditing && activeEditorWidget != null) {
+                var editorBox = Box.create().child(activeEditorWidget)
+                        .style(s -> s.paddingInline(4).bind(StyleKey.BACKGROUND, () ->
+                                Brush.solid(Theme.from(environment()).palette().surface())));
+                var slot = new Slot(SemanticRole.CELL, editorBox, true, isPinned);
+                activeEditorSlot = slot;
+                if (focusEditorPending) {
+                    focusEditorPending = false;
+                    Widget editor = activeEditorWidget;
+                    runtime().scheduleAfterCommit(() -> {
+                        if (isMounted() && editor.isMounted()) {
+                            runtime().focusManager().focusInitial(editor, FocusOrigin.PROGRAMMATIC);
+                        }
+                    });
+                }
+                return slot;
+            }
             var child = columns.get(column).cellBuilder().apply(binding.value(), binding.index());
             var content = cloud.oruto.core.widgets.Row.create()
                     .crossAxisAlignment(CrossAxisAlignment.CENTER).children(child);
             var box = Box.create().child(content).style(s -> s.paddingInline(10).bind(StyleKey.BACKGROUND, () -> {
                 var palette = Theme.from(environment()).palette();
-                return Brush.solid(selection.selectedKeys().get().contains(id)
-                        ? palette.selectionFill() : Color.TRANSPARENT);
+                boolean selected = selection.selectedKeys().get().contains(id);
+                if (isPinned) {
+                    return Brush.solid(selected
+                            ? blendOpaque(palette.surface(), palette.selectionFill())
+                            : palette.surface());
+                }
+                return Brush.solid(selected ? palette.selectionFill() : Color.TRANSPARENT);
             }));
-            return new Slot(SemanticRole.CELL, box);
+            return new Slot(SemanticRole.CELL, box, false, isPinned);
         }
 
-        /// Retains the intersection with the preceding column window.
+        /// Retains visible cells in z-order: center scrollable first, then left pinned, then right pinned.
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
+            @Nullable CellCoord edit = editing.peek();
             var next = new LinkedHashMap<Integer, Slot>();
             runtime().withVirtualization(this, scope -> {
-                for (int i = first; i < limit; i++) {
-                    @Nullable Slot old = cells.get(i);
-                    next.put(i, old == null ? cell(i) : old);
+                for (int k = first; k < limit; k++) {
+                    int col = centerCols[k];
+                    boolean isEdit = edit != null && edit.rowKey().equals(id) && edit.columnId().equals(columns.get(col).id());
+                    @Nullable Slot old = cells.get(col);
+                    next.put(col, old == null || old.editing != isEdit || old.pinned ? cell(col, isEdit, false) : old);
                 }
-                if (!next.equals(cells)) scope.slots(next.values().toArray(Widget[]::new));
+                for (int col : leftCols) {
+                    boolean isEdit = edit != null && edit.rowKey().equals(id) && edit.columnId().equals(columns.get(col).id());
+                    @Nullable Slot old = cells.get(col);
+                    next.put(col, old == null || old.editing != isEdit || !old.pinned ? cell(col, isEdit, true) : old);
+                }
+                for (int col : rightCols) {
+                    boolean isEdit = edit != null && edit.rowKey().equals(id) && edit.columnId().equals(columns.get(col).id());
+                    @Nullable Slot old = cells.get(col);
+                    next.put(col, old == null || old.editing != isEdit || !old.pinned ? cell(col, isEdit, true) : old);
+                }
+                if (!children().equals(List.copyOf(next.values()))) {
+                    scope.slots(next.values().toArray(Widget[]::new));
+                }
             });
             cells = next;
-            placeColumns(cx, cells);
+            placeZonedColumns(cx, cells);
             return LayoutMetrics.of(constraints.maxWidth(), height);
         }
     }
 
-    /// Uses the same boundaries for pinned headings and data cells.
-    private void placeColumns(LayoutContext cx, Map<Integer, Slot> slots) {
-        for (var entry : slots.entrySet()) {
-            int i = entry.getKey();
-            cx.layout(entry.getValue(), BoxConstraints.tightFor(widths[i], height), false);
-            cx.place(entry.getValue(), (float) (edges[i] - x), 0);
+    /// Places visible slots for both header and data rows using identical three-zone coordinates.
+    private void placeZonedColumns(LayoutContext cx, Map<Integer, Slot> slots) {
+        float rightStart = Math.max(leftWidth, viewportWidth - rightWidth);
+        for (int k = first; k < limit; k++) {
+            int col = centerCols[k];
+            @Nullable Slot slot = slots.get(col);
+            if (slot == null) continue;
+            cx.layout(slot, BoxConstraints.tightFor(widths[col], height), false);
+            cx.place(slot, leftWidth + (float) (centerEdges[k] - x), 0);
+        }
+        for (int k = 0; k < leftCols.length; k++) {
+            int col = leftCols[k];
+            @Nullable Slot slot = slots.get(col);
+            if (slot == null) continue;
+            cx.layout(slot, BoxConstraints.tightFor(widths[col], height), false);
+            cx.place(slot, (float) leftEdges[k], 0);
+        }
+        for (int k = 0; k < rightCols.length; k++) {
+            int col = rightCols[k];
+            @Nullable Slot slot = slots.get(col);
+            if (slot == null) continue;
+            cx.layout(slot, BoxConstraints.tightFor(widths[col], height), false);
+            cx.place(slot, rightStart + (float) rightEdges[k], 0);
         }
     }
 
     /// Header clicks and drags are handled centrally before child controls.
     private Slot header(int i) {
         var column = columns.get(i);
-        var caption = ActionButton.of(column.title(), () -> cycle(i))
+        var caption = ActionButton.of(column.title(), () -> cycle(i, false))
                 .controlStyle(ControlStyle.QUIET).variant(ControlVariant.PRIMARY);
         caption.focusable(false);
         caption.touchSlopEnabled(false);
-        float rightPad = column.comparator() == null ? 0f : 18f;
+        float rightPad = column.comparator() == null ? 0f : 22f;
         var box = Box.create().child(rightPad > 0
                 ? cloud.oruto.core.widgets.Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        cloud.oruto.core.widgets.FlexItem.grow(1).applyTo(caption), Box.create().size(rightPad, 1))
+                        FlexItem.grow(1).applyTo(caption), Box.create().size(rightPad, 1))
                 : caption)
                 .style(s -> s.paddingInline(rightPad > 0 ? 4f : 0f)
                         .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceSubtle())));
-        var slot = new Slot(SemanticRole.COLUMN_HEADER, box);
+        var slot = new Slot(SemanticRole.COLUMN_HEADER, box, false, pins[i] != ColumnPin.NONE);
         slot.semanticName(column.title());
         return slot;
     }
 
-    /// Binary search for a column intersecting a content coordinate.
-    private int at(double px) {
+    /// Binary search inside an arbitrary sorted zone edge array.
+    private static int at(double[] edges, double px) {
         int i = Arrays.binarySearch(edges, px);
         return i < 0 ? -i - 2 : i;
+    }
+
+    /// Resolves the visible column index at table-local viewport X, prioritizing pinned zones.
+    private int columnAtViewportX(float vx) {
+        if (leftCols.length > 0 && vx >= 0f && vx < leftWidth) {
+            int k = at(leftEdges, vx);
+            return k >= 0 && k < leftCols.length ? leftCols[k] : -1;
+        }
+        float rightStart = Math.max(leftWidth, viewportWidth - rightWidth);
+        if (rightCols.length > 0 && vx >= rightStart && vx < rightStart + rightWidth) {
+            int k = at(rightEdges, vx - rightStart);
+            return k >= 0 && k < rightCols.length ? rightCols[k] : -1;
+        }
+        if (centerCols.length > 0 && vx >= leftWidth && vx < rightStart) {
+            double px = x + (vx - leftWidth);
+            if (px >= 0d && px < centerWidth) {
+                int k = at(centerEdges, px);
+                return k >= 0 && k < centerCols.length ? centerCols[k] : -1;
+            }
+        }
+        return -1;
+    }
+
+    /// Returns the rendered trailing edge X coordinate in viewport space for a visible column.
+    private float columnRightViewportX(int col) {
+        switch (pins[col]) {
+            case LEFT -> {
+                for (int k = 0; k < leftCols.length; k++) {
+                    if (leftCols[k] == col) return (float) leftEdges[k + 1];
+                }
+            }
+            case RIGHT -> {
+                float rightStart = Math.max(leftWidth, viewportWidth - rightWidth);
+                for (int k = 0; k < rightCols.length; k++) {
+                    if (rightCols[k] == col) return rightStart + (float) rightEdges[k + 1];
+                }
+            }
+            case NONE -> {
+                for (int k = 0; k < centerCols.length; k++) {
+                    if (centerCols[k] == col) return leftWidth + (float) (centerEdges[k + 1] - x);
+                }
+            }
+        }
+        return -1f;
+    }
+
+    /// Returns the zone-relative insertion boundary X for the dragged column header indicator.
+    private float reorderInsertionViewportX(ColumnPin zone, int targetIndex) {
+        return switch (zone) {
+            case LEFT -> {
+                int clamped = Math.clamp(targetIndex, 0, leftCols.length);
+                yield (float) leftEdges[clamped];
+            }
+            case RIGHT -> {
+                float rightStart = Math.max(leftWidth, viewportWidth - rightWidth);
+                int clamped = Math.clamp(targetIndex, 0, rightCols.length);
+                yield rightStart + (float) rightEdges[clamped];
+            }
+            case NONE -> {
+                int clamped = Math.clamp(targetIndex, 0, centerCols.length);
+                yield leftWidth + (float) (centerEdges[clamped] - x);
+            }
+        };
+    }
+
+    /// Computes the target slot index within the dragged column's pin zone from pointer X.
+    private int reorderTargetForX(ColumnPin zone, float vx) {
+        return switch (zone) {
+            case LEFT -> nearestBoundary(leftEdges, vx, 0f);
+            case RIGHT -> nearestBoundary(rightEdges, vx - Math.max(leftWidth, viewportWidth - rightWidth), 0f);
+            case NONE -> nearestBoundary(centerEdges, (float) (x + (vx - leftWidth)), 0f);
+        };
+    }
+
+    /// Returns the column slot index whose midpoint is closest to the target position.
+    private static int nearestBoundary(double[] edges, double pos, float offset) {
+        int count = edges.length - 1;
+        if (count <= 0) return 0;
+        double adjusted = pos - offset;
+        for (int i = 0; i < count; i++) {
+            double mid = (edges[i] + edges[i + 1]) * 0.5d;
+            if (adjusted < mid) return i;
+        }
+        return count - 1;
+    }
+
+    /// Maximum horizontal scroll offset of the center scrollable zone.
+    private double maxScrollX() {
+        return Math.max(0d, centerWidth - centerViewportWidth);
+    }
+
+    /// Maximum vertical scroll offset of the data body.
+    private double maxScrollY() {
+        return Math.max(0d, order.size() * (double) height - body);
     }
 
     /// Computes visible windows in double precision before placement.
@@ -423,10 +1142,12 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         float h = Float.isFinite(constraints.maxHeight()) ? constraints.maxHeight() : constraints.minHeight();
         viewportWidth = w;
         body = Math.max(0, h - height);
-        x = Math.min(x, Math.max(0, edges[widths.length] - w));
-        y = Math.min(y, Math.max(0, (double) height * order.size() - body));
-        first = at(x);
-        limit = w == 0 ? first : Math.min(widths.length, at(Math.nextDown(x + w)) + 1);
+        centerViewportWidth = Math.max(0f, w - leftWidth - rightWidth);
+        x = Math.min(x, maxScrollX());
+        y = Math.min(y, maxScrollY());
+        first = centerCols.length == 0 ? 0 : at(centerEdges, x);
+        limit = centerViewportWidth <= 0 || centerCols.length == 0 ? first
+                : Math.min(centerCols.length, at(centerEdges, Math.nextDown(x + centerViewportWidth)) + 1);
         int start = (int) (y / height);
         int end = body == 0 || w == 0 ? start : Math.min(order.size(), (int) Math.ceil((y + body) / height));
         var nextRows = new LinkedHashMap<Object, Row>();
@@ -440,10 +1161,23 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
                 nextRows.put(id, row);
                 slots.add(row);
             }
-            for (int i = first; i < limit; i++) {
-                @Nullable Slot head = headers.get(i);
-                if (head == null) head = header(i);
-                nextHeaders.put(i, head);
+            for (int k = first; k < limit; k++) {
+                int col = centerCols[k];
+                @Nullable Slot head = headers.get(col);
+                if (head == null || head.pinned) head = header(col);
+                nextHeaders.put(col, head);
+                slots.add(head);
+            }
+            for (int col : leftCols) {
+                @Nullable Slot head = headers.get(col);
+                if (head == null || !head.pinned) head = header(col);
+                nextHeaders.put(col, head);
+                slots.add(head);
+            }
+            for (int col : rightCols) {
+                @Nullable Slot head = headers.get(col);
+                if (head == null || !head.pinned) head = header(col);
+                nextHeaders.put(col, head);
                 slots.add(head);
             }
             if (!children().equals(slots)) scope.slots(slots.toArray(Widget[]::new));
@@ -456,68 +1190,326 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             cx.layout(row, BoxConstraints.tightFor(w, height), false);
             cx.place(row, 0, (float) (++i * (double) height - y));
         }
-        placeColumns(cx, headers);
+        placeZonedColumns(cx, headers);
         return LayoutMetrics.of(w, h);
     }
 
-    /// Marks visible resize grips, sort arrows, header divider, border and scrollbar thumb.
+    /// Computes scrollbar visibility and geometry.
+    private boolean showVerticalBar() {
+        return switch (vScrollPolicy) {
+            case NEVER -> false;
+            case ALWAYS -> body > 0 && viewportWidth > SCROLLBAR_HIT_WIDTH;
+            case AUTO -> order.size() * (double) height > body + 0.5d && body > 0 && viewportWidth > SCROLLBAR_HIT_WIDTH;
+        };
+    }
+
+    /// Computes horizontal scrollbar visibility across the center zone.
+    private boolean showHorizontalBar() {
+        return switch (hScrollPolicy) {
+            case NEVER -> false;
+            case ALWAYS -> centerViewportWidth > SCROLLBAR_HIT_WIDTH && body > SCROLLBAR_HIT_WIDTH;
+            case AUTO -> centerWidth > centerViewportWidth + 0.5d && centerViewportWidth > SCROLLBAR_HIT_WIDTH && body > SCROLLBAR_HIT_WIDTH;
+        };
+    }
+
+    /// Paints pinned dividers/shadows, resize grips, multi-sort badges, reorder cue, border, and dual scrollbars.
     @Override public void paintOverlay(Canvas canvas, Rect bounds) {
         var palette = Theme.from(environment()).palette();
-        var spec = sort.peek();
-        float totalW = (float) (edges[widths.length] - x);
-        if (totalW < bounds.width()) {
-            canvas.fillRect(new Rect(totalW, 0, bounds.width() - totalW, height), Brush.solid(palette.surfaceSubtle()));
+        var activeSorts = sorts.peek();
+        float rightStart = Math.max(leftWidth, bounds.width() - rightWidth);
+        float centerEnd = leftWidth + (float) (centerWidth - x);
+        if (centerEnd < rightStart) {
+            canvas.fillRect(new Rect(Math.max(leftWidth, centerEnd), 0,
+                    rightStart - Math.max(leftWidth, centerEnd), height), Brush.solid(palette.surfaceSubtle()));
         }
-        for (int i = first; i < limit; i++) {
-            var column = columns.get(i);
-            float right = (float) (edges[i + 1] - x);
-            if (column.resizable()) {
-                canvas.fillRect(new Rect(right - 2, height * .2f, 1, height * .6f), Brush.solid(palette.border()));
-            }
-            if (column.id().equals(spec.columnId()) && spec.direction() != SortDirection.NONE) {
-                float side = Math.min(12, Math.min(height, widths[i] - 5));
-                if (side <= 0) continue;
-                var icon = spec.direction() == SortDirection.ASCENDING
-                        ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN;
-                VectorIcons.paint(canvas, icon, new Rect(right - 5 - side, (height - side) / 2, side, side),
-                        palette.accent(), 1.5f);
-            }
+        // Center header dividers and sort indicators
+        for (int k = first; k < limit; k++) {
+            int col = centerCols[k];
+            float right = leftWidth + (float) (centerEdges[k + 1] - x);
+            if (right <= leftWidth || right > rightStart + 1f) continue;
+            paintHeaderChrome(canvas, col, right, activeSorts, palette);
+        }
+        // Left pinned header dividers and sort indicators
+        for (int k = 0; k < leftCols.length; k++) {
+            paintHeaderChrome(canvas, leftCols[k], (float) leftEdges[k + 1], activeSorts, palette);
+        }
+        // Right pinned header dividers and sort indicators
+        for (int k = 0; k < rightCols.length; k++) {
+            paintHeaderChrome(canvas, rightCols[k], rightStart + (float) rightEdges[k + 1], activeSorts, palette);
+        }
+        // Pinned boundary separator lines and soft shadows when center content is scrolled underneath
+        if (leftCols.length > 0 && x > 0.5d) {
+            canvas.fillRect(new Rect(leftWidth - 0.5f, 0, 1f, bounds.height()), Brush.solid(palette.border()));
+            var grad = Gradient.linear(leftWidth, 0, leftWidth + PIN_SHADOW_WIDTH, 0,
+                    Color.argb8(0x20000000), Color.TRANSPARENT);
+            canvas.fillRect(new Rect(leftWidth, 0, PIN_SHADOW_WIDTH, bounds.height()), grad);
+        }
+        if (rightCols.length > 0 && x < maxScrollX() - 0.5d) {
+            canvas.fillRect(new Rect(rightStart - 0.5f, 0, 1f, bounds.height()), Brush.solid(palette.border()));
+            var grad = Gradient.linear(rightStart - PIN_SHADOW_WIDTH, 0, rightStart, 0,
+                    Color.TRANSPARENT, Color.argb8(0x20000000));
+            canvas.fillRect(new Rect(rightStart - PIN_SHADOW_WIDTH, 0, PIN_SHADOW_WIDTH, bounds.height()), grad);
+        }
+        // Active header drag-reorder preview and insertion bar
+        if (reordering && pressed >= 0 && reorderTargetIndex >= 0) {
+            float ghostW = Math.min(180f, widths[pressed]);
+            var ghost = RoundedRect.of(reorderPointerX - ghostW * 0.5f, 1f, ghostW, height - 2f, 4f);
+            canvas.fillRoundedRect(ghost, Brush.solid(palette.selectionFill()));
+            canvas.strokeRoundedRect(ghost, 1f, Brush.solid(palette.accent()));
+            float barX = reorderInsertionViewportX(pins[pressed], reorderTargetIndex);
+            canvas.fillRect(new Rect(barX - 1f, 0f, 2f, bounds.height()), Brush.solid(palette.accent()));
         }
         canvas.fillRect(new Rect(0, height - 1, bounds.width(), 1), Brush.solid(palette.borderSubtle()));
-        double contentH = order.size() * (double) height;
-        if (contentH > body && body > 0 && bounds.width() > 6) {
-            double maxOffset = contentH - body;
-            float thumbH = Math.max(20f, (float) (body * body / contentH));
-            float thumbY = height + (float) ((y / maxOffset) * Math.max(0, body - thumbH));
-            canvas.fillRoundedRect(RoundedRect.of(bounds.width() - 5, thumbY, 4, thumbH, 2),
-                    Brush.solid(palette.borderStrong()));
+
+        // Dual-axis interactive overlay scrollbars
+        boolean showV = showVerticalBar();
+        boolean showH = showHorizontalBar();
+        float hReserve = showH ? SCROLLBAR_HIT_WIDTH : 0f;
+        float vReserve = showV ? SCROLLBAR_HIT_WIDTH : 0f;
+        if (showV) {
+            double contentH = order.size() * (double) height;
+            double maxOffset = Math.max(0d, contentH - body);
+            float trackH = Math.max(1f, body - hReserve);
+            float thumbH = maxOffset <= 0 ? trackH : Math.clamp((float) (trackH * (body / contentH)), Math.min(24f, trackH), trackH);
+            float thumbY = height + (maxOffset <= 0 ? 0f : (float) ((y / maxOffset) * Math.max(0f, trackH - thumbH)));
+            boolean hot = scrollHoverAxis == 1 || scrollDragAxis == 1;
+            if (hot) {
+                canvas.fillRect(new Rect(bounds.width() - SCROLLBAR_HIT_WIDTH, height, SCROLLBAR_HIT_WIDTH, trackH),
+                        Brush.solid(palette.surfaceSubtle()));
+            }
+            float wBar = hot ? 7f : 4f;
+            canvas.fillRoundedRect(RoundedRect.of(bounds.width() - wBar - 2f, thumbY, wBar, thumbH, wBar * 0.5f),
+                    Brush.solid(hot ? palette.textSecondary() : palette.borderStrong()));
+        }
+        if (showH) {
+            double maxOffset = maxScrollX();
+            float trackW = Math.max(1f, centerViewportWidth - vReserve);
+            float thumbW = maxOffset <= 0 ? trackW
+                    : Math.clamp(trackW * (centerViewportWidth / centerWidth), Math.min(24f, trackW), trackW);
+            float thumbX = leftWidth + (maxOffset <= 0 ? 0f : (float) ((x / maxOffset) * Math.max(0f, trackW - thumbW)));
+            boolean hot = scrollHoverAxis == 2 || scrollDragAxis == 2;
+            if (hot) {
+                canvas.fillRect(new Rect(leftWidth, bounds.height() - SCROLLBAR_HIT_WIDTH, trackW, SCROLLBAR_HIT_WIDTH),
+                        Brush.solid(palette.surfaceSubtle()));
+            }
+            float hBar = hot ? 7f : 4f;
+            canvas.fillRoundedRect(RoundedRect.of(thumbX, bounds.height() - hBar - 2f, thumbW, hBar, hBar * 0.5f),
+                    Brush.solid(hot ? palette.textSecondary() : palette.borderStrong()));
         }
         if (!bounds.isEmpty()) {
-            canvas.strokeRoundedRect(RoundedRect.of(bounds.inset(0.5f, 0.5f),
-                    cloud.oruto.base.geometry.CornerRadii.ZERO), 1, Brush.solid(palette.borderSubtle()));
+            canvas.strokeRoundedRect(RoundedRect.of(bounds.inset(0.5f, 0.5f), CornerRadii.ZERO),
+                    1, Brush.solid(palette.borderSubtle()));
         }
     }
 
-    /// Visits all three ordering states of a sortable header.
-    private void cycle(int i) {
-        var column = columns.get(i);
-        if (column.comparator() == null) return;
-        var current = sort.peek();
-        var direction = column.id().equals(current.columnId()) ? current.direction() : SortDirection.NONE;
-        sortBy(new SortSpec(column.id(), switch (direction) {
-            case NONE -> SortDirection.ASCENDING;
-            case ASCENDING -> SortDirection.DESCENDING;
-            case DESCENDING -> SortDirection.NONE;
-        }));
+    /// Draws the resize divider, sort chevron, and optional multi-sort priority badge for one header cell.
+    private void paintHeaderChrome(Canvas canvas, int col, float right,
+                                   @Unmodifiable List<SortSpec> activeSorts, ThemePalette palette) {
+        var column = columns.get(col);
+        if (column.resizable()) {
+            canvas.fillRect(new Rect(right - 2, height * .2f, 1, height * .6f), Brush.solid(palette.border()));
+        }
+        int sortRank = -1;
+        @Nullable SortDirection dir = null;
+        for (int s = 0; s < activeSorts.size(); s++) {
+            if (activeSorts.get(s).columnId().equals(column.id())) {
+                sortRank = s;
+                dir = activeSorts.get(s).direction();
+                break;
+            }
+        }
+        if (dir != null && dir != SortDirection.NONE) {
+            float side = Math.min(12, Math.min(height, widths[col] - 5));
+            if (side <= 0) return;
+            var icon = dir == SortDirection.ASCENDING ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN;
+            float iconX = right - 5 - side;
+            VectorIcons.paint(canvas, icon, new Rect(iconX, (height - side) / 2, side, side),
+                    palette.accent(), 1.5f);
+            if (activeSorts.size() > 1) {
+                @Nullable FontFallbackChain chain = resolveFontChain();
+                if (chain != null) {
+                    var style = TextStyle.builder(chain, 9.5f).build();
+                    var limits = new TextLayoutConstraints(20f, WritingMode.HORIZONTAL_TB,
+                            TextDirection.AUTO, TextAlign.START, 1L, 1);
+                    var num = new TextLayoutEngine().layout(TextParagraph.of(Integer.toString(sortRank + 1), style), limits);
+                    float nx = iconX - num.extent().width() - 1f;
+                    float ny = (height - num.extent().height()) * 0.5f;
+                    var brush = Brush.solid(palette.accent());
+                    for (var span : num.positionedGlyphRuns()) {
+                        canvas.drawGlyphRun(span.glyphRun(), nx, ny, brush);
+                    }
+                }
+            }
+        }
     }
 
-    /// Handles presses in viewport coordinates, leaving scroll events to AT_TARGET/BUBBLING.
+    /// Resolves the inherited font chain without throwing on fontless headless platforms.
+    private @Nullable FontFallbackChain resolveFontChain() {
+        var env = environment();
+        if (env.containsLocal(TextWidget.FONTS)) return env.get(TextWidget.FONTS);
+        @Nullable FontManager fm = env.get(Environment.FONT_MANAGER);
+        if (fm != null) {
+            return fm.resolveChain(List.of("system-ui"), 600f, FontSlant.NORMAL,
+                    FontSynthesis.ALL, env.get(Environment.LOCALE));
+        }
+        return null;
+    }
+
+    /// Cycles ordering for a sortable column; with {@code additive} preserves other sort columns.
+    private void cycle(int i, boolean additive) {
+        var column = columns.get(i);
+        if (column.comparator() == null) return;
+        var currentList = sorts.peek();
+        if (!additive) {
+            @Nullable SortDirection current = null;
+            if (currentList.size() == 1 && currentList.getFirst().columnId().equals(column.id())) {
+                current = currentList.getFirst().direction();
+            }
+            var next = switch (current == null ? SortDirection.NONE : current) {
+                case NONE -> SortDirection.ASCENDING;
+                case ASCENDING -> SortDirection.DESCENDING;
+                case DESCENDING -> SortDirection.NONE;
+            };
+            sortBy(new SortSpec(column.id(), next));
+            return;
+        }
+        var nextList = new ArrayList<SortSpec>(currentList);
+        int found = -1;
+        for (int s = 0; s < nextList.size(); s++) {
+            if (nextList.get(s).columnId().equals(column.id())) {
+                found = s;
+                break;
+            }
+        }
+        if (found < 0) {
+            nextList.add(new SortSpec(column.id(), SortDirection.ASCENDING));
+        } else if (nextList.get(found).direction() == SortDirection.ASCENDING) {
+            nextList.set(found, new SortSpec(column.id(), SortDirection.DESCENDING));
+        } else {
+            nextList.remove(found);
+        }
+        sortBy(nextList);
+    }
+
+    /// Tests whether a viewport coordinate hits a scrollbar track (1 = vertical, 2 = horizontal, 0 = none).
+    private int hitScrollBarAxis(float vx, float vy) {
+        boolean showV = showVerticalBar();
+        boolean showH = showHorizontalBar();
+        float hReserve = showH ? SCROLLBAR_HIT_WIDTH : 0f;
+        float vReserve = showV ? SCROLLBAR_HIT_WIDTH : 0f;
+        if (showV && vx >= viewportWidth - SCROLLBAR_HIT_WIDTH && vx <= viewportWidth
+                && vy >= height && vy <= height + body - hReserve) {
+            return 1;
+        }
+        if (showH && vx >= leftWidth && vx <= leftWidth + centerViewportWidth - vReserve
+                && vy >= height + body - SCROLLBAR_HIT_WIDTH && vy <= height + body) {
+            return 2;
+        }
+        return 0;
+    }
+
+    /// Handles pointer press/drag/release on one of the overlay scrollbar tracks.
+    private boolean handleScrollBarPointer(PointerEvent e, float vx, float vy) {
+        int id = e.pointerId();
+        boolean showV = showVerticalBar();
+        boolean showH = showHorizontalBar();
+        float hReserve = showH ? SCROLLBAR_HIT_WIDTH : 0f;
+        float vReserve = showV ? SCROLLBAR_HIT_WIDTH : 0f;
+        if (scrollDragAxis == 0) {
+            int hit = e.action() == PointerAction.LEAVE || e.action() == PointerAction.CANCEL ? 0 : hitScrollBarAxis(vx, vy);
+            if (scrollHoverAxis != hit) {
+                scrollHoverAxis = hit;
+                markDirty(DirtyDomain.PAINT);
+            }
+            if (hit == 0 || e.action() != PointerAction.DOWN || e.button() > 1) return false;
+            if (hit == 1) {
+                double contentH = order.size() * (double) height;
+                double maxOffset = Math.max(0d, contentH - body);
+                if (maxOffset <= 0d) return false;
+                float trackH = Math.max(1f, body - hReserve);
+                float thumbH = Math.clamp((float) (trackH * (body / contentH)), Math.min(24f, trackH), trackH);
+                float thumbY = height + (float) ((y / maxOffset) * Math.max(0f, trackH - thumbH));
+                float grab = vy - thumbY;
+                if (grab < 0f || grab > thumbH) {
+                    scrollTo(x, Math.clamp(y + (grab < 0f ? -body * 0.9d : body * 0.9d), 0d, maxOffset));
+                } else {
+                    scrollDragAxis = 1;
+                    scrollDragPointer = id;
+                    scrollDragGrab = grab;
+                    runtime().inputDispatcher().setPointerCapture(id, this, null);
+                }
+            } else {
+                double maxOffset = maxScrollX();
+                if (maxOffset <= 0d) return false;
+                float trackW = Math.max(1f, centerViewportWidth - vReserve);
+                float thumbW = Math.clamp(trackW * (centerViewportWidth / centerWidth), Math.min(24f, trackW), trackW);
+                float thumbX = leftWidth + (float) ((x / maxOffset) * Math.max(0f, trackW - thumbW));
+                float grab = vx - thumbX;
+                if (grab < 0f || grab > thumbW) {
+                    scrollTo(Math.clamp(x + (grab < 0f ? -centerViewportWidth * 0.9d : centerViewportWidth * 0.9d), 0d, maxOffset), y);
+                } else {
+                    scrollDragAxis = 2;
+                    scrollDragPointer = id;
+                    scrollDragGrab = grab;
+                    runtime().inputDispatcher().setPointerCapture(id, this, null);
+                }
+            }
+            markDirty(DirtyDomain.PAINT);
+            return true;
+        }
+        if (id != scrollDragPointer) return false;
+        if (e.action() == PointerAction.UP || e.action() == PointerAction.CANCEL) {
+            runtime().inputDispatcher().releasePointerCapture(id);
+            cancelScrollDrag();
+            return true;
+        }
+        if (e.action() == PointerAction.MOVE) {
+            if (scrollDragAxis == 1) {
+                double contentH = order.size() * (double) height;
+                double maxOffset = Math.max(0d, contentH - body);
+                float trackH = Math.max(1f, body - hReserve);
+                float thumbH = Math.clamp((float) (trackH * (body / contentH)), Math.min(24f, trackH), trackH);
+                float travel = Math.max(1f, trackH - thumbH);
+                double nextY = maxOffset * Math.clamp((vy - height - scrollDragGrab) / travel, 0d, 1d);
+                scrollTo(x, nextY);
+            } else {
+                double maxOffset = maxScrollX();
+                float trackW = Math.max(1f, centerViewportWidth - vReserve);
+                float thumbW = Math.clamp(trackW * (centerViewportWidth / centerWidth), Math.min(24f, trackW), trackW);
+                float travel = Math.max(1f, trackW - thumbW);
+                double nextX = maxOffset * Math.clamp((vx - leftWidth - scrollDragGrab) / travel, 0d, 1d);
+                scrollTo(nextX, y);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /// Ends an active scrollbar drag gesture.
+    private void cancelScrollDrag() {
+        scrollDragAxis = 0;
+        scrollDragPointer = -1;
+        scrollDragGrab = 0f;
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Returns whether {@code target} lies within the currently active inline editor slot.
+    private boolean isInsideActiveEditor(Widget target) {
+        @Nullable Slot editorSlot = activeEditorSlot;
+        if (editorSlot == null) return false;
+        for (@Nullable Widget w = target; w != null; w = w.parent()) {
+            if (w == editorSlot) return true;
+        }
+        return false;
+    }
+
+    /// Handles presses in viewport coordinates, prioritizing scrollbars, resize grips, header drag, and inline edit.
     private void pointerEvent(RoutedEventContext<PointerEvent> cx) {
         var e = cx.event();
         if (e.action() == PointerAction.SCROLL) {
             if (cx.phase() == EventPhase.CAPTURING || cx.isDefaultPrevented()) return;
-            double maxX = Math.max(0d, edges[widths.length] - viewportWidth);
-            double maxY = Math.max(0d, order.size() * (double) height - body);
+            double maxX = maxScrollX();
+            double maxY = maxScrollY();
             double nextX = Math.clamp(x + e.scrollDeltaX(), 0d, maxX);
             double nextY = Math.clamp(y + e.scrollDeltaY(), 0d, maxY);
             if (nextX == x && nextY == y) return;
@@ -530,52 +1522,172 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) return;
         if (cx.target().isOverlay() && !presses.contains(e.pointerId())) return;
         if (e.action() == PointerAction.CANCEL) {
-            if (pointer == e.pointerId()) pressed = -1;
+            if (scrollDragPointer == e.pointerId()) cancelScrollDrag();
+            if (pointer == e.pointerId()) {
+                pressed = -1;
+                reordering = false;
+                reorderTargetIndex = -1;
+                markDirty(DirtyDomain.PAINT);
+            }
             if (presses.remove(e.pointerId())) release();
             return;
         }
         var frame = Objects.requireNonNull(runtime().lastHitTestSnapshot());
         var bounds = Objects.requireNonNull(frame.entry(this, null)).worldBounds();
-        double px = x + (e.x() - bounds.x());
-        double py = e.y() - bounds.y();
+        float vx = e.x() - bounds.x();
+        float vy = e.y() - bounds.y();
         int id = e.pointerId();
+
+        // Scrollbar hover & drag always takes precedence over row selection / cell editing.
+        if (handleScrollBarPointer(e, vx, vy)) {
+            cx.preventDefault();
+            cx.stopPropagation();
+            return;
+        }
+
+        // Update resize cursor when hovering header dividers without an active drag.
+        if (e.action() == PointerAction.MOVE && pressed < 0) {
+            CursorShape nextCursor = CursorShape.DEFAULT;
+            if (vy >= 0f && vy < height) {
+                int hoverCol = columnAtViewportX(vx);
+                if (hoverCol >= 0 && columns.get(hoverCol).resizable()) {
+                    float right = columnRightViewportX(hoverCol);
+                    if (right >= 0f && right - vx >= 0f && right - vx <= RESIZE_GRIP_DP) {
+                        nextCursor = CursorShape.RESIZE_EW;
+                    }
+                }
+            }
+            hoverCursor = nextCursor;
+        } else if (e.action() == PointerAction.LEAVE) {
+            hoverCursor = CursorShape.DEFAULT;
+        }
+
         switch (e.action()) {
             case DOWN -> {
-                int i = at(px);
+                if (editing.peek() != null && isInsideActiveEditor(cx.target())) {
+                    return;
+                }
+                if (editing.peek() != null) {
+                    if (commitOnBlur) commitEdit();
+                    else cancelEdit();
+                }
+                int i = columnAtViewportX(vx);
                 if (i < 0 || i >= columns.size()) return;
-                if (py < height) {
+                if (vy < height) {
                     if (pressed != -1) return;
+                    float right = columnRightViewportX(i);
+                    boolean onGrip = columns.get(i).resizable() && right >= 0f && right - vx <= RESIZE_GRIP_DP;
+                    if (onGrip && hasLastGripClick && lastGripCol == i
+                            && e.timestampNanos() - lastGripClickNanos <= DOUBLE_CLICK_NANOS
+                            && Math.abs(e.x() - lastGripX) <= DOUBLE_CLICK_SLOP_DP) {
+                        hasLastGripClick = false;
+                        lastGripCol = -1;
+                        autoFitColumn(columns.get(i).id());
+                        cx.preventDefault();
+                        return;
+                    }
+                    if (onGrip) {
+                        hasLastGripClick = true;
+                        lastGripClickNanos = e.timestampNanos();
+                        lastGripCol = i;
+                        lastGripX = e.x();
+                    } else {
+                        hasLastGripClick = false;
+                    }
                     pressed = i;
                     pointer = id;
                     startX = e.x();
                     startWidth = widths[i];
-                    sizing = columns.get(i).resizable() && edges[i + 1] - px <= 5;
+                    sizing = onGrip;
+                    reordering = false;
+                    reorderTargetIndex = -1;
+                    reorderPointerX = vx;
                     cx.preventDefault();
                 } else {
-                    int row = (int) Math.floor((py - height + y) / height);
+                    int row = (int) Math.floor((vy - height + y) / height);
                     if (row < 0 || row >= order.size()) return;
+                    Object rowKey = order.get(row);
+                    boolean isDoubleClick = hasLastCellClick
+                            && Objects.equals(lastCellRowKey, rowKey)
+                            && lastCellCol == i
+                            && e.timestampNanos() - lastCellClickNanos <= DOUBLE_CLICK_NANOS
+                            && Math.hypot(e.x() - lastCellX, e.y() - lastCellY) <= DOUBLE_CLICK_SLOP_DP;
+                    hasLastCellClick = true;
+                    lastCellClickNanos = e.timestampNanos();
+                    lastCellRowKey = rowKey;
+                    lastCellCol = i;
+                    lastCellX = e.x();
+                    lastCellY = e.y();
                     presses.add(id);
-                    choose(order.get(row), e.modifiersMask());
+                    choose(rowKey, e.modifiersMask());
+                    if (isDoubleClick && columns.get(i).editable()) {
+                        hasLastCellClick = false;
+                        runtime().focusManager().requestFocus(new FocusTarget(this), false);
+                        startEditing(rowKey, columns.get(i).id());
+                        cx.preventDefault();
+                        return;
+                    }
                 }
                 runtime().focusManager().requestFocus(new FocusTarget(this), false);
                 runtime().inputDispatcher().setPointerCapture(id, this, null);
             }
             case MOVE -> {
-                if (pressed >= 0 && id == pointer && sizing) {
-                    resizeColumn(columns.get(pressed).id(), startWidth + (e.x() - startX));
+                if (pressed >= 0 && id == pointer) {
+                    if (sizing) {
+                        resizeColumn(columns.get(pressed).id(), startWidth + (e.x() - startX));
+                    } else if (columns.get(pressed).reorderable()) {
+                        if (!reordering && Math.abs(e.x() - startX) >= HEADER_DRAG_THRESHOLD_DP) {
+                            reordering = true;
+                        }
+                        if (reordering) {
+                            reorderPointerX = vx;
+                            reorderTargetIndex = reorderTargetForX(pins[pressed], vx);
+                            markDirty(DirtyDomain.PAINT);
+                        }
+                    }
                 }
             }
             case UP -> {
                 runtime().inputDispatcher().releasePointerCapture(id);
                 if (pressed >= 0 && id == pointer) {
                     int i = pressed;
+                    boolean wasSizing = sizing;
+                    boolean wasReordering = reordering;
+                    int dropTarget = reorderTargetIndex;
                     pressed = -1;
-                    if (!sizing && py >= 0 && py < height && at(px) == i) cycle(i);
+                    sizing = false;
+                    reordering = false;
+                    reorderTargetIndex = -1;
+                    if (wasReordering && dropTarget >= 0) {
+                        int mapped = visibleToZoneIndex(pins[i], dropTarget);
+                        reorderColumn(columns.get(i).id(), mapped);
+                        markDirty(DirtyDomain.PAINT);
+                    } else if (!wasSizing && vy >= 0f && vy < height && columnAtViewportX(vx) == i) {
+                        cycle(i, (e.modifiersMask() & KeyEvent.SHIFT) != 0);
+                    }
                 }
                 if (presses.remove(id)) release();
             }
             default -> {}
         }
+    }
+
+    /// Maps a visible column slot index within {@code zone} to its position among all columns in that zone.
+    private int visibleToZoneIndex(ColumnPin zone, int visibleIndex) {
+        int[] visibleCols = switch (zone) {
+            case LEFT -> leftCols;
+            case NONE -> centerCols;
+            case RIGHT -> rightCols;
+        };
+        if (visibleCols.length == 0) return 0;
+        int targetCol = visibleCols[Math.clamp(visibleIndex, 0, visibleCols.length - 1)];
+        int zonePos = 0;
+        for (int idx : displayOrder) {
+            if (pins[idx] != zone) continue;
+            if (idx == targetCol) return zonePos;
+            zonePos++;
+        }
+        return zonePos;
     }
 
     /// Applies desktop selection modifiers.
@@ -585,10 +1697,30 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         else selection.selectSingle(id);
     }
 
-    /// Moves focus and scrolls the new row completely into the body.
+    /// Handles keyboard navigation, Escape header-reorder cancel, and F2 inline edit entry.
     private void keyEvent(RoutedEventContext<KeyEvent> cx) {
         var e = cx.event();
-        if (order.isEmpty() || e.action() == KeyAction.UP || isDisabled()) return;
+        if (e.action() == KeyAction.UP || isDisabled()) return;
+        if (e.physicalKey() == PhysicalKey.ESCAPE && reordering) {
+            reordering = false;
+            pressed = -1;
+            reorderTargetIndex = -1;
+            runtime().inputDispatcher().releasePointerCapture(pointer);
+            markDirty(DirtyDomain.PAINT);
+            cx.preventDefault();
+            return;
+        }
+        if (order.isEmpty()) return;
+        if (e.physicalKey() == PhysicalKey.F2 && editing.peek() == null) {
+            var editable = editableColumnsInOrder();
+            if (!editable.isEmpty()) {
+                @Nullable Object active = selection.activeKey();
+                Object rowKey = active != null && order.contains(active) ? active : order.getFirst();
+                startEditing(rowKey, columns.get(editable.getFirst()).id());
+                cx.preventDefault();
+            }
+            return;
+        }
         @Nullable Object active = selection.activeKey();
         int current = active == null ? -1 : order.indexOf(active);
         int page = Math.max(1, (int) (body / height));
@@ -606,6 +1738,31 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         choose(order.get(next), e.modifiersMask());
         double top = next * (double) height;
         scrollTo(x, top < y ? top : Math.max(y, top + height - body));
+    }
+
+    /// Intercepts Escape, Enter, and Tab/Shift+Tab bubbling out of an active inline cell editor.
+    private void editingKeyEvent(RoutedEventContext<KeyEvent> cx) {
+        if (editing.peek() == null || cx.isDefaultPrevented()) return;
+        var e = cx.event();
+        if (e.action() != KeyAction.DOWN) return;
+        switch (e.physicalKey()) {
+            case ESCAPE -> {
+                cancelEdit();
+                cx.preventDefault();
+                cx.stopPropagation();
+            }
+            case ENTER -> {
+                commitEdit();
+                cx.preventDefault();
+                cx.stopPropagation();
+            }
+            case TAB -> {
+                stepEditCell((e.modifiersMask() & KeyEvent.SHIFT) != 0 ? -1 : 1);
+                cx.preventDefault();
+                cx.stopPropagation();
+            }
+            default -> {}
+        }
     }
 
     /// Business identity of the focused slot.

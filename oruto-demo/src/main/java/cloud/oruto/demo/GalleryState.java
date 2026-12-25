@@ -87,6 +87,32 @@ final class GalleryState {
     private static final @Unmodifiable List<TaskCard> DEFAULT_DONE = List.of(
             new TaskCard("t6", "ColorPicker OKLCH support", "Widgets"));
 
+    /// Editable owner overrides keyed by CatalogEntry ID (avoids regenerating all 25,000 entries on edit).
+    private final java.util.Map<Integer, String> ownerOverrides = new java.util.concurrent.ConcurrentHashMap<>();
+    /// Incremented whenever an entry owner is edited inline in the Explorer VirtualTable.
+    final IntSignal ownerRevision = Signal.ofInt(0);
+
+    /// Returns the display owner label for a catalog entry ID.
+    String ownerOf(CatalogEntry entry) {
+        @Nullable String override = ownerOverrides.get(entry.id());
+        if (override != null) return override;
+        return switch (Math.floorMod(entry.id(), 4)) {
+            case 0 -> "Core Team";
+            case 1 -> "Graphics";
+            case 2 -> "Platform";
+            default -> "Design Sys";
+        };
+    }
+
+    /// Persists an inline owner edit for the specified catalog entry ID.
+    void setOwner(int id, String owner) {
+        String trimmed = owner.trim();
+        if (!trimmed.isEmpty()) {
+            ownerOverrides.put(id, trimmed);
+            ownerRevision.inc();
+        }
+    }
+
     /// Backlog column items for the Kanban board.
     final Signal<List<TaskCard>> kanbanBacklog = Signal.of(DEFAULT_BACKLOG);
     /// In Progress column items for the Kanban board.
