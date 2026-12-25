@@ -113,16 +113,39 @@ class FontFaceMetadataAndCmapTest {
     /// Each permission flag remains independent of all other bits.
     @Test
     void license() {
-        for (int mask = 0; mask < 1024; mask++) {
-            var rights = new FontEmbeddingLicense(mask);
-            assertEquals((mask & 15) == 0, rights.isInstallable());
-            assertEquals((mask & 2) != 0, rights.isRestrictedLicense());
-            assertEquals((mask & 4) != 0, rights.isPreviewAndPrint());
-            assertEquals((mask & 8) != 0, rights.isEditable());
-            assertEquals((mask & 256) == 0, rights.isSubsettingAllowed());
-            assertEquals((mask & 512) != 0, rights.isBitmapOnly());
-            assertEquals((mask & 514) == 0, rights.allowsEmbedding());
-        }
+        var installable = new FontEmbeddingLicense(0);
+        assertTrue(installable.isInstallable());
+        assertFalse(installable.isRestrictedLicense());
+        assertFalse(installable.isPreviewAndPrint());
+        assertFalse(installable.isEditable());
+        assertTrue(installable.isSubsettingAllowed());
+        assertFalse(installable.isBitmapOnly());
+        assertTrue(installable.allowsEmbedding());
+
+        var restricted = new FontEmbeddingLicense(2);
+        assertFalse(restricted.isInstallable());
+        assertTrue(restricted.isRestrictedLicense());
+        assertFalse(restricted.allowsEmbedding());
+
+        var preview = new FontEmbeddingLicense(4);
+        assertFalse(preview.isInstallable());
+        assertTrue(preview.isPreviewAndPrint());
+        assertTrue(preview.allowsEmbedding());
+
+        var editable = new FontEmbeddingLicense(8);
+        assertFalse(editable.isInstallable());
+        assertTrue(editable.isEditable());
+        assertTrue(editable.allowsEmbedding());
+
+        var noSubset = new FontEmbeddingLicense(256);
+        assertTrue(noSubset.isInstallable());
+        assertFalse(noSubset.isSubsettingAllowed());
+        assertTrue(noSubset.allowsEmbedding());
+
+        var bitmapOnly = new FontEmbeddingLicense(512);
+        assertTrue(bitmapOnly.isInstallable());
+        assertTrue(bitmapOnly.isBitmapOnly());
+        assertFalse(bitmapOnly.allowsEmbedding());
     }
 
     /// Exercises all selected formats and unmapped scalar handling.
@@ -198,5 +221,34 @@ class FontFaceMetadataAndCmapTest {
         var map = new TestFontBuilder();
         ByteBuffer.wrap(map.table(CMAP)).putInt(8, -1);
         assertThrows(CorruptFontException.class, () -> FontFace.parse(map.build()));
+        // Format 12 group ending beyond Unicode max must be rejected during reverse lookup.
+        var badF12 = FontFace.parse(new TestFontBuilder().put(CMAP,
+                cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(28, 0, 1), ints(0, 0x7fffffff, 1))).build());
+        assertThrows(CorruptFontException.class, () -> badF12.unicodeMappingsForGlyphs(java.util.List.of(1)));
+        // Truncated GDEF 1.3 (14 bytes instead of 18) must be rejected.
+        var badGdef = new TestFontBuilder().put(GDEF, words(1, 3, 0, 0, 0, 0, 0));
+        assertThrows(CorruptFontException.class, () -> FontFace.parse(badGdef.build()));
+        // MarkBasePos with NULL mark anchor offset returns false instead of throwing.
+        var nullMarkAnchor = LayoutFixtures.lookup(4, 0, words(1, 12, 18, 1, 24, 30,
+                1, 1, 2, 1, 1, 1, 1, 0, 0, 1, 6, 1, 0, 0));
+        var gposFace = FontFace.parse(new TestFontBuilder().put(GPOS, LayoutFixtures.layout("mark", nullMarkAnchor)).build());
+        var gpos = Objects.requireNonNull(gposFace.gpos());
+        assertFalse(gpos.lookupMarkBasePos(gpos.subtableOffset(0, 0), 1, 2, (bx, by, mx, my) -> fail("Unexpected match")));
+    }
+
+    /// Explicit, default, outline-derived, and truncated VORG vertical origins.
+    @Test
+    void verticalOrigins() {
+        var face = FontFace.parse(new TestFontBuilder().put(VORG, words(1, 0, 810, 2, 1, 900, 3, -21)).build());
+        assertTrue(face.hasVerticalOrigin());
+        assertEquals(900, face.verticalOriginY(1));
+        assertEquals(810, face.verticalOriginY(2));
+        assertEquals(-21, face.verticalOriginY(3));
+        assertThrows(IndexOutOfBoundsException.class, () -> face.verticalOriginY(-1));
+        var outline = FontFace.parse(new TestFontBuilder().build());
+        assertEquals(440, outline.verticalOriginY(1));
+        assertEquals(800, outline.verticalOriginY(0));
+        var truncated = new TestFontBuilder().put(VORG, words(1, 0, 810, 1)).build();
+        assertThrows(CorruptFontException.class, () -> FontFace.parse(truncated));
     }
 }

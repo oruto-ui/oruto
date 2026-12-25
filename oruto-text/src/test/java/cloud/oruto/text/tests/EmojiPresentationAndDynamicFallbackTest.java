@@ -71,4 +71,42 @@ final class EmojiPresentationAndDynamicFallbackTest {
         assertEquals(3, mixed.size());
         assertEquals(primary.id(), mixed.get(1).fontId());
     }
+
+    /// Entire emoji sequences keep a single color face and logical cluster.
+    @Test void clusters() {
+        var ranges = TestFontBuilder.ints(49, 49, 49, 0x200d, 0x200d, 151, 0x20e3, 0x20e3, 152,
+                0x1f1e6, 0x1f1ff, 201, 0x1f3fb, 0x1f3ff, 230, 0x1f44d, 0x1f44d, 240,
+                0x1f466, 0x1f469, 250, 0x1f4bb, 0x1f4bb, 260);
+        var map = TestFontBuilder.cat(TestFontBuilder.words(0, 1, 3, 10), TestFontBuilder.ints(12),
+                TestFontBuilder.words(12, 0), TestFontBuilder.ints(16 + ranges.length, 0, 8), ranges);
+        var liga = TestFontBuilder.lookup(4, 0, TestFontBuilder.words(1, 20, 1, 8, 1, 4, 175, 3, 151, 260, 1, 1, 253));
+        var color = new TestFontBuilder().presentation(true).table("cmap", map).contextual("GSUB", liga, liga).build();
+        var chain = FontFallbackChain.of(new FontEntry(new FontResourceId(1), TestFontBuilder.face()),
+                new FontEntry(new FontResourceId(2), color));
+        var style = TextStyle.builder(chain, 20).build();
+        for (String text : new String[]{"\ud83d\udc69\u200d\ud83d\udcbb",
+                "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66",
+                "\ud83d\udc4d\ud83c\udffd", "\ud83c\udde8\ud83c\uddf3", "1\ufe0f\u20e3"}) {
+            var result = new TextLayoutEngine().layout(TextParagraph.of(text, style),
+                    new TextLayoutConstraints(120, WritingMode.HORIZONTAL_TB, TextDirection.LTR, TextAlign.START, 0, 64));
+            assertEquals(1, result.glyphRuns().size());
+            var span = result.positionedGlyphRuns().getFirst();
+            assertEquals(new FontResourceId(2), span.glyphRun().fontId());
+            if (text.endsWith("\ud83d\udcbb")) assertEquals(175, span.glyphRun().glyphId(0));
+            for (int i = 0; i < span.glyphRun().glyphCount(); i++) {
+                assertEquals(0, span.cluster(i));
+                assertEquals(text.length(), span.clusterEnd(i));
+                assertNotEquals(0, span.glyphRun().glyphId(i));
+            }
+        }
+    }
+
+    /// When a fixed entry only offers a monochrome glyph and preferColorEmoji is true, dynamic fallback is consulted.
+    @Test void dynamicColorEmojiOverridesFixedMonochrome() {
+        var mono = new FontEntry(new FontResourceId(1), new TestFontBuilder().presentation(false).build());
+        var color = new FontEntry(new FontResourceId(2), new TestFontBuilder().presentation(true).build());
+        var chain = new FontFallbackChain(List.of(mono), (cp, emoji) -> emoji && cp == 0x1f600 ? color : null);
+        assertSame(color, chain.resolve(0x1f600, true));
+        assertSame(mono, chain.resolve(0x1f600, false));
+    }
 }

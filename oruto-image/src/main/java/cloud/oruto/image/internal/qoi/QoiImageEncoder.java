@@ -3,7 +3,6 @@ package cloud.oruto.image.internal.qoi;
 import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.image.*;
 import cloud.oruto.image.spi.ImageEncoder;
-import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.foreign.MemorySegment;
@@ -13,6 +12,50 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 /// Lossless QOI writer for strided RGBA and BGRA pixels.
 @NotNullByDefault
 public final class QoiImageEncoder implements ImageEncoder {
+    /// Output batch buffer avoiding per-byte writes to unbuffered streams.
+    private static final int BUFFER_SIZE = 16384;
+
+    /// Lightweight big-endian byte buffer flushing directly to the caller's stream.
+    @NotNullByDefault
+    private static final class Writer {
+        private final OutputStream out;
+        private final byte[] buf = new byte[BUFFER_SIZE];
+        private int pos;
+
+        Writer(OutputStream out) {
+            this.out = out;
+        }
+
+        void ensure(int n) throws IOException {
+            if (pos + n > buf.length) flush();
+        }
+
+        void writeByte(int v) throws IOException {
+            ensure(1);
+            buf[pos++] = (byte) v;
+        }
+
+        void writeInt(int v) throws IOException {
+            ensure(4);
+            buf[pos++] = (byte) (v >>> 24);
+            buf[pos++] = (byte) (v >>> 16);
+            buf[pos++] = (byte) (v >>> 8);
+            buf[pos++] = (byte) v;
+        }
+
+        void writeLong(long v) throws IOException {
+            writeInt((int) (v >>> 32));
+            writeInt((int) v);
+        }
+
+        void flush() throws IOException {
+            if (pos > 0) {
+                out.write(buf, 0, pos);
+                pos = 0;
+            }
+        }
+    }
+
     /// Identifies the output container.
     @Override
     public ImageFormat format() {
@@ -25,7 +68,7 @@ public final class QoiImageEncoder implements ImageEncoder {
     }
 
     /// Emits a nonrepeating pixel with the smallest applicable chunk.
-    private static void writePixel(DataOutputStream out, int[] index, int previous, int pixel) throws IOException {
+    private static void writePixel(Writer out, int[] index, int previous, int pixel) throws IOException {
         int slot = Qoi.hash(pixel);
         if (index[slot] == pixel) {
             out.writeByte(slot);
@@ -64,9 +107,13 @@ public final class QoiImageEncoder implements ImageEncoder {
         if (source.colorSpace() != ColorSpace.SRGB && source.colorSpace() != ColorSpace.LINEAR_SRGB) {
             throw new UnsupportedImageFormatException("QOI requires sRGB or linear sRGB");
         }
+        long rowBytes = source.pixelFormat().minStrideBytes(source.width());
+        if (rowBytes > Integer.MAX_VALUE - 8) {
+            throw new ImageLimitExceededException("QOI row exceeds array size");
+        }
         options.cancellationToken().throwIfCancelled();
         var storage = source.segment();
-        var out = new DataOutputStream(output);
+        var out = new Writer(output);
         out.writeInt(Qoi.MAGIC);
         out.writeInt(source.width());
         out.writeInt(source.height());
@@ -74,7 +121,7 @@ public final class QoiImageEncoder implements ImageEncoder {
         out.writeByte(source.colorSpace() == ColorSpace.SRGB ? 0 : 1);
 
         int[] index = new int[64];
-        byte[] row = new byte[source.width() * 4];
+        byte[] row = new byte[(int) rowBytes];
         int previous = Qoi.BLACK;
         int run = 0;
         for (int y = 0; y < source.height(); y++) {
@@ -108,5 +155,6 @@ public final class QoiImageEncoder implements ImageEncoder {
             out.writeByte(0xc0 | (run - 1));
         }
         out.writeLong(1);
+        out.flush();
     }
 }

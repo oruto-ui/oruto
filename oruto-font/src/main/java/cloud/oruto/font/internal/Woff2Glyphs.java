@@ -12,9 +12,20 @@ import static cloud.oruto.font.internal.Woff2Decoder.*;
 final class Woff2Glyphs {
     final byte[] glyf, loca;
     private final ByteBuffer points, flags, coords, components, boxes, instructions;
-    private final ByteBuffer xs = ByteBuffer.allocate(131072), ys = ByteBuffer.allocate(131072);
-    private final ByteBuffer simple = ByteBuffer.allocate(600000);
-    private final byte[] codes = new byte[65536];
+    private ByteBuffer xs = ByteBuffer.allocate(4096), ys = ByteBuffer.allocate(4096);
+    private ByteBuffer simple = ByteBuffer.allocate(4096);
+    private byte[] codes = new byte[1024];
+
+    /// Ensures the destination buffer can accept at least extra bytes while preserving position.
+    private static ByteBuffer ensure(ByteBuffer buffer, int extra) {
+        int needed = buffer.position() + extra;
+        if (needed <= buffer.capacity()) return buffer;
+        int capacity = Math.max(needed, buffer.capacity() * 2);
+        var grown = ByteBuffer.allocate(capacity);
+        buffer.flip();
+        grown.put(buffer);
+        return grown;
+    }
 
     Woff2Glyphs(ByteBuffer data, int count, int format, int budget) {
         require(data.remaining() >= 36 && data.getShort() == 0);
@@ -76,6 +87,7 @@ final class Woff2Glyphs {
 
     private void hints() {
         int size = uint255(coords);
+        simple = ensure(simple, 2 + size);
         simple.putShort((short)size).put(take(instructions, size));
     }
 
@@ -83,18 +95,26 @@ final class Woff2Glyphs {
         return (flag & 1) == 0 ? -value : value;
     }
 
-    private static int encode(ByteBuffer axis, int delta, int shortFlag) {
-        if (delta == 0) return shortFlag << 3;
-        if (Math.abs(delta) <= 255) {
-            axis.put((byte)Math.abs(delta));
-            return delta < 0 ? shortFlag : shortFlag * 9;
+    private static ByteBuffer encode(ByteBuffer axis, int delta, int shortFlag, int[] outFlag) {
+        if (delta == 0) {
+            outFlag[0] = shortFlag << 3;
+            return axis;
         }
+        if (Math.abs(delta) <= 255) {
+            axis = ensure(axis, 1);
+            axis.put((byte)Math.abs(delta));
+            outFlag[0] = delta < 0 ? shortFlag : shortFlag * 9;
+            return axis;
+        }
+        axis = ensure(axis, 2);
         axis.putShort((short)delta);
-        return 0;
+        outFlag[0] = 0;
+        return axis;
     }
 
     /// Converts WOFF2 triplets to separate TrueType coordinate planes.
     private void simple(int n, boolean bbox, boolean overlap) {
+        simple = ensure(simple, 10 + n * 2);
         simple.putShort((short)n).position(10);
         int count = 0;
         for (int i = 0; i < n; i++) {
@@ -103,7 +123,9 @@ final class Woff2Glyphs {
             require(length > 0 && count <= 65536);
             simple.putShort((short)(count - 1));
         }
+        if (codes.length < count) codes = new byte[Math.max(count, codes.length * 2)];
         int x = 0, y = 0, left = 32767, right = -32768, top = -32768, bottom = 32767;
+        int[] xFlag = new int[1], yFlag = new int[1];
         xs.clear();
         ys.clear();
         for (int i = 0; i < count; i++) {
@@ -130,6 +152,7 @@ final class Woff2Glyphs {
                 dx = signed(flag, ushort(coords));
                 dy = signed(flag >> 1, ushort(coords));
             }
+            require((short)dx == dx && (short)dy == dy);
             x += dx;
             y += dy;
             require((short)x == x && (short)y == y);
@@ -137,7 +160,9 @@ final class Woff2Glyphs {
             right = Math.max(right, x);
             bottom = Math.min(bottom, y);
             top = Math.max(top, y);
-            codes[i] = (byte)((raw < 128 ? 1 : 0) | encode(xs, dx, 2) | encode(ys, dy, 4)
+            xs = encode(xs, dx, 2, xFlag);
+            ys = encode(ys, dy, 4, yFlag);
+            codes[i] = (byte)((raw < 128 ? 1 : 0) | xFlag[0] | yFlag[0]
                     | (i == 0 && overlap ? 64 : 0));
         }
         int end = simple.position();
@@ -149,10 +174,18 @@ final class Woff2Glyphs {
         for (int i = 0; i < count;) {
             int j = i + 1;
             while (j < count && j - i < 256 && codes[j] == codes[i]) j++;
-            if (j == i + 1) simple.put(codes[i]);
-            else simple.put((byte)(codes[i] | 8)).put((byte)(j - i - 1));
+            if (j == i + 1) {
+                simple = ensure(simple, 1);
+                simple.put(codes[i]);
+            } else {
+                simple = ensure(simple, 2);
+                simple.put((byte)(codes[i] | 8)).put((byte)(j - i - 1));
+            }
             i = j;
         }
-        simple.put(xs.flip()).put(ys.flip());
+        xs.flip();
+        ys.flip();
+        simple = ensure(simple, xs.remaining() + ys.remaining());
+        simple.put(xs).put(ys);
     }
 }

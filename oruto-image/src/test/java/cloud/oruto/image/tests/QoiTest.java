@@ -188,6 +188,16 @@ class QoiTest {
         }).build();
         assertThrows(ImageDecodeCancelledException.class, () -> CODECS.decode(sample(), options));
         assertTrue(allocated.get().isClosed());
+        var readOnlyAllocated = new AtomicReference<PixelBuffer>();
+        var readOnlyOptions = DecodeOptions.builder().allocator((w, h, f, a, c) -> {
+            int stride = (int) f.minStrideBytes(w);
+            var buffer = PixelBuffer.wrapBorrowed(
+                    MemorySegment.ofArray(new byte[stride * h]).asReadOnly(), w, h, stride, f, a, c);
+            readOnlyAllocated.set(buffer);
+            return buffer;
+        }).build();
+        assertThrows(IllegalArgumentException.class, () -> CODECS.decode(sample(), readOnlyOptions));
+        assertTrue(readOnlyAllocated.get().isClosed());
         try (var pixels = CODECS.decode(sample())) {
             assertThrows(OperationCancelledException.class, () -> CODECS.encodeToBytes(QOI, pixels,
                     EncodeOptions.builder().cancellationToken(source.token()).build()));

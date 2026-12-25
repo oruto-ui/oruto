@@ -141,7 +141,21 @@ public final class GraphemeBreaker {
         int p = scalarBoundary(text, offset) ? offset : offset - 1;
         if (p < offset && isBoundary(text, p)) return p;
         while (p > 0) {
-            p -= Character.charCount(Character.codePointBefore(text, p));
+            int cp = Character.codePointBefore(text, p);
+            int prev = p - Character.charCount(cp);
+            if (UnicodeProperties.graphemeBreakClass(cp) == REGIONAL_INDICATOR) {
+                int start = prev;
+                while (start > 0 && UnicodeProperties.graphemeBreakClass(Character.codePointBefore(text, start))
+                        == REGIONAL_INDICATOR) {
+                    start -= 2;
+                }
+                int count = (prev - start) / 2;
+                int target = (count & 1) == 0 ? prev : prev - 2;
+                if (target > start || target == 0 || isBoundary(text, target)) return target;
+                p = target;
+                continue;
+            }
+            p = prev;
             if (isBoundary(text, p)) break;
         }
         return p;

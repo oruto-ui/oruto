@@ -38,7 +38,7 @@ final class CodepointTrie {
 
     /// Returns the packed word for a code point in 0..0x10FFFF.
     long get(int cp) {
-        return stage2[(stage1[cp >>> 6] << 6) | (cp & 63)];
+        return stage2[((stage1[cp >>> 6] & 0xFFFF) << 6) | (cp & 63)];
     }
 
     /// Returns the shared script tag for a code point.

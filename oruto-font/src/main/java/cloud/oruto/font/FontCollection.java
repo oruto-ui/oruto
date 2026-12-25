@@ -1,6 +1,7 @@
 package cloud.oruto.font;
 
 import java.lang.foreign.MemorySegment;
+import java.util.HashSet;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import static cloud.oruto.font.internal.Bytes.*;
@@ -35,14 +36,16 @@ public final class FontCollection {
         } else {
             count = 1;
         }
+        var seen = collection ? new HashSet<Long>() : null;
         for (int i = 0; i < count; i++) {
             long p = directory(i);
+            if (seen != null && !seen.add(p)) continue;
             int version = word(data, p);
             if (version != 0x10000 && version != 0x74727565 && version != 0x4F54544F) {
                 throw new CorruptFontException("Invalid SFNT signature");
             }
             int n = u16(data, p + 4);
-            require(n > 0);
+            require(n > 0 && n <= 4096);
             range(data, p, 12 + 16L * n);
             for (int j = 0; j < n; j++) {
                 long record = p + 12 + 16L * j;

@@ -236,9 +236,87 @@ final class OpenTypeShapingTest {
             }
             var wrapped = engine.layout(TextParagraph.of("ᠠᠵᠢᠯ ᠤᠨ᠂ᠨᠡᠷ᠎ᠡ᠃", style(font)),
                     new TextLayoutConstraints(12, mode, TextDirection.AUTO, TextAlign.START, 0, 64));
-            assertEquals(2, wrapped.lines().size());
-            for (var line : wrapped.lines()) assertFalse(cloud.oruto.text.unicode.LineBreaker.protectedBoundary(
-                    "ᠠᠵᠢᠯ ᠤᠨ᠂ᠨᠡᠷ᠎ᠡ᠃", line.startUtf16()));
+        assertEquals(2, wrapped.lines().size());
+        for (var line : wrapped.lines()) assertFalse(cloud.oruto.text.unicode.LineBreaker.protectedBoundary(
+                "ᠠᠵᠢᠯ ᠤᠨ᠂ᠨᠡᠷ᠎ᠡ᠃", line.startUtf16()));
         }
+    }
+
+    private static byte[] contextRule(int format, boolean chain) {
+        if (format == 3) return chain ? TestFontBuilder.words(3, 1, 22, 2, 28, 34, 1, 40, 1, 1, 1,
+                1, 1, 'a', 1, 1, '-', 1, 1, '>', 1, 1, 'b')
+                : TestFontBuilder.words(3, 2, 1, 14, 20, 1, 1, 1, 1, '-', 1, 1, '>');
+        boolean cls = format == 2;
+        int header = 8 + (cls ? chain ? 6 : 2 : 0);
+        int def = header + 6;
+        var rule = chain ? TestFontBuilder.words(1, cls ? 0 : 'a', 2, cls ? 1 : '>', 1, cls ? 0 : 'b', 1, 1, 1)
+                : TestFontBuilder.words(2, 1, cls ? 1 : '>', 1, 1);
+        return TestFontBuilder.cat(TestFontBuilder.words(format, header),
+                cls ? chain ? TestFontBuilder.words(def, def, def) : TestFontBuilder.words(def) : TestFontBuilder.words(),
+                TestFontBuilder.words(1, def + (cls ? 8 : 0), 1, 1, '-'),
+                cls ? TestFontBuilder.words(1, '>', 1, 1) : TestFontBuilder.words(),
+                TestFontBuilder.words(1, 4), rule);
+    }
+
+    /// Both GSUB and GPOS contextual/chaining formats, including NULL backtrack/lookahead ClassDef offsets.
+    @Test void contextualAndChainingFormats() {
+        for (boolean chain : new boolean[]{false, true}) {
+            for (int format = 1; format <= 3; format++) {
+                var rule = contextRule(format, chain);
+                var font = new TestFontBuilder().contextual("GSUB",
+                        TestFontBuilder.lookup(chain ? 6 : 5, 8, rule),
+                        TestFontBuilder.lookup(1, 0, TestFontBuilder.words(1, 6, 100, 1, 1, '>')));
+                assertEquals('>' + 100, font.shape("a-\u0301>b").glyphRuns().getFirst().glyphId(3));
+                assertEquals('>', font.shape("a-x>b").glyphRuns().getFirst().glyphId(3));
+                var pos = new TestFontBuilder().contextual("GPOS",
+                        TestFontBuilder.lookup(chain ? 8 : 7, 0, rule),
+                        TestFontBuilder.lookup(1, 0, TestFontBuilder.words(1, 8, 1, 100, 1, 1, '>')));
+                assertEquals(26, pos.shape("a->b").glyphRuns().getFirst().xOffset(2), .001);
+            }
+        }
+        // Chained contextual format 2 with NULL (0) backtrack and lookahead ClassDef offsets.
+        var nullClassDefs = TestFontBuilder.cat(
+                TestFontBuilder.words(2, 14, 0, 20, 0, 1, 28, 1, 1, '-'),
+                TestFontBuilder.words(1, '>', 1, 1),
+                TestFontBuilder.words(1, 4, 1, 0, 2, 1, 1, 0, 1, 1, 1));
+        var nullFont = new TestFontBuilder().contextual("GSUB",
+                TestFontBuilder.lookup(6, 0, nullClassDefs),
+                TestFontBuilder.lookup(1, 0, TestFontBuilder.words(1, 6, 100, 1, 1, '>')));
+        assertEquals('>' + 100, nullFont.shape("a->b").glyphRuns().getFirst().glyphId(2));
+    }
+
+    @Test void reverseContextAndCycle() {
+        var reverse = TestFontBuilder.lookup(8, 0, TestFontBuilder.words(1, 14, 0, 1, 20, 1, 'b', 1, 1, 'a', 1, 1, 'b'));
+        var font = new TestFontBuilder().contextual("GSUB", reverse, reverse);
+        assertEquals('b', font.shape("aaab").glyphRuns().getFirst().glyphId(0));
+        var loop = TestFontBuilder.lookup(5, 0, TestFontBuilder.words(3, 1, 1, 12, 0, 0, 1, 1, 'a'));
+        assertEquals('a', new TestFontBuilder().contextual("GSUB", loop, loop)
+                .shape("a").glyphRuns().getFirst().glyphId(0));
+    }
+
+    @Test void canonicalCursiveAndChainedAnchors() {
+        assertEquals(220, cloud.oruto.text.unicode.UnicodeProperties.combiningClass(0x323));
+        assertEquals(230, cloud.oruto.text.unicode.UnicodeProperties.combiningClass(0x301));
+        var font = new TestFontBuilder();
+        var a = font.shape("e\u0323\u0301").glyphRuns().getFirst();
+        var b = font.shape("e\u0301\u0323").glyphRuns().getFirst();
+        assertEquals(4, a.glyphId(1));
+        assertEquals(a, b);
+        for (int flag = 0; flag <= 1; flag++) {
+            var cursive = TestFontBuilder.lookup(3, flag, TestFontBuilder.words(1, 14, 2, 0, 22, 28, 0, 1, 2, 'a', 'b',
+                    1, 480, 100, 1, 80, 50));
+            var run = new TestFontBuilder().contextual("GPOS", cursive, cursive).shape("ab").glyphRuns().getFirst();
+            assertEquals(8, run.xOffset(1), .001);
+            assertEquals(-1, run.yOffset(1) - run.yOffset(0), .001);
+        }
+        var ligature = TestFontBuilder.lookup(5, 0, TestFontBuilder.words(1, 12, 18, 1, 24, 36, 1, 1, 2, 1, 1, 160,
+                1, 0, 6, 1, 0, 0, 1, 4, 2, 6, 12, 1, 100, 500, 1, 400, 500));
+        var ligFont = new TestFontBuilder().contextual("GPOS", ligature, ligature);
+        assertEquals(2, ligFont.shape("f\u0301i").glyphRuns().getFirst().xOffset(1), .001);
+        assertEquals(8, ligFont.shape("fi\u0301").glyphRuns().getFirst().xOffset(1), .001);
+        var stack = TestFontBuilder.lookup(6, 0, TestFontBuilder.words(1, 12, 18, 1, 24, 36, 1, 1, 2, 1, 1, 2,
+                1, 0, 6, 1, 0, 0, 1, 4, 1, 50, 100));
+        var run = new TestFontBuilder().contextual("GPOS", stack, stack).shape("e\u0301\u0301\u0301").glyphRuns().getFirst();
+        assertEquals(-4, run.yOffset(3) - run.yOffset(1), .001);
     }
 }

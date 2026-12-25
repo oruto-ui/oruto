@@ -111,6 +111,11 @@ public final class OpenTypeLayout {
         return ref(data, list, list + 6L + 6L * feature);
     }
 
+    /// Number of lookup indices referenced by the given feature.
+    public int featureLookupCount(int feature) {
+        return u16(data, featureOffset(feature) + 2L);
+    }
+
     /// Copies lookup indices for a selected feature and returns the number written.
     public int collectLookups(int feature, int[] destination, int start) {
         int p = featureOffset(feature);
@@ -166,10 +171,11 @@ public final class OpenTypeLayout {
         return type;
     }
 
-    /// Effective type, resolving ExtensionSubst or ExtensionPos.
+    /// Effective type, resolving ExtensionSubst or ExtensionPos. Returns 0 for an empty extension lookup.
     public int lookupType(int lookup) {
         int p = lookupOffset(lookup), type = u16(data, p);
-        return type == extension ? extendedType(header(p, 0)) : type;
+        if (type != extension) return type;
+        return u16(data, p + 4L) == 0 ? 0 : extendedType(header(p, 0));
     }
 
     /// Effective subtable offset including any 32-bit extension displacement.

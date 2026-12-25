@@ -15,8 +15,4 @@ class BrotliRuntimeException extends RuntimeException {
     BrotliRuntimeException(String message) {
         super(message);
     }
-
-    BrotliRuntimeException(String message, Throwable cause) {
-        super(message, cause);
-    }
 }

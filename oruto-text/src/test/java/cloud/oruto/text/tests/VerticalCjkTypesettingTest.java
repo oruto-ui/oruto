@@ -96,4 +96,44 @@ final class VerticalCjkTypesettingTest {
                         TextStyle.openTypeLanguage(Locale.forLanguageTag(tag)).toAscii()));
         assertNull(TextStyle.openTypeLanguage(Locale.ENGLISH));
     }
+
+    @Test void rubyAndTateChuYoko() {
+        var paragraph = TextParagraph.builder().appendRuby("a", style(), new RubyAnnotation("abcd")).build();
+        var result = new TextLayoutEngine().layout(paragraph,
+                new TextLayoutConstraints(100, WritingMode.HORIZONTAL_TB, TextDirection.LTR, TextAlign.START, 0, 64));
+        var spans = result.positionedGlyphRuns();
+        assertEquals(24, result.lines().getFirst().bounds().width());
+        assertEquals(6, spans.getFirst().x());
+        assertTrue(spans.getLast().y() < spans.getFirst().y());
+        var vertical = layout(paragraph.text(), style());
+        assertNotNull(vertical);
+        var verticalRuby = new TextLayoutEngine().layout(paragraph,
+                new TextLayoutConstraints(100, WritingMode.VERTICAL_RL, TextDirection.LTR, TextAlign.START, 0, 64))
+                .positionedGlyphRuns();
+        assertTrue(verticalRuby.getLast().x() > verticalRuby.getFirst().x());
+        assertEquals(1, verticalRuby.getLast().clusterEnd(0));
+
+        var combinedStyle = TextStyle.builder(style().fonts(), 20).combineUpright(true).build();
+        var digits = layout("2026", combinedStyle);
+        assertEquals(20, digits.lines().getFirst().bounds().height());
+        var span = digits.positionedGlyphRuns().getFirst();
+        assertTrue(span.glyphRun().verticalLayout());
+        assertEquals(20, span.horizontalScale() * 48, .001);
+        assertEquals(span.glyphRun().yOffset(0), span.glyphRun().yOffset(3));
+
+        var under = TextParagraph.builder().append("xy", style())
+                .appendRuby("ab", style(), new RubyAnnotation("reading", .5f, RubyPosition.UNDER)).build();
+        var wrapped = new TextLayoutEngine().layout(under, new TextLayoutConstraints(45,
+                WritingMode.HORIZONTAL_TB, TextDirection.LTR, TextAlign.START, 0, 64));
+        assertEquals(2, wrapped.lines().getFirst().endUtf16());
+        assertEquals(42, wrapped.lines().getLast().bounds().width());
+        assertTrue(wrapped.positionedGlyphRuns().getLast().y() > wrapped.lastBaseline());
+
+        // Reject all mandatory break characters (BK, CR, LF, NL) in ruby base and annotation text.
+        for (String sep : new String[]{"\u2028", "\u2029", "\u0085", "\n", "\r"}) {
+            assertThrows(IllegalArgumentException.class, () -> new RubyAnnotation("a" + sep + "b"));
+            assertThrows(IllegalArgumentException.class,
+                    () -> TextParagraph.builder().appendRuby("a" + sep + "b", style(), new RubyAnnotation("r")));
+        }
+    }
 }

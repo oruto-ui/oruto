@@ -52,7 +52,7 @@ final class GlyphPositioner implements GposTable.MarkBaseSink, ContextMatcher.Ac
         @Nullable GdefTable gdef = face.gdef();
         for (int i = 0; i < b.size; i++) {
             b.cursiveParent[i] = b.attachment[i] = -1;
-            b.xOffset[i] = b.yOffset[i] = b.xAdvance[i] = b.yAdvance[i] = 0;
+            b.xOffset[i] = b.yOffset[i] = b.crossAdvance[i] = 0;
             int id = b.glyphIds[i];
             if (id >= face.glyphCount()) throw new CorruptFontException("Invalid substituted glyph");
             boolean upright = vertical && b.orientations[i] == GlyphOrientation.HORIZONTAL_0;
@@ -102,8 +102,6 @@ final class GlyphPositioner implements GposTable.MarkBaseSink, ContextMatcher.Ac
             b.advances[i] = step;
             float origin = rtl ? -pen - step : pen;
             pen += step;
-            if (vertical) b.yAdvance[i] = step;
-            else b.xAdvance[i] = step;
             int base = b.attachment[i];
             if (base >= 0) {
                 float delta = b.origins[base] - origin;
@@ -114,7 +112,7 @@ final class GlyphPositioner implements GposTable.MarkBaseSink, ContextMatcher.Ac
             } else {
                 b.yOffset[i] += cross;
             }
-            cross += vertical ? b.xAdvance[i] : b.yAdvance[i];
+            cross += b.crossAdvance[i];
             b.origins[i] = origin;
         }
     }
@@ -197,10 +195,10 @@ final class GlyphPositioner implements GposTable.MarkBaseSink, ContextMatcher.Ac
         float dy = (rotated ? value.xAdvance() : -value.yAdvance()) * scale;
         if (vertical) {
             b.advances[i] += dy;
-            b.xAdvance[i] += dx;
+            b.crossAdvance[i] += dx;
         } else {
             b.advances[i] += dx;
-            b.yAdvance[i] += dy;
+            b.crossAdvance[i] += dy;
         }
     }
 

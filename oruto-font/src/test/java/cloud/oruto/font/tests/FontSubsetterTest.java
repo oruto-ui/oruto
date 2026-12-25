@@ -11,7 +11,7 @@ import java.util.*;
 import static cloud.oruto.font.TableTag.*;
 import static cloud.oruto.font.tests.TestFontBuilder.*;
 
-import static cloud.oruto.font.tests.Woff2AndBrotliDecoderTest.compareGlyph;
+import static cloud.oruto.font.tests.WebFontDecoderTest.compareGlyph;
 
 /// Checks identifier closure independently of retained character mappings.
 @NotNullByDefault
@@ -31,7 +31,7 @@ final class FontSubsetterTest {
 
     static FontFace validate(SubsetResult result) {
         var sfnt = MemorySegment.ofArray(result.sfntBytes());
-        Woff2AndBrotliDecoderTest.verifyChecksums(sfnt);
+        WebFontDecoderTest.verifyChecksums(sfnt);
         return FontFace.parse(sfnt);
     }
 
@@ -76,5 +76,10 @@ final class FontSubsetterTest {
         var cycle = new TestFontBuilder().glyphs(false, rectangle(), composite(3, 1, 0, 0));
         assertThrows(CorruptFontException.class, () ->
                 FontSubsetter.subsetCodepoints(FontFace.parse(cycle.build()), List.of(65), SubsetOptions.DEFAULT));
+        var valid = FontFace.parse(new TestFontBuilder().build());
+        assertThrows(IllegalArgumentException.class, () ->
+                FontSubsetter.subsetGlyphIds(valid, List.of(999), Map.of(), SubsetOptions.DEFAULT));
+        assertThrows(IllegalArgumentException.class, () ->
+                FontSubsetter.subsetGlyphIds(valid, List.of(1), Map.of(0xd800, 1), SubsetOptions.DEFAULT));
     }
 }

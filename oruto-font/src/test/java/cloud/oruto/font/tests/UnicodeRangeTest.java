@@ -2,14 +2,30 @@ package cloud.oruto.font.tests;
 
 import static cloud.oruto.font.UnicodeRangeBits.*;
 import static org.junit.jupiter.api.Assertions.*;
+
+import cloud.oruto.font.UnicodeRangeSet;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// OS/2 coverage is a fast negative filter before consulting cmap.
+/// Range endpoints, wildcard expansion, invalid tokens, and OS/2 coverage hints.
 @NotNullByDefault
-class UnicodeRangeBitsTest {
-    /// Representative codepoints exercise block boundaries and both 64-bit words.
-    @Test void scripts() {
+final class UnicodeRangeTest {
+    @Test
+    void ranges() {
+        var ranges = UnicodeRangeSet.parse("U+20AC, u+0020-007F, U+4E??, U+80");
+        assertTrue(ranges.contains(0x20ac));
+        assertTrue(ranges.contains(0x4eff));
+        assertTrue(ranges.intersects(128, 129));
+        assertFalse(ranges.intersects(129, 0x2000));
+        assertFalse(ranges.contains(0x4f00));
+        assertTrue(UnicodeRangeSet.ALL.contains(0x10ffff));
+        for (String token : new String[]{"U+110000", "U+FF-00", "U+4?F", "U+??????", "U+1,", "U+"}) {
+            assertThrows(IllegalArgumentException.class, () -> UnicodeRangeSet.parse(token));
+        }
+    }
+
+    @Test
+    void scripts() {
         assertEquals(0, bitFor('Z'));
         assertEquals(1, bitFor(0x80));
         assertEquals(7, bitFor(0x03A9));
@@ -32,8 +48,8 @@ class UnicodeRangeBitsTest {
         assertEquals(-1, bitFor(0x110000));
     }
 
-    /// Missing OS/2 hints do not exclude a candidate.
-    @Test void filtering() {
+    @Test
+    void filtering() {
         assertTrue(mayCover(0, 0, 0x1F600));
         assertTrue(mayCover(1, 0, 'A'));
         assertFalse(mayCover(1, 0, 0x4E00));

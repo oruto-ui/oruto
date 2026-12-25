@@ -41,6 +41,9 @@ public final class FontSubsetter {
         chosen.add(0);
         chosen.addAll(glyphIds);
         chosen.addAll(codepointToGlyph.values());
+        for (int id : chosen) {
+            if (id < 0 || id >= n) throw new IllegalArgumentException("Invalid glyph ID: " + id);
+        }
         var tables = new LinkedHashMap<Integer, byte[]>();
         var head = copy(face, tables, HEAD);
         var hhea = copy(face, tables, HHEA);
@@ -70,7 +73,9 @@ public final class FontSubsetter {
                 .putShort(4 * id + 2, (short)face.leftSideBearing(old)));
         tables.put(HMTX.value(), metrics.array());
         codepointToGlyph.forEach((cp, id) -> {
-            require(Character.isValidCodePoint(cp) && (cp < 0xd800 || cp > 0xdfff));
+            if (!Character.isValidCodePoint(cp) || (cp >= 0xd800 && cp <= 0xdfff)) {
+                throw new IllegalArgumentException("Invalid Unicode scalar value: " + cp);
+            }
             codes.put(cp, map.get(id));
         });
         tables.put(CMAP.value(), cmap(codes));

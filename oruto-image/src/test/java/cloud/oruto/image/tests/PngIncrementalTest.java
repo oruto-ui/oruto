@@ -169,5 +169,12 @@ class PngIncrementalTest {
             assertEquals(HEADER_READY, session.stepDecode().kind());
             assertThrows(CorruptImageException.class, session::stepDecode);
         }
+        // BufferedDecodeSession must close its wrapped session on cancellation and decode errors.
+        var bufCancel = new CancellationSource();
+        var bufSession = CODECS.openIncremental(ImageFormat.QOI,
+                DecodeOptions.builder().cancellationToken(bufCancel.token()).build());
+        bufCancel.cancel();
+        assertThrows(ImageDecodeCancelledException.class, () -> bufSession.updateData(data, true));
+        assertThrows(IllegalStateException.class, bufSession::stepDecode);
     }
 }

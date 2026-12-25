@@ -138,9 +138,26 @@ final class LinePlacer {
             } else {
                 var buffer = layout.shape(item, a, b, rtl);
                 if (gaps != null) {
-                    for (int i = 0; i < buffer.size; i++) {
-                        if (i + 1 == buffer.size || buffer.clusters[i] != buffer.clusters[i + 1])
-                            buffer.advances[i] += gaps[buffer.clusters[i]];
+                    for (int i = 0; i < buffer.size;) {
+                        int c = buffer.clusters[i];
+                        int clusterEnd = i + 1;
+                        while (clusterEnd < buffer.size && buffer.clusters[clusterEnd] == c) clusterEnd++;
+                        float gap = gaps[c];
+                        if (gap != 0) {
+                            int target = clusterEnd - 1;
+                            if (rtl) {
+                                // Keep trailing RTL combining marks anchored to their base glyph.
+                                target = i;
+                                for (int k = i; k < clusterEnd; k++) {
+                                    if (buffer.advances[k] > 0) {
+                                        target = k;
+                                        break;
+                                    }
+                                }
+                            }
+                            buffer.advances[target] += gap;
+                        }
+                        i = clusterEnd;
                     }
                 }
                 layout.distribute(buffer, a, b);

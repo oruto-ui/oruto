@@ -246,8 +246,10 @@ public final class GposTable {
         int cls = index(u16(data, record), classes);
         int delta = u16(data, bases + 2L + 2L * ((long) base * classes + cls));
         if (delta == 0) return false;
+        int markDelta = u16(data, record + 2);
+        if (markDelta == 0) return false;
         long a = position(offset(data, bases, delta));
-        long b = position(ref(data, marks, record + 2));
+        long b = position(offset(data, marks, markDelta));
         sink.accept((int)(a >> 32), (int)a, (int)(b >> 32), (int)b);
         return true;
     }

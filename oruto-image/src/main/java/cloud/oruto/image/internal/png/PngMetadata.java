@@ -143,7 +143,7 @@ final class PngMetadata {
         }
         require(name >= 1 && name <= 79 && data.byteSize() > name + 2 && data.get(JAVA_BYTE, name + 1) == 0,
                 "Invalid iCCP name or compression method");
-        int offset = name + 2;
+        long offset = name + 2L;
         var result = new ByteArrayOutputStream();
         byte[] input = new byte[8192], output = new byte[8192];
         var inflater = new Inflater();

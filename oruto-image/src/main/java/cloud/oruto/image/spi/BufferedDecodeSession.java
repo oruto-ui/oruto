@@ -35,6 +35,7 @@ final class BufferedDecodeSession implements IncrementalDecodeSession {
             throw new IllegalStateException("Session closed");
         }
         if (options.cancellationToken().isCancelled()) {
+            close();
             throw new ImageDecodeCancelledException("Decode cancelled");
         }
     }
@@ -59,19 +60,24 @@ final class BufferedDecodeSession implements IncrementalDecodeSession {
         if (source == null) {
             return new DecodeStepResult(DecodeStepKind.NEED_MORE_DATA, 0, 0, false, null, null);
         }
-        if (session == null) {
-            session = decoder.open(source, options);
-            return new DecodeStepResult(DecodeStepKind.HEADER_READY, 0, 0, false, session.header(), null);
-        }
-        if (!ended) {
-            @Nullable ImageFrame frame = session.decodeNextFrame();
-            if (frame != null) {
-                return new DecodeStepResult(DecodeStepKind.FRAME_COMPLETE, frame.pixels().height(),
-                        0, false, session.header(), frame);
+        try {
+            if (session == null) {
+                session = decoder.open(source, options);
+                return new DecodeStepResult(DecodeStepKind.HEADER_READY, 0, 0, false, session.header(), null);
             }
-            ended = true;
+            if (!ended) {
+                @Nullable ImageFrame frame = session.decodeNextFrame();
+                if (frame != null) {
+                    return new DecodeStepResult(DecodeStepKind.FRAME_COMPLETE, frame.pixels().height(),
+                            0, false, session.header(), frame);
+                }
+                ended = true;
+            }
+            return new DecodeStepResult(DecodeStepKind.END_OF_IMAGE, 0, 0, false, session.header(), null);
+        } catch (RuntimeException | Error failure) {
+            close();
+            throw failure;
         }
-        return new DecodeStepResult(DecodeStepKind.END_OF_IMAGE, 0, 0, false, session.header(), null);
     }
 
     /// Metadata becomes available after the header event.

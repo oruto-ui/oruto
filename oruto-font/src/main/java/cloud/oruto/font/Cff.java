@@ -155,7 +155,7 @@ final class Cff {
                 }
                 case 19 -> {
                     int offset = integer(0);
-                    require(offset >= privateSize);
+                    require(offset >= 0);
                     local = privateStart + offset;
                     boundary(local, count(local));
                 }
@@ -245,13 +245,14 @@ final class Cff {
             boundary(global, count(global));
             dict();
             require(fdArray >= 0 && select >= 0 && (select == 0 || fdArray != 0));
-            if (fdArray != 0) {
-                select(fdArray, fd(glyph));
-                dict();
-            }
             if (!matrix) {
                 a /= 1000;
                 d /= 1000;
+                matrix = true;
+            }
+            if (fdArray != 0) {
+                select(fdArray, fd(glyph));
+                dict();
             }
             pos = privateStart;
             end = pos + privateSize;

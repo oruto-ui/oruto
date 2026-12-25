@@ -44,7 +44,11 @@ public final class LiangHyphenator implements HyphenationProvider {
                     pos++;
                 }
             }
-            node.values = Arrays.copyOf(scores, pos + 1);
+            int len = pos + 1;
+            if (node.values.length < len) node.values = Arrays.copyOf(node.values, len);
+            for (int i = 0; i < len; i++) {
+                node.values[i] = (byte) Math.max(node.values[i], scores[i]);
+            }
         }
     }
 

@@ -15,7 +15,8 @@ public final class GdefTable {
     public GdefTable(MemorySegment table) {
         data = table.asReadOnly();
         require(u16(data, 0) == 1);
-        range(data, 0, u16(data, 2) >= 2 ? 14 : 12);
+        int minor = u16(data, 2);
+        range(data, 0, minor >= 3 ? 18 : minor >= 2 ? 14 : 12);
     }
 
     /// Reads an optional ClassDef reference.

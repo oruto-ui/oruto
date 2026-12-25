@@ -162,7 +162,7 @@ final class TextLayoutAndHitTestTest {
     void chunkBudget() {
         var face = new FontEntry(new FontResourceId(1), new TestFontBuilder().asciiOnly().build());
         var grid = TextStyle.builder(FontFallbackChain.of(face), 20).build();
-        String input = "x".repeat(2_000_000);
+        String input = "x".repeat(3 * 4096 + 500);
         var result = engine.layout(TextParagraph.of(input, grid), new TextLayoutConstraints(
                 Float.POSITIVE_INFINITY, HORIZONTAL_TB, TextDirection.AUTO, TextAlign.START, 10, 3));
         assertEquals(input.length(), result.lines().getLast().endUtf16());

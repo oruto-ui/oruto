@@ -86,23 +86,27 @@ final class Colr {
         require(u8(t, base) == 1);
         long count = u32(t, base+1);
         range(t, base+5, count * 7);
-        for (long i = 0; i < count; i++) {
-            long p = base + 5 + i * 7;
-            if (id < u16(t, p)) break;
-            if (id > u16(t, p+2)) continue;
-            long b = p24(base, p+4);
-            require(u8(t, b) == 1 || u8(t, b) == 2);
-            int x = s16(t, b+1), y = s16(t, b+3), r = s16(t, b+5), h = s16(t, b+7);
-            if (u8(t, b) == 2) {
-                long baseIndex = u32(t, b + 9);
-                x += delta(baseIndex, 0);
-                y += delta(baseIndex, 1);
-                r += delta(baseIndex, 2);
-                h += delta(baseIndex, 3);
+        long lo = 0, hi = count;
+        while (lo < hi) {
+            long mid = (lo + hi) >>> 1;
+            long p = base + 5 + mid * 7;
+            if (id < u16(t, p)) hi = mid;
+            else if (id > u16(t, p + 2)) lo = mid + 1;
+            else {
+                long b = p24(base, p + 4);
+                require(u8(t, b) == 1 || u8(t, b) == 2);
+                int x = s16(t, b + 1), y = s16(t, b + 3), r = s16(t, b + 5), h = s16(t, b + 7);
+                if (u8(t, b) == 2) {
+                    long baseIndex = u32(t, b + 9);
+                    x += delta(baseIndex, 0);
+                    y += delta(baseIndex, 1);
+                    r += delta(baseIndex, 2);
+                    h += delta(baseIndex, 3);
+                }
+                require(r >= x && h >= y);
+                out.pushClipRect(Rect.ofLTRB(x, y, r, h));
+                return true;
             }
-            require(r >= x && h >= y);
-            out.pushClipRect(Rect.ofLTRB(x, y, r, h));
-            return true;
         }
         return false;
     }

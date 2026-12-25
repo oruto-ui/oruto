@@ -161,13 +161,14 @@ final class CharacterMap {
             long groups = u32(full, 12);
             for (long i = 0; i < groups && result.size() < wanted.size(); i++) {
                 long p = 16 + 12 * i;
-                int start = (int) u32(full, p), end = (int) u32(full, p + 4);
-                int startGid = (int) u32(full, p + 8);
-                for (int cp = start; cp <= end; cp++) {
-                    if (!scalar(cp)) continue;
-                    int gid = startGid + (cp - start);
-                    if (gid > 0 && gid < glyphCount && wanted.contains(gid)) {
-                        result.putIfAbsent(gid, cp);
+                long start = u32(full, p), end = u32(full, p + 4);
+                long startGid = u32(full, p + 8);
+                require(start <= end && end <= 0x10ffff);
+                for (long cp = start; cp <= end; cp++) {
+                    if (!scalar((int) cp)) continue;
+                    long gid = startGid + (cp - start);
+                    if (gid > 0 && gid < glyphCount && wanted.contains((int) gid)) {
+                        result.putIfAbsent((int) gid, (int) cp);
                     }
                 }
             }
@@ -184,6 +185,7 @@ final class CharacterMap {
                 int delta = s16(bmp, p + segBytes);
                 int field = p + 2 * segBytes;
                 int offset = u16(bmp, field);
+                if (offset != 0) require((offset & 1) == 0 && field + offset >= 16 + segBytes * 4);
                 for (int cp = start; cp <= end; cp++) {
                     if (!scalar(cp)) continue;
                     int gid;

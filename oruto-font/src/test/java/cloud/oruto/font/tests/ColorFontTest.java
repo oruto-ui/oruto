@@ -7,6 +7,7 @@ import cloud.oruto.base.color.*;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.font.*;
 import cloud.oruto.font.color.*;
+import cloud.oruto.font.table.GlyphPositionAdjustment;
 import cloud.oruto.image.*;
 import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
@@ -126,10 +127,56 @@ class ColorFontTest implements ColrPainter {
         var face = FontFace.parse(new TestFontBuilder().put(SBIX,table).build());
         check(face,1,24,png,SBIX);
         check(face,2,24,png,SBIX);
+        assertTrue(face.hasBitmapGlyph(1));
+        assertTrue(face.hasBitmapGlyph(2));
+        assertFalse(face.hasBitmapGlyph(3));
         assertEquals(18, Objects.requireNonNull(face.findBitmapGlyph(1,19)).ppem());
         table[table.length-1] = 2;
         var cycle = FontFace.parse(new TestFontBuilder().put(SBIX,table).build());
         assertThrows(CorruptFontException.class, () -> cycle.findBitmapGlyph(2,24));
+    }
+
+    /// Checks variable CPAL/COLR paints and GDEF/GPOS variation deltas at default and peak weight.
+    @Test void colrAndGposVariation() {
+        var fvar = cat(words(1, 0, 16, 2, 1, 20, 0, 8), ints(VariationAxis.WGHT.value(),
+                100 << 16, 400 << 16, 900 << 16), words(0, 256));
+        var palette = cat(words(1, 1, 2, 2), ints(28), words(0, 1), ints(36, 0, 0, -1, 255, 1, 2));
+        var store = cat(words(1), ints(12), words(1), ints(22),
+                words(1, 1, 0, 16384, 16384, 3, 1, 1, 0, 30, 0, 8192));
+        var solid = cat(bytes(3), words(65535, 4096), ints(2));
+        var translate = cat(bytes(15, 0, 0, 12), words(1, 2), ints(0));
+        var graph = cat(words(1, 0), ints(0, 0), words(0), ints(34, 0, 0, 0, 65),
+                ints(1), words(1), ints(10), translate, solid, store);
+        var gdef = cat(words(1, 3, 0, 0, 0, 0, 0), ints(18), store);
+        var value = words(1, 8, 64, 14, 1, 1, 1, 0, 0, 0x8000);
+        var mark = words(1, 12, 18, 1, 24, 36, 1, 1, 2, 1, 1, 1,
+                1, 0, 6, 1, 0, 0, 1, 4, 3, 100, 200, 10, 0, 0, 0, 0x8000);
+        var gpos = LayoutFixtures.layout("mark", LayoutFixtures.lookup(1, 0, value), LayoutFixtures.lookup(4, 0, mark));
+        var base = FontFace.parse(new TestFontBuilder().put(CPAL, palette).put(COLR, graph)
+                .put(FVAR, fvar).put(GDEF, gdef).put(GPOS, gpos).build());
+        float[] observed = new float[2];
+        var painter = new ColorFontTest() {
+            @Override public void pushTransform(Affine matrix) { observed[0] = matrix.m02(); }
+            @Override public void fillSolid(Color color) { observed[1] = color.alpha(); }
+        };
+        assertEquals(0, base.selectColorPalette(false));
+        assertEquals(1, base.selectColorPalette(true));
+        assertEquals(2, base.colorPaletteCount());
+        assertTrue(base.paintColorGlyph(1, 0, Color.WHITE, painter));
+        assertEquals(1, observed[0]);
+        assertEquals(.25f, observed[1]);
+        var heavy = base.withVariations(VariationSetting.weight(900));
+        assertEquals(30, heavy.gdefVariationDelta(0, 0));
+        assertEquals(0, heavy.gdefVariationDelta(0, 99));
+        assertTrue(heavy.paintColorGlyph(1, 1, Color.WHITE, painter));
+        assertEquals(31, observed[0]);
+        assertEquals(.75f, observed[1]);
+        var table = Objects.requireNonNull(heavy.gpos());
+        var adjustment = new GlyphPositionAdjustment();
+        assertTrue(table.lookupSinglePos(table.subtableOffset(0, 0), 1, adjustment));
+        assertEquals(30, adjustment.xAdvance());
+        assertTrue(table.lookupMarkBasePos(table.subtableOffset(1, 0), 1, 2,
+                (x, y, mx, my) -> assertEquals(130, x)));
     }
 
     /// Empty trailing glyph records.

@@ -1,5 +1,7 @@
 package cloud.oruto.text;
 
+import cloud.oruto.text.unicode.LineBreakClass;
+import cloud.oruto.text.unicode.UnicodeProperties;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -45,6 +47,18 @@ public final class TextParagraph {
         return text;
     }
 
+    /// Returns true if the text contains any mandatory Unicode line break character (BK, CR, LF, NL).
+    static boolean containsHardBreak(String value) {
+        for (int i = 0; i < value.length();) {
+            int cp = value.codePointAt(i);
+            var cls = UnicodeProperties.lineBreakClass(cp);
+            if (cls == LineBreakClass.BK || cls == LineBreakClass.CR
+                    || cls == LineBreakClass.LF || cls == LineBreakClass.NL) return true;
+            i += Character.charCount(cp);
+        }
+        return false;
+    }
+
     /// Collects text and objects in logical order.
     @NotNullByDefault
     public static final class Builder {
@@ -62,7 +76,7 @@ public final class TextParagraph {
         public Builder appendRuby(String baseText, TextStyle baseStyle, RubyAnnotation ruby) {
             Objects.requireNonNull(baseStyle);
             Objects.requireNonNull(ruby);
-            if (baseText.isEmpty() || baseText.indexOf('\n') >= 0 || baseText.indexOf('\r') >= 0)
+            if (baseText.isEmpty() || containsHardBreak(baseText))
                 throw new IllegalArgumentException("Expected a single ruby base");
             if (defaultStyle == null) defaultStyle = baseStyle;
             int start = text.length();

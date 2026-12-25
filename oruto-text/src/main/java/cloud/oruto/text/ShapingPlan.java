@@ -89,7 +89,8 @@ final class ShapingPlan {
             if (tag == KERN) hasKern = true;
             int mask = tag == ISOL_TAG ? ISOL : tag == INIT_TAG ? INIT : tag == MEDI_TAG ? MEDI
                     : tag == FINA_TAG ? FINA : tag == VERT_TAG ? VERT : tag == VRT2_TAG ? VRT2 : scriptMask(tag);
-            if (indices.length == 0) indices = new int[65535];
+            int needed = layout.featureLookupCount(feature);
+            if (indices.length < needed) indices = new int[Math.max(needed, Math.max(16, indices.length * 2))];
             int length = layout.collectLookups(feature, indices, 0);
             for (int j = 0; j < length; j++) {
                 int lookup = indices[j];

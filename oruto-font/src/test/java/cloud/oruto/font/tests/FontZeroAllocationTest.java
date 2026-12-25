@@ -2,6 +2,7 @@ package cloud.oruto.font.tests;
 
 import cloud.oruto.font.FontFace;
 import cloud.oruto.font.GlyphOutlineScratch;
+import cloud.oruto.font.VariationSetting;
 import cloud.oruto.font.table.GlyphPositionAdjustment;
 import com.sun.management.ThreadMXBean;
 import java.lang.foreign.Arena;
@@ -65,5 +66,50 @@ class FontZeroAllocationTest {
         try (var arena = Arena.ofShared()) {
             measure(FontFace.parse(arena.allocate(data.byteSize()).copyFrom(data)));
         }
+    }
+
+    @Test
+    void cffNoAllocations() {
+        var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+        if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
+        var font = CffOutlineTest.classic(false);
+        var scratch = new GlyphOutlineScratch();
+        var sink = new OutlineProbe();
+        for (int i = 0; i < 40000; i++) {
+            sink.reset();
+            font.emitOutline(0, 13, true, sink, scratch);
+        }
+        long before = bean.getCurrentThreadAllocatedBytes();
+        for (int i = 0; i < 2000; i++) {
+            sink.reset();
+            font.emitOutline(0, 13, true, sink, scratch);
+        }
+        assertEquals(0L, bean.getCurrentThreadAllocatedBytes() - before);
+        assertEquals(3, sink.curves);
+    }
+
+    @Test
+    void variableNoAllocations() {
+        var weight = VariationSetting.weight(600);
+        var face = TrueTypeGvarAndIupTest.iup();
+        var scratch = new GlyphOutlineScratch();
+        var sink = new OutlineProbe();
+        var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+        if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
+        int warm = 0, sum = 0;
+        for (int i = 0; i < 60000; i++) {
+            sink.reset();
+            face.withVariations(weight).emitOutline(2, 1000, false, sink, scratch);
+            warm += (int) sink.coords[2] + face.withVariations(weight).horizontalAdvance(1);
+        }
+        long start = bean.getCurrentThreadAllocatedBytes();
+        for (int i = 0; i < 10000; i++) {
+            sink.reset();
+            face.withVariations(weight).emitOutline(2, 1000, false, sink, scratch);
+            sum += (int) sink.coords[2] + face.withVariations(weight).horizontalAdvance(1);
+        }
+        assertEquals(0L, bean.getCurrentThreadAllocatedBytes() - start);
+        assertEquals(warm, sum * 6);
+        assertNotEquals(0, sum);
     }
 }

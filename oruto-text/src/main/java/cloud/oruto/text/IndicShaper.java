@@ -180,22 +180,46 @@ final class IndicShaper {
             if (ra(cp) && p != start || p + 1 < end && ra(text.charAt(p + 1))) bits |= PREF;
             if (cp == 0x103c || cp == 0x179a && p > start && text.charAt(p - 1) == 0x17d2
                     || cp == 0x17d2 && p + 1 < end && text.charAt(p + 1) == 0x179a) bits |= RA | PREF;
-            int pair = split(cp);
-            if (pair != 0 && face.glyphId(pair >>> 16) != 0 && face.glyphId(pair & 65535) != 0) {
-                add(b, face, pair >>> 16, start, end, bits, o);
-                if (cp == 0xe33 || cp == 0xeb3) {
-                    int at = b.size - 1;
-                    while (at > first && (b.featureMasks[at - 1] & ABOVE) != 0) at--;
-                    move(b, b.size - 1, at);
-                }
-                cp = pair & 65535;
+            if (!emitSplit(b, face, cp, start, end, first, bits, o)) {
+                add(b, face, cp, start, end, bits, o);
             }
-            add(b, face, cp, start, end, bits, o);
         }
         for (int i = first; i < b.size; i++) {
-            if ((b.featureMasks[i] & (BELOW | POST)) != 0 && i > first)
+            if ((b.featureMasks[i] & (BELOW | POST)) != 0 && i > first && (b.featureMasks[i - 1] & BASE) == 0)
                 b.featureMasks[i - 1] |= BELOW | POST;
         }
+    }
+
+    private static boolean canEmit(FontFace face, int cp) {
+        if (face.glyphId(cp) != 0) return true;
+        int pair = split(cp);
+        return pair != 0 && canEmit(face, pair >>> 16) && canEmit(face, pair & 65535);
+    }
+
+    /// Recursively decomposes multi-stage Indic split vowels (such as U+0CCB and U+0DDD).
+    private static boolean emitSplit(ShapingBuffer b, FontFace face, int cp, int start, int end,
+                                     int first, int bits, GlyphOrientation o) {
+        int pair = split(cp);
+        if (pair == 0) return false;
+        int left = pair >>> 16, right = pair & 65535;
+        if (!canEmit(face, left) || !canEmit(face, right)) return false;
+        int leftPair = split(left);
+        if (leftPair != 0 && canEmit(face, leftPair >>> 16) && canEmit(face, leftPair & 65535)) {
+            emitSplit(b, face, left, start, end, first, bits, o);
+        } else if (face.glyphId(left) != 0) {
+            add(b, face, left, start, end, bits, o);
+        } else {
+            return false;
+        }
+        if (cp == 0xe33 || cp == 0xeb3) {
+            int at = b.size - 1;
+            while (at > first && (b.featureMasks[at - 1] & ABOVE) != 0) at--;
+            move(b, b.size - 1, at);
+        }
+        if (!emitSplit(b, face, right, start, end, first, bits, o)) {
+            add(b, face, right, start, end, bits, o);
+        }
+        return true;
     }
 
     private static void add(ShapingBuffer b, FontFace face, int cp, int start, int end, int mask, GlyphOrientation o) {

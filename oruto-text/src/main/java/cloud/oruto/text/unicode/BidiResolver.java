@@ -42,17 +42,29 @@ public final class BidiResolver {
     /// Open brackets up to the BD16 limit.
     private final int[] brackets = new int[63];
 
-    /// Allocates temporary arrays once across all paragraphs of the input.
+    /// Allocates temporary arrays sized to the longest single paragraph.
     private BidiResolver(CharSequence text) {
         this.text = text;
         int length = text.length();
         levels = new byte[length];
         reset = new byte[length];
-        offsets = new int[length];
-        types = new BidiClass[length];
-        explicit = new byte[length];
-        matches = new int[length];
-        sequence = new int[length];
+        int maxParagraph = 0, current = 0;
+        for (int i = 0; i < length;) {
+            int cp = Character.codePointAt(text, i);
+            int step = Character.charCount(cp);
+            i += step;
+            current += step;
+            if (UnicodeProperties.bidiClass(cp) == B) {
+                if (current > maxParagraph) maxParagraph = current;
+                current = 0;
+            }
+        }
+        if (current > maxParagraph) maxParagraph = current;
+        offsets = new int[maxParagraph];
+        types = new BidiClass[maxParagraph];
+        explicit = new byte[maxParagraph];
+        matches = new int[maxParagraph];
+        sequence = new int[maxParagraph];
     }
 
     /// Resolves each paragraph independently. AUTO skips isolates when looking for a strong type.

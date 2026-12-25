@@ -32,6 +32,7 @@ final class UnderlineInk implements GlyphOutlineSink {
     /// Emits the visible parts of one underline.
     void split(List<DecorationSegment> out, DecorationSegment mark, FontFace face, float size,
                int[] ids, float[] xs, float[] ys, float skew, boolean bold) {
+        if (!face.hasTrueTypeOutlines() && !face.hasCffOutlines()) { out.add(mark); return; }
         used = 0;
         shear = skew;
         gap = Math.max(.6f, mark.thickness() * .7f) + (bold ? size * .035f : 0);
@@ -41,7 +42,7 @@ final class UnderlineInk implements GlyphOutlineSink {
             low = mark.y() - ys[i] - radius;
             low = Math.max(.01f, low);
             high = mark.y() - ys[i] + radius;
-            if (!face.mayIntersectBand(ids[i], -high * scale, -low * scale)) continue;
+            if (low >= high || !face.mayIntersectBand(ids[i], -high * scale, -low * scale)) continue;
             origin = xs[i];
             count = 0;
             face.emitOutline(ids[i], size, true, this, scratch);

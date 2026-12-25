@@ -42,4 +42,19 @@ final class HangulAndIndicShaperTest {
         check(new TestFontBuilder().script("\u0915\u094d", Map.of("half", substitute(10))),
                 "\u0915\u094d\u0915", 110, 11, 10);
     }
+
+    @Test void useMarksAndStacks() {
+        check(new TestFontBuilder().script("\u0e01\u0e4d\u0e32", Map.of()), "\u0e01\u0e33", 10, 11, 12);
+        check(new TestFontBuilder().script("\u1000\u103c", Map.of()), "\u1000\u103c", 11, 10);
+        check(new TestFontBuilder().script("\u1780\u17d2\u179a", Map.of()), "\u1780\u17d2\u179a", 11, 12, 10);
+        check(new TestFontBuilder().script("\u0e81\u0ecd\u0eb2", Map.of()), "\u0e81\u0eb3", 10, 11, 12);
+        check(new TestFontBuilder().script("\u0f40\u0f90", Map.of()), "\u0f40\u0f90", 10, 11);
+        check(new TestFontBuilder().script("\u0d9a\u0dca\u0dbb", Map.of()), "\u0d9a\u0dca\u200d\u0dbb", 10, 11, 12);
+    }
+
+    /// Two-stage split vowels U+0CCB (Kannada) and U+0DDD (Sinhala) decompose recursively into three leaf glyphs.
+    @Test void recursiveSplitVowels() {
+        check(new TestFontBuilder().script("\u0c95\u0cc6\u0cc2\u0cd5", Map.of()), "\u0c95\u0ccb", 10, 11, 12, 13);
+        check(new TestFontBuilder().script("\u0d9a\u0dd9\u0dcf\u0dca", Map.of()), "\u0d9a\u0ddd", 11, 10, 12, 13);
+    }
 }

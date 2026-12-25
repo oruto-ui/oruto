@@ -162,7 +162,8 @@ public final class PixelBuffer implements AutoCloseable {
 
     /// Copies matching pixels row by row without touching padding.
     public void copyTo(PixelBuffer destination) {
-        if (width != destination.width || height != destination.height || pixelFormat != destination.pixelFormat) {
+        if (width != destination.width || height != destination.height || pixelFormat != destination.pixelFormat
+                || alphaMode != destination.alphaMode || colorSpace != destination.colorSpace) {
             throw new IllegalArgumentException("Incompatible pixel buffers");
         }
         var source = segment();

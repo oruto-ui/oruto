@@ -4,12 +4,11 @@ import static cloud.oruto.font.TableTag.*;
 import static cloud.oruto.font.tests.TestFontBuilder.*;
 import static org.junit.jupiter.api.Assertions.*;
 import cloud.oruto.font.*;
-import com.sun.management.ThreadMXBean;
-import java.lang.management.ManagementFactory;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
+import static cloud.oruto.font.tests.VariableFontAxisAndMetricsTest.*;
 
 /// Compact outline operators, addressing, default variations and reuse.
 @NotNullByDefault
@@ -32,7 +31,7 @@ class CffOutlineTest {
     }
 
     /// Private DICT with both local and global subroutines, including a width and one mask.
-    private static FontFace classic(boolean recursive) {
+    static FontFace classic(boolean recursive) {
         var global = index(false, bytes(149, 6, 11));
         var local = index(false, recursive ? bytes(32, 10, 11) : bytes(159, 7, 11));
         var prefix = cat(bytes(1,0,4,1), index(false, bytes(65)));
@@ -121,24 +120,42 @@ class CffOutlineTest {
         }
     }
 
-    /// Measures repeated interpretation with no per-glyph table views or stacks.
-    @Test void allocation() {
-        var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
-        if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
-        var font = classic(false);
-        var scratch = new GlyphOutlineScratch();
+    /// Top DICT omits FontMatrix (default 0.001) and FD DICT supplies 0.5 scale -> effective 0.0005.
+    @Test void cidDefaultTopMatrixComposesWithFdMatrix() {
+        var head = cat(bytes(1, 0, 4, 1), index(false, bytes(65)));
+        var ros = bytes(139, 139, 139, 12, 30);
+        var fdMatrix = bytes(30, 0x0a, 0x5f, 139, 139, 30, 0x0a, 0x5f, 139, 139, 12, 7);
+        var selector = bytes(0, 0);
+        int select = head.length + 5 + ros.length + 8 + 4;
+        int fd = select + selector.length;
+        var fdDict = cat(fdMatrix, bytes(139, 139, 18));
+        var fdIndex = index(false, fdDict);
+        int chars = fd + fdIndex.length;
+        var top = index(false, cat(ros, bytes(139 + chars, 17, 139 + fd, 12, 36, 139 + select, 12, 37)));
+        var font = face(false, cat(head, top, words(0, 0), selector, fdIndex,
+                index(false, bytes(139, 139, 21, 159, 6, 14))));
         var sink = new OutlineProbe();
-        for (int i = 0; i < 40000; i++) {
-            sink.reset();
-            font.emitOutline(0, 13, true, sink, scratch);
+        assertTrue(font.emitOutline(0, 1000, false, sink));
+        // 1000 * 0.001 (default top) * 0.5 (FD) * 20 = 10
+        assertEquals(10f, sink.coords[2], 0.001f);
+    }
+
+    /// Blends both coordinates of an initial CFF2 moveto across weight coordinates.
+    @Test void cff2Blend() {
+        var builder = variable();
+        builder.version = 0x4f54544f;
+        builder.tables.remove("glyf");
+        builder.tables.remove("loca");
+        byte[] store = cat(words(store().length), store());
+        var code = bytes(149, 159, 179, 119, 141, 16, 21, 149, 6);
+        var table = cat(bytes(2, 0, 5, 0, 4, 139 + 13 + store.length, 17, 152, 24), ints(0), store,
+                ints(1), bytes(1, 1, 1 + code.length), code);
+        var face = FontFace.parse(builder.put(CFF2, table).build());
+        for (int w : new int[]{400, 550, 700, 800}) {
+            var sink = new OutlineProbe();
+            face.withVariations(VariationSetting.weight(w)).emitOutline(0, 1000, false, sink);
+            assertEquals(10 + (w - 400) / 10f, sink.coords[0]);
+            assertEquals(20 - (w - 400) / 20f, sink.coords[1]);
         }
-        long before = bean.getCurrentThreadAllocatedBytes();
-        for (int i = 0; i < 2000; i++) {
-            sink.reset();
-            font.emitOutline(0, 13, true, sink, scratch);
-        }
-        long allocated = bean.getCurrentThreadAllocatedBytes() - before;
-        assertEquals(0, allocated);
-        assertEquals(3, sink.curves);
     }
 }

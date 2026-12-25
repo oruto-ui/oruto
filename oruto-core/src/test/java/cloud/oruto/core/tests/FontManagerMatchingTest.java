@@ -1,24 +1,40 @@
 package cloud.oruto.core.tests;
 
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.animation.Easing;
+import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.font.FontManager;
+import cloud.oruto.core.host.DirectorySystemFontProvider;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.core.style.TweenTransition;
+import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.font.FontDirectoryScanner;
 import cloud.oruto.font.FontFace;
 import cloud.oruto.font.TableTag;
 import cloud.oruto.spi.font.SystemFontCatalog;
 import cloud.oruto.spi.font.SystemFontDescriptor;
 import cloud.oruto.text.FontEntry;
+import cloud.oruto.text.FontFallbackChain;
 import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
 import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -218,5 +234,76 @@ final class FontManagerMatchingTest {
             assertEquals(1f, automatic.entries().getFirst().face().variations().coordFloat(1));
             assertEquals(0f, manual.entries().getFirst().face().variations().coordFloat(1));
         }
+    }
+
+    /// Virtual frame times drive variable font weight transitions through the real layout cache.
+    @Test void animatedFontWeight() {
+        var variable = FontFace.parse(MemorySegment.ofArray(fixture(400, NORMAL, true)));
+        var fonts = FontFallbackChain.of(new FontEntry(new FontResourceId(1), variable));
+        var label = TextWidget.of("A").fonts(fonts);
+        label.style(s -> s.fontWeight(400));
+        try (var runtime = new UiRuntime()) {
+            runtime.configureViewport(new Size(240, 100), 1, Color.WHITE);
+            runtime.mount(label, Environment.empty());
+            runtime.commitFrame(0);
+            runtime.runEventBatch(() -> label.style(s -> s.fontWeight(800)
+                    .transition(StyleKey.FONT_WEIGHT, new TweenTransition(100, Easing.LINEAR))));
+            runtime.commitFrame(1);
+            runtime.commitFrame(51);
+            assertEquals(600, label.presented(StyleKey.FONT_WEIGHT));
+            assertEquals(0.4f, Objects.requireNonNull(label.lastLayoutResult()).glyphRuns().getFirst()
+                    .variations().coordFloat(0), 0.001f);
+            runtime.commitFrame(101);
+            assertEquals(800, label.presented(StyleKey.FONT_WEIGHT));
+            assertEquals(0.8f, Objects.requireNonNull(label.lastLayoutResult()).glyphRuns().getFirst()
+                    .variations().coordFloat(0), 0.001f);
+        }
+    }
+
+    /// Builds a minimal SFNT byte array with the specified family name, weight, and italic bit.
+    private static byte[] namedFont(String name, int weight, boolean italic, int version) {
+        var tables = new TreeMap<String, byte[]>();
+        for (String tag : List.of("head", "maxp", "hhea", "hmtx", "glyf", "loca")) {
+            tables.put(tag, Objects.requireNonNull(TestFonts.face().tableData(TableTag.of(tag)))
+                    .toArray(ValueLayout.JAVA_BYTE));
+        }
+        var text = name.getBytes(StandardCharsets.UTF_16BE);
+        tables.put("name", ByteBuffer.allocate(18 + text.length)
+                .putShort((short) 0).putShort((short) 1).putShort((short) 18)
+                .putShort((short) 3).putShort((short) 1).putShort((short) 0x409)
+                .putShort((short) 1).putShort((short) text.length).putShort((short) 0)
+                .put(text).array());
+        tables.put("OS/2", ByteBuffer.allocate(96).putShort(0, (short) 4)
+                .putShort(4, (short) weight).putShort(62, (short) (italic ? 1 : 0)).array());
+        int offset = 12 + 16 * tables.size();
+        int size = offset;
+        for (var data : tables.values()) size += (data.length + 3) & ~3;
+        var file = ByteBuffer.allocate(size).putInt(version).putShort((short) tables.size()).position(12);
+        for (var table : tables.entrySet()) {
+            var bytes = table.getValue();
+            file.putInt(TableTag.of(table.getKey()).value()).putInt(0).putInt(offset).putInt(bytes.length);
+            file.put(offset, bytes);
+            offset += (bytes.length + 3) & ~3;
+        }
+        return file.array();
+    }
+
+    /// Exercises DirectorySystemFontProvider matching, regional fallback, and optional installed Windows fonts.
+    @Test void directoryProvider(@TempDir Path dir) throws IOException {
+        Files.write(dir.resolve("a.ttf"), namedFont("Segoe UI", 400, false, 0x10000));
+        Files.write(dir.resolve("b.OTF"), namedFont("Segoe UI", 700, true, 0x4f54544f));
+        Files.write(dir.resolve("bad.ttf"), new byte[]{0});
+        assertEquals(2, FontDirectoryScanner.scan(dir).size());
+        var provider = new DirectorySystemFontProvider(dir);
+        assertEquals(700, provider.match(" seGOe UI ", 650, true).weight());
+        assertEquals(400, provider.match("Segoe UI", 650, false).weight());
+        assertNull(provider.match("Unknown", 400, false));
+        assertEquals("Segoe UI", provider.defaultFallbackChain(Locale.US).getFirst().familyName());
+
+        @Nullable String root = System.getenv("SystemRoot");
+        Assumptions.assumeTrue(root != null && Files.isDirectory(Path.of(root, "Fonts")));
+        var installed = new DirectorySystemFontProvider(Path.of(root, "Fonts"));
+        assertFalse(installed.availableFonts().isEmpty());
+        assertFalse(installed.defaultFallbackChain(Locale.US).isEmpty());
     }
 }

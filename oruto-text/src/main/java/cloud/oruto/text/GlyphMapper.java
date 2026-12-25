@@ -44,7 +44,7 @@ final class GlyphMapper {
             int id = face.glyphId(text.charAt(i));
             float step = Math.max(0, face.scaledHorizontalAdvance(id, style.fontSize()) + style.letterSpacing());
             b.add(id, i, i + 1, 1, COMMON, GlyphOrientation.HORIZONTAL_0);
-            b.xAdvance[b.size - 1] = b.advances[b.size - 1] = step;
+            b.advances[b.size - 1] = step;
         }
     }
 
@@ -102,7 +102,10 @@ final class GlyphMapper {
                 int mask = COMMON | verticalForms;
                 if (cursive) mask |= joining(b, cp, mongolian);
                 var cls = UnicodeProperties.graphemeBreakClass(cp);
-                if (cp == 0x200c) barrier = BARRIER;
+                if (cp == 0x200c) {
+                    barrier = BARRIER;
+                    sequence = b.size;
+                }
                 if (mongolian && cp == 0x180e) {
                     if (face.glyphId(cp) == 0) continue;
                     mask |= MVS;
@@ -119,6 +122,7 @@ final class GlyphMapper {
                 }
                 if (id == 0 && (cp == 0x200d || cp >= 0x1f3fb && cp <= 0x1f3ff || cp == 0x20e3)) continue;
                 b.add(id, cluster, next, 1, mask | barrier, orientation);
+                int main = b.size - 1;
                 while (p < next && selector(text.codePointAt(p))) {
                     int vs = text.codePointAt(p);
                     int gid = face.glyphId(vs);
@@ -127,7 +131,7 @@ final class GlyphMapper {
                 }
                 // All marks in a grapheme share its original UTF-16 interval.
                 int ccc = cp < 0x300 ? 0 : UnicodeProperties.combiningClass(cp);
-                int i = b.size - 1;
+                int i = main;
                 if (ccc == 0) sequence = b.size;
                 else {
                     int boundary = (b.featureMasks[sequence] | barrier) & BARRIER;

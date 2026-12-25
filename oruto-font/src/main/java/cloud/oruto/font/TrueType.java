@@ -55,6 +55,7 @@ final class TrueType {
         do {
             require(p + 4 <= end && ++n <= 65536);
             flags = u16(glyf, p);
+            require(Integer.bitCount(flags & 0xc8) <= 1);
             p += 4 + ((flags & 1) != 0 ? 4 : 2)
                     + ((flags & 8) != 0 ? 2 : (flags & 64) != 0 ? 4 : (flags & 128) != 0 ? 8 : 0);
             require(p <= end);
@@ -66,25 +67,30 @@ final class TrueType {
     int metric(int glyph, boolean vertical, boolean bearing) {
         if (gvar == null) return 0;
         var s = METRIC.get();
-        long p = location(glyph), end = location(glyph+1);
-        require(p == end || p+10 <= end);
-        int paths = p == end ? 0 : s16(glyf,p);
-        require(paths >= -1 && (paths <= 0 || p+10+2L*paths <= end));
-        int n = paths < 0 ? components(p+10,end) : paths == 0 ? 0 : u16(glyf,p+8+2L*paths)+1;
-        float bound = 0;
-        if (bearing && paths != 0) {
-            s.points = s.contours = s.visits = 0;
-            decode(glyph,0,s);
-            if (s.points > 0) {
-                float extreme = vertical ? s.ys[0] : s.xs[0];
-                for (int i=1;i<s.points;i++)
-                    extreme = vertical ? Math.max(extreme,s.ys[i]) : Math.min(extreme,s.xs[i]);
-                bound = extreme - s16(glyf,p+(vertical ? 8 : 2));
-            }
-        } else gvar.apply(glyph,coords,s,0,0,-1,n);
-        var work = s.work(0);
-        if (vertical) return Math.round(work.y[n+2] - (bearing ? bound : work.y[n+3]));
-        return Math.round((bearing ? bound : work.x[n+1]) - work.x[n]);
+        try {
+            long p = location(glyph), end = location(glyph+1);
+            require(p == end || p+10 <= end);
+            int paths = p == end ? 0 : s16(glyf,p);
+            require(paths >= -1 && (paths <= 0 || p+10+2L*paths <= end));
+            int n = paths < 0 ? components(p+10,end) : paths == 0 ? 0 : u16(glyf,p+8+2L*paths)+1;
+            float bound = 0;
+            if (bearing && paths != 0) {
+                s.points = s.contours = s.visits = 0;
+                decode(glyph,0,s);
+                if (s.points > 0) {
+                    float extreme = vertical ? s.ys[0] : s.xs[0];
+                    for (int i=1;i<s.points;i++)
+                        extreme = vertical ? Math.max(extreme,s.ys[i]) : Math.min(extreme,s.xs[i]);
+                    bound = extreme - s16(glyf,p+(vertical ? 8 : 2));
+                }
+            } else gvar.apply(glyph,coords,s,0,0,-1,n);
+            var work = s.work(0);
+            if (vertical) return Math.round(work.y[n+2] - (bearing ? bound : work.y[n+3]));
+            return Math.round((bearing ? bound : work.x[n+1]) - work.x[n]);
+        } finally {
+            // Release oversized scratch arrays after decoding unusually complex glyphs.
+            if (s.xs.length > 4096) METRIC.remove();
+        }
     }
 
     /// Short locations count pairs of bytes.

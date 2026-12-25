@@ -48,7 +48,18 @@ public final class Woff1Decoder {
                 else {
                     inflater.reset();
                     inflater.setInput(input.asByteBuffer());
-                    require(inflater.inflate(table) == table.length && inflater.finished() && inflater.getRemaining() == 0);
+                    int off = 0;
+                    while (off < table.length && !inflater.finished()) {
+                        int n = inflater.inflate(table, off, table.length - off);
+                        if (n == 0) break;
+                        off += n;
+                    }
+                    // Consume the trailing Adler-32 checksum when the exact output fill did not finish in the same call.
+                    if (off == table.length && !inflater.finished()) {
+                        byte[] probe = new byte[1];
+                        require(inflater.inflate(probe) == 0 && inflater.finished());
+                    }
+                    require(off == table.length && inflater.finished() && inflater.getRemaining() == 0);
                 }
                 require(tables.put(word(data, p), table) == null);
             }

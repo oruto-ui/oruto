@@ -68,7 +68,13 @@ public final class FontFallbackChain {
             if (color(font, gid) == preferColorEmoji) return font;
             if (first == null) first = font;
         }
-        if (first != null) return first;
+        if (first != null) {
+            if (preferColorEmoji && dynamic != null) {
+                var match = lookup(codepoint, true, dynamic, false);
+                if (match != null && color(match, match.face().glyphId(codepoint))) return match;
+            }
+            return first;
+        }
         var match = dynamic == null ? null : lookup(codepoint, preferColorEmoji, dynamic, false);
         return match == null ? entries.getFirst() : match;
     }
@@ -90,7 +96,7 @@ public final class FontFallbackChain {
     private static boolean color(FontEntry font, int glyph) {
         var face = font.face();
         return face.hasColorOutlines() && face.hasColorGlyph(glyph)
-                || face.hasBitmapStrikes() && face.findBitmapGlyph(glyph, 16f) != null;
+                || face.hasBitmapStrikes() && face.hasBitmapGlyph(glyph);
     }
 
     /// Selects one face for the grapheme, honoring text presentation before emoji defaults.

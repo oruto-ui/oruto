@@ -42,8 +42,10 @@ public final class FontFace {
     private final CharacterMap cmap;
     /// Horizontal metric records.
     private final MemorySegment horizontal;
-    /// Optional vertical metrics and legacy kerning.
-    private final @Nullable MemorySegment vertical, kern, vorg;
+    /// Optional vertical metrics, legacy kerning, color, and bitmap tables.
+    final @Nullable MemorySegment vertical, kern, vorg, colr, cpal, sbix, cbdt, cblc;
+    /// Cached palette view populated lazily so parse tolerates stub CPAL tables.
+    private volatile @Nullable ColorPalette cachedPalette;
     /// Long metric counts.
     private final int hCount, vCount;
     /// Borrowed compact outlines, interpreted only on demand.
@@ -123,6 +125,11 @@ public final class FontFace {
         license = new FontEmbeddingLicense(os == null || os.byteSize() < 10 ? 0 : u16(os, 8));
         cmap = new CharacterMap(tableData(CMAP));
         kern = tableData(KERN);
+        colr = tableData(COLR);
+        cpal = tableData(CPAL);
+        sbix = tableData(SBIX);
+        cbdt = tableData(CBDT);
+        cblc = tableData(CBLC);
         require(hasTable(GLYF) == hasTable(LOCA));
         outlines = hasTable(GLYF) ? new TrueType(required(GLYF), required(LOCA), s16(head, 50), glyphCount) : null;
         cff = hasTable(CFF2) ? required(CFF2) : tableData(CFF);
@@ -154,6 +161,12 @@ public final class FontFace {
         vertical = source.vertical;
         vorg = source.vorg;
         kern = source.kern;
+        colr = source.colr;
+        cpal = source.cpal;
+        sbix = source.sbix;
+        cbdt = source.cbdt;
+        cblc = source.cblc;
+        cachedPalette = source.cachedPalette;
         hCount = source.hCount;
         vCount = source.vCount;
         cff = source.cff;
@@ -335,12 +348,12 @@ public final class FontFace {
 
     /// Both color layers and palettes are present.
     public boolean hasColorOutlines() {
-        return hasTable(COLR) && hasTable(CPAL);
+        return colr != null && cpal != null;
     }
 
     /// Embedded bitmap data is available.
     public boolean hasBitmapStrikes() {
-        return hasTable(SBIX) || hasTable(CBDT) && hasTable(CBLC);
+        return sbix != null || cbdt != null && cblc != null;
     }
 
     /// Vertical metrics are available.
@@ -546,22 +559,31 @@ public final class FontFace {
 
     /// Opens a borrowed view of the palette table.
     public @Nullable ColorPalette colorPalette() {
-        @Nullable MemorySegment table = tableData(CPAL);
-        return table == null ? null : new ColorPalette(table);
+        if (cpal == null) return null;
+        var palette = origin.cachedPalette;
+        if (palette == null) {
+            palette = new ColorPalette(cpal);
+            origin.cachedPalette = palette;
+        }
+        return palette;
     }
 
     /// Whether a vector paint graph or legacy layer list exists.
     public boolean hasColorGlyph(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
-        @Nullable MemorySegment table = tableData(COLR);
-        return table != null && Colr.find(table, glyphId) != 0;
+        return colr != null && Colr.find(colr, glyphId) != 0;
     }
 
     /// Streams design-space paints, preferring version one over legacy layers.
     public boolean paintColorGlyph(int glyphId, int paletteIndex, Color foreground, ColrPainter painter) {
         Objects.checkIndex(glyphId, glyphCount);
-        @Nullable MemorySegment table = tableData(COLR);
-        return table != null && new Colr(table, coords, glyphCount, colorPalette(), paletteIndex, foreground, painter).glyph(glyphId, 0);
+        return colr != null && new Colr(colr, coords, glyphCount, colorPalette(), paletteIndex, foreground, painter).glyph(glyphId, 0);
+    }
+
+    /// Reports whether any embedded bitmap strike contains the given glyph without allocating a slice.
+    public boolean hasBitmapGlyph(int glyphId) {
+        Objects.checkIndex(glyphId, glyphCount);
+        return Bitmaps.hasGlyph(this, glyphId);
     }
 
     /// Prefers downsampling for CBDT and the closest strike for sbix.
@@ -635,18 +657,27 @@ public final class FontFace {
     public int verticalOriginY(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
         if (vorg != null) {
+            int base = s16(vorg, 4);
             int lo = 0, hi = u16(vorg, 6);
             while (lo < hi) {
                 int mid = (lo + hi) >>> 1;
                 int offset = 8 + mid * 4;
                 int id = u16(vorg, offset);
-                if (glyphId == id) return s16(vorg, offset + 2);
+                if (glyphId == id) {
+                    base = s16(vorg, offset + 2);
+                    break;
+                }
                 if (glyphId < id) hi = mid;
                 else lo = mid + 1;
             }
-            return s16(vorg, 4);
+            if (design != null && !coords.isDefault() && design.vertical != null
+                    && design.vertical.byteSize() >= 24 && u32(design.vertical, 20) != 0) {
+                base += VariationStore.mappedDelta(design.vertical, u32(design.vertical, 4),
+                        u32(design.vertical, 20), glyphId, coords);
+            }
+            return base;
         }
-        if (vertical == null) return (verticalAdvance(glyphId) + metrics.ascent() + metrics.descent()) / 2;
+        if (vertical == null) return metrics.ascent();
         return outlines == null ? metrics.ascent() : outlines.yMax(glyphId, metrics.ascent()) + topSideBearing(glyphId);
     }
 

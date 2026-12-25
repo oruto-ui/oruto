@@ -29,17 +29,26 @@ final class ContextMatcher {
               int start, ShapingPlan plan, @Nullable GdefTable gdef, int depth, Action action) {
         if (depth >= LIMIT || budget <= 0) return -1;
         int format = t.wordAt(sub), glyph = b.glyphIds[start];
+        if (format < 1 || format > 3 || (reverse && format != 1)) return -1;
         int coverage = format == 3 ? 0 : t.coverage(t.reference(sub, sub + 2), glyph);
-        if (coverage < 0 || format < 1 || format > 3) return -1;
+        if (coverage < 0) return -1;
         int back = 0, input = 0, ahead = 0, set = 0, rules = 1;
         if (format != 3 && !reverse) {
             int p = sub + 4, key = coverage;
             if (format == 2) {
-                if (chain) { back = t.reference(sub, p); p += 2; }
+                if (chain) {
+                    int off = t.wordAt(p);
+                    back = off == 0 ? 0 : t.reference(sub, p);
+                    p += 2;
+                }
                 input = t.reference(sub, p);
                 key = t.classify(input, glyph);
                 p += 2;
-                if (chain) { ahead = t.reference(sub, p); p += 2; }
+                if (chain) {
+                    int off = t.wordAt(p);
+                    ahead = off == 0 ? 0 : t.reference(sub, p);
+                    p += 2;
+                }
             }
             if (key >= t.wordAt(p) || t.wordAt(p + 2 + key * 2) == 0) return -1;
             set = t.reference(sub, p + 2 + key * 2);
@@ -71,7 +80,8 @@ final class ContextMatcher {
                         if (t.coverage(t.reference(sub, p), id) < 0) continue rules;
                     } else {
                         int cls = part == 0 ? back : part == 1 ? input : ahead;
-                        if ((format == 1 ? id : t.classify(cls, id)) != t.wordAt(p)) continue rules;
+                        int actual = format == 1 ? id : cls == 0 ? 0 : t.classify(cls, id);
+                        if (actual != t.wordAt(p)) continue rules;
                     }
                     if (part == 1) positions[depth][j] = last = index;
                 }

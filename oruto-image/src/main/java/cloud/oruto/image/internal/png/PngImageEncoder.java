@@ -21,11 +21,11 @@ public final class PngImageEncoder implements ImageEncoder {
     }
 
     /// Writes one chunk with a checksum covering type and data.
-    private static void chunk(DataOutputStream out, int tag, byte[] data, int length) throws IOException {
+    private static void chunk(DataOutputStream out, CRC32 crc, int tag, byte[] data, int length) throws IOException {
         out.writeInt(length);
         out.writeInt(tag);
         out.write(data, 0, length);
-        var crc = new CRC32();
+        crc.reset();
         crc.update(tag >>> 24);
         crc.update(tag >>> 16);
         crc.update(tag >>> 8);
@@ -35,12 +35,12 @@ public final class PngImageEncoder implements ImageEncoder {
     }
 
     /// Emits color metadata supported by the integer PNG representation.
-    private static void color(DataOutputStream out, ColorSpace space) throws IOException {
+    private static void color(DataOutputStream out, CRC32 crc, ColorSpace space) throws IOException {
         if (space == ColorSpace.SRGB) {
-            chunk(out, SRGB, new byte[1], 1);
+            chunk(out, crc, SRGB, new byte[1], 1);
         } else if (space != ColorSpace.EXTENDED_LINEAR_SRGB) {
             var c = space.cicp();
-            chunk(out, CICP, new byte[]{(byte) c.colorPrimaries(), (byte) c.transferCharacteristics(),
+            chunk(out, crc, CICP, new byte[]{(byte) c.colorPrimaries(), (byte) c.transferCharacteristics(),
                     (byte) c.matrixCoefficients(), (byte) (c.fullRange() ? 1 : 0)}, 4);
         }
     }
@@ -140,9 +140,10 @@ public final class PngImageEncoder implements ImageEncoder {
         fields.set(INT, 4, source.height());
         header[8] = (byte) (size * 8);
         header[9] = (byte) type;
-        chunk(out, IHDR, header, 13);
+        var crc = new CRC32();
+        chunk(out, crc, IHDR, header, 13);
         if (options.preserveMetadata()) {
-            color(out, source.colorSpace());
+            color(out, crc, source.colorSpace());
         }
 
         byte[] input = new byte[source.width() * format.bytesPerPixel()];
@@ -164,7 +165,7 @@ public final class PngImageEncoder implements ImageEncoder {
                 while (last ? !deflater.finished() : !deflater.needsInput()) {
                     used += deflater.deflate(compressed, used, compressed.length - used);
                     if (used == compressed.length) {
-                        chunk(out, IDAT, compressed, used);
+                        chunk(out, crc, IDAT, compressed, used);
                         used = 0;
                         check(options.cancellationToken());
                     }
@@ -174,12 +175,12 @@ public final class PngImageEncoder implements ImageEncoder {
                 previous = swap;
             }
             if (used != 0) {
-                chunk(out, IDAT, compressed, used);
+                chunk(out, crc, IDAT, compressed, used);
             }
         } finally {
             deflater.end();
         }
         check(options.cancellationToken());
-        chunk(out, IEND, new byte[0], 0);
+        chunk(out, crc, IEND, new byte[0], 0);
     }
 }

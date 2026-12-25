@@ -179,7 +179,8 @@ public final class QoiImageDecoder implements ImageDecoder {
                     throw new ImageLimitExceededException("Padded buffer exceeds decode budget");
                 }
                 if (pixels.width() != crop.width() || pixels.height() != crop.height()
-                        || pixels.pixelFormat() != format || pixels.alphaMode() != alpha || pixels.colorSpace() != space) {
+                        || pixels.pixelFormat() != format || pixels.alphaMode() != alpha
+                        || pixels.colorSpace() != space || pixels.segment().isReadOnly()) {
                     throw new IllegalArgumentException("Allocator returned incompatible pixels");
                 }
                 new QoiReader(data.asSlice(14, data.byteSize() - 22)).decode(header, options, crop, pixels);

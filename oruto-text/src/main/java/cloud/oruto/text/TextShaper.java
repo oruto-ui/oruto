@@ -110,7 +110,7 @@ final class TextShaper implements ContextMatcher.Action {
                 }
                 case 4 -> {
                     output.reset(0);
-                    int last = ligature(table, sub, depth == 0 ? mask : COMMON, i, classes, vert);
+                    int last = ligature(table, sub, depth == 0 ? plan.masks[lookup] : COMMON, i, classes, vert);
                     if (last < 0) continue;
                     input.replace(i, last + 1, output);
                     return i + output.size;

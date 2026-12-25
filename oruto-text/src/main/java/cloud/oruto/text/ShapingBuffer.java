@@ -22,8 +22,8 @@ final class ShapingBuffer {
     int[] featureMasks = new int[0];
     /// Positive inline advances and screen-space placement deltas.
     float[] advances = new float[0], xOffset = new float[0], yOffset = new float[0];
-    /// Physical pen increments after GPOS and engine rotation.
-    float[] xAdvance = new float[0], yAdvance = new float[0];
+    /// Cross-axis pen increment after GPOS and engine rotation.
+    float[] crossAdvance = new float[0];
     /// Engine rotation after font substitutions.
     GlyphOrientation[] orientations = new GlyphOrientation[0];
     /// Inline pen position used to resolve attachment distances.
@@ -55,8 +55,7 @@ final class ShapingBuffer {
         featureMasks = Arrays.copyOf(featureMasks, n);
         advances = Arrays.copyOf(advances, n);
         origins = Arrays.copyOf(origins, n);
-        xAdvance = Arrays.copyOf(xAdvance, n);
-        yAdvance = Arrays.copyOf(yAdvance, n);
+        crossAdvance = Arrays.copyOf(crossAdvance, n);
         xOffset = Arrays.copyOf(xOffset, n);
         yOffset = Arrays.copyOf(yOffset, n);
         cursiveParent = Arrays.copyOf(cursiveParent, n);
@@ -78,7 +77,7 @@ final class ShapingBuffer {
         ligatureComponentCount[size] = components;
         featureMasks[size] = mask;
         orientations[size] = orientation;
-        xAdvance[size] = yAdvance[size] = xOffset[size] = yOffset[size] = 0;
+        crossAdvance[size] = xOffset[size] = yOffset[size] = 0;
         attachment[size] = -1;
         size++;
     }
