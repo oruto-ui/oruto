@@ -134,6 +134,7 @@ final class CatalogParser {
                     int cursor = pos, limit = end;
                     pos = target.start();
                     end = target.end();
+                    skip();
                     parts.addAll(pattern(""));
                     expanding.remove(term);
                     pos = cursor;
@@ -214,7 +215,10 @@ final class CatalogParser {
                 if (!branch.fallback() && !category(branch.key()) && !NUMBER.matcher(branch.key()).matches())
                     throw error("Invalid plural key " + branch.key());
             }
-            boolean decimal = selector.format().equals("number") || branches.stream().anyMatch(b -> b.key().contains("."));
+            boolean decimal = selector.format().equals("number")
+                    || selector.format().equals("currency")
+                    || selector.format().equals("percent")
+                    || branches.stream().anyMatch(b -> b.key().contains("."));
             bind(selector.name(), decimal ? ParamType.DOUBLE : ParamType.LONG, true);
         } else bind(selector.name(), ParamType.STRING, true);
         return new Select(selector, numeric, "ordinal".equals(selector.options().get("select")), branches);
@@ -273,12 +277,23 @@ final class CatalogParser {
         return new Variable(id, format, options, true);
     }
 
-    /// Rejects malformed options before Java emission.
+    /// Rejects malformed or inapplicable options before Java emission.
     private void validate(String format, Map<String, String> options) {
         try {
             for (var option : options.entrySet()) {
+                String key = option.getKey();
                 String value = option.getValue();
-                switch (option.getKey()) {
+                boolean allowed = switch (key) {
+                    case "minimumFractionDigits" -> format.equals("number");
+                    case "maximumFractionDigits" -> format.equals("number") || format.equals("percent");
+                    case "style" -> format.equals("date");
+                    case "dateStyle", "timeStyle" -> format.equals("date") || format.equals("datetime");
+                    case "currency" -> format.equals("currency");
+                    case "select" -> format.equals("integer") || format.equals("number");
+                    default -> false;
+                };
+                if (!allowed) throw error("Unsupported option " + key + " for " + (format.isEmpty() ? "plain" : format));
+                switch (key) {
                     case "minimumFractionDigits", "maximumFractionDigits" -> {
                         if (Integer.parseInt(value) < 0 || Integer.parseInt(value) > 340) throw error("Invalid precision");
                     }
@@ -287,7 +302,7 @@ final class CatalogParser {
                     case "select" -> {
                         if (!value.equals("ordinal") && !value.equals("cardinal")) throw error("Invalid selection");
                     }
-                    default -> throw error("Unknown option " + option.getKey());
+                    default -> throw error("Unknown option " + key);
                 }
             }
             if (format.equals("currency") && !options.containsKey("currency")) throw error("Missing currency");

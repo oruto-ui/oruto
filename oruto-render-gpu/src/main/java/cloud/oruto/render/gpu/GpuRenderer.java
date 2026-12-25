@@ -167,7 +167,7 @@ public final class GpuRenderer implements AutoCloseable {
 
     /// Selects physical text rasterization for subsequent frames. Repaint the entire target after changes.
     public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
-        batcher.order = device.capabilities().supportsDualSourceBlend() ? layout : SubpixelLayout.NONE;
+        batcher.order = device.capabilities().supportsDualSourceBlending() ? layout : SubpixelLayout.NONE;
         batcher.hinting = hinting;
     }
 }

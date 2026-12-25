@@ -132,11 +132,23 @@ public final class ReactiveContext {
         if (observer != null) {
             int affected = dirty.size();
             propagate();
+            @Nullable Throwable primary = null;
             try {
                 observer.callback.onSignalPublished(source.birth, source instanceof Signal<?> s ? s.debugLabel() : null,
                         source.version, affected);
+            } catch (RuntimeException | Error ex) {
+                primary = ex;
+                throw ex;
             } finally {
-                flush();
+                try {
+                    flush();
+                } catch (RuntimeException | Error later) {
+                    if (primary != null) {
+                        if (primary != later) primary.addSuppressed(later);
+                    } else {
+                        throw later;
+                    }
+                }
             }
         } else {
             propagate();

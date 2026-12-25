@@ -64,7 +64,11 @@ public final class LocaleFormatter {
     public static String formatByteSize(Locale locale, long bytes) {
         double value = bytes;
         int unit = 0;
-        while (Math.abs(value) >= 1024) { value /= 1024; unit++; }
+        // Promote before formatting so values rounding to 1024.0 display as 1 of the next unit.
+        while (unit < 6 && (Math.abs(value) >= 1024 || Math.rint(Math.abs(value) * 10) / 10 >= 1024)) {
+            value /= 1024;
+            unit++;
+        }
         return formatNumber(locale, value, 0, 1) + " " + switch (unit) {
             case 0 -> "B"; case 1 -> "KiB"; case 2 -> "MiB"; case 3 -> "GiB";
             case 4 -> "TiB"; case 5 -> "PiB"; default -> "EiB";

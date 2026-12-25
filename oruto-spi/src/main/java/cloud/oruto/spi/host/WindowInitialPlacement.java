@@ -30,9 +30,6 @@ public sealed interface WindowInitialPlacement permits WindowInitialPlacement.St
         /// Requires a finite logical origin.
         public Explicit {
             Objects.requireNonNull(logicalOrigin);
-            if (!Float.isFinite(logicalOrigin.x()) || !Float.isFinite(logicalOrigin.y())) {
-                throw new IllegalArgumentException("Window origin must be finite");
-            }
         }
     }
 

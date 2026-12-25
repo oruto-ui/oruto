@@ -80,12 +80,21 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
         synchronized (this) {
             check();
             boolean resize = arena == null || w != width || h != height || type != format;
-            boolean all = resize || shared != null || alpha != premultiplied || dirty.isEmpty();
+            boolean all = resize || shared != null || frame3d != null || alpha != premultiplied || dirty.isEmpty();
             if (resize) {
+                int newStride = w * type.bytesPerPixel();
+                var nextArena = Arena.ofShared();
+                MemorySegment nextStaging;
+                try {
+                    nextStaging = nextArena.allocate((long) newStride * h, 8);
+                } catch (RuntimeException | Error ex) {
+                    nextArena.close();
+                    throw ex;
+                }
                 if (arena != null) arena.close();
-                arena = Arena.ofShared();
-                stride = w * type.bytesPerPixel();
-                staging = arena.allocate((long) stride * h, 8);
+                arena = nextArena;
+                staging = nextStaging;
+                stride = newStride;
                 width = w;
                 height = h;
                 format = type;
@@ -146,10 +155,11 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
         @Nullable var generated = lazySupplier.get();
         if (generated == null) return null;
         synchronized (this) {
-            if (!closed && revision == lazyRevision && pixels == null) {
-                pixels = generated;
-            }
-            return pixels != null ? pixels : generated;
+            if (closed || shared != null) return null;
+            if (pixels != null) return pixels;
+            if (revision != lazyRevision) return null;
+            pixels = generated;
+            return generated;
         }
     }
 

@@ -14,17 +14,19 @@ public final class LocaleMatcher {
     public static Locale resolve(Locale requested, @Unmodifiable Collection<Locale> supported, Locale fallback) {
         if (supported.contains(requested)) return requested;
         String lang = requested.getLanguage();
+        if (lang.isEmpty()) return fallback;
         String script = scriptOf(requested);
         int best = 0;
         Locale match = fallback;
         for (Locale candidate : supported) {
             if (!candidate.getLanguage().equals(lang)) continue;
-            boolean region = candidate.getCountry().equals(requested.getCountry());
+            boolean region = !requested.getCountry().isEmpty() && candidate.getCountry().equals(requested.getCountry());
             boolean same = scriptOf(candidate).equals(script);
             boolean generic = candidate.getScript().isEmpty() && candidate.getCountry().isEmpty();
             int rank;
             if (requested.stripExtensions().equals(candidate)) rank = 100;
             else if (!script.isEmpty() && same && region && !candidate.getScript().isEmpty()) rank = 90;
+            else if (script.equals("Hant") && same && region) rank = 87;
             else if (script.equals("Hant") && same && candidate.getCountry().equals("TW")) rank = 85;
             else if (!script.isEmpty() && script.equals(candidate.getScript()) && candidate.getCountry().isEmpty()) rank = 80;
             else if (region && candidate.getScript().isEmpty() && !candidate.getCountry().isEmpty() && (same || scriptOf(candidate).isEmpty())) rank = 70;

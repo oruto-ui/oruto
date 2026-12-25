@@ -24,6 +24,7 @@ final class BundleCodegenCompilationTest {
                     .tooltip = Open
                 count = { $n -> [0] none [one] one *[other] { INTEGER($n) } clips }
                 amount = { NUMBER($value, minimumFractionDigits: 2) }
+                ratio = { $r -> [0.0] zero *[other] other }
                 mode = { $action -> [edit] { $n -> [one] single *[other] several } *[other] view }
                 """);
         Files.writeString(input.resolve("test_zh-CN.mf2"), """
@@ -58,6 +59,7 @@ final class BundleCodegenCompilationTest {
                         assert en.count(1).equals("one");
                         assert en.count(4).equals("4 clips");
                         assert en.amount(2.0).equals("2.00");
+                        assert en.ratio(Double.NaN).equals("other");
                         assert en.mode("edit", 2).equals("several");
                         var zh = Messages.forLocale(Locale.CHINA);
                         assert zh.count(3).equals("3 项");

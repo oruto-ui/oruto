@@ -53,18 +53,35 @@ public final class GameControllerDb {
                 return pressed(source, rawButtons, rawAxes, rawHats) ? 1f : 0f;
             if (i < 0 || i >= rawAxes.length || !Float.isFinite(rawAxes[i])) return 0;
             float v = Math.clamp(inverted ? -rawAxes[i] : rawAxes[i], -1f, 1f);
-            if (axis != GamepadAxis.LEFT_TRIGGER && axis != GamepadAxis.RIGHT_TRIGGER) return v;
+            if (axis != GamepadAxis.LEFT_TRIGGER && axis != GamepadAxis.RIGHT_TRIGGER) {
+                return direction == 0 ? v : Math.max(0f, direction < 0 ? -v : v);
+            }
             return direction == 0 ? (v + 1f) * .5f : Math.max(0f, direction < 0 ? -v : v);
         }
     }
 
+    /// Precompiled GUID format pattern.
+    private static final Pattern GUID_PATTERN = Pattern.compile("[a-fA-F0-9]{32}");
     /// SDL input grammar.
     private static final Pattern SOURCE = Pattern.compile("b([0-9]+)|([+-]?)a([0-9]+)(~?)|h([0-9]+)\\.([0-9]+)");
-    /// Names in positional button order.
-    private static final String @Unmodifiable [] BUTTONS = ("a b x y dpup dpdown dpleft dpright leftshoulder "
-            + "rightshoulder leftstick rightstick back start guide misc1 paddle1 paddle2 paddle3 paddle4").split(" ");
-    /// Names in axis order.
-    private static final String @Unmodifiable [] AXES = "leftx lefty rightx righty lefttrigger righttrigger".split(" ");
+    /// Names mapped to positional buttons.
+    private static final @Unmodifiable Map<String, GamepadButton> BUTTON_MAP = index(
+            ("a b x y dpup dpdown dpleft dpright leftshoulder rightshoulder leftstick rightstick "
+                    + "back start guide misc1 paddle1 paddle2 paddle3 paddle4").split(" "),
+            GamepadButton.values());
+    /// Names mapped to analog axes.
+    private static final @Unmodifiable Map<String, GamepadAxis> AXIS_MAP = index(
+            "leftx lefty rightx righty lefttrigger righttrigger".split(" "),
+            GamepadAxis.values());
+    /// Cached built-in mapping database.
+    private static final GameControllerDb BUILTINS = buildBuiltins();
+
+    /// Builds an immutable name-to-enum lookup map.
+    private static <E> @Unmodifiable Map<String, E> index(String[] names, E[] values) {
+        var map = new HashMap<String, E>(names.length * 2);
+        for (int i = 0; i < names.length; i++) map.put(names[i], values[i]);
+        return Map.copyOf(map);
+    }
     /// GUID and platform index.
     private final @Unmodifiable Map<String, Mapping> rows;
 
@@ -87,6 +104,11 @@ public final class GameControllerDb {
 
     /// Common USB identities and positional layouts.
     public static GameControllerDb withBuiltins() {
+        return BUILTINS;
+    }
+
+    /// Constructs the cached built-in mapping database once.
+    private static GameControllerDb buildBuiltins() {
         var text = new StringBuilder();
         for (String row : List.of("045e028e Xbox 360", "045e02d1 Xbox One", "045e02ea Xbox One S",
                 "045e0b12 Xbox Series", "045e0b13 Xbox Series Wireless", "045e02dd Xbox One", "054c05c4 DualShock 4", "054c09cc DualShock 4", "054c0ce6 DualSense",
@@ -131,7 +153,7 @@ public final class GameControllerDb {
         var result = new HashMap<>(rows);
         dbText.lines().map(String::strip).filter(line -> !line.startsWith("#")).forEach(line -> {
             var fields = line.split(",");
-            if (fields.length < 3 || !fields[0].matches("[a-fA-F0-9]{32}")) return;
+            if (fields.length < 3 || !GUID_PATTERN.matcher(fields[0]).matches()) return;
             var guid = fields[0].toLowerCase(Locale.ROOT);
             @Nullable String platform = null;
             var buttons = new EnumMap<GamepadButton, Binding>(GamepadButton.class);
@@ -142,10 +164,10 @@ public final class GameControllerDb {
                 if (pair[0].equals("platform")) { platform = pair[1].strip(); continue; }
                 @Nullable var source = parse(pair[1]);
                 if (source == null) continue;
-                int b = Arrays.asList(BUTTONS).indexOf(pair[0]);
-                int a = Arrays.asList(AXES).indexOf(pair[0]);
-                if (b >= 0) buttons.put(GamepadButton.values()[b], source);
-                if (a >= 0) axes.put(GamepadAxis.values()[a], source);
+                @Nullable GamepadButton b = BUTTON_MAP.get(pair[0]);
+                @Nullable GamepadAxis a = AXIS_MAP.get(pair[0]);
+                if (b != null) buttons.put(b, source);
+                if (a != null) axes.put(a, source);
             }
             result.put(guid + Objects.toString(platform, "").toLowerCase(Locale.ROOT),
                     new Mapping(guid, fields[1], platform, buttons, axes));

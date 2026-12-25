@@ -45,8 +45,9 @@ public final class Win32Clipboard implements ClipboardCapability {
     /// Binds an isolated, noninteractive window station in a disposable process before any HWND exists.
     public static void isolateProcess() {
         try (var arena = Arena.ofConfined()) {
-            // CWF_CREATE_ONLY prevents accidentally joining an existing station.
-            var station = CreateWindowStationW.handle(NULL, 1, 0x02000000, NULL);
+            // Use a unique name with CWF_CREATE_ONLY so we never collide with or join an existing station.
+            var name = "Oruto-" + ProcessHandle.current().pid() + "-" + System.nanoTime();
+            var station = CreateWindowStationW.handle(arena.allocateFrom(name, UTF_16LE), 1, 0x02000000, NULL);
             SetProcessWindowStation.check(station);
             var desktop = CreateDesktopW.handle(arena.allocateFrom("Oruto", UTF_16LE), NULL, NULL, 0, 0x02000000, NULL);
             SetThreadDesktop.check(desktop);

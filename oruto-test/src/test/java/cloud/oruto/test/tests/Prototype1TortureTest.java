@@ -228,6 +228,14 @@ final class Prototype1TortureTest {
                 assertThrows(AssertionError.class, () -> GoldenAssert.assertPixelBufferEquals(a, b, 0));
             }
         }
+        try (var a = PixelBuffer.allocateHeap(1, 1, PixelFormat.RGBA16_FLOAT, AlphaMode.OPAQUE, ColorSpace.SRGB);
+             var b = PixelBuffer.allocateHeap(1, 1, PixelFormat.RGBA16_FLOAT, AlphaMode.OPAQUE, ColorSpace.SRGB)) {
+            a.segment().set(ValueLayout.JAVA_SHORT_UNALIGNED, 0, (short) 0x7e00);
+            b.segment().set(ValueLayout.JAVA_SHORT_UNALIGNED, 0, (short) 0x7e00);
+            assertThrows(AssertionError.class, () -> GoldenAssert.assertPixelBufferEquals(a, b, 0));
+            b.segment().set(ValueLayout.JAVA_SHORT_UNALIGNED, 0, (short) 0x7c00);
+            assertThrows(AssertionError.class, () -> GoldenAssert.assertPixelBufferEquals(a, b, 1));
+        }
     }
 
     /// A stalled publication exposes the writer state at the virtual deadline.

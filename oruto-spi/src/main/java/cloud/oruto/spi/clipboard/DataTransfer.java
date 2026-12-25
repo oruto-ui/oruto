@@ -74,10 +74,10 @@ public final class DataTransfer {
         return decode(TEXT_HTML);
     }
 
-    /// Decodes one optional text format.
+    /// Decodes one optional text format without allocating a defensive byte copy.
     private @Nullable String decode(String mime) {
-        byte @Nullable [] value = getBytes(mime);
-        return value == null ? null : new String(value, UTF_8);
+        @Nullable Entry entry = entries.get(mime);
+        return entry == null ? null : entry.decodeUtf8();
     }
 
     /// A caller-owned copy, evaluating a delayed entry on its first read.
@@ -105,11 +105,22 @@ public final class DataTransfer {
             return supplier != null;
         }
 
-        /// Retains neither caller-owned arrays nor mutable views.
-        synchronized byte[] copy() {
+        /// Decodes the stored payload as UTF-8 without exposing or cloning the backing array.
+        synchronized String decodeUtf8() {
             if (supplier != null) {
                 bytes = supplier.get().clone();
                 supplier = null;
+            }
+            return new String(Objects.requireNonNull(bytes), UTF_8);
+        }
+
+        /// Retains neither caller-owned arrays nor mutable views.
+        synchronized byte[] copy() {
+            if (supplier != null) {
+                byte[] fresh = supplier.get().clone();
+                bytes = fresh;
+                supplier = null;
+                return fresh.clone();
             }
             return Objects.requireNonNull(bytes).clone();
         }
@@ -126,12 +137,14 @@ public final class DataTransfer {
 
         /// Adds plain text.
         public Builder putText(String text) {
-            return putBytes(TEXT_PLAIN, text.getBytes(UTF_8));
+            entries.put(TEXT_PLAIN, new Entry(text.getBytes(UTF_8), null));
+            return this;
         }
 
         /// Adds an HTML fragment.
         public Builder putHtml(String html) {
-            return putBytes(TEXT_HTML, html.getBytes(UTF_8));
+            entries.put(TEXT_HTML, new Entry(html.getBytes(UTF_8), null));
+            return this;
         }
 
         /// Copies the bytes immediately.

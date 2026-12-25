@@ -215,7 +215,9 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     /// Premultiplies clipped sRGB by alpha before quantization.
     public int toPremultipliedRgba8() {
         Color rgb = toSrgb();
-        return srgb(Math.clamp(rgb.c0, 0f, 1f) * alpha, Math.clamp(rgb.c1, 0f, 1f) * alpha,
-                Math.clamp(rgb.c2, 0f, 1f) * alpha, alpha).toRgba8();
+        return quantize(Math.clamp(rgb.c0, 0f, 1f) * alpha) << 24
+                | quantize(Math.clamp(rgb.c1, 0f, 1f) * alpha) << 16
+                | quantize(Math.clamp(rgb.c2, 0f, 1f) * alpha) << 8
+                | quantize(alpha);
     }
 }

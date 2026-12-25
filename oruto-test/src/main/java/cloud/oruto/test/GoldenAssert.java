@@ -13,6 +13,11 @@ public final class GoldenAssert {
     /// Static assertions only.
     private GoldenAssert() {}
 
+    /// Distinguishes IEEE-754 binary16 NaN values from finite and infinite ordered codes.
+    private static boolean isHalfNaN(short bits) {
+        return (bits & 0x7fff) > 0x7c00;
+    }
+
     /// Reads channels in native order. Signed half values are ordered around a common zero.
     private static int read(MemorySegment data, long offset, PixelFormat format) {
         if (format.bytesPerPixel() <= 4) return Byte.toUnsignedInt(data.get(ValueLayout.JAVA_BYTE, offset));
@@ -34,13 +39,22 @@ public final class GoldenAssert {
             throw new AssertionError("Incompatible pixel dimensions, format, alpha mode or color space");
         }
         int channels = format.bytesPerPixel() / step;
+        long rowChannels = (long) expected.width() * channels;
         var a = expected.segment();
         var b = actual.segment();
         for (int y = 0; y < expected.height(); y++) {
             long left = expected.rowOffset(y), right = actual.rowOffset(y);
-            for (int i = 0; i < expected.width() * channels; i++) {
-                int x = read(a, left + i * step, format);
-                int z = read(b, right + i * step, format);
+            for (long i = 0; i < rowChannels; i++) {
+                long offA = left + i * step;
+                long offB = right + i * step;
+                if (format == PixelFormat.RGBA16_FLOAT
+                        && (isHalfNaN(a.get(ValueLayout.JAVA_SHORT_UNALIGNED, offA))
+                        || isHalfNaN(b.get(ValueLayout.JAVA_SHORT_UNALIGNED, offB)))) {
+                    throw new AssertionError("Pixel (" + i / channels + ", " + y + "), channel " + i % channels
+                            + " contains NaN");
+                }
+                int x = read(a, offA, format);
+                int z = read(b, offB, format);
                 if (Math.abs(x - z) > maxChannelTolerance) {
                     throw new AssertionError("Pixel (" + i / channels + ", " + y + "), channel " + i % channels
                             + " expected " + x + " but was " + z + " with tolerance " + maxChannelTolerance);

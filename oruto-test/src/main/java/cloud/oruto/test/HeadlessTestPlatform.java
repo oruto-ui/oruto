@@ -9,7 +9,6 @@ import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.EditApplyResult;
 import cloud.oruto.core.control.TextEditTransaction;
-import cloud.oruto.core.control.TextInput;
 import cloud.oruto.core.control.TextInputClient;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.input.HitTestEntry;
@@ -246,11 +245,6 @@ public final class HeadlessTestPlatform implements AutoCloseable {
         commit();
     }
 
-    /// Applies one input-method transaction to an active field in this host.
-    public EditApplyResult applyTextEdit(TextInput input, TextEditTransaction tx) {
-        return applyTextEdit((TextInputClient) input, tx);
-    }
-
     /// Applies a transaction to an attached single-line or multiline client.
     public EditApplyResult applyTextEdit(TextInputClient input, TextEditTransaction tx) {
         if (!(input instanceof Widget widget) || !widget.isMounted() || runtime.semanticsBus().node(widget, null) == null) {
@@ -289,11 +283,14 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     /// Retires the mounted tree and all retained render resources.
     @Override
     public void close() {
-        subscription.close();
         try {
-            runtime.close();
+            subscription.close();
         } finally {
-            renderer.trimScratchMemory();
+            try {
+                runtime.close();
+            } finally {
+                renderer.trimScratchMemory();
+            }
         }
     }
 }

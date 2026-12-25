@@ -60,5 +60,16 @@ final class FluentAndMf2ParserValidatorTest {
         var conflict = FluentParser.parse("base", "a-b = A\na.b = B");
         assertThrows(I18nCompileException.class, () -> BundleCodegen.generate("demo", "Messages", Locale.ENGLISH,
                 Map.of(Locale.ENGLISH, conflict), MissingKeyPolicy.ERROR));
+        var term = FluentParser.parse("term.ftl", "-brand =\n    Oruto\nmsg = { -brand } UI");
+        assertEquals("Oruto", ((MessagePart.Literal) term.entries().get("msg").parts().getFirst()).text());
+        assertThrows(I18nCompileException.class, () -> FluentParser.parse("bad.ftl", "x = { PERCENT($v, minimumFractionDigits: 2) }"));
+        var currencySelect = Mf2Parser.parse("cur.mf2", """
+                total = .input {$v :currency currency=USD}
+                    .match $v 0 {{free}} * {{{$v :currency currency=USD}}}
+                """);
+        assertEquals(ParamType.DOUBLE, currencySelect.entries().get("total").parameters().get("v"));
+        var pkg = BundleCodegen.generate("cloud.example.locale", "Messages", Locale.ENGLISH,
+                Map.of(Locale.ENGLISH, term), MissingKeyPolicy.ERROR);
+        assertTrue(pkg.contains("package cloud.example.locale;"));
     }
 }

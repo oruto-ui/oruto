@@ -13,11 +13,11 @@ abstract class Computation extends Node {
     /// Initial evaluation always runs the supplier.
     int state = DIRTY;
     /// At most one link per distinct source regardless of repeated reads.
-    private final IdentityHashMap<Node, Dependency> links = new IdentityHashMap<>();
+    private final IdentityHashMap<Node, Dependency> links = new IdentityHashMap<>(4);
     /// Read order of the preceding evaluation.
-    private ArrayList<Dependency> inputs = new ArrayList<>();
+    private ArrayList<Dependency> inputs = new ArrayList<>(4);
     /// Fresh list reused across evaluations.
-    private ArrayList<Dependency> collecting = new ArrayList<>();
+    private ArrayList<Dependency> collecting = new ArrayList<>(4);
     /// Monotonic dependency collection stamp.
     private long evaluation;
     /// Source revision at last validation, for disconnected nodes.
@@ -123,6 +123,17 @@ abstract class Computation extends Node {
             inputs = collecting;
             collecting = old;
         }
+    }
+
+    /// Drops all upstream dependency links and references immediately.
+    final void clearDependencies() {
+        if (watching) {
+            watching = false;
+            for (var link : links.values()) link.disconnect();
+        }
+        links.clear();
+        inputs.clear();
+        collecting.clear();
     }
 
     /// Reports whether the derived value changed.

@@ -16,7 +16,9 @@ public interface SharedTextureImportCapability {
     ImportedTexture importSharedTexture(SharedTextureDescriptor descriptor);
     /// Rejects mismatched handles before touching a native resource.
     default void validateImport(SharedTextureDescriptor descriptor) {
-        if (!supportsSharedImport() || descriptor.kind() != handleKind() || descriptor.format() == GpuTextureFormat.R8_UNORM)
+        if (!supportsSharedImport() || descriptor.kind() != handleKind()
+                || descriptor.format() == GpuTextureFormat.R8_UNORM
+                || descriptor.format() == GpuTextureFormat.DEPTH32_FLOAT)
             throw new UnsupportedOperationException("Unsupported shared texture");
     }
 }

@@ -14,6 +14,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
+import static java.nio.charset.StandardCharsets.UTF_16LE;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.*;
@@ -73,6 +74,7 @@ public final class Win32ClipboardTest {
 
     /// The isolated station is required before any clipboard write.
     public static void main(String[] args) throws Throwable {
+        if (windowStationAccessDenied()) System.exit(77);
         Win32Clipboard.isolateProcess();
         if (accessDenied()) System.exit(77);
         var onShutdown = new AtomicInteger();
@@ -131,6 +133,31 @@ public final class Win32ClipboardTest {
             assertEquals(0, onShutdown.get());
         }
         assertEquals(1, onShutdown.get());
+    }
+
+    /// Only ERROR_ACCESS_DENIED when creating an isolated station indicates an unavailable test prerequisite.
+    @SuppressWarnings("restricted")
+    private static boolean windowStationAccessDenied() throws Throwable {
+        try (var arena = Arena.ofConfined()) {
+            var library = SymbolLookup.libraryLookup("user32.dll", arena);
+            var linker = Linker.nativeLinker();
+            var create = linker.downcallHandle(library.find("CreateWindowStationW").orElseThrow(),
+                    FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
+                    Linker.Option.captureCallState("GetLastError"));
+            var state = arena.allocate(Linker.Option.captureStateLayout());
+            var name = arena.allocateFrom("OrutoProbe-" + ProcessHandle.current().pid() + "-" + System.nanoTime(), UTF_16LE);
+            var station = (MemorySegment) create.invokeExact(state, name, 1, 0x02000000, MemorySegment.NULL);
+            if (station.address() == 0) {
+                int error = state.get(JAVA_INT, Linker.Option.captureStateLayout()
+                        .byteOffset(MemoryLayout.PathElement.groupElement("GetLastError")));
+                if (error == 5) return true;
+                throw new IllegalStateException("CreateWindowStationW probe failed with Win32 error " + error);
+            }
+            var close = linker.downcallHandle(library.find("CloseWindowStation").orElseThrow(),
+                    FunctionDescriptor.of(JAVA_INT, ADDRESS));
+            assertNotEquals(0, (int) close.invokeExact(station));
+            return false;
+        }
     }
 
     /// Only ERROR_ACCESS_DENIED on the private station indicates an unavailable test prerequisite.

@@ -47,6 +47,18 @@ final class Effect extends Computation implements Runnable {
         }
     }
 
+    /// Runs the initial evaluation and disposes immediately on failure before pending flushes run.
+    void runInitial() {
+        context.batch(() -> {
+            try {
+                execute();
+            } catch (RuntimeException | Error ex) {
+                dispose();
+                throw ex;
+            }
+        });
+    }
+
     /// Executes on the writer inside a batch, ignoring stale jobs after disposal.
     @Override
     public void run() {
@@ -82,6 +94,6 @@ final class Effect extends Computation implements Runnable {
     void dispose() {
         if (body == null) return;
         body = null;
-        watch(false);
+        clearDependencies();
     }
 }

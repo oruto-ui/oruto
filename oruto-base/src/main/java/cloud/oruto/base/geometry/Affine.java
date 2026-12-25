@@ -76,17 +76,18 @@ public record Affine(float m00, float m01, float m02, float m10, float m11, floa
         return new Point(m00 * p.x() + m01 * p.y() + m02, m10 * p.x() + m11 * p.y() + m12);
     }
 
-    /// Bounds the four transformed corners.
+    /// Bounds the four transformed corners without intermediate point allocations.
     public Rect transformBounds(Rect rect) {
-        Point a = transform(new Point(rect.x(), rect.y()));
-        Point b = transform(new Point(rect.maxX(), rect.y()));
-        Point c = transform(new Point(rect.x(), rect.maxY()));
-        Point d = transform(new Point(rect.maxX(), rect.maxY()));
+        float x0 = rect.x(), y0 = rect.y(), x1 = rect.maxX(), y1 = rect.maxY();
+        float ax = m00 * x0 + m01 * y0 + m02, ay = m10 * x0 + m11 * y0 + m12;
+        float bx = m00 * x1 + m01 * y0 + m02, by = m10 * x1 + m11 * y0 + m12;
+        float cx = m00 * x0 + m01 * y1 + m02, cy = m10 * x0 + m11 * y1 + m12;
+        float dx = m00 * x1 + m01 * y1 + m02, dy = m10 * x1 + m11 * y1 + m12;
         return Rect.ofLTRB(
-                Math.min(Math.min(a.x(), b.x()), Math.min(c.x(), d.x())),
-                Math.min(Math.min(a.y(), b.y()), Math.min(c.y(), d.y())),
-                Math.max(Math.max(a.x(), b.x()), Math.max(c.x(), d.x())),
-                Math.max(Math.max(a.y(), b.y()), Math.max(c.y(), d.y())));
+                Math.min(Math.min(ax, bx), Math.min(cx, dx)),
+                Math.min(Math.min(ay, by), Math.min(cy, dy)),
+                Math.max(Math.max(ax, bx), Math.max(cx, dx)),
+                Math.max(Math.max(ay, by), Math.max(cy, dy)));
     }
 
     /// Tests for an unchanged coordinate system.

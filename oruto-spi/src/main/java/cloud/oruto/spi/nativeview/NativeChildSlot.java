@@ -28,11 +28,14 @@ public abstract class NativeChildSlot implements NativeViewHandle, NativeHandleC
         return !closed && type == NativeHandleCapability.class ? type.cast(this) : null;
     }
     /// Installs the application shortcut filter.
-    @Override public final void setAcceleratorPreemptor(@Nullable Predicate<HostKeyEvent> value) { keys = value; }
+    @Override public final void setAcceleratorPreemptor(@Nullable Predicate<HostKeyEvent> value) {
+        if (!closed) keys = value;
+    }
     /// Tests a key before the engine processes it.
     @Override public boolean preempt(HostKeyEvent event) { return keys != null && keys.test(event); }
     /// Replays existing geometry for late attachment.
     @Override public final void setPlacementListener(@Nullable Consumer<NativeViewPlacement> value) {
+        if (closed) return;
         listener = value;
         if (value != null && last != null) value.accept(last);
     }
@@ -61,7 +64,10 @@ public abstract class NativeChildSlot implements NativeViewHandle, NativeHandleC
         closed = true;
         listener = null;
         keys = null;
-        remove.accept(this);
-        destroySlot();
+        try {
+            remove.accept(this);
+        } finally {
+            destroySlot();
+        }
     }
 }

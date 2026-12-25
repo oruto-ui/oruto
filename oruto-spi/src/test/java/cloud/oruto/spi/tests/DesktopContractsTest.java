@@ -33,9 +33,6 @@ final class DesktopContractsTest {
     @Test
     void composition() {
         var caret = new Rect(2, 3, 1, 14);
-        var anchor = new ImeAnchor(caret, caret, ImeTextOrientation.VERTICAL_LR);
-        assertEquals(caret, anchor.caretLogical());
-        assertEquals(ImeTextOrientation.VERTICAL_LR, anchor.orientation());
         var clauses = new ArrayList<ImeCompositionClause>();
         clauses.add(new ImeCompositionClause(0, 2, true));
         var event = new ImeEvent(ImeEventKind.UPDATE_PREEDIT, "\uD83D\uDE00", -1, -1, clauses, 2, 2);

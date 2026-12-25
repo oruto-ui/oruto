@@ -1,6 +1,5 @@
 package cloud.oruto.base.reactive;
 
-import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

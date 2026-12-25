@@ -74,8 +74,8 @@ public final class ResourceLifecycleTracker {
     private static final int HISTORY_LIMIT = 4096;
     /// Active registrations, including those awaiting collection.
     private final Map<ResourceKey, Resource> resources = new HashMap<>();
-    /// Reclaimed keys retain only ownership until reuse.
-    private final Map<ResourceKey, ResourceOwnership> reclaimed = new HashMap<>();
+    /// Reclaimed keys retain only ownership for the last 4096 collections until reuse.
+    private final LinkedHashMap<ResourceKey, ResourceOwnership> reclaimed = new LinkedHashMap<>();
     /// Frames still holding consumer leases.
     private final Map<FrameId, Frame> frames = new HashMap<>();
     /// Recent outcomes in completion order.
@@ -323,6 +323,7 @@ public final class ResourceLifecycleTracker {
                         if (actions == null) actions = new ArrayList<>();
                         actions.add(resource.release);
                         reclaimed.put(entry.getKey(), resource.ownership);
+                        if (reclaimed.size() > HISTORY_LIMIT) reclaimed.pollFirstEntry();
                         iterator.remove();
                         total++;
                     }
@@ -344,7 +345,7 @@ public final class ResourceLifecycleTracker {
         return actions.size();
     }
 
-    /// Reports the latest lifetime's cleanup obligation, including after collection.
+    /// Reports the latest lifetime's cleanup obligation, including recent collections.
     public synchronized ResourceOwnership resourceOwnership(ResourceKey key) {
         @Nullable ResourceOwnership previous = reclaimed.get(key);
         return previous == null ? live(key).ownership : previous;

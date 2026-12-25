@@ -237,4 +237,17 @@ final class ResourceLifecycleTrackerTest {
             assertEquals(1, releases.get());
         }
     }
+
+    /// Evicts oldest reclaimed ownership records once the bounded history limit is exceeded.
+    @Test
+    void boundsReclaimedHistory() {
+        var first = new ResourceKey(ResourceKind.IMAGE, 1);
+        tracker.registerOwned(first, () -> {});
+        assertEquals(1, tracker.collectReclaimable());
+        for (long i = 2; i <= 4200; i++) {
+            tracker.registerOwned(new ResourceKey(ResourceKind.IMAGE, i), () -> {});
+        }
+        assertEquals(4199, tracker.collectReclaimable());
+        assertThrows(IllegalStateException.class, () -> tracker.resourceState(first));
+    }
 }

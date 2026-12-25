@@ -1,6 +1,5 @@
 package cloud.oruto.base.reactive;
 
-import java.util.ArrayList;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -11,16 +10,32 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class EffectScope implements AutoCloseable {
+    /// Intrusive node allowing O(1) LIFO insertion and O(1) arbitrary detachment.
+    @NotNullByDefault
+    private static final class Entry {
+        /// Cleanup callback.
+        final Runnable action;
+        /// Adjacent registered entries in attachment order.
+        @Nullable Entry prev, next;
+        /// True once detached or consumed.
+        boolean removed;
+
+        /// Wraps one registration callback.
+        Entry(Runnable action) {
+            this.action = action;
+        }
+    }
+
     /// Owning writer graph.
     private final ReactiveContext context = ReactiveContext.current();
     /// Invalidation scheduler inherited by ordinary children and restartable tasks.
     final Consumer<Runnable> scheduler;
-    /// Cleanups in attachment order.
-    private final ArrayList<Runnable> actions = new ArrayList<>();
+    /// First and last live cleanup entries.
+    private @Nullable Entry head, tail;
     /// Parent only while attached.
     private @Nullable EffectScope parent;
-    /// Stable identity used to detach a closed child.
-    private final Runnable detach = this::close;
+    /// Node representing this child in its parent's list.
+    private @Nullable Entry parentEntry;
     /// Becomes true before any teardown callback.
     private boolean disposed;
 
@@ -32,6 +47,30 @@ public final class EffectScope implements AutoCloseable {
     /// Runs the initial effect synchronously. Subsequent jobs are handed to the writer scheduler.
     public EffectScope(Consumer<Runnable> scheduler) {
         this.scheduler = Objects.requireNonNull(scheduler);
+    }
+
+    /// Appends one cleanup entry at the tail for LIFO release.
+    private Entry append(Runnable action) {
+        var entry = new Entry(action);
+        if (tail == null) {
+            head = tail = entry;
+        } else {
+            entry.prev = tail;
+            tail.next = entry;
+            tail = entry;
+        }
+        return entry;
+    }
+
+    /// Detaches an entry in constant time.
+    private void unlink(Entry entry) {
+        if (entry.removed) return;
+        entry.removed = true;
+        if (entry.prev != null) entry.prev.next = entry.next;
+        else head = entry.next;
+        if (entry.next != null) entry.next.prev = entry.prev;
+        else tail = entry.prev;
+        entry.prev = entry.next = null;
     }
 
     /// Checks the writer even when cancellation follows disposal.
@@ -55,7 +94,7 @@ public final class EffectScope implements AutoCloseable {
         checkActive();
         var child = new EffectScope(dispatch);
         child.parent = this;
-        actions.add(child.detach);
+        child.parentEntry = append(child::close);
         return child;
     }
 
@@ -72,19 +111,18 @@ public final class EffectScope implements AutoCloseable {
     /// Registers a cleanup. Newer callbacks run first.
     public void onDispose(Runnable cleanup) {
         checkActive();
-        actions.add(Objects.requireNonNull(cleanup));
+        append(Objects.requireNonNull(cleanup));
     }
 
     /// Tracks a callback immediately, discarding its subscriptions on initial failure.
     public void effect(Runnable fn) {
         checkActive();
         var effect = new Effect(scheduler, Objects.requireNonNull(fn));
-        Runnable cleanup = effect::dispose;
-        actions.add(cleanup);
+        var entry = append(effect::dispose);
         try {
-            context.batch(effect);
+            effect.runInitial();
         } catch (RuntimeException | Error ex) {
-            actions.remove(cleanup);
+            unlink(entry);
             effect.dispose();
             throw ex;
         }
@@ -103,8 +141,11 @@ public final class EffectScope implements AutoCloseable {
         if (disposed) return;
         disposed = true;
         if (parent != null) {
-            if (!parent.disposed) parent.actions.remove(detach);
+            var owner = parent;
+            var entry = parentEntry;
             parent = null;
+            parentEntry = null;
+            if (!owner.disposed && entry != null) owner.unlink(entry);
         }
         context.batch(this::release);
     }
@@ -112,9 +153,11 @@ public final class EffectScope implements AutoCloseable {
     /// A cleanup may change signals. Dispatch only after the entire subtree has detached.
     private void release() {
         @Nullable Throwable failure = null;
-        while (!actions.isEmpty()) {
+        while (tail != null) {
+            var entry = tail;
+            unlink(entry);
             try {
-                Signal.untracked(actions.removeLast());
+                Signal.untracked(entry.action);
             } catch (RuntimeException | Error ex) {
                 if (failure == null) failure = ex;
                 else if (failure != ex) failure.addSuppressed(ex);

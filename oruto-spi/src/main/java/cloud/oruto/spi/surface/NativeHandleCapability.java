@@ -18,7 +18,4 @@ public interface NativeHandleCapability {
     default long nativeDisplayHandle() {
         return 0L;
     }
-
-    /// Secondary connection used by embedded child slots.
-    default long secondaryNativeHandle() { return nativeDisplayHandle(); }
 }

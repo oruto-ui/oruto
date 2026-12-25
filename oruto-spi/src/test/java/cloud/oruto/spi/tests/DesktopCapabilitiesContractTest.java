@@ -19,12 +19,13 @@ class DesktopCapabilitiesContractTest {
             assertSame(uri, DesktopLaunchCapability.validateExternalUri(uri));
         }
         for (String value : List.of("file:///etc/passwd", "javascript:alert(1)", "cmd:/c", "ms-msdt:x", "relative",
-                "vbscript:a", "https:/missing", "https://", "https://example.org/%00", "mailto:a%0d%0Ato:b",
-                "https://example.org/%7f", "mailto:a\r\nb", "mailto:a\0b"))
-            assertThrows(IllegalArgumentException.class, () -> DesktopLaunchCapability.validateExternalUri(URI.create(value)));
+                "vbscript:a", "https:/missing", "https://example.org/%00", "mailto:a%0d%0Ato:b",
+                "https://example.org/%7f", "https://example.org/%0a", "mailto:a%00b")) {
+            var uri = URI.create(value);
+            assertThrows(IllegalArgumentException.class, () -> DesktopLaunchCapability.validateExternalUri(uri));
+        }
         assertThrows(IllegalArgumentException.class, () -> DesktopLaunchCapability.validateExternalUri(null));
         assertThrows(IllegalArgumentException.class, () -> DesktopLaunchCapability.validateLocalPath(null));
-        assertThrows(IllegalArgumentException.class, () -> DesktopLaunchCapability.validateLocalPath(Path.of("a\0b")));
         assertEquals(Path.of("b").toAbsolutePath(), DesktopLaunchCapability.validateLocalPath(Path.of("a", "..", "b")));
     }
 

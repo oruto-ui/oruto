@@ -29,7 +29,8 @@ public final class ControllerTransitions {
 
     /// Reports a changed analog control.
     public void axis(GamepadAxis axis, float value, long time, ControllerListener listener) {
-        if (values[axis.ordinal()] == value) return;
+        float prev = values[axis.ordinal()];
+        if (prev == value || Float.isNaN(prev) && Float.isNaN(value)) return;
         values[axis.ordinal()] = value;
         listener.onAxisChanged(id, axis, value, time);
     }

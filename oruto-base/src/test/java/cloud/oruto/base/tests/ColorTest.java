@@ -43,6 +43,8 @@ class ColorTest {
             }
         }
         assertEquals(0.5, Color.BLACK.lerpOklab(Color.WHITE, 0.5f).toOklab().l(), 1e-6);
+        var hue = Color.oklab(0.5f, 1.0f, -1e-7f, 1f).toOklch().hueDegrees();
+        assertTrue(hue >= 0f && hue < 360f, "Expected hue in [0, 360), got " + hue);
     }
 
     /// Conversion leaves out-of-gamut values unclipped until packing.

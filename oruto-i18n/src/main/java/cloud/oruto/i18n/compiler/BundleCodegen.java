@@ -8,13 +8,15 @@ import java.util.*;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class BundleCodegen {
-    /// Reserved Java identifiers and zero-argument methods on the bundle.
-    private static final @Unmodifiable Set<String> RESERVED = Set.of((
+    /// Reserved Java keywords and literals invalid in packages, types, and identifiers.
+    private static final @Unmodifiable Set<String> JAVA_KEYWORDS = Set.of((
             "abstract assert boolean break byte case catch char class const continue default do double else enum extends "
             + "final finally float for goto if implements import instanceof int interface long native new package private "
             + "protected public return short static strictfp super switch synchronized this throw throws transient try "
-            + "void volatile while null true false _ var record sealed permits yield locale supportedLocales isRightToLeft "
-            + "getClass hashCode toString notify notifyAll wait clone finalize").split(" "));
+            + "void volatile while null true false _ var record sealed permits yield").split(" "));
+    /// Zero-argument methods on generated bundles and java.lang.Object.
+    private static final @Unmodifiable Set<String> BUNDLE_METHOD_NAMES = Set.of((
+            "locale supportedLocales isRightToLeft getClass hashCode toString notify notifyAll wait clone finalize").split(" "));
 
     private BundleCodegen() {}
 
@@ -29,7 +31,8 @@ public final class BundleCodegen {
             upper = false;
         }
         if (!result.isEmpty()) result.setCharAt(0, Character.toLowerCase(result.charAt(0)));
-        if (result.isEmpty() || RESERVED.contains(result.toString())) result.append("_key");
+        if (result.isEmpty() || JAVA_KEYWORDS.contains(result.toString())
+                || BUNDLE_METHOD_NAMES.contains(result.toString())) result.append("_key");
         return result.toString();
     }
 
@@ -43,7 +46,7 @@ public final class BundleCodegen {
     public static String generate(String pkg, String type, Locale baseLocale,
                                   Map<Locale, MessageCatalog> catalogs, MissingKeyPolicy policy) {
         for (String id : (pkg + "." + type).split("\\.", -1)) {
-            if (!id.matches("[A-Za-z_][A-Za-z_0-9]*") || RESERVED.contains(id))
+            if (!id.matches("[A-Za-z_][A-Za-z_0-9]*") || JAVA_KEYWORDS.contains(id))
                 throw new I18nCompileException(pkg, 1, 1, "Invalid Java identifier " + id);
         }
         var base = Objects.requireNonNull(catalogs.get(baseLocale), "Missing base catalog");
@@ -122,8 +125,8 @@ public final class BundleCodegen {
         if (s.numeric()) {
             if (s.ordinal()) expression = "PluralRules.selectOrdinal(locale, " + (decimal ? "(long) " : "") + arg + ")";
             else expression = "PluralRules.selectCardinal(locale, " + arg + (decimal
-                    ? ", Math.max(" + precision(s.selector(), "minimumFractionDigits", 0)
-                    + ", java.math.BigDecimal.valueOf(" + arg + ").stripTrailingZeros().scale())" : "") + ")";
+                    ? ", Double.isFinite(" + arg + ") ? Math.max(" + precision(s.selector(), "minimumFractionDigits", 0)
+                    + ", java.math.BigDecimal.valueOf(" + arg + ").stripTrailingZeros().scale()) : 0" : "") + ")";
         }
         String prefix = pad;
         for (var branch : s.variants()) if (s.numeric() && CatalogParser.NUMBER.matcher(branch.key()).matches()) {

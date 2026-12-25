@@ -15,8 +15,12 @@ public final class SystemFontCatalog implements SystemFontProvider {
     private final @Unmodifiable List<SystemFontDescriptor> fonts;
     /// Canonical and localized names share the same slant and weight matching rules.
     private final @Unmodifiable Map<String, @Unmodifiable List<SystemFontDescriptor>> families;
-    /// Host fallback links.
+    /// Regions using Traditional Chinese script by default.
+    private static final @Unmodifiable Set<String> TRADITIONAL_ZH_REGIONS = Set.of("TW", "HK", "MO");
+    /// Host fallback links preserving caller-supplied key casing.
     private final @Unmodifiable Map<String, @Unmodifiable List<String>> links;
+    /// Normalized lookup index over host fallback links.
+    private final @Unmodifiable Map<String, @Unmodifiable List<String>> normalizedLinks;
 
     /// Copies metadata and links without opening font files.
     public SystemFontCatalog(List<SystemFontDescriptor> fonts, Map<String, List<String>> links) {
@@ -35,15 +39,21 @@ public final class SystemFontCatalog implements SystemFontProvider {
         index.replaceAll((k, v) -> List.copyOf(v));
         families = Collections.unmodifiableMap(index);
         var copy = new LinkedHashMap<String, List<String>>();
-        links.forEach((k, v) -> copy.put(k, List.copyOf(v)));
+        var normLinks = new LinkedHashMap<String, List<String>>();
+        links.forEach((k, v) -> {
+            var immutable = List.copyOf(v);
+            copy.put(k, immutable);
+            normLinks.putIfAbsent(key(k), immutable);
+        });
         this.links = Collections.unmodifiableMap(copy);
+        this.normalizedLinks = Collections.unmodifiableMap(normLinks);
     }
 
     /// Windows font roots shared by registry-backed and directory-only discovery.
     public static @Unmodifiable List<Path> windowsDirectories() {
         var roots = new ArrayList<Path>();
         @Nullable String system = System.getenv("WINDIR");
-        if (system == null) system = System.getenv("SystemRoot");
+        if (system == null || system.isBlank()) system = System.getenv("SystemRoot");
         @Nullable String user = System.getenv("LOCALAPPDATA");
         if (system != null && !system.isBlank()) roots.add(Path.of(system, "Fonts"));
         if (user != null && !user.isBlank()) roots.add(Path.of(user, "Microsoft", "Windows", "Fonts"));
@@ -60,9 +70,22 @@ public final class SystemFontCatalog implements SystemFontProvider {
 
     /// Prefers exact slant, then nearest weight.
     @Override public @Nullable SystemFontDescriptor match(String familyName, int weight, boolean italic) {
-        return families.getOrDefault(key(familyName), List.of()).stream()
-                .min(Comparator.comparingInt((SystemFontDescriptor f) -> f.italic() == italic ? 0 : 1)
-                        .thenComparingLong(f -> Math.abs((long) f.weight() - weight))).orElse(null);
+        var candidates = families.get(key(familyName));
+        if (candidates == null || candidates.isEmpty()) return null;
+        SystemFontDescriptor best = candidates.getFirst();
+        int bestSlant = best.italic() == italic ? 0 : 1;
+        long bestDiff = Math.abs((long) best.weight() - weight);
+        for (int i = 1; i < candidates.size(); i++) {
+            var f = candidates.get(i);
+            int slant = f.italic() == italic ? 0 : 1;
+            long diff = Math.abs((long) f.weight() - weight);
+            if (slant < bestSlant || slant == bestSlant && diff < bestDiff) {
+                best = f;
+                bestSlant = slant;
+                bestDiff = diff;
+            }
+        }
+        return best;
     }
 
     /// Host-specific fallback links, preserving preference order.
@@ -72,7 +95,7 @@ public final class SystemFontCatalog implements SystemFontProvider {
     private static @Unmodifiable List<String> regional(Locale locale) {
         return switch (locale.getLanguage()) {
             case "zh" -> locale.getScript().equals("Hant") || locale.getScript().isEmpty()
-                    && Set.of("TW", "HK", "MO").contains(locale.getCountry())
+                    && TRADITIONAL_ZH_REGIONS.contains(locale.getCountry())
                     ? List.of("Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "PingFang HK",
                             "Noto Sans CJK TC", "Source Han Sans TC", "MingLiU")
                     : List.of("Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
@@ -104,7 +127,7 @@ public final class SystemFontCatalog implements SystemFontProvider {
 
     /// Host aliases take priority over built-in generic fallbacks.
     @Override public @Unmodifiable List<String> genericFamilyFallbacks(String genericFamily, Locale locale) {
-        var names = new LinkedHashSet<>(links.getOrDefault(key(genericFamily), List.of()));
+        var names = new LinkedHashSet<>(normalizedLinks.getOrDefault(key(genericFamily), List.of()));
         names.addAll(genericFamilies(genericFamily, locale));
         return List.copyOf(names);
     }

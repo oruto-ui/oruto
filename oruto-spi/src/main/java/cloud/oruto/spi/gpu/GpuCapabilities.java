@@ -23,7 +23,4 @@ public record GpuCapabilities(GpuBackendKind backendKind, int maxTextureDimensio
         this(backendKind, maxTextureDimension, supportsDualSourceBlending, supportsLinearRenderTargets,
                 adapterName, false);
     }
-
-    /// Whether the device accepts a secondary fragment blend source.
-    public boolean supportsDualSourceBlend() { return supportsDualSourceBlending; }
 }

@@ -105,7 +105,8 @@ public record Rect(float x, float y, float width, float height) {
         }
         dx = Math.min(dx, width / 2);
         dy = Math.min(dy, height / 2);
-        return new Rect(x + dx, y + dy, width - 2 * dx, height - 2 * dy);
+        // Clamp against subnormal half-rounding where width - 2 * dx can become negative.
+        return new Rect(x + dx, y + dy, Math.max(0f, width - 2 * dx), Math.max(0f, height - 2 * dy));
     }
 
     /// Moves edges outward.

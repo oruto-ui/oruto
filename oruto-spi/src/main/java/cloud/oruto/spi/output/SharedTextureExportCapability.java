@@ -19,7 +19,8 @@ public interface SharedTextureExportCapability {
         if (label == null || label.isBlank() || label.indexOf(0) >= 0) throw new IllegalArgumentException("Invalid label");
         var desc = new GpuTextureDescriptor(width, height, format, GpuTextureUsage.RENDER_TARGET.mask()
                 | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask() | GpuTextureUsage.COPY_DST.mask(), label);
-        if (format == GpuTextureFormat.R8_UNORM) throw new UnsupportedOperationException("Unsupported export format");
+        if (format == GpuTextureFormat.R8_UNORM || format == GpuTextureFormat.DEPTH32_FLOAT)
+            throw new UnsupportedOperationException("Unsupported export format");
         return desc;
     }
 }

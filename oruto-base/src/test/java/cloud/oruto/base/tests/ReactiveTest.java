@@ -222,8 +222,6 @@ class ReactiveTest {
             assertFalse(snapshots.contains("3:10"), "Observed torn write: " + snapshots);
             assertEquals("3:20", snapshots.getLast());
         }
-        var hue = cloud.oruto.base.color.Color.oklab(0.5f, 1.0f, -1e-7f, 1f).toOklch().hueDegrees();
-        assertTrue(hue >= 0f && hue < 360f, "Expected hue in [0, 360), got " + hue);
     }
 
     /// Cleanup continues in LIFO order after failure. Uncommitted work never runs again.
@@ -367,5 +365,44 @@ class ReactiveTest {
                 assertEquals("2:20", observed.getLast());
             }
         }
+    }
+
+    /// Initial effect failure must dispose immediately without re-dispatching inside flush.
+    @Test
+    void failingInitialEffectDoesNotRedispatch() {
+        var source = Signal.ofInt(0);
+        var runs = new ArrayList<Integer>();
+        try (var scope = new EffectScope()) {
+            assertThrows(IllegalStateException.class, () -> scope.effect(() -> {
+                runs.add(source.get());
+                source.set(1);
+                throw new IllegalStateException("initial boom");
+            }));
+            assertEquals(List.of(0), runs);
+            source.set(2);
+            assertEquals(List.of(0), runs);
+        }
+    }
+
+    /// Detaching many child scopes keeps LIFO ordering and drops them cleanly.
+    @Test
+    void detachesManyChildScopesInLifoOrder() {
+        var closed = new ArrayList<Integer>();
+        try (var parent = new EffectScope()) {
+            var children = new ArrayList<EffectScope>();
+            for (int i = 0; i < 64; i++) {
+                int id = i;
+                var child = parent.childScope();
+                child.onDispose(() -> closed.add(id));
+                children.add(child);
+            }
+            children.get(10).close();
+            children.get(50).close();
+            assertEquals(List.of(10, 50), closed);
+            closed.clear();
+        }
+        assertEquals(62, closed.size());
+        assertEquals(63, closed.getFirst());
+        assertEquals(0, closed.getLast());
     }
 }

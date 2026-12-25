@@ -170,7 +170,14 @@ public final class GlyphRun {
     /// Hashes the same values used by equality.
     @Override
     public int hashCode() {
-        int hash = Objects.hash(fontId, fontSize, orientation, bounds, variations, syntheticBold, syntheticObliqueSkew, verticalLayout);
+        int hash = fontId.hashCode();
+        hash = 31 * hash + Float.hashCode(fontSize);
+        hash = 31 * hash + orientation.hashCode();
+        hash = 31 * hash + bounds.hashCode();
+        hash = 31 * hash + variations.hashCode();
+        hash = 31 * hash + Boolean.hashCode(syntheticBold);
+        hash = 31 * hash + Float.hashCode(syntheticObliqueSkew);
+        hash = 31 * hash + Boolean.hashCode(verticalLayout);
         hash = 31 * hash + Arrays.hashCode(glyphIds);
         hash = 31 * hash + Arrays.hashCode(xOffsets);
         return 31 * hash + Arrays.hashCode(yOffsets);

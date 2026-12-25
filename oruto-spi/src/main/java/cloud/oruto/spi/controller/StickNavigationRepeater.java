@@ -38,9 +38,9 @@ public final class StickNavigationRepeater {
     /// Emits immediately on a new press.
     public void update(float x, float y, long now, BiConsumer<UiNavigationAction, Boolean> sink) {
         var direction = Math.abs(x) > Math.abs(y) ? (x < 0 ? LEFT : RIGHT) : (y < 0 ? UP : DOWN);
-        if (held != null && switch (held) {
+        if (held != null && !(switch (held) {
             case LEFT -> -x; case RIGHT -> x; case UP -> -y; default -> y;
-        } < release) reset();
+        } >= release)) reset();
         if (direction != held && Math.max(Math.abs(x), Math.abs(y)) >= press) {
             held = direction;
             next = now + delay;
