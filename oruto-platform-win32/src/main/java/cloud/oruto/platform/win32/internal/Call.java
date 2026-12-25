@@ -203,6 +203,8 @@ enum Call {
     ScreenToClient(JAVA_INT, ADDRESS, ADDRESS),
     /// Selects a window's nearest monitor.
     MonitorFromWindow(ADDRESS, ADDRESS, JAVA_INT),
+    /// Selects the monitor containing a packed screen-space `POINT`.
+    MonitorFromPoint(ADDRESS, JAVA_LONG, JAVA_INT),
     /// Retrieves a window with the specified relationship to a given window.
     GetWindow(ADDRESS, ADDRESS, JAVA_INT),
     /// Reads the physical monitor work area.
@@ -453,6 +455,20 @@ enum Call {
     private static java.lang.invoke.MethodHandle adapt(java.lang.invoke.MethodHandle handle) {
         return handle.asSpreader(Object[].class, handle.type().parameterCount())
                 .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
+    }
+
+    /// Packs a Win32 `POINT` passed by value into one 64-bit register.
+    static long packPoint(int x, int y) {
+        return (x & 0xFFFF_FFFFL) | ((long) y << 32);
+    }
+
+    /// Fixed signature for `MonitorFromPoint(POINT, DWORD)`.
+    MemorySegment exactPointer(long a0, int a1) {
+        try {
+            return (MemorySegment) Libraries.EXACT[ordinal()].invokeExact(a0, a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
     }
 
     /// Fixed message-loop signature for TranslateMessage GetCursorPos.

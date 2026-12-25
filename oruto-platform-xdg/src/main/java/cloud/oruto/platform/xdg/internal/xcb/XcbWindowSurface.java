@@ -4,6 +4,7 @@ import cloud.oruto.spi.nativeview.*;
 import java.lang.foreign.*;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.host.WindowInitialPlacement;
 import cloud.oruto.spi.surface.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -43,17 +44,59 @@ final class XcbWindowSurface extends XcbSurface implements WindowSurface, Window
     /// No portable X11 blur protocol.
     @Override public boolean setBackdrop(WindowBackdrop value) { return isBackdropSupported(value); }
 
-    /// Sets properties before the first map.
+    /// Sets properties and applies initial placement hints before the first map.
     XcbWindowSurface(XcbHost host, WindowDescriptor descriptor) {
         super(host, descriptor.initialLogicalSize(), false);
         api.words(id, "WM_PROTOCOLS", 4, api.atom("WM_DELETE_WINDOW"));
         if (!descriptor.decorated()) setTitlebarMode(TitlebarMode.MERGED);
-        if (!descriptor.resizable()) {
-            var size = metrics().physicalSize();
-            api.words(id, "WM_NORMAL_HINTS", 41, 48, 0, 0, 0, 0, size.width(), size.height(),
-                    size.width(), size.height(), 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        }
+        applyInitialPlacement(descriptor);
         setTitle(descriptor.title());
+    }
+
+    /// Configures initial position and `WM_NORMAL_HINTS` while preserving non-resizable size hints.
+    private void applyInitialPlacement(WindowDescriptor descriptor) {
+        var size = metrics().physicalSize();
+        int flags = descriptor.resizable() ? 0 : 48; // PMinSize | PMaxSize
+        int x = 0;
+        int y = 0;
+        boolean place = false;
+        switch (descriptor.initialPlacement()) {
+            case WindowInitialPlacement.Standard s when s.kind() == WindowInitialPlacement.Kind.SYSTEM_DEFAULT -> {}
+            case WindowInitialPlacement.Standard _ -> {
+                var displays = host.topology().displays();
+                if (!displays.isEmpty()) {
+                    var target = displays.stream().filter(cloud.oruto.spi.host.DisplayInfo::primary)
+                            .findFirst().orElse(displays.getFirst());
+                    var work = target.logicalWorkArea();
+                    float s = host.scale;
+                    int workLeft = Math.round(work.x() * s);
+                    int workTop = Math.round(work.y() * s);
+                    int workW = Math.round(work.width() * s);
+                    int workH = Math.round(work.height() * s);
+                    x = workLeft + Math.max(0, (workW - size.width()) / 2);
+                    y = workTop + Math.max(0, (workH - size.height()) / 2);
+                    flags |= 1 << 2; // PPosition
+                    place = true;
+                }
+            }
+            case WindowInitialPlacement.Explicit explicit -> {
+                x = Math.round(explicit.logicalOrigin().x() * host.scale);
+                y = Math.round(explicit.logicalOrigin().y() * host.scale);
+                flags |= 1; // USPosition
+                place = true;
+            }
+        }
+        if (place) {
+            try (var a = Arena.ofConfined()) {
+                api.request("configure_window", id, 0x03, a.allocateFrom(ValueLayout.JAVA_INT, x, y));
+            }
+        }
+        if (flags != 0) {
+            int minW = descriptor.resizable() ? 0 : size.width();
+            int minH = descriptor.resizable() ? 0 : size.height();
+            api.words(id, "WM_NORMAL_HINTS", 41, flags, x, y, size.width(), size.height(),
+                    minW, minH, minW, minH, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
     }
 
     /// Publishes the UTF-8 title.

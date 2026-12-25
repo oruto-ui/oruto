@@ -77,11 +77,65 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
         }
     }
 
-    /// Creates a hidden, centered window.
+    /// Creates a hidden window positioned according to the descriptor's initial placement policy.
     MacosWindowSurface(MacosPlatformHost host, WindowDescriptor d) {
         super(host,d.initialLogicalSize(),d.decorated() ? (d.resizable()?15L:7L) : 0L,false);
         setTitle(d.title());
-        send(window,"center");
+        applyInitialPlacement(d.initialPlacement());
+    }
+
+    /// Positions the window within the chosen screen's visible work area using Cocoa coordinates.
+    private void applyInitialPlacement(WindowInitialPlacement placement) {
+        if (placement instanceof WindowInitialPlacement.Standard s
+                && s.kind() == WindowInitialPlacement.Kind.SYSTEM_DEFAULT) {
+            return;
+        }
+        try (var scope = pool(); var arena = Arena.ofConfined()) {
+            var screens = ptr(cls("NSScreen"), "screens");
+            long count = number(screens, "count");
+            var primary = count > 0
+                    ? (MemorySegment) msg("pl", screens, "objectAtIndex:", 0L)
+                    : ptr(cls("NSScreen"), "mainScreen");
+            if (primary.address() == 0) {
+                send(window, "center");
+                return;
+            }
+            var winFrame = MacosDisplays.rect(window, "frame", arena);
+            switch (placement) {
+                case WindowInitialPlacement.Standard s -> {
+                    var target = primary;
+                    if (s.kind() == WindowInitialPlacement.Kind.CENTER_CURSOR_DISPLAY && count > 1) {
+                        var mouse = (MemorySegment) msg("P", cls("NSEvent"), "mouseLocation", arena);
+                        double mx = cloud.oruto.platform.macos.internal.MacosStructs.at(mouse, 0);
+                        double my = cloud.oruto.platform.macos.internal.MacosStructs.at(mouse, 1);
+                        for (long i = 0; i < count; i++) {
+                            var candidate = (MemorySegment) msg("pl", screens, "objectAtIndex:", i);
+                            var frame = MacosDisplays.rect(candidate, "frame", arena);
+                            if (mx >= frame.x() && mx < frame.x() + frame.width()
+                                    && my >= frame.y() && my < frame.y() + frame.height()) {
+                                target = candidate;
+                                break;
+                            }
+                        }
+                    }
+                    var visible = MacosDisplays.rect(target, "visibleFrame", arena);
+                    float x = visible.x() + Math.max(0f, (visible.width() - winFrame.width()) / 2f);
+                    float centeredY = visible.y() + (visible.height() - winFrame.height()) / 2f;
+                    float maxY = visible.y() + visible.height() - winFrame.height();
+                    // Keep the top titlebar inside visibleFrame even if the window is taller than the screen.
+                    float y = Math.min(maxY, Math.max(visible.y(), centeredY));
+                    msg("vRb", window, "setFrame:display:",
+                            box(arena, x, y, winFrame.width(), winFrame.height()), (byte) 0);
+                }
+                case WindowInitialPlacement.Explicit explicit -> {
+                    var primaryFrame = MacosDisplays.rect(primary, "frame", arena);
+                    float x = explicit.logicalOrigin().x();
+                    float y = primaryFrame.height() - explicit.logicalOrigin().y() - winFrame.height();
+                    msg("vRb", window, "setFrame:display:",
+                            box(arena, x, y, winFrame.width(), winFrame.height()), (byte) 0);
+                }
+            }
+        }
     }
     /// Changes the native window title.
     @Override public void setTitle(String title) {

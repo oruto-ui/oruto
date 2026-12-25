@@ -64,6 +64,7 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
     private boolean maximized;
 
     /// Creates a configured toplevel ready for either WSI or shared-memory presentation.
+    /// `xdg_toplevel` forbids client-chosen global coordinates, so `descriptor.initialPlacement()` is a no-op.
     WaylandWindowSurface(WaylandHost host, WindowDescriptor descriptor) {
         super(host, descriptor.initialLogicalSize(), 1);
         role = host.create(shell, 1, "xdg_toplevel");

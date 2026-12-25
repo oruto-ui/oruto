@@ -5,6 +5,7 @@ import java.util.concurrent.FutureTask;
 import cloud.oruto.spi.nativeview.*;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.spi.host.WindowDescriptor;
+import cloud.oruto.spi.host.WindowInitialPlacement;
 import cloud.oruto.spi.surface.*;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -50,23 +51,87 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         super(loop, create(loop, descriptor));
     }
 
-    /// Converts the requested logical client size into the decorated outer size.
+    /// Converts the requested logical client size into the decorated outer size and applies initial placement.
     private static MemorySegment create(Win32EventLoop loop, WindowDescriptor descriptor) {
         int style = descriptor.decorated() ? 0x00CA0000 : 0x80000000;
         if (descriptor.resizable()) style |= 0x00050000;
         style |= 0x02000000; // WS_CLIPCHILDREN keeps parent painting from overdrawing native child slots.
         try (var temp = Arena.ofConfined()) {
-            var rect = temp.allocate(16, 4);
-            int dpi = GetDpiForSystem.number();
+            var placement = descriptor.initialPlacement();
+            int systemDpi = GetDpiForSystem.number();
+            MemorySegment monitor = NULL;
+            int dpi = systemDpi;
+            switch (placement) {
+                case WindowInitialPlacement.Standard s when s.kind() == WindowInitialPlacement.Kind.SYSTEM_DEFAULT -> {}
+                case WindowInitialPlacement.Standard s when s.kind() == WindowInitialPlacement.Kind.CENTER_PRIMARY -> {
+                    monitor = MonitorFromPoint.exactPointer(packPoint(0, 0), 1);
+                    dpi = monitorDpi(monitor, temp, systemDpi);
+                }
+                case WindowInitialPlacement.Standard _ -> {
+                    var cursor = temp.allocate(8, 4);
+                    long pt = GetCursorPos.exactInt(cursor) != 0
+                            ? packPoint(cursor.get(JAVA_INT, 0), cursor.get(JAVA_INT, 4))
+                            : packPoint(0, 0);
+                    monitor = MonitorFromPoint.exactPointer(pt, 1);
+                    dpi = monitorDpi(monitor, temp, systemDpi);
+                }
+                case WindowInitialPlacement.Explicit explicit -> {
+                    float sysScale = systemDpi / 96f;
+                    int estX = Math.round(explicit.logicalOrigin().x() * sysScale);
+                    int estY = Math.round(explicit.logicalOrigin().y() * sysScale);
+                    monitor = MonitorFromPoint.exactPointer(packPoint(estX, estY), 1);
+                    dpi = monitorDpi(monitor, temp, systemDpi);
+                }
+            }
             float scale = dpi / 96f;
+            var rect = temp.allocate(16, 4);
             rect.set(JAVA_INT, 8, Math.round(descriptor.initialLogicalSize().width() * scale));
             rect.set(JAVA_INT, 12, Math.round(descriptor.initialLogicalSize().height() * scale));
             AdjustWindowRectExForDpi.check(rect, style, 0, 0, dpi);
-            int initial = descriptor.decorated() ? Integer.MIN_VALUE : 0;
-            return loop.createHandle(0, style, descriptor.title(), initial, initial,
-                    rect.get(JAVA_INT, 8) - rect.get(JAVA_INT, 0),
-                    rect.get(JAVA_INT, 12) - rect.get(JAVA_INT, 4), NULL);
+            int outerW = rect.get(JAVA_INT, 8) - rect.get(JAVA_INT, 0);
+            int outerH = rect.get(JAVA_INT, 12) - rect.get(JAVA_INT, 4);
+
+            int x;
+            int y;
+            switch (placement) {
+                case WindowInitialPlacement.Standard s when s.kind() == WindowInitialPlacement.Kind.SYSTEM_DEFAULT -> {
+                    x = y = descriptor.decorated() ? Integer.MIN_VALUE : 0;
+                }
+                case WindowInitialPlacement.Standard _ -> {
+                    if (monitor.address() != 0) {
+                        var info = temp.allocate(40, 4);
+                        info.set(JAVA_INT, 0, 40);
+                        GetMonitorInfoW.check(monitor, info);
+                        int workLeft = info.get(JAVA_INT, 20);
+                        int workTop = info.get(JAVA_INT, 24);
+                        int workRight = info.get(JAVA_INT, 28);
+                        int workBottom = info.get(JAVA_INT, 32);
+                        x = workLeft + Math.max(0, (workRight - workLeft - outerW) / 2);
+                        y = workTop + Math.max(0, (workBottom - workTop - outerH) / 2);
+                    } else {
+                        x = y = descriptor.decorated() ? Integer.MIN_VALUE : 0;
+                    }
+                }
+                case WindowInitialPlacement.Explicit explicit -> {
+                    x = Math.round(explicit.logicalOrigin().x() * scale);
+                    y = Math.round(explicit.logicalOrigin().y() * scale);
+                }
+            }
+            return loop.createHandle(0, style, descriptor.title(), x, y, outerW, outerH, NULL);
         }
+    }
+
+    /// Queries the effective DPI of the target monitor, falling back to system DPI.
+    private static int monitorDpi(MemorySegment monitor, Arena temp, int fallbackDpi) {
+        if (monitor.address() != 0 && GetDpiForMonitor.available()) {
+            var dpiX = temp.allocate(JAVA_INT);
+            var dpiY = temp.allocate(JAVA_INT);
+            if (GetDpiForMonitor.number(monitor, 0, dpiX, dpiY) == 0) {
+                int value = dpiX.get(JAVA_INT, 0);
+                if (value > 0) return value;
+            }
+        }
+        return fallbackDpi;
     }
 
     /// Sets the native caption.
