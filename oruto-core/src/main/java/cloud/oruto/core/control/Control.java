@@ -100,6 +100,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         checkMutation();
         fonts = Objects.requireNonNull(chain);
         markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
         return self();
     }
 

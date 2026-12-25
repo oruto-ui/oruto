@@ -75,6 +75,20 @@ final class DemoSmokeHarness {
         for (int page : List.of(1, 2, 3, 4, 5, 6, 7, 0)) {
             session.runtime().runEventBatch(() -> state.page.set(page));
             session.commit();
+            if (page == GalleryState.PAGE_EDITOR) {
+                for (String family : List.of("sans-serif", "monospace")) {
+                    long before = session.runtime().commitVersion();
+                    session.runtime().runEventBatch(() -> state.editorFontFamily.set(family));
+                    session.commit();
+                    if (session.runtime().lastFailure() != null) {
+                        throw new IllegalStateException("Editor font switch failed: " + family,
+                                session.runtime().lastFailure());
+                    }
+                    if (session.runtime().commitVersion() <= before) {
+                        throw new IllegalStateException("Editor font switch did not commit: " + family);
+                    }
+                }
+            }
             if (session.runtime().lastFailure() != null) {
                 throw new IllegalStateException("Cannot open page " + page, session.runtime().lastFailure());
             }

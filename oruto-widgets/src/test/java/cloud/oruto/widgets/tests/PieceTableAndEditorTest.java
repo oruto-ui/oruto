@@ -197,4 +197,17 @@ final class PieceTableAndEditorTest {
         }
     }
 
+    /// Updating a control's font chain marks both layout and paint dirty for fixed-bounds editors.
+    @Test void fontChangeMarksPaintDirty() {
+        try (var h = host()) {
+            var e = TextEditor.of("sample").fonts(TestFonts.chain());
+            h.mount(e);
+            h.commit();
+            e.monospace(TestFonts.chain());
+            int mask = e.dirtyMask();
+            assertTrue((mask & cloud.oruto.core.DirtyDomain.LAYOUT.mask()) != 0);
+            assertTrue((mask & cloud.oruto.core.DirtyDomain.PAINT.mask()) != 0);
+        }
+    }
+
 }

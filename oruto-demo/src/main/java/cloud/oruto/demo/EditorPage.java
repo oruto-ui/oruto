@@ -28,6 +28,7 @@ import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.ThemePalette;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -209,13 +210,27 @@ final class EditorPage {
             this.child = child;
         }
 
-        /// Re-binds the editor monospace chain whenever locale or editorFontFamily changes.
+        /// Defers monospace chain updates until after commit whenever locale, font selection, or catalog changes.
         @Override
         protected Widget build(BuildContext cx) {
+            var appliedLocale = new Locale[]{state.locale.peek()};
+            var appliedFamily = new String[]{state.editorFontFamily.peek()};
+            var appliedCatalog = new int[]{state.fontCatalogRevision.peek()};
             cx.scope().effect(() -> {
                 var locale = state.locale.get();
                 var family = state.editorFontFamily.get();
-                editor.monospace(fonts.editorChain(locale, family));
+                int catalog = state.fontCatalogRevision.get();
+                if (locale.equals(appliedLocale[0]) && family.equals(appliedFamily[0]) && catalog == appliedCatalog[0]) {
+                    return;
+                }
+                appliedLocale[0] = locale;
+                appliedFamily[0] = family;
+                appliedCatalog[0] = catalog;
+                var chain = fonts.editorChain(locale, family);
+                cx.runtime().scheduleAfterCommit(() -> {
+                    if (!editor.isMounted()) return;
+                    editor.monospace(chain);
+                });
             });
             return child;
         }
