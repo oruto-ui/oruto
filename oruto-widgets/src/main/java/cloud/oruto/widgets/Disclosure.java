@@ -17,7 +17,7 @@ public final class Disclosure extends Component {
     /// Lazy section content.
     private final Supplier<Widget> content;
     /// Uncontrolled state.
-    private Signal<Boolean> local = Signal.of(false);
+    private final Signal<Boolean> local = Signal.of(false);
     /// Effective expansion source.
     private ReadableSignal<Boolean> expanded = local;
     /// Receives requested state changes.
@@ -44,9 +44,7 @@ public final class Disclosure extends Component {
     /// Configures the initial uncontrolled state before mounting.
     public Disclosure initiallyExpanded(boolean value) {
         if (expanded == local && !isMounted()) {
-            local = Signal.of(value);
-            expanded = local;
-            change = local::set;
+            local.set(value);
         }
         return this;
     }
@@ -60,7 +58,8 @@ public final class Disclosure extends Component {
     @Override protected Widget build(BuildContext cx) {
         var button = ActionButton.of(title, () -> change.accept(!expanded.peek()))
                 .controlStyle(ControlStyle.QUIET).expansion(expanded::get);
-        var header = trailing == null ? button : Flex.create(FlexDirection.INLINE).gap(8).children(button, trailing);
+        var header = trailing == null ? button
+                : Flex.create(FlexDirection.INLINE).gap(8).children(button, new ContentSlot(trailing));
         Widget body = keep ? Box.create().clipContent(true).child(new Retained(content.get(), expanded))
                 : Show.when(expanded::get, content);
         return Flex.create(FlexDirection.BLOCK).children(header, body);
@@ -75,8 +74,8 @@ public final class Disclosure extends Component {
 
         Retained(Widget child, ReadableSignal<Boolean> expanded) {
             this.expanded = expanded;
-            this.child = child;
-            children(child);
+            this.child = new ContentSlot(child);
+            children(this.child);
             focusScope(cloud.oruto.core.focus.FocusScopeConfig.DEFAULT.withInert(!expanded.peek()));
         }
         @Override protected void onMount() {

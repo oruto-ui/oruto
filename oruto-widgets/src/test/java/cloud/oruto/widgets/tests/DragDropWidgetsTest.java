@@ -31,9 +31,9 @@ import org.junit.jupiter.api.Test;
 import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Headless widget tests for {@link Draggable} and {@link DropZone} in Slice 34A.
+/// Headless widget tests for {@link Draggable}, {@link DropZone}, and composite widget remount safety.
 @NotNullByDefault
-final class DragDropWidgets34ATest {
+final class DragDropWidgetsTest {
     /// Typed card payload key.
     private static final DragDataKey<String> CARD = DragDataKey.of("card");
 
@@ -92,6 +92,32 @@ final class DragDropWidgets34ATest {
                     assertEquals(1f, host.presented(StyleKey.OPACITY), 0.01f);
                     assertEquals(0, app.runtime().activeTickers());
                 }
+            }
+        }
+    }
+
+    /// Composite widgets holding caller-supplied children survive mount -> unmount -> remount cycles.
+    @Test void compositeWidgetsRemountCleanly() {
+        var widgets = java.util.List.<Widget>of(
+                Draggable.of(Box.create().fixedSize(40, 24), CARD, "d"),
+                DropZone.of(Box.create().fixedSize(40, 24), CARD),
+                cloud.oruto.widgets.TextField.of("hello").clearable(true),
+                cloud.oruto.widgets.FormField.of("Name", Box.create().fixedSize(40, 20)),
+                cloud.oruto.widgets.Disclosure.of("More", Box.create().fixedSize(40, 20)),
+                cloud.oruto.widgets.Accordion.of(java.util.List.of(
+                        cloud.oruto.widgets.AccordionItem.of("a", "One", Box.create().fixedSize(40, 20)))),
+                cloud.oruto.widgets.EmptyState.of("Empty", "None")
+                        .primaryAction(cloud.oruto.widgets.ActionButton.of("Retry")),
+                cloud.oruto.widgets.InlineAlert.of(cloud.oruto.widgets.Tone.INFORMATIVE, "Notice")
+                        .action("Fix", () -> {}));
+        for (var widget : widgets) {
+            for (int i = 0; i < 2; i++) {
+                try (var app = HeadlessTestPlatform.create(new Size(320, 240), 1f, Color.WHITE)) {
+                    app.mount(widget);
+                    assertTrue(widget.isMounted());
+                    assertNull(app.runtime().lastFailure());
+                }
+                assertFalse(widget.isMounted());
             }
         }
     }

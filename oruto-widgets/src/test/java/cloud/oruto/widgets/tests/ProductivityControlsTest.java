@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /// Routed productivity interactions with no installed font dependency.
 @NotNullByDefault
-final class ProductivityControls32BTest {
+final class ProductivityControlsTest {
     /// Creates an isolated headless window.
     private static HeadlessTestPlatform host() {
         return HeadlessTestPlatform.create(new Size(600, 400), 1, Color.WHITE);
@@ -225,7 +225,7 @@ final class ProductivityControls32BTest {
         try (var app = host()) {
             var selected = Signal.of(0);
             var tabs = Tabs.controlled(java.util.stream.IntStream.range(0, 12)
-                    .mapToObj(ProductivityControls32BTest::tab).toList(), selected, selected::set).scrollable(true);
+                    .mapToObj(ProductivityControlsTest::tab).toList(), selected, selected::set).scrollable(true);
             app.mount(tabs);
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "All tabs")));
             app.pressKey(END, 0, null);
@@ -233,6 +233,23 @@ final class ProductivityControls32BTest {
             app.commit();
             assertEquals(11, selected.peek());
             assertTrue(segment(app, tabs, 11).width() > 30);
+        }
+    }
+
+    /// Clicking the trailing dropdown chevron toggles the Autocomplete popup.
+    @Test void autocompleteChevronToggle() {
+        try (var app = host()) {
+            var picker = Autocomplete.of(options(), null);
+            app.mount(Column.create().children(picker));
+            var field = bounds(app, picker);
+            float chevronX = field.maxX() - 12f;
+            float chevronY = field.centerY();
+            app.click(chevronX, chevronY);
+            app.commit();
+            assertTrue(picker.isOpen());
+            app.click(chevronX, chevronY);
+            app.commit();
+            assertFalse(picker.isOpen());
         }
     }
 }

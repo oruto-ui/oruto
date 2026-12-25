@@ -28,9 +28,14 @@ public final class ContextMenu extends Component {
         menu.touchSlopEnabled(false);
         stack = Stack.create().children(content, menu);
         stack.onPointer(EventPhase.CAPTURING, event -> {
-            if (event.target() == menu || event.event().action() != PointerAction.DOWN || event.event().button() != 2) return;
-            var box = Objects.requireNonNull(Objects.requireNonNull(runtime().lastHitTestSnapshot()).entry(menu, null))
-                    .worldBounds();
+            if (isDisabled() || event.target() == menu
+                    || event.event().action() != PointerAction.DOWN || event.event().button() != 2) return;
+            var snapshot = runtime().lastHitTestSnapshot();
+            if (snapshot == null) return;
+            var entry = snapshot.entry(menu, null);
+            if (entry == null) entry = snapshot.entry(stack, null);
+            if (entry == null) return;
+            var box = entry.worldBounds();
             event.preventDefault();
             event.stopPropagation();
             if (menu.isExpanded()) menu.reshowAt(new Point(event.event().x() - box.x(), event.event().y() - box.y()));

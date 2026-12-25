@@ -61,10 +61,10 @@ public final class ComboBox<T> extends PopupChoice<ComboBox<T>> {
     /// Reads the committed choice.
     public T value() { return selected.peek(); }
 
-    /// Refreshes the trigger when an owner accepts a selection.
+    /// Refreshes the trigger when an owner accepts a selection without relayout.
     @Override protected void onMount() {
         super.onMount();
-        watchLayout(selected::get);
+        watchPaint(selected::get);
     }
 
     /// Index of the accepted option.

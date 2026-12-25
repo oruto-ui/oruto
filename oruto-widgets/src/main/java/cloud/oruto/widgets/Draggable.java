@@ -109,7 +109,7 @@ public final class Draggable extends Component {
     /// Builds the retained host box with drag source registration and reactive opacity feedback.
     @Override
     protected Widget build(BuildContext cx) {
-        var host = Box.create().child(child);
+        var host = Box.create().child(new ContentSlot(child));
         var drag = cx.runtime().dragManager();
         host.dragSource(new DragSourceHandler() {
             @Override

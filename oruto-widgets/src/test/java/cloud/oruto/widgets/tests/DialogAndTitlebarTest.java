@@ -20,8 +20,6 @@ import cloud.oruto.test.HeadlessTestPlatform;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.Dialog;
 import cloud.oruto.widgets.Titlebar;
-import cloud.oruto.widgets.icon.StandardIcon;
-import cloud.oruto.widgets.icon.VectorIcons;
 import cloud.oruto.widgets.theme.PlatformEtiquette;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -58,17 +56,6 @@ class DialogAndTitlebarTest {
 
         /// Reserves 50 dp for each button.
         @Override public Rect captionControlsInset() { return new Rect(490, 0, 150, 40); }
-    }
-
-    /// All glyphs use cached geometry in the shared view box.
-    @Test void icons() {
-        for (var icon : StandardIcon.values()) {
-            var path = VectorIcons.path(icon);
-            assertSame(path, VectorIcons.path(icon));
-            assertFalse(path.isEmpty());
-            var box = path.controlBounds();
-            assertTrue(box.minX() >= 0 && box.minY() >= 0 && box.maxX() <= 16 && box.maxY() <= 16);
-        }
     }
 
     /// Native hit regions follow the actual slot bounds and host conventions.

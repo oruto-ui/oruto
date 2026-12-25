@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /// Exercises editing through real input routing and semantic projection.
 @NotNullByDefault
-final class PieceTableAndEditorTest {
+final class TextEditorTest {
     /// Short viewport with deterministic glyph advances.
     private static HeadlessTestPlatform host() {
         return HeadlessTestPlatform.create(new Size(300, 110), 1, Color.WHITE);

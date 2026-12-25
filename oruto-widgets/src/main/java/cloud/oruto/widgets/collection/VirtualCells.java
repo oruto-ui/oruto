@@ -126,8 +126,8 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
     /// Tracks projection and selection throughout this mount.
     @Override
     protected final void onMount() {
-        watchLayout(() -> {
-            source();
+        watchLayout(this::source);
+        watchPaint(() -> {
             selection.selectedKeys().get();
             Theme.from(environment());
         });
@@ -147,6 +147,7 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
         }
         keys = List.copyOf(order);
         values = next;
+        selection.retainExisting(positions.keySet());
         for (var entry : slots.entrySet()) {
             @Nullable Integer i = positions.get(entry.getKey());
             if (i == null) continue;

@@ -15,6 +15,8 @@ public final class PieceTableDocument {
     @NotNullByDefault
     private record Edit(Piece before, Piece after, int anchor, int caret, int nextAnchor, int nextCaret) {}
 
+    /// Maximum number of retained undo entries to bound memory usage.
+    private static final int MAX_UNDO_ENTRIES = 1024;
     /// Latest committed revision.
     private DocumentSnapshot current;
     /// Applied changes, newest first.
@@ -70,8 +72,16 @@ public final class PieceTableDocument {
         var old = current.root;
         var root = Piece.join(Piece.join(old.slice(0, first), Piece.of(text)), old.slice(last, length));
         undo.push(new Edit(old, root, prevSelStart, prevSelEnd, nextSelStart, nextSelEnd));
+        if (undo.size() > MAX_UNDO_ENTRIES) undo.removeLast();
         redo.clear();
         return publish(root);
+    }
+
+    /// Replaces the entire content outside undo history, resetting redo and incrementing the revision.
+    public DocumentSnapshot resetContent(String text) {
+        undo.clear();
+        redo.clear();
+        return publish(Piece.of(Objects.requireNonNull(text)));
     }
 
     /// Either endpoint can be the active end.

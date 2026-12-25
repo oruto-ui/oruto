@@ -111,7 +111,7 @@ public final class EmptyState extends Component {
     @Override protected Widget build(BuildContext cx) {
         var items = new ArrayList<Widget>(4);
         if (graphic != null) {
-            items.add(graphic);
+            items.add(new ContentSlot(graphic));
         } else if (icon != null) {
             float badgeEdge = compact ? 36f : 44f;
             float iconEdge = compact ? 18f : 22f;
@@ -146,8 +146,8 @@ public final class EmptyState extends Component {
 
         if (primaryAction != null || secondaryAction != null) {
             var buttons = new ArrayList<Widget>(2);
-            if (secondaryAction != null) buttons.add(secondaryAction);
-            if (primaryAction != null) buttons.add(primaryAction);
+            if (secondaryAction != null) buttons.add(new ContentSlot(secondaryAction));
+            if (primaryAction != null) buttons.add(new ContentSlot(primaryAction));
             items.add(Box.create().style(s -> s.paddingBlock(compact ? 2f : 4f))
                     .child(Flex.create(FlexDirection.INLINE).gap(8f)
                             .mainAxisAlignment(MainAxisAlignment.CENTER)
@@ -186,6 +186,12 @@ public final class EmptyState extends Component {
             var m = cx.layout(child, BoxConstraints.fromLogical(mode, 0f, cap, 0f, limits.maxBlock(mode)));
             cx.place(child, 0f, 0f);
             return m;
+        }
+
+        /// Delegates intrinsic sizing to the wrapped content.
+        @Override public float computeIntrinsic(cloud.oruto.core.layout.IntrinsicContext cx,
+                                                cloud.oruto.core.layout.IntrinsicKind kind, float crossExtent) {
+            return cx.intrinsic(child);
         }
     }
 }

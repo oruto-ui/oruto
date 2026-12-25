@@ -197,6 +197,13 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             }
         } else {
             lastDismissedPrevious = previous;
+            var kept = previous;
+            if (kept != null && isMounted() && !runtime().isClosed()) {
+                var guard = mountGuard();
+                runtime().scheduleAfterCommit(() -> {
+                    if (guard.isAlive() && lastDismissedPrevious == kept) lastDismissedPrevious = null;
+                });
+            }
         }
         previous = null;
         markDirty(DirtyDomain.PAINT);
@@ -299,14 +306,62 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         return isMenuBarItem() ? theme().fontSize(ControlSize.S) + 1f : theme().fontSize(ControlSize.M);
     }
 
-    /// Shapes text in the current writing mode.
+    /// Shapes text in the current writing mode, reusing cached layouts while font and mode match.
+    private @Nullable Environment labelEnv;
+    private float labelFontSize = Float.NaN;
+    private final Map<String, TextLayoutResult> labelCache = new HashMap<>();
+    private float hintFontSize = Float.NaN;
+    private final Map<String, TextLayoutResult> hintCache = new HashMap<>();
+
     final @Nullable TextLayoutResult label(String text, float fontSize) {
-        return shape(text, 0, environment().get(Environment.WRITING_MODE), fontSize);
+        var env = environment();
+        if (env != labelEnv) {
+            labelEnv = env;
+            labelCache.clear();
+            hintCache.clear();
+            labelFontSize = Float.NaN;
+            hintFontSize = Float.NaN;
+        }
+        return shape(text, 0, env.get(Environment.WRITING_MODE), fontSize);
     }
 
-    final @Nullable TextLayoutResult menuItemLabel(String text) { return label(text, menuFontSize()); }
+    final @Nullable TextLayoutResult menuItemLabel(String text) {
+        float size = menuFontSize();
+        var env = environment();
+        if (env != labelEnv || Float.compare(labelFontSize, size) != 0) {
+            labelEnv = env;
+            labelCache.clear();
+            if (Float.compare(labelFontSize, size) != 0) labelFontSize = size;
+            else {
+                hintCache.clear();
+                hintFontSize = Float.NaN;
+            }
+        }
+        @Nullable var cached = labelCache.get(text);
+        if (cached != null) return cached;
+        @Nullable var shaped = shape(text, 0, env.get(Environment.WRITING_MODE), size);
+        if (shaped != null) labelCache.put(text, shaped);
+        return shaped;
+    }
 
-    final @Nullable TextLayoutResult hintLabel(String text) { return label(text, theme().fontSize(ControlSize.S)); }
+    final @Nullable TextLayoutResult hintLabel(String text) {
+        float size = theme().fontSize(ControlSize.S);
+        var env = environment();
+        if (env != labelEnv || Float.compare(hintFontSize, size) != 0) {
+            labelEnv = env;
+            hintCache.clear();
+            if (Float.compare(hintFontSize, size) != 0) hintFontSize = size;
+            else {
+                labelCache.clear();
+                labelFontSize = Float.NaN;
+            }
+        }
+        @Nullable var cached = hintCache.get(text);
+        if (cached != null) return cached;
+        @Nullable var shaped = shape(text, 0, env.get(Environment.WRITING_MODE), size);
+        if (shaped != null) hintCache.put(text, shaped);
+        return shaped;
+    }
 
     /// Shared input policy independent of popup appearance.
     @NotNullByDefault

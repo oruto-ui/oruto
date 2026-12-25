@@ -9,10 +9,13 @@ import cloud.oruto.core.control.ControlBehavior;
 import cloud.oruto.core.control.ControlSkin;
 import cloud.oruto.core.input.HitTestPolicy;
 import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.IntrinsicKind;
 import cloud.oruto.core.layout.LayoutContext;
 import cloud.oruto.core.layout.LayoutMetrics;
+import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.widgets.theme.Theme;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -20,6 +23,10 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWidget>> {
+    /// Shared stateless interaction handler.
+    private static final ControlBehavior<IconWidget> BEHAVIOR = new Decorative();
+    /// Shared stateless default skin.
+    private static final ControlSkin<IconWidget> SKIN = new Skin();
     /// Shared vector geometry.
     private final StandardIcon icon;
     /// Preferred edge length.
@@ -29,8 +36,8 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
 
     /// Makes a pointer-transparent glyph.
     private IconWidget(StandardIcon icon) {
-        super(new Decorative(), new Skin());
-        this.icon = icon;
+        super(BEHAVIOR, SKIN);
+        this.icon = Objects.requireNonNull(icon, "icon");
         focusable(false);
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
     }
@@ -57,10 +64,16 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
         return this;
     }
 
-    /// Tracks dynamic palette changes.
+    /// Tracks dynamic palette changes without forcing layout re-measurement.
     @Override
     protected void onMount() {
-        watchLayout(() -> Theme.from(environment()));
+        watchPaint(() -> Theme.from(environment()));
+    }
+
+    /// Icons expose no moving hit-test subparts.
+    @Override
+    public boolean hasDynamicHitGeometry() {
+        return false;
     }
 
     /// Decorative icons have no default actions.
@@ -70,6 +83,12 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
     /// Centers the shared icon in its allocated box.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<IconWidget> {
+        /// Reports the square preferred edge.
+        @Override
+        public float intrinsic(IconWidget icon, IntrinsicKind kind, float crossExtent) {
+            return icon.edge;
+        }
+
         /// Reports a square preference.
         @Override
         public LayoutMetrics measure(IconWidget icon, LayoutContext cx, BoxConstraints constraints) {
@@ -77,7 +96,7 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Uses the local override when present and scales stroke width with icon size.
+        /// Uses the explicit color, styled foreground override, or theme primary text color.
         @Override
         public void paint(IconWidget icon, Canvas canvas, Rect box, float scale) {
             var palette = Theme.from(icon.environment()).palette();
@@ -88,7 +107,10 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
                     break;
                 }
             }
-            Color ink = disabled ? palette.textDisabled() : icon.color == null ? palette.textPrimary() : icon.color;
+            Color ink = disabled ? palette.textDisabled()
+                    : icon.color != null ? icon.color
+                    : icon.overridesStyle(StyleKey.FOREGROUND) ? icon.presented(StyleKey.FOREGROUND)
+                    : palette.textPrimary();
             float stroke = Math.clamp(Math.min(box.width(), box.height()) * (1.5f / 16f), 1.0f, 2.5f);
             VectorIcons.paint(canvas, icon.icon, box, ink, stroke);
         }

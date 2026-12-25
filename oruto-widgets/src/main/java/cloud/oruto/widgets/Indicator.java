@@ -43,9 +43,11 @@ abstract class Indicator<C extends Indicator<C>> extends SpectrumControl<C> impl
         return SemanticRole.PROGRESS_BAR;
     }
 
-    /// Stops when disabled or detached.
+    /// Stops when disabled, detached, or reduced motion is active.
     @Override public boolean isActive() {
-        return cycles && isMounted() && !isEffectivelyDisabled() && !environment().get(Environment.REDUCED_MOTION);
+        return cycles && isMounted() && !isEffectivelyDisabled()
+                && !environment().get(Environment.REDUCED_MOTION)
+                && theme().motion() != cloud.oruto.widgets.theme.ThemeMotion.REDUCED;
     }
 
     /// Current cycle progress for replacement skins.

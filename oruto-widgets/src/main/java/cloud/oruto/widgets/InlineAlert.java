@@ -61,7 +61,7 @@ public final class InlineAlert extends Component {
             copy.children(heading, body);
         }
         items.add(FlexItem.grow(1).applyTo(copy));
-        if (action != null) items.add(action);
+        if (action != null) items.add(new ContentSlot(action));
         if (dismiss != null) items.add(ActionButton.of("", dismiss).size(ControlSize.S)
                 .controlStyle(ControlStyle.QUIET).leadingIcon(StandardIcon.CLOSE).semanticName("Dismiss"));
         var row = Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
@@ -89,6 +89,11 @@ public final class InlineAlert extends Component {
             cx.layout(bar, BoxConstraints.tightFor(vertical ? length : 3, vertical ? 3 : length));
             cx.place(bar, vertical ? 6 : rtl ? result.width() - 3 : 0, vertical ? 0 : 6);
             return result;
+        }
+
+        /// Delegates intrinsic sizing to the banner card.
+        @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+            return cx.intrinsic(children().getFirst());
         }
     }
 }

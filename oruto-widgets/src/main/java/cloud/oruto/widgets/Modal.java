@@ -244,20 +244,28 @@ public final class Modal extends Component {
 
         /// Centers dialogs or aligns a sheet to its physical edge.
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            float w = limits.maxWidth(), h = limits.maxHeight();
+            float rawW = limits.maxWidth(), rawH = limits.maxHeight();
+            boolean finiteW = Float.isFinite(rawW), finiteH = Float.isFinite(rawH);
+            float w = finiteW ? rawW : limits.minWidth();
+            float h = finiteH ? rawH : limits.minHeight();
             var child = children().getFirst();
             float x, y;
             if (edge == null) {
-                var size = cx.layout(child, new BoxConstraints(0, Math.min(width, Math.max(0, w - 32)),
-                        0, Math.min(height, Math.max(0, h - 32))), false);
+                float maxChildW = finiteW ? Math.min(width, Math.max(0, w - 32)) : width;
+                float maxChildH = finiteH ? Math.min(height, Math.max(0, h - 32)) : height;
+                var size = cx.layout(child, new BoxConstraints(0, maxChildW, 0, maxChildH), false);
+                if (!finiteW) w = Math.max(w, size.width());
+                if (!finiteH) h = Math.max(h, size.height());
                 x = (w - size.width()) / 2;
                 y = topAnchor < 0 ? (h - size.height()) / 2
-                        : Math.max(0, Math.min(Math.max(16, topAnchor * h), h - size.height() - 16));
+                        : Math.max(0, Math.min(Math.max(16, topAnchor * h), Math.max(0, h - size.height() - 16)));
             } else {
                 boolean side = edge == DrawerSide.START || edge == DrawerSide.END;
                 boolean right = (edge == DrawerSide.END) != (environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL);
-                float cw = side ? Math.min(w * .9f, extent) : w;
-                float ch = side ? h : Math.min(h * .9f, extent);
+                float cw = side ? (finiteW ? Math.min(w * .9f, extent) : extent) : w;
+                float ch = side ? h : (finiteH ? Math.min(h * .9f, extent) : extent);
+                if (!finiteW && side) w = Math.max(w, cw);
+                if (!finiteH && !side) h = Math.max(h, ch);
                 cx.layout(child, BoxConstraints.tightFor(cw, ch), false);
                 x = side && right ? w - cw : 0;
                 y = edge == DrawerSide.BOTTOM ? h - ch : 0;

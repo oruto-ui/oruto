@@ -93,11 +93,12 @@ public final class Checkbox extends FormControl<Checkbox> {
         };
     }
 
-    /// Tracks the model for this mount.
+    /// Tracks the model for this mount without relayout.
     @Override protected void onMount() {
         super.onMount();
-        watchLayout(source::get);
+        watchPaint(source::get);
     }
+    @Override public boolean hasDynamicHitGeometry() { return false; }
 
     /// Proposes one state transition.
     @Override void activate(@Nullable PartId part) {

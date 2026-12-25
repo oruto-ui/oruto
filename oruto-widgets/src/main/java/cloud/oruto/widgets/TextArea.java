@@ -105,7 +105,11 @@ public final class TextArea extends Component {
     /// Sets constant validation feedback.
     public TextArea invalid(boolean value) { return invalid(Signal.of(value)); }
     /// Binds reactive validation feedback.
-    public TextArea invalid(ReadableSignal<Boolean> value) { invalid = value; return this; }
+    public TextArea invalid(ReadableSignal<Boolean> value) {
+        invalid = value;
+        markDirty(DirtyDomain.STYLE);
+        return this;
+    }
     /// Chooses the themed font size.
     public TextArea size(ControlSize value) { size = value; return this; }
     /// Uses unmodified Enter to submit.
@@ -140,7 +144,7 @@ public final class TextArea extends Component {
             cx.runtime().scheduleAfterCommit(() -> {
                 if (!guard.isAlive() || !value.equals(source.peek()) || document.snapshot() != snapshot) return;
                 syncing = true;
-                try { document.replace(0, snapshot.length(), value); }
+                try { document.resetContent(value); }
                 finally { syncing = false; }
             });
         });

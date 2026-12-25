@@ -97,6 +97,21 @@ public final class SplitPane extends ContainerWidget {
             if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid ratio");
             weights[0] = Math.clamp(value, 0, 1);
             weights[1] = 1 - weights[0];
+            boolean mismatch = false;
+            for (int j = 0; j < items.size(); j++) {
+                boolean inert = items.get(j).collapsible() && weights[j] == 0;
+                if (children().get(2 * j).focusScope().inert() != inert) mismatch = true;
+            }
+            if (mismatch) {
+                var guard = mountGuard();
+                runtime().scheduleAfterCommit(() -> {
+                    if (!guard.isAlive()) return;
+                    for (int j = 0; j < items.size(); j++) {
+                        var box = children().get(2 * j);
+                        box.focusScope(box.focusScope().withInert(items.get(j).collapsible() && weights[j] == 0));
+                    }
+                });
+            }
         });
     }
 

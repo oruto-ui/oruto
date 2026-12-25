@@ -134,4 +134,30 @@ final class VirtualGridTest {
             assertTrue(model.isSelected(1) && model.isSelected(2));
         }
     }
+
+    /// Releasing outside a VirtualGrid must not leave ghost marquee selection active on hover.
+    @Test void releaseOutsideNoGhostMarquee() {
+        var items = Signal.of(IntStream.range(0, 12).boxed().toList());
+        var selection = new SelectionModel<Object>(SelectionMode.MULTIPLE);
+        var grid = new VirtualGrid<>(items, i -> i,
+                (item, idx) -> cloud.oruto.core.widgets.Box.create().size(60, 30),
+                60, 30, 4, 4, 3, 0, 32, selection);
+        try (var host = platform()) {
+            host.mount(cloud.oruto.core.widgets.Column.create().children(grid.fixedSize(240, 160)));
+            var ui = host.runtime();
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
+                    10, 10, 1, 0, 0, false, 1, 1, 0, appNow(host), ui.surfaceGeneration(), ui.commitVersion()));
+            host.commit();
+            // Simulate unpressed pointer move after an outside release.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.MOVE,
+                    180, 100, 0, 0, 0, false, 0, 0, 0, appNow(host), ui.surfaceGeneration(), ui.commitVersion()));
+            host.commit();
+            assertEquals(1, selection.selectedKeys().peek().size());
+        }
+    }
+
+    /// Current deterministic monotonic test timestamp.
+    private static long appNow(HeadlessTestPlatform host) {
+        return host.nowNanos();
+    }
 }

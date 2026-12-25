@@ -64,13 +64,14 @@ public final class ScrollBar extends SpectrumControl<ScrollBar> {
         return horizontal(Signal.of(content), Signal.of(viewport), offset, change);
     }
 
-    /// Keeps the thumb and accessible range synchronized.
+    /// Keeps the thumb and accessible range synchronized without relayout.
     @Override protected void onMount() {
         super.onMount();
-        watchLayout(content::get);
-        watchLayout(viewport::get);
-        watchLayout(offset::get);
+        watchPaint(content::get);
+        watchPaint(viewport::get);
+        watchPaint(offset::get);
     }
+    @Override public boolean hasDynamicHitGeometry() { return false; }
 
     /// Forgets a cancelled gesture.
     @Override protected void onUnmount() { pointer = -1; super.onUnmount(); }

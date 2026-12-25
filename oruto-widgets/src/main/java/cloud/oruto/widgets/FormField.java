@@ -79,8 +79,9 @@ public final class FormField extends Component {
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()));
         var row = Flex.create(FlexDirection.INLINE).gap(3).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(title, required ? note(() -> "*", true) : Box.create(),
-                        FlexItem.grow(1).applyTo(Box.create()), trailing == null ? Box.create() : trailing);
+                        FlexItem.grow(1).applyTo(Box.create()),
+                        trailing == null ? Box.create() : new ContentSlot(trailing));
         return Flex.create(FlexDirection.BLOCK).gap(5).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(row, control, Switch.of(error, this::feedback));
+                .children(row, new ContentSlot(control), Switch.of(error, this::feedback));
     }
 }

@@ -24,6 +24,8 @@ public final class CommandPalette extends Component {
     private final Modal modal;
     /// Optional window shortcut host.
     private @Nullable Widget shortcutHost;
+    /// Hosts already wired with a weak forwarding listener so switching hosts never duplicates handlers.
+    private final Set<Widget> wiredHosts = Collections.newSetFromMap(new WeakHashMap<>());
     /// Input prompt.
     private String placeholder = "Type a command or search...";
     /// Caption for an empty search.
@@ -89,10 +91,14 @@ public final class CommandPalette extends Component {
 
     /// Registers Ctrl/Command+K and Ctrl/Command+Shift+P on an enclosing host.
     public CommandPalette registerShortcut(Widget host) {
-        if (host == shortcutHost) return this;
+        Objects.requireNonNull(host, "host");
         shortcutHost = host;
+        if (!wiredHosts.add(host)) return this;
+        var self = new java.lang.ref.WeakReference<>(this);
         Consumer<RoutedEventContext<KeyEvent>> handler = cx -> {
-            if (host == shortcutHost && !cx.isDefaultPrevented() && shortcut(cx.event())) {
+            @Nullable CommandPalette palette = self.get();
+            if (palette != null && host == palette.shortcutHost && !cx.isDefaultPrevented()
+                    && palette.shortcut(cx.event())) {
                 cx.preventDefault();
                 cx.stopPropagation();
             }

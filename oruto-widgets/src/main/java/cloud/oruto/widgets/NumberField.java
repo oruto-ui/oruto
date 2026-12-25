@@ -33,7 +33,7 @@ public final class NumberField extends Component {
     private int maxDigits = -1;
     private String unit = "";
     private ControlSize size = ControlSize.M;
-    private Signal<Boolean> locked = Signal.of(false);
+    private final Signal<Boolean> locked = Signal.of(false);
     private ReadableSignal<Boolean> invalid = Signal.of(false);
     private @Nullable TextField field;
 
@@ -80,7 +80,7 @@ public final class NumberField extends Component {
     public NumberField suffix(String value) { unit = value; return this; }
     public NumberField size(ControlSize value) { size = value; return this; }
     public NumberField readOnly(boolean value) {
-        if (isMounted()) locked.set(value); else locked = Signal.of(value);
+        locked.set(value);
         if (field != null) field.readOnly(value);
         return this;
     }

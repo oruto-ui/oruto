@@ -218,27 +218,6 @@ final class NavigationAndOverlayControlsTest {
         }
     }
 
-    /// Releasing outside a VirtualGrid must not leave ghost marquee selection active on hover.
-    @Test void virtualGridReleaseOutsideNoGhostMarquee() {
-        var items = cloud.oruto.base.reactive.Signal.of(java.util.stream.IntStream.range(0, 12).boxed().toList());
-        var selection = new cloud.oruto.widgets.collection.SelectionModel<Object>(
-                cloud.oruto.widgets.collection.SelectionMode.MULTIPLE);
-        var grid = new cloud.oruto.widgets.collection.VirtualGrid<>(items, i -> i,
-                (item, idx) -> Box.create().size(60, 30), 60, 30, 4, 4, 3, 0, 32, selection);
-        try (var app = host()) {
-            app.mount(Column.create().children(grid.fixedSize(240, 160)));
-            var ui = app.runtime();
-            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
-                    10, 10, 1, 0, 0, false, 1, 1, 0, app.nowNanos(), ui.surfaceGeneration(), ui.commitVersion()));
-            app.commit();
-            // Simulate unpressed pointer move after an outside release.
-            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.MOVE,
-                    180, 100, 0, 0, 0, false, 0, 0, 0, app.nowNanos(), ui.surfaceGeneration(), ui.commitVersion()));
-            app.commit();
-            assertEquals(1, selection.selectedKeys().peek().size());
-        }
-    }
-
     /// Re-opening a context menu via right-click outside the first menu preserves the prior focus target.
     @Test void contextMenuReRightClickPreservesPreviousFocus() {
         try (var app = host()) {

@@ -76,7 +76,6 @@ public final class Avatar extends SpectrumControl<Avatar> {
         focusable(false);
         touchSlopEnabled(false);
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-        semanticName(nameSource.peek());
     }
 
     /// Creates an avatar with auto-extracted initials and a deterministic OKLCH two-stop gradient derived from `name`.
@@ -310,8 +309,15 @@ public final class Avatar extends SpectrumControl<Avatar> {
             if (initialsOverride != null) initialsOverride.get();
             if (startSource != null) startSource.get();
             if (endSource != null) endSource.get();
+            if (ringColor != null) ringColor.get();
+            if (statusRingColor != null) statusRingColor.get();
             statusSource.get();
         });
+    }
+
+    /// Avatars expose no moving hit-test subparts.
+    @Override public boolean hasDynamicHitGeometry() {
+        return false;
     }
 
     /// Exposes group semantics with the user's display name for assistive technologies.
@@ -336,6 +342,13 @@ public final class Avatar extends SpectrumControl<Avatar> {
     /// Draws the clipped background/image, centered monogram, optional outer ring, and presence dot.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<Avatar> {
+        /// Cached shaped monogram avoiding per-paint shaping.
+        private @Nullable String cachedText;
+        /// Cached font size for {@link #cachedLayout}.
+        private float cachedSize;
+        /// Cached monogram layout.
+        private @Nullable cloud.oruto.text.TextLayoutResult cachedLayout;
+
         /// Reserves a square matching the requested diameter.
         @Override public LayoutMetrics measure(Avatar c, LayoutContext cx, BoxConstraints limits) {
             var s = limits.constrain(new Size(c.size, c.size));
@@ -371,7 +384,13 @@ public final class Avatar extends SpectrumControl<Avatar> {
             } else {
                 canvas.fillRoundedRect(clipShape, fill);
                 String text = c.monogram();
-                var label = c.shapeText(text, Math.max(8f, innerD * 0.36f), 600f);
+                float fontSize = Math.max(8f, innerD * 0.36f);
+                if (!text.equals(cachedText) || fontSize != cachedSize) {
+                    cachedLayout = c.shapeText(text, fontSize, 600f);
+                    cachedText = text;
+                    cachedSize = fontSize;
+                }
+                var label = cachedLayout;
                 if (label != null) {
                     canvas.drawGlyphRuns(label.glyphRuns(),
                             box.centerX() - label.extent().width() * 0.5f,

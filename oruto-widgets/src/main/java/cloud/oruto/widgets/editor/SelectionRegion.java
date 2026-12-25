@@ -85,10 +85,10 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
         onKey(EventPhase.AT_TARGET, this::key);
     }
 
-    /// Observes palette switches while selected.
+    /// Observes palette switches while selected without forcing relayout.
     @Override
     protected void onMount() {
-        watchLayout(() -> Theme.from(environment()));
+        watchPaint(() -> Theme.from(environment()));
     }
 
     /// Releases both mounted endpoints.

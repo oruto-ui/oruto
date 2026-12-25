@@ -24,6 +24,22 @@ public final class Spinner extends Indicator<Spinner> {
     /// Rotating arc with a stationary track.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<Spinner> {
+        /// Prebuilt unit-radius quarter-turn arc centered at the origin.
+        private static final Path UNIT_ARC = buildUnitArc();
+
+        /// Tessellates the unit arc once for reuse across all spinners and frames.
+        private static Path buildUnitArc() {
+            var arc = Path.builder();
+            for (int i = 0; i <= 24; i++) {
+                double a = (i / 64d) * Math.PI * 2;
+                float x = (float) Math.cos(a);
+                float y = (float) Math.sin(a);
+                if (i == 0) arc.moveTo(x, y);
+                else arc.lineTo(x, y);
+            }
+            return arc.build();
+        }
+
         /// Reserves a square matching control density.
         @Override public LayoutMetrics measure(Spinner c, LayoutContext cx, BoxConstraints limits) {
             float h = c.theme().height(ControlSize.M);
@@ -31,23 +47,20 @@ public final class Spinner extends Indicator<Spinner> {
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Draws a partial stroked circle without external assets.
+        /// Draws a partial stroked circle without per-frame path allocation.
         @Override public void paint(Spinner c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             float r = Math.min(box.width(), box.height()) * .37f;
+            if (r <= 0f) return;
             float width = r * .25f;
             canvas.strokeCircle(box.centerX(), box.centerY(), r, width, Brush.solid(p.surfaceActive()));
-            var arc = Path.builder();
-            for (int i = 0; i <= 24; i++) {
-                double a = (c.phase() + i / 64d) * Math.PI * 2;
-                float x = box.centerX() + r * (float) Math.cos(a);
-                float y = box.centerY() + r * (float) Math.sin(a);
-                if (i == 0) arc.moveTo(x, y);
-                else arc.lineTo(x, y);
-            }
-            canvas.strokePath(arc.build(), Stroke.width(width).capRound(),
-                    Brush.solid(c.isEffectivelyDisabled() ? p.textDisabled() : p.accent()));
+            var transform = Affine.translate(box.centerX(), box.centerY())
+                    .multiply(Affine.rotate((float) (c.phase() * Math.PI * 2)))
+                    .multiply(Affine.scale(r, r));
+            var stroke = Stroke.width(width / r).capRound();
+            var ink = Brush.solid(c.isEffectivelyDisabled() ? p.textDisabled() : p.accent());
+            canvas.withTransform(transform, rotated -> rotated.strokePath(UNIT_ARC, stroke, ink));
         }
     }
 }

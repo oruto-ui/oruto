@@ -144,6 +144,7 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
                 if ((event.buttonsMask() & 1) == 0) {
                     if (dragging) runtime().inputDispatcher().releasePointerCapture(pointer);
                     reset();
+                    markDirty(DirtyDomain.PAINT);
                     return;
                 }
                 if (!dragging && Math.hypot(px - anchorX, offset + py - anchorY) >= 4) {

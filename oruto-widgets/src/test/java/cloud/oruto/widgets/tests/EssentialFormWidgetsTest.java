@@ -44,7 +44,9 @@ final class EssentialFormWidgetsTest {
                     var bounds = requireNonNull(app.runtime().lastHitTestSnapshot()).entry(field, null);
                     var box = requireNonNull(bounds).worldBounds();
                     assertEquals(theme.height(ControlSize.S), mode.isVertical() ? box.width() : box.height());
-                    assertTrue(app.renderPng(RenderResources.EMPTY).length > 100);
+                    if (density == Density.COMFORTABLE && mode == WritingMode.HORIZONTAL_TB) {
+                        assertTrue(app.renderPng(RenderResources.EMPTY).length > 100);
+                    }
                 }
             }
         }

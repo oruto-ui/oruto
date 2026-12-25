@@ -139,6 +139,12 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>> {
     private final class Row extends Control<Row, ControlBehavior<Row>> {
         /// Current item and disclosure state.
         private final ReadableSignal<TreeRow<T>> value;
+        /// Cached shaped label text.
+        private @Nullable String cachedText;
+        /// Cached font size backing {@link #cachedLayout}.
+        private float cachedFontSize;
+        /// Cached shaped label result.
+        private @Nullable cloud.oruto.text.TextLayoutResult cachedLayout;
 
         /// Creates a row sharing the tree's focus.
         Row(ReadableSignal<TreeRow<T>> value) {
@@ -148,10 +154,10 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>> {
             hitTestPolicy(HitTestPolicy.PASSTHROUGH);
         }
 
-        /// Invalidates the presentation when disclosure, selection or theme changes.
+        /// Invalidates presentation when disclosure, selection or theme changes without forcing layout.
         @Override
         protected void onMount() {
-            watchLayout(() -> {
+            watchPaint(() -> {
                 value.get();
                 Theme.from(environment());
             });
@@ -183,8 +189,14 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>> {
         /// Shapes and clips the current label at the active theme size.
         void label(Canvas canvas, float x, float w, float h) {
             var theme = Theme.from(environment());
-            @Nullable var text = shape(value.peek().item().toString(), 0, WritingMode.HORIZONTAL_TB,
-                    theme.fontSize(ControlSize.M));
+            String shown = value.peek().item().toString();
+            float fontSize = theme.fontSize(ControlSize.M);
+            if (!shown.equals(cachedText) || fontSize != cachedFontSize) {
+                cachedLayout = shape(shown, 0, WritingMode.HORIZONTAL_TB, fontSize);
+                cachedText = shown;
+                cachedFontSize = fontSize;
+            }
+            @Nullable var text = cachedLayout;
             if (text == null || w <= x) return;
             var area = new Rect(x, 0, w - x, h);
             canvas.withClip(area, clip -> clip.drawGlyphRuns(text.glyphRuns(), x,

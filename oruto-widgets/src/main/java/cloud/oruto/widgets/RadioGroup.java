@@ -83,11 +83,12 @@ public final class RadioGroup<T> extends FormControl<RadioGroup<T>> {
         return source.peek();
     }
 
-    /// Tracks the source only while mounted.
+    /// Tracks the source only while mounted without forcing relayout.
     @Override protected void onMount() {
         super.onMount();
-        watchLayout(source::get);
+        watchPaint(source::get);
     }
+    @Override public boolean hasDynamicHitGeometry() { return false; }
 
     /// Publishes this control as a single group.
     @Override public SemanticRole semanticRole() {

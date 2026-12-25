@@ -3,6 +3,7 @@ package cloud.oruto.widgets;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.reactive.IntSignal;
 import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.DirtyDomain;
@@ -26,17 +27,10 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class SvgWidget extends Widget implements OverlayPainter {
-    /// Cache key for the compiled DisplayList snapshot.
-    private record CacheKey(
-            SvgDocument document,
-            float width,
-            float height,
-            Color currentColor,
-            @Nullable Color tintOverride,
-            SvgAspectFit fit) {}
-
     /// Reactive document source.
     private final ReadableSignal<@Nullable SvgDocument> documentSignal;
+    /// Invalidates paint tracking when the color source switches between static, reactive, and theme modes.
+    private final IntSignal colorRevision = Signal.ofInt(0);
     /// Optional explicit preferred width (`<= 0` falls back to intrinsic width).
     private float preferredWidth = -1f;
     /// Optional explicit preferred height (`<= 0` falls back to intrinsic height).
@@ -49,8 +43,16 @@ public final class SvgWidget extends Widget implements OverlayPainter {
     private @Nullable Supplier<Color> reactiveColor;
     /// Optional solid tint override for monochrome recoloring.
     private @Nullable Color tintOverride;
-    /// Cached DisplayList key.
-    private @Nullable CacheKey cacheKey;
+    /// Cached DisplayList input fields (avoid per-paint key allocation).
+    private @Nullable SvgDocument cachedDoc;
+    /// Cached DisplayList dimensions.
+    private float cachedWidth, cachedHeight;
+    /// Cached DisplayList `currentColor`.
+    private @Nullable Color cachedColor;
+    /// Cached DisplayList tint override.
+    private @Nullable Color cachedTint;
+    /// Cached DisplayList aspect fit.
+    private @Nullable SvgAspectFit cachedFit;
     /// Cached compiled DisplayList.
     private @Nullable DisplayList cachedList;
 
@@ -99,6 +101,7 @@ public final class SvgWidget extends Widget implements OverlayPainter {
         checkMutation();
         staticColor = value;
         reactiveColor = null;
+        colorRevision.inc();
         markDirty(DirtyDomain.PAINT);
         return this;
     }
@@ -108,6 +111,7 @@ public final class SvgWidget extends Widget implements OverlayPainter {
         checkMutation();
         reactiveColor = value;
         staticColor = null;
+        colorRevision.inc();
         markDirty(DirtyDomain.PAINT);
         return this;
     }
@@ -125,6 +129,7 @@ public final class SvgWidget extends Widget implements OverlayPainter {
     protected void onMount() {
         watchLayout(documentSignal::get);
         watchPaint(() -> {
+            colorRevision.get();
             SvgDocument doc = documentSignal.get();
             if (reactiveColor != null) {
                 reactiveColor.get();
@@ -153,12 +158,20 @@ public final class SvgWidget extends Widget implements OverlayPainter {
             return;
         }
         Color currentColor = resolveCurrentColor();
-        var key = new CacheKey(doc, localBounds.width(), localBounds.height(), currentColor, tintOverride, fit);
+        float w = localBounds.width(), h = localBounds.height();
         DisplayList list = cachedList;
-        if (list == null || !key.equals(cacheKey)) {
+        if (list == null || cachedDoc != doc || cachedWidth != w || cachedHeight != h
+                || !currentColor.equals(cachedColor)
+                || !Objects.equals(tintOverride, cachedTint)
+                || fit != cachedFit) {
             SvgRenderOptions opts = new SvgRenderOptions(currentColor, tintOverride, fit);
             list = doc.toDisplayList(localBounds.size(), opts);
-            cacheKey = key;
+            cachedDoc = doc;
+            cachedWidth = w;
+            cachedHeight = h;
+            cachedColor = currentColor;
+            cachedTint = tintOverride;
+            cachedFit = fit;
             cachedList = list;
         }
         if (localBounds.x() == 0f && localBounds.y() == 0f) {

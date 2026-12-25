@@ -106,7 +106,11 @@ public final class Tooltip extends ContainerWidget implements FrameTicker, Hover
 
     @Override protected void onUnmount() {
         pending = hovered = focused = false;
-        if (isOpen()) runtime().scheduleAfterCommit(() -> open.set(false));
+        if (isOpen() && !runtime().isClosed()) {
+            runtime().scheduleAfterCommit(() -> {
+                if (!isMounted()) open.set(false);
+            });
+        }
     }
 
     @Override public void onHoverWithin(boolean inside) {
@@ -144,9 +148,14 @@ public final class Tooltip extends ContainerWidget implements FrameTicker, Hover
             var guard = mountGuard();
             boolean show = !isOpen();
             runtime().scheduleAfterCommit(() -> {
-                if (guard.isAlive()) schedule(show, 0);
+                if (guard.isAlive() && show == (hovered || focused)) schedule(show, 0);
             });
         }
+    }
+
+    /// Delegates intrinsic sizing to the wrapped anchor widget.
+    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        return cx.intrinsic(target);
     }
 
     @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {

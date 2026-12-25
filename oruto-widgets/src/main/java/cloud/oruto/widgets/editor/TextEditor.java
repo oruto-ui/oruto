@@ -129,6 +129,16 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     private @Nullable Theme lastTheme;
     /// Cached skin instance.
     private @Nullable ControlSkin<TextEditor> resolved;
+    /// Whether the active document preedit originated from this editor.
+    private boolean ownsPreedit;
+    /// Document revision represented by {@link #rows}.
+    private long rowsRevision = -1;
+    /// Line-number visibility represented by {@link #rows}.
+    private boolean rowsNumbers;
+    /// Font size represented by {@link #rows}.
+    private float rowsFontSize = Float.NaN;
+    /// Environment snapshot represented by {@link #rows}.
+    private @Nullable Environment rowsEnv;
 
     /// Glyphs for a single virtual row.
     @NotNullByDefault
@@ -250,12 +260,24 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         return colors.getOrDefault(line, List.of());
     }
 
+    /// Filters invalid spans and sorts valid spans by starting offset once before painting.
+    private static @Unmodifiable List<HighlightSpan> normalizeSpans(List<HighlightSpan> raw) {
+        if (raw.isEmpty()) return List.of();
+        var filtered = new ArrayList<HighlightSpan>(raw.size());
+        for (var span : raw) {
+            if (span.startUtf16InLine() < span.endUtf16InLine()) filtered.add(span);
+        }
+        if (filtered.isEmpty()) return List.of();
+        if (filtered.size() > 1) filtered.sort(Comparator.comparingInt(HighlightSpan::startUtf16InLine));
+        return List.copyOf(filtered);
+    }
+
     /// Requests a decoration at most once per visible row and generation.
     private void highlight(DocumentSnapshot snapshot, int line) {
         @Nullable var fn = highlighter;
         if (fn == null || pending.containsKey(line) || colors.containsKey(line)) return;
         if (worker == null) {
-            colors.put(line, List.copyOf(fn.highlight(snapshot, line)));
+            colors.put(line, normalizeSpans(fn.highlight(snapshot, line)));
             return;
         }
         var ui = environment().get(Environment.UI_EXECUTOR);
@@ -263,13 +285,20 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         Object request = new Object();
         pending.put(line, request);
         worker.execute(() -> {
-            var spans = List.copyOf(fn.highlight(snapshot, line));
-            ui.execute(() -> {
-                if (ticket != generation || snapshot.editRevision() != editRevision()
-                        || !pending.remove(line, request)) return;
-                colors.put(line, spans);
-                markDirty(DirtyDomain.PAINT);
-            });
+            @Nullable List<HighlightSpan> spans = null;
+            try {
+                spans = normalizeSpans(fn.highlight(snapshot, line));
+            } finally {
+                @Nullable var result = spans;
+                ui.execute(() -> {
+                    if (ticket != generation || snapshot.editRevision() != editRevision()
+                            || !pending.remove(line, request)) return;
+                    if (result != null) {
+                        colors.put(line, result);
+                        markDirty(DirtyDomain.PAINT);
+                    }
+                });
+            }
         });
     }
 
@@ -279,10 +308,14 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         lastTheme = null;
         watchLayout(() -> {
             var current = Theme.from(environment());
-            if (lastTheme != null && lastTheme != current) invalidateColors();
+            if (lastTheme != null && lastTheme != current) {
+                invalidateColors();
+                rows.clear();
+            }
             lastTheme = current;
         });
         mountScope().onDispose(document.onChange(() -> {
+            if (!document.hasPreedit()) ownsPreedit = false;
             invalidateColors();
             rows.clear();
             cursor = clauseEnd = document.preeditText().length();
@@ -304,7 +337,10 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         invalidateColors();
         rows.clear();
         drag = -1;
-        document.clearPreedit();
+        if (ownsPreedit) {
+            ownsPreedit = false;
+            document.clearPreedit();
+        }
     }
 
     /// Uses the active theme's skin registry.
@@ -398,6 +434,19 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         if (columns != null && columns.revision() == editRevision() && !hasPreedit()) {
             revealColumn(columns);
             markDirty(DirtyDomain.PAINT);
+        } else if (columns == null && !hasPreedit() && height > 0 && width > 0 && !rows.isEmpty()) {
+            var p = position();
+            double top = p.line() * (double) lineHeight;
+            float viewW = Math.max(0f, width - gutter - TEXT_INSET * 2);
+            float cx = caretX(p);
+            boolean vVisible = top >= scrollY && top + lineHeight <= scrollY + height;
+            boolean hVisible = cx >= scrollX && cx <= scrollX + Math.max(0f, viewW - 4f);
+            if (vVisible && hVisible) {
+                reveal = false;
+                markDirty(DirtyDomain.PAINT);
+            } else {
+                markDirty(DirtyDomain.LAYOUT);
+            }
         } else markDirty(DirtyDomain.LAYOUT);
     }
 
@@ -461,13 +510,17 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         checkMutation();
         int first = tx.replaceStartUtf16(), last = tx.replaceEndUtf16();
         boolean overlay = !tx.preeditText().isEmpty();
-        if (first != boundary(first) || last != boundary(last)
-                || tx.newSelectionEnd() > (long) document.snapshot().length() - (last - first)
-                + tx.commitText().length() + tx.preeditText().length()) {
+        int docLen = document.snapshot().length();
+        long maxLen = (long) docLen - (last - first) + tx.commitText().length() + tx.preeditText().length();
+        if (first < 0 || last < first || last > docLen
+                || first != boundary(first) || last != boundary(last)
+                || tx.newSelectionStart() < 0 || tx.newSelectionEnd() < 0
+                || tx.newSelectionStart() > maxLen || tx.newSelectionEnd() > maxLen) {
             throw new IllegalArgumentException("Invalid replacement");
         }
         if (exceedsLimit(first, last, tx.commitText())) {
             document.clearPreedit();
+            ownsPreedit = false;
             return;
         }
         if (!tx.commitText().isEmpty() || (!overlay && first != last)) {
@@ -477,9 +530,11 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             first = last = next;
         } else if (!overlay) {
             document.clearPreedit();
+            ownsPreedit = false;
             select(boundary(tx.newSelectionStart()), boundary(tx.newSelectionEnd()));
         }
         if (overlay) {
+            ownsPreedit = true;
             document.updatePreedit(first, last, tx.preeditText());
             clauseStart = 0;
             clauseEnd = tx.preeditText().length();
@@ -942,15 +997,29 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         scrollY = Math.clamp(scrollY, 0, Math.max(0, s.lineCount() * (double) lineHeight - height));
         int first = Math.max(0, (int) (scrollY / lineHeight) - 1);
         int end = Math.min(s.lineCount(), (int) Math.ceil((scrollY + height) / lineHeight) + 1);
-        rows.clear();
+        float fontSize = presented(StyleKey.FONT_SIZE);
+        var env = environment();
+        if (rowsRevision != s.editRevision() || rowsNumbers != numbers
+                || Float.compare(rowsFontSize, fontSize) != 0 || rowsEnv != env || hasPreedit()) {
+            rows.clear();
+            rowsRevision = s.editRevision();
+            rowsNumbers = numbers;
+            rowsFontSize = fontSize;
+            rowsEnv = env;
+        } else {
+            rows.keySet().removeIf(i -> i < first || i >= end);
+        }
         colors.keySet().removeIf(i -> i < first || i >= end);
         pending.keySet().removeIf(i -> i < first || i >= end);
         float maxLineW = 0f;
         for (int i = first; i < end; i++) {
-            @Nullable var shaped = shape(display(i), s.editRevision());
-            if (shaped != null) maxLineW = Math.max(maxLineW, shaped.extent().width());
-            rows.put(i, new Row(shaped,
-                    numbers ? shape(Integer.toString(i + 1), s.editRevision()) : null));
+            @Nullable Row row = rows.get(i);
+            if (row == null) {
+                @Nullable var shaped = shape(display(i), s.editRevision());
+                row = new Row(shaped, numbers ? shape(Integer.toString(i + 1), s.editRevision()) : null);
+                rows.put(i, row);
+            }
+            if (row.text() != null) maxLineW = Math.max(maxLineW, row.text().extent().width());
             highlight(s, i);
         }
         float viewW = Math.max(0f, width - gutter - TEXT_INSET * 2);
@@ -1063,17 +1132,13 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         if (layout != null) {
             boolean disabled = effectivelyDisabled();
             var baseInk = Brush.solid(disabled ? palette.textDisabled() : palette.textPrimary());
-            var raw = !hasPreedit() && !disabled ? highlights(line) : List.<HighlightSpan>of();
-            if (raw.isEmpty()) {
+            var spans = !hasPreedit() && !disabled ? highlights(line) : List.<HighlightSpan>of();
+            if (spans.isEmpty()) {
                 canvas.drawGlyphRuns(layout.glyphRuns(), x, textY, baseInk);
             } else {
-                var spans = new ArrayList<HighlightSpan>(raw.size());
-                for (var span : raw) {
-                    if (span.startUtf16InLine() < span.endUtf16InLine() && span.endUtf16InLine() <= len) spans.add(span);
-                }
-                spans.sort(Comparator.comparingInt(HighlightSpan::startUtf16InLine));
                 int cursor = 0;
                 for (var span : spans) {
+                    if (span.endUtf16InLine() > len) continue;
                     int spanStart = Math.max(cursor, span.startUtf16InLine());
                     int spanEnd = span.endUtf16InLine();
                     if (spanStart >= spanEnd) continue;

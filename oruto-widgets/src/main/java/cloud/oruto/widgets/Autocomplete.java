@@ -59,6 +59,7 @@ public final class Autocomplete<T> extends Component {
         });
         field.accessory(Switch.of(Signal.computed(open::get), shown -> {
             var icon = IconWidget.of(shown ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN).size(14);
+            icon.hitTestPolicy(HitTestPolicy.OPAQUE);
             icon.onPointer(EventPhase.AT_TARGET, cx -> {
                 if (cx.event().action() == PointerAction.DOWN && !locked()) {
                     focusManager().requestFocus(new FocusTarget(input()), false);

@@ -119,4 +119,94 @@ final class ThemeAndContrastTest {
             canvas.fillRect(bounds, Brush.solid(Color.BLACK));
         }
     }
+
+    /// All glyphs use cached geometry in the shared view box.
+    @Test void icons() {
+        for (var icon : cloud.oruto.widgets.icon.StandardIcon.values()) {
+            var path = cloud.oruto.widgets.icon.VectorIcons.path(icon);
+            assertSame(path, cloud.oruto.widgets.icon.VectorIcons.path(icon));
+            assertFalse(path.isEmpty());
+            var box = path.controlBounds();
+            assertTrue(box.minX() >= 0 && box.minY() >= 0 && box.maxX() <= 16 && box.maxY() <= 16);
+        }
+    }
+
+    /// IconWidget honors explicit StyleKey.FOREGROUND overrides and falls back to theme textPrimary otherwise.
+    @Test void iconWidgetHonorsStyledForeground() {
+        var custom = Color.argb8(0xffcc2244);
+        var styled = cloud.oruto.widgets.icon.IconWidget.of(cloud.oruto.widgets.icon.StandardIcon.SEARCH);
+        styled.style(s -> s.set(cloud.oruto.core.style.StyleKey.FOREGROUND, custom));
+        var plain = cloud.oruto.widgets.icon.IconWidget.of(cloud.oruto.widgets.icon.StandardIcon.SEARCH);
+        try (var app = HeadlessTestPlatform.create(new Size(120, 60), 1f, Color.BLACK)) {
+            app.mount(Column.create().children(styled, plain),
+                    Environment.empty().with(Theme.KEY, Themes.dark()));
+            var styledFills = new java.util.ArrayList<Color>();
+            var plainFills = new java.util.ArrayList<Color>();
+            styled.skin().paint(styled, new StrokeCaptureCanvas(styledFills), new Rect(0, 0, 16, 16), 1f);
+            plain.skin().paint(plain, new StrokeCaptureCanvas(plainFills), new Rect(0, 0, 16, 16), 1f);
+            assertEquals(custom, styledFills.getFirst());
+            assertEquals(Themes.dark().palette().textPrimary(), plainFills.getFirst());
+        }
+    }
+
+    /// Switching palette-only themes or updating Slider/Checkbox values must not re-measure layout.
+    @Test void noLayoutThrashOnColorThemeAndControlValueChanges() {
+        var theme = Signal.of(Themes.light());
+        var sliderVal = Signal.of(25d);
+        var checkVal = Signal.of(cloud.oruto.widgets.CheckState.UNCHECKED);
+        var slider = cloud.oruto.widgets.Slider.controlled(0, 100, 1, sliderVal, sliderVal::set);
+        var checkbox = cloud.oruto.widgets.Checkbox.controlled("Agree", checkVal, checkVal::set);
+        var button = ActionButton.of("Go");
+        var root = new EnvironmentProvider(
+                Environment.empty().with(Theme.KEY, Theme.dynamic(theme)),
+                Column.create().children(button, slider, checkbox));
+        try (var app = HeadlessTestPlatform.create(new Size(260, 160), 1f, Color.WHITE)) {
+            app.mount(root);
+            assertTrue(button.measureCount() > 0);
+            assertTrue(slider.measureCount() > 0);
+            assertTrue(checkbox.measureCount() > 0);
+
+            app.runtime().runEventBatch(() -> theme.set(Themes.dark()));
+            app.commit();
+            assertEquals(0, button.measureCount());
+            assertEquals(0, slider.measureCount());
+            assertEquals(0, checkbox.measureCount());
+
+            app.runtime().runEventBatch(() -> {
+                sliderVal.set(75d);
+                checkVal.set(cloud.oruto.widgets.CheckState.CHECKED);
+            });
+            app.commit();
+            assertEquals(0, slider.measureCount());
+            assertEquals(0, checkbox.measureCount());
+        }
+    }
+
+    /// Minimal Canvas sink capturing strokePath solid colors for icon color assertions.
+    @NotNullByDefault
+    private static final class StrokeCaptureCanvas implements Canvas {
+        private final java.util.List<Color> colors;
+        StrokeCaptureCanvas(java.util.List<Color> colors) { this.colors = colors; }
+        @Override public void withTransform(cloud.oruto.base.geometry.Affine t, java.util.function.Consumer<Canvas> b) { b.accept(this); }
+        @Override public void withClip(Rect r, java.util.function.Consumer<Canvas> b) { b.accept(this); }
+        @Override public void withClip(cloud.oruto.base.geometry.RoundedRect r, java.util.function.Consumer<Canvas> b) { b.accept(this); }
+        @Override public void withClip(cloud.oruto.scene.Path p, cloud.oruto.scene.FillRule f, java.util.function.Consumer<Canvas> b) { b.accept(this); }
+        @Override public void withLayer(cloud.oruto.scene.LayerSpec s, java.util.function.Consumer<Canvas> b) { b.accept(this); }
+        @Override public void fillRect(Rect r, Brush b) {}
+        @Override public void fillRoundedRect(cloud.oruto.base.geometry.RoundedRect r, Brush b) {}
+        @Override public void strokeRoundedRect(cloud.oruto.base.geometry.RoundedRect r, float w, Brush b) {}
+        @Override public void drawTriangleMesh(cloud.oruto.scene.TriangleMesh m) {}
+        @Override public void drawOpticalGlass(cloud.oruto.base.geometry.RoundedRect r, cloud.oruto.scene.OpticalGlassSpec s) {}
+        @Override public void drawShadow(cloud.oruto.base.geometry.RoundedRect r, cloud.oruto.scene.Shadow s) {}
+        @Override public void fillPath(cloud.oruto.scene.Path p, cloud.oruto.scene.FillRule f, Brush b) {
+            if (b instanceof cloud.oruto.scene.SolidBrush s) colors.add(s.color());
+        }
+        @Override public void strokePath(cloud.oruto.scene.Path p, cloud.oruto.scene.Stroke s, Brush b) {
+            if (b instanceof cloud.oruto.scene.SolidBrush solid) colors.add(solid.color());
+        }
+        @Override public void drawImage(cloud.oruto.base.resource.ImageResourceId id, Rect d, @org.jetbrains.annotations.Nullable Rect s, cloud.oruto.scene.ImageSampling smp, float o) {}
+        @Override public void drawGlyphRun(cloud.oruto.base.resource.GlyphRun r, float x, float y, Brush b) {}
+        @Override public void drawDisplayList(cloud.oruto.scene.DisplayList child) {}
+        @Override public void drawExternalSurface(cloud.oruto.base.resource.ExternalSurfaceId id, long rev, Rect d, cloud.oruto.scene.ImageSampling smp, float o) {}
+    }
 }

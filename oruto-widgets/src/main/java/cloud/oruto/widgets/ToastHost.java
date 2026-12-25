@@ -62,6 +62,11 @@ public final class ToastHost extends ContainerWidget {
         return result;
     }
 
+    /// Delegates intrinsic sizing to the hosted application body.
+    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        return cx.intrinsic(body);
+    }
+
     @NotNullByDefault
     private final class Slot extends ContainerWidget {
         /// Current FIFO position.
@@ -91,8 +96,12 @@ public final class ToastHost extends ContainerWidget {
                 boolean left = top == (environment().get(Environment.WRITING_MODE) == cloud.oruto.text.WritingMode.VERTICAL_LR);
                 cx.place(card, left ? inset : w - inset - metrics.width(),
                         center ? (h - metrics.height()) / 2 : Math.max(0, h - metrics.height() - 12));
-            } else cx.place(card, center ? (w - metrics.width()) / 2 : Math.max(0, w - metrics.width() - 12),
-                    top ? inset : h - inset - metrics.height());
+            } else {
+                boolean rtl = environment().get(Environment.TEXT_DIRECTION) == cloud.oruto.text.TextDirection.RTL;
+                float x = center ? (w - metrics.width()) / 2
+                        : rtl ? 12 : Math.max(0, w - metrics.width() - 12);
+                cx.place(card, x, top ? inset : h - inset - metrics.height());
+            }
             return LayoutMetrics.of(w, h);
         }
     }
@@ -123,23 +132,22 @@ public final class ToastHost extends ContainerWidget {
                 default -> StandardIcon.INFO;
             };
             hitTestPolicy(HitTestPolicy.OPAQUE);
-            parts.add(new Component() {
-                @Override protected Widget build(BuildContext cx) {
-                    var palette = Theme.from(cx.environment()).palette();
-                    return IconWidget.of(icon).size(18).color(switch (request.tone()) {
-                        case WARNING -> palette.notice();
-                        case POSITIVE -> palette.positive();
-                        case NEGATIVE -> palette.negative();
-                        case INFORMATIVE -> palette.informative();
-                        default -> palette.textPrimary();
-                    });
-                }
-            });
+            parts.add(IconWidget.of(icon).size(18).style(s -> s.bind(StyleKey.FOREGROUND, () -> {
+                var palette = Theme.from(environment()).palette();
+                return switch (request.tone()) {
+                    case WARNING -> palette.notice();
+                    case POSITIVE -> palette.positive();
+                    case NEGATIVE -> palette.negative();
+                    case INFORMATIVE -> palette.informative();
+                    default -> palette.textPrimary();
+                };
+            })));
             parts.add(new Component() {
                 @Override protected Widget build(BuildContext cx) {
                     if (!cx.environment().containsLocal(TextWidget.FONTS) && cx.environment().get(Environment.FONT_MANAGER) == null)
                         return Box.create().size(request.message().length() * 8, 20);
-                    return TextWidget.of(request.message()).maxLines(1).overflow(cloud.oruto.text.TextOverflow.ELLIPSIS);
+                    return TextWidget.of(request.message()).maxLines(1).overflow(cloud.oruto.text.TextOverflow.ELLIPSIS)
+                            .style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()));
                 }
             });
             if (request.onAction() != null) parts.add(ActionButton.of(Objects.requireNonNull(request.actionLabel()), () -> {

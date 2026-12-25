@@ -556,6 +556,25 @@ public final class Calendar extends Component {
         /// Single tab stop on the grid root; arrows rove across dates.
         @Override public boolean isTabStop(@Nullable PartId part) { return part == null; }
 
+        /// Reports disabled date cells to hit testing and assistive technologies.
+        @Override public boolean isPartDisabled(PartId part) {
+            int index = CELL_PARTS.indexOf(part);
+            return index >= 0 && owner.isDateDisabled(owner.dateAt(index));
+        }
+
+        /// Exposes selected state on individual day cells.
+        @Override public int semanticFlags(@Nullable PartId part) {
+            if (part == null) return 0;
+            int index = CELL_PARTS.indexOf(part);
+            if (index < 0) return 0;
+            LocalDate date = owner.dateAt(index);
+            boolean selected = owner.rangeMode
+                    ? owner.rangeSource.peek() != null
+                            && (date.equals(owner.rangeSource.peek().start()) || date.equals(owner.rangeSource.peek().end()))
+                    : date.equals(owner.dateSource.peek());
+            return selected ? SemanticFlag.SELECTED.mask() : 0;
+        }
+
         /// Computes local cell rectangle respecting horizontal RTL mirroring.
         Rect cellRect(Rect box, int index) {
             int row = index / COLS;
@@ -666,6 +685,30 @@ public final class Calendar extends Component {
     /// Draws weekday column labels, range highlight strips, endpoint pills, today ring, and roving focus ring.
     @NotNullByDefault
     private static final class DayGridSkin implements ControlSkin<DayGrid> {
+        /// Cached shaped labels keyed by text, font size, weight, and locale.
+        private final java.util.HashMap<String, cloud.oruto.text.TextLayoutResult> labelCache = new java.util.HashMap<>();
+        /// Locale and font metrics key backing {@link #labelCache}.
+        private @Nullable String cacheKey;
+
+        /// Returns a cached shaped label for the active locale and font scale.
+        private @Nullable cloud.oruto.text.TextLayoutResult cachedLabel(DayGrid c, String text, float fontSize,
+                                                                        float weight, Locale locale) {
+            String key = locale.toLanguageTag() + '|' + c.environment().get(Environment.WRITING_MODE);
+            if (!key.equals(cacheKey)) {
+                labelCache.clear();
+                cacheKey = key;
+            }
+            String entryKey = text + '|' + Float.floatToRawIntBits(fontSize) + '|' + Float.floatToRawIntBits(weight);
+            var existing = labelCache.get(entryKey);
+            if (existing != null) return existing;
+            var shaped = c.shapeText(text, fontSize, weight);
+            if (shaped != null) {
+                if (labelCache.size() > 160) labelCache.clear();
+                labelCache.put(entryKey, shaped);
+            }
+            return shaped;
+        }
+
         /// Reserves the fixed 6x7 day matrix bounds.
         @Override public LayoutMetrics measure(DayGrid c, LayoutContext cx, BoxConstraints limits) {
             var size = limits.constrain(new Size(GRID_W, GRID_H));
@@ -678,7 +721,7 @@ public final class Calendar extends Component {
             for (int i = 0; i < CELL_COUNT; i++) {
                 LocalDate date = c.owner.dateAt(i);
                 parts.add(new SubPart(CELL_PARTS.get(i), c.cellRect(bounds, i),
-                        c.owner.isDateDisabled(date), false,
+                        false, false,
                         SemanticRole.GRID_CELL, date.toString(), null, null, null));
             }
             return List.copyOf(parts);
@@ -698,7 +741,7 @@ public final class Calendar extends Component {
                 DayOfWeek dow = first.plus(col);
                 String name = dow.getDisplayName(TextStyle.NARROW_STANDALONE, locale);
                 if (name.isBlank()) name = dow.getDisplayName(TextStyle.SHORT_STANDALONE, locale);
-                var label = c.shapeText(name, headerFont, 600f);
+                var label = cachedLabel(c, name, headerFont, 600f, locale);
                 int visualCol = rtl ? COLS - 1 - col : col;
                 float cx = box.x() + visualCol * cw + cw * 0.5f;
                 float cy = box.y() + HEADER_H * 0.5f;
@@ -772,15 +815,11 @@ public final class Calendar extends Component {
 
                 Color ink = selected
                         ? p.onAccent()
-                        : cellDisabled
+                        : cellDisabled || !inMonth
                         ? p.textDisabled()
-                        : !inMonth
-                        ? p.textDisabled()
-                        : c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST
-                        ? p.textPrimary()
                         : p.textPrimary();
                 String text = Integer.toString(date.getDayOfMonth());
-                var label = c.shapeText(text, dayFont, selected || isToday ? 600f : 400f);
+                var label = cachedLabel(c, text, dayFont, selected || isToday ? 600f : 400f, locale);
                 if (label != null) {
                     canvas.drawGlyphRuns(label.glyphRuns(),
                             cell.centerX() - label.extent().width() * 0.5f,
@@ -858,11 +897,12 @@ public final class Calendar extends Component {
         @Override public void key(MonthGrid c, RoutedEventContext<KeyEvent> cx) {
             if (cx.event().action() != KeyAction.DOWN || c.owner.isEffectivelyDisabled()) return;
             var current = c.owner.displayedMonth.peek();
+            boolean rtl = c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
             switch (cx.event().physicalKey()) {
                 case ESCAPE -> c.owner.monthPickerOpen.set(false);
                 case ENTER, SPACE -> pickMonth(c, current.getMonthValue());
-                case LEFT -> c.owner.displayedMonth.set(current.minusMonths(1));
-                case RIGHT -> c.owner.displayedMonth.set(current.plusMonths(1));
+                case LEFT -> c.owner.displayedMonth.set(current.plusMonths(rtl ? 1 : -1));
+                case RIGHT -> c.owner.displayedMonth.set(current.plusMonths(rtl ? -1 : 1));
                 case UP -> c.owner.displayedMonth.set(current.minusMonths(3));
                 case DOWN -> c.owner.displayedMonth.set(current.plusMonths(3));
                 default -> { return; }

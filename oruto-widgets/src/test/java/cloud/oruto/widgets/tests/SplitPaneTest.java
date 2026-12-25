@@ -78,4 +78,20 @@ final class SplitPaneTest {
         }
     }
 
+    /// A controlled collapsed pane marks its content inert on initial mount.
+    @Test void controlledCollapsedPaneStartsInert() {
+        try (var app = host()) {
+            var ratio = cloud.oruto.base.reactive.Signal.of(0f);
+            var inner = ActionButton.of("Hidden");
+            var pane = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+                    SplitPaneItem.of(inner).collapsible(true),
+                    SplitPaneItem.of(ActionButton.of("Visible"))))
+                    .controlledRatio(ratio, ratio::set);
+            app.mount(pane);
+            app.commit();
+            assertTrue(pane.children().getFirst().focusScope().inert());
+            assertFalse(app.runtime().focusManager().requestFocus(new cloud.oruto.core.focus.FocusTarget(inner), true));
+            assertNotNull(app.findByRoleAndName(SemanticRole.BUTTON, "Visible"));
+        }
+    }
 }

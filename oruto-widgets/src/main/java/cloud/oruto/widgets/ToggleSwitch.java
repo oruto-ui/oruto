@@ -100,11 +100,11 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
         return checked() ? SemanticFlag.CHECKED.mask() : 0;
     }
 
-    /// Tracks the model for this mount.
+    /// Tracks the model for this mount without relayout.
     @Override protected void onMount() {
         super.onMount();
         position = target = checked() ? 1 : 0;
-        watchLayout(() -> {
+        watchPaint(() -> {
             float next = source.get() ? 1 : 0;
             if (next != target) {
                 from = position;
@@ -116,6 +116,7 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
         });
         runtime().addTicker(mountScope(), this);
     }
+    @Override public boolean hasDynamicHitGeometry() { return false; }
 
     /// Normalized thumb position available to replacement skins.
     public float thumbPosition() {

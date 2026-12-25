@@ -40,7 +40,7 @@ public final class Breadcrumb extends Component {
                 int end = items.size() - limit + 1;
                 var menu = items.subList(i, end).stream()
                         .map(item -> new MenuItem(item.label(), "", item.action() == null, item.action())).toList();
-                parts.add(MenuBar.of(List.of(new MenuBarMenu("...", menu))).useNativeMenuBarWhenAvailable(false));
+                parts.add(Menu.of("...", menu));
                 i = end - 1;
                 continue;
             }

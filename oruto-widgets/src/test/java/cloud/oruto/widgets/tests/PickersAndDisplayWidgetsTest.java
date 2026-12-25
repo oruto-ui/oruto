@@ -40,10 +40,10 @@ import static cloud.oruto.core.input.PhysicalKey.*;
 import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Unit and interaction tests for Slice 32C widgets: ColorPicker, Calendar, DatePicker,
+/// Unit and interaction tests for ColorPicker, Calendar, DatePicker,
 /// Avatar, AvatarGroup, EmptyState, and Skeleton.
 @NotNullByDefault
-final class PickersAndDisplayWidgets32CTest {
+final class PickersAndDisplayWidgetsTest {
     /// Creates an isolated headless window.
     private static HeadlessTestPlatform host() {
         return HeadlessTestPlatform.create(new Size(640, 520), 1f, Color.WHITE);
@@ -158,16 +158,17 @@ final class PickersAndDisplayWidgets32CTest {
             assertEquals(0, Math.round(color.peek().toSrgb().c2() * 255));
             assertEquals(0.5f, color.peek().alpha(), 0.02f);
 
-            // Switch back to HEX, enter invalid text -> color unchanged, Escape reverts text.
+            // Switch back to HEX, refocus editor, enter invalid text -> color unchanged, Escape reverts text.
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "HEX")));
             app.commit();
             int before = color.peek().toArgb8();
+            app.runtime().focusManager().requestFocus(new FocusTarget(editor), true);
             editor.requestText("#nothex");
             app.commit();
             assertEquals(before, color.peek().toArgb8());
             app.pressKey(ESCAPE, 0, null);
             app.commit();
-            assertTrue(editor.text().startsWith("#"));
+            assertEquals("#FF800080", editor.text());
         }
     }
 
@@ -246,9 +247,13 @@ final class PickersAndDisplayWidgets32CTest {
             app.commit();
             assertTrue(picker.isOpen());
 
-            // Disabled date (12th) and out-of-bounds date (25th) are ignored.
-            app.click(findDayCell(app, LocalDate.of(2026, 12, 12)));
-            app.click(findDayCell(app, LocalDate.of(2026, 12, 25)));
+            // Disabled date (12th) and out-of-bounds date (25th) are marked disabled and ignore clicks.
+            var disabledCell = findDayCell(app, LocalDate.of(2026, 12, 12));
+            var outOfBoundsCell = findDayCell(app, LocalDate.of(2026, 12, 25));
+            assertFalse(disabledCell.hasFlag(cloud.oruto.core.semantics.SemanticFlag.ENABLED));
+            assertFalse(outOfBoundsCell.hasFlag(cloud.oruto.core.semantics.SemanticFlag.ENABLED));
+            app.click(disabledCell.bounds().centerX(), disabledCell.bounds().centerY());
+            app.click(outOfBoundsCell.bounds().centerX(), outOfBoundsCell.bounds().centerY());
             app.commit();
             assertEquals(LocalDate.of(2026, 12, 10), selected.peek());
             assertTrue(picker.isOpen());
@@ -444,6 +449,42 @@ final class PickersAndDisplayWidgets32CTest {
                     }
                 }
             }
+        }
+    }
+
+    /// Reads sub-parts from a mounted control using its own skin instance.
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static List<cloud.oruto.core.control.SubPart> subPartsOf(
+            cloud.oruto.core.control.Control<?, ?> control, Rect bounds) {
+        return ((cloud.oruto.core.control.ControlSkin) control.skin()).subParts(control, bounds);
+    }
+
+    /// Calendar day cells expose non-focusable sub-parts, disabled state, and SELECTED flag.
+    @Test void calendarSubPartMetadata() {
+        var selected = LocalDate.of(2026, 12, 15);
+        var disabled = LocalDate.of(2026, 12, 12);
+        try (var app = host()) {
+            var cal = Calendar.of(selected)
+                    .visibleMonth(YearMonth.of(2026, 12))
+                    .disabledDates(d -> d.equals(disabled));
+            app.mount(cal, Environment.empty().with(Environment.LOCALE, Locale.US));
+            var grid = (cloud.oruto.core.control.Control<?, ?>) findGrid(app);
+            var subParts = subPartsOf(grid, bounds(app, grid));
+            assertEquals(42, subParts.size());
+            var selectedCell = findDayCell(app, selected);
+            assertTrue(selectedCell.hasFlag(cloud.oruto.core.semantics.SemanticFlag.SELECTED));
+            var disabledPart = subParts.stream()
+                    .filter(p -> disabled.toString().equals(p.accessibleName()))
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(disabledPart.focusable());
+            assertTrue(grid.isPartDisabled(disabledPart.id()));
+            var selectedPart = subParts.stream()
+                    .filter(p -> selected.toString().equals(p.accessibleName()))
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(selectedPart.focusable());
+            assertFalse(grid.isPartDisabled(selectedPart.id()));
         }
     }
 }

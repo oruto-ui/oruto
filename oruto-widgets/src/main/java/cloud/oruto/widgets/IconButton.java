@@ -98,8 +98,9 @@ public final class IconButton extends FormControl<IconButton> {
             if (dot != null) dot.get();
             if (count != null) count.get();
         });
-        if (selected != null) watchLayout(selected::get);
+        if (selected != null) watchPaint(selected::get);
     }
+    @Override public boolean hasDynamicHitGeometry() { return false; }
     /// Reports the controlled toggle value.
     private boolean checked() { return selected != null && selected.peek(); }
     /// Exposes a button to assistive clients.

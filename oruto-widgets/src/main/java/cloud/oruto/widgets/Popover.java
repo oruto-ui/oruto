@@ -173,6 +173,10 @@ public final class Popover extends ContainerWidget {
         return Math.clamp(world + offset, pad, Math.max(pad, viewport - span - pad)) - world;
     }
 
+    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        return cx.intrinsic(anchor);
+    }
+
     @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         var a = cx.layout(anchor, limits, cx.parentUsesBaseline());
         cx.place(anchor, 0, 0);

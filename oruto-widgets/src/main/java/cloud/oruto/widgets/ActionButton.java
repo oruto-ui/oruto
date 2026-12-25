@@ -71,7 +71,6 @@ public final class ActionButton extends FormControl<ActionButton> {
     public ActionButton variant(ControlVariant value) {
         checkMutation();
         variant = Objects.requireNonNull(value);
-        markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
         return this;
     }
@@ -85,7 +84,6 @@ public final class ActionButton extends FormControl<ActionButton> {
     public ActionButton controlStyle(ControlStyle value) {
         checkMutation();
         treatment = Objects.requireNonNull(value);
-        markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
         return this;
     }
@@ -260,5 +258,7 @@ public final class ActionButton extends FormControl<ActionButton> {
     @Override public @Nullable String semanticName() {
         return localized == null ? super.semanticName() : label;
     }
+
+    @Override public boolean hasDynamicHitGeometry() { return false; }
 
 }

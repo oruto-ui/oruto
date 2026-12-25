@@ -195,6 +195,13 @@ public final class AvatarGroup extends ContainerWidget {
         /// Paints the neutral circle, separator ring, and `+N` counter label.
         @NotNullByDefault
         private static final class ChipSkin implements ControlSkin<OverflowChip> {
+            /// Cached count label avoiding per-paint shaping.
+            private @Nullable String cachedText;
+            /// Cached font size for {@link #cachedLayout}.
+            private float cachedSize;
+            /// Cached shaped label.
+            private @Nullable cloud.oruto.text.TextLayoutResult cachedLayout;
+
             /// Reserves exact square bounds.
             @Override public LayoutMetrics measure(OverflowChip c, LayoutContext cx, BoxConstraints limits) {
                 var s = limits.constrain(new Size(c.size, c.size));
@@ -209,7 +216,13 @@ public final class AvatarGroup extends ContainerWidget {
                 Color ring = c.ringColor != null ? c.ringColor.get() : p.surface();
                 canvas.strokeCircle(box.centerX(), box.centerY(), r, 2f, Brush.solid(ring));
                 String text = "+" + c.count;
-                var label = c.shapeText(text, Math.max(8f, c.size * 0.34f), 600f);
+                float fontSize = Math.max(8f, c.size * 0.34f);
+                if (!text.equals(cachedText) || fontSize != cachedSize) {
+                    cachedLayout = c.shapeText(text, fontSize, 600f);
+                    cachedText = text;
+                    cachedSize = fontSize;
+                }
+                var label = cachedLayout;
                 if (label != null) {
                     canvas.drawGlyphRuns(label.glyphRuns(),
                             box.centerX() - label.extent().width() * 0.5f,

@@ -201,9 +201,13 @@ public final class DatePicker extends Component {
     public DatePicker invalid(ReadableSignal<Boolean> signal) {
         checkMutation();
         invalid = Objects.requireNonNull(signal);
+        invalidRevision.inc();
         if (trigger != null) trigger.markDirty(DirtyDomain.PAINT);
         return this;
     }
+
+    /// Invalidates trigger subscriptions when {@link #invalid} is replaced after mount.
+    private final cloud.oruto.base.reactive.IntSignal invalidRevision = Signal.ofInt(0);
 
     /// Replaces the single-date change listener.
     public DatePicker onChange(Consumer<@Nullable LocalDate> listener) {
@@ -270,17 +274,10 @@ public final class DatePicker extends Component {
         }
     }
 
-    /// Closes the popover and restores focus to the trigger.
+    /// Closes the popover, letting Popover restore focus with its original origin and ring visibility.
     private void closeAndRestoreFocus() {
-        open.set(false);
-        if (trigger != null && trigger.isMounted()) {
-            var target = trigger;
-            runtime().scheduleAfterCommit(() -> {
-                if (target.isMounted()) {
-                    runtime().focusManager().requestFocus(new FocusTarget(target), FocusOrigin.PROGRAMMATIC);
-                }
-            });
-        }
+        if (popover != null) popover.close();
+        else open.set(false);
     }
 
     /// Builds the trigger wrapped in a lazily populated calendar popover.
@@ -333,10 +330,11 @@ public final class DatePicker extends Component {
             style(s -> s.cursor(CursorShape.POINTER));
         }
 
-        /// Watches value, open, and validation signals.
+        /// Watches value, open, and validation signals without forcing layout re-measurement.
         @Override protected void onMount() {
             super.onMount();
-            watchLayout(() -> {
+            watchPaint(() -> {
+                owner.invalidRevision.get();
                 owner.dateSource.get();
                 owner.rangeSource.get();
                 owner.open.get();
@@ -416,6 +414,12 @@ public final class DatePicker extends Component {
     /// Renders field chrome matching `TextField` and `ComboBox`.
     @NotNullByDefault
     private static final class TriggerSkin implements ControlSkin<Trigger> {
+        /// Cached trigger text avoiding per-paint shaping.
+        private @Nullable String cachedText;
+        /// Cached font size for {@link #cachedLayout}.
+        private float cachedSize;
+        /// Cached shaped label.
+        private @Nullable cloud.oruto.text.TextLayoutResult cachedLayout;
         /// Computes the clear button slot rect when visible.
         private Rect clearRect(Trigger c, Rect box) {
             boolean rtl = c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
@@ -473,7 +477,13 @@ public final class DatePicker extends Component {
             String value = c.owner.displayText();
             boolean isPlaceholder = value.isEmpty();
             String shown = isPlaceholder ? c.owner.placeholder : value;
-            var label = c.shapeText(shown, c.theme().fontSize(c.owner.size));
+            float fontSize = c.theme().fontSize(c.owner.size);
+            if (!shown.equals(cachedText) || fontSize != cachedSize) {
+                cachedLayout = c.shapeText(shown, fontSize);
+                cachedText = shown;
+                cachedSize = fontSize;
+            }
+            var label = cachedLayout;
             if (label != null) {
                 var textInk = disabled ? p.textDisabled() : isPlaceholder ? p.textSecondary() : p.textPrimary();
                 Rect clip = new Rect(box.x() + (rtl ? trailingReserve : 10f), box.y(),

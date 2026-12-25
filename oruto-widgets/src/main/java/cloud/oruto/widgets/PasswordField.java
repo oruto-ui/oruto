@@ -13,7 +13,7 @@ import java.util.function.Consumer;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class PasswordField extends TextField {
-    private Signal<Boolean> revealable = Signal.of(true);
+    private final Signal<Boolean> revealable = Signal.of(true);
     private final Signal<Boolean> revealed = Signal.of(false);
 
     private PasswordField(String initial, @Nullable ReadableSignal<String> source, Consumer<String> change) {
@@ -28,7 +28,7 @@ public final class PasswordField extends TextField {
     }
 
     public PasswordField revealable(boolean enabled) {
-        if (isMounted()) revealable.set(enabled); else revealable = Signal.of(enabled);
+        revealable.set(enabled);
         if (!enabled) {
             input().passwordMode(true);
             if (revealed.peek()) revealed.set(false);

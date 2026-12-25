@@ -151,8 +151,9 @@ public final class Titlebar extends Component {
         @Nullable var adapter = capability;
         var reserved = adapter == null ? Rect.EMPTY : adapter.captionControlsInset();
         if (adapter != null) {
+            var guard = cx.mountGuard();
             cx.runtime().scheduleAfterCommit(() -> {
-                if (!isMounted()) return;
+                if (!guard.isAlive()) return;
                 adapter.setHitTestHandler(this::hitTest);
                 adapter.setTitlebarMode(TitlebarMode.MERGED);
                 cx.scope().onDispose(() -> {

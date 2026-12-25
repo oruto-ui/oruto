@@ -229,6 +229,15 @@ public final class Tabs<K> extends Component {
             for (int i = 1; i < children().size(); i++) {
                 var child = children().get(i);
                 float length = i == 1 ? menu : plus;
+                if (i == 1) {
+                    boolean inert = length <= 0f;
+                    if (child.focusScope().inert() != inert) {
+                        var guard = mountGuard();
+                        runtime().scheduleAfterCommit(() -> {
+                            if (guard.isAlive()) child.focusScope(child.focusScope().withInert(inert));
+                        });
+                    }
+                }
                 cx.layout(child, BoxConstraints.fromLogical(mode, length, length, block, block));
                 float pos = i == 1 ? bar.track : extent;
                 if (rtl) pos = full - pos - length;
@@ -628,7 +637,7 @@ public final class Tabs<K> extends Component {
                 var textBox = !c.closable(i) ? full : c.vertical()
                         ? new Rect(full.x(), full.y(), full.width(), full.height() - 22)
                         : new Rect(full.x() + (c.rtl() ? 22 : 0), full.y(), full.width() - 22, full.height());
-                @Nullable var shape = labels.get(i);
+                @Nullable var shape = i < labels.size() ? labels.get(i) : null;
                 var tabShape = shape;
                 canvas.withClip(r.intersect(textBox), clip -> {
                     if (item.icon() != null) {

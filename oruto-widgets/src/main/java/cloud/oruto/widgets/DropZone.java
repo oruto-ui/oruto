@@ -174,9 +174,11 @@ public final class DropZone<T> extends Component {
             public DragEffect onDragOver(DragEvent event) {
                 DragEffect effect = negotiate(event);
                 boolean accepted = effect != DragEffect.NONE;
-                dragOver.set(accepted);
-                activeIndicator.set(accepted ? indicatorResolver.apply(event) : DropIndicator.NONE);
-                surface.markDirty(DirtyDomain.PAINT);
+                DropIndicator nextIndicator = accepted ? indicatorResolver.apply(event) : DropIndicator.NONE;
+                boolean changed = dragOver.peek() != accepted || activeIndicator.peek() != nextIndicator;
+                if (dragOver.peek() != accepted) dragOver.set(accepted);
+                if (activeIndicator.peek() != nextIndicator) activeIndicator.set(nextIndicator);
+                if (changed) surface.markDirty(DirtyDomain.PAINT);
                 return effect;
             }
 
@@ -213,7 +215,7 @@ public final class DropZone<T> extends Component {
         /// Wraps the zone child in a container that paints highlight borders and insertion cues in overlay order.
         IndicatorBox(DropZone<?> owner, Widget child) {
             this.owner = owner;
-            inner = Box.create().child(child);
+            inner = Box.create().child(new ContentSlot(child));
             inner.style(s -> {
                 s.rounded(owner.cornerRadius);
                 if (owner.highlightWhileOver) {
@@ -256,6 +258,13 @@ public final class DropZone<T> extends Component {
             var m = cx.layout(children().getFirst(), constraints, cx.parentUsesBaseline());
             cx.place(children().getFirst(), 0, 0);
             return m;
+        }
+
+        /// Delegates natural extents to the wrapped content box.
+        @Override
+        public float computeIntrinsic(cloud.oruto.core.layout.IntrinsicContext cx,
+                                      cloud.oruto.core.layout.IntrinsicKind kind, float crossExtent) {
+            return children().isEmpty() ? 0f : cx.intrinsic(children().getFirst());
         }
 
         /// Paints drop highlight border and BEFORE/AFTER/INSIDE insertion indicators cleanly without shifting layout.

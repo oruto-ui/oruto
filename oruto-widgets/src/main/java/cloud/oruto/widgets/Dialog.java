@@ -179,6 +179,23 @@ public final class Dialog extends Component {
         return Show.when(visible, this::panel);
     }
 
+    /// Releases saved focus references when the dialog unmounts while open.
+    @Override protected void onUnmount() {
+        previous = null;
+        guard = null;
+        previousVisible = false;
+    }
+
+    /// Leaves Escape to a nested control when it has already handled the key.
+    private void escapeKey(cloud.oruto.core.input.RoutedEventContext<cloud.oruto.core.input.KeyEvent> event) {
+        if (event.event().physicalKey() == PhysicalKey.ESCAPE && event.event().action() == KeyAction.DOWN
+                && !event.isDefaultPrevented()) {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+        }
+    }
+
     /// Provides a centered panel and a full-window modal barrier.
     private Widget panel() {
         var env = environment();
@@ -196,8 +213,7 @@ public final class Dialog extends Component {
                         () -> Theme.from(environment()).fontSize(cloud.oruto.widgets.theme.ControlSize.XL))
                     .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()))
                 : Box.create();
-        var extent = env.get(cloud.oruto.core.environment.Environment.WRITING_MODE).isVertical()
-                ? Box.create().height(400) : Box.create().width(400);
+        var extent = Box.create();
         var card = extent.borderWidth(cloud.oruto.core.layout.BorderWidth.dp(1))
                 .style(s -> s.paddingInline(24).paddingBlock(24)
                         .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary())
@@ -212,17 +228,26 @@ public final class Dialog extends Component {
                         .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg()))
                 .child(Flex.create(FlexDirection.BLOCK).crossAxisAlignment(cloud.oruto.core.widgets.CrossAxisAlignment.STRETCH)
                         .gap(18).children(heading, new ContentSlot(body), actions));
+        var cardSlot = new cloud.oruto.core.component.ContainerWidget() {
+            { children(card); }
+            @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+                boolean vertical = cx.writingMode().isVertical();
+                float maxW = Float.isFinite(limits.maxWidth()) ? Math.max(0, limits.maxWidth() - 32) : 400;
+                float maxH = Float.isFinite(limits.maxHeight()) ? Math.max(0, limits.maxHeight() - 32) : 400;
+                var tight = vertical
+                        ? new BoxConstraints(0, maxW, Math.min(400, maxH), Math.min(400, maxH))
+                        : new BoxConstraints(Math.min(400, maxW), Math.min(400, maxW), 0, maxH);
+                var m = cx.layout(card, tight, false);
+                cx.place(card, 0, 0);
+                return m;
+            }
+        };
         var scrim = Box.create().style(s -> s.bind(StyleKey.BACKGROUND,
                         () -> Brush.solid(Theme.from(environment()).palette().overlayScrim())))
-                .child(Stack.create().alignment(Alignment.CENTER).children(card));
+                .child(Stack.create().alignment(Alignment.CENTER).children(cardSlot));
         return scrim.semanticName(title).focusScope(new FocusScopeConfig(true, 0))
-                .hitTestPolicy(HitTestPolicy.MODAL_BARRIER).onKey(EventPhase.BUBBLING, event -> {
-                    if (event.event().physicalKey() == PhysicalKey.ESCAPE && event.event().action() == KeyAction.DOWN
-                            && !event.isDefaultPrevented()) {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        close();
-                    }
-                });
+                .hitTestPolicy(HitTestPolicy.MODAL_BARRIER)
+                .onKey(EventPhase.BUBBLING, this::escapeKey)
+                .onKey(EventPhase.AT_TARGET, this::escapeKey);
     }
 }

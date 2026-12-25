@@ -21,7 +21,7 @@ import org.jetbrains.annotations.*;
 public final class Accordion extends Component {
     private final @Unmodifiable List<AccordionItem> items;
     private final List<ActionButton> headers = new ArrayList<>();
-    private Signal<@Unmodifiable Set<String>> local = Signal.of(Set.of());
+    private final Signal<@Unmodifiable Set<String>> local = Signal.of(Set.of());
     private ReadableSignal<@Unmodifiable Set<String>> expanded = local;
     private Consumer<@Unmodifiable Set<String>> change = local::set;
     private boolean multiple, keep;
@@ -46,9 +46,7 @@ public final class Accordion extends Component {
     public Accordion keepMounted(boolean value) { keep = value; return this; }
     public Accordion initiallyExpanded(String... ids) {
         if (!isMounted() && expanded == local) {
-            local = Signal.of(Set.of(ids));
-            expanded = local;
-            change = local::set;
+            local.set(Set.of(ids));
         }
         return this;
     }
@@ -105,7 +103,7 @@ public final class Accordion extends Component {
             headers.add(button);
             nodes.add(item.trailing() == null ? button : Flex.create(FlexDirection.INLINE).gap(8)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(FlexItem.grow(1).applyTo(button), item.trailing()));
+                    .children(FlexItem.grow(1).applyTo(button), new ContentSlot(item.trailing())));
             nodes.add(keep ? Box.create().clipContent(true).child(new Disclosure.Retained(item.content().get(), open))
                     : Show.when(open::get, item.content()));
         }

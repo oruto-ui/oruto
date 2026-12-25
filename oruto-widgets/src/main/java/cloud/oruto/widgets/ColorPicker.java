@@ -373,7 +373,7 @@ public final class ColorPicker extends Component {
             if (parsed != null) commitColor(parsed, true);
             else textInvalid.set(true);
         });
-        input.input().onKey(EventPhase.CAPTURING, kx -> {
+        input.input().onKey(EventPhase.AT_TARGET, kx -> {
             if (kx.event().action() == KeyAction.DOWN && kx.event().physicalKey() == PhysicalKey.ESCAPE
                     && textInvalid.peek()) {
                 syncTextDraft();
@@ -782,7 +782,7 @@ public final class ColorPicker extends Component {
             var b = hitEntry().worldBounds();
             float s = clamp01((e.x() - b.x()) / Math.max(1f, b.width()));
             float v = clamp01(1f - (e.y() - b.y()) / Math.max(1f, b.height()));
-            owner.commitHsv(owner.hue, s, v, owner.alpha);
+            owner.commitHsv(owner.hue(), s, v, owner.alphaValue());
             markDirty(DirtyDomain.PAINT);
         }
 
@@ -838,7 +838,7 @@ public final class ColorPicker extends Component {
                 case DOWN -> v -= step;
                 default -> { return; }
             }
-            c.owner.commitHsv(c.owner.hue, s, v, c.owner.alpha);
+            c.owner.commitHsv(c.owner.hue(), s, v, c.owner.alphaValue());
             c.markDirty(DirtyDomain.PAINT);
             cx.preventDefault();
         }
@@ -907,7 +907,7 @@ public final class ColorPicker extends Component {
             var b = hitEntry().worldBounds();
             float t = clamp01((e.x() - b.x()) / Math.max(1f, b.width()));
             float degrees = t >= 1f ? 359.99f : t * 360f;
-            owner.commitHsv(degrees, owner.saturation, owner.value, owner.alpha);
+            owner.commitHsv(degrees, owner.saturation(), owner.brightness(), owner.alphaValue());
             markDirty(DirtyDomain.PAINT);
         }
 
@@ -963,7 +963,7 @@ public final class ColorPicker extends Component {
                 default -> Float.NaN;
             };
             if (Float.isNaN(next)) return;
-            c.owner.commitHsv(next >= 360f ? 359.99f : Math.max(0f, next), c.owner.saturation, c.owner.value, c.owner.alpha);
+            c.owner.commitHsv(next >= 360f ? 359.99f : Math.max(0f, next), c.owner.saturation(), c.owner.brightness(), c.owner.alphaValue());
             c.markDirty(DirtyDomain.PAINT);
             cx.preventDefault();
         }
@@ -1030,7 +1030,7 @@ public final class ColorPicker extends Component {
         private void pick(PointerEvent e) {
             var b = hitEntry().worldBounds();
             float a = clamp01((e.x() - b.x()) / Math.max(1f, b.width()));
-            owner.commitHsv(owner.hue, owner.saturation, owner.value, a);
+            owner.commitHsv(owner.hue(), owner.saturation(), owner.brightness(), a);
             markDirty(DirtyDomain.PAINT);
         }
 
@@ -1086,7 +1086,7 @@ public final class ColorPicker extends Component {
                 default -> Float.NaN;
             };
             if (Float.isNaN(next)) return;
-            c.owner.commitHsv(c.owner.hue, c.owner.saturation, c.owner.value, next);
+            c.owner.commitHsv(c.owner.hue(), c.owner.saturation(), c.owner.brightness(), next);
             c.markDirty(DirtyDomain.PAINT);
             cx.preventDefault();
         }

@@ -27,7 +27,11 @@ public final class ToastController {
     }
 
     /// Removes a request if still pending or visible.
-    public void dismiss(long id) { entries.set(entries.peek().stream().filter(t -> t.id() != id).toList()); }
+    public void dismiss(long id) {
+        var current = entries.peek();
+        var next = current.stream().filter(t -> t.id() != id).toList();
+        if (next.size() != current.size()) entries.set(next);
+    }
     /// Dismisses all active and queued requests.
     public void clear() { entries.set(List.of()); }
     /// Observes all requests in arrival order.

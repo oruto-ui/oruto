@@ -303,6 +303,12 @@ public abstract class Widget implements LayoutParticipant {
         return style == null ? key.defaultValue() : style.presented(key);
     }
 
+    /// Whether a local, theme, or forced-colors rule overrides the default for this key.
+    public final boolean overridesStyle(StyleKey<?> key) {
+        @Nullable StyleResolver style = property(RESOLVER);
+        return style != null && style.overridesDefault(key);
+    }
+
     /// Selects how this widget participates in geometric hit testing.
     public final Widget hitTestPolicy(HitTestPolicy policy) {
         return setProperty(POLICY, Objects.requireNonNull(policy));

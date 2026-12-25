@@ -34,8 +34,8 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
     /// Clear button behavior, independent of draft edits.
     private Runnable clearAction;
     private @Nullable Widget accessory;
-    private Signal<Boolean> clear = Signal.of(false);
-    private Signal<Boolean> locked = Signal.of(false);
+    private final Signal<Boolean> clear = Signal.of(false);
+    private final Signal<Boolean> locked = Signal.of(false);
     private ReadableSignal<Boolean> invalid = Signal.of(false);
 
     TextField(String initial, @Nullable ReadableSignal<String> external, Consumer<String> change) {
@@ -78,12 +78,12 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
     public TextField leadingIcon(@Nullable StandardIcon icon) { leading = icon; return this; }
     public TextField trailingIcon(@Nullable StandardIcon icon) { trailing = icon; return this; }
     public TextField clearable(boolean enabled) {
-        if (isMounted()) clear.set(enabled); else clear = Signal.of(enabled);
+        clear.set(enabled);
         return this;
     }
     public TextField readOnly(boolean enabled) {
         input.readOnly(enabled);
-        if (isMounted()) locked.set(enabled); else locked = Signal.of(enabled);
+        locked.set(enabled);
         return this;
     }
     public TextField invalid(boolean value) { return invalid(Signal.of(value)); }
@@ -128,7 +128,6 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
     private Widget decoration(StandardIcon icon) {
         var image = IconWidget.of(icon).size(14);
         image.focusable(false);
-        image.onPointer(EventPhase.AT_TARGET, this::focusPadding);
         return image;
     }
 
@@ -139,18 +138,16 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
     @Override protected Widget build(BuildContext cx) {
         var items = new ArrayList<Widget>();
         if (leading != null) items.add(decoration(leading));
-        items.add(FlexItem.grow(1).applyTo(input));
+        items.add(FlexItem.grow(1).applyTo(new ContentSlot(input)));
         if (trailing != null) items.add(decoration(trailing));
-        if (!isDisabled()) {
-            items.add(Switch.of(Signal.computed(() -> clear.get() && !locked.get() && !source.get().isEmpty()),
-                    show -> show ? button(StandardIcon.CLOSE, "Clear", clearAction) : Box.create()));
-            if (accessory != null) items.add(accessory);
-        }
+        items.add(Switch.of(Signal.computed(() -> clear.get() && !locked.get() && !source.get().isEmpty()),
+                show -> show ? button(StandardIcon.CLOSE, "Clear", clearAction) : Box.create()));
+        if (accessory != null) items.add(new ContentSlot(accessory));
         var row = Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
         row.onPointer(EventPhase.AT_TARGET, this::focusPadding);
         if (tokens == null) return row;
-        return new TokenRows(tokens, row);
+        return new TokenRows(new ContentSlot(tokens), row);
     }
 
     /// Keeps the editing row at control height as wrapped selections grow.

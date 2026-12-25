@@ -21,17 +21,37 @@ public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Cont
     private @Nullable ControlSkin<C> registered;
     /// Resolved once per binding change.
     private Theme current = Themes.light();
+    /// Last theme observed by the layout-domain effect for order-independent comparison.
+    private Theme layoutTheme = Themes.light();
 
     /// Supplies the built-in appearance used without an override.
     protected SpectrumControl(ControlBehavior<C> behavior, ControlSkin<C> fallback) {
         super(behavior, fallback);
     }
 
-    /// A signal-backed theme changes layout and paint without replacing the node.
+    /// A signal-backed theme updates layout only when metrics, density, or skins change.
     @Override
     protected void onMount() {
         super.onMount();
-        watchLayout(() -> current = Theme.from(environment()));
+        current = Theme.from(environment());
+        layoutTheme = current;
+        watchLayoutChange(() -> {
+            var next = Theme.from(environment());
+            boolean changed = next.density() != layoutTheme.density()
+                    || !next.metrics().equals(layoutTheme.metrics())
+                    || next.skins() != layoutTheme.skins();
+            if (changed) {
+                layoutTheme = next;
+                current = next;
+            }
+            return changed;
+        });
+        watchPaintChange(() -> {
+            var next = Theme.from(environment());
+            if (next == current) return false;
+            current = next;
+            return true;
+        });
     }
 
     /// Current palette and dimensions.

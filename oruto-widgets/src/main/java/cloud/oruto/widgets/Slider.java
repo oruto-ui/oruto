@@ -63,8 +63,9 @@ public final class Slider extends SpectrumControl<Slider> {
 
     @Override protected void onMount() {
         super.onMount();
-        watchLayout(source::get);
+        watchPaint(source::get);
     }
+    @Override public boolean hasDynamicHitGeometry() { return false; }
     @Override protected void onUnmount() { pointer = -1; super.onUnmount(); }
     @Override public SemanticRole semanticRole() { return SemanticRole.SLIDER; }
     @Override public Double semanticValueMin() { return min; }

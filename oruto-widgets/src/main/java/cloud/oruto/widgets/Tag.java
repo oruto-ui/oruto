@@ -63,8 +63,9 @@ public final class Tag extends FormControl<Tag> {
 
     @Override protected void onMount() {
         super.onMount();
-        if (selected != null) watchLayout(selected::get);
+        if (selected != null) watchPaint(selected::get);
     }
+    @Override public boolean hasDynamicHitGeometry() { return false; }
     @Override public SemanticRole semanticRole() {
         return selected == null ? SemanticRole.TEXT : SemanticRole.CHECKBOX;
     }

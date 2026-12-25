@@ -67,4 +67,25 @@ final class ToastHostTest {
         }
     }
 
+    /// TOP_END mirrors to the left edge under RTL and updates card background on live theme switch.
+    @Test void rtlPlacementAndLiveThemeSwitch() {
+        var theme = cloud.oruto.base.reactive.Signal.of(cloud.oruto.widgets.theme.Themes.light());
+        var queue = new ToastController();
+        queue.show(ToastRequest.info("Notice").durationMillis(0));
+        var hostWidget = ToastHost.of(queue, Box.create()).position(ToastPosition.TOP_END);
+        var root = new cloud.oruto.core.component.EnvironmentProvider(
+                Environment.empty()
+                        .with(cloud.oruto.widgets.theme.Theme.KEY, cloud.oruto.widgets.theme.Theme.dynamic(theme))
+                        .with(Environment.TEXT_DIRECTION, cloud.oruto.text.TextDirection.RTL),
+                hostWidget);
+        try (var app = host()) {
+            app.mount(root);
+            var card = requireNonNull(app.findByRoleAndName(SemanticRole.STATUS, "Notice"));
+            assertTrue(card.bounds().centerX() < 210f, "Expected TOP_END mirrored left in RTL: " + card.bounds());
+            app.runtime().runEventBatch(() -> theme.set(cloud.oruto.widgets.theme.Themes.dark()));
+            app.commit();
+            assertNull(app.runtime().lastFailure());
+            assertNotNull(app.findByRoleAndName(SemanticRole.STATUS, "Notice"));
+        }
+    }
 }

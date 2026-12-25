@@ -93,6 +93,41 @@ final class SvgWidgetTest {
         }
     }
 
+    /// Post-mount color supplier changes and dynamic Theme switches repaint currentColor without stale cache.
+    @Test
+    void dynamicThemeAndReactiveColorSupplier() {
+        var doc = SvgDocument.parse(ICON_SVG);
+        var theme = cloud.oruto.base.reactive.Signal.of(Themes.light());
+        var tint = cloud.oruto.base.reactive.Signal.of(Color.argb8(0xff118833));
+        var widget = SvgWidget.of(doc).size(24);
+        var root = new cloud.oruto.core.component.EnvironmentProvider(
+                Environment.empty().with(Theme.KEY, Theme.dynamic(theme)), widget);
+        try (var platform = HeadlessTestPlatform.create(new Size(48, 48), 1f, Color.WHITE)) {
+            platform.mount(root);
+            var fills = new ArrayList<Color>();
+            widget.paintOverlay(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
+            assertEquals(Themes.light().palette().textPrimary(), fills.getLast());
+
+            platform.runtime().runEventBatch(() -> theme.set(Themes.dark()));
+            platform.commit();
+            fills.clear();
+            widget.paintOverlay(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
+            assertEquals(Themes.dark().palette().textPrimary(), fills.getLast());
+
+            platform.runtime().runEventBatch(() -> widget.color(tint::get));
+            platform.commit();
+            fills.clear();
+            widget.paintOverlay(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
+            assertEquals(Color.argb8(0xff118833), fills.getLast());
+
+            platform.runtime().runEventBatch(() -> tint.set(Color.argb8(0xffdd4422)));
+            platform.commit();
+            fills.clear();
+            widget.paintOverlay(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
+            assertEquals(Color.argb8(0xffdd4422), fills.getLast());
+        }
+    }
+
     /// Extracts solid fill colors recorded into a DisplayList.
     private static void collectFills(DisplayList list, ArrayList<Color> out) {
         list.replay(new DisplayListSink() {

@@ -33,6 +33,7 @@ import cloud.oruto.text.TextAlign;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.TextLayoutConstraints;
 import cloud.oruto.text.TextLayoutEngine;
+import cloud.oruto.text.TextLayoutResult;
 import cloud.oruto.text.TextParagraph;
 import cloud.oruto.text.TextStyle;
 import cloud.oruto.text.WritingMode;
@@ -93,6 +94,18 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     private final Signal<@Nullable CellCoord> editing = Signal.of(null);
     /// Explicit release invalidates the structural selector.
     private final IntSignal refresh = Signal.ofInt(0);
+    /// Last reconciled items snapshot reference for short-circuiting unchanged structural updates.
+    private @Nullable List<T> lastItems;
+    /// Last reconciled sort specification list.
+    private @Unmodifiable List<SortSpec> lastSorts = List.of();
+    /// Last reconciled refresh counter value.
+    private int lastRefresh = -1;
+    /// Current visual row index by stable business key, matching {@link #order}.
+    private Map<Object, Integer> rowPositions = Map.of();
+    /// Font chain backing {@link #sortBadgeCache}.
+    private @Nullable FontFallbackChain sortBadgeChain;
+    /// Cached shaped multi-sort priority badges keyed by one-based rank.
+    private final Map<Integer, TextLayoutResult> sortBadgeCache = new HashMap<>();
 
     // --- Derived Three-Zone Column Partitions ---
 
@@ -525,7 +538,8 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         var style = TextStyle.builder(chain, 12.5f).build();
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
                 TextDirection.AUTO, TextAlign.START, 1L, 1);
-        var result = new TextLayoutEngine().layout(TextParagraph.of(column.title(), style), limits);
+        var engine = isMounted() ? runtime().textLayoutEngine() : new TextLayoutEngine();
+        var result = engine.layout(TextParagraph.of(column.title(), style), limits);
         return result.extent().width() + extra;
     }
 
@@ -654,7 +668,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         if (isDisabled()) return false;
         @Nullable Integer colIdx = positions.get(columnId);
         if (colIdx == null || !visible[colIdx] || columns.get(colIdx).editor() == null) return false;
-        int rowIdx = order.indexOf(rowKey);
+        int rowIdx = rowPositions.getOrDefault(rowKey, -1);
         if (rowIdx < 0 || !data.containsKey(rowKey)) return false;
         var coord = new CellCoord(rowKey, columnId);
         if (coord.equals(editing.peek())) return true;
@@ -756,7 +770,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         if (editable.isEmpty()) return;
         int colIdx = index(current.columnId());
         int ec = editable.indexOf(colIdx);
-        int ri = order.indexOf(current.rowKey());
+        int ri = rowPositions.getOrDefault(current.rowKey(), -1);
         if (ec < 0 || ri < 0) return;
         int nextEc = ec + delta;
         int nextRi = ri;
@@ -788,9 +802,11 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             items.get();
             sorts.get();
             refresh.get();
+        });
+        watchPaint(() -> {
+            editing.get();
             Theme.from(environment());
         });
-        watchPaint(() -> editing.get());
     }
 
     /// Forgets retired slots and releases any held edit lock safely on unmount.
@@ -814,8 +830,12 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         focusEditorPending = false;
         if (lock != null) lock.close();
         if (!runtime().isClosed() && editing.peek() != null) {
-            runtime().scheduleAfterCommit(() -> editing.set(null));
+            runtime().scheduleAfterCommit(() -> {
+                if (!isMounted()) editing.set(null);
+            });
         }
+        lastItems = null;
+        lastRefresh = -1;
         rows.clear();
         headers.clear();
         clearGenerated();
@@ -823,8 +843,13 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
 
     /// Updates live values even when the associated row movements are deferred.
     @Override protected void onReconcile() {
+        var currentItems = items.peek();
         var activeSorts = sorts.peek();
-        var snapshot = new ArrayList<>(items.peek());
+        int currentRefresh = refresh.peek();
+        if (currentItems == lastItems && activeSorts.equals(lastSorts) && currentRefresh == lastRefresh) {
+            return;
+        }
+        var snapshot = new ArrayList<>(currentItems);
         if (!activeSorts.isEmpty()) {
             @Nullable Comparator<T> combined = null;
             for (var spec : activeSorts) {
@@ -844,15 +869,41 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         pending = !order.isEmpty() && (locks != 0 || !presses.isEmpty()) && !order.equals(sorted);
         if (pending) {
             for (var id : order) next.putIfAbsent(id, data.get(id));
-        } else order = List.copyOf(sorted);
+        } else {
+            order = List.copyOf(sorted);
+            var indexMap = HashMap.<Object, Integer>newHashMap(order.size());
+            for (int i = 0; i < order.size(); i++) indexMap.put(order.get(i), i);
+            rowPositions = indexMap;
+            selection.retainExisting(next.keySet());
+        }
         data = next;
+        lastItems = currentItems;
+        lastSorts = activeSorts;
+        lastRefresh = currentRefresh;
         Signal.batch(() -> {
-            for (int i = 0; i < order.size(); i++) {
-                var id = order.get(i);
-                @Nullable Row row = rows.get(id);
-                if (row != null) updateRow(row.binding, data.get(id), i);
+            for (var entry : rows.entrySet()) {
+                var id = entry.getKey();
+                int idx = rowPositions.getOrDefault(id, -1);
+                if (idx >= 0) updateRow(entry.getValue().binding, data.get(id), idx);
             }
         });
+    }
+
+    /// Temporarily parents an inline editor widget so it can be re-attached on row rebuilds.
+    @NotNullByDefault
+    private static final class EditorSlot extends Component {
+        /// Active inline editor widget.
+        private final Widget child;
+
+        /// Borrows a detached editor widget for this slot mount.
+        EditorSlot(Widget child) {
+            this.child = child;
+        }
+
+        /// Releases the editor on detach so subsequent mounts can adopt it.
+        @Override protected Widget build(BuildContext cx) {
+            return child;
+        }
     }
 
     /// Accessible cell with a clipped presentation.
@@ -897,6 +948,8 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         private final Object id;
         /// Mutable source forwarded read-only to cells.
         private final RowBinding<T> binding;
+        /// Per-row selection signal so selection updates only re-evaluate affected rows' cells.
+        private final ReadableBooleanSignal selected;
         /// Only the visible field wrappers remain attached.
         private Map<Integer, Slot> cells = new HashMap<>();
 
@@ -904,15 +957,17 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         Row(int i) {
             id = order.get(i);
             binding = VirtualTable.this.bindRow(data.get(id), i);
+            var keys = selection.selectedKeys();
+            selected = Signal.computedBoolean(() -> keys.get().contains(id));
         }
 
         /// Tracks selection membership changes to update semantics without forcing layout.
         @Override protected void onMount() {
-            boolean[] selected = {selection.selectedKeys().peek().contains(id)};
+            boolean[] last = {selected.peek()};
             watchPaintChange(() -> {
-                boolean next = selection.selectedKeys().get().contains(id);
-                if (next == selected[0]) return false;
-                selected[0] = next;
+                boolean next = selected.get();
+                if (next == last[0]) return false;
+                last[0] = next;
                 return true;
             });
         }
@@ -928,7 +983,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         /// Creates vertically centered, padded cell content or mounts the active inline editor.
         private Slot cell(int column, boolean isEditing, boolean isPinned) {
             if (isEditing && activeEditorWidget != null) {
-                var editorBox = Box.create().child(activeEditorWidget)
+                var editorBox = Box.create().child(new EditorSlot(activeEditorWidget))
                         .style(s -> s.paddingInline(4).bind(StyleKey.BACKGROUND, () ->
                                 Brush.solid(Theme.from(environment()).palette().surface())));
                 var slot = new Slot(SemanticRole.CELL, editorBox, true, isPinned);
@@ -949,13 +1004,13 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
                     .crossAxisAlignment(CrossAxisAlignment.CENTER).children(child);
             var box = Box.create().child(content).style(s -> s.paddingInline(10).bind(StyleKey.BACKGROUND, () -> {
                 var palette = Theme.from(environment()).palette();
-                boolean selected = selection.selectedKeys().get().contains(id);
+                boolean isSelected = selected.get();
                 if (isPinned) {
-                    return Brush.solid(selected
+                    return Brush.solid(isSelected
                             ? blendOpaque(palette.surface(), palette.selectionFill())
                             : palette.surface());
                 }
-                return Brush.solid(selected ? palette.selectionFill() : Color.TRANSPARENT);
+                return Brush.solid(isSelected ? palette.selectionFill() : Color.TRANSPARENT);
             }));
             return new Slot(SemanticRole.CELL, box, false, isPinned);
         }
@@ -1256,7 +1311,20 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             var ghost = RoundedRect.of(reorderPointerX - ghostW * 0.5f, 1f, ghostW, height - 2f, 4f);
             canvas.fillRoundedRect(ghost, Brush.solid(palette.selectionFill()));
             canvas.strokeRoundedRect(ghost, 1f, Brush.solid(palette.accent()));
-            float barX = reorderInsertionViewportX(pins[pressed], reorderTargetIndex);
+            int[] zoneCols = switch (pins[pressed]) {
+                case LEFT -> leftCols;
+                case NONE -> centerCols;
+                case RIGHT -> rightCols;
+            };
+            int fromVis = -1;
+            for (int k = 0; k < zoneCols.length; k++) {
+                if (zoneCols[k] == pressed) {
+                    fromVis = k;
+                    break;
+                }
+            }
+            int insertIdx = reorderTargetIndex + (fromVis >= 0 && reorderTargetIndex > fromVis ? 1 : 0);
+            float barX = reorderInsertionViewportX(pins[pressed], insertIdx);
             canvas.fillRect(new Rect(barX - 1f, 0f, 2f, bounds.height()), Brush.solid(palette.accent()));
         }
         canvas.fillRect(new Rect(0, height - 1, bounds.width(), 1), Brush.solid(palette.borderSubtle()));
@@ -1328,10 +1396,17 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             if (activeSorts.size() > 1) {
                 @Nullable FontFallbackChain chain = resolveFontChain();
                 if (chain != null) {
-                    var style = TextStyle.builder(chain, 9.5f).build();
-                    var limits = new TextLayoutConstraints(20f, WritingMode.HORIZONTAL_TB,
-                            TextDirection.AUTO, TextAlign.START, 1L, 1);
-                    var num = new TextLayoutEngine().layout(TextParagraph.of(Integer.toString(sortRank + 1), style), limits);
+                    if (!chain.equals(sortBadgeChain)) {
+                        sortBadgeChain = chain;
+                        sortBadgeCache.clear();
+                    }
+                    int rank = sortRank + 1;
+                    var num = sortBadgeCache.computeIfAbsent(rank, r -> {
+                        var style = TextStyle.builder(chain, 9.5f).build();
+                        var limits = new TextLayoutConstraints(20f, WritingMode.HORIZONTAL_TB,
+                                TextDirection.AUTO, TextAlign.START, 1L, 1);
+                        return runtime().textLayoutEngine().layout(TextParagraph.of(Integer.toString(r), style), limits);
+                    });
                     float nx = iconX - num.extent().width() - 1f;
                     float ny = (height - num.extent().height()) * 0.5f;
                     var brush = Brush.solid(palette.accent());
@@ -1532,6 +1607,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             if (presses.remove(e.pointerId())) release();
             return;
         }
+        if (isDisabled()) return;
         var frame = Objects.requireNonNull(runtime().lastHitTestSnapshot());
         var bounds = Objects.requireNonNull(frame.entry(this, null)).worldBounds();
         float vx = e.x() - bounds.x();
@@ -1618,7 +1694,6 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
                     lastCellCol = i;
                     lastCellX = e.x();
                     lastCellY = e.y();
-                    presses.add(id);
                     choose(rowKey, e.modifiersMask());
                     if (isDoubleClick && columns.get(i).editable()) {
                         hasLastCellClick = false;
@@ -1627,6 +1702,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
                         cx.preventDefault();
                         return;
                     }
+                    presses.add(id);
                 }
                 runtime().focusManager().requestFocus(new FocusTarget(this), false);
                 runtime().inputDispatcher().setPointerCapture(id, this, null);
@@ -1648,7 +1724,9 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
                 }
             }
             case UP -> {
-                runtime().inputDispatcher().releasePointerCapture(id);
+                if ((pressed >= 0 && id == pointer) || presses.contains(id)) {
+                    runtime().inputDispatcher().releasePointerCapture(id);
+                }
                 if (pressed >= 0 && id == pointer) {
                     int i = pressed;
                     boolean wasSizing = sizing;
@@ -1722,7 +1800,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             return;
         }
         @Nullable Object active = selection.activeKey();
-        int current = active == null ? -1 : order.indexOf(active);
+        int current = active == null ? -1 : rowPositions.getOrDefault(active, -1);
         int page = Math.max(1, (int) (body / height));
         int next = switch (e.physicalKey()) {
             case UP -> Math.max(0, current - 1);
@@ -1777,7 +1855,7 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
     @Override public boolean moveVirtualFocus(FocusDirection direction, FocusOrigin origin) {
         if (direction == FocusDirection.LEFT || direction == FocusDirection.RIGHT) return false;
         var key = focusKey.value() == null ? selection.activeKey() : focusKey.value();
-        int current = key == null ? -1 : order.indexOf(key);
+        int current = key == null ? -1 : rowPositions.getOrDefault(key, -1);
         int next = current + (direction == FocusDirection.DOWN ? 1 : -1);
         if (next < 0 || next >= order.size()) return false;
         var id = order.get(next);
