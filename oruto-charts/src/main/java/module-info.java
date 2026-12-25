@@ -6,6 +6,7 @@ module cloud.oruto.charts {
     requires transitive cloud.oruto.text;
     requires transitive cloud.oruto.core;
     requires transitive cloud.oruto.widgets;
+    requires transitive cloud.oruto.scene3d;
 
     exports cloud.oruto.charts;
     exports cloud.oruto.charts.data;

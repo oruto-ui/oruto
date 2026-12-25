@@ -5,6 +5,7 @@ import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.charts.CartesianChart;
 import cloud.oruto.charts.CartesianPlotModel;
+import cloud.oruto.charts.Chart3D;
 import cloud.oruto.charts.ChartRenderStats;
 import cloud.oruto.charts.ChartSelection;
 import cloud.oruto.charts.ChartTool;
@@ -12,6 +13,7 @@ import cloud.oruto.charts.LegendPosition;
 import cloud.oruto.charts.PieChart;
 import cloud.oruto.charts.PieChartModel;
 import cloud.oruto.charts.PieSlice;
+import cloud.oruto.charts.Plot3dModel;
 import cloud.oruto.charts.PolarChart;
 import cloud.oruto.charts.PolarChartModel;
 import cloud.oruto.charts.PolarGridStyle;
@@ -50,10 +52,13 @@ import cloud.oruto.charts.trace.HeatmapTrace;
 import cloud.oruto.charts.trace.HistogramNorm;
 import cloud.oruto.charts.trace.HistogramTrace;
 import cloud.oruto.charts.trace.LineInterpolation;
+import cloud.oruto.charts.trace.Line3dTrace;
 import cloud.oruto.charts.trace.LineTrace;
 import cloud.oruto.charts.trace.MarkerShape;
 import cloud.oruto.charts.trace.ReferenceAnnotation;
+import cloud.oruto.charts.trace.Scatter3dTrace;
 import cloud.oruto.charts.trace.ScatterTrace;
+import cloud.oruto.charts.trace.Surface3dTrace;
 import cloud.oruto.charts.trace.WaterfallMeasure;
 import cloud.oruto.charts.trace.WaterfallTrace;
 import cloud.oruto.core.FrameTicker;
@@ -119,7 +124,8 @@ final class ChartsPage {
                 TabItem.of(2, m.chTabStats(), () -> statsTab(m, exportChartPdf)),
                 TabItem.of(3, m.chTabLive(), () -> liveTab(m, exportChartPdf)),
                 TabItem.of(4, m.chTabPolar(), () -> polarTab(m, exportChartPdf)),
-                TabItem.of(5, m.chTabFlow(), () -> flowTab(m, exportChartPdf))), 0);
+                TabItem.of(5, m.chTabFlow(), () -> flowTab(m, exportChartPdf)),
+                TabItem.of(6, m.chTab3d(), () -> scientific3dTab(m, exportChartPdf))), 0);
 
         return Column.create().gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 GalleryComponents.pageHeader(m.chTitle(), m.chSubtitle(),
@@ -963,6 +969,193 @@ final class ChartsPage {
         }
         return contourCache = new ContourData(DoubleColumn.ofUnsafe(xs), DoubleColumn.ofUnsafe(ys),
                 DoubleColumn.ofUnsafe(z));
+    }
+
+    // -------------------------------------------------------------------------
+    // Tab 6 — Hardware Z-Buffered 3D Scientific Charts (Slice 37C)
+    // -------------------------------------------------------------------------
+
+    /// Builds Tab 6 showcasing intersecting 3D surfaces, Lorenz attractor trajectory, and 3D cluster bubbles.
+    private static Widget scientific3dTab(StudioMessages m, Consumer<Scene> exportChartPdf) {
+        var mode = Signal.of(0);
+        var wireframe = Signal.ofBoolean(false);
+        var floorProj = Signal.ofBoolean(true);
+        var scaleIdx = Signal.of(0);
+        var hoverLabel = Signal.of(m.ch3dPickNone());
+
+        var scales = List.of(ColorScale.VIRIDIS, ColorScale.PLASMA, ColorScale.CIVIDIS, ColorScale.RDBU);
+        var scaleNames = List.of("Viridis", "Plasma", "Cividis", "RdBu");
+
+        var modelSignal = Signal.computed(() -> {
+            int activeMode = mode.get();
+            boolean wf = wireframe.get();
+            boolean fl = floorProj.get();
+            ColorScale scale = scales.get(scaleIdx.get());
+            return switch (activeMode) {
+                case 1 -> buildLorenzModel(m, scale);
+                case 2 -> buildClustersModel(m, scale);
+                default -> buildIntersectingSurfacesModel(m, scale, wf, fl);
+            };
+        });
+
+        var chart = Chart3D.controlled(modelSignal)
+                .onExportPdf(exportChartPdf)
+                .onHover(info -> {
+                    if (info == null) {
+                        hoverLabel.set(m.ch3dPickNone());
+                    } else {
+                        String tag = info.pointLabel() != null ? info.traceName() + " - " + info.pointLabel() : info.traceName();
+                        hoverLabel.set(m.ch3dPickHit(tag, info.x(), info.y(), info.z()));
+                    }
+                });
+
+        var modeSwitch = SegmentedControl.controlled(
+                List.of(
+                        SegmentOption.of(0, m.ch3dModeSurface()),
+                        SegmentOption.of(1, m.ch3dModeLorenz()),
+                        SegmentOption.of(2, m.ch3dModeClusters())),
+                mode, mode::set);
+
+        var scaleChips = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var chipList = new ArrayList<Widget>();
+        for (int i = 0; i < scaleNames.size(); i++) {
+            int idx = i;
+            chipList.add(new GalleryComponents.FilterChip(
+                    Signal.computed(() -> scaleIdx.get() == idx),
+                    scaleNames.get(idx),
+                    () -> scaleIdx.set(idx)));
+        }
+        scaleChips.children(chipList.toArray(Widget[]::new));
+
+        var toggles = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                ToggleSwitch.controlled(m.ch3dWireframe(), wireframe, wireframe::set),
+                ToggleSwitch.controlled(m.ch3dFloor(), floorProj, floorProj::set),
+                scaleChips);
+
+        var toolbar = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                modeSwitch,
+                FlexItem.grow(1).applyTo(Box.create()),
+                GalleryComponents.badge(hoverLabel::get, GalleryComponents.Tone.INFORMATIVE));
+
+        return GalleryComponents.surfaceCard(
+                Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.ch3dTitle(), null, null),
+                        toolbar,
+                        toggles,
+                        Box.create().height(460f).child(chart)));
+    }
+
+    /// Damped radial sinc wave intersected by a translucent coral horizontal threshold plane.
+    private static Plot3dModel buildIntersectingSurfacesModel(StudioMessages m, ColorScale scale,
+                                                            boolean wireframe, boolean floor) {
+        int n = 36;
+        double[] coords = new double[n];
+        double[] wave = new double[n * n];
+        double[] plane = new double[n * n];
+        for (int i = 0; i < n; i++) coords[i] = -6.0 + 12.0 * i / (n - 1);
+        for (int r = 0; r < n; r++) {
+            double y = coords[r];
+            for (int c = 0; c < n; c++) {
+                double x = coords[c];
+                double rad = Math.hypot(x, y);
+                wave[r * n + c] = rad < 1e-6 ? 1.0 : Math.sin(rad) / rad;
+                plane[r * n + c] = 0.08;
+            }
+        }
+        return Plot3dModel.builder()
+                .title(m.ch3dModeSurface())
+                .xAxis(AxisSpec.of("X").tickCountHint(5))
+                .yAxis(AxisSpec.of("Y").tickCountHint(5))
+                .zAxis(AxisSpec.of("Z").tickCountHint(5))
+                .aspectRatio(1.15f, 1.15f, 0.72f)
+                .addTrace(Surface3dTrace.of("sin(r)/r", DoubleColumn.of(coords), DoubleColumn.of(coords), DoubleColumn.of(wave))
+                        .colorScale(scale)
+                        .colorBarTitle("Z")
+                        .showWireframe(wireframe)
+                        .wireframeStride(3)
+                        .projectContourFloor(floor))
+                .addTrace(Surface3dTrace.of("Threshold z=0.08", DoubleColumn.of(coords), DoubleColumn.of(coords), DoubleColumn.of(plane))
+                        .solidColor(Color.argb8(0xfff43f5e))
+                        .opacity(0.55f)
+                        .specularStrength(0.45f)
+                        .showColorBar(false))
+                .build();
+    }
+
+    /// 2,500-step Lorenz chaotic attractor trajectory colored continuously by speed plus wing markers.
+    private static Plot3dModel buildLorenzModel(StudioMessages m, ColorScale scale) {
+        int steps = 2500;
+        double[] xs = new double[steps];
+        double[] ys = new double[steps];
+        double[] zs = new double[steps];
+        double[] speed = new double[steps];
+        double x = 0.1, y = 0.0, z = 0.0;
+        double sigma = 10.0, rho = 28.0, beta = 8.0 / 3.0, dt = 0.008;
+        for (int i = 0; i < steps; i++) {
+            double dx = sigma * (y - x);
+            double dy = x * (rho - z) - y;
+            double dz = x * y - beta * z;
+            xs[i] = x; ys[i] = y; zs[i] = z;
+            speed[i] = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            x += dx * dt; y += dy * dt; z += dz * dt;
+        }
+        double eq = Math.sqrt(beta * (rho - 1.0));
+        return Plot3dModel.builder()
+                .title(m.ch3dModeLorenz())
+                .xAxis(AxisSpec.of("X").tickCountHint(5))
+                .yAxis(AxisSpec.of("Y").tickCountHint(5))
+                .zAxis(AxisSpec.of("Z").tickCountHint(5))
+                .aspectRatio(1.1f, 1.1f, 0.9f)
+                .addTrace(Line3dTrace.of("Trajectory", DoubleColumn.of(xs), DoubleColumn.of(ys), DoubleColumn.of(zs))
+                        .colorColumn(DoubleColumn.of(speed), scale)
+                        .colorBarTitle("Speed"))
+                .addTrace(Scatter3dTrace.of("Fixed Points",
+                        DoubleColumn.of(-eq, eq),
+                        DoubleColumn.of(-eq, eq),
+                        DoubleColumn.of(rho - 1.0, rho - 1.0))
+                        .markerRadius(0.055f)
+                        .color(Color.argb8(0xfff59e0b))
+                        .labels(CategoryColumn.of("C-", "C+")))
+                .build();
+    }
+
+    /// Three distinct labeled 3D Gaussian bubble clusters.
+    private static Plot3dModel buildClustersModel(StudioMessages m, ColorScale scale) {
+        int perCluster = 45;
+        int total = perCluster * 3;
+        double[] xs = new double[total];
+        double[] ys = new double[total];
+        double[] zs = new double[total];
+        double[] sz = new double[total];
+        double[] cv = new double[total];
+        String[] labels = new String[total];
+        double[][] centers = {{-2.2, -1.6, 1.4}, {2.0, -0.8, 3.8}, {0.1, 2.3, 2.6}};
+        String[] names = {"Alpha", "Beta", "Gamma"};
+        var rng = new Random(37L);
+        int idx = 0;
+        for (int g = 0; g < 3; g++) {
+            for (int i = 0; i < perCluster; i++) {
+                xs[idx] = centers[g][0] + rng.nextGaussian() * 0.72;
+                ys[idx] = centers[g][1] + rng.nextGaussian() * 0.72;
+                zs[idx] = centers[g][2] + rng.nextGaussian() * 0.65;
+                sz[idx] = 0.4 + rng.nextDouble() * 1.6;
+                cv[idx] = g * 1.0 + rng.nextDouble() * 0.35;
+                labels[idx] = names[g] + "-" + (i + 1);
+                idx++;
+            }
+        }
+        return Plot3dModel.builder()
+                .title(m.ch3dModeClusters())
+                .xAxis(AxisSpec.of("X").tickCountHint(5))
+                .yAxis(AxisSpec.of("Y").tickCountHint(5))
+                .zAxis(AxisSpec.of("Z").tickCountHint(5))
+                .aspectRatio(1.1f, 1.1f, 0.9f)
+                .addTrace(Scatter3dTrace.of("Clusters", DoubleColumn.of(xs), DoubleColumn.of(ys), DoubleColumn.of(zs))
+                        .sizeColumn(DoubleColumn.of(sz), 0.025f, 0.068f)
+                        .colorColumn(DoubleColumn.of(cv), scale)
+                        .colorBarTitle("Group")
+                        .labels(CategoryColumn.of(labels)))
+                .build();
     }
 
     @NotNullByDefault
