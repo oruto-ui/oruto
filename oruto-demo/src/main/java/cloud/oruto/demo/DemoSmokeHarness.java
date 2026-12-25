@@ -233,7 +233,7 @@ final class DemoSmokeHarness {
                     || !root.environment().get(Environment.LOCALE).equals(locale)
                     || root.environment().get(Environment.TEXT_DIRECTION) != direction
                     || root.environment().get(Environment.WRITING_MODE) != writingMode
-                    || !containsText(root, m.ovQuickHelp())
+                    || !containsText(root, m.ovSubtitle())
                     || !containsText(root, m.itemCount(GalleryState.CATALOG_SIZE))
                     || ui.semanticsBus().nodes().stream().noneMatch(node -> m.menuView().equals(node.name()))
                     || ui.semanticsBus().nodes().stream().noneMatch(node -> m.ovAnimate().equals(node.name()))

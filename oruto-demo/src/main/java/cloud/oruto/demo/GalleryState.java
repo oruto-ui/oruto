@@ -82,8 +82,6 @@ final class GalleryState {
     boolean followSystem = true;
     /// Active navigation rail destination index.
     final Signal<Integer> page = Signal.of(PAGE_OVERVIEW);
-    /// Sidebar page filter query surviving backend and locale switches.
-    final Signal<String> navFilter = Signal.of("", "gallery.search");
     /// Effective renderer identifier reflecting active device or fallback.
     final Signal<String> backendId = Signal.of("cpu");
     /// Contextual message shown in the bottom status strip.
@@ -476,7 +474,6 @@ final class GalleryState {
     /// Registers persistent application state with the DevTools hot-reload coordinator.
     void registerReloadState(ReloadableStateRegistry registry, EffectScope scope) {
         registry.register(scope, "page", page::peek, page::set);
-        registry.register(scope, "navFilter", navFilter::peek, navFilter::set);
         registry.register(scope, "typeHeadline", typeHeadline::peek, typeHeadline::set);
         registry.register(scope, "catalogSearch", catalogSearch::peek, catalogSearch::set);
         registry.register(scope, "projectName", projectName::peek, projectName::set);

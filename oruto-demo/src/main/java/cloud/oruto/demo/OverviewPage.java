@@ -4,6 +4,7 @@ import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.FrameTicker;
@@ -33,7 +34,6 @@ import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.DisplayList;
 import cloud.oruto.scene.Gradient;
-import cloud.oruto.scene.OpticalGlassSpec;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.theme.ControlSize;
@@ -43,64 +43,67 @@ import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.ThemeAppearance;
 import cloud.oruto.widgets.theme.Themes;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Landing exhibition page introducing Oruto Gallery with an animated hero, optical glass telemetry, and room cards.
+/// Landing exhibition page introducing Oruto Gallery with a compact animated hero, quick switch bar, and room grid.
 @NotNullByDefault
 final class OverviewPage {
     /// Utility container only.
     private OverviewPage() {}
 
     /// Builds the Overview page.
-    static Widget build(GalleryState state, Supplier<String> backendLabel, Consumer<@Nullable Locale> selectLocale,
-                        Supplier<Boolean> isAutoLocale, Consumer<@Nullable ThemeAppearance> selectAppearance,
-                        Supplier<Boolean> isFollowSystem) {
+    static Widget build(GalleryState state, Consumer<@Nullable Locale> selectLocale,
+                        ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker) {
         var m = state.messages();
-        var hero = buildHero(state, backendLabel);
-        var quickBar = buildQuickBar(state, selectLocale, isAutoLocale, selectAppearance, isFollowSystem);
+        var hero = buildHero(state);
+        var quickBar = buildQuickBar(state, selectLocale, activeFontPicker, openFontPicker);
 
-        var roomsHeader = GalleryComponents.sectionHeader(m.ovShowcaseTitle(), m.ovShowcaseHelp(), null);
-        var row1 = Flex.create(FlexDirection.INLINE).gap(14).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        var roomsHeader = GalleryComponents.sectionHeader(m.ovShowcaseTitle(), null, null);
+        var row1 = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_CONTROLS, GalleryIcons.Icon.CONTROLS,
-                        m.navControls(), m.ovCardControls(), m.ovTagControls(), GalleryComponents.Tone.ACCENT)),
+                        m.navControls(), m.ovCardControls(), null, GalleryComponents.Tone.ACCENT)),
                 FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_TYPOGRAPHY, GalleryIcons.Icon.TYPOGRAPHY,
-                        m.navTypography(), m.ovCardTypography(), m.ovTagTypography(), GalleryComponents.Tone.INFORMATIVE)));
-        var row2 = Flex.create(FlexDirection.INLINE).gap(14).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        m.navTypography(), m.ovCardTypography(), null, GalleryComponents.Tone.INFORMATIVE)));
+        var row2 = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_COLLECTIONS, GalleryIcons.Icon.COLLECTIONS,
-                        m.navCollections(), m.ovCardCollections(), m.ovTagCollections(), GalleryComponents.Tone.POSITIVE)),
+                        m.navCollections(), m.ovCardCollections(), m.itemCount(GalleryState.CATALOG_SIZE),
+                        GalleryComponents.Tone.POSITIVE)),
                 FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_EDITOR, GalleryIcons.Icon.EDITOR,
-                        m.navEditor(), m.ovCardEditor(), m.ovTagEditor(), GalleryComponents.Tone.NOTICE)));
-        var row3 = Flex.create(FlexDirection.INLINE).gap(14).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS,
-                        m.navGraphics(), m.ovCardGraphics(), m.ovTagGraphics(), GalleryComponents.Tone.ACCENT)),
-                FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_WEBVIEW, GalleryIcons.Icon.WEBVIEW,
-                        m.navWebview(), m.ovCardWebview(), m.ovTagWebview(), GalleryComponents.Tone.INFORMATIVE)));
-        var row4 = Flex.create(FlexDirection.INLINE).gap(14).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP,
-                        m.navDesktop(), m.ovCardDesktop(), m.ovTagDesktop(), GalleryComponents.Tone.POSITIVE)),
-                FlexItem.grow(1).applyTo(Box.create()));
-
-        return Flex.create(FlexDirection.BLOCK).gap(state.vertical() ? 22f : 14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(hero, quickBar, roomsHeader, row1, row2, row3, row4);
+                        m.navEditor(), m.ovCardEditor(), null, GalleryComponents.Tone.NOTICE)));
+        var rootCol = Flex.create(FlexDirection.BLOCK).gap(state.vertical() ? 32f : 14f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        if (state.vertical()) {
+            var row3 = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS,
+                            m.navGraphics(), m.ovCardGraphics(), null, GalleryComponents.Tone.ACCENT)),
+                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_WEBVIEW, GalleryIcons.Icon.WEBVIEW,
+                            m.navWebview(), m.ovCardWebview(), null, GalleryComponents.Tone.INFORMATIVE)));
+            var row4 = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP,
+                            m.navDesktop(), m.ovCardDesktop(), null, GalleryComponents.Tone.POSITIVE)),
+                    FlexItem.grow(1).applyTo(Box.create()));
+            rootCol.children(hero, quickBar, roomsHeader, row1, row2, row3, row4);
+        } else {
+            var row3 = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS,
+                            m.navGraphics(), m.ovCardGraphics(), null, GalleryComponents.Tone.ACCENT)),
+                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_WEBVIEW, GalleryIcons.Icon.WEBVIEW,
+                            m.navWebview(), m.ovCardWebview(), null, GalleryComponents.Tone.INFORMATIVE)),
+                    FlexItem.grow(1).applyTo(roomCard(state, GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP,
+                            m.navDesktop(), m.ovCardDesktop(), null, GalleryComponents.Tone.POSITIVE)));
+            rootCol.children(hero, quickBar, roomsHeader, row1, row2, row3);
+        }
+        return rootCol;
     }
 
-    /// Builds the featured Spectrum 2 hero banner with animated ambient background and optical glass telemetry lens.
-    private static Widget buildHero(GalleryState state, Supplier<String> backendLabel) {
+    /// Builds the compact Spectrum 2 hero banner with animated ambient background and action controls.
+    private static Widget buildHero(GalleryState state) {
         var m = state.messages();
-        var eyebrow = Box.create()
-                .style(s -> s.bg(Brush.solid(Color.argb8(0x28ffffff)))
-                        .borderWidth(1f).borderColor(Color.argb8(0x3affffff))
-                        .rounded(999f).paddingInline(10f).paddingBlock(3f))
-                .child(TextWidget.of(m.ovEyebrow()).maxLines(1)
-                        .style(s -> s.fontSize(10.5f).fontWeight(700).foreground(Color.argb8(0xffd7e8ff))));
-
         var title = TextWidget.of(m.ovTitle()).maxLines(1)
-                .style(s -> s.fontSize(30f).fontWeight(700).foreground(Color.WHITE));
-        var subtitle = TextWidget.of(m.ovSubtitle()).maxLines(3)
+                .style(s -> s.fontSize(26f).fontWeight(700).foreground(Color.WHITE));
+        var subtitle = TextWidget.of(m.ovSubtitle()).maxLines(2)
                 .style(s -> s.fontSize(13.5f).foreground(Color.argb8(0xdce8f1ff)));
 
         var motionBtn = ActionButton.of(m.ovAnimate(), () -> {
@@ -126,120 +129,72 @@ final class OverviewPage {
                 Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                         .children(motionBtn, controlsBtn, graphicsBtn));
 
-        var leftBlock = Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.START)
-                .children(eyebrow, title, subtitle, actions);
+        var leftBlock = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.START)
+                .children(title, subtitle);
         var leftSlot = state.vertical() ? leftBlock : FlexItem.grow(1).applyTo(leftBlock);
 
-        var telemetry = Box.create()
-                .style(s -> s.rounded(14f).borderWidth(1f).borderColor(Color.argb8(0x40ffffff))
-                        .paddingInline(18f).paddingBlock(14f)
-                        .set(StyleKey.OPTICAL_GLASS, Optional.of(OpticalGlassSpec.liquid(
-                                12f, 14f, 2.0f, 0.72f, Color.argb8(0x28ffffff)))))
-                .child(Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        telemetryRow(m.ovRenderer(), backendLabel),
-                        telemetryRow(m.ovTheme(), () -> {
-                            var mm = state.messages();
-                            var t = state.theme.get();
-                            String app = switch (t.appearance()) {
-                                case LIGHT -> mm.light();
-                                case DARK -> mm.dark();
-                                case HIGH_CONTRAST -> mm.highContrast();
-                            };
-                            String den = switch (t.density()) {
-                                case COMPACT -> mm.compact();
-                                case COMFORTABLE -> mm.comfortable();
-                                case TOUCH -> mm.touch();
-                            };
-                            return app + " · " + den;
-                        }),
-                        telemetryRow(m.ovLanguage(), () -> {
-                            var loc = state.locale.get();
-                            String mode = loc.getScript().equals("Mong") ? "VERTICAL_LR"
-                                    : state.messages().isRightToLeft() ? "RTL" : "LTR";
-                            return loc.toLanguageTag() + " · " + mode;
-                        }),
-                        telemetryRow(m.ovMotion(), () -> state.heroAnimating.get()
-                                ? state.messages().ovAnimating() : state.messages().ovIdle())));
-        if (!state.vertical()) telemetry.width(268f);
-
-        var foreground = Box.create().style(s -> s.paddingInline(26f).paddingBlock(20f)).child(
+        var foreground = Box.create().style(s -> s.paddingInline(26f).paddingBlock(state.vertical() ? 48f : 24f)).child(
                 Flex.create(state.vertical() ? FlexDirection.BLOCK : FlexDirection.INLINE)
-                        .gap(24f).crossAxisAlignment(state.vertical() ? CrossAxisAlignment.STRETCH : CrossAxisAlignment.CENTER)
-                        .children(leftSlot, telemetry));
+                        .gap(20f).crossAxisAlignment(state.vertical() ? CrossAxisAlignment.START : CrossAxisAlignment.CENTER)
+                        .children(leftSlot, actions));
 
         return Box.create().clipContent(true).style(s -> s.rounded(16f))
                 .child(new HeroStage(new HeroAmbientCanvas(state), foreground));
     }
 
-    /// Creates a crisp single-row readout inside the hero glass telemetry panel.
-    private static Widget telemetryRow(String key, Supplier<String> value) {
-        return Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(TextWidget.of(key).maxLines(1)
-                        .style(s -> s.fontSize(10f).fontWeight(700).foreground(Color.argb8(0xb8dbe8ff)))),
-                TextWidget.bind(value).maxLines(1)
-                        .style(s -> s.fontSize(12f).fontWeight(600).foreground(Color.WHITE)));
-    }
-
-    /// Builds the live theme and language personalization strip right below the hero.
+    /// Builds a sleek single-row language and UI font switcher bar right below the hero.
     private static Widget buildQuickBar(GalleryState state, Consumer<@Nullable Locale> selectLocale,
-                                        Supplier<Boolean> isAutoLocale,
-                                        Consumer<@Nullable ThemeAppearance> selectAppearance,
-                                        Supplier<Boolean> isFollowSystem) {
-        var m = state.messages();
-        var appearances = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                new GalleryComponents.FilterChip(Signal.computed(isFollowSystem), m.followSystem(),
-                        () -> selectAppearance.accept(null)),
-                new GalleryComponents.FilterChip(
-                        Signal.computed(() -> !isFollowSystem.get() && state.theme.get().appearance() == ThemeAppearance.LIGHT),
-                        m.light(), () -> selectAppearance.accept(ThemeAppearance.LIGHT)),
-                new GalleryComponents.FilterChip(
-                        Signal.computed(() -> !isFollowSystem.get() && state.theme.get().appearance() == ThemeAppearance.DARK),
-                        m.dark(), () -> selectAppearance.accept(ThemeAppearance.DARK)),
-                new GalleryComponents.FilterChip(
-                        Signal.computed(() -> !isFollowSystem.get() && state.theme.get().appearance() == ThemeAppearance.HIGH_CONTRAST),
-                        m.highContrast(), () -> selectAppearance.accept(ThemeAppearance.HIGH_CONTRAST)));
-
+                                        ReadableSignal<@Nullable Widget> activeFontPicker,
+                                        FontPicker.Opener openFontPicker) {
         var languages = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                localeChip(state, isAutoLocale, "en", "English", () -> selectLocale.accept(Locale.ENGLISH)),
-                localeChip(state, isAutoLocale, "zh-CN", "简体中文", () -> selectLocale.accept(Locale.SIMPLIFIED_CHINESE)),
-                localeChip(state, isAutoLocale, "ja", "日本語", () -> selectLocale.accept(Locale.JAPANESE)),
-                localeChip(state, isAutoLocale, "ar", "العربية", () -> selectLocale.accept(Locale.forLanguageTag("ar"))),
-                localeChip(state, isAutoLocale, "mn-Mong", "ᠮᠣᠩᠭᠣᠯ",
+                localeChip(state, "en", "English", () -> selectLocale.accept(Locale.ENGLISH)),
+                localeChip(state, "zh-CN", "简体中文", () -> selectLocale.accept(Locale.SIMPLIFIED_CHINESE)),
+                localeChip(state, "ja", "日本語", () -> selectLocale.accept(Locale.JAPANESE)),
+                localeChip(state, "ar", "العربية", () -> selectLocale.accept(Locale.forLanguageTag("ar"))),
+                localeChip(state, "mn-Mong", "ᠮᠣᠩᠭᠣᠯ",
                         () -> selectLocale.accept(Locale.forLanguageTag("mn-Mong"))));
 
-        return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.ovQuickControls(), m.ovQuickHelp(), null),
-                        Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                                .children(appearances, GalleryComponents.divider(!state.vertical()), languages)));
+        var fontPicker = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
+                state::uiFontDisplayLabel, activeFontPicker, state.uiFontFamily::set, openFontPicker);
+        var fontSlot = state.vertical() ? fontPicker : Box.create().width(196f).child(fontPicker);
+
+        var row = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(languages, FlexItem.grow(1).applyTo(Box.create()), fontSlot);
+        var card = GalleryComponents.surfaceCard(row);
+        card.style(s -> s.paddingBlock(10f));
+        return card;
     }
 
     /// Creates a language quick-switch chip highlighting the active display locale.
-    private static Widget localeChip(GalleryState state, Supplier<Boolean> isAutoLocale, String tag, String caption,
-                                     Runnable action) {
+    private static Widget localeChip(GalleryState state, String tag, String caption, Runnable action) {
         var selected = Signal.computed(() -> state.locale.get().toLanguageTag().equals(tag));
         return new GalleryComponents.FilterChip(selected, caption, action);
     }
 
     /// Builds one clickable Spectrum 2 capability destination card.
     private static Widget roomCard(GalleryState state, int destination, GalleryIcons.Icon icon,
-                                   String title, String description, String tag, GalleryComponents.Tone tone) {
-        var iconTile = Box.create().size(36f, 36f).child(
-                Box.create().style(s -> s.paddingInline(10f).paddingBlock(10f))
+                                   String title, String description, @Nullable String subtleMeta,
+                                   GalleryComponents.Tone tone) {
+        var iconTile = Box.create().size(32f, 32f).child(
+                Box.create().style(s -> s.paddingInline(8f).paddingBlock(8f))
                         .child(GalleryIcons.of(icon, 16f, t -> GalleryComponents.toneFg(t, tone))));
-        iconTile.style(s -> s.rounded(10f).borderWidth(1f)
+        iconTile.style(s -> s.rounded(8f).borderWidth(1f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(GalleryComponents.toneBg(Theme.from(iconTile.environment()), tone)))
                 .bind(StyleKey.BORDER_COLOR, () -> GalleryComponents.toneBorder(Theme.from(iconTile.environment()), tone)));
 
-        var top = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(iconTile, FlexItem.grow(1).applyTo(GalleryComponents.text(title, 14.5f, 600, false).maxLines(1)),
-                        GalleryComponents.staticBadge(tag, tone));
+        var top = subtleMeta == null
+                ? Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(iconTile, FlexItem.grow(1).applyTo(GalleryComponents.text(title, 14f, 600, false).maxLines(1)))
+                : Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(iconTile,
+                                FlexItem.grow(1).applyTo(GalleryComponents.text(title, 14f, 600, false).maxLines(1)),
+                                GalleryComponents.text(subtleMeta, 11.5f, 500, true).maxLines(1));
         var desc = GalleryComponents.text(description, 12.5f, 400, true).maxLines(2);
 
         var card = new ClickableCard(() -> {
             state.page.set(destination);
             state.statusMessage.set(state.messages().opened(title));
-        }, title);
+        }, title, state.vertical());
         card.child(Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(top, desc));
         return card;
@@ -254,14 +209,14 @@ final class OverviewPage {
         private final Box surface;
 
         /// Configures pointer and keyboard activation.
-        ClickableCard(Runnable onActivate, String label) {
+        ClickableCard(Runnable onActivate, String label, boolean vertical) {
             this.onActivate = onActivate;
             focusable(true);
             semanticName(label);
             surface = Box.create();
             surface.style(s -> s
                     .cursor(CursorShape.POINTER)
-                    .rounded(12f).paddingInline(16f).paddingBlock(12f).borderWidth(1f)
+                    .rounded(12f).paddingInline(16f).paddingBlock(vertical ? 22f : 12f).borderWidth(1f)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(surface.environment()).palette().surface()))
                     .bind(StyleKey.BORDER_COLOR, () -> {
                         var t = Theme.from(surface.environment());

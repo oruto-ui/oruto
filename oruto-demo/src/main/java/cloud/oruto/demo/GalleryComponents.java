@@ -84,17 +84,18 @@ final class GalleryComponents {
     /// Utility container only.
     private GalleryComponents() {}
 
-    /// Builds an open-canvas Spectrum 2 page header with eyebrow pill, display title, and subtitle.
-    static Widget pageHeader(String eyebrow, String title, String subtitle, @Nullable Widget trailing) {
-        var kicker = staticBadge(eyebrow, Tone.ACCENT);
-        var heading = text(title, 24f, 700, false).maxLines(1);
-        var caption = text(subtitle, 13.5f, 400, true).maxLines(2);
-        var left = FlexItem.grow(1).applyTo(Flex.create(FlexDirection.BLOCK).gap(4)
-                .crossAxisAlignment(CrossAxisAlignment.START)
-                .children(kicker, heading, caption));
-        return trailing == null ? left
-                : Flex.create(FlexDirection.INLINE).gap(16).crossAxisAlignment(CrossAxisAlignment.END)
-                .children(left, trailing);
+    /// Builds an open-canvas Spectrum 2 page header with display title, optional subtitle, and optional trailing control.
+    static Widget pageHeader(String title, @Nullable String subtitle, @Nullable Widget trailing) {
+        var heading = text(title, 22f, 700, false).maxLines(1);
+        var textCol = Flex.create(FlexDirection.BLOCK).gap(3f).crossAxisAlignment(CrossAxisAlignment.START);
+        if (subtitle == null || subtitle.isEmpty()) {
+            textCol.children(heading);
+        } else {
+            textCol.children(heading, text(subtitle, 13f, 400, true).maxLines(2));
+        }
+        return trailing == null ? textCol
+                : Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(FlexItem.grow(1).applyTo(textCol), trailing);
     }
 
     /// Creates a flat Spectrum 2 primary container card with 1px hairline border.
@@ -112,8 +113,8 @@ final class GalleryComponents {
                 .pseudo(PseudoState.FOCUS_WITHIN, focused -> focused.bind(StyleKey.BORDER_COLOR,
                         () -> Theme.from(box.environment()).palette().accent()))
                 .rounded(12f)
-                .paddingInline(20f)
-                .paddingBlock(16f));
+                .paddingInline(18f)
+                .paddingBlock(14f));
         return box;
     }
 
@@ -198,21 +199,15 @@ final class GalleryComponents {
         return badge(() -> content, tone);
     }
 
-    /// Creates a compact Spectrum 2 KPI tile with a semantic indicator dot.
-    static Widget kpiTile(String label, Supplier<String> value, Tone tone) {
-        var dot = Box.create().size(7f, 7f);
-        dot.style(s -> s.rounded(999f).bind(StyleKey.BACKGROUND,
-                () -> Brush.solid(toneFg(Theme.from(dot.environment()), tone))));
+    /// Creates a clean Spectrum 2 metric tile with secondary label and primary-ink readout.
+    static Widget kpiTile(String label, Supplier<String> value) {
         var caption = text(label, 11.5f, 500, true).maxLines(1);
-        var top = Row.create().gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(dot, caption);
         var readout = TextWidget.bind(value).maxLines(1);
-        readout.style(s -> s.fontSize(17.5f).fontWeight(600).bind(StyleKey.FOREGROUND, () -> {
-            var theme = Theme.from(readout.environment());
-            return tone == Tone.NEUTRAL ? theme.palette().textPrimary() : toneFg(theme, tone);
-        }));
+        readout.style(s -> s.fontSize(16.5f).fontWeight(600)
+                .bind(StyleKey.FOREGROUND, () -> Theme.from(readout.environment()).palette().textPrimary()));
         return FlexItem.grow(1).applyTo(subtlePanel(
                 Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(top, readout)));
+                        .children(caption, readout)));
     }
 
     /// Creates a 1px theme-aware horizontal or vertical hairline divider.

@@ -530,8 +530,7 @@ final class OrutoShowcase {
                 case GalleryState.PAGE_GRAPHICS -> GraphicsPage.build(state, imageStore, this::activeBackendLabel);
                 case GalleryState.PAGE_WEBVIEW -> WebViewPage.build(state, host, session);
                 case GalleryState.PAGE_DESKTOP -> DesktopPage.build(state, utility, window);
-                default -> OverviewPage.build(state, this::activeBackendLabel, state::selectLanguage,
-                        state::isAutomatic, choice -> selectAppearance(session, choice), () -> state.followSystem);
+                default -> OverviewPage.build(state, state::selectLanguage, activeFontPicker, fontOpener);
             };
             if (current == GalleryState.PAGE_COLLECTIONS || current == GalleryState.PAGE_EDITOR) {
                 return content;
@@ -697,13 +696,8 @@ final class OrutoShowcase {
                 .children(bar, GalleryComponents.divider(false));
     }
 
-    /// Builds the searchable Spectrum 2 sidebar navigation rail with grouped icon destinations.
+    /// Builds the clean Spectrum 2 sidebar navigation rail with grouped icon destinations.
     private Widget buildRail(PlatformHost host, WindowHostSession session, StudioMessages m) {
-        var search = GalleryComponents.styledInput(
-                TextInput.controlled(state.navFilter, state.navFilter::set));
-        search.testTag("gallery.search");
-        search.semanticName(m.searchPages());
-
         var navContent = Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 navGroup(m.navDiscover(), List.of(
                         new NavSpec(GalleryState.PAGE_OVERVIEW, GalleryIcons.Icon.OVERVIEW, m.navOverview()))),
@@ -725,19 +719,17 @@ final class OrutoShowcase {
         var footer = Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 GalleryComponents.divider(state.vertical()),
                 GalleryComponents.text(m.menuRenderer(), 10.5f, 700, true).maxLines(1),
-                backendControl(host, session),
-                GalleryComponents.text(m.devTools(), 11f, 400, true).maxLines(1));
+                backendControl(host, session));
 
         var rail = Box.create();
-        rail.width(state.vertical() ? 276f : 228f);
+        rail.width(state.vertical() ? 268f : 218f);
         if (state.vertical()) {
             rail.child(Row.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    Box.create().width(38f).child(search),
                     FlexItem.grow(1).applyTo(navScroll),
                     footer));
         } else {
             rail.child(Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(search, FlexItem.grow(1).applyTo(navScroll), footer));
+                    .children(FlexItem.grow(1).applyTo(navScroll), footer));
         }
         rail.style(s -> s.paddingInline(12f).paddingBlock(14f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(rail.environment()).palette().surface())));
@@ -748,39 +740,26 @@ final class OrutoShowcase {
     @NotNullByDefault
     private record NavSpec(int page, GalleryIcons.Icon icon, String label) {}
 
-    /// Builds a collapsible-when-filtered sidebar navigation section.
+    /// Builds a static grouped sidebar navigation section.
     private Widget navGroup(String caption, List<NavSpec> specs) {
-        return Switch.of(Signal.computed(() -> {
-            String query = state.navFilter.get().trim().toLowerCase(Locale.ROOT);
-            if (query.isEmpty()) return specs.size();
-            int matches = 0;
-            for (var spec : specs) {
-                if (spec.label().toLowerCase(Locale.ROOT).contains(query)) matches++;
-            }
-            return matches;
-        }), matchCount -> {
-            if (matchCount == 0) return Box.create();
-            String query = state.navFilter.peek().trim().toLowerCase(Locale.ROOT);
-            var list = new ArrayList<Widget>();
-            list.add(Box.create().style(s -> s.paddingInline(10f).paddingBlock(6f))
-                    .child(GalleryComponents.text(caption, 10f, 700, true).maxLines(1)));
-            for (var spec : specs) {
-                if (!query.isEmpty() && !spec.label().toLowerCase(Locale.ROOT).contains(query)) continue;
-                var selected = Signal.computed(() -> state.page.get() == spec.page());
-                list.add(new GalleryComponents.NavItem(selected, spec.icon(), spec.label(), () -> {
-                    state.page.set(spec.page());
-                    state.statusMessage.set(state.messages().opened(spec.label()));
-                }));
-            }
-            return Flex.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(list.toArray(Widget[]::new));
-        });
+        var list = new ArrayList<Widget>(specs.size() + 1);
+        list.add(Box.create().style(s -> s.paddingInline(10f).paddingBlock(6f))
+                .child(GalleryComponents.text(caption, 10f, 700, true).maxLines(1)));
+        for (var spec : specs) {
+            var selected = Signal.computed(() -> state.page.get() == spec.page());
+            list.add(new GalleryComponents.NavItem(selected, spec.icon(), spec.label(), () -> {
+                state.page.set(spec.page());
+                state.statusMessage.set(state.messages().opened(spec.label()));
+            }));
+        }
+        return Flex.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(list.toArray(Widget[]::new));
     }
 
-    /// Builds the compact bottom status strip reporting live status, mirroring state, backend, locale, and item count.
+    /// Builds the quiet bottom status strip reporting live status, mirroring state, active UI font, and locale.
     private Widget buildStatusBar(StudioMessages m) {
         var left = GalleryComponents.boundText(() -> state.statusMessage.get().isEmpty()
-                ? m.ready() + "  ·  " + m.devTools() : state.statusMessage.get(), 11.5f, 400, true).maxLines(1);
+                ? m.ready() : state.statusMessage.get(), 11.5f, 400, true).maxLines(1);
 
         var rightItems = new ArrayList<Widget>();
         if (state.mirroring) {
@@ -790,8 +769,6 @@ final class OrutoShowcase {
                 return v + c == 0 ? "" : m.mirror(v, c);
             }).maxLines(1).style(s -> s.fontSize(11.5f).fontWeight(600).foreground(Color.argb8(0xffe04b38))));
         }
-        rightItems.add(GalleryComponents.boundText(this::activeBackendLabel, 11.5f, 600, true).maxLines(1));
-        rightItems.add(GalleryComponents.text("·", 11.5f, 400, true));
         rightItems.add(GalleryComponents.boundText(state::uiFontDisplayLabel, 11.5f, 500, true).maxLines(1));
         rightItems.add(GalleryComponents.text("·", 11.5f, 400, true));
         rightItems.add(GalleryComponents.boundText(() -> {
@@ -799,8 +776,6 @@ final class OrutoShowcase {
             String dir = loc.getScript().equals("Mong") ? "V-LR" : state.messages().isRightToLeft() ? "RTL" : "LTR";
             return loc.toLanguageTag() + " " + dir;
         }, 11.5f, 500, true).maxLines(1));
-        rightItems.add(GalleryComponents.text("·", 11.5f, 400, true));
-        rightItems.add(GalleryComponents.text(m.itemCount(GalleryState.CATALOG_SIZE), 11.5f, 600, true).maxLines(1));
 
         var bar = Box.create().child(
                 Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(

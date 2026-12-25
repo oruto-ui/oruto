@@ -51,13 +51,13 @@ final class DesktopPage {
     /// Builds the Desktop & Input gallery page.
     static Widget build(GalleryState state, CaptureUtility utility, WindowSurface window) {
         var m = state.messages();
-        var header = GalleryComponents.pageHeader(m.dkEyebrow(), m.dkTitle(), m.dkSubtitle(), null);
+        var header = GalleryComponents.pageHeader(m.dkTitle(), null, null);
         var telemetryCard = backdropAndTelemetryCard(state, utility, window);
         var bottomRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
                 FlexItem.grow(1).applyTo(captureCard(state, utility)),
                 FlexItem.grow(1).applyTo(displaysCard(state, utility)));
 
-        return Flex.create(FlexDirection.BLOCK).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(header, telemetryCard, bottomRow);
     }
 
@@ -100,16 +100,14 @@ final class DesktopPage {
                 selector);
 
         var kpis = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.kpiTile(m.dkPower(), utility::describePower, GalleryComponents.Tone.NEUTRAL),
-                GalleryComponents.kpiTile(m.dkClipboard(), () -> String.valueOf(utility.clipboardCount().get()),
-                        GalleryComponents.Tone.INFORMATIVE),
-                GalleryComponents.kpiTile(m.dkControllers(), () -> String.valueOf(utility.controllers().get().size()),
-                        GalleryComponents.Tone.POSITIVE),
+                GalleryComponents.kpiTile(m.dkPower(), utility::describePower),
+                GalleryComponents.kpiTile(m.dkClipboard(), () -> String.valueOf(utility.clipboardCount().get())),
+                GalleryComponents.kpiTile(m.dkControllers(), () -> String.valueOf(utility.controllers().get().size())),
                 GalleryComponents.kpiTile(m.dkInput(), () -> switch (utility.inputMode().get()) {
                     case MOUSE_KEYBOARD -> m.dkMouse();
                     case GAMEPAD -> m.dkPad();
                     case TOUCH -> m.dkTouch();
-                }, GalleryComponents.Tone.ACCENT));
+                }));
 
         var actions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.dkDocs(), utility::openDocs)
@@ -125,7 +123,7 @@ final class DesktopPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.dkBackdropTitle(), m.dkBackdropHelp(), null),
+                        GalleryComponents.sectionHeader(m.dkBackdropTitle(), null, null),
                         backdropRow,
                         kpis,
                         actions));
@@ -169,12 +167,12 @@ final class DesktopPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.dkCaptureTitle(), m.dkCaptureHelp(), badge),
+                        GalleryComponents.sectionHeader(m.dkCaptureTitle(), null, badge),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 preview),
                         ToggleSwitch.controlled(m.dkHighlight(), utility.marked(), utility.marked()::set),
                         actions,
-                        GalleryComponents.subtlePanel(GalleryComponents.boundText(utility::status, 12f, 400, true).maxLines(2))));
+                        GalleryComponents.boundText(utility::status, 12f, 400, true).maxLines(2)));
     }
 
     /// Card visualizing multi-monitor bounds proportionally alongside tray hibernation and global hotkey controls.
@@ -189,7 +187,7 @@ final class DesktopPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.dkDisplaysTitle(), m.dkDisplaysHelp(), null),
+                        GalleryComponents.sectionHeader(m.dkDisplaysTitle(), null, null),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 canvas),
                         GalleryComponents.subtlePanel(GalleryComponents.boundText(utility::describeMonitors, 12f, 400, false).maxLines(4)),

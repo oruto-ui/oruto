@@ -75,18 +75,17 @@ final class GraphicsPage {
     /// Builds the Graphics & Motion exhibition page.
     static Widget build(GalleryState state, DemoImageStore imageStore, Supplier<String> backendLabel) {
         var m = state.messages();
-        var header = GalleryComponents.pageHeader(m.grEyebrow(), m.grTitle(), m.grSubtitle(),
-                GalleryComponents.badge(backendLabel, GalleryComponents.Tone.ACCENT));
+        var header = GalleryComponents.pageHeader(m.grTitle(), null, null);
 
         var meshCard = opticalGlassCard(state);
         var midRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
                 FlexItem.grow(1).applyTo(vectorLabCard(state)),
-                FlexItem.grow(1).applyTo(benchmarkCard(state, backendLabel)));
+                FlexItem.grow(1).applyTo(benchmarkCard(state)));
         var botRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
                 FlexItem.grow(1).applyTo(motionCard(state)),
                 FlexItem.grow(1).applyTo(imageCodecCard(state, imageStore)));
 
-        return Flex.create(FlexDirection.BLOCK).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(header, meshCard, midRow, botRow);
     }
 
@@ -129,11 +128,13 @@ final class GraphicsPage {
                 FlexItem.grow(1).applyTo(GalleryComponents.sliderRow(m.grDispersion(), state.glassDispersion, 0f, 10f, 0.5f,
                         v -> String.format(m.locale(), "%.1f", v))));
 
+        var headerControls = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(animate, presets);
+
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grMeshTitle(), m.grMeshHelp(), presets),
+                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.grMeshTitle(), null, headerControls),
                         stage,
-                        animate,
                         sliders));
     }
 
@@ -167,14 +168,14 @@ final class GraphicsPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grVectorTitle(), m.grVectorHelp(), null),
+                        GalleryComponents.sectionHeader(m.grVectorTitle(), null, null),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 canvas),
                         controls));
     }
 
-    /// Card hosting the real-time SDF primitive stress benchmark with backend comparison readout.
-    private static Widget benchmarkCard(GalleryState state, Supplier<String> backendLabel) {
+    /// Card hosting the real-time SDF primitive stress benchmark.
+    private static Widget benchmarkCard(GalleryState state) {
         var m = state.messages();
         var fpsText = Signal.of(m.grBenchStats(0, 0f));
         var canvas = new StressBenchmarkCanvas(state, fpsText);
@@ -194,13 +195,12 @@ final class GraphicsPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grBenchTitle(), m.grBenchHelp(),
+                        GalleryComponents.sectionHeader(m.grBenchTitle(), null,
                                 GalleryComponents.badge(fpsText::get, GalleryComponents.Tone.POSITIVE)),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 Box.create().clipContent(true).style(s -> s.rounded(10f)).child(canvas)),
                         Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                                .children(runBtn, counts, FlexItem.grow(1).applyTo(Box.create()),
-                                        GalleryComponents.boundText(backendLabel, 11.5f, 600, true).maxLines(1))));
+                                .children(runBtn, counts)));
     }
 
     /// Creates a primitive-count selector chip for the stress benchmark.
@@ -263,7 +263,7 @@ final class GraphicsPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grMotionTitle(), m.grMotionHelp(), null),
+                        GalleryComponents.sectionHeader(m.grMotionTitle(), null, null),
                         stage, buttons));
     }
 
@@ -309,7 +309,7 @@ final class GraphicsPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grImageTitle(), m.grImageHelp(), metaBadge),
+                        GalleryComponents.sectionHeader(m.grImageTitle(), null, metaBadge),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 frame),
                         controls));

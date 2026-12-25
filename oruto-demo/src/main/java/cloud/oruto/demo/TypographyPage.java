@@ -52,66 +52,30 @@ final class TypographyPage {
                         ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker,
                         Runnable onLoadFontFile) {
         var m = state.messages();
-        return Flex.create(FlexDirection.BLOCK).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.pageHeader(m.tyEyebrow(), m.tyTitle(), m.tySubtitle(), null),
-                fontSettingsCard(state, selectUiFont, activeFontPicker, openFontPicker, onLoadFontFile),
-                variableFontCard(state, selectUiFont),
+        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                GalleryComponents.pageHeader(m.tyTitle(), null, null),
+                variableFontCard(state, activeFontPicker, openFontPicker, onLoadFontFile),
                 richTextCard(state),
-                globalScriptsCard(state, selectLocale, isAutoLocale));
+                globalScriptsCard(state, selectLocale, isAutoLocale, selectUiFont, activeFontPicker, openFontPicker));
     }
 
-    /// Compact JetBrains IDE-style font settings bar with searchable WYSIWYG popups for UI and specimen fonts.
-    private static Widget fontSettingsCard(GalleryState state, Consumer<String> selectUiFont,
-                                           ReadableSignal<@Nullable Widget> activeFontPicker,
+    /// Interactive variable font specimen with integrated font picker, local loader, axes, and rasterizer toggles.
+    private static Widget variableFontCard(GalleryState state, ReadableSignal<@Nullable Widget> activeFontPicker,
                                            FontPicker.Opener openFontPicker, Runnable onLoadFontFile) {
-        var m = state.messages();
-        var headerActions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of(m.fontLoadFile(), onLoadFontFile)
-                        .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of(m.fontReset(), () -> {
-                    state.specimenFontFamily.set("");
-                    selectUiFont.accept("system-ui");
-                }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
-
-        var uiField = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.fieldLabel(m.tyUiFont()),
-                FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily, state::uiFontDisplayLabel,
-                        activeFontPicker, selectUiFont, openFontPicker));
-        var specimenField = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.fieldLabel(m.tySpecimenFont()),
-                FontPicker.trigger(state, FontPicker.Mode.SPECIMEN, state.specimenFontFamily,
-                        state::specimenFontDisplayLabel, activeFontPicker, state.specimenFontFamily::set,
-                        openFontPicker));
-
-        var fields = state.vertical()
-                ? Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(uiField, specimenField)
-                : Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.START)
-                        .children(FlexItem.grow(1).applyTo(uiField), FlexItem.grow(1).applyTo(specimenField));
-
-        return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.tyFontTitle(), m.tyFontHelp(), headerActions),
-                        fields));
-    }
-
-    /// Interactive variable font specimen with weight, size, stretch, slant, optical sizing, and rasterizer toggles.
-    private static Widget variableFontCard(GalleryState state, Consumer<String> selectUiFont) {
         var m = state.messages();
         var input = GalleryComponents.styledInput(
                 TextInput.controlled(state.typeHeadline, state.typeHeadline::set));
         input.testTag("typography.headline");
 
-        var specimenBadge = GalleryComponents.badge(
-                () -> state.messages().tySpecimenBadge(state.specimenFontFamily.get().isEmpty()
-                        ? state.messages().tySpecimenAuto() : state.specimenFontFamily.get()),
-                GalleryComponents.Tone.INFORMATIVE);
-        var applyUiBtn = ActionButton.of(m.tyApplyUi(), () -> {
-            String current = state.specimenFontFamily.peek();
-            selectUiFont.accept(current.isEmpty() ? "system-ui" : current);
-        }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE);
+        var specimenPicker = FontPicker.trigger(state, FontPicker.Mode.SPECIMEN, state.specimenFontFamily,
+                state::specimenFontDisplayLabel, activeFontPicker, state.specimenFontFamily::set, openFontPicker);
         var headerTrailing = Flex.create(FlexDirection.INLINE).gap(8f)
-                .crossAxisAlignment(CrossAxisAlignment.CENTER).children(specimenBadge, applyUiBtn);
+                .crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                        state.vertical() ? specimenPicker : Box.create().width(210f).child(specimenPicker),
+                        ActionButton.of(m.fontLoadFile(), onLoadFontFile)
+                                .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
+                        ActionButton.of(m.reset(), () -> state.specimenFontFamily.set(""))
+                                .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
 
         var specimen = TextWidget.bind(() -> state.typeHeadline.get().isBlank() ? m.tyDefaultHeadline() : state.typeHeadline.get())
                 .maxLines(2).overflow(TextOverflow.ELLIPSIS);
@@ -150,7 +114,7 @@ final class TypographyPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.tyPlayTitle(), m.tyPlayHelp(), headerTrailing),
+                        GalleryComponents.sectionHeader(m.tyPlayTitle(), null, headerTrailing),
                         specimenBox,
                         GalleryComponents.fieldLabel(m.tySampleLabel()),
                         state.vertical() ? Box.create().width(38f).child(input) : input,
@@ -193,16 +157,18 @@ final class TypographyPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.tyRichTitle(), m.tyRichHelp(), switches),
+                        GalleryComponents.sectionHeader(m.tyRichTitle(), null, switches),
                         GalleryComponents.subtlePanel(rich),
                         decorations,
                         GalleryComponents.divider(state.vertical()),
                         truncation));
     }
 
-    /// Global script specimens pinned to explicit WritingMode and TextDirection scopes plus UI language switcher.
+    /// Global script specimens pinned to explicit WritingMode and TextDirection scopes plus language and UI font bar.
     private static Widget globalScriptsCard(GalleryState state, Consumer<@Nullable Locale> selectLocale,
-                                            Supplier<Boolean> isAutoLocale) {
+                                            Supplier<Boolean> isAutoLocale, Consumer<String> selectUiFont,
+                                            ReadableSignal<@Nullable Widget> activeFontPicker,
+                                            FontPicker.Opener openFontPicker) {
         var m = state.messages();
         var japanese = GalleryComponents.subtlePanel(
                 Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.START).children(
@@ -255,6 +221,8 @@ final class TypographyPage {
                 FlexItem.grow(1).applyTo(arabic),
                 FlexItem.grow(1).applyTo(hyphenPanel));
 
+        var uiFontPicker = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
+                state::uiFontDisplayLabel, activeFontPicker, selectUiFont, openFontPicker);
         var langStrip = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 GalleryComponents.fieldLabel(m.tyUiLang()),
                 new GalleryComponents.FilterChip(Signal.computed(isAutoLocale), m.menuAutomatic(),
@@ -264,11 +232,14 @@ final class TypographyPage {
                 langChip(state, isAutoLocale, "ja", "日本語", () -> selectLocale.accept(Locale.JAPANESE)),
                 langChip(state, isAutoLocale, "ar", "العربية", () -> selectLocale.accept(Locale.forLanguageTag("ar"))),
                 langChip(state, isAutoLocale, "mn-Mong", "ᠮᠣᠩᠭᠣᠯ",
-                        () -> selectLocale.accept(Locale.forLanguageTag("mn-Mong"))));
+                        () -> selectLocale.accept(Locale.forLanguageTag("mn-Mong"))),
+                FlexItem.grow(1).applyTo(Box.create()),
+                GalleryComponents.fieldLabel(m.tyUiFont()),
+                state.vertical() ? uiFontPicker : Box.create().width(196f).child(uiFontPicker));
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.tyGlobalTitle(), m.tyGlobalHelp(), null),
+                        GalleryComponents.sectionHeader(m.tyGlobalTitle(), null, null),
                         grid,
                         GalleryComponents.divider(state.vertical()),
                         langStrip));

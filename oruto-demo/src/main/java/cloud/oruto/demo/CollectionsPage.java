@@ -59,15 +59,15 @@ final class CollectionsPage {
     /// Builds the full-height Collections page (mounted without an outer ScrollView).
     static Widget build(GalleryState state) {
         var m = state.messages();
-        var countBadge = GalleryComponents.badge(() -> {
+        var countBadge = GalleryComponents.boundText(() -> {
             int visible = state.filteredEntries.get().size();
             int selected = state.catalogGridView.get()
                     ? state.gridSelection.selectedKeys().get().size()
                     : state.tableSelection.selectedKeys().get().size();
             return m.coCount(visible, GalleryState.CATALOG_SIZE, selected);
-        }, GalleryComponents.Tone.ACCENT);
+        }, 12f, 500, true).maxLines(1);
 
-        var header = GalleryComponents.pageHeader(m.coEyebrow(), m.coTitle(), m.coSubtitle(), countBadge);
+        var header = GalleryComponents.pageHeader(m.coTitle(), null, countBadge);
         var tabs = Tabs.of(List.of(
                 TabItem.of(0, m.coTabExplorer(), () -> explorerTab(state)),
                 TabItem.of(1, m.coTabStream(), () -> streamTab(state))), 0);
@@ -100,20 +100,10 @@ final class CollectionsPage {
             state.tableSelection.clear();
         }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
 
-        var filters = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                folderChip(state, "All", m.coAll()),
-                folderChip(state, "UI", m.coUi()),
-                folderChip(state, "Graphics", m.coGraphics()),
-                folderChip(state, "Text", m.coText()),
-                folderChip(state, "Platform", m.coPlatform()),
-                folderChip(state, "Starred", m.coStarred()));
-
-        var toolbar = Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        state.vertical() ? Box.create().size(38f, 180f).child(search)
-                                : FlexItem.grow(1).applyTo(search),
-                        viewSwitch, starBtn, clearBtn),
-                filters);
+        var toolbar = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                state.vertical() ? Box.create().size(38f, 180f).child(search)
+                        : FlexItem.grow(1).applyTo(search),
+                viewSwitch, starBtn, clearBtn);
 
         var tree = new VirtualTree<>(new FolderTree(m), 30, 30, 30, state.treeSelection);
         var treePane = Box.create().style(s -> s.paddingInline(6f).paddingBlock(8f))
@@ -122,23 +112,20 @@ final class CollectionsPage {
                                 FlexItem.grow(1).applyTo(new FolderSync(state, tree))));
 
         var table = new VirtualTable<>(state.filteredEntries, GalleryState.CatalogEntry::id, List.of(
-                new TableColumn<>("name", m.coColName(), 162, 110, 320, true,
+                new TableColumn<>("name", m.coColName(), 192, 120, 340, true,
                         Comparator.comparing(GalleryState.CatalogEntry::name),
                         (item, index) -> TextWidget.bind(() -> {
                             var e = item.get();
                             boolean starred = state.starredIds.get().contains(e.id());
                             return (starred ? "\u2605 " : "") + e.name();
                         }).maxLines(1)),
-                new TableColumn<>("module", m.coColModule(), 132, 90, 240, true,
+                new TableColumn<>("module", m.coColModule(), 186, 120, 260, true,
                         Comparator.comparing(GalleryState.CatalogEntry::module),
                         (item, index) -> TextWidget.bind(() -> item.get().module()).maxLines(1)),
-                new TableColumn<>("category", m.coColCategory(), 68, 56, 140, true,
-                        Comparator.comparing(GalleryState.CatalogEntry::category),
-                        (item, index) -> TextWidget.bind(() -> categoryLabel(item.get().category(), m)).maxLines(1)),
-                new TableColumn<>("footprint", m.coColFootprint(), 76, 60, 140, true,
+                new TableColumn<>("footprint", m.coColFootprint(), 84, 68, 140, true,
                         Comparator.comparingInt(GalleryState.CatalogEntry::footprintKb),
                         (item, index) -> TextWidget.bind(() -> item.get().footprintKb() + " KiB").maxLines(1)),
-                new TableColumn<>("latency", m.coColLatency(), 72, 60, 140, true,
+                new TableColumn<>("latency", m.coColLatency(), 80, 64, 140, true,
                         Comparator.comparingDouble(GalleryState.CatalogEntry::latencyMs),
                         (item, index) -> TextWidget.bind(() -> String.format(m.locale(), "%.2f ms", item.get().latencyMs())).maxLines(1))),
                 32, state.tableSelection);
@@ -234,7 +221,8 @@ final class CollectionsPage {
             boolean starred = state.starredIds.peek().contains(entry.id());
             return Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                     GalleryComponents.text(entry.name(), 15f, 600, false).maxLines(2),
-                    GalleryComponents.staticBadge(entry.status(), GalleryComponents.Tone.POSITIVE),
+                    Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.START)
+                            .children(GalleryComponents.staticBadge(entry.status(), GalleryComponents.Tone.POSITIVE)),
                     GalleryComponents.divider(false),
                     detailRow(m.coColModule(), entry.module()),
                     detailRow(m.coColCategory(), folderLabel(entry.folder(), m)),

@@ -59,8 +59,8 @@ final class WebViewPage {
                 canEmbedNative ? GalleryComponents.Tone.POSITIVE
                         : systemProvider == null ? GalleryComponents.Tone.NEUTRAL : GalleryComponents.Tone.INFORMATIVE);
 
-        return Flex.create(FlexDirection.BLOCK).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.pageHeader(m.wvEyebrow(), m.wvTitle(), m.wvSubtitle(), statusBadge),
+        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                GalleryComponents.pageHeader(m.wvTitle(), null, statusBadge),
                 nativeWebViewCard(state, systemProvider, canEmbedNative),
                 osrWebViewCard(state));
     }
@@ -95,7 +95,7 @@ final class WebViewPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.wvNativeTitle(), m.wvNativeHelp(),
+                        GalleryComponents.sectionHeader(m.wvNativeTitle(), null,
                                 GalleryComponents.badge(() -> m.wvLastMsg(lastMessage.get()), GalleryComponents.Tone.NEUTRAL)),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 body)));
@@ -135,7 +135,7 @@ final class WebViewPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.wvOsrTitle(), m.wvOsrHelp(),
+                        GalleryComponents.sectionHeader(m.wvOsrTitle(), null,
                                 Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                         .children(toggle, stepBtn, ticker)),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),

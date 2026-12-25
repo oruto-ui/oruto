@@ -231,10 +231,19 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         var screens = monitors.get();
         if (screens.isEmpty()) return m.dkNoDisplays();
         return screens.stream()
-                .map(d -> d.name() + (d.primary() ? " [" + m.dkPrimary() + "]" : "")
+                .map(d -> formatDisplayName(d.name()) + (d.primary() ? " [" + m.dkPrimary() + "]" : "")
                         + "  " + Math.round(d.logicalBounds().width()) + " × " + Math.round(d.logicalBounds().height())
                         + "  " + d.scaleFactor() + "×")
                 .collect(Collectors.joining("\n"));
+    }
+
+    /// Formats raw OS monitor device paths such as Win32 DISPLAY identifiers into readable labels.
+    private static String formatDisplayName(String raw) {
+        String name = raw.startsWith("\\\\.\\") ? raw.substring(4) : raw;
+        if (name.startsWith("DISPLAY") && name.length() > 7) {
+            return "Display " + name.substring(7);
+        }
+        return name;
     }
 
     /// Formats the current power source, charge level, and energy saver state.

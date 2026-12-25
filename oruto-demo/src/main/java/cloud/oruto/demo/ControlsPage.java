@@ -3,6 +3,7 @@ package cloud.oruto.demo;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.reactive.FloatSignal;
 import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.component.Switch;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.RangeSlider;
 import cloud.oruto.core.control.TextInput;
@@ -52,10 +53,11 @@ final class ControlsPage {
     static Widget build(GalleryState state, Runnable openResetDialog, Runnable openApplyDialog,
                         Consumer<Widget> openSummaryPopup) {
         var m = state.messages();
-        var liveBadge = GalleryComponents.badge(() -> state.lastControlEvent.get().isEmpty()
-                ? m.ctTryControl() : state.lastControlEvent.get(), GalleryComponents.Tone.INFORMATIVE);
+        var liveBadge = Switch.of(Signal.computed(() -> state.lastControlEvent.get().isEmpty()), empty -> empty
+                ? Box.create()
+                : GalleryComponents.badge(() -> state.lastControlEvent.get(), GalleryComponents.Tone.INFORMATIVE));
 
-        var header = GalleryComponents.pageHeader(m.ctEyebrow(), m.ctTitle(), m.ctSubtitle(), liveBadge);
+        var header = GalleryComponents.pageHeader(m.ctTitle(), null, liveBadge);
         var formCard = settingsFormCard(state, openResetDialog, openApplyDialog, openSummaryPopup);
         var middleRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START)
                 .children(
@@ -63,7 +65,7 @@ final class ControlsPage {
                         FlexItem.grow(1).applyTo(overlaysCard(state)));
         var paletteCard = paletteTokensCard(state);
 
-        return Flex.create(FlexDirection.BLOCK).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(header, formCard, middleRow, paletteCard);
     }
 
@@ -167,11 +169,11 @@ final class ControlsPage {
                 .leadingIcon(StandardIcon.CHECK);
 
         var footer = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexItem.grow(1).applyTo(resetBtn), summaryBtn, applyBtn);
+                .children(resetBtn, FlexItem.grow(1).applyTo(Box.create()), summaryBtn, applyBtn);
 
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.ctFormTitle(), m.ctFormHelp(), null),
+                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.ctFormTitle(), null, null),
                         Flex.create(FlexDirection.INLINE).gap(24f).crossAxisAlignment(CrossAxisAlignment.START)
                                 .children(leftForm, rightForm),
                         GalleryComponents.divider(state.vertical()),
@@ -219,7 +221,7 @@ final class ControlsPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.ctButtonsTitle(), m.ctButtonsHelp(), null),
+                        GalleryComponents.sectionHeader(m.ctButtonsTitle(), null, null),
                         fills, outlines, sizes,
                         GalleryComponents.divider(state.vertical()),
                         GalleryComponents.fieldLabel(m.ctIconsLabel()),
@@ -276,7 +278,7 @@ final class ControlsPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(11f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.ctOverlaysTitle(), m.ctOverlaysHelp(), null),
+                        GalleryComponents.sectionHeader(m.ctOverlaysTitle(), null, null),
                         Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                 .children(menu, tipBtn),
                         ctxMenu,
@@ -300,7 +302,7 @@ final class ControlsPage {
                 swatch(m.ctTokCanvas(), ThemePalette::canvas));
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.ctPaletteTitle(), m.ctPaletteHelp(), null),
+                        GalleryComponents.sectionHeader(m.ctPaletteTitle(), null, null),
                         row));
     }
 

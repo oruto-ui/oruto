@@ -14,6 +14,7 @@ import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.i18n.LocaleFormatter;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.ComboBox;
 import cloud.oruto.widgets.SplitOrientation;
 import cloud.oruto.widgets.SplitPane;
 import cloud.oruto.widgets.SplitPaneItem;
@@ -49,9 +50,15 @@ final class EditorPage {
         holder[0] = editor;
         editor.monospace(fonts.editorChain(state.locale.peek(), state.editorFontFamily.peek()));
 
-        var revBadge = GalleryComponents.badge(() -> m.edRevBadge(state.documentRevision.get()),
-                GalleryComponents.Tone.NEUTRAL);
-        var header = GalleryComponents.pageHeader(m.edEyebrow(), m.edTitle(), m.edSubtitle(), revBadge);
+        var revText = GalleryComponents.boundText(() -> m.edRevBadge(state.documentRevision.get()),
+                12f, 500, true).maxLines(1);
+        var header = GalleryComponents.pageHeader(m.edTitle(), null, revText);
+
+        var presetSelect = ComboBox.of(List.of(0, 1, 2), i -> switch (i) {
+            case 1 -> m.edPresetI18n();
+            case 2 -> m.edPresetNotes();
+            default -> m.edPresetUi();
+        }, 0).onChange(state::loadEditorPreset);
 
         var toolbar = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.edOpen(), () -> files.choose(false)).size(ControlSize.S)
@@ -61,12 +68,7 @@ final class EditorPage {
                 ActionButton.of(m.edUndo(), editor::undo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
                 ActionButton.of(m.edRedo(), editor::redo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
                 GalleryComponents.divider(!state.vertical()),
-                ActionButton.of(m.edPresetUi(), () -> state.loadEditorPreset(0)).size(ControlSize.S)
-                        .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of(m.edPresetI18n(), () -> state.loadEditorPreset(1)).size(ControlSize.S)
-                        .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of(m.edPresetNotes(), () -> state.loadEditorPreset(2)).size(ControlSize.S)
-                        .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
+                presetSelect,
                 FlexItem.grow(1).applyTo(GalleryComponents.boundText(files::status, 12f, 400, true).maxLines(1)));
 
         var editorBox = Box.create().clipContent(true).child(editor);
@@ -74,39 +76,24 @@ final class EditorPage {
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(editorBox.environment()).palette().surface()))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(editorBox.environment()).palette().borderSubtle()));
 
-        var kpiRow1 = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.START).children(
-                GalleryComponents.kpiTile(m.edLines(), () -> {
-                    state.documentRevision.get();
-                    return LocaleFormatter.formatInteger(m.locale(), state.document.snapshot().lineCount());
-                }, GalleryComponents.Tone.NEUTRAL),
-                GalleryComponents.kpiTile(m.edWords(), () -> {
-                    state.documentRevision.get();
-                    return LocaleFormatter.formatInteger(m.locale(), countWords(state.document.snapshot().fullText()));
-                }, GalleryComponents.Tone.INFORMATIVE));
-        var kpiRow2 = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.START).children(
-                GalleryComponents.kpiTile(m.edChars(), () -> {
-                    state.documentRevision.get();
-                    return LocaleFormatter.formatInteger(m.locale(), state.document.snapshot().length());
-                }, GalleryComponents.Tone.NEUTRAL),
-                GalleryComponents.kpiTile(m.edRevision(), () -> {
-                    state.documentRevision.get();
-                    return "#" + LocaleFormatter.formatInteger(m.locale(), state.document.snapshot().editRevision());
-                }, GalleryComponents.Tone.ACCENT));
-
-        var selectable = new SelectionRegion(
-                Flex.create(FlexDirection.BLOCK).gap(5f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.boundText(() -> {
+        var stats = new SelectionRegion(
+                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        statLine(m.edLines(), () -> {
                             state.documentRevision.get();
-                            return m.edLines() + ": " + LocaleFormatter.formatInteger(m.locale(),
-                                    state.document.snapshot().lineCount());
-                        }, 12.5f, 500, false),
-                        GalleryComponents.boundText(() -> {
+                            return LocaleFormatter.formatInteger(m.locale(), state.document.snapshot().lineCount());
+                        }),
+                        statLine(m.edWords(), () -> {
                             state.documentRevision.get();
-                            return m.edWords() + ": " + LocaleFormatter.formatInteger(m.locale(),
-                                    countWords(state.document.snapshot().fullText()));
-                        }, 12.5f, 500, false),
-                        TextWidget.of(m.edSelectHint()).style(s -> s.fontSize(12f)
-                                .bind(StyleKey.FOREGROUND, () -> Theme.from(editorBox.environment()).palette().textSecondary()))));
+                            return LocaleFormatter.formatInteger(m.locale(), countWords(state.document.snapshot().fullText()));
+                        }),
+                        statLine(m.edChars(), () -> {
+                            state.documentRevision.get();
+                            return LocaleFormatter.formatInteger(m.locale(), state.document.snapshot().length());
+                        }),
+                        statLine(m.edRevision(), () -> {
+                            state.documentRevision.get();
+                            return "#" + LocaleFormatter.formatInteger(m.locale(), state.document.snapshot().editRevision());
+                        })));
 
         var editorSurface = new EditorFontBinder(state, fonts, editor, editorBox);
 
@@ -119,11 +106,9 @@ final class EditorPage {
 
         var inspector = GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        kpiRow1, kpiRow2,
                         editorFontField,
                         GalleryComponents.divider(state.vertical()),
-                        GalleryComponents.sectionHeader(m.edSummaryTitle(), m.edSummaryHelp(), null),
-                        GalleryComponents.subtlePanel(selectable)));
+                        GalleryComponents.subtlePanel(stats)));
 
         var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
                 new SplitPaneItem(editorSurface, state.vertical() ? 320f : 360f, Float.POSITIVE_INFINITY, 0.70f, false),
@@ -183,6 +168,13 @@ final class EditorPage {
             i++;
         }
         return spans;
+    }
+
+    /// Builds one compact selectable key-value metric line for the editor inspector.
+    private static Widget statLine(String label, java.util.function.Supplier<String> value) {
+        return Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItem.grow(1).applyTo(GalleryComponents.text(label, 12f, 500, true).maxLines(1)),
+                GalleryComponents.boundText(value, 13f, 600, false).maxLines(1));
     }
 
     /// Counts whitespace-delimited words without regex allocation.
