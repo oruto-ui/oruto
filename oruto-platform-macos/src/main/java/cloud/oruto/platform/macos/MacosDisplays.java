@@ -47,7 +47,10 @@ final class MacosDisplays implements DisplayTopologyCapability {
     }
 
     /// Current AppKit coordinate transform.
-    MacosDisplayMapper mapper() { return new MacosDisplayMapper(displays().getFirst().logicalBounds().height()); }
+    MacosDisplayMapper mapper() {
+        var list = displays();
+        return new MacosDisplayMapper(list.isEmpty() ? 0f : list.getFirst().logicalBounds().height());
+    }
 
     /// Current display list.
     @Override public @Unmodifiable List<DisplayInfo> displays() {

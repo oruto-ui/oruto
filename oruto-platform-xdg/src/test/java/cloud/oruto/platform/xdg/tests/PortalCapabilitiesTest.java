@@ -109,6 +109,11 @@ final class PortalCapabilitiesTest {
             assertEquals(SystemAppearance.DEFAULT, appearance.currentAppearance());
             for (int index = 0; index < 4; index++) {
                 var read = bus.take();
+                if ("org.freedesktop.DBus".equals(read.iface()) && "GetNameOwner".equals(read.member())) {
+                    bus.reply(read, s(":1.7"));
+                    index--;
+                    continue;
+                }
                 assertEquals("org.freedesktop.portal.Settings", read.iface());
                 String key = read.body().getLast().text();
                 if ("Read".equals(read.member())) {

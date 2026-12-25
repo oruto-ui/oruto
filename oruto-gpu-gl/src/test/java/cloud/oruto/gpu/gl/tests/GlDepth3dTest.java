@@ -1,14 +1,13 @@
 package cloud.oruto.gpu.gl.tests;
 
 import cloud.oruto.base.color.Color;
-import cloud.oruto.gpu.gl.GlApi;
-import cloud.oruto.gpu.gl.GlGpuHal;
 import cloud.oruto.spi.gpu.*;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.ServiceLoader;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,7 +51,7 @@ final class GlDepth3dTest {
                 .map(ServiceLoader.Provider::get)
                 .filter(p -> p.id().equals("opengl"))
                 .findFirst().orElseThrow();
-        if (!provider.isAvailable()) return;
+        Assumptions.assumeTrue(provider.isAvailable());
         var hal = provider.create();
         final int size = 64;
         try (var device = hal.createDevice();
@@ -129,6 +128,68 @@ final class GlDepth3dTest {
 
             vbuf.close();
             ibuf.close();
+            ubuf.close();
+            depthTex.close();
+            colorTex.close();
+        }
+    }
+
+    /// Verifies unaligned non-zero uniformBuffer offsets copy into the staging UBO instead of binding garbage.
+    @Test void unalignedUniformOffsetDrawsExpectedColor() {
+        var provider = ServiceLoader.load(GpuHalProvider.class).stream()
+                .map(ServiceLoader.Provider::get)
+                .filter(p -> p.id().equals("opengl"))
+                .findFirst().orElseThrow();
+        Assumptions.assumeTrue(provider.isAvailable());
+        final int size = 32;
+        final int offset = 16; // Deliberately unaligned relative to typical 256-byte UBO alignment.
+        try (var device = provider.create().createDevice();
+             var arena = Arena.ofConfined()) {
+            var readback = device.queryCapability(GpuReadbackCapability.class);
+            assertNotNull(readback);
+            var colorTex = device.createTexture(new GpuTextureDescriptor(size, size,
+                    GpuTextureFormat.RGBA8_UNORM,
+                    GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask(),
+                    "3D ubo color"));
+            var depthTex = device.createTexture(new GpuTextureDescriptor(size, size,
+                    GpuTextureFormat.DEPTH32_FLOAT, GpuTextureUsage.DEPTH_ATTACHMENT.mask(), "3D ubo depth"));
+            var vbuf = device.createBuffer(new GpuBufferDescriptor(
+                    3L * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, GpuBufferUsage.VERTEX.mask(), true, "3D ubo verts"));
+            var ubuf = device.createBuffer(new GpuBufferDescriptor(
+                    512L, GpuBufferUsage.UNIFORM.mask(), true, "3D ubo unaligned"));
+
+            var vdata = arena.allocate(3L * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, 16);
+            putVertex(vdata, 0, -1f, -1f, 0.5f, 0f, 1f, 0f, 1f);
+            putVertex(vdata, 1,  3f, -1f, 0.5f, 0f, 1f, 0f, 1f);
+            putVertex(vdata, 2, -1f,  3f, 0.5f, 0f, 1f, 0f, 1f);
+            vbuf.upload(vdata, 0, 0, vdata.byteSize());
+
+            // Offset 0 holds all zeros (degenerate MVP collapsing the triangle); valid identity lives at offset 16.
+            var udata = arena.allocate(512L, 16);
+            udata.fill((byte) 0);
+            putIdentityUniforms(udata.asSlice(offset, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES));
+            ubuf.upload(udata, 0, 0, udata.byteSize());
+
+            var pixels = arena.allocate((long) size * size * 4, 4);
+            try (var enc = device.beginFrame()) {
+                var gpu3d = enc.queryCapability(Gpu3dCapability.class);
+                assertNotNull(gpu3d);
+                gpu3d.begin3dPass(colorTex, depthTex, GpuLoadOp.clear(Color.BLACK), true, 1f,
+                        new GpuViewport(0, 0, size, size));
+                gpu3d.drawMesh3d(Gpu3dPipelineKind.MESH_UNLIT, GpuBlendState.SRC,
+                        GpuDepthState.READ_WRITE_LESS, GpuCullMode.NONE, GpuTopology.TRIANGLES,
+                        vbuf, 0, 3, null, 0, 0, ubuf, offset, null, GpuFilterMode.LINEAR);
+                gpu3d.end3dPass();
+                device.submit(enc);
+            }
+            readback.readback(colorTex, pixels, size * 4);
+            long centerOff = ((long) (size / 2) * size + (size / 2)) * 4;
+            int r = Byte.toUnsignedInt(pixels.get(ValueLayout.JAVA_BYTE, centerOff));
+            int g = Byte.toUnsignedInt(pixels.get(ValueLayout.JAVA_BYTE, centerOff + 1));
+            int b = Byte.toUnsignedInt(pixels.get(ValueLayout.JAVA_BYTE, centerOff + 2));
+            assertTrue(g > 200 && r < 30 && b < 30, "Center must be GREEN with unaligned UBO, got RGB(" + r + "," + g + "," + b + ")");
+
+            vbuf.close();
             ubuf.close();
             depthTex.close();
             colorTex.close();

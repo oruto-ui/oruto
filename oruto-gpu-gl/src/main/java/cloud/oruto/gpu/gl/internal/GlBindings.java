@@ -89,6 +89,8 @@ final class GlBindings {
     static final int GL_ARRAY_BUFFER = 0x8892;
     static final int GL_ELEMENT_ARRAY_BUFFER = 0x8893;
     static final int GL_UNIFORM_BUFFER = 0x8A11;
+    static final int GL_COPY_READ_BUFFER = 0x8F36;
+    static final int GL_COPY_WRITE_BUFFER = 0x8F37;
     static final int GL_STREAM_DRAW = 0x88E0;
     static final int GL_DYNAMIC_DRAW = 0x88E8;
 
@@ -135,6 +137,7 @@ final class GlBindings {
     private final MethodHandle glBindBuffer;
     private final MethodHandle glBufferData;
     private final MethodHandle glBufferSubData;
+    private final MethodHandle glCopyBufferSubData;
     private final MethodHandle glBindBufferRange;
 
     private final MethodHandle glGenVertexArrays;
@@ -234,6 +237,8 @@ final class GlBindings {
                 FunctionDescriptor.ofVoid(JAVA_INT, JAVA_LONG, ADDRESS, JAVA_INT));
         glBufferSubData = req(platform, "glBufferSubData",
                 FunctionDescriptor.ofVoid(JAVA_INT, JAVA_LONG, JAVA_LONG, ADDRESS));
+        glCopyBufferSubData = req(platform, "glCopyBufferSubData",
+                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG));
         glBindBufferRange = req(platform, "glBindBufferRange",
                 FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG));
 
@@ -413,6 +418,12 @@ final class GlBindings {
 
     void bufferSubData(int target, long offset, long size, MemorySegment data) {
         try { glBufferSubData.invokeExact(target, offset, size, data); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void copyBufferSubData(int readTarget, int writeTarget, long readOffset, long writeOffset, long size) {
+        try {
+            glCopyBufferSubData.invokeExact(readTarget, writeTarget, readOffset, writeOffset, size);
+        } catch (Throwable t) { throw rethrow(t); }
     }
 
     void bindBufferRange(int target, int index, int buffer, long offset, long size) {

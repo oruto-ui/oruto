@@ -1,6 +1,7 @@
 package cloud.oruto.platform.win32.internal;
 
 import org.jetbrains.annotations.Nullable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.FutureTask;
 import cloud.oruto.spi.nativeview.*;
 import cloud.oruto.base.geometry.*;
@@ -295,10 +296,15 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
                     return task.get();
                 } catch (InterruptedException ignored) {
                     interrupted = true;
+                } catch (CancellationException cancelled) {
+                    return false;
                 } catch (java.util.concurrent.ExecutionException failure) {
                     throw new IllegalStateException("Cannot replace presentation window", failure.getCause());
                 }
             }
+        } catch (IllegalStateException closedHost) {
+            if (loop.isClosed()) return false;
+            throw closedHost;
         } finally {
             pendingReset = null;
             if (interrupted) Thread.currentThread().interrupt();

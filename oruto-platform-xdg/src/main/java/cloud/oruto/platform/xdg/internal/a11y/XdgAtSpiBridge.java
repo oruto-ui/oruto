@@ -20,7 +20,7 @@ public final class XdgAtSpiBridge implements AccessibilityCapability, AutoClosea
     /// Dedicated AT-SPI bus, independent of portal traffic.
     private volatile @Nullable DbusConnection bus;
     /// Source of snapshots while the surface is mounted.
-    private @Nullable AccessibilityBridgeHandler handler;
+    private volatile @Nullable AccessibilityBridgeHandler handler;
     /// Unique names of consumers observing the current projection.
     private final Set<String> clients = new HashSet<>();
     /// Terminal state guards discovery completing after surface teardown.
@@ -55,7 +55,7 @@ public final class XdgAtSpiBridge implements AccessibilityCapability, AutoClosea
     }
 
     /// Frees the projection as soon as no clients observe the tree.
-    private void detach() {
+    private synchronized void detach() {
         if (clients.isEmpty()) return;
         clients.clear();
         focus = null;
@@ -110,9 +110,11 @@ public final class XdgAtSpiBridge implements AccessibilityCapability, AutoClosea
                     || !event.body().get(2).signature().equals("s")
                     || !event.body().get(2).text().isEmpty()) return;
             writer.execute(() -> {
-                if (connection != bus || !clients.contains(event.body().getFirst().text())) return;
-                if (clients.size() == 1) detach();
-                else clients.remove(event.body().getFirst().text());
+                synchronized (XdgAtSpiBridge.this) {
+                    if (connection != bus || !clients.contains(event.body().getFirst().text())) return;
+                    if (clients.size() == 1) detach();
+                    else clients.remove(event.body().getFirst().text());
+                }
             });
         });
         connection.call(PREFIX + "Registry", ROOT, PREFIX + "Socket", "Embed", struct(s(connection.uniqueName()), o(ROOT)));
@@ -137,20 +139,24 @@ public final class XdgAtSpiBridge implements AccessibilityCapability, AutoClosea
 
     /// Attaches once, then resolves each object against the latest committed tree.
     private @Unmodifiable List<DbusValue> dispatch(DbusConnection connection, DbusMessage call) {
-        if (connection != bus || handler == null) throw new IllegalStateException("Surface unavailable");
-        if (call.path().equals(ROOT) && (call.iface().equals(PREFIX + "Application")
-                || call.iface().equals("org.freedesktop.DBus.Properties") && !call.body().isEmpty()
-                && call.body().getFirst().text().equals(PREFIX + "Application"))) return application(call);
-        if (clients.isEmpty()) handler.onClientAttached();
-        clients.add(call.sender());
-        var root = Objects.requireNonNull(handler.root());
+        @Nullable AccessibilityBridgeHandler activeHandler;
+        synchronized (this) {
+            if (connection != bus || handler == null) throw new IllegalStateException("Surface unavailable");
+            activeHandler = handler;
+            if (call.path().equals(ROOT) && (call.iface().equals(PREFIX + "Application")
+                    || call.iface().equals("org.freedesktop.DBus.Properties") && !call.body().isEmpty()
+                    && call.body().getFirst().text().equals(PREFIX + "Application"))) return application(call);
+            if (clients.isEmpty()) activeHandler.onClientAttached();
+            clients.add(call.sender());
+        }
+        var root = Objects.requireNonNull(activeHandler.root());
         var node = call.path().equals(ROOT) ? root : Objects.requireNonNull(
-                handler.node(Long.parseUnsignedLong(call.path().substring(PATH.length()))));
-        return new AtSpiNode(handler, connection.uniqueName(), node, root.id()).reply(call);
+                activeHandler.node(Long.parseUnsignedLong(call.path().substring(PATH.length()))));
+        return new AtSpiNode(activeHandler, connection.uniqueName(), node, root.id()).reply(call);
     }
 
     /// Emits only while a consumer observes the tree. No text values are included.
-    @Override public void notifyTreeUpdated(long commitVersion, @Unmodifiable List<Long> changedIds, @Nullable Long focusedNodeId) {
+    @Override public synchronized void notifyTreeUpdated(long commitVersion, @Unmodifiable List<Long> changedIds, @Nullable Long focusedNodeId) {
         if (clients.isEmpty() || handler == null) return;
         @Nullable var connection = bus;
         @Nullable var root = handler.root();

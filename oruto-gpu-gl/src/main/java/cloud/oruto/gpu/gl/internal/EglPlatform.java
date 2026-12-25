@@ -101,12 +101,21 @@ final class EglPlatform implements GlPlatform {
         eglSwapInterval = bind(egl, "eglSwapInterval", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
         eglGetProcAddress = bind(egl, "eglGetProcAddress", FunctionDescriptor.of(ADDRESS, ADDRESS));
 
-        // Prefer Mesa Surfaceless display for headless CI, falling back to EGL_DEFAULT_DISPLAY.
-        if (eglGetPlatformDisplay != null) {
-            display = callPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, MemorySegment.NULL);
-        }
-        if (display.address() == 0) {
+        // When a graphical desktop session is active, prefer EGL_DEFAULT_DISPLAY so window surfaces match;
+        // otherwise prefer Mesa Surfaceless display for headless CI.
+        boolean hasDesktop = notBlank(System.getenv("WAYLAND_DISPLAY")) || notBlank(System.getenv("DISPLAY"));
+        if (hasDesktop) {
             display = callGetDisplay(MemorySegment.NULL);
+            if (display.address() == 0 && eglGetPlatformDisplay != null) {
+                display = callPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, MemorySegment.NULL);
+            }
+        } else {
+            if (eglGetPlatformDisplay != null) {
+                display = callPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, MemorySegment.NULL);
+            }
+            if (display.address() == 0) {
+                display = callGetDisplay(MemorySegment.NULL);
+            }
         }
         if (display.address() == 0) {
             throw new UnsupportedOperationException("No EGL display available");
@@ -445,6 +454,10 @@ final class EglPlatform implements GlPlatform {
 
     private boolean callMakeCurrent(MemorySegment dpy, MemorySegment draw, MemorySegment read, MemorySegment ctx) {
         try { return ((int) eglMakeCurrent.invokeExact(dpy, draw, read, ctx)) != 0; } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    private static boolean notBlank(@Nullable String value) {
+        return value != null && !value.isBlank();
     }
 
     private static RuntimeException rethrow(Throwable t) {

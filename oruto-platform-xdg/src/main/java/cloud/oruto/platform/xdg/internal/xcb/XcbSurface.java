@@ -149,7 +149,7 @@ abstract class XcbSurface extends XdgSurface {
                 var size = new Size(u16(e, 20) / host.scale, u16(e, 22) / host.scale);
                 if (!metrics().logicalSize().equals(size)) {
                     updateMetrics(size, host.scale);
-                    inputChanged(regions);
+                    if (regions != null) inputChanged(regions);
                 }
             }
             case 33 -> {

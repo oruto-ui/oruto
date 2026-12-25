@@ -285,10 +285,16 @@ export class WebGpuRenderer {
                 case 9: draw(); break;
                 case 10: pass.end(); break;
                 case 11: reader.at += 16; break;
-                case 12: {
+                case 13: {
                     const colorId = reader.uint(), depthId = reader.uint(), action = reader.byte();
                     const clear = reader.vec(), clearDepth = !!reader.byte(), clearDepthVal = reader.float();
                     viewport = scissor = reader.rect();
+                    if (colorId === 0 && !screen) {
+                        const width = present ? view.getUint32(end - 8) : viewport[2];
+                        const height = present ? view.getUint32(end - 4) : viewport[3];
+                        if (this.canvas.width !== width) this.canvas.width = width;
+                        if (this.canvas.height !== height) this.canvas.height = height;
+                    }
                     target = colorId ? textures.get(colorId) : backbuffer();
                     const depth = textures.get(depthId);
                     pass = commands.beginRenderPass({
@@ -302,11 +308,11 @@ export class WebGpuRenderer {
                     pass.setScissorRect(...scissor);
                     break;
                 }
-                case 13:
+                case 14:
                     scissor = reader.rect();
                     pass.setScissorRect(...scissor);
                     break;
-                case 14: {
+                case 15: {
                     const kind = reader.byte(), blend = reader.byte();
                     const dTest = reader.byte(), dWrite = reader.byte(), cmpOp = reader.byte();
                     const cull = reader.byte(), topo = reader.byte();
@@ -334,7 +340,7 @@ export class WebGpuRenderer {
                     }
                     break;
                 }
-                case 15: pass.end(); break;
+                case 16: pass.end(); break;
                 default: throw new Error("Unknown GPU command");
             }
         }

@@ -7,6 +7,7 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -46,7 +47,7 @@ final class VulkanDepth3dTest {
 
     /// Verifies intersecting tilted triangles and CCW culling on Vulkan.
     @Test void intersectingTrianglesDepthAndCull() {
-        if (VulkanGpuHal.availablePhysicalDeviceCount() == 0) return;
+        Assumptions.assumeTrue(VulkanGpuHal.availablePhysicalDeviceCount() > 0);
         final int size = 64;
         try (var device = new VulkanGpuHal().createDevice();
              var arena = Arena.ofConfined()) {
@@ -122,6 +123,73 @@ final class VulkanDepth3dTest {
             ubuf.close();
             depthTex.close();
             colorTex.close();
+        }
+    }
+
+    /// Verifies sampling a freshly rendered color attachment inside a 3D pass with a non-zero uniform offset.
+    @Test void renderTargetAlbedoTransitionAndUniformOffset() {
+        Assumptions.assumeTrue(VulkanGpuHal.availablePhysicalDeviceCount() > 0);
+        final int size = 32;
+        try (var device = new VulkanGpuHal().createDevice();
+             var arena = Arena.ofConfined()) {
+            var readback = device.queryCapability(GpuReadbackCapability.class);
+            assertNotNull(readback);
+            var albedoTex = device.createTexture(new GpuTextureDescriptor(size, size,
+                    GpuTextureFormat.RGBA8_UNORM,
+                    GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask(),
+                    "3D albedo"));
+            var colorTex = device.createTexture(new GpuTextureDescriptor(size, size,
+                    GpuTextureFormat.RGBA8_UNORM,
+                    GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask(),
+                    "3D color"));
+            var depthTex = device.createTexture(new GpuTextureDescriptor(size, size,
+                    GpuTextureFormat.DEPTH32_FLOAT, GpuTextureUsage.DEPTH_ATTACHMENT.mask(), "3D depth"));
+            var vbuf = device.createBuffer(new GpuBufferDescriptor(
+                    3L * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, GpuBufferUsage.VERTEX.mask(), true, "3D verts"));
+            var ubuf = device.createBuffer(new GpuBufferDescriptor(
+                    512L, GpuBufferUsage.UNIFORM.mask(), true, "3D ubo offset"));
+
+            var vdata = arena.allocate(3L * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, 16);
+            putVertex(vdata, 0, -1f, -1f, 0.5f, 1f, 1f, 1f, 1f);
+            putVertex(vdata, 1,  3f, -1f, 0.5f, 1f, 1f, 1f, 1f);
+            putVertex(vdata, 2, -1f,  3f, 0.5f, 1f, 1f, 1f, 1f);
+            vbuf.upload(vdata, 0, 0, vdata.byteSize());
+
+            var udata = arena.allocate(512L, 16);
+            udata.fill((byte) 0);
+            putIdentityUniforms(udata.asSlice(256, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES));
+            // Enable albedoTex sampling (materialParams.z at std140 offset 15*16 + 8 = 248).
+            udata.set(ValueLayout.JAVA_FLOAT, 256 + 248, 1f);
+            ubuf.upload(udata, 0, 0, udata.byteSize());
+
+            var pixels = arena.allocate((long) size * size * 4, 4);
+            try (var enc = device.beginFrame()) {
+                enc.beginRenderPass(albedoTex, GpuLoadOp.clear(Color.srgb(0f, 1f, 0f, 1f)), new GpuViewport(0, 0, size, size));
+                enc.endRenderPass();
+
+                var gpu3d = enc.queryCapability(Gpu3dCapability.class);
+                assertNotNull(gpu3d);
+                gpu3d.begin3dPass(colorTex, depthTex, GpuLoadOp.clear(Color.BLACK), true, 1f,
+                        new GpuViewport(0, 0, size, size));
+                gpu3d.drawMesh3d(Gpu3dPipelineKind.MESH_UNLIT, GpuBlendState.SRC,
+                        GpuDepthState.READ_WRITE_LESS, GpuCullMode.NONE, GpuTopology.TRIANGLES,
+                        vbuf, 0, 3, null, 0, 0, ubuf, 256, albedoTex, GpuFilterMode.NEAREST);
+                gpu3d.end3dPass();
+                device.submit(enc);
+            }
+            readback.readback(colorTex, pixels, size * 4);
+            long centerOff = ((long) (size / 2) * size + (size / 2)) * 4;
+            int r = Byte.toUnsignedInt(pixels.get(ValueLayout.JAVA_BYTE, centerOff));
+            int g = Byte.toUnsignedInt(pixels.get(ValueLayout.JAVA_BYTE, centerOff + 1));
+            int b = Byte.toUnsignedInt(pixels.get(ValueLayout.JAVA_BYTE, centerOff + 2));
+            assertTrue(g > 200 && r < 30 && b < 30,
+                    "Center must sample GREEN albedoTex, got RGB(" + r + "," + g + "," + b + ")");
+
+            vbuf.close();
+            ubuf.close();
+            depthTex.close();
+            colorTex.close();
+            albedoTex.close();
         }
     }
 }

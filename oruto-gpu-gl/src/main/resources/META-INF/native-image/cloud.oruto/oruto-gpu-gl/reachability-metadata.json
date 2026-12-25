@@ -33,6 +33,7 @@
       {"returnType": "void", "parameterTypes": ["byte", "byte", "byte", "byte"]},
       {"returnType": "void", "parameterTypes": ["int", "long long", "void*", "int"]},
       {"returnType": "void", "parameterTypes": ["int", "long long", "long long", "void*"]},
+      {"returnType": "void", "parameterTypes": ["int", "int", "long long", "long long", "long long"]},
       {"returnType": "void", "parameterTypes": ["int", "int", "int", "long long", "long long"]},
       {"returnType": "void", "parameterTypes": ["int", "int", "int", "byte", "int", "void*"]},
       {"returnType": "void", "parameterTypes": ["int", "int", "int", "int", "int", "int", "int", "int", "void*"]},

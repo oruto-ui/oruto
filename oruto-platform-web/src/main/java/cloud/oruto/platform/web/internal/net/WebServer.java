@@ -13,6 +13,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Semaphore;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -41,8 +42,12 @@ public final class WebServer implements AutoCloseable {
     private final ExecutorService writers = System.getProperty("os.name", "").startsWith("Windows")
             ? Executors.newThreadPerTaskExecutor(Thread.ofPlatform().daemon().name("Oruto-WebSocket-", 0).factory())
             : workers;
+    /// Maximum concurrent connections including pending HTTP handshakes.
+    private static final int MAX_CONNECTIONS = 256;
     /// Includes connections still reading HTTP headers.
     private final Set<ByteTransport> peers = ConcurrentHashMap.newKeySet();
+    /// Bounds concurrent connections to guard against slow-client resource exhaustion.
+    private final Semaphore permits = new Semaphore(MAX_CONNECTIONS);
     /// Prevents acceptance during teardown.
     private volatile boolean stopping;
 
@@ -111,8 +116,13 @@ public final class WebServer implements AutoCloseable {
             try {
                 while (!stopping) {
                     var peer = listener.accept();
+                    if (!permits.tryAcquire()) {
+                        try { peer.close(); } catch (IOException ignored) { /* Shed excess connection. */ }
+                        continue;
+                    }
                     synchronized (peers) {
                         if (stopping) {
+                            permits.release();
                             peer.close();
                             return;
                         }
@@ -186,6 +196,7 @@ public final class WebServer implements AutoCloseable {
             // EOF and peer resets end only this connection.
         } finally {
             peers.remove(peer);
+            permits.release();
         }
     }
 

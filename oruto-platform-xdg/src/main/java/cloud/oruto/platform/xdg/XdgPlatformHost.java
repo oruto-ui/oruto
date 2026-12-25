@@ -61,6 +61,8 @@ public final class XdgPlatformHost implements PlatformHost {
         loop = new XdgEventLoop();
         @Nullable XdgDisplay connected = null;
         @Nullable DbusConnection sessionBus = null;
+        @Nullable XdgControllers createdControllers = null;
+        @Nullable XdgPower createdPower = null;
         try {
             connected = connect(backend);
             loop.attach(connected);
@@ -68,14 +70,20 @@ public final class XdgPlatformHost implements PlatformHost {
             display = connected;
             bus = sessionBus;
             desktop = new PortalDesktopLaunch(sessionBus);
-            controllers = new XdgControllers(loop);
-            power = new XdgPower(loop::post);
+            controllers = createdControllers = new XdgControllers(loop);
+            power = createdPower = new XdgPower(loop::post);
             appearance = new PortalAppearance(sessionBus, loop::post);
             dialogs = new PortalFileDialog(sessionBus);
             capture = connected instanceof WaylandHost ?
                     new cloud.oruto.platform.xdg.internal.portal.PortalScreenshot(sessionBus, connected.topology()) :
                     new cloud.oruto.platform.xdg.internal.xcb.XcbScreenCapture(connected.topology());
         } catch (RuntimeException | Error failure) {
+            if (createdPower != null) {
+                try { createdPower.setListener(null); } catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+            }
+            if (createdControllers != null) {
+                try { createdControllers.close(); } catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+            }
             if (connected != null) {
                 try { connected.close(); } catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
             }

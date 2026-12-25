@@ -58,7 +58,8 @@ public final class EvdevDeviceMapper {
         for (var axis : GamepadAxis.values()) {
             int i = axis.ordinal(), index = abs[order[i]];
             if (index >= 0) analog.put(axis, new GameControllerDb.AxisBinding(index, 0, false));
-            else if (i >= 4) analog.put(axis, new GameControllerDb.ButtonBinding(keys[0x138 + i - 4]));
+            else if (i >= 4 && keys[0x138 + i - 4] >= 0)
+                analog.put(axis, new GameControllerDb.ButtonBinding(keys[0x138 + i - 4]));
         }
         return new GameControllerDb.Mapping(id.guid(), "Gamepad", "Linux", digital, analog);
     }

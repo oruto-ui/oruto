@@ -28,6 +28,8 @@ final class GlSwapchain implements GpuSwapchain {
     private GlTexture backbuffer;
     /// True between `acquireNextBackbuffer()` and `present()`.
     private boolean acquired;
+    /// True after a full frame has been presented into the current backbuffer allocation.
+    private boolean retained;
     /// Whether this swapchain has been closed.
     private boolean closed;
 
@@ -70,8 +72,8 @@ final class GlSwapchain implements GpuSwapchain {
     /// Backbuffer format.
     @Override public GpuTextureFormat format() { return backbuffer.format(); }
 
-    /// The retained top-left FBO preserves the previous frame across partial repaints until resized.
-    @Override public boolean retainsPreviousFrame() { return true; }
+    /// The retained top-left FBO preserves the previous frame across partial repaints after its first present.
+    @Override public boolean retainsPreviousFrame() { return retained; }
 
     /// Recreates the retained FBO and resizes the native surface when required by the platform.
     @Override public void resize(int width, int height) {
@@ -83,6 +85,7 @@ final class GlSwapchain implements GpuSwapchain {
         var replacement = createBackbuffer(width, height);
         backbuffer.close();
         backbuffer = replacement;
+        retained = false;
     }
 
     /// Borrows the retained top-left backbuffer for rendering.
@@ -130,6 +133,7 @@ final class GlSwapchain implements GpuSwapchain {
         gl.enable(GL_SCISSOR_TEST);
         device.invalidateScissor();
         nativeSurface.swapBuffers(vsync);
+        retained = true;
         return new PresentationFeedback(window.surfaceGeneration(), commitVersion, System.nanoTime(), 0, 0);
     }
 

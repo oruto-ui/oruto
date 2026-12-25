@@ -62,8 +62,14 @@ final class MacosEventLoop implements HostEventLoop {
                 signaled.set(false);
                 @Nullable var task = queue.peek();
                 if (task != null && task.due <= System.nanoTime()) {
-                    queue.remove(task);
-                    task.body.run();
+                    task = queue.poll();
+                    if (task != null) {
+                        try {
+                            task.body.run();
+                        } catch (Throwable failure) {
+                            failure.printStackTrace();
+                        }
+                    }
                 }
                 if (exit) break;
                 task = queue.peek();

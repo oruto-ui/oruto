@@ -7,6 +7,7 @@ import cloud.oruto.spi.surface.Surface;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static java.lang.foreign.ValueLayout.*;
@@ -54,6 +55,7 @@ final class WglPlatform implements GlPlatform {
     private final MethodHandle destroyWindow;
     private final MethodHandle getDC;
     private final MethodHandle releaseDC;
+    private final MethodHandle getPixelFormat;
     private final MethodHandle choosePixelFormat;
     private final MethodHandle setPixelFormat;
     private final MethodHandle swapBuffers;
@@ -85,10 +87,10 @@ final class WglPlatform implements GlPlatform {
     /// Initializes system libraries, resolves WGL extension entry points, and creates the 3.3 Core context.
     private WglPlatform() {
         var arena = Arena.global();
-        opengl32 = SymbolLookup.libraryLookup("opengl32.dll", arena);
-        var gdi32 = SymbolLookup.libraryLookup("gdi32.dll", arena);
-        var user32 = SymbolLookup.libraryLookup("user32.dll", arena);
-        var kernel32 = SymbolLookup.libraryLookup("kernel32.dll", arena);
+        opengl32 = SymbolLookup.libraryLookup(systemDll("opengl32.dll"), arena);
+        var gdi32 = SymbolLookup.libraryLookup(systemDll("gdi32.dll"), arena);
+        var user32 = SymbolLookup.libraryLookup(systemDll("user32.dll"), arena);
+        var kernel32 = SymbolLookup.libraryLookup(systemDll("kernel32.dll"), arena);
 
         getModuleHandleW = bind(kernel32, "GetModuleHandleW", FunctionDescriptor.of(ADDRESS, ADDRESS));
         registerClassExW = bind(user32, "RegisterClassExW", FunctionDescriptor.of(JAVA_SHORT, ADDRESS));
@@ -100,6 +102,7 @@ final class WglPlatform implements GlPlatform {
         releaseDC = bind(user32, "ReleaseDC", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
         var defWindowProcW = user32.find("DefWindowProcW").orElseThrow();
 
+        getPixelFormat = bind(gdi32, "GetPixelFormat", FunctionDescriptor.of(JAVA_INT, ADDRESS));
         choosePixelFormat = bind(gdi32, "ChoosePixelFormat", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
         setPixelFormat = bind(gdi32, "SetPixelFormat", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS));
         swapBuffers = bind(gdi32, "SwapBuffers", FunctionDescriptor.of(JAVA_INT, ADDRESS));
@@ -190,7 +193,7 @@ final class WglPlatform implements GlPlatform {
                 short atom = (short) registerClassExW.invokeExact(wc);
                 // Tolerate pre-registration if another classloader/run registered the same class name.
                 if (atom == 0) {
-                    var kernel32 = SymbolLookup.libraryLookup("kernel32.dll", local);
+                    var kernel32 = SymbolLookup.libraryLookup(systemDll("kernel32.dll"), local);
                     var getLastError = bind(kernel32, "GetLastError", FunctionDescriptor.of(JAVA_INT));
                     int err = (int) getLastError.invokeExact();
                     if (err != ERROR_CLASS_ALREADY_EXISTS) {
@@ -346,12 +349,26 @@ final class WglPlatform implements GlPlatform {
         var hdc = invokeGetDC(hwnd);
         if (hdc.address() == 0) throw new IllegalStateException("GetDC failed for swapchain HWND");
         try {
-            applyBestPixelFormat(hdc);
+            // Win32 forbids calling SetPixelFormat more than once on the same window/HDC.
+            if (invokeGetPixelFormat(hdc) == 0) {
+                applyBestPixelFormat(hdc);
+            }
             return new Win32Surface(hwnd, hdc);
         } catch (RuntimeException | Error failure) {
             invokeReleaseDC(hwnd, hdc);
             throw failure;
         }
+    }
+
+    /// Resolves a system DLL under System32 with a safe fallback if SystemRoot is absent.
+    private static Path systemDll(String name) {
+        @Nullable String root = System.getenv("SystemRoot");
+        return Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32", name);
+    }
+
+    /// Queries the pixel format already selected on an HDC, or 0 if unset.
+    private int invokeGetPixelFormat(MemorySegment hdc) {
+        try { return (int) getPixelFormat.invokeExact(hdc); } catch (Throwable t) { throw rethrow(t); }
     }
 
     /// Releases the OpenGL 3.3 Core context and persistent hidden helper window.

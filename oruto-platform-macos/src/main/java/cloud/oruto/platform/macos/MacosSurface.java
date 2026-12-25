@@ -73,19 +73,29 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     MacosSurface(MacosPlatformHost host, Size size, long style, boolean popup) {
         this.host = host;
         this.style = style;
+        MemorySegment createdWindow = NULL;
+        MemorySegment createdView = NULL;
+        MemorySegment createdDelegate = NULL;
+        boolean observerAdded = false;
         try (var scope = pool(); var a = Arena.ofConfined()) {
             var rect = box(a,0,0,size.width(),size.height());
-            window = (MemorySegment)msg("pRllb",ptr(cls(popup?"NSPanel":"NSWindow"),"alloc"),
+            createdWindow = (MemorySegment)msg("pRllb",ptr(cls(popup?"NSPanel":"NSWindow"),"alloc"),
                     "initWithContentRect:styleMask:backing:defer:",rect,style,2L,(byte)0);
-            set(window,"setReleasedWhenClosed:",false);
-            set(window,"setAcceptsMouseMovedEvents:",true);
-            view = (MemorySegment)msg("pR",ptr(cls("OrutoContentView"),"alloc"),"initWithFrame:",rect);
-            set(view,"setWantsLayer:",true);
-            send(window,"setContentView:",view);
-            layer = ptr(view,"layer");
+            if (createdWindow.address()==0) throw new IllegalStateException("NSWindow allocation failed");
+            set(createdWindow,"setReleasedWhenClosed:",false);
+            set(createdWindow,"setAcceptsMouseMovedEvents:",true);
+            createdView = (MemorySegment)msg("pR",ptr(cls("OrutoContentView"),"alloc"),"initWithFrame:",rect);
+            if (createdView.address()==0) throw new IllegalStateException("OrutoContentView allocation failed");
+            set(createdView,"setWantsLayer:",true);
+            send(createdWindow,"setContentView:",createdView);
+            layer = ptr(createdView,"layer");
             if (layer.address()==0 || (byte)msg("bp",layer,"isKindOfClass:",cls("CAMetalLayer"))==0)
                 throw new IllegalStateException("CAMetalLayer unavailable");
-            delegate = ptr(cls("OrutoWindowDelegate"),"new");
+            createdDelegate = ptr(cls("OrutoWindowDelegate"),"new");
+            if (createdDelegate.address()==0) throw new IllegalStateException("OrutoWindowDelegate allocation failed");
+            window = createdWindow;
+            view = createdView;
+            delegate = createdDelegate;
             input = new MacosInput(this);
             accessibility = new MacosAccessibility(this);
             pixels = new MacosPixels(this);
@@ -101,12 +111,35 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
             send(tracking,"release");
             send(center(),"addObserver:selector:name:object:",view,sel("appearanceChanged:"),
                     str("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"),NULL);
+            observerAdded = true;
             if ((style & 1)==0) {
                 set(window,"setOpaque:",false);
                 set(layer,"setOpaque:",false);
                 send(window,"setBackgroundColor:",ptr(cls("NSColor"),"clearColor"));
                 setAlwaysOnTop(true);
             }
+        } catch (RuntimeException | Error failure) {
+            try (var scope = pool()) {
+                if (observerAdded) send(center(),"removeObserver:",createdView);
+                if (createdWindow.address()!=0) send(createdWindow,"setDelegate:",NULL);
+                if (createdDelegate.address()!=0) {
+                    MacosClasses.ROUTES.remove(createdDelegate.address());
+                    send(createdDelegate,"release");
+                }
+                if (createdView.address()!=0) {
+                    MacosClasses.ROUTES.remove(createdView.address());
+                    send(createdView,"release");
+                }
+                if (createdWindow.address()!=0) {
+                    send(createdWindow,"orderOut:",NULL);
+                    send(createdWindow,"close");
+                    send(createdWindow,"release");
+                }
+                host.surfaces.remove(this);
+            } finally {
+                lifetime.close();
+            }
+            throw failure;
         }
     }
     /// Workspace notifications use a distinct notification center.
@@ -177,7 +210,10 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     /// Installs the event sink.
     @Override public void setEventListener(@Nullable SurfaceEventListener value) { listener = value==null ? NONE : value; }
     /// Metal borrows this layer.
-    @Override public long nativeHandle() { return layer.address(); }
+    @Override public long nativeHandle() {
+        if (state == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Surface closed");
+        return layer.address();
+    }
     /// Identifies a layer rather than an NSWindow.
     @Override public NativeSurfaceKind nativeSurfaceKind() { return NativeSurfaceKind.MACOS_METAL_LAYER; }
     /// Applies the next frame policy.
@@ -263,8 +299,11 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     /// Drains rendering before detaching pixels.
     @Override public void hibernate() {
         if (state==SurfaceLifecycleState.CLOSED) return;
-        transition(SurfaceLifecycleState.HIBERNATED);
-        pixels.clear();
+        try {
+            transition(SurfaceLifecycleState.HIBERNATED);
+        } finally {
+            pixels.clear();
+        }
     }
     /// Repaints after rebuilding the target.
     @Override public void resume() {
@@ -276,22 +315,25 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     @Override public void close() {
         if (state==SurfaceLifecycleState.CLOSED) return;
         try (var scope = pool()) {
-            transition(SurfaceLifecycleState.CLOSED);
-            listener = NONE;
-            accessibility.close();
-            applyCursor(false);
-            send(center(),"removeObserver:",view);
-            send(window,"setDelegate:",NULL);
-            MacosClasses.ROUTES.remove(delegate.address());
-            MacosClasses.ROUTES.remove(view.address());
-            pixels.clear();
-            send(window,"orderOut:",NULL);
-            send(window,"close");
-            send(delegate,"release");
-            send(view,"release");
-            send(window,"release");
-            host.surfaces.remove(this);
-            lifetime.close();
+            try {
+                transition(SurfaceLifecycleState.CLOSED);
+            } finally {
+                listener = NONE;
+                accessibility.close();
+                applyCursor(false);
+                send(center(),"removeObserver:",view);
+                send(window,"setDelegate:",NULL);
+                MacosClasses.ROUTES.remove(delegate.address());
+                MacosClasses.ROUTES.remove(view.address());
+                pixels.clear();
+                send(window,"orderOut:",NULL);
+                send(window,"close");
+                send(delegate,"release");
+                send(view,"release");
+                send(window,"release");
+                host.surfaces.remove(this);
+                lifetime.close();
+            }
         }
     }
 }

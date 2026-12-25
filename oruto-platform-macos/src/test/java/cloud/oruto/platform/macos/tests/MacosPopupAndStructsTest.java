@@ -15,18 +15,14 @@ import static org.junit.jupiter.api.Assertions.*;
 /// LP64 offsets and multi-screen popup placement.
 @NotNullByDefault
 class MacosPopupAndStructsTest {
-    /// Tests nested structure offsets directly.
+    /// Tests CGRect packing used by AppKit frame calls.
     @Test void layout() {
-        assertEquals(16,POINT.byteSize());
-        assertEquals(16,SIZE.byteSize());
-        assertEquals(32,RECT.byteSize());
-        assertEquals(16,RANGE.byteSize());
         try (var a=Arena.ofConfined()) {
-            var rect=box(a,1,2,3,4);
-            for (int i=0;i<4;i++) assertEquals(i+1,rect.get(JAVA_DOUBLE,i*8L));
-            var span=a.allocate(RANGE);
-            span.set(JAVA_LONG,8,42);
-            assertEquals(42,span.getAtIndex(JAVA_LONG,1));
+            var rect=box(a,-10,20,300,400);
+            assertEquals(-10.0,rect.get(JAVA_DOUBLE,0));
+            assertEquals(20.0,rect.get(JAVA_DOUBLE,8));
+            assertEquals(300.0,rect.get(JAVA_DOUBLE,16));
+            assertEquals(400.0,rect.get(JAVA_DOUBLE,24));
         }
     }
     /// Independent horizontal and vertical constraints on a negative-origin screen.

@@ -18,6 +18,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.RunnableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -123,6 +125,10 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private @Nullable Win32Surface rendering;
     /// Pending tasks from any thread.
     private final ConcurrentLinkedQueue<Runnable> tasks = new ConcurrentLinkedQueue<>();
+    /// Maximum queued WAKEUP messages to avoid Win32's 10,000-message queue limit while preserving FIFO ordering.
+    private static final int MAX_QUEUED_WAKEUPS = 256;
+    /// Counts posted WAKEUP messages not yet dispatched by the mailbox window.
+    private final AtomicInteger queuedWakeups = new AtomicInteger();
     /// Callback failure observer.
     private Consumer<Throwable> uncaught = Throwable::printStackTrace;
     /// Guards against recursive pump entry.
@@ -226,6 +232,9 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         }
         PostMessageW.exactCheck(MemorySegment.ofAddress(hwnd), message, wParam, lParam);
     }
+
+    /// Whether shutdown has begun.
+    boolean isClosed() { return closed; }
 
     /// Rejects new desktop requests after host teardown.
     void requireOpen() {
@@ -341,20 +350,30 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         }
     }
 
-    /// Leaves recursively posted work to the next wakeup for input fairness.
+    /// Preserves FIFO order with posted window input while capping mailbox WAKEUP depth during bursts.
     private void drainTasks() {
-        @Nullable Runnable task = tasks.poll();
-        if (task != null) {
+        int remaining = queuedWakeups.decrementAndGet();
+        if (remaining < 0) {
+            queuedWakeups.set(0);
+            remaining = 0;
+        }
+        // Only drain multiple tasks on the last pending WAKEUP so intervening WM_* messages run first.
+        int budget = remaining == 0 ? Math.min(Math.max(1, tasks.size()), 64) : 1;
+        for (int i = 0; i < budget && !closed; i++) {
+            @Nullable Runnable task = tasks.poll();
+            if (task == null) break;
             try {
                 task.run();
             } catch (Throwable failure) {
                 report(failure);
             }
+            if (exitRequested && callbackDepth > 1) {
+                // A nested native modal loop cannot observe the Java exit flag.
+                Call.quit();
+                return;
+            }
         }
-        if (exitRequested && callbackDepth > 1) {
-            // A nested native modal loop cannot observe the Java exit flag.
-            Call.quit();
-        }
+        if (!closed && !tasks.isEmpty() && queuedWakeups.get() == 0) wakeUp();
     }
 
     /// Rejects thread-affinity violations before entering user32.
@@ -376,10 +395,17 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         wakeUp();
     }
 
-    /// Interrupts GetMessageW from any thread.
+    /// Interrupts GetMessageW from any thread, bounding queued WAKEUP messages to avoid queue overflow.
     @Override
     public synchronized void wakeUp() {
-        if (!closed) PostMessageW.exactCheck(mailbox, WAKEUP, 0L, 0L);
+        if (closed) return;
+        if (queuedWakeups.incrementAndGet() > MAX_QUEUED_WAKEUPS) {
+            queuedWakeups.decrementAndGet();
+            return;
+        }
+        if (PostMessageW.exactInt(mailbox, WAKEUP, 0L, 0L) == 0) {
+            queuedWakeups.decrementAndGet();
+        }
     }
 
     /// Posts an exit request to the owner thread.
@@ -465,8 +491,11 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         }
         synchronized (this) {
             closed = true;
+            queuedWakeups.set(0);
         }
-        tasks.clear();
+        for (@Nullable Runnable pending; (pending = tasks.poll()) != null; ) {
+            if (pending instanceof RunnableFuture<?> future) future.cancel(false);
+        }
         frames.clear();
         if (controllers != null) controllers.setListener(null);
         power.setListener(null);

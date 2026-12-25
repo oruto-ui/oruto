@@ -59,19 +59,20 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (closed || sealed || target != null) throw new IllegalStateException("Invalid render pass start");
         var tex = device.texture(destination);
         if ((tex.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0
-                || vp.x() < 0 || vp.y() < 0
-                || vp.x() + vp.width() > tex.width() || vp.y() + vp.height() > tex.height()) {
+                || vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
+                || (long) vp.x() + vp.width() > tex.width() || (long) vp.y() + vp.height() > tex.height()) {
             throw new IllegalArgumentException("Invalid render attachment or viewport");
         }
         device.ensureCurrent();
         var gl = device.gl;
+        int fbo = tex.framebuffer();
         target = tex;
         vpX = vp.x();
         vpY = vp.y();
         vpW = vp.width();
         vpH = vp.height();
 
-        gl.bindFramebuffer(GL_FRAMEBUFFER, tex.framebuffer());
+        gl.bindFramebuffer(GL_FRAMEBUFFER, fbo);
         gl.viewport(vpX, vpY, vpW, vpH);
         gl.bindVertexArray(device.vao);
         gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, device.uniformBuffer, 0, 32);
@@ -168,6 +169,7 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
             int offset, int count, int stride, @Nullable GpuTexture texture0, GpuFilterMode filter0,
             @Nullable GpuTexture texture1, GpuFilterMode filter1, float u0, float u1, float u2, float u3) {
         if (closed || target == null) throw new IllegalStateException("No active pass");
+        if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
         if (!(instances instanceof GlBuffer data) || data.device != device || data.closed
                 || stride != 64 || offset < 0 || count < 0 || offset + (long) count * stride > data.byteSize()) {
             throw new IllegalArgumentException("Invalid instance span");
@@ -388,12 +390,18 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (color.width() != depth.width() || color.height() != depth.height()) {
             throw new IllegalArgumentException("Color and depth attachment dimensions must match");
         }
+        if ((color.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0
+                || (depth.usageMask() & GpuTextureUsage.DEPTH_ATTACHMENT.mask()) == 0) {
+            throw new IllegalArgumentException("Attachments missing RENDER_TARGET or DEPTH_ATTACHMENT usage");
+        }
+        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
+                || (long) vp.x() + vp.width() > color.width()
+                || (long) vp.y() + vp.height() > color.height()) {
+            throw new IllegalArgumentException("Invalid 3D viewport");
+        }
         device.ensureCurrent();
         device.ensureMesh3d();
         var gl = device.gl;
-        target = color;
-        in3dPass = true;
-        vpX = vp.x(); vpY = vp.y(); vpW = vp.width(); vpH = vp.height();
 
         int fbo = device.depthFbo();
         gl.bindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -401,8 +409,14 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth.handle, 0);
         int status = gl.checkFramebufferStatus(GL_FRAMEBUFFER);
         if (status != GL_FRAMEBUFFER_COMPLETE) {
+            gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+            gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
             throw new IllegalStateException("Incomplete 3D framebuffer: 0x" + Integer.toHexString(status));
         }
+
+        target = color;
+        in3dPass = true;
+        vpX = vp.x(); vpY = vp.y(); vpW = vp.width(); vpH = vp.height();
 
         gl.viewport(vpX, vpY, vpW, vpH);
         gl.bindVertexArray(device.meshVao());
@@ -463,9 +477,24 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (!(uniformBuffer instanceof GlBuffer ub) || ub.device != device || ub.closed) {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
-        if (vertexOffsetBytes < 0 || uniformOffsetBytes < 0
+        if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
                 || uniformOffsetBytes + (long) Gpu3dPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
             throw new IllegalArgumentException("Buffer offset out of bounds");
+        }
+        if (indexBuffer != null) {
+            if (!(indexBuffer instanceof GlBuffer ibCheck) || ibCheck.device != device || ibCheck.closed) {
+                throw new IllegalArgumentException("Invalid index buffer");
+            }
+            if (indexCount < 0 || indexOffsetBytes < 0
+                    || indexOffsetBytes + (long) indexCount * Gpu3dPipelineKind.INDEX_STRIDE_BYTES > ibCheck.byteSize()) {
+                throw new IllegalArgumentException("Index span out of bounds");
+            }
+            if (indexCount == 0) return;
+        } else {
+            if (vertexOffsetBytes + (long) vertexCount * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES > vb.byteSize()) {
+                throw new IllegalArgumentException("Vertex span out of bounds");
+            }
+            if (vertexCount == 0) return;
         }
         var gl = device.gl;
         int prog = device.meshProgram(pipeline);
@@ -497,7 +526,14 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
             gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, ub.handle,
                     uniformOffsetBytes, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
         } else {
-            gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, device.meshUniformBuffer(),
+            int stagingUbo = device.meshUniformBuffer();
+            gl.bindBuffer(GL_COPY_READ_BUFFER, ub.handle);
+            gl.bindBuffer(GL_COPY_WRITE_BUFFER, stagingUbo);
+            gl.copyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER,
+                    uniformOffsetBytes, 0L, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+            gl.bindBuffer(GL_COPY_READ_BUFFER, 0);
+            gl.bindBuffer(GL_COPY_WRITE_BUFFER, 0);
+            gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, stagingUbo,
                     0, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
         }
 
@@ -518,12 +554,7 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
 
         int glMode = topology == GpuTopology.LINES ? GL_LINES : GL_TRIANGLES;
         if (indexBuffer != null) {
-            if (!(indexBuffer instanceof GlBuffer ib) || ib.device != device || ib.closed) {
-                throw new IllegalArgumentException("Invalid index buffer");
-            }
-            if (indexOffsetBytes < 0 || indexOffsetBytes + (long) indexCount * 4L > ib.byteSize()) {
-                throw new IllegalArgumentException("Index span out of bounds");
-            }
+            GlBuffer ib = (GlBuffer) indexBuffer;
             gl.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib.handle);
             gl.drawElements(glMode, indexCount, GL_UNSIGNED_INT, indexOffsetBytes);
         } else {

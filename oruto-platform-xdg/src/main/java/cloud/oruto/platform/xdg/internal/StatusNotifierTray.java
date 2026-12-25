@@ -33,7 +33,9 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
     /// Registers an object path with the watcher.
     @Override public TrayHandle createTrayIcon(TrayIconSpec spec) {
         if (closed) throw new IllegalStateException("Closed tray");
-        String path="/StatusNotifierItem/"+spec.id().replaceAll("[^A-Za-z0-9_]","_");
+        String sanitized = spec.id().replaceAll("[^A-Za-z0-9_]", "_");
+        if (sanitized.isEmpty()) sanitized = "item";
+        String path = "/StatusNotifierItem/" + sanitized;
         if (icons.containsKey(path)) throw new IllegalArgumentException("Duplicate tray path");
         var icon=new Icon(path,spec);
         icons.put(path,icon);
@@ -130,7 +132,11 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
             if (call.iface().equals("org.freedesktop.DBus.Properties")) {
                 var props=submenu ? Map.of("Version",u(3),"TextDirection",s("ltr"),"Status",s("normal")) : fields();
                 if (call.member().equals("GetAll")) return List.of(properties(props));
-                if (call.member().equals("Get")) return List.of(v(Objects.requireNonNull(props.get(call.body().get(1).text()))));
+                if (call.member().equals("Get")) {
+                    @Nullable var value = props.get(call.body().get(1).text());
+                    if (value == null) return List.of();
+                    return List.of(v(value));
+                }
             }
             if (submenu && MENU.equals(call.iface())) {
                 switch (call.member()) {

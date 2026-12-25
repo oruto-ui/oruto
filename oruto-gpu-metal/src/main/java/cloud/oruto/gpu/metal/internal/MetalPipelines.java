@@ -256,14 +256,15 @@ final class MetalPipelines implements AutoCloseable {
                 String vsName = key.kind() == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.VS_LIT : Oruto3dShaders.VS_UNLIT;
                 String fsName = key.kind() == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.FS_LIT : Oruto3dShaders.FS_UNLIT;
                 var vs = ptr(library3d, "newFunctionWithName:", string(vsName));
-                var fs = ptr(library3d, "newFunctionWithName:", string(fsName));
-                if (vs.address() == 0 || fs.address() == 0) throw new IllegalStateException("Missing Metal 3D entry");
+                var fs = MemorySegment.NULL;
                 try {
+                    fs = ptr(library3d, "newFunctionWithName:", string(fsName));
+                    if (vs.address() == 0 || fs.address() == 0) throw new IllegalStateException("Missing Metal 3D entry");
                     send(desc, "setVertexFunction:", vs);
                     send(desc, "setFragmentFunction:", fs);
                 } finally {
-                    release(vs);
-                    release(fs);
+                    if (vs.address() != 0) release(vs);
+                    if (fs.address() != 0) release(fs);
                 }
                 var attrs = ptr(vDesc, "attributes");
                 for (long i = 0; i < 4; i++) {

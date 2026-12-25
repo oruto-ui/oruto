@@ -90,10 +90,16 @@ final class MacosTray implements TrayCapability, AutoCloseable {
             if (!items.contains(this)) return;
             try (var a=Arena.ofConfined(); var scope=pool()) {
                 var rgba=a.allocateFrom(JAVA_BYTE,image.rgba8Pixels());
-                var data=call("CFDataCreate",NULL,rgba,rgba.byteSize());
-                var provider=call("CGDataProviderCreateWithCFData",data);
-                var space=call("CGColorSpaceCreateDeviceRGB");
+                var data = NULL;
+                var provider = NULL;
+                var space = NULL;
                 try {
+                    data=(MemorySegment)call("CFDataCreate",NULL,rgba,rgba.byteSize());
+                    if (data.address()==0) throw new IllegalStateException("Invalid tray CFData");
+                    provider=(MemorySegment)call("CGDataProviderCreateWithCFData",data);
+                    if (provider.address()==0) throw new IllegalStateException("Invalid tray data provider");
+                    space=(MemorySegment)call("CGColorSpaceCreateDeviceRGB");
+                    if (space.address()==0) throw new IllegalStateException("Invalid tray color space");
                     var cg=(MemorySegment)call("CGImageCreate",(long)image.width(),(long)image.height(),8L,32L,
                             4L*image.width(),space,3,provider,NULL,(byte)0,0);
                     if (cg.address()==0) throw new IllegalStateException("Invalid tray image");
@@ -103,9 +109,9 @@ final class MacosTray implements TrayCapability, AutoCloseable {
                         finally { send(icon,"release"); }
                     } finally { call("CGImageRelease",cg); }
                 } finally {
-                    call("CGColorSpaceRelease",space);
-                    call("CGDataProviderRelease",provider);
-                    call("CFRelease",data);
+                    if (space.address()!=0) call("CGColorSpaceRelease",space);
+                    if (provider.address()!=0) call("CGDataProviderRelease",provider);
+                    if (data.address()!=0) call("CFRelease",data);
                 }
             }
         }

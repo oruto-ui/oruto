@@ -22,14 +22,14 @@ final class MetalTexture implements GpuTexture {
 
     /// Creates CPU-accessible storage and tracks the handle.
     MetalTexture(MetalDevice device, GpuTextureDescriptor descriptor) {
-        this(device, descriptor, MemorySegment.NULL);
+        this(device, descriptor, MemorySegment.NULL, false);
     }
 
-    /// Wraps drawable storage without retaining the layer.
-    MetalTexture(MetalDevice device, GpuTextureDescriptor descriptor, MemorySegment image) {
+    /// Wraps an existing texture, either owned (`borrowed == false`) or owned by a drawable (`borrowed == true`).
+    MetalTexture(MetalDevice device, GpuTextureDescriptor descriptor, MemorySegment image, boolean borrowed) {
         this.device = device;
         this.descriptor = descriptor;
-        borrowed = image.address() != 0 && (descriptor.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0;
+        this.borrowed = borrowed;
         if (width() > 16384 || height() > 16384) throw new IllegalArgumentException("Texture too large");
         if (image.address() != 0) {
             handle = image;

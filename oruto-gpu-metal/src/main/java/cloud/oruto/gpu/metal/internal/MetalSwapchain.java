@@ -79,7 +79,7 @@ final class MetalSwapchain implements GpuSwapchain {
             height = h;
             int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask()
                     | GpuTextureUsage.SAMPLED.mask();
-            image = new MetalTexture(device, new GpuTextureDescriptor(w, h, format(), usage, "Drawable"), texture);
+            image = new MetalTexture(device, new GpuTextureDescriptor(w, h, format(), usage, "Drawable"), texture, true);
             drawable = retain(next);
             return image;
         }

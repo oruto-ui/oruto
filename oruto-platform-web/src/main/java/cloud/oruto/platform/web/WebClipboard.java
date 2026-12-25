@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 /// Per-session cache. Browser permission failures resolve to the last local write.
 @NotNullByDefault
 final class WebClipboard implements ClipboardCapability {
-    /// Sends control messages to this clipboard鈥檚 browser peers.
+    /// Sends control messages to this clipboard's browser peers.
     private final Consumer<String> send;
     /// Maximum browser read latency in milliseconds.
     private final long timeout;

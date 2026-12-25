@@ -7,6 +7,7 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -68,7 +69,7 @@ final class D3D11Depth3dTest {
     /// Verifies intersecting tilted triangles resolve per-pixel depth regardless of draw order,
     /// and verifies CCW front / CW back culling.
     @Test void intersectingTrianglesDepthAndCull() {
-        if (!System.getProperty("os.name").startsWith("Windows")) return;
+        Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         final int size = 64;
         try (var device = D3D11GpuHal.createWarp();
              var arena = Arena.ofConfined()) {
@@ -147,6 +148,64 @@ final class D3D11Depth3dTest {
             vbuf.close();
             ibuf.close();
             ubuf.close();
+            depthTex.close();
+            colorTex.close();
+        }
+    }
+
+    /// Verifies non-zero uniform offsets and combined VERTEX|UNIFORM buffers stage via WRITE_DISCARD.
+    @Test void nonzeroUniformOffsetAndCombinedBuffer() {
+        Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        final int size = 32;
+        try (var device = D3D11GpuHal.createWarp();
+             var arena = Arena.ofConfined()) {
+            var readback = device.queryCapability(GpuReadbackCapability.class);
+            assertNotNull(readback);
+            var colorTex = device.createTexture(new GpuTextureDescriptor(size, size,
+                    GpuTextureFormat.RGBA8_UNORM,
+                    GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask(),
+                    "3D ubo color"));
+            var depthTex = device.createTexture(new GpuTextureDescriptor(size, size,
+                    GpuTextureFormat.DEPTH32_FLOAT, GpuTextureUsage.DEPTH_ATTACHMENT.mask(), "3D ubo depth"));
+            var combined = device.createBuffer(new GpuBufferDescriptor(
+                    512L, GpuBufferUsage.VERTEX.mask() | GpuBufferUsage.UNIFORM.mask(), true, "3D combined"));
+            var vbuf = device.createBuffer(new GpuBufferDescriptor(
+                    3L * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, GpuBufferUsage.VERTEX.mask(), true, "3D verts"));
+
+            var vdata = arena.allocate(3L * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, 16);
+            putVertex(vdata, 0, -1f, -1f, 0.5f, 0, 0, 1, 0f, 1f, 0f, 1f);
+            putVertex(vdata, 1,  3f, -1f, 0.5f, 0, 0, 1, 0f, 1f, 0f, 1f);
+            putVertex(vdata, 2, -1f,  3f, 0.5f, 0, 0, 1, 0f, 1f, 0f, 1f);
+            vbuf.upload(vdata, 0, 0, vdata.byteSize());
+
+            // Offset 0 holds zeros; valid identity sits at offset 16 (non-zero, unaligned).
+            var udata = arena.allocate(512L, 16);
+            udata.fill((byte) 0);
+            putIdentityUniforms(udata.asSlice(16, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES));
+            combined.upload(udata, 0, 0, udata.byteSize());
+
+            var pixels = arena.allocate((long) size * size * 4, 4);
+            try (var enc = device.beginFrame()) {
+                var gpu3d = enc.queryCapability(Gpu3dCapability.class);
+                assertNotNull(gpu3d);
+                gpu3d.begin3dPass(colorTex, depthTex, GpuLoadOp.clear(Color.BLACK), true, 1f,
+                        new GpuViewport(0, 0, size, size));
+                gpu3d.drawMesh3d(Gpu3dPipelineKind.MESH_UNLIT, GpuBlendState.SRC,
+                        GpuDepthState.READ_WRITE_LESS, GpuCullMode.NONE, GpuTopology.TRIANGLES,
+                        vbuf, 0, 3, null, 0, 0, combined, 16, null, GpuFilterMode.LINEAR);
+                gpu3d.end3dPass();
+                device.submit(enc);
+            }
+            readback.readback(colorTex, pixels, size * 4);
+            long centerOff = ((long) (size / 2) * size + (size / 2)) * 4;
+            int r = Byte.toUnsignedInt(pixels.get(ValueLayout.JAVA_BYTE, centerOff));
+            int g = Byte.toUnsignedInt(pixels.get(ValueLayout.JAVA_BYTE, centerOff + 1));
+            int b = Byte.toUnsignedInt(pixels.get(ValueLayout.JAVA_BYTE, centerOff + 2));
+            assertTrue(g > 200 && r < 30 && b < 30,
+                    "Center must be GREEN with offset=16 combined buffer, got RGB(" + r + "," + g + "," + b + ")");
+
+            vbuf.close();
+            combined.close();
             depthTex.close();
             colorTex.close();
         }

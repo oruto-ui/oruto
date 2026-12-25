@@ -95,13 +95,17 @@ record AtSpiNode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
     /// Resolves a parent only on demand, without retaining an additional shadow tree.
     private @Nullable A11yNodeSnapshot parent() {
         if (node.id() == root) return null;
+        var visited = new HashSet<Long>();
         var queue = new ArrayDeque<Long>();
+        visited.add(root);
         queue.add(root);
         while (!queue.isEmpty()) {
             @Nullable var candidate = handler.node(queue.remove());
             if (candidate == null) continue;
             if (candidate.childIds().contains(node.id())) return candidate;
-            queue.addAll(candidate.childIds());
+            for (long childId : candidate.childIds()) {
+                if (visited.add(childId)) queue.add(childId);
+            }
         }
         return null;
     }

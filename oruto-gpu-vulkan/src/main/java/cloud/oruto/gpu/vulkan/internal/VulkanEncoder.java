@@ -26,6 +26,8 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
     private final IdentityHashMap<VulkanTexture, Integer> original = new IdentityHashMap<>();
     /// Attachment for the open pass.
     private @Nullable VulkanTexture target;
+    /// Depth attachment for the open 3D pass.
+    private @Nullable VulkanTexture depthTarget;
     /// True while inside a 3D depth pass.
     private boolean in3dPass;
     /// Pixel viewport retained across suspensions.
@@ -133,6 +135,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
             int offset, int count, int stride, @Nullable GpuTexture texture0, GpuFilterMode filter0,
             @Nullable GpuTexture texture1, GpuFilterMode filter1, float u0, float u1, float u2, float u3) {
         if (closed || target == null) throw new IllegalStateException("No active pass");
+        if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
         long size = (long) count * stride;
         if (!(instances instanceof VulkanBuffer data) || data.device != d || data.closed || stride != 64
                 || offset < 0 || count < 0 || offset + size > data.byteSize()) {
@@ -237,10 +240,28 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (color.width() != depth.width() || color.height() != depth.height()) {
             throw new IllegalArgumentException("Color and depth attachment dimensions must match");
         }
+        if ((color.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0
+                || (depth.usageMask() & GpuTextureUsage.DEPTH_ATTACHMENT.mask()) == 0) {
+            throw new IllegalArgumentException("Attachments missing RENDER_TARGET or DEPTH_ATTACHMENT usage");
+        }
+        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
+                || (long) vp.x() + vp.width() > color.width()
+                || (long) vp.y() + vp.height() > color.height()) {
+            throw new IllegalArgumentException("Invalid 3D viewport");
+        }
         target = color;
+        this.depthTarget = depth;
         in3dPass = true;
         viewport = vp;
         left = vp.x(); top = vp.y(); width = vp.width(); height = vp.height();
+        start3d(colorLoadOp, clearDepth, clearDepthValue);
+    }
+
+    /// Starts or resumes a 3D color+depth render pass using the active attachments and viewport.
+    private void start3d(GpuLoadOp colorLoadOp, boolean clearDepth, float clearDepthValue) {
+        var color = java.util.Objects.requireNonNull(target);
+        var depth = java.util.Objects.requireNonNull(depthTarget);
+        var vp = java.util.Objects.requireNonNull(viewport);
         original.putIfAbsent(color, color.layout);
         original.putIfAbsent(depth, depth.layout);
         color.transition(slot.cmd, 2);
@@ -303,8 +324,39 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (!(uniformBuffer instanceof VulkanBuffer ub) || ub.device != d || ub.closed) {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
-        if (width == 0 || height == 0) return;
-        long vBytes = vb.byteSize() - vertexOffsetBytes;
+        if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
+                || uniformOffsetBytes + (long) Gpu3dPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
+            throw new IllegalArgumentException("Buffer offset out of bounds");
+        }
+        long vBytes;
+        @Nullable VulkanBuffer ib = null;
+        if (indexBuffer != null) {
+            if (!(indexBuffer instanceof VulkanBuffer ibVal) || ibVal.device != d || ibVal.closed) {
+                throw new IllegalArgumentException("Invalid index buffer");
+            }
+            if (indexCount < 0 || indexOffsetBytes < 0
+                    || indexOffsetBytes + (long) indexCount * Gpu3dPipelineKind.INDEX_STRIDE_BYTES > ibVal.byteSize()) {
+                throw new IllegalArgumentException("Index span out of bounds");
+            }
+            if (indexCount == 0 || width == 0 || height == 0) return;
+            if (vertexOffsetBytes > vb.byteSize()) throw new IllegalArgumentException("Vertex offset out of bounds");
+            ib = ibVal;
+            vBytes = vb.byteSize() - vertexOffsetBytes;
+        } else {
+            vBytes = (long) vertexCount * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES;
+            if (vertexOffsetBytes + vBytes > vb.byteSize()) {
+                throw new IllegalArgumentException("Vertex span out of bounds");
+            }
+            if (vertexCount == 0 || width == 0 || height == 0) return;
+        }
+
+        var tex = albedoTexture == null ? d.dummy : d.texture(albedoTexture);
+        if (albedoTexture != null && needsBarrier(tex)) {
+            d.vk.cmdEndRenderPass(slot.cmd);
+            tex = sampled(tex, depthTarget, null);
+            start3d(GpuLoadOp.load(), false, 1f);
+        }
+
         var uniforms = slot.uniforms.reserve(Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
         long uOffset = slot.uniforms.offset;
         MemorySegment.copy(ub.shadow, uniformOffsetBytes, uniforms.pixels, uOffset,
@@ -314,7 +366,6 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
         long vOffset = slot.instances.offset;
         MemorySegment.copy(vb.shadow, vertexOffsetBytes, vertices.pixels, vOffset, vBytes);
 
-        var tex = albedoTexture == null ? d.dummy : d.texture(albedoTexture);
         var p = d.pipelines;
         try (var a = Arena.ofConfined()) {
             long set = slot.descriptorFor(a, p.meshDescriptorLayout);
@@ -330,11 +381,8 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
                     1, a.allocateFrom(JAVA_INT, Math.toIntExact(uOffset)));
             d.vk.cmdBindVertexBuffers(slot.cmd, 0, 1, a.allocateFrom(JAVA_LONG, vertices.handle),
                     a.allocateFrom(JAVA_LONG, vOffset));
-            if (indexBuffer != null) {
-                if (!(indexBuffer instanceof VulkanBuffer ib) || ib.device != d || ib.closed) {
-                    throw new IllegalArgumentException("Invalid index buffer");
-                }
-                long iBytes = (long) indexCount * 4L;
+            if (ib != null) {
+                long iBytes = (long) indexCount * Gpu3dPipelineKind.INDEX_STRIDE_BYTES;
                 var indices = slot.instances.reserve(iBytes);
                 long iOffset = slot.instances.offset;
                 MemorySegment.copy(ib.shadow, indexOffsetBytes, indices.pixels, iOffset, iBytes);
@@ -350,6 +398,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
         d.vk.cmdEndRenderPass(slot.cmd);
         target = null;
+        depthTarget = null;
         in3dPass = false;
         viewport = null;
     }

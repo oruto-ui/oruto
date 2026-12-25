@@ -84,6 +84,7 @@ final class MacosClasses {
                     if (surface != null) return surface.dispatch(receiver,name,args);
                 } catch (Throwable ex) {
                     if (surface != null) surface.host.report(ex);
+                    else ex.printStackTrace();
                 }
                 return switch (sig.charAt(0)) {
                     case 'b' -> (byte)0;

@@ -20,9 +20,14 @@ final class MacosPopupSurface extends MacosSurface implements PopupSurface {
     MacosPopupSurface(MacosWindowSurface owner, PopupAnchor anchor, Size size) {
         super(owner.host,size,128L,true);
         this.owner = owner;
-        reposition(anchor,size);
-        msg("vpl",owner.window,"addChildWindow:ordered:",window,1L);
-        send(window,"orderFront:",NULL);
+        try {
+            reposition(anchor,size);
+            msg("vpl",owner.window,"addChildWindow:ordered:",window,1L);
+            send(window,"orderFront:",NULL);
+        } catch (RuntimeException | Error failure) {
+            close();
+            throw failure;
+        }
     }
     /// Current placement.
     @Override public PopupAnchor anchor() { return anchor; }

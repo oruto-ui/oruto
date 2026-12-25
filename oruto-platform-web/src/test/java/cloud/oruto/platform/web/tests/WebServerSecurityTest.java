@@ -153,4 +153,26 @@ final class WebServerSecurityTest {
                     .startsWith("HTTP/1.1 403"));
         }
     }
+
+    /// Ping replies traverse the control lane, and excessive zero-byte continuations close with status 1009.
+    @Test void pingRepliesAndEmptyContinuationFloodRejected() throws Exception {
+        try (var host = new WebPlatformHost()) {
+            var address = new InetSocketAddress("127.0.0.1", host.port());
+            String origin = "\r\nOrigin: http://127.0.0.1:" + host.port();
+            String cookie = "\r\nCookie: oruto_session=" + host.authToken();
+            try (var peer = new ProtocolPeer(address)) {
+                assertTrue(peer.upgrade("127.0.0.1:" + host.port(), origin, cookie).startsWith("HTTP/1.1 101"));
+                // Masked Ping with payload "ok".
+                peer.write(new byte[]{(byte) 0x89, (byte) 0x82, 0, 0, 0, 0, 'o', 'k'});
+                assertArrayEquals(new byte[]{'o', 'k'}, peer.frame(10));
+                // Send un-terminated text frame followed by 1025 zero-byte continuation frames.
+                peer.write(new byte[]{0x01, (byte) 0x80, 0, 0, 0, 0});
+                var batch = new byte[1025 * 6];
+                for (int i = 0; i < 1025; i++) batch[i * 6 + 1] = (byte) 0x80;
+                peer.write(batch);
+                byte[] close = peer.frame(8);
+                assertEquals(1009, ByteBuffer.wrap(close).getShort());
+            }
+        }
+    }
 }

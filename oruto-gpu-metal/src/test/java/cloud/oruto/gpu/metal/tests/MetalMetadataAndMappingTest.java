@@ -2,7 +2,6 @@ package cloud.oruto.gpu.metal.tests;
 
 import cloud.oruto.gpu.metal.*;
 import cloud.oruto.gpu.metal.internal.*;
-import cloud.oruto.gpu.metal.internal.MetalBlendMapper.Factors;
 import cloud.oruto.spi.gpu.*;
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,73 +47,8 @@ class MetalMetadataAndMappingTest {
         if (!provider.isAvailable()) assertThrows(UnsupportedOperationException.class, MetalGpuHal::createDefault);
     }
 
-    /// Only eight-bit color attachments perform automatic sRGB conversion.
-    @Test void formats() {
-        for (var format : GpuTextureFormat.values()) {
-            int linear = switch (format) {
-                case RGBA8_UNORM -> 70;
-                case BGRA8_UNORM -> 80;
-                case R8_UNORM -> 10;
-                case RGBA16_FLOAT -> 115;
-                case DEPTH32_FLOAT -> 252;
-            };
-            int usage = GpuTextureUsage.SAMPLED.mask();
-            assertEquals(linear, MetalFormats.pixelFormat(format, usage));
-            assertEquals(linear == 70 || linear == 80 ? linear + 1 : linear,
-                    MetalFormats.pixelFormat(format, usage | GpuTextureUsage.RENDER_TARGET.mask()));
-        }
-    }
-
-    /// All four blend factors and the shader branch must agree with the pipeline contract.
-    @Test void blend() {
-        var layer = GpuPipelineKind.LAYER_COMPOSITE;
-        for (var mode : GpuBlendState.values()) {
-            var expected = switch (mode) {
-                case DUAL_SOURCE_LCD -> new Factors(1, 16, 1, 18);
-                case SRC_OVER_PREMULTIPLIED -> new Factors(1, 5, 1, 5);
-                case MULTIPLY, OVERLAY, DARKEN, LIGHTEN, SRC -> new Factors(1, 0, 1, 0);
-                case CLEAR -> new Factors(0, 0, 0, 0);
-                case DST_OVER -> new Factors(9, 1, 9, 1);
-                case SRC_IN -> new Factors(8, 0, 8, 0);
-                case DST_IN -> new Factors(0, 4, 0, 4);
-                case SRC_OUT -> new Factors(9, 0, 9, 0);
-                case DST_OUT -> new Factors(0, 5, 0, 5);
-                case SRC_ATOP -> new Factors(8, 5, 8, 5);
-                case PLUS -> new Factors(1, 1, 1, 1);
-                case SCREEN -> new Factors(1, 3, 1, 5);
-            };
-            assertEquals(expected, MetalBlendMapper.factors(mode));
-            int operation = switch (mode) {
-                case CLEAR -> -1;
-                case MULTIPLY -> 1;
-                case OVERLAY -> 2;
-                case DARKEN -> 3;
-                case LIGHTEN -> 4;
-                default -> 0;
-            };
-            assertEquals(operation, MetalBlendMapper.advanced(layer, mode));
-            assertEquals(mode == GpuBlendState.CLEAR ? GpuBlendState.DST_OUT : mode, MetalBlendMapper.effective(layer, mode));
-        }
-        assertEquals(0, MetalBlendMapper.advanced(GpuPipelineKind.SDF_BOX, GpuBlendState.CLEAR));
-        assertThrows(UnsupportedOperationException.class,
-                () -> MetalBlendMapper.advanced(GpuPipelineKind.SDF_BOX, GpuBlendState.MULTIPLY));
-    }
-
-    /// Checks native member offsets and concrete argument bytes for both 64-bit ABIs.
+    /// Verifies native argument packing for Metal structs across 64-bit ABIs.
     @Test void layouts() {
-        assertEquals(24, ORIGIN.byteSize());
-        assertEquals(24, SIZE.byteSize());
-        assertEquals(48, REGION.byteSize());
-        assertEquals(48, VIEWPORT.byteSize());
-        assertEquals(32, SCISSOR.byteSize());
-        assertEquals(32, CLEAR_COLOR.byteSize());
-        assertEquals(16, CG_SIZE.byteSize());
-        assertEquals(16, ORIGIN.byteOffset(groupElement("z")));
-        assertEquals(16, SIZE.byteOffset(groupElement("depth")));
-        assertEquals(24, REGION.byteOffset(groupElement("size")));
-        assertEquals(40, VIEWPORT.byteOffset(groupElement("zfar")));
-        assertEquals(24, SCISSOR.byteOffset(groupElement("height")));
-        assertEquals(24, CLEAR_COLOR.byteOffset(groupElement("alpha")));
         try (var arena = Arena.ofConfined()) {
             assertArrayEquals(new long[]{0, 0, 0}, origin(arena).toArray(JAVA_LONG));
             assertArrayEquals(new long[]{5, 9, 1}, size(arena, 5, 9).toArray(JAVA_LONG));

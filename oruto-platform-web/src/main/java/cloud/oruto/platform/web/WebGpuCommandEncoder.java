@@ -60,6 +60,7 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
             int offset, int count, int stride, @Nullable GpuTexture texture0, GpuFilterMode filter0,
             @Nullable GpuTexture texture1, GpuFilterMode filter1, float u0, float u1, float u2, float u3) {
         require(true);
+        if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
         if (!(instances instanceof WebGpuBuffer buffer) || buffer.device != device || buffer.closed || stride != 64
                 || offset < 0 || count < 0 || offset + (long) count * stride > buffer.byteSize()) {
             throw new IllegalArgumentException("Invalid instance span");
@@ -111,11 +112,24 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (depthTarget.format() != GpuTextureFormat.DEPTH32_FLOAT) {
             throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
         }
+        if ((colorTarget.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0
+                || (depthTarget.usageMask() & GpuTextureUsage.DEPTH_ATTACHMENT.mask()) == 0) {
+            throw new IllegalArgumentException("Attachments missing RENDER_TARGET or DEPTH_ATTACHMENT usage");
+        }
+        if (colorTarget.width() != depthTarget.width() || colorTarget.height() != depthTarget.height()) {
+            throw new IllegalArgumentException("Color and depth attachment dimensions must match");
+        }
+        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
+                || (long) vp.x() + vp.width() > colorTarget.width()
+                || (long) vp.y() + vp.height() > colorTarget.height()) {
+            throw new IllegalArgumentException("Invalid 3D viewport");
+        }
         int colorId = ((WebGpuTexture) colorTarget).handle(device);
         int depthId = ((WebGpuTexture) depthTarget).handle(device);
         var c = colorLoadOp.clearColor().toLinearSrgb();
         float a = c.alpha();
-        device.commands.op(12).word(colorId).word(depthId).octet(colorLoadOp.action().ordinal())
+        // Opcodes 13..16 avoid colliding with opcode 12 (session RESET).
+        device.commands.op(13).word(colorId).word(depthId).octet(colorLoadOp.action().ordinal())
                 .scalar(c.c0() * a).scalar(c.c1() * a).scalar(c.c2() * a).scalar(a)
                 .octet(clearDepth ? 1 : 0).scalar(clearDepthValue)
                 .word(vp.x()).word(vp.y()).word(vp.width()).word(vp.height());
@@ -126,7 +140,7 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
     @Override public void set3dScissor(int x, int y, int width, int height) {
         require(true);
         if (!in3dPass) throw new IllegalStateException("No active 3D pass");
-        device.commands.op(13).word(x).word(y).word(width).word(height);
+        device.commands.op(14).word(x).word(y).word(width).word(height);
     }
 
     @Override public void drawMesh3d(Gpu3dPipelineKind pipeline, GpuBlendState blendState, GpuDepthState depthState,
@@ -143,15 +157,29 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (!(uniformBuffer instanceof WebGpuBuffer ub) || ub.device != device || ub.closed) {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
+        if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
+                || uniformOffsetBytes + (long) Gpu3dPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
+            throw new IllegalArgumentException("Buffer offset out of bounds");
+        }
         int ibId = 0;
         if (indexBuffer != null) {
             if (!(indexBuffer instanceof WebGpuBuffer ib) || ib.device != device || ib.closed) {
                 throw new IllegalArgumentException("Invalid index buffer");
             }
+            if (indexCount < 0 || indexOffsetBytes < 0
+                    || indexOffsetBytes + (long) indexCount * Gpu3dPipelineKind.INDEX_STRIDE_BYTES > ib.byteSize()) {
+                throw new IllegalArgumentException("Index span out of bounds");
+            }
+            if (indexCount == 0) return;
             ibId = ib.id;
+        } else {
+            if (vertexOffsetBytes + (long) vertexCount * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES > vb.byteSize()) {
+                throw new IllegalArgumentException("Vertex span out of bounds");
+            }
+            if (vertexCount == 0) return;
         }
         int texId = texture(albedoTexture);
-        device.commands.op(14)
+        device.commands.op(15)
                 .octet(pipeline.ordinal()).octet(blendState.ordinal())
                 .octet(depthState.testEnabled() ? 1 : 0).octet(depthState.writeEnabled() ? 1 : 0)
                 .octet(depthState.compareOp().ordinal())
@@ -165,7 +193,7 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
     @Override public void end3dPass() {
         require(true);
         if (!in3dPass) throw new IllegalStateException("No active 3D pass");
-        device.commands.op(15);
+        device.commands.op(16);
         inPass = false;
         in3dPass = false;
     }

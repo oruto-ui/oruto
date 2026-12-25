@@ -18,7 +18,9 @@ final class D3D11Buffer implements GpuBuffer {
     final Com buffer;
     /// Allocation parameters.
     private final GpuBufferDescriptor desc;
-    /// Shadow storage for callers replacing subranges.
+    /// Final D3D11 bind flags passed to CreateBuffer.
+    final int bindFlags;
+    /// Shadow storage for callers replacing subranges or reading non-zero uniform slices.
     private @org.jetbrains.annotations.Nullable MemorySegment shadow;
 
     /// Chooses bind flags for dynamic inputs.
@@ -37,9 +39,10 @@ final class D3D11Buffer implements GpuBuffer {
             // D3D11 forbids combining constant-buffer binding with other bind flags.
             else bind &= ~4;
         }
+        bindFlags = bind;
         byteWidth = width;
         try (var arena = Arena.ofConfined()) {
-            buffer = create(CreateBuffer, device.ptr(), ints(arena, byteWidth, 2, bind, 0x10000, 0, 0), NULL);
+            buffer = create(CreateBuffer, device.ptr(), ints(arena, byteWidth, 2, bindFlags, 0x10000, 0, 0), NULL);
         }
         device.live.add(this);
     }
@@ -54,7 +57,12 @@ final class D3D11Buffer implements GpuBuffer {
         if (!desc.hostWritable()) throw new IllegalStateException("Buffer is not host writable");
         java.util.Objects.checkFromIndexSize(to, length, byteSize());
         java.util.Objects.checkFromIndexSize(from, length, source.byteSize());
-        if (length != byteSize() && shadow == null) shadow = preserve();
+        if (length == 0) return;
+        boolean needsUniformShadow = (desc.usageMask() & GpuBufferUsage.UNIFORM.mask()) != 0
+                && (desc.byteSize() > Gpu3dPipelineKind.UNIFORM_SIZE_BYTES || (bindFlags & 4) == 0);
+        if (shadow == null && (length != byteSize() || needsUniformShadow)) {
+            shadow = preserve();
+        }
         if (shadow != null) MemorySegment.copy(source, from, shadow, to, length);
         {
             var mapped = device.scratch;
@@ -67,6 +75,12 @@ final class D3D11Buffer implements GpuBuffer {
                 Unmap.run(device.context(), buffer.ptr(), 0);
             }
         }
+    }
+
+    /// Returns a CPU-readable slice of this buffer for dynamic constant-buffer staging.
+    MemorySegment cpuSlice(long offset, long length) {
+        if (shadow == null) shadow = preserve();
+        return shadow.asSlice(offset, length);
     }
 
     /// Retires the native buffer.
@@ -85,7 +99,7 @@ final class D3D11Buffer implements GpuBuffer {
 
     /// Reads back once when switching from full discard writes to partial updates.
     private MemorySegment preserve() {
-        if (storage == null) storage = Arena.ofConfined();
+        if (storage == null) storage = Arena.ofShared();
         var bytes = storage.allocate(byteSize());
         if (!written) return bytes;
         try (var arena = Arena.ofConfined();

@@ -40,6 +40,8 @@ class XdgTrayAndShortcutsTest {
                     if (field.equals("ToolTip")) assertEquals("Test",value.items().get(2).text());
                     else assertEquals(List.of(y(4),y(1),y(2),y(3)),value.items().getFirst().items().getLast().items());
                 }
+                bus.call(PATH,"org.freedesktop.DBus.Properties","Get",s(item),s("IconThemePath"));
+                assertEquals(2,bus.take().type());
                 bus.call(PATH,item,"Activate",i(10),i(20));
                 assertEquals(2,bus.take().type());
                 assertEquals(0,count.get());
@@ -115,6 +117,28 @@ class XdgTrayAndShortcutsTest {
             bus.error(bus.take(),"org.freedesktop.DBus.Error.UnknownMethod");
             assertNull(missing.get(5,TimeUnit.SECONDS));
             assertEquals(1,calls.get());
+        }
+    }
+
+    /// SettingChanged must still apply when initial portal Reads fail (NotFound) and GetNameOwner supplies the sender.
+    @Test void portalAppearanceTracksOwnerAcrossNotFound() throws Exception {
+        var events = new LinkedBlockingQueue<cloud.oruto.spi.host.SystemAppearance>();
+        try (var bus = new MockBus(); var db = bus.connect()) {
+            var appearance = new cloud.oruto.platform.xdg.internal.portal.PortalAppearance(db, Runnable::run);
+            appearance.setListener(events::add);
+            // Answer GetNameOwner (matching MockBus sender ":1.7") and initial ReadOne calls in arrival order.
+            for (int k = 0; k < 4; k++) {
+                var call = bus.take();
+                if (call.member().equals("GetNameOwner")) {
+                    bus.reply(call, s(":1.7"));
+                } else {
+                    bus.error(call, "org.freedesktop.portal.Error.NotFound");
+                }
+            }
+            bus.signal("/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings",
+                    "SettingChanged", s("org.freedesktop.appearance"), s("color-scheme"), v(u(1)));
+            var next = Objects.requireNonNull(events.poll(5, TimeUnit.SECONDS));
+            assertEquals(cloud.oruto.spi.host.ColorScheme.DARK, next.colorScheme());
         }
     }
 }

@@ -358,6 +358,7 @@ export class WebGl2Renderer {
                     const buffer = gl.createBuffer();
                     gl.bindBuffer(bindTarget, buffer);
                     gl.bufferData(bindTarget, size, gl.STREAM_DRAW);
+                    if (bindTarget === gl.UNIFORM_BUFFER) gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
                     buffers.set(id, {buffer, size, target: bindTarget});
                     break;
                 }
@@ -366,6 +367,7 @@ export class WebGl2Renderer {
                     const offset = reader.uint(), data = reader.payload();
                     gl.bindBuffer(entry.target, entry.buffer);
                     gl.bufferSubData(entry.target, offset, data);
+                    if (entry.target === gl.UNIFORM_BUFFER) gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
                     break;
                 }
                 case 3: {
@@ -436,6 +438,7 @@ export class WebGl2Renderer {
                     this.uniformData[5] = viewport[3];
                     this.uniformData[6] = 0;
                     this.uniformData[7] = 0;
+                    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
                     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.uniformData);
 
                     gl.useProgram(this.program(kind));
@@ -463,7 +466,7 @@ export class WebGl2Renderer {
                     reader.at += 16;
                     this.presentScreen();
                     break;
-                case 12: {
+                case 13: {
                     const colorId = reader.uint(), depthId = reader.uint(), action = reader.byte();
                     const clear = reader.vec(), clearDepth = !!reader.byte(), clearDepthVal = reader.float();
                     viewport = scissor = reader.rect();
@@ -498,11 +501,11 @@ export class WebGl2Renderer {
                     gl.scissor(...scissor);
                     break;
                 }
-                case 13:
+                case 14:
                     scissor = reader.rect();
                     gl.scissor(...scissor);
                     break;
-                case 14: {
+                case 15: {
                     const kind = reader.byte(), blend = reader.byte();
                     const dTest = reader.byte(), dWrite = reader.byte(), cmpOp = reader.byte();
                     const cull = reader.byte(), topo = reader.byte();
@@ -546,10 +549,11 @@ export class WebGl2Renderer {
                     }
                     break;
                 }
-                case 15:
+                case 16:
                     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
                     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
                     gl.bindVertexArray(this.vao);
+                    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
                     gl.disable(gl.DEPTH_TEST);
                     gl.disable(gl.CULL_FACE);
                     gl.depthMask(true);

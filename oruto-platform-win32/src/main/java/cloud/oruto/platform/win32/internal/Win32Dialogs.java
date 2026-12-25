@@ -137,7 +137,10 @@ record Win32Dialogs(Win32EventLoop loop) implements FileDialogCapability {
                 offset += 16;
             }
             SET_TYPES.call(dialog, filters.size(), types);
-            SET_EXTENSION.call(dialog, arena.allocateFrom(filters.getFirst().extensions().getFirst(), UTF_16LE));
+            var firstExtensions = filters.getFirst().extensions();
+            if (!firstExtensions.isEmpty()) {
+                SET_EXTENSION.call(dialog, arena.allocateFrom(firstExtensions.getFirst(), UTF_16LE));
+            }
         }
     }
 

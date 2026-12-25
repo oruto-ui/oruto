@@ -23,11 +23,11 @@ public final class XdgPower implements SystemPowerCapability {
     /// Native subscription lifetime.
     private @Nullable DbusConnection bus;
     /// Current recipient.
-    private @Nullable Consumer<SystemPowerState> listener;
+    private volatile @Nullable Consumer<SystemPowerState> listener;
     /// Last known snapshot.
-    private SystemPowerState state = SystemPowerState.UNKNOWN;
+    private volatile SystemPowerState state = SystemPowerState.UNKNOWN;
     /// Active profile.
-    private @Nullable String profile;
+    private volatile @Nullable String profile;
     /// Invalidates pending asynchronous connection attempts.
     private volatile long generation;
 

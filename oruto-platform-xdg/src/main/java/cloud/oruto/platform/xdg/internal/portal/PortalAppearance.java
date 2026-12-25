@@ -32,16 +32,35 @@ public final class PortalAppearance implements SystemAppearanceCapability {
     /// Unique owner of the settings service.
     private volatile @Nullable String sender;
 
-    /// Subscribes before reading the initial preferences.
+    /// Subscribes before resolving the portal owner and reading the initial preferences.
     public PortalAppearance(@Nullable DbusConnection bus, Executor executor) {
         this.executor = executor;
         if (bus == null) return;
+        String ownerRule = "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
+                + "member='NameOwnerChanged',arg0='" + SERVICE + "'";
+        bus.addSignalListener(ownerRule, this::ownerChanged);
         String rule = "type='signal',sender='" + SERVICE + "',interface='" + SETTINGS + "',member='SettingChanged'";
         bus.addSignalListener(rule, this::changed).whenComplete((_, _) -> {
+            bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                    "GetNameOwner", s(SERVICE)).thenAccept(reply -> {
+                if (reply.type() == 2 && !reply.body().isEmpty() && reply.body().getFirst().signature().equals("s")) {
+                    sender = reply.body().getFirst().text();
+                }
+            });
             read(bus, APPEARANCE, "color-scheme", "ReadOne");
             read(bus, APPEARANCE, "contrast", "ReadOne");
             read(bus, GNOME, "enable-animations", "ReadOne");
         });
+    }
+
+    /// Tracks portal desktop service restarts so SettingChanged remains bound across unique-name changes.
+    private void ownerChanged(DbusMessage signal) {
+        var body = signal.body();
+        if (signal.sender().equals("org.freedesktop.DBus") && signal.member().equals("NameOwnerChanged")
+                && body.size() == 3 && SERVICE.equals(body.get(0).text()) && body.get(2).signature().equals("s")) {
+            String nextOwner = body.get(2).text();
+            sender = nextOwner.isEmpty() ? null : nextOwner;
+        }
     }
 
     /// Legacy Read wraps its result in an extra variant.

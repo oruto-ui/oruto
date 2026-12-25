@@ -256,12 +256,30 @@ public final class XcbHost implements XdgDisplay, GlobalShortcutCapability {
 
     /// Disconnecting releases all server-side resources for this client.
     @Override public void close() {
+        @Nullable RuntimeException first = null;
         try {
-            for (var window : List.copyOf(windows.values())) window.close();
-            closed=true;
-            List.copyOf(grabs.values()).forEach(Grab::close);
+            for (var window : List.copyOf(windows.values())) {
+                try {
+                    window.close();
+                } catch (RuntimeException failure) {
+                    if (first == null) first = failure;
+                    else first.addSuppressed(failure);
+                }
+            }
+            closed = true;
+            for (var grab : List.copyOf(grabs.values())) {
+                try {
+                    grab.close();
+                } catch (RuntimeException failure) {
+                    if (first == null) first = failure;
+                    else first.addSuppressed(failure);
+                }
+            }
             selection.close();
-        } finally { api.close(); }
+        } finally {
+            api.close();
+        }
+        if (first != null) throw first;
     }
 
     /// Observes changes from the native selection owner.

@@ -37,7 +37,7 @@ public final class MetalBlendMapper {
                 ? GpuBlendState.DST_OUT : mode;
     }
 
-    /// Shader-composited colors replace the destination; LCD falls back to source-over.
+    /// Shader-composited colors replace the destination; LCD uses dual-source blending factors.
     public static Factors factors(GpuBlendState mode) {
         int zero = 0, one = 1, invColor = 3, sa = 4, invSa = 5, da = 8, invDa = 9;
         int src = one, dst = invSa;

@@ -87,9 +87,12 @@ public final class Spout2Sender implements SharedTextureSender {
         var mapping = own(CreateFileMappingW.pointer(MemorySegment.ofAddress(-1), NULL, 4, 0, bytes, wide(key)));
         var view = MapViewOfFile.pointer(mapping, 0xf001f, 0, 0, 0L);
         view.reinterpret(0, lifetime, ignored -> UnmapViewOfFile.invoke(view));
-        var mbi = lifetime.allocate(48, 8);
-        if (VirtualQuery.invoke(view, mbi, 48L) < 32) throw new IllegalStateException("Invalid section");
-        long size = mbi.get(ValueLayout.JAVA_LONG, 24);
+        long size;
+        try (var local = Arena.ofConfined()) {
+            var mbi = local.allocate(48, 8);
+            if (VirtualQuery.invoke(view, mbi, 48L) < 32) throw new IllegalStateException("Invalid section");
+            size = mbi.get(ValueLayout.JAVA_LONG, 24);
+        }
         long required = key.equals(SENDER_NAMES_MAP) ? MAX_NAME_LENGTH : bytes;
         if (size < required) throw new IllegalStateException("Section too small");
         return view.reinterpret(key.equals(SENDER_NAMES_MAP) ? size : bytes, lifetime, null);

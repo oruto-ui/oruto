@@ -35,6 +35,8 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
     private final MemorySegment intScratch;
     /// Reusable 32-byte `FrameUniforms` upload buffer.
     final MemorySegment uniformScratch;
+    /// Replaceable arena owning `stagingBuffer` so growth frees prior native memory immediately.
+    private @Nullable Arena stagingArena;
     /// Growable native staging buffer for heap-backed or strided texture/buffer transfers.
     private @Nullable MemorySegment stagingBuffer;
     /// Capabilities reported to the renderer.
@@ -185,23 +187,54 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
         }
         binaryCache = new ProgramBinaryCache(api, renderer, version, binarySupported);
 
-        vao = genVertexArray();
-        uniformBuffer = genBuffer();
-        gl.bindBuffer(GL_UNIFORM_BUFFER, uniformBuffer);
-        gl.bufferData(GL_UNIFORM_BUFFER, 32, MemorySegment.NULL, GL_DYNAMIC_DRAW);
-        gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, uniformBuffer, 0, 32);
+        int createdVao = 0;
+        int createdUniformBuffer = 0;
+        int createdNearestSampler = 0;
+        int createdLinearSampler = 0;
+        @Nullable GlTexture createdDummy = null;
+        try {
+            createdVao = genVertexArray();
+            createdUniformBuffer = genBuffer();
+            gl.bindBuffer(GL_UNIFORM_BUFFER, createdUniformBuffer);
+            gl.bufferData(GL_UNIFORM_BUFFER, 32, MemorySegment.NULL, GL_DYNAMIC_DRAW);
+            gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, createdUniformBuffer, 0, 32);
 
-        nearestSampler = createSampler(GL_NEAREST);
-        linearSampler = createSampler(GL_LINEAR);
+            createdNearestSampler = createSampler(GL_NEAREST);
+            createdLinearSampler = createSampler(GL_LINEAR);
 
-        dummyTexture = new GlTexture(this, new GpuTextureDescriptor(1, 1, GpuTextureFormat.RGBA8_UNORM,
-                GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_DST.mask(), "Dummy"));
-        live.remove(dummyTexture);
-        var zero = arena.allocate(4);
-        dummyTexture.uploadRegion(0, 0, 1, 1, zero, 4);
+            createdDummy = new GlTexture(this, new GpuTextureDescriptor(1, 1, GpuTextureFormat.RGBA8_UNORM,
+                    GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_DST.mask(), "Dummy"));
+            live.remove(createdDummy);
+            var zero = arena.allocate(4);
+            createdDummy.uploadRegion(0, 0, 1, 1, zero, 4);
 
-        compileAllPrograms(dualSource);
-        encoder = new GlCommandEncoder(this);
+            compileAllPrograms(dualSource);
+            vao = createdVao;
+            uniformBuffer = createdUniformBuffer;
+            nearestSampler = createdNearestSampler;
+            linearSampler = createdLinearSampler;
+            dummyTexture = createdDummy;
+            encoder = new GlCommandEncoder(this);
+        } catch (RuntimeException | Error failure) {
+            for (int i = 0; i < programs.length; i++) {
+                if (programs[i] != 0) {
+                    gl.deleteProgram(programs[i]);
+                    programs[i] = 0;
+                }
+            }
+            if (createdDummy != null) {
+                try { createdDummy.close(); } catch (Exception suppressed) { failure.addSuppressed(suppressed); }
+            }
+            if (createdNearestSampler != 0) deleteSampler(createdNearestSampler);
+            if (createdLinearSampler != 0) deleteSampler(createdLinearSampler);
+            if (createdUniformBuffer != 0) deleteBuffer(createdUniformBuffer);
+            if (createdVao != 0) deleteVertexArray(createdVao);
+            if (stagingArena != null && stagingArena.scope().isAlive()) stagingArena.close();
+            stagingArena = null;
+            stagingBuffer = null;
+            arena.close();
+            throw failure;
+        }
     }
 
     /// Reads an optional C string returned by `glGetString`.
@@ -385,7 +418,13 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
         if (stagingBuffer == null || stagingBuffer.byteSize() < requiredBytes) {
             long size = stagingBuffer == null ? Math.max(65536L, requiredBytes)
                     : Math.max(stagingBuffer.byteSize() * 2, requiredBytes);
-            stagingBuffer = arena.allocate(size, 16);
+            var nextArena = Arena.ofShared();
+            var nextBuf = nextArena.allocate(size, 16);
+            if (stagingArena != null && stagingArena.scope().isAlive()) {
+                stagingArena.close();
+            }
+            stagingArena = nextArena;
+            stagingBuffer = nextBuf;
         }
         return stagingBuffer;
     }
@@ -412,20 +451,36 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
     /// Lazily compiles the 3D mesh shaders, creates the 3D VAO, staging UBO, and shared depth FBO.
     void ensureMesh3d() {
         if (meshVao != 0) return;
-        meshVao = genVertexArray();
-        depthFbo = genFramebuffer();
-        meshUniformBuffer = genBuffer();
-        gl.bindBuffer(GL_UNIFORM_BUFFER, meshUniformBuffer);
-        gl.bufferData(GL_UNIFORM_BUFFER, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES, MemorySegment.NULL, GL_DYNAMIC_DRAW);
-        for (var kind : Gpu3dPipelineKind.values()) {
-            String vsName = kind == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.VS_LIT : Oruto3dShaders.VS_UNLIT;
-            String fsName = kind == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.FS_LIT : Oruto3dShaders.FS_UNLIT;
-            String vsSrc = api == GlApi.OPENGL_3_3
-                    ? Oruto3dShaders.glsl330Source(vsName) : Oruto3dShaders.essl300Source(vsName);
-            String fsSrc = api == GlApi.OPENGL_3_3
-                    ? Oruto3dShaders.glsl330Source(fsName) : Oruto3dShaders.essl300Source(fsName);
-            int prog = link3dProgram(vsName, vsSrc, fsSrc);
-            meshPrograms[kind.ordinal()] = prog;
+        int newVao = genVertexArray();
+        int newFbo = 0;
+        int newUbo = 0;
+        int[] newPrograms = new int[Gpu3dPipelineKind.values().length];
+        try {
+            newFbo = genFramebuffer();
+            newUbo = genBuffer();
+            gl.bindBuffer(GL_UNIFORM_BUFFER, newUbo);
+            gl.bufferData(GL_UNIFORM_BUFFER, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES, MemorySegment.NULL, GL_DYNAMIC_DRAW);
+            for (var kind : Gpu3dPipelineKind.values()) {
+                String vsName = kind == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.VS_LIT : Oruto3dShaders.VS_UNLIT;
+                String fsName = kind == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.FS_LIT : Oruto3dShaders.FS_UNLIT;
+                String vsSrc = api == GlApi.OPENGL_3_3
+                        ? Oruto3dShaders.glsl330Source(vsName) : Oruto3dShaders.essl300Source(vsName);
+                String fsSrc = api == GlApi.OPENGL_3_3
+                        ? Oruto3dShaders.glsl330Source(fsName) : Oruto3dShaders.essl300Source(fsName);
+                newPrograms[kind.ordinal()] = link3dProgram(vsName, vsSrc, fsSrc);
+            }
+            System.arraycopy(newPrograms, 0, meshPrograms, 0, newPrograms.length);
+            depthFbo = newFbo;
+            meshUniformBuffer = newUbo;
+            meshVao = newVao;
+        } catch (RuntimeException | Error failure) {
+            for (int prog : newPrograms) {
+                if (prog != 0) gl.deleteProgram(prog);
+            }
+            if (newUbo != 0) deleteBuffer(newUbo);
+            if (newFbo != 0) deleteFramebuffer(newFbo);
+            if (newVao != 0) deleteVertexArray(newVao);
+            throw failure;
         }
     }
 
@@ -673,6 +728,11 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
         } finally {
             closed = true;
             platform.close();
+            if (stagingArena != null && stagingArena.scope().isAlive()) {
+                stagingArena.close();
+            }
+            stagingArena = null;
+            stagingBuffer = null;
             arena.close();
         }
     }

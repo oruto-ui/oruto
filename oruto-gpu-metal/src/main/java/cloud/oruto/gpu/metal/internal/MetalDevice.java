@@ -275,7 +275,7 @@ public final class MetalDevice implements GpuDevice, GpuReadbackCapability, Shar
                     send(spec, "setUsage:", 1L);
                     var image = ptr(device, "newTextureWithDescriptor:iosurface:plane:", spec, surface, 0L);
                     if (image.address() == 0) throw new UnsupportedOperationException("Unsupported IOSurface");
-                    return ImportedTexture.of(source, new MetalTexture(this, desc, image));
+                    return ImportedTexture.of(source, new MetalTexture(this, desc, image, false));
                 } finally { release(spec); }
             } finally { cfRelease(surface); }
         }

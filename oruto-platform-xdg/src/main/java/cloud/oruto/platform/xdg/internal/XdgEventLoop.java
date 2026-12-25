@@ -139,7 +139,7 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
     }
 
     /// Requests an animation callback without arming an idle timer.
-    void schedule(long time, Runnable callback) {
+    public void schedule(long time, Runnable callback) {
         post(() -> deadlines.add(new Deadline(time, callback)));
     }
 
@@ -171,14 +171,16 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
                 for (int n = 0; n < 256; n++) {
                     @Nullable var task = tasks.poll();
                     if (task == null) break;
-                    task.run();
+                    try { task.run(); }
+                    catch (Throwable failure) { report(failure); }
                 }
                 if (exiting) {
                     if (tasks.isEmpty()) return;
                     continue;
                 }
                 while (!deadlines.isEmpty() && deadlines.element().time <= System.nanoTime()) {
-                    deadlines.remove().callback.run();
+                    try { deadlines.remove().callback.run(); }
+                    catch (Throwable failure) { report(failure); }
                 }
                 boolean write = driver.prepare();
                 var snapshot = watches;

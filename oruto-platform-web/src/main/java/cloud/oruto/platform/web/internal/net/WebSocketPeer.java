@@ -9,28 +9,39 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// RFC 6455 endpoint with a single ordered, bounded outbound lane.
+/// RFC 6455 endpoint with a single ordered, bounded outbound lane and non-blocking control frames.
 @NotNullByDefault
 final class WebSocketPeer implements Connection {
     /// An immutable message or control frame.
     @NotNullByDefault
     private record Packet(int opcode, byte @Unmodifiable [] bytes) {}
 
-    /// Wakes an idle writer during shutdown.
+    /// Maximum fragmented frames permitted for a single message (guards zero-byte continuation spins).
+    private static final int MAX_FRAGMENTS = 1024;
+    /// Wakes an idle writer when a control frame is queued.
+    private static final Packet WAKE = new Packet(-2, new byte[0]);
+    /// Wakes an idle writer during shutdown or close handshake.
     private static final Packet STOP = new Packet(-1, new byte[0]);
-    /// Maximum number of queued control packets and tiles.
+    /// Maximum number of queued data packets and tiles.
     private final ArrayBlockingQueue<Packet> output = new ArrayBlockingQueue<>(128);
+    /// Priority lane for Pong replies so control frames never stall behind data writes.
+    private final ArrayBlockingQueue<Packet> control = new ArrayBlockingQueue<>(32);
+    /// Single pending Close frame written exclusively by writeLoop.
+    private final AtomicReference<@Nullable Packet> closing = new AtomicReference<>();
+    /// Completed once writeLoop finishes sending the Close frame or exits.
+    private final CountDownLatch closeSent = new CountDownLatch(1);
     /// Peer transport.
     private final ByteTransport peer;
     /// Incoming message limit after reassembly.
     private final int limit;
-    /// Serializes close replies with frame writes.
-    private final Object sendLock = new Object();
     /// Stops further deliveries and writes.
     private volatile boolean stopped;
 
@@ -57,6 +68,16 @@ final class WebSocketPeer implements Connection {
         if (!stopped && !output.offer(packet)) close();
     }
 
+    /// Queues a Pong reply without blocking the reader thread on socket backpressure.
+    private void enqueueControl(Packet packet) {
+        if (stopped) return;
+        if (!control.offer(packet)) {
+            close();
+            return;
+        }
+        output.offer(WAKE);
+    }
+
     /// Queues UTF-8 text.
     @Override public void text(String message) {
         enqueue(new Packet(1, message.getBytes(StandardCharsets.UTF_8)));
@@ -69,16 +90,33 @@ final class WebSocketPeer implements Connection {
     @Override public void close() {
         stopped = true;
         output.clear();
+        control.clear();
         output.offer(STOP);
         try { peer.close(); } catch (IOException ignored) { /* Already disconnected. */ }
+        closeSent.countDown();
     }
 
-    /// Writes complete packets in FIFO order on a dedicated virtual thread.
+    /// Writes Close, control, and data frames in priority order on a single writer thread.
     void writeLoop() {
         try {
             while (!stopped) {
+                @Nullable Packet closeFrame = closing.getAndSet(null);
+                if (closeFrame != null) {
+                    send(closeFrame.opcode, closeFrame.bytes);
+                    break;
+                }
+                @Nullable Packet pong = control.poll();
+                if (pong != null) {
+                    send(pong.opcode, pong.bytes);
+                    continue;
+                }
                 var packet = output.take();
-                if (packet == STOP) break;
+                if (packet == STOP) {
+                    closeFrame = closing.getAndSet(null);
+                    if (closeFrame != null) send(closeFrame.opcode, closeFrame.bytes);
+                    break;
+                }
+                if (packet == WAKE) continue;
                 send(packet.opcode, packet.bytes);
             }
         } catch (InterruptedException ex) {
@@ -86,28 +124,42 @@ final class WebSocketPeer implements Connection {
         } catch (IOException ignored) {
             // Peer disappeared before receiving the frame.
         } finally {
+            closeSent.countDown();
             close();
         }
     }
 
-    /// Sends an unmasked, final frame with canonical payload length.
+    /// Sends an unmasked, final frame with canonical payload length (writer thread only).
     private void send(int opcode, byte[] bytes) throws IOException {
-        synchronized (sendLock) {
-            if (stopped) return;
-            var header = ByteBuffer.allocate(10);
-            header.put((byte) (128 | opcode));
-            if (bytes.length < 126) header.put((byte) bytes.length);
-            else if (bytes.length <= 65535) header.put((byte) 126).putShort((short) bytes.length);
-            else header.put((byte) 127).putLong(bytes.length);
-            peer.write(header.array(), 0, header.position());
-            peer.write(bytes, 0, bytes.length);
-            if (opcode == 8) stopped = true;
+        if (stopped) return;
+        var header = ByteBuffer.allocate(10);
+        header.put((byte) (128 | opcode));
+        if (bytes.length < 126) header.put((byte) bytes.length);
+        else if (bytes.length <= 65535) header.put((byte) 126).putShort((short) bytes.length);
+        else header.put((byte) 127).putLong(bytes.length);
+        peer.write(header.array(), 0, header.position());
+        peer.write(bytes, 0, bytes.length);
+        if (opcode == 8) stopped = true;
+    }
+
+    /// Schedules a Close frame without blocking indefinitely if the peer is stalled.
+    private void sendClose(byte[] bytes) {
+        if (stopped) return;
+        closing.compareAndSet(null, new Packet(8, bytes));
+        output.offer(STOP);
+        try {
+            if (!closeSent.await(300, TimeUnit.MILLISECONDS)) {
+                close();
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            close();
         }
     }
 
     /// Stops the reader with a WebSocket close status.
-    private void fail(int code) throws IOException {
-        send(8, new byte[]{(byte) (code >>> 8), (byte) code});
+    private void fail(int code) {
+        sendClose(new byte[]{(byte) (code >>> 8), (byte) code});
     }
 
     /// Validates the optional close code and UTF-8 reason.
@@ -123,12 +175,13 @@ final class WebSocketPeer implements Connection {
             }
             StandardCharsets.UTF_8.newDecoder().decode(data);
         }
-        send(8, bytes);
+        sendClose(bytes);
     }
 
     /// Reassembles fragmented messages and processes interleaved control frames.
     void readLoop(DataInputStream in, BiConsumer<Connection, String> message) throws IOException {
         @Nullable ByteArrayOutputStream fragments = null;
+        int fragmentCount = 0;
         try {
             while (!stopped) {
                 int first = in.readUnsignedByte(), second = in.readUnsignedByte();
@@ -158,14 +211,16 @@ final class WebSocketPeer implements Connection {
                 in.readFully(payload);
                 for (int i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
                 if (opcode == 8) { finish(payload); return; }
-                if (opcode == 9) { send(10, payload); continue; }
+                if (opcode == 9) { enqueueControl(new Packet(10, payload)); continue; }
                 if (opcode == 10) continue;
                 if (!fin || fragments != null) {
+                    if (++fragmentCount > MAX_FRAGMENTS) { fail(1009); return; }
                     if (fragments == null) fragments = new ByteArrayOutputStream();
                     fragments.writeBytes(payload);
                     if (!fin) continue;
                     payload = fragments.toByteArray();
                     fragments = null;
+                    fragmentCount = 0;
                 }
                 message.accept(this, StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(payload)).toString());
             }

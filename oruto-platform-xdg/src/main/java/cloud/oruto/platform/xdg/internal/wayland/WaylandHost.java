@@ -315,15 +315,24 @@ public final class WaylandHost implements XdgDisplay {
     @Override public void close() {
         data.setChangeListener(null);
         closing = true;
+        @Nullable RuntimeException first = null;
         try (arena) {
             try {
-                for (var surface : List.copyOf(surfaces.values()).reversed()) surface.close();
+                for (var surface : List.copyOf(surfaces.values()).reversed()) {
+                    try {
+                        surface.close();
+                    } catch (RuntimeException failure) {
+                        if (first == null) first = failure;
+                        else first.addSuppressed(failure);
+                    }
+                }
             } finally {
                 try (transfers; seat) {
                     disconnect(display);
                 }
             }
         }
+        if (first != null) throw first;
     }
 
     /// Observes changes from the native selection owner.

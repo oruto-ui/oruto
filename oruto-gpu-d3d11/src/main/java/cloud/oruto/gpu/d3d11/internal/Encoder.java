@@ -66,7 +66,14 @@ final class Encoder implements GpuCommandEncoder, Gpu3dCapability {
     /// Binds the viewport, attachment and immutable raster state.
     @Override public void beginRenderPass(GpuTexture destination, GpuLoadOp load, GpuViewport vp) {
         if (closed || sealed || target != null) throw new IllegalStateException("Invalid pass start");
-        target = device.texture(destination);
+        var dest = device.texture(destination);
+        dest.attachment();
+        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
+                || (long) vp.x() + vp.width() > dest.width()
+                || (long) vp.y() + vp.height() > dest.height()) {
+            throw new IllegalArgumentException("Invalid render viewport");
+        }
+        target = dest;
         boolean changed = !vp.equals(viewport);
         viewport = vp;
         bind();
@@ -147,6 +154,7 @@ final class Encoder implements GpuCommandEncoder, Gpu3dCapability {
             int offset, int count, int stride, @Nullable GpuTexture texture0, GpuFilterMode filter0,
             @Nullable GpuTexture texture1, GpuFilterMode filter1, float u0, float u1, float u2, float u3) {
         if (closed || target == null) throw new IllegalStateException("No active pass");
+        if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
         if (!(instances instanceof D3D11Buffer data) || data.device != device || stride != 64 || offset < 0
                 || count < 0 || offset + (long) count * stride > data.byteSize()) {
             throw new IllegalArgumentException("Invalid instance span");
@@ -246,13 +254,20 @@ final class Encoder implements GpuCommandEncoder, Gpu3dCapability {
         if (color.width() != d.width() || color.height() != d.height()) {
             throw new IllegalArgumentException("Color and depth attachment dimensions must match");
         }
+        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
+                || (long) vp.x() + vp.width() > color.width()
+                || (long) vp.y() + vp.height() > color.height()) {
+            throw new IllegalArgumentException("Invalid 3D viewport");
+        }
+        var rtv = color.attachment();
+        var dsv = d.depthAttachment();
         device.pipelines.ensureMesh3d();
         target = color;
         depthTarget = d;
         in3dPass = true;
         viewport = vp;
-        scratch.set(ADDRESS, 0, color.attachment());
-        OMSetRenderTargets.run(ctx, 1, scratch, d.depthAttachment());
+        scratch.set(ADDRESS, 0, rtv);
+        OMSetRenderTargets.run(ctx, 1, scratch, dsv);
         floats(vp.x(), vp.y(), vp.width(), vp.height());
         scratch.set(JAVA_FLOAT, 16, 0f);
         scratch.set(JAVA_FLOAT, 20, 1f);
@@ -294,9 +309,24 @@ final class Encoder implements GpuCommandEncoder, Gpu3dCapability {
         if (!(uniformBuffer instanceof D3D11Buffer ub) || ub.device != device) {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
-        if (vertexOffsetBytes < 0 || uniformOffsetBytes < 0
+        if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
                 || uniformOffsetBytes + (long) Gpu3dPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
             throw new IllegalArgumentException("Buffer offset out of bounds");
+        }
+        if (indexBuffer != null) {
+            if (!(indexBuffer instanceof D3D11Buffer ibCheck) || ibCheck.device != device) {
+                throw new IllegalArgumentException("Invalid index buffer");
+            }
+            if (indexCount < 0 || indexOffsetBytes < 0
+                    || indexOffsetBytes + (long) indexCount * Gpu3dPipelineKind.INDEX_STRIDE_BYTES > ibCheck.byteSize()) {
+                throw new IllegalArgumentException("Index span out of bounds");
+            }
+            if (indexCount == 0) return;
+        } else {
+            if (vertexOffsetBytes + (long) vertexCount * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES > vb.byteSize()) {
+                throw new IllegalArgumentException("Vertex span out of bounds");
+            }
+            if (vertexCount == 0) return;
         }
         var p = device.pipelines;
         IASetInputLayout.run(ctx, p.meshLayout());
@@ -308,17 +338,20 @@ final class Encoder implements GpuCommandEncoder, Gpu3dCapability {
         RSSetState.run(ctx, p.rasterFor(cullMode));
 
         MemorySegment cbPtr;
-        if (uniformOffsetBytes == 0) {
+        if (uniformOffsetBytes == 0 && (ub.bindFlags & 4) != 0) {
             cbPtr = ub.buffer.ptr();
         } else {
-            scratch.set(JAVA_INT, 0, uniformOffsetBytes);
-            scratch.set(JAVA_INT, 4, 0);
-            scratch.set(JAVA_INT, 8, 0);
-            scratch.set(JAVA_INT, 12, uniformOffsetBytes + Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
-            scratch.set(JAVA_INT, 16, 1);
-            scratch.set(JAVA_INT, 20, 1);
-            CopySubresourceRegion.run(ctx, p.meshUniforms(), 0, 0, 0, 0, ub.buffer.ptr(), 0, scratch);
-            cbPtr = p.meshUniforms();
+            // D3D11 forbids CopySubresourceRegion into a DYNAMIC resource; stage through WRITE_DISCARD instead.
+            var stagingCb = p.meshUniforms();
+            Map.check(ctx, stagingCb, 0, 4, 0, scratch);
+            try {
+                MemorySegment.copy(ub.cpuSlice(uniformOffsetBytes, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES), 0,
+                        Com.mapped(scratch, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES), 0,
+                        Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+            } finally {
+                Unmap.run(ctx, stagingCb, 0);
+            }
+            cbPtr = stagingCb;
         }
         scratch.set(ADDRESS, 0, cbPtr);
         VSSetConstantBuffers.run(ctx, 0, 1, scratch);
@@ -339,12 +372,7 @@ final class Encoder implements GpuCommandEncoder, Gpu3dCapability {
         PSSetSamplers.run(ctx, 0, 2, scratch);
 
         if (indexBuffer != null) {
-            if (!(indexBuffer instanceof D3D11Buffer ib) || ib.device != device) {
-                throw new IllegalArgumentException("Invalid index buffer");
-            }
-            if (indexOffsetBytes < 0 || indexOffsetBytes + (long) indexCount * 4 > ib.byteSize()) {
-                throw new IllegalArgumentException("Index span out of bounds");
-            }
+            D3D11Buffer ib = (D3D11Buffer) indexBuffer;
             // DXGI_FORMAT_R32_UINT = 42.
             IASetIndexBuffer.run(ctx, ib.buffer.ptr(), 42, indexOffsetBytes);
             DrawIndexed.run(ctx, indexCount, 0, 0);

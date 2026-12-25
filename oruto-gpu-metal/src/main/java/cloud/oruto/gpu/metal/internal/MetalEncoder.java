@@ -140,7 +140,7 @@ final class MetalEncoder implements GpuCommandEncoder, Gpu3dCapability {
     private void bindStreams(MetalBuffer data, int offset, long length, float u0, float u1, int advanced, int sampling) {
         var vp = Objects.requireNonNull(viewport);
         var stream = slot.uniforms;
-        var uniform = stream.allocate(256);
+        var uniform = stream.allocate(256, 256L);
         uniform.set(JAVA_FLOAT, 0, u0);
         uniform.set(JAVA_FLOAT, 4, u1);
         uniform.set(JAVA_FLOAT, 8, advanced);
@@ -166,6 +166,7 @@ final class MetalEncoder implements GpuCommandEncoder, Gpu3dCapability {
             int offset, int count, int stride, @Nullable GpuTexture texture0, GpuFilterMode filter0,
             @Nullable GpuTexture texture1, GpuFilterMode filter1, float u0, float u1, float u2, float u3) {
         if (target == null || pass.address() == 0) throw new IllegalStateException("No render pass");
+        if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
         if (!(buffer instanceof MetalBuffer data) || data.device != device || data.closed || stride != 64 ||
                 offset < 0 || count < 0 || offset + (long) count * stride > data.byteSize())
             throw new IllegalArgumentException("Invalid instance span");
@@ -236,6 +237,14 @@ final class MetalEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (color.width() != depth.width() || color.height() != depth.height()) {
             throw new IllegalArgumentException("Color and depth attachment dimensions must match");
         }
+        if (!color.has(GpuTextureUsage.RENDER_TARGET) || !depth.has(GpuTextureUsage.DEPTH_ATTACHMENT)) {
+            throw new IllegalArgumentException("Attachments missing RENDER_TARGET or DEPTH_ATTACHMENT usage");
+        }
+        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
+                || (long) vp.x() + vp.width() > color.width()
+                || (long) vp.y() + vp.height() > color.height()) {
+            throw new IllegalArgumentException("Invalid 3D viewport");
+        }
         device.pipelines.ensureMesh3d();
         target = color;
         in3dPass = true;
@@ -290,7 +299,31 @@ final class MetalEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (!(uniformBuffer instanceof MetalBuffer ub) || ub.device != device || ub.closed) {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
-        if (width == 0 || height == 0) return;
+        if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
+                || uniformOffsetBytes + (long) Gpu3dPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
+            throw new IllegalArgumentException("Buffer offset out of bounds");
+        }
+        long vBytes;
+        @Nullable MetalBuffer ib = null;
+        if (indexBuffer != null) {
+            if (!(indexBuffer instanceof MetalBuffer ibVal) || ibVal.device != device || ibVal.closed) {
+                throw new IllegalArgumentException("Invalid index buffer");
+            }
+            if (indexCount < 0 || indexOffsetBytes < 0
+                    || indexOffsetBytes + (long) indexCount * Gpu3dPipelineKind.INDEX_STRIDE_BYTES > ibVal.byteSize()) {
+                throw new IllegalArgumentException("Index span out of bounds");
+            }
+            if (indexCount == 0 || width == 0 || height == 0) return;
+            if (vertexOffsetBytes > vb.byteSize()) throw new IllegalArgumentException("Vertex offset out of bounds");
+            ib = ibVal;
+            vBytes = vb.byteSize() - vertexOffsetBytes;
+        } else {
+            vBytes = (long) vertexCount * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES;
+            if (vertexOffsetBytes + vBytes > vb.byteSize()) {
+                throw new IllegalArgumentException("Vertex span out of bounds");
+            }
+            if (vertexCount == 0 || width == 0 || height == 0) return;
+        }
         try (var pool = pool()) {
             var states = device.pipelines;
             send(pass, "setRenderPipelineState:", states.pipeline3d(pipeline, blendState, target.pixelFormat()));
@@ -301,13 +334,12 @@ final class MetalEncoder implements GpuCommandEncoder, Gpu3dCapability {
                 case BACK -> 2L;
             });
 
-            var uSlice = slot.uniforms.allocate(Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+            var uSlice = slot.uniforms.allocate(Gpu3dPipelineKind.UNIFORM_SIZE_BYTES, 256L);
             MemorySegment.copy(ub.shadow, uniformOffsetBytes, uSlice, 0, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
             send(pass, "setVertexBuffer:offset:atIndex:", slot.uniforms.buffer, slot.uniforms.offset, 0L);
             send(pass, "setFragmentBuffer:offset:atIndex:", slot.uniforms.buffer, slot.uniforms.offset, 0L);
 
-            long vBytes = vb.byteSize() - vertexOffsetBytes;
-            var vSlice = slot.instances.allocate(vBytes);
+            var vSlice = slot.instances.allocate(vBytes, 16L);
             MemorySegment.copy(vb.shadow, vertexOffsetBytes, vSlice, 0, vBytes);
             send(pass, "setVertexBuffer:offset:atIndex:", slot.instances.buffer, slot.instances.offset, 1L);
 
@@ -316,12 +348,9 @@ final class MetalEncoder implements GpuCommandEncoder, Gpu3dCapability {
             send(pass, "setFragmentSamplerState:atIndex:", states.sampler(filter), 0L);
 
             long prim = topology == GpuTopology.LINES ? 1L : 3L;
-            if (indexBuffer != null) {
-                if (!(indexBuffer instanceof MetalBuffer ib) || ib.device != device || ib.closed) {
-                    throw new IllegalArgumentException("Invalid index buffer");
-                }
-                long iBytes = (long) indexCount * 4L;
-                var iSlice = slot.instances.allocate(iBytes);
+            if (ib != null) {
+                long iBytes = (long) indexCount * Gpu3dPipelineKind.INDEX_STRIDE_BYTES;
+                var iSlice = slot.instances.allocate(iBytes, 16L);
                 MemorySegment.copy(ib.shadow, indexOffsetBytes, iSlice, 0, iBytes);
                 send(pass, "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:",
                         prim, (long) indexCount, 1L /* MTLIndexTypeUInt32 */,

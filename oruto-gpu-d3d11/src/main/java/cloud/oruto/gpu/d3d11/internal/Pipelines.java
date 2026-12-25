@@ -125,8 +125,8 @@ final class Pipelines implements AutoCloseable {
                 String fsName = kind == Gpu3dPipelineKind.MESH_LIT
                         ? cloud.oruto.shader.ui.Oruto3dShaders.FS_LIT
                         : cloud.oruto.shader.ui.Oruto3dShaders.FS_UNLIT;
-                var vertex = compiled3d(vsName, "vs_5_0");
-                var pixel = compiled3d(fsName, "ps_5_0");
+                var vertex = compiled(vsName, "vs_5_0", true);
+                var pixel = compiled(fsName, "ps_5_0", true);
                 meshVs[i] = keep(create(CreateVertexShader, device, vertex, vertex.byteSize(), NULL));
                 meshPs[i] = keep(create(CreatePixelShader, device, pixel, pixel.byteSize(), NULL));
                 if (i == 0) input = meshInputLayout(arena, vertex);
@@ -204,43 +204,6 @@ final class Pipelines implements AutoCloseable {
     /// Dedicated 256-byte constant buffer used when a draw passes a non-zero uniform offset.
     MemorySegment meshUniforms() { return Objects.requireNonNull(meshUniforms); }
 
-    /// Loads or compiles one 3D shader entry point with strict warnings.
-    private static synchronized MemorySegment compiled3d(String name, String profile) {
-        @Nullable MemorySegment hit = CACHE.get(name);
-        if (hit != null) return hit;
-        byte[] code = resource(name + ".dxbc");
-        if (code.length == 0) {
-            compilations++;
-            var source = Source3d.HLSL;
-            try (var arena = Arena.ofConfined()) {
-                var output = arena.allocate(ADDRESS);
-                var errors = arena.allocate(ADDRESS);
-                int hr = D3DCompile.result(arena.allocateFrom(JAVA_BYTE, source), (long) source.length, NULL, NULL,
-                        NULL, arena.allocateFrom(name), arena.allocateFrom(profile), 0x40800, 0, output, errors);
-                try (@Nullable Com diagnostics = reference(errors); @Nullable Com binary = reference(output)) {
-                    if (hr < 0 || binary == null || diagnostics != null) {
-                        throw new IllegalStateException(name + ": " + (diagnostics == null ? Integer.toHexString(hr)
-                                : Call.blob(diagnostics.ptr()).getString(0)));
-                    }
-                    code = Call.blob(binary.ptr()).toArray(JAVA_BYTE);
-                }
-            }
-        }
-        if (code.length < 4 || MemorySegment.ofArray(code).get(JAVA_INT_UNALIGNED, 0) != 0x43425844) {
-            throw new IllegalStateException("Invalid DXBC for " + name);
-        }
-        var result = Arena.ofAuto().allocateFrom(JAVA_BYTE, code).asReadOnly();
-        CACHE.put(name, result);
-        return result;
-    }
-
-    /// Lazy fallback avoids generating 3D HLSL source when precompiled DXBC is bundled.
-    @NotNullByDefault
-    private static final class Source3d {
-        static final byte @Unmodifiable [] HLSL = cloud.oruto.shader.ui.Oruto3dShaders.hlslSource()
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
-    }
-
     /// Loads optional precompiled bytecode.
     static byte @Unmodifiable [] resource(String name) {
         try (var in = Pipelines.class.getResourceAsStream("/cloud/oruto/gpu/d3d11/shaders/" + name)) {
@@ -253,12 +216,17 @@ final class Pipelines implements AutoCloseable {
 
     /// Caches only completed compilations. Flags enable strict syntax and warnings as errors.
     private static synchronized MemorySegment compiled(String name, String profile) {
+        return compiled(name, profile, false);
+    }
+
+    /// Compiles one UI or 3D HLSL entry point with strict warnings and bounded diagnostics.
+    private static synchronized MemorySegment compiled(String name, String profile, boolean is3d) {
         @Nullable MemorySegment hit = CACHE.get(name);
         if (hit != null) return hit;
         byte[] code = resource(name + ".dxbc");
         if (code.length == 0) {
             compilations++;
-            var source = Source.HLSL;
+            var source = is3d ? Source3d.HLSL : Source.HLSL;
             try (var arena = Arena.ofConfined()) {
                 var output = arena.allocate(ADDRESS);
                 var errors = arena.allocate(ADDRESS);
@@ -267,7 +235,7 @@ final class Pipelines implements AutoCloseable {
                 try (@Nullable Com diagnostics = reference(errors); @Nullable Com binary = reference(output)) {
                     if (hr < 0 || binary == null || diagnostics != null) {
                         throw new IllegalStateException(name + ": " + (diagnostics == null ? Integer.toHexString(hr)
-                                : Call.blob(diagnostics.ptr()).getString(0)));
+                                : readDiagnostics(diagnostics.ptr())));
                     }
                     code = Call.blob(binary.ptr()).toArray(JAVA_BYTE);
                 }
@@ -279,6 +247,21 @@ final class Pipelines implements AutoCloseable {
         var result = Arena.ofAuto().allocateFrom(JAVA_BYTE, code).asReadOnly();
         CACHE.put(name, result);
         return result;
+    }
+
+    /// Reads an ID3DBlob diagnostic buffer bounded by its reported byte length.
+    private static String readDiagnostics(MemorySegment blobPtr) {
+        var bytes = Call.blob(blobPtr).toArray(JAVA_BYTE);
+        int len = bytes.length;
+        while (len > 0 && bytes[len - 1] == 0) len--;
+        return new String(bytes, 0, len, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /// Lazy fallback avoids generating 3D HLSL source when precompiled DXBC is bundled.
+    @NotNullByDefault
+    private static final class Source3d {
+        static final byte @Unmodifiable [] HLSL = cloud.oruto.shader.ui.Oruto3dShaders.hlslSource()
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /// Takes an optional compiler output.
@@ -318,7 +301,7 @@ final class Pipelines implements AutoCloseable {
                 new String[]{cloud.oruto.shader.ui.Oruto3dShaders.FS_LIT, "ps_5_0"},
                 new String[]{cloud.oruto.shader.ui.Oruto3dShaders.VS_UNLIT, "vs_5_0"},
                 new String[]{cloud.oruto.shader.ui.Oruto3dShaders.FS_UNLIT, "ps_5_0"})) {
-            var bytes = compiled3d(entry[0], entry[1]).toArray(JAVA_BYTE);
+            var bytes = compiled(entry[0], entry[1], true).toArray(JAVA_BYTE);
             java.nio.file.Files.write(directory.resolve(entry[0] + ".dxbc"), bytes);
         }
     }

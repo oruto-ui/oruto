@@ -64,10 +64,16 @@ final class MacosPixels implements SoftwarePresentCapability {
         @Override public void present() {
             if (closed || submitted) throw new IllegalStateException("Invalid software lease");
             submitted=true;
-            var bytes = call("CFDataCreate",NULL,data,data.byteSize());
-            var provider = call("CGDataProviderCreateWithCFData",bytes);
-            var space = call("CGColorSpaceCreateDeviceRGB");
+            var bytes = NULL;
+            var provider = NULL;
+            var space = NULL;
             try {
+                bytes = (MemorySegment)call("CFDataCreate",NULL,data,data.byteSize());
+                if (bytes.address()==0) throw new IllegalStateException("Cannot create CFData");
+                provider = (MemorySegment)call("CGDataProviderCreateWithCFData",bytes);
+                if (provider.address()==0) throw new IllegalStateException("Cannot create CGDataProvider");
+                space = (MemorySegment)call("CGColorSpaceCreateDeviceRGB");
+                if (space.address()==0) throw new IllegalStateException("Cannot create CGColorSpace");
                 var image = (MemorySegment)call("CGImageCreate",(long)width,(long)height,8L,32L,(long)strideBytes(),
                         space,0x2002,provider,NULL,(byte)0,0);
                 if (image.address()==0) throw new IllegalStateException("Cannot create CGImage");
@@ -75,9 +81,9 @@ final class MacosPixels implements SoftwarePresentCapability {
                 if (loop.isPlatformThread()) display(image);
                 else enqueue(image);
             } finally {
-                call("CGColorSpaceRelease",space);
-                call("CGDataProviderRelease",provider);
-                call("CFRelease",bytes);
+                if (space.address()!=0) call("CGColorSpaceRelease",space);
+                if (provider.address()!=0) call("CGDataProviderRelease",provider);
+                if (bytes.address()!=0) call("CFRelease",bytes);
             }
         }
         /// Ends exclusive access.

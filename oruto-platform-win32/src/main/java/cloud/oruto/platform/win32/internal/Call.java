@@ -352,7 +352,8 @@ enum Call {
                 // Use 96 DPI without Shcore.
             }
             try {
-                var hid = java.nio.file.Path.of(System.getenv("SystemRoot"), "System32", "hid.dll");
+                @Nullable String root = System.getenv("SystemRoot");
+                var hid = java.nio.file.Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32", "hid.dll");
                 symbols = symbols.or(SymbolLookup.libraryLookup(hid, Arena.global()));
             } catch (IllegalArgumentException | UnsatisfiedLinkError unavailable) {
                 // XInput remains available.

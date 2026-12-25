@@ -34,7 +34,11 @@ public record XcbScreenCapture(DisplayTopologyCapability topology) implements Sc
                 if (depth != 24 && depth != 32 || Integer.toUnsignedLong(reply.get(ValueLayout.JAVA_INT,4)) != n)
                     return null;
                 var pixels = reply.reinterpret(32+4*n).asSlice(32);
-                for (long i=3; i<pixels.byteSize(); i+=4) pixels.set(ValueLayout.JAVA_BYTE,i,(byte)255);
+                for (long i = 0; i < n; i++) {
+                    long off = i * 4L;
+                    pixels.set(ValueLayout.JAVA_INT_UNALIGNED, off,
+                            pixels.get(ValueLayout.JAVA_INT_UNALIGNED, off) | 0xFF000000);
+                }
                 var frame = CapturedFrame.allocate(r.width(),r.height(),true,scale);
                 frame.pixels().copyFrom(pixels);
                 return frame;

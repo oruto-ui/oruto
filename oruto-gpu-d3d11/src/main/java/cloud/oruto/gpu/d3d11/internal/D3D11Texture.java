@@ -53,7 +53,7 @@ final class D3D11Texture implements GpuTexture {
                 if (target) rtv = create(CreateRenderTargetView, device.ptr(), handle.ptr(),
                         ints(arena, view, 4, 0, 0, 0));
                 if (depthTarget) dsv = create(CreateDepthStencilView, device.ptr(), handle.ptr(),
-                        ints(arena, 40, 3, 0, 0));
+                        ints(arena, 40, 3, 0, 0, 0, 0));
                 if (sampled) srv = create(CreateShaderResourceView, device.ptr(), handle.ptr(),
                         ints(arena, depth ? 41 : view, 4, 0, 1, 0, 0));
                 device.live.add(this);

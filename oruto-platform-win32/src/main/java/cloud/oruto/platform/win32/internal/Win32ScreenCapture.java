@@ -54,7 +54,11 @@ record Win32ScreenCapture(Win32Displays topology) implements ScreenCaptureCapabi
                         && BitBlt.number(copy,0,0,w,h,dc,r.x(),r.y(),0x00cc0020) == 0) return null;
                 GdiFlush.check();
                 var pixels = out.get(ADDRESS, 0).reinterpret(4L*w*h);
-                for (long i = 3; i < pixels.byteSize(); i += 4) pixels.set(JAVA_BYTE, i, (byte) 255);
+                long pixelCount = (long) w * h;
+                for (long i = 0; i < pixelCount; i++) {
+                    long off = i * 4L;
+                    pixels.set(JAVA_INT_UNALIGNED, off, pixels.get(JAVA_INT_UNALIGNED, off) | 0xFF000000);
+                }
                 var frame = CapturedFrame.allocate(w,h,true,scale);
                 frame.pixels().copyFrom(pixels);
                 return frame;

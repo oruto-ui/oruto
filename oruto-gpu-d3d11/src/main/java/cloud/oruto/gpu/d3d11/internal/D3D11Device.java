@@ -198,6 +198,8 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     @Override public long submit(GpuCommandEncoder encoder) {
         if (active == null || active != encoder) throw new IllegalArgumentException("Invalid encoder");
         active.seal();
+        // Reclaim already completed event queries even if callers never poll completedFence().
+        completedFence();
         {
             var event = idle.isEmpty() ? create(CreateQuery, ptr(), scratch.fill((byte) 0)) : idle.removeFirst();
             pending.addLast(event);

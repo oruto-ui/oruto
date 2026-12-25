@@ -43,21 +43,27 @@ final class MetalFrameSlot implements AutoCloseable {
         /// First unallocated byte.
         private long used;
 
-        /// Reserves a naturally aligned span; callers use 256-byte uniforms and 64-byte instances.
-        @SuppressWarnings("restricted")
+        /// Reserves a 16-byte aligned span inside the active shared buffer slab.
         MemorySegment allocate(long bytes) {
-            if (bytes > mapping.byteSize() - used) {
-                long size = Math.max(bytes, Math.max(65536, mapping.byteSize() * 2));
+            return allocate(bytes, 16L);
+        }
+
+        /// Reserves a span aligned to `alignment` (a power of two). Previously bound slices stay valid on growth.
+        @SuppressWarnings("restricted")
+        MemorySegment allocate(long bytes, long alignment) {
+            long aligned = (used + (alignment - 1L)) & ~(alignment - 1L);
+            if (bytes > mapping.byteSize() - aligned) {
+                long size = Math.max(bytes, Math.max(65536L, mapping.byteSize() * 2));
                 buffer = ptr(device.device, "newBufferWithLength:options:", size, 0L);
                 if (buffer.address() == 0) throw new IllegalStateException("Metal shared buffer allocation failed");
                 slabs.add(buffer);
                 var contents = ptr(buffer, "contents");
                 if (contents.address() == 0) throw new IllegalStateException("Metal shared buffer is not mapped");
                 mapping = contents.reinterpret(size);
-                used = 0;
+                aligned = 0L;
             }
-            offset = used;
-            used += bytes;
+            offset = aligned;
+            used = aligned + bytes;
             return mapping.asSlice(offset, bytes);
         }
     }

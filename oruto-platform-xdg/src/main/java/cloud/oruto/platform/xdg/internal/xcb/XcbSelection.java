@@ -33,6 +33,10 @@ final class XcbSelection implements ClipboardCapability {
     private DataTransfer data = DataTransfer.empty();
     /// Coalesced pending read.
     private @Nullable CompletableFuture<DataTransfer> pending;
+    /// Monotonic read token used to ignore stale clipboard timeouts.
+    private long readGeneration;
+    /// Maximum wait for an unresponsive remote X11 selection owner.
+    private static final long READ_TIMEOUT_NANOS = 10_000_000_000L;
 
     /// Owns a private requestor even before the first top level is created.
     XcbSelection(XcbHost host) {
@@ -73,16 +77,25 @@ final class XcbSelection implements ClipboardCapability {
         return current == window ? data.hasMime(mime) : current != 0 && formats.containsValue(mime);
     }
 
-    /// Coalesces requests until the next selection notification.
+    /// Coalesces requests until the next selection notification or timeout.
     @Override public CompletableFuture<DataTransfer> readAsync() {
         if (pending != null) return pending.copy();
         if (owner() == window) return CompletableFuture.completedFuture(data);
-        pending = new CompletableFuture<>();
+        var read = new CompletableFuture<DataTransfer>();
+        pending = read;
+        long gen = ++readGeneration;
         received = DataTransfer.builder();
         remaining.clear();
         remaining.add(targets);
+        host.loop.schedule(System.nanoTime() + READ_TIMEOUT_NANOS, () -> {
+            if (gen != readGeneration || pending != read) return;
+            pending = null;
+            chunks = null;
+            remaining.clear();
+            read.complete(DataTransfer.empty());
+        });
         requestNext();
-        return pending.copy();
+        return read.copy();
     }
 
     /// Serializes conversions through the private requestor property.
