@@ -1,0 +1,591 @@
+package cloud.oruto.charts;
+
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.reactive.ReadableSignal;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.charts.scale.AxisRange;
+import cloud.oruto.core.DirtyDomain;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.focus.FocusOrigin;
+import cloud.oruto.core.focus.FocusTarget;
+import cloud.oruto.core.input.EventPhase;
+import cloud.oruto.core.input.KeyAction;
+import cloud.oruto.core.input.KeyEvent;
+import cloud.oruto.core.input.PhysicalKey;
+import cloud.oruto.core.input.PointerAction;
+import cloud.oruto.core.input.PointerEvent;
+import cloud.oruto.core.input.RoutedEventContext;
+import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.LayoutContext;
+import cloud.oruto.core.layout.LayoutMetrics;
+import cloud.oruto.core.scene.OverlayPainter;
+import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.scene.Canvas;
+import cloud.oruto.scene.tree.Scene;
+import cloud.oruto.spi.surface.CursorShape;
+import cloud.oruto.widgets.theme.Theme;
+import java.util.LinkedHashSet;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Interactive Plotly-style Cartesian chart widget supporting wheel zoom, smart 1D/2D box zoom,
+/// panning, unified hover crosshairs, legend toggle/isolate, floating ModeBar, keyboard navigation,
+/// multi-chart linked signals, and clean vector PDF scene snapshots.
+@NotNullByDefault
+public final class CartesianChart extends Widget implements OverlayPainter {
+    /// Double-click detection window in nanoseconds (350 ms).
+    private static final long DOUBLE_CLICK_NANOS = 350_000_000L;
+    /// Minimum drag distance in logical pixels to trigger box zoom.
+    private static final float MIN_BOX_DRAG_PX = 10f;
+
+    /// Reactive plot model source.
+    private final ReadableSignal<CartesianPlotModel> modelSource;
+    /// Active X range signal (may be externally shared across charts).
+    private Signal<@Nullable AxisRange> xRangeSignal = Signal.of(null);
+    /// Active primary Y range signal (may be externally shared).
+    private Signal<@Nullable AxisRange> yRangeSignal = Signal.of(null);
+    /// Active secondary Y range signal.
+    private Signal<@Nullable AxisRange> y2RangeSignal = Signal.of(null);
+    /// Hovered data X coordinate signal (may be externally shared across linked charts).
+    private Signal<@Nullable Double> hoverXSignal = Signal.of(null);
+    /// Local hovered data Y coordinate for non-monotonic Euclidean scatter matching.
+    private final Signal<@Nullable Double> hoverYSignal = Signal.of(null);
+    /// Hidden trace identifiers mutated by legend click / double-click isolation.
+    private final Signal<@Unmodifiable Set<String>> hiddenTraces;
+    /// Currently active drag interaction tool.
+    private final Signal<ChartTool> toolSignal = Signal.of(ChartTool.ZOOM_BOX);
+    /// Optional PDF export callback enabled in the ModeBar.
+    private @Nullable Consumer<Scene> pdfExporter;
+    /// Optional frame stats listener reporting decimation compression.
+    private @Nullable Consumer<ChartRenderStats> statsListener;
+
+    /// Latest computed layout snapshot used for input hit-testing and coordinate conversion.
+    private @Nullable ChartLayout lastLayout;
+    /// Pointer capture identifier when dragging, or {@code -1} when idle.
+    private int dragPointerId = -1;
+    /// Whether the current drag is panning instead of box-zooming.
+    private boolean dragIsPan;
+    /// Drag start coordinates in chart-local pixels.
+    private float dragStartX, dragStartY;
+    /// Active box-zoom rectangle in chart-local pixels.
+    private @Nullable Rect activeBoxZoom;
+    /// Ranges captured at pan drag start for drift-free translation.
+    private @Nullable AxisRange panStartX, panStartY, panStartY2;
+    /// Whether Space is currently held to temporarily activate panning.
+    private boolean spaceHeld;
+    /// Whether pointer currently hovers inside the chart bounds.
+    private boolean pointerInside;
+    /// Index of the hovered ModeBar button, or {@code -1}.
+    private int hoveredModeBarIndex = -1;
+    /// Timestamp and target for double-click detection on plot area and legend items.
+    private long lastPlotClickNanos;
+    private long lastLegendClickNanos;
+    private @Nullable String lastLegendClickId;
+    /// Hidden trace snapshot recorded right before the previous legend single-click.
+    private @Unmodifiable Set<String> hiddenBeforeLegendClick = Set.of();
+    /// Last reported stats signature to avoid spamming listeners with identical counts.
+    private @Nullable ChartRenderStats lastReportedStats;
+
+    /// Constructs a chart bound to a reactive plot model.
+    private CartesianChart(ReadableSignal<CartesianPlotModel> modelSource) {
+        this.modelSource = Objects.requireNonNull(modelSource, "modelSource");
+        this.hiddenTraces = Signal.of(modelSource.peek().initialHiddenTraceIds());
+        focusable(true);
+        style(s -> s.cursor(CursorShape.CROSSHAIR));
+        onPointer(EventPhase.AT_TARGET, this::handlePointer);
+        onKey(EventPhase.AT_TARGET, this::handleKey);
+    }
+
+    /// Creates an interactive chart displaying a static {@link CartesianPlotModel}.
+    public static CartesianChart of(CartesianPlotModel model) {
+        return new CartesianChart(Signal.of(Objects.requireNonNull(model, "model")));
+    }
+
+    /// Creates an interactive chart reacting live to updates on {@code model}.
+    public static CartesianChart controlled(ReadableSignal<CartesianPlotModel> model) {
+        return new CartesianChart(Objects.requireNonNull(model, "model"));
+    }
+
+    /// Binds the active zoomed X range to an external signal for multi-chart synchronization.
+    public CartesianChart xRange(Signal<@Nullable AxisRange> sharedXRange) {
+        this.xRangeSignal = Objects.requireNonNull(sharedXRange, "sharedXRange");
+        return this;
+    }
+
+    /// Binds the active zoomed primary Y range to an external signal.
+    public CartesianChart yRange(Signal<@Nullable AxisRange> sharedYRange) {
+        this.yRangeSignal = Objects.requireNonNull(sharedYRange, "sharedYRange");
+        return this;
+    }
+
+    /// Binds the active zoomed secondary Y range to an external signal.
+    public CartesianChart secondaryYRange(Signal<@Nullable AxisRange> sharedY2Range) {
+        this.y2RangeSignal = Objects.requireNonNull(sharedY2Range, "sharedY2Range");
+        return this;
+    }
+
+    /// Binds the hovered X data coordinate to an external signal so linked charts sync crosshairs live.
+    public CartesianChart hoverX(Signal<@Nullable Double> sharedHoverX) {
+        this.hoverXSignal = Objects.requireNonNull(sharedHoverX, "sharedHoverX");
+        return this;
+    }
+
+    /// Sets the initial drag tool ({@link ChartTool#ZOOM_BOX} or {@link ChartTool#PAN}).
+    public CartesianChart tool(ChartTool initialTool) {
+        toolSignal.set(Objects.requireNonNull(initialTool, "initialTool"));
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Enables the ModeBar PDF export action delivering a clean vector {@link Scene} snapshot.
+    public CartesianChart onExportPdf(@Nullable Consumer<Scene> exporter) {
+        this.pdfExporter = exporter;
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Registers a listener receiving {@link ChartRenderStats} after rendering.
+    public CartesianChart onStats(@Nullable Consumer<ChartRenderStats> listener) {
+        this.statsListener = listener;
+        return this;
+    }
+
+    /// Returns the currently active X range override ({@code null} when autoscaled).
+    public @Nullable AxisRange activeXRange() {
+        return xRangeSignal.peek();
+    }
+
+    /// Returns the currently active primary Y range override ({@code null} when autoscaled).
+    public @Nullable AxisRange activeYRange() {
+        return yRangeSignal.peek();
+    }
+
+    /// Returns the immutable set of trace IDs currently hidden via legend interaction.
+    public @Unmodifiable Set<String> hiddenTraceIds() {
+        return hiddenTraces.peek();
+    }
+
+    /// Returns the latest computed layout snapshot for tests and diagnostics.
+    @Nullable ChartLayout lastLayout() {
+        return lastLayout;
+    }
+
+    /// Resets all zoomed axis overrides back to automatic domain fitting.
+    public void resetAxes() {
+        Signal.batch(() -> {
+            xRangeSignal.set(null);
+            yRangeSignal.set(null);
+            y2RangeSignal.set(null);
+        });
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Captures the current chart state (zoom, hidden traces, theme, locale, fonts) as a clean vector {@link Scene}.
+    public Scene snapshotScene(Size logicalSize) {
+        var env = environment();
+        var view = new ChartViewState(xRangeSignal.peek(), yRangeSignal.peek(), y2RangeSignal.peek(),
+                hiddenTraces.peek(), null, null, null, false);
+        return ChartRenderer.renderScene(modelSource.peek(), logicalSize, Theme.from(env),
+                env.get(TextWidget.FONTS), env.get(Environment.LOCALE), view);
+    }
+
+    /// Subscribes paint invalidation to model, theme, zoom, hover, and legend signals while mounted.
+    @Override
+    protected void onMount() {
+        super.onMount();
+        watchPaint(() -> {
+            modelSource.get();
+            Theme.from(environment());
+            xRangeSignal.get();
+            yRangeSignal.get();
+            y2RangeSignal.get();
+            hoverXSignal.get();
+            hoverYSignal.get();
+            hiddenTraces.get();
+            toolSignal.get();
+        });
+    }
+
+    /// Releases capture flags on unmount.
+    @Override
+    protected void onUnmount() {
+        dragPointerId = -1;
+        activeBoxZoom = null;
+        spaceHeld = false;
+        pointerInside = false;
+        hoveredModeBarIndex = -1;
+        super.onUnmount();
+    }
+
+    /// Requests a comfortable default plot footprint while respecting parent flex constraints.
+    @Override
+    public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+        float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 680f;
+        float h = Float.isFinite(limits.maxHeight()) ? Math.min(360f, limits.maxHeight()) : 320f;
+        var s = limits.constrain(new Size(w, h));
+        return LayoutMetrics.of(s.width(), s.height());
+    }
+
+    /// Delegates vector rendering to {@link ChartRenderer} and caches the frame's {@link ChartLayout}.
+    @Override
+    public void paintOverlay(Canvas canvas, Rect area) {
+        var env = environment();
+        var model = modelSource.peek();
+        var view = new ChartViewState(
+                xRangeSignal.peek(),
+                yRangeSignal.peek(),
+                y2RangeSignal.peek(),
+                hiddenTraces.peek(),
+                hoverXSignal.peek(),
+                hoverYSignal.peek(),
+                activeBoxZoom,
+                true);
+        var layout = ChartRenderer.renderInto(canvas, model, area, Theme.from(env),
+                env.get(TextWidget.FONTS), env.get(Environment.LOCALE),
+                view, toolSignal.peek(), pdfExporter != null, hoveredModeBarIndex, pointerInside);
+        lastLayout = layout;
+        if (statsListener != null && !layout.stats.equals(lastReportedStats)) {
+            var reported = layout.stats;
+            var listener = statsListener;
+            lastReportedStats = reported;
+            runtime().scheduleAfterCommit(() -> {
+                if (isMounted()) listener.accept(reported);
+            });
+        }
+    }
+
+    /// Handles pointer hover, ModeBar buttons, legend toggle/isolate, wheel zoom, box zoom, pan, and double-click reset.
+    private void handlePointer(RoutedEventContext<PointerEvent> cx) {
+        @Nullable ChartLayout layout = lastLayout;
+        if (layout == null) return;
+        var e = cx.event();
+        var bounds = worldBounds();
+        if (bounds == null) return;
+        float lx = e.x() - bounds.x();
+        float ly = e.y() - bounds.y();
+
+        switch (e.action()) {
+            case MOVE -> {
+                pointerInside = bounds.contains(e.x(), e.y());
+                if (dragPointerId == e.pointerId()) {
+                    handleDragMove(layout, lx, ly);
+                    cx.stopPropagation();
+                    return;
+                }
+                int nextHoverBtn = findModeBarButton(layout, lx, ly);
+                if (nextHoverBtn != hoveredModeBarIndex) {
+                    hoveredModeBarIndex = nextHoverBtn;
+                    markDirty(DirtyDomain.PAINT);
+                }
+                if (layout.plotRect.contains(lx, ly)) {
+                    double hx = layout.screenToX(lx);
+                    double hy = layout.screenToY(ly, cloud.oruto.charts.scale.YAxisSlot.PRIMARY);
+                    Signal.batch(() -> {
+                        hoverXSignal.set(hx);
+                        hoverYSignal.set(hy);
+                    });
+                } else if (hoverXSignal.peek() != null) {
+                    Signal.batch(() -> {
+                        hoverXSignal.set(null);
+                        hoverYSignal.set(null);
+                    });
+                }
+                markDirty(DirtyDomain.PAINT);
+            }
+            case LEAVE -> {
+                pointerInside = false;
+                hoveredModeBarIndex = -1;
+                if (dragPointerId < 0) {
+                    Signal.batch(() -> {
+                        hoverXSignal.set(null);
+                        hoverYSignal.set(null);
+                    });
+                }
+                markDirty(DirtyDomain.PAINT);
+            }
+            case DOWN -> {
+                runtime().focusManager().requestFocus(new FocusTarget(this), FocusOrigin.POINTER);
+                // 1. Check ModeBar buttons.
+                int btnIdx = findModeBarButton(layout, lx, ly);
+                if (btnIdx >= 0) {
+                    invokeModeBarAction(layout.modeBarButtons.get(btnIdx).action(), layout);
+                    cx.stopPropagation();
+                    return;
+                }
+                // 2. Check Legend toggle / double-click isolate.
+                for (var hit : layout.legendHits) {
+                    if (hit.bounds().contains(lx, ly)) {
+                        handleLegendClick(hit.traceId(), e.timestampNanos());
+                        cx.stopPropagation();
+                        return;
+                    }
+                }
+                // 3. Plot area drag or double-click reset.
+                if (layout.plotRect.contains(lx, ly)) {
+                    boolean doubleClick = (e.timestampNanos() - lastPlotClickNanos) <= DOUBLE_CLICK_NANOS
+                            && e.button() <= 1;
+                    lastPlotClickNanos = e.timestampNanos();
+                    if (doubleClick) {
+                        lastPlotClickNanos = 0L;
+                        resetAxes();
+                        cx.stopPropagation();
+                        return;
+                    }
+                    dragPointerId = e.pointerId();
+                    dragIsPan = toolSignal.peek() == ChartTool.PAN || e.button() == 2 || e.button() == 3 || spaceHeld;
+                    dragStartX = lx;
+                    dragStartY = ly;
+                    panStartX = layout.xRange;
+                    panStartY = layout.yRange;
+                    panStartY2 = layout.y2Range;
+                    activeBoxZoom = null;
+                    runtime().inputDispatcher().setPointerCapture(dragPointerId, this, null);
+                    cx.stopPropagation();
+                }
+            }
+            case UP -> {
+                if (dragPointerId != e.pointerId()) return;
+                runtime().inputDispatcher().releasePointerCapture(dragPointerId);
+                dragPointerId = -1;
+                if (!dragIsPan) {
+                    applyBoxZoom(layout, lx, ly);
+                }
+                activeBoxZoom = null;
+                panStartX = null;
+                panStartY = null;
+                panStartY2 = null;
+                markDirty(DirtyDomain.PAINT);
+                cx.stopPropagation();
+            }
+            case CANCEL -> {
+                if (dragPointerId == e.pointerId()) {
+                    runtime().inputDispatcher().releasePointerCapture(dragPointerId);
+                    dragPointerId = -1;
+                }
+                activeBoxZoom = null;
+                markDirty(DirtyDomain.PAINT);
+            }
+            case SCROLL -> {
+                if (!layout.plotRect.contains(lx, ly)) return;
+                double delta = e.scrollDeltaY();
+                if (delta == 0.0) return;
+                double factor = delta > 0.0 ? 1.15 : (1.0 / 1.15);
+                zoomAroundPoint(layout, lx, ly, factor);
+                cx.preventDefault();
+                cx.stopPropagation();
+            }
+            default -> {}
+        }
+    }
+
+    /// Handles keyboard pan, zoom, reset, and box-zoom cancellation when focused.
+    private void handleKey(RoutedEventContext<KeyEvent> cx) {
+        var e = cx.event();
+        if (e.physicalKey() == PhysicalKey.SPACE) {
+            spaceHeld = e.action() == KeyAction.DOWN;
+            return;
+        }
+        if (e.action() != KeyAction.DOWN) return;
+        @Nullable ChartLayout layout = lastLayout;
+        if (layout == null) return;
+
+        if (e.physicalKey() == PhysicalKey.ESCAPE && (activeBoxZoom != null || dragPointerId >= 0)) {
+            if (dragPointerId >= 0) {
+                runtime().inputDispatcher().releasePointerCapture(dragPointerId);
+                dragPointerId = -1;
+            }
+            activeBoxZoom = null;
+            markDirty(DirtyDomain.PAINT);
+            cx.stopPropagation();
+            return;
+        }
+
+        switch (e.physicalKey()) {
+            case LEFT -> panByFraction(layout, -0.10, 0.0);
+            case RIGHT -> panByFraction(layout, 0.10, 0.0);
+            case UP -> panByFraction(layout, 0.0, 0.10);
+            case DOWN -> panByFraction(layout, 0.0, -0.10);
+            case HOME, DIGIT_0 -> resetAxes();
+            default -> {
+                @Nullable String t = e.text();
+                if ("+".equals(t) || "=".equals(t)) {
+                    zoomAroundPoint(layout, layout.plotRect.centerX(), layout.plotRect.centerY(), 1.0 / 1.25);
+                } else if ("-".equals(t)) {
+                    zoomAroundPoint(layout, layout.plotRect.centerX(), layout.plotRect.centerY(), 1.25);
+                } else {
+                    return;
+                }
+            }
+        }
+        cx.preventDefault();
+        cx.stopPropagation();
+    }
+
+    /// Updates either the box-zoom marquee or translated pan ranges during active drag.
+    private void handleDragMove(ChartLayout layout, float lx, float ly) {
+        var pr = layout.plotRect;
+        float cx = Math.clamp(lx, pr.x(), pr.maxX());
+        float cy = Math.clamp(ly, pr.y(), pr.maxY());
+        if (dragIsPan && panStartX != null && panStartY != null) {
+            double dxNorm = -(lx - dragStartX) / Math.max(1f, pr.width());
+            double dyNorm = (ly - dragStartY) / Math.max(1f, pr.height());
+            if (layout.xSpec.inverted()) dxNorm = -dxNorm;
+            if (layout.ySpec.inverted()) dyNorm = -dyNorm;
+            AxisRange nx = layout.xSpec.scale().panNormalized(panStartX, dxNorm);
+            AxisRange ny = layout.ySpec.scale().panNormalized(panStartY, dyNorm);
+            @Nullable AxisRange ny2 = (panStartY2 != null && layout.y2Spec != null)
+                    ? layout.y2Spec.scale().panNormalized(panStartY2, dyNorm) : null;
+            Signal.batch(() -> {
+                xRangeSignal.set(nx);
+                yRangeSignal.set(ny);
+                if (ny2 != null) y2RangeSignal.set(ny2);
+            });
+        } else {
+            float x0 = Math.min(dragStartX, cx);
+            float y0 = Math.min(dragStartY, cy);
+            activeBoxZoom = new Rect(x0, y0, Math.abs(cx - dragStartX), Math.abs(cy - dragStartY));
+        }
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Applies smart 1D/2D zoom when releasing a box-zoom drag inside the plot area.
+    private void applyBoxZoom(ChartLayout layout, float lx, float ly) {
+        var pr = layout.plotRect;
+        float cx = Math.clamp(lx, pr.x(), pr.maxX());
+        float cy = Math.clamp(ly, pr.y(), pr.maxY());
+        float dx = Math.abs(cx - dragStartX);
+        float dy = Math.abs(cy - dragStartY);
+        if (dx < MIN_BOX_DRAG_PX && dy < MIN_BOX_DRAG_PX) return;
+
+        boolean zoomX = dx >= MIN_BOX_DRAG_PX;
+        boolean zoomY = dy >= MIN_BOX_DRAG_PX;
+        Signal.batch(() -> {
+            if (zoomX) {
+                double x0 = layout.screenToX(Math.min(dragStartX, cx));
+                double x1 = layout.screenToX(Math.max(dragStartX, cx));
+                if (Double.isFinite(x0) && Double.isFinite(x1) && Math.abs(x1 - x0) > 1e-12) {
+                    xRangeSignal.set(new AxisRange(Math.min(x0, x1), Math.max(x0, x1)));
+                }
+            }
+            if (zoomY) {
+                double y0 = layout.screenToY(Math.max(dragStartY, cy), cloud.oruto.charts.scale.YAxisSlot.PRIMARY);
+                double y1 = layout.screenToY(Math.min(dragStartY, cy), cloud.oruto.charts.scale.YAxisSlot.PRIMARY);
+                if (Double.isFinite(y0) && Double.isFinite(y1) && Math.abs(y1 - y0) > 1e-12) {
+                    yRangeSignal.set(new AxisRange(Math.min(y0, y1), Math.max(y0, y1)));
+                }
+                if (layout.y2Range != null && layout.y2Spec != null) {
+                    double sy0 = layout.screenToY(Math.max(dragStartY, cy), cloud.oruto.charts.scale.YAxisSlot.SECONDARY);
+                    double sy1 = layout.screenToY(Math.min(dragStartY, cy), cloud.oruto.charts.scale.YAxisSlot.SECONDARY);
+                    if (Double.isFinite(sy0) && Double.isFinite(sy1) && Math.abs(sy1 - sy0) > 1e-12) {
+                        y2RangeSignal.set(new AxisRange(Math.min(sy0, sy1), Math.max(sy0, sy1)));
+                    }
+                }
+            }
+        });
+    }
+
+    /// Zooms X, primary Y, and optional secondary Y around pixel anchor {@code (px, py)}.
+    private void zoomAroundPoint(ChartLayout layout, float px, float py, double factor) {
+        double anchorX = layout.screenToX(px);
+        double anchorY = layout.screenToY(py, cloud.oruto.charts.scale.YAxisSlot.PRIMARY);
+        AxisRange nx = layout.xSpec.scale().zoomRange(layout.xRange, anchorX, factor);
+        AxisRange ny = layout.ySpec.scale().zoomRange(layout.yRange, anchorY, factor);
+        @Nullable AxisRange ny2 = null;
+        if (layout.y2Range != null && layout.y2Spec != null) {
+            double anchorY2 = layout.screenToY(py, cloud.oruto.charts.scale.YAxisSlot.SECONDARY);
+            ny2 = layout.y2Spec.scale().zoomRange(layout.y2Range, anchorY2, factor);
+        }
+        @Nullable AxisRange finalY2 = ny2;
+        Signal.batch(() -> {
+            xRangeSignal.set(nx);
+            yRangeSignal.set(ny);
+            if (finalY2 != null) y2RangeSignal.set(finalY2);
+        });
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Translates active ranges by normalized fractions of the current viewport span.
+    private void panByFraction(ChartLayout layout, double dxNorm, double dyNorm) {
+        AxisRange nx = layout.xSpec.scale().panNormalized(layout.xRange, dxNorm);
+        AxisRange ny = layout.ySpec.scale().panNormalized(layout.yRange, dyNorm);
+        @Nullable AxisRange ny2 = (layout.y2Range != null && layout.y2Spec != null)
+                ? layout.y2Spec.scale().panNormalized(layout.y2Range, dyNorm) : null;
+        Signal.batch(() -> {
+            xRangeSignal.set(nx);
+            yRangeSignal.set(ny);
+            if (ny2 != null) y2RangeSignal.set(ny2);
+        });
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Handles single-click visibility toggle and double-click trace isolation/restore in the legend.
+    private void handleLegendClick(String traceId, long timestampNanos) {
+        boolean isDouble = traceId.equals(lastLegendClickId)
+                && (timestampNanos - lastLegendClickNanos) <= DOUBLE_CLICK_NANOS;
+
+        var model = modelSource.peek();
+        if (isDouble) {
+            lastLegendClickId = null;
+            lastLegendClickNanos = 0L;
+            var allOther = new LinkedHashSet<String>();
+            for (var trace : model.traces()) {
+                if (!trace.id().equals(traceId)) allOther.add(trace.id());
+            }
+            if (hiddenBeforeLegendClick.equals(allOther)) {
+                hiddenTraces.set(Set.of());
+            } else {
+                hiddenTraces.set(Set.copyOf(allOther));
+            }
+            hiddenBeforeLegendClick = hiddenTraces.peek();
+        } else {
+            lastLegendClickId = traceId;
+            lastLegendClickNanos = timestampNanos;
+            hiddenBeforeLegendClick = hiddenTraces.peek();
+            var next = new LinkedHashSet<>(hiddenBeforeLegendClick);
+            if (!next.add(traceId)) next.remove(traceId);
+            hiddenTraces.set(Set.copyOf(next));
+        }
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Dispatches one ModeBar button action.
+    private void invokeModeBarAction(ChartLayout.ModeBarAction action, ChartLayout layout) {
+        switch (action) {
+            case ZOOM_BOX -> toolSignal.set(ChartTool.ZOOM_BOX);
+            case PAN -> toolSignal.set(ChartTool.PAN);
+            case ZOOM_IN -> zoomAroundPoint(layout, layout.plotRect.centerX(), layout.plotRect.centerY(), 1.0 / 1.25);
+            case ZOOM_OUT -> zoomAroundPoint(layout, layout.plotRect.centerX(), layout.plotRect.centerY(), 1.25);
+            case RESET_AXES -> resetAxes();
+            case EXPORT_PDF -> {
+                if (pdfExporter != null) {
+                    pdfExporter.accept(snapshotScene(new Size(layout.bounds.width(), layout.bounds.height())));
+                }
+            }
+        }
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Finds the ModeBar button index under local coordinates {@code (lx, ly)}, or {@code -1}.
+    private static int findModeBarButton(ChartLayout layout, float lx, float ly) {
+        for (int i = 0; i < layout.modeBarButtons.size(); i++) {
+            if (layout.modeBarButtons.get(i).bounds().contains(lx, ly)) return i;
+        }
+        return -1;
+    }
+
+    /// Looks up this widget's committed world bounds from the active hit-test snapshot.
+    private @Nullable Rect worldBounds() {
+        var snapshot = runtime().lastHitTestSnapshot();
+        if (snapshot == null) return null;
+        for (var entry : snapshot.entries()) {
+            if (entry.widget() == this) return entry.worldBounds();
+        }
+        return null;
+    }
+}

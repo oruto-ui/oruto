@@ -1,0 +1,418 @@
+package cloud.oruto.charts;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.charts.data.DoubleColumn;
+import cloud.oruto.charts.scale.AxisRange;
+import cloud.oruto.charts.scale.AxisSpec;
+import cloud.oruto.charts.scale.CategoryScale;
+import cloud.oruto.charts.scale.ChartPalette;
+import cloud.oruto.charts.scale.LogScale;
+import cloud.oruto.charts.scale.YAxisSlot;
+import cloud.oruto.charts.trace.AreaTrace;
+import cloud.oruto.charts.trace.BarMode;
+import cloud.oruto.charts.trace.BarTrace;
+import cloud.oruto.charts.trace.LineTrace;
+import cloud.oruto.charts.trace.ReferenceAnnotation;
+import cloud.oruto.charts.trace.ScatterTrace;
+import cloud.oruto.charts.trace.Trace;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Immutable specification of a Cartesian plot including axes, traces, annotations, palette, and chrome options.
+@NotNullByDefault
+public final class CartesianPlotModel {
+    /// Computed automatic ranges for X, primary Y, and optional secondary Y axes.
+    @NotNullByDefault
+    public record AutoRanges(AxisRange x, AxisRange y, @Nullable AxisRange secondaryY) {}
+
+    /// Main plot title (empty if omitted).
+    private final String title;
+    /// Optional subtitle below the main title.
+    private final String subtitle;
+    /// Horizontal axis specification.
+    private final AxisSpec xAxis;
+    /// Primary left-hand vertical axis specification.
+    private final AxisSpec yAxis;
+    /// Optional secondary right-hand vertical axis specification.
+    private final @Nullable AxisSpec secondaryYAxis;
+    /// Ordered trace list rendered back-to-front.
+    private final @Unmodifiable List<Trace> traces;
+    /// Reference threshold lines and shaded zones.
+    private final @Unmodifiable List<ReferenceAnnotation> annotations;
+    /// Layout mode for multiple bar traces.
+    private final BarMode barMode;
+    /// Categorical fallback color cycle.
+    private final ChartPalette palette;
+    /// Legend placement.
+    private final LegendPosition legendPosition;
+    /// Whether the interactive ModeBar is enabled.
+    private final boolean showModeBar;
+    /// Whether the unified hover crosshair and tooltip are enabled.
+    private final boolean showCrosshair;
+
+    /// Freezes a built plot model.
+    private CartesianPlotModel(Builder b) {
+        this.title = b.title;
+        this.subtitle = b.subtitle;
+        this.xAxis = b.xAxis;
+        this.yAxis = b.yAxis;
+        this.secondaryYAxis = b.secondaryYAxis;
+        this.traces = List.copyOf(b.traces);
+        this.annotations = List.copyOf(b.annotations);
+        this.barMode = b.barMode;
+        this.palette = b.palette;
+        this.legendPosition = b.legendPosition;
+        this.showModeBar = b.showModeBar;
+        this.showCrosshair = b.showCrosshair;
+    }
+
+    /// Starts a new plot model builder.
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /// Plot title (empty if omitted).
+    public String title() { return title; }
+    /// Plot subtitle (empty if omitted).
+    public String subtitle() { return subtitle; }
+    /// Horizontal axis configuration.
+    public AxisSpec xAxis() { return xAxis; }
+    /// Primary vertical axis configuration.
+    public AxisSpec yAxis() { return yAxis; }
+    /// Optional secondary vertical axis configuration.
+    public @Nullable AxisSpec secondaryYAxis() { return secondaryYAxis; }
+    /// Immutable trace list.
+    public @Unmodifiable List<Trace> traces() { return traces; }
+    /// Immutable reference annotations.
+    public @Unmodifiable List<ReferenceAnnotation> annotations() { return annotations; }
+    /// Bar series grouping/stacking mode.
+    public BarMode barMode() { return barMode; }
+    /// Categorical fallback palette.
+    public ChartPalette palette() { return palette; }
+    /// Legend placement.
+    public LegendPosition legendPosition() { return legendPosition; }
+    /// Whether the floating ModeBar is shown on interactive charts.
+    public boolean showModeBar() { return showModeBar; }
+    /// Whether hover crosshair and unified tooltip are enabled.
+    public boolean showCrosshair() { return showCrosshair; }
+
+    /// True when a secondary Y axis is configured or any trace/annotation references {@link YAxisSlot#SECONDARY}.
+    public boolean hasSecondaryYAxis() {
+        if (secondaryYAxis != null) return true;
+        for (var trace : traces) {
+            if (trace.yAxis() == YAxisSlot.SECONDARY) return true;
+        }
+        return false;
+    }
+
+    /// Returns the effective secondary Y axis configuration when {@link #hasSecondaryYAxis()} is true.
+    public @Nullable AxisSpec effectiveSecondaryYAxis() {
+        if (secondaryYAxis != null) return secondaryYAxis;
+        return hasSecondaryYAxis() ? AxisSpec.linear().showGridLines(false) : null;
+    }
+
+    /// Resolves the effective display color of the trace at {@code traceIndex}.
+    public Color colorOf(int traceIndex) {
+        @Nullable Color explicit = traces.get(traceIndex).color();
+        return explicit != null ? explicit : palette.colorAt(traceIndex);
+    }
+
+    /// Computes initial hidden trace IDs from each trace's {@link Trace#initiallyVisible()} flag.
+    public @Unmodifiable Set<String> initialHiddenTraceIds() {
+        var hidden = new java.util.LinkedHashSet<String>();
+        for (var trace : traces) {
+            if (!trace.initiallyVisible()) hidden.add(trace.id());
+        }
+        return Set.copyOf(hidden);
+    }
+
+    /// Computes autoscaled X, primary Y, and secondary Y ranges over all non-hidden traces and annotations.
+    public AutoRanges computeAutoRanges(Set<String> hiddenTraceIds) {
+        boolean xLog = xAxis.scale() instanceof LogScale;
+        boolean yLog = yAxis.scale() instanceof LogScale;
+        @Nullable AxisSpec y2Spec = effectiveSecondaryYAxis();
+        boolean y2Log = y2Spec != null && y2Spec.scale() instanceof LogScale;
+
+        double xMin = Double.POSITIVE_INFINITY, xMax = Double.NEGATIVE_INFINITY;
+        double yMin = Double.POSITIVE_INFINITY, yMax = Double.NEGATIVE_INFINITY;
+        double y2Min = Double.POSITIVE_INFINITY, y2Max = Double.NEGATIVE_INFINITY;
+
+        boolean hasBar = false;
+        boolean hasBarY2 = false;
+        var posStackY = new HashMap<Long, Double>();
+        var negStackY = new HashMap<Long, Double>();
+        var posStackY2 = new HashMap<Long, Double>();
+        var negStackY2 = new HashMap<Long, Double>();
+
+        for (var trace : traces) {
+            if (hiddenTraceIds.contains(trace.id())) continue;
+            boolean secondary = trace.yAxis() == YAxisSlot.SECONDARY;
+            boolean targetLog = secondary ? y2Log : yLog;
+
+            switch (trace) {
+                case LineTrace line -> {
+                    int n = line.pointCount();
+                    DoubleColumn xs = line.x(), ys = line.y();
+                    for (int i = 0; i < n; i++) {
+                        double xv = xs.get(i), yv = ys.get(i);
+                        if (!validCoord(xv, xLog) || !validCoord(yv, targetLog)) continue;
+                        if (xv < xMin) xMin = xv;
+                        if (xv > xMax) xMax = xv;
+                        if (secondary) {
+                            if (yv < y2Min) y2Min = yv;
+                            if (yv > y2Max) y2Max = yv;
+                        } else {
+                            if (yv < yMin) yMin = yv;
+                            if (yv > yMax) yMax = yv;
+                        }
+                    }
+                }
+                case AreaTrace area -> {
+                    int n = area.pointCount();
+                    DoubleColumn xs = area.x(), ys = area.y();
+                    @Nullable DoubleColumn lower = area.yLower();
+                    for (int i = 0; i < n; i++) {
+                        double xv = xs.get(i), yv = ys.get(i);
+                        if (!validCoord(xv, xLog)) continue;
+                        if (xv < xMin) xMin = xv;
+                        if (xv > xMax) xMax = xv;
+                        if (validCoord(yv, targetLog)) {
+                            if (secondary) {
+                                if (yv < y2Min) y2Min = yv;
+                                if (yv > y2Max) y2Max = yv;
+                            } else {
+                                if (yv < yMin) yMin = yv;
+                                if (yv > yMax) yMax = yv;
+                            }
+                        }
+                        if (lower != null) {
+                            double lv = lower.get(i);
+                            if (validCoord(lv, targetLog)) {
+                                if (secondary) {
+                                    if (lv < y2Min) y2Min = lv;
+                                    if (lv > y2Max) y2Max = lv;
+                                } else {
+                                    if (lv < yMin) yMin = lv;
+                                    if (lv > yMax) yMax = lv;
+                                }
+                            }
+                        } else if (!targetLog && Double.isFinite(area.baseline())) {
+                            double bv = area.baseline();
+                            if (secondary) {
+                                if (bv < y2Min) y2Min = bv;
+                                if (bv > y2Max) y2Max = bv;
+                            } else {
+                                if (bv < yMin) yMin = bv;
+                                if (bv > yMax) yMax = bv;
+                            }
+                        }
+                    }
+                }
+                case ScatterTrace scatter -> {
+                    int n = scatter.pointCount();
+                    DoubleColumn xs = scatter.x(), ys = scatter.y();
+                    for (int i = 0; i < n; i++) {
+                        double xv = xs.get(i), yv = ys.get(i);
+                        if (!validCoord(xv, xLog) || !validCoord(yv, targetLog)) continue;
+                        if (xv < xMin) xMin = xv;
+                        if (xv > xMax) xMax = xv;
+                        if (secondary) {
+                            if (yv < y2Min) y2Min = yv;
+                            if (yv > y2Max) y2Max = yv;
+                        } else {
+                            if (yv < yMin) yMin = yv;
+                            if (yv > yMax) yMax = yv;
+                        }
+                    }
+                }
+                case BarTrace bar -> {
+                    if (secondary) hasBarY2 = true;
+                    else hasBar = true;
+                    int n = bar.pointCount();
+                    DoubleColumn xs = bar.x(), ys = bar.y();
+                    for (int i = 0; i < n; i++) {
+                        double xv = xs.get(i), yv = ys.get(i);
+                        if (!validCoord(xv, xLog) || !validCoord(yv, targetLog)) continue;
+                        if (xv - 0.5 < xMin) xMin = xv - 0.5;
+                        if (xv + 0.5 > xMax) xMax = xv + 0.5;
+                        if (barMode == BarMode.STACK && !targetLog) {
+                            long key = Math.round(xv * 1e4);
+                            var posMap = secondary ? posStackY2 : posStackY;
+                            var negMap = secondary ? negStackY2 : negStackY;
+                            if (yv >= 0.0) {
+                                double sum = posMap.getOrDefault(key, 0.0) + yv;
+                                posMap.put(key, sum);
+                                yv = sum;
+                            } else {
+                                double sum = negMap.getOrDefault(key, 0.0) + yv;
+                                negMap.put(key, sum);
+                                yv = sum;
+                            }
+                        }
+                        if (secondary) {
+                            if (yv < y2Min) y2Min = yv;
+                            if (yv > y2Max) y2Max = yv;
+                        } else {
+                            if (yv < yMin) yMin = yv;
+                            if (yv > yMax) yMax = yv;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (hasBar && !yLog && Double.isFinite(yMin)) {
+            yMin = Math.min(yMin, 0.0);
+            yMax = Math.max(yMax, 0.0);
+        }
+        if (hasBarY2 && !y2Log && Double.isFinite(y2Min)) {
+            y2Min = Math.min(y2Min, 0.0);
+            y2Max = Math.max(y2Max, 0.0);
+        }
+
+        // Expand slightly to keep reference annotations visible when inside domain.
+        for (var ann : annotations) {
+            boolean secondary = ann.yAxis() == YAxisSlot.SECONDARY;
+            switch (ann.kind()) {
+                case HORIZONTAL_LINE, HORIZONTAL_BAND -> {
+                    boolean targetLog = secondary ? y2Log : yLog;
+                    if (validCoord(ann.start(), targetLog)) {
+                        if (secondary) {
+                            if (ann.start() < y2Min) y2Min = ann.start();
+                            if (ann.end() > y2Max) y2Max = ann.end();
+                        } else {
+                            if (ann.start() < yMin) yMin = ann.start();
+                            if (ann.end() > yMax) yMax = ann.end();
+                        }
+                    }
+                }
+                case VERTICAL_LINE, VERTICAL_BAND -> {
+                    if (validCoord(ann.start(), xLog) && validCoord(ann.end(), xLog)) {
+                        if (ann.start() < xMin) xMin = ann.start();
+                        if (ann.end() > xMax) xMax = ann.end();
+                    }
+                }
+            }
+        }
+
+        AxisRange rx;
+        if (xAxis.fixedRange() != null) {
+            rx = xAxis.fixedRange();
+        } else if (xAxis.scale() instanceof CategoryScale cat) {
+            rx = cat.fullRange();
+        } else {
+            rx = finalizeRange(xMin, xMax, xAxis.autoscalePadding(), xLog);
+        }
+
+        AxisRange ry = yAxis.fixedRange() != null
+                ? yAxis.fixedRange()
+                : finalizeRange(yMin, yMax, yAxis.autoscalePadding(), yLog);
+
+        @Nullable AxisRange ry2 = null;
+        if (y2Spec != null) {
+            ry2 = y2Spec.fixedRange() != null
+                    ? y2Spec.fixedRange()
+                    : finalizeRange(y2Min, y2Max, y2Spec.autoscalePadding(), y2Log);
+        }
+        return new AutoRanges(rx, ry, ry2);
+    }
+
+    /// Checks whether a coordinate is valid for the target scale.
+    private static boolean validCoord(double value, boolean isLog) {
+        return Double.isFinite(value) && (!isLog || value > 0.0);
+    }
+
+    /// Applies padding and safeguards degenerate/logarithmic intervals.
+    private static AxisRange finalizeRange(double min, double max, double padding, boolean isLog) {
+        if (!Double.isFinite(min) || !Double.isFinite(max)) {
+            return isLog ? new AxisRange(1.0, 100.0) : new AxisRange(0.0, 1.0);
+        }
+        if (isLog) {
+            double lo = Math.max(1e-300, min);
+            double hi = Math.max(lo * 1.1, max);
+            double lnLo = Math.log(lo);
+            double lnHi = Math.log(hi);
+            double lnSpan = lnHi - lnLo;
+            double pad = lnSpan * padding;
+            double outLo = Math.exp(lnLo - pad);
+            double outHi = Math.exp(lnHi + pad);
+            return outLo > 0.0 && outHi > outLo && Double.isFinite(outLo) && Double.isFinite(outHi)
+                    ? new AxisRange(outLo, outHi)
+                    : new AxisRange(lo, hi);
+        }
+        return AxisRange.safe(min, max).padded(padding);
+    }
+
+    /// Mutable fluent builder producing immutable {@link CartesianPlotModel} instances.
+    @NotNullByDefault
+    public static final class Builder {
+        /// Title string.
+        private String title = "";
+        /// Subtitle string.
+        private String subtitle = "";
+        /// X axis spec.
+        private AxisSpec xAxis = AxisSpec.linear();
+        /// Primary Y axis spec.
+        private AxisSpec yAxis = AxisSpec.linear();
+        /// Optional secondary Y axis spec.
+        private @Nullable AxisSpec secondaryYAxis;
+        /// Trace list.
+        private final List<Trace> traces = new ArrayList<>();
+        /// Annotation list.
+        private final List<ReferenceAnnotation> annotations = new ArrayList<>();
+        /// Bar arrangement mode.
+        private BarMode barMode = BarMode.GROUP;
+        /// Categorical palette.
+        private ChartPalette palette = ChartPalette.OKABE_ITO;
+        /// Legend placement.
+        private LegendPosition legendPosition = LegendPosition.TOP;
+        /// ModeBar enabled flag.
+        private boolean showModeBar = true;
+        /// Crosshair/tooltip enabled flag.
+        private boolean showCrosshair = true;
+
+        /// Sets the main plot title.
+        public Builder title(String value) { this.title = Objects.requireNonNull(value); return this; }
+        /// Sets the subtitle displayed beneath the title.
+        public Builder subtitle(String value) { this.subtitle = Objects.requireNonNull(value); return this; }
+        /// Configures the horizontal axis.
+        public Builder xAxis(AxisSpec spec) { this.xAxis = Objects.requireNonNull(spec); return this; }
+        /// Configures the primary left vertical axis.
+        public Builder yAxis(AxisSpec spec) { this.yAxis = Objects.requireNonNull(spec); return this; }
+        /// Configures an optional secondary right vertical axis.
+        public Builder secondaryYAxis(@Nullable AxisSpec spec) { this.secondaryYAxis = spec; return this; }
+        /// Appends a single trace.
+        public Builder addTrace(Trace trace) { this.traces.add(Objects.requireNonNull(trace)); return this; }
+        /// Appends multiple traces in order.
+        public Builder addTraces(List<? extends Trace> list) {
+            for (var t : list) addTrace(t);
+            return this;
+        }
+        /// Appends a reference annotation.
+        public Builder addAnnotation(ReferenceAnnotation annotation) {
+            this.annotations.add(Objects.requireNonNull(annotation));
+            return this;
+        }
+        /// Sets the multi-series bar layout mode.
+        public Builder barMode(BarMode mode) { this.barMode = Objects.requireNonNull(mode); return this; }
+        /// Sets the categorical fallback palette.
+        public Builder palette(ChartPalette value) { this.palette = Objects.requireNonNull(value); return this; }
+        /// Sets legend placement.
+        public Builder legendPosition(LegendPosition position) { this.legendPosition = Objects.requireNonNull(position); return this; }
+        /// Shows or hides the floating ModeBar.
+        public Builder showModeBar(boolean show) { this.showModeBar = show; return this; }
+        /// Enables or disables the unified hover crosshair and tooltip.
+        public Builder showCrosshair(boolean show) { this.showCrosshair = show; return this; }
+
+        /// Freezes this builder into an immutable {@link CartesianPlotModel}.
+        public CartesianPlotModel build() {
+            return new CartesianPlotModel(this);
+        }
+    }
+}

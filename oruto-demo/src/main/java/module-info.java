@@ -8,6 +8,7 @@ module cloud.oruto.demo {
     requires cloud.oruto.platform.web;
     requires cloud.oruto.devtools;
     requires cloud.oruto.widgets;
+    requires cloud.oruto.charts;
     requires cloud.oruto.render.cpu;
     requires cloud.oruto.render.gpu;
     requires cloud.oruto.image;

@@ -1,0 +1,12 @@
+package cloud.oruto.charts;
+
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Primary drag interaction tool active inside a {@link CartesianChart} plot area.
+@NotNullByDefault
+public enum ChartTool {
+    /// Dragging draws a selection rectangle to perform smart 1D/2D zoom.
+    ZOOM_BOX,
+    /// Dragging translates the visible X and Y axis ranges.
+    PAN
+}

@@ -72,7 +72,7 @@ final class DemoSmokeHarness {
         session.runtime().runEventBatch(() -> state.theme.set(Themes.dark().withDensity(Density.COMPACT)));
         session.commit();
         utility.checkPreview();
-        for (int page : List.of(1, 2, 3, 4, 5, 6, 7, 0)) {
+        for (int page : List.of(1, 2, 3, 4, 5, 6, 7, 8, 0)) {
             session.runtime().runEventBatch(() -> state.page.set(page));
             session.commit();
             if (page == GalleryState.PAGE_EDITOR) {

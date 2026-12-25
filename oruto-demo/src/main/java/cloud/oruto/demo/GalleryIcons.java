@@ -41,6 +41,8 @@ final class GalleryIcons {
         WEBVIEW,
         /// Monitor window icon for Desktop & Input.
         DESKTOP,
+        /// Bar and trend line icon for Interactive Charts.
+        CHARTS,
         /// Play triangle glyph.
         PLAY,
         /// Pause bars glyph.
@@ -143,6 +145,16 @@ final class GalleryIcons {
                     p.moveTo(5.5f, 13.5f); p.lineTo(10.5f, 13.5f);
                     p.moveTo(8f, 11f); p.lineTo(8f, 13.5f);
                     c.strokePath(p.build(), stroke, brush);
+                }
+                case CHARTS -> {
+                    var p = Path.builder();
+                    p.moveTo(2.2f, 2.5f); p.lineTo(2.2f, 13.5f); p.lineTo(13.8f, 13.5f);
+                    p.moveTo(4.5f, 10.5f); p.lineTo(7.2f, 7.2f); p.lineTo(9.8f, 8.8f); p.lineTo(13.2f, 4.2f);
+                    c.strokePath(p.build(), stroke, brush);
+                    c.fillCircle(4.5f, 10.5f, 1.0f, brush);
+                    c.fillCircle(7.2f, 7.2f, 1.0f, brush);
+                    c.fillCircle(9.8f, 8.8f, 1.0f, brush);
+                    c.fillCircle(13.2f, 4.2f, 1.0f, brush);
                 }
                 case PLAY -> {
                     var p = Path.builder();

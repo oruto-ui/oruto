@@ -51,8 +51,10 @@ final class GalleryState {
     static final int PAGE_WEBVIEW = 6;
     /// Window backdrops, host telemetry, capture/pin, monitor topology, tray, and gamepad page.
     static final int PAGE_DESKTOP = 7;
+    /// Interactive Plotly-style charts, 100k-point decimation, linked sync, and bubble scatter page.
+    static final int PAGE_CHARTS = 8;
     /// Total number of gallery navigation destinations.
-    static final int PAGE_COUNT = 8;
+    static final int PAGE_COUNT = 9;
 
     /// Number of deterministically generated virtualized catalog entries.
     static final int CATALOG_SIZE = 25_000;

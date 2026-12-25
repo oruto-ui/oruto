@@ -635,6 +635,9 @@ final class OrutoShowcase {
                 case GalleryState.PAGE_GRAPHICS -> GraphicsPage.build(state, imageStore, this::activeBackendLabel);
                 case GalleryState.PAGE_WEBVIEW -> WebViewPage.build(state, host, session, fonts);
                 case GalleryState.PAGE_DESKTOP -> DesktopPage.build(state, utility, window);
+                case GalleryState.PAGE_CHARTS -> ChartsPage.build(state,
+                        chartScene -> exportScenePdfAsync(chartScene, "oruto-chart-export.pdf",
+                                window, session, jobs, fonts, imageStore));
                 default -> OverviewPage.build(state, state::selectLanguage, activeFontPicker, fontOpener);
             };
             if (current == GalleryState.PAGE_COLLECTIONS || current == GalleryState.PAGE_EDITOR
@@ -907,7 +910,8 @@ final class OrutoShowcase {
                 navGroup(m.navEngine(), List.of(
                         new NavSpec(GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS, m.navGraphics()),
                         new NavSpec(GalleryState.PAGE_WEBVIEW, GalleryIcons.Icon.WEBVIEW, m.navWebview()),
-                        new NavSpec(GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP, m.navDesktop()))));
+                        new NavSpec(GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP, m.navDesktop()),
+                        new NavSpec(GalleryState.PAGE_CHARTS, GalleryIcons.Icon.CHARTS, m.navCharts()))));
 
         var navScroll = state.vertical()
                 ? ScrollView.of(navContent).fitHeight(true)
@@ -1064,6 +1068,13 @@ final class OrutoShowcase {
                                 DemoFonts fonts, DemoImageStore imageStore) {
         @Nullable var scene = session.runtime().lastScene();
         if (scene == null) return;
+        exportScenePdfAsync(scene, "oruto-gallery-export.pdf", window, session, jobs, fonts, imageStore);
+    }
+
+    /// Exports a specific immutable {@link Scene} snapshot (full window or isolated chart) to vector PDF.
+    private void exportScenePdfAsync(cloud.oruto.scene.tree.Scene scene, String defaultFileName,
+                                     WindowSurface window, WindowHostSession session, ExecutorService jobs,
+                                     DemoFonts fonts, DemoImageStore imageStore) {
         var root = Objects.requireNonNull(session.runtime().root());
         var env = root.environment();
         var ui = env.get(Environment.UI_EXECUTOR);
@@ -1090,14 +1101,14 @@ final class OrutoShowcase {
             }
         };
         if (dialogs == null) {
-            writePdf.accept(Path.of("oruto-gallery-export.pdf"));
+            writePdf.accept(Path.of(defaultFileName));
             return;
         }
         var filter = new FileFilter(m.pdfFiles(), List.of("pdf"));
-        var request = FileDialogRequest.save(m.pdfExportDlg(), "oruto-gallery-export.pdf", filter);
+        var request = FileDialogRequest.save(m.pdfExportDlg(), defaultFileName, filter);
         dialogs.showFileDialog(window, request).whenCompleteAsync((files, failure) -> {
             if (failure != null) {
-                state.toasts.show(ToastRequest.error(m.pdfExportFailed("oruto-gallery-export.pdf")));
+                state.toasts.show(ToastRequest.error(m.pdfExportFailed(defaultFileName)));
                 return;
             }
             if (!files.isEmpty()) writePdf.accept(files.getFirst());
@@ -1160,7 +1171,7 @@ final class OrutoShowcase {
                                     @Nullable DevToolsSession tools, StudioMessages m, Runnable reset) {
         var commands = new ArrayList<CommandItem>();
         var pages = List.of(m.navOverview(), m.navControls(), m.navTypography(), m.navCollections(),
-                m.navEditor(), m.navGraphics(), m.navWebview(), m.navDesktop());
+                m.navEditor(), m.navGraphics(), m.navWebview(), m.navDesktop(), m.navCharts());
         for (int i = 0; i < pages.size(); i++) {
             int page = i;
             commands.add(CommandItem.of("page-" + page, pages.get(page), () -> state.page.set(page))
