@@ -62,6 +62,8 @@ public final class Gpu3dSceneRenderer implements AutoCloseable {
     private final Set<MeshKey> seenMeshes = new HashSet<>();
     /// Texture IDs touched in the latest render call.
     private final Set<Long> seenTextures = new HashSet<>();
+    /// Monotonic render call counter used for deferred fence-safe cache eviction.
+    private long frameCounter;
     /// Whether {@link #close()} has already released resources.
     private boolean closed;
 
@@ -100,6 +102,8 @@ public final class Gpu3dSceneRenderer implements AutoCloseable {
         translucent.clear();
         seenMeshes.clear();
         seenTextures.clear();
+        frameCounter++;
+        long completedFence = device.completedFence();
 
         Vec3 camPos = scene.camera().position();
         List<Node3d> nodes = scene.nodes();
@@ -129,10 +133,10 @@ public final class Gpu3dSceneRenderer implements AutoCloseable {
         Color gndLin = lights.ambientGround().toLinearSrgb();
         int slot = 0;
         for (int i = 0; i < opaque.size(); i++) {
-            packUniform(slot++, opaque.get(i), vp, lights, keyLin, skyLin, gndLin);
+            packUniform(slot++, opaque.get(i), vp, camPos, lights, keyLin, skyLin, gndLin);
         }
         for (int i = 0; i < translucent.size(); i++) {
-            packUniform(slot++, translucent.get(i).node(), vp, lights, keyLin, skyLin, gndLin);
+            packUniform(slot++, translucent.get(i).node(), vp, camPos, lights, keyLin, skyLin, gndLin);
         }
         if (totalDraws > 0) {
             long bytes = (long) totalDraws * Gpu3dPipelineKind.UNIFORM_SIZE_BYTES;
@@ -141,11 +145,12 @@ public final class Gpu3dSceneRenderer implements AutoCloseable {
 
         // Upload any missing mesh buffers and albedo textures before beginning the render pass.
         for (int i = 0; i < opaque.size(); i++) {
-            prepareNodeResources(opaque.get(i));
+            prepareNodeResources(opaque.get(i), completedFence);
         }
         for (int i = 0; i < translucent.size(); i++) {
-            prepareNodeResources(translucent.get(i).node());
+            prepareNodeResources(translucent.get(i).node(), completedFence);
         }
+        sweepRetired(completedFence);
 
         GpuViewport viewport = new GpuViewport(0, 0, width, height);
         cap3d.begin3dPass(colorTarget, depthTarget, GpuLoadOp.clear(scene.backgroundColor()), true, 1.0f, viewport);
@@ -181,7 +186,7 @@ public final class Gpu3dSceneRenderer implements AutoCloseable {
     }
 
     /// Packs one 256-byte std140 {@code Mesh3dUniforms} block matching {@code Oruto3dShaders}.
-    private void packUniform(int slot, Node3d node, Mat4 vp, LightRig3d lights,
+    private void packUniform(int slot, Node3d node, Mat4 vp, Vec3 camPos, LightRig3d lights,
                              Color keyLin, Color skyLin, Color gndLin) {
         long base = (long) slot * Gpu3dPipelineKind.UNIFORM_SIZE_BYTES;
         Mat4 model = node.transform();
@@ -189,6 +194,10 @@ public final class Gpu3dSceneRenderer implements AutoCloseable {
         mvp.writeRows(uniformStage, base);
         model.writeRows(uniformStage, base + 64L);
         model.writeNormalRows(uniformStage, base + 128L);
+        // Pack world-space camera position in normalMat0..2.w so orthographic and perspective lighting agree.
+        uniformStage.set(ValueLayout.JAVA_FLOAT_UNALIGNED, base + 140L, camPos.x());
+        uniformStage.set(ValueLayout.JAVA_FLOAT_UNALIGNED, base + 156L, camPos.y());
+        uniformStage.set(ValueLayout.JAVA_FLOAT_UNALIGNED, base + 172L, camPos.z());
 
         Vec3 lDir = lights.keyDirection();
         writeVec4(uniformStage, base + 176L, lDir.x(), lDir.y(), lDir.z(), 0f);
@@ -210,20 +219,56 @@ public final class Gpu3dSceneRenderer implements AutoCloseable {
     }
 
     /// Uploads and caches mesh buffers and albedo textures referenced by {@code node}.
-    private void prepareNodeResources(Node3d node) {
+    private void prepareNodeResources(Node3d node, long completedFence) {
         Mesh3d mesh = node.mesh();
         Material3d mat = node.material();
         int tintRgba = mat.baseColor().toRgba8();
         MeshKey key = new MeshKey(mesh.revisionId(), tintRgba);
         seenMeshes.add(key);
-        if (!meshCache.containsKey(key)) {
-            meshCache.put(key, uploadMesh(mesh, mat.baseColor()));
+        CachedMesh cachedMesh = meshCache.get(key);
+        if (cachedMesh == null) {
+            cachedMesh = uploadMesh(mesh, mat.baseColor());
+            meshCache.put(key, cachedMesh);
         }
+        cachedMesh.touch(frameCounter, completedFence);
         @Nullable Texture3d tex = mat.albedoTexture();
         if (tex != null) {
             seenTextures.add(tex.id());
-            if (!textureCache.containsKey(tex.id())) {
-                textureCache.put(tex.id(), uploadTexture(tex));
+            CachedTexture cachedTex = textureCache.get(tex.id());
+            if (cachedTex == null) {
+                cachedTex = uploadTexture(tex);
+                textureCache.put(tex.id(), cachedTex);
+            }
+            cachedTex.touch(frameCounter, completedFence);
+        }
+    }
+
+    /// Reclaims unused cached meshes and textures once both frame age and completed fence have safely advanced.
+    private void sweepRetired(long completedFence) {
+        if (meshCache.size() > seenMeshes.size()) {
+            var meshIt = meshCache.entrySet().iterator();
+            while (meshIt.hasNext()) {
+                var entry = meshIt.next();
+                CachedMesh cm = entry.getValue();
+                if (!seenMeshes.contains(entry.getKey())
+                        && frameCounter - cm.lastFrame >= 4L
+                        && completedFence >= cm.lastSubmitCompletedFence + 3L) {
+                    cm.close();
+                    meshIt.remove();
+                }
+            }
+        }
+        if (textureCache.size() > seenTextures.size()) {
+            var texIt = textureCache.entrySet().iterator();
+            while (texIt.hasNext()) {
+                var entry = texIt.next();
+                CachedTexture ct = entry.getValue();
+                if (!seenTextures.contains(entry.getKey())
+                        && frameCounter - ct.lastFrame >= 4L
+                        && completedFence >= ct.lastSubmitCompletedFence + 3L) {
+                    ct.texture().close();
+                    texIt.remove();
+                }
             }
         }
     }
@@ -348,8 +393,32 @@ public final class Gpu3dSceneRenderer implements AutoCloseable {
 
     /// Uploaded GPU vertex + index buffers for one mesh variant.
     @NotNullByDefault
-    private record CachedMesh(GpuBuffer vertexBuffer, GpuBuffer indexBuffer, int vertexCount, int indexCount)
-            implements AutoCloseable {
+    private static final class CachedMesh implements AutoCloseable {
+        private final GpuBuffer vertexBuffer;
+        private final GpuBuffer indexBuffer;
+        private final int vertexCount;
+        private final int indexCount;
+        private long lastFrame;
+        private long lastSubmitCompletedFence;
+
+        /// Creates a tracked mesh cache entry.
+        CachedMesh(GpuBuffer vertexBuffer, GpuBuffer indexBuffer, int vertexCount, int indexCount) {
+            this.vertexBuffer = vertexBuffer;
+            this.indexBuffer = indexBuffer;
+            this.vertexCount = vertexCount;
+            this.indexCount = indexCount;
+        }
+
+        GpuBuffer vertexBuffer() { return vertexBuffer; }
+        GpuBuffer indexBuffer() { return indexBuffer; }
+        int vertexCount() { return vertexCount; }
+        int indexCount() { return indexCount; }
+
+        void touch(long frame, long completedFence) {
+            this.lastFrame = frame;
+            this.lastSubmitCompletedFence = completedFence;
+        }
+
         /// Releases both GPU buffers.
         @Override
         public void close() {
@@ -361,7 +430,23 @@ public final class Gpu3dSceneRenderer implements AutoCloseable {
 
     /// Uploaded GPU albedo texture handle.
     @NotNullByDefault
-    private record CachedTexture(GpuTexture texture) {}
+    private static final class CachedTexture {
+        private final GpuTexture texture;
+        private long lastFrame;
+        private long lastSubmitCompletedFence;
+
+        /// Creates a tracked texture cache entry.
+        CachedTexture(GpuTexture texture) {
+            this.texture = texture;
+        }
+
+        GpuTexture texture() { return texture; }
+
+        void touch(long frame, long completedFence) {
+            this.lastFrame = frame;
+            this.lastSubmitCompletedFence = completedFence;
+        }
+    }
 
     /// Distance sort wrapper for translucent nodes.
     @NotNullByDefault

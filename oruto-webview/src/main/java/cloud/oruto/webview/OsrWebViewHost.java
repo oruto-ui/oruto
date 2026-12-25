@@ -37,6 +37,8 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
     private boolean focused, composing;
     /// Active drag pointer captured by this browser surface, or -1.
     private int dragPointer = -1;
+    /// True after {@link #onUnmount()} detaches the host from the UI thread.
+    private volatile boolean unmounted;
     /// Owner UI thread recorded during mount for synchronous same-thread cursor updates.
     private volatile @Nullable Thread uiThread;
     /// UI executor captured during mount for safe off-thread cursor updates.
@@ -73,6 +75,7 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
     /// Attaches both the input and rendering endpoints.
     @Override protected void onMount() {
         super.onMount();
+        unmounted = false;
         uiThread = Thread.currentThread();
         uiExecutor = environment().get(cloud.oruto.core.environment.Environment.UI_EXECUTOR);
         controller.osr = this;
@@ -102,8 +105,15 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
 
     /// Removes all producer endpoints.
     @Override protected void onUnmount() {
-        if (remove != null) remove.run();
-        dragPointer = -1;
+        unmounted = true;
+        if (remove != null) {
+            remove.run();
+            remove = null;
+        }
+        if (dragPointer >= 0) {
+            runtime().inputDispatcher().releasePointerCapture(dragPointer);
+            dragPointer = -1;
+        }
         uiThread = null;
         uiExecutor = null;
         super.onUnmount();
@@ -112,16 +122,14 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
     }
     /// Updates the browser cursor synchronously on the UI thread, or marshals from worker threads.
     public void cursorShape(CursorShape value) {
+        if (unmounted) return;
         @Nullable Thread owner = uiThread;
         if (owner != Thread.currentThread()) {
+            if (owner == null) return;
             @Nullable var exec = uiExecutor;
-            if (owner == null) {
-                style(s -> s.cursor(value));
-                return;
-            }
             if (exec != null) {
                 exec.execute(() -> {
-                    if (isMounted()) style(s -> s.cursor(value));
+                    if (!unmounted && isMounted()) style(s -> s.cursor(value));
                 });
             }
             return;
@@ -140,7 +148,7 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
         @Nullable var exec = uiExecutor;
         if (exec != null) {
             exec.execute(() -> {
-                if (isMounted()) style(s -> s.cursor(value));
+                if (!unmounted && isMounted()) style(s -> s.cursor(value));
             });
         }
     }

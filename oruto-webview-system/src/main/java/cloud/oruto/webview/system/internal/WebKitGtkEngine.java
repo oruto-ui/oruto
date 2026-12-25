@@ -29,10 +29,14 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
     private static final Map<Long, WebKitGtkEngine> LIVE = new ConcurrentHashMap<>();
     /// Outstanding JavaScript operations.
     private static final Map<Long, CompletableFuture<String>> PENDING = new ConcurrentHashMap<>();
+    /// Active view counts per event loop so multiple views share one GLib polling timer.
+    private static final Map<HostEventLoop, java.util.concurrent.atomic.AtomicInteger> POLL_COUNTS = new ConcurrentHashMap<>();
     /// Current view token.
     private final MemorySegment token = MemorySegment.ofAddress(IDS.incrementAndGet());
     /// Scripts belonging to this view.
     private final Set<Long> scripts = ConcurrentHashMap.newKeySet();
+    /// Latest navigation loading flag used when title changes independently of load events.
+    private volatile boolean loading;
     /// Native callback entry points live beyond asynchronous teardown.
     @NotNullByDefault
     private static final class Hooks {
@@ -40,6 +44,8 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
         static final MemorySegment MESSAGE = stub("vppp", MethodHandles.lookup().in(WebKitGtkEngine.class), "message", Arena.global());
         /// Load state.
         static final MemorySegment LOAD = stub("vpip", MethodHandles.lookup().in(WebKitGtkEngine.class), "load", Arena.global());
+        /// Dynamic title notification.
+        static final MemorySegment TITLE = stub("vppp", MethodHandles.lookup().in(WebKitGtkEngine.class), "titleChanged", Arena.global());
         /// Scheme dispatch.
         static final MemorySegment RESOURCE = stub("vpp", MethodHandles.lookup().in(WebKitGtkEngine.class), "resource", Arena.global());
         /// Script completion.
@@ -121,6 +127,7 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
             var manager = ptr("webkit_web_view_get_user_content_manager", web);
             connect(a, manager, "script-message-received::oruto", Hooks.MESSAGE);
             connect(a, web, "load-changed", Hooks.LOAD);
+            connect(a, web, "notify::title", Hooks.TITLE);
             connect(a, web, "create", Hooks.CREATE);
             call("ipp", fn("webkit_user_content_manager_register_script_message_handler"), manager, a.allocateFrom("oruto"));
             var script = (MemorySegment)call("ppiipp", fn("webkit_user_script_new"),
@@ -136,18 +143,27 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
             invoke("gtk_widget_show_all", window);
             value.setPlacementListener(p -> resize(p.physicalBounds().width()/p.scaleFactor(),
                     p.physicalBounds().height()/p.scaleFactor(), p.scaleFactor()));
-            schedule();
+            if (POLL_COUNTS.computeIfAbsent(loop, key -> new java.util.concurrent.atomic.AtomicInteger())
+                    .getAndIncrement() == 0) {
+                schedule(loop);
+            }
         } catch (RuntimeException | Error failure) { close(); throw failure; }
     }
 
-    /// At most one pending turn per live view.
-    private void schedule() {
+    /// At most one shared polling turn per active host event loop.
+    private static void schedule(HostEventLoop targetLoop) {
         CompletableFuture.delayedExecutor(16, TimeUnit.MILLISECONDS).execute(() -> {
-            if (!closed) loop.post(() -> {
-                if (closed) return;
-                for (int i = 0; i < 64 && !closed; i++)
+            @Nullable var count = POLL_COUNTS.get(targetLoop);
+            if (count == null || count.get() <= 0) return;
+            targetLoop.post(() -> {
+                @Nullable var active = POLL_COUNTS.get(targetLoop);
+                if (active == null || active.get() <= 0) return;
+                for (int i = 0; i < 64; i++) {
+                    @Nullable var still = POLL_COUNTS.get(targetLoop);
+                    if (still == null || still.get() <= 0) return;
                     if (WebViewSystemMetadata.iteration(fn("g_main_context_iteration"), NULL, 0) == 0) break;
-                if (!closed) schedule();
+                }
+                schedule(targetLoop);
             });
         });
     }
@@ -184,15 +200,28 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
     private static void load(MemorySegment view, int event, MemorySegment id) {
         try {
             var owner = LIVE.get(id.address());
-            if (owner != null && !owner.closed && view.address() != 0) {
-                owner.host.onStateChanged(new WebViewState(utf8(ptr("webkit_web_view_get_uri", view)),
-                        utf8(ptr("webkit_web_view_get_title", view)), event != 3, event == 3 ? 1 : 0,
-                        (int)call("ip", fn("webkit_web_view_can_go_back"), view) != 0,
-                        (int)call("ip", fn("webkit_web_view_can_go_forward"), view) != 0));
-            }
+            if (owner == null || owner.closed || view.address() == 0) return;
+            boolean busy = event != 3;
+            owner.loading = busy;
+            owner.host.onStateChanged(new WebViewState(utf8(ptr("webkit_web_view_get_uri", view)),
+                    utf8(ptr("webkit_web_view_get_title", view)), busy, busy ? 0 : 1,
+                    (int)call("ip", fn("webkit_web_view_can_go_back"), view) != 0,
+                    (int)call("ip", fn("webkit_web_view_can_go_forward"), view) != 0));
         } catch (Throwable ignored) { }
     }
-    /// Responds with a GLib-owned copy of application bytes.
+    /// Publishes dynamic title updates triggered via {@code notify::title}.
+    private static void titleChanged(MemorySegment view, MemorySegment pspec, MemorySegment id) {
+        try {
+            var owner = LIVE.get(id.address());
+            if (owner == null || owner.closed || view.address() == 0) return;
+            boolean busy = owner.loading;
+            owner.host.onStateChanged(new WebViewState(utf8(ptr("webkit_web_view_get_uri", view)),
+                    utf8(ptr("webkit_web_view_get_title", view)), busy, busy ? 0 : 1,
+                    (int)call("ip", fn("webkit_web_view_can_go_back"), view) != 0,
+                    (int)call("ip", fn("webkit_web_view_can_go_forward"), view) != 0));
+        } catch (Throwable ignored) { }
+    }
+    /// Responds with a GLib-owned copy of application bytes and preserves HTTP status when supported.
     private static void resource(MemorySegment request, MemorySegment id) {
         try (var a = Arena.ofConfined()) {
             var owner = LIVE.get(id.address());
@@ -210,9 +239,25 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
                     a.allocateFrom(JAVA_BYTE, data), (long)data.length);
             var stream = ptr("g_memory_input_stream_new_from_bytes", bytes);
             invoke("g_bytes_unref", bytes);
-            try { call("vpplp", fn("webkit_uri_scheme_request_finish"), request, stream, (long)data.length,
-                    a.allocateFrom(response.mimeType())); }
-            finally { invoke("g_object_unref", stream); }
+            try {
+                var lib = Objects.requireNonNull(libraries);
+                var respNew = lib.find("webkit_uri_scheme_response_new");
+                var finishWithResp = lib.find("webkit_uri_scheme_request_finish_with_response");
+                var setStatus = lib.find("webkit_uri_scheme_response_set_status");
+                var setContentType = lib.find("webkit_uri_scheme_response_set_content_type");
+                if (respNew.isPresent() && finishWithResp.isPresent() && setStatus.isPresent() && setContentType.isPresent()) {
+                    var resp = (MemorySegment)call("ppl", respNew.get(), stream, (long)data.length);
+                    try {
+                        call("vpip", setStatus.get(), resp, response.status(),
+                                a.allocateFrom(response.status() == 200 ? "OK" : "Response"));
+                        call("vpp", setContentType.get(), resp, a.allocateFrom(response.mimeType()));
+                        call("vppp", finishWithResp.get(), request, resp, NULL);
+                    } finally { invoke("g_object_unref", resp); }
+                } else {
+                    call("vpplp", fn("webkit_uri_scheme_request_finish"), request, stream, (long)data.length,
+                            a.allocateFrom(response.mimeType()));
+                }
+            } finally { invoke("g_object_unref", stream); }
         } catch (Throwable ignored) { }
     }
     /// Serializes JSC results as JSON.
@@ -286,6 +331,10 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
         if (closed) return;
         closed = true;
         LIVE.remove(token.address());
+        @Nullable var count = POLL_COUNTS.get(loop);
+        if (count != null && count.decrementAndGet() <= 0) {
+            POLL_COUNTS.remove(loop, count);
+        }
         if (slot != null) slot.setPlacementListener(null);
         slot = null;
         for (long id : scripts) {

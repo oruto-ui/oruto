@@ -132,6 +132,18 @@ public final class SankeyLayout {
             double v = Math.max(inFlow[i], outFlow[i]);
             nodeH[i] = Math.max(6f, (float) (v * scale));
         }
+        // Rescale any column that overflows area.height() after minimum-height clamping.
+        for (int c = 0; c < colCount; c++) {
+            var group = columns.get(c);
+            float padTotal = Math.max(0, group.size() - 1) * model.nodePadding();
+            float avail = Math.max(1f, area.height() - padTotal);
+            float sumH = 0f;
+            for (int idx : group) sumH += nodeH[idx];
+            if (sumH > avail) {
+                float factor = avail / sumH;
+                for (int idx : group) nodeH[idx] *= factor;
+            }
+        }
 
         // Initial top-to-bottom placement per column.
         for (int c = 0; c < colCount; c++) {

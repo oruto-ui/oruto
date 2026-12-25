@@ -26,8 +26,16 @@ public final class DevToolsClock implements LongUnaryOperator {
     /// Whether removing the clock would preserve the current timeline.
     boolean atHostTime() { return scaled == raw; }
 
-    /// Last unscaled timestamp for telemetry.
-    public long nowNanos() { return raw; }
+    /// Last unscaled timestamp for telemetry, falling back to {@link System#nanoTime()} before the first tick.
+    public long nowNanos() { return started ? raw : System.nanoTime(); }
+
+    /// Clears accumulated clock state when detaching so reopening starts from the next host timestamp.
+    void reset() {
+        started = false;
+        raw = 0L;
+        scaled = 0L;
+        scale = 1f;
+    }
 
     /// Preserves the host origin and ignores stale samples.
     @Override public long applyAsLong(long now) {

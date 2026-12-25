@@ -88,7 +88,7 @@ final class ExtendedTracePainter {
             boolean inc = c >= o;
             boolean selected = !hasSelection || selection.contains(trace.id(), i);
             float alpha = trace.opacity() * (selected ? 1f : 0.28f);
-            Color col = withAlpha(inc ? upBase : downBase, alpha);
+            Color col = ChartChrome.withAlpha(inc ? upBase : downBase, alpha);
             var brush = Brush.solid(col);
 
             float topWick = Math.min(pyH, pyL);
@@ -157,6 +157,11 @@ final class ExtendedTracePainter {
         var formatter = trace.valueFormatter();
         int vertices = 0;
 
+        double[] halfX = new double[cols];
+        for (int c = 0; c < cols; c++) {
+            halfX[c] = cellHalfExtent(xs, c);
+        }
+
         for (int r = 0; r < rows; r++) {
             double yc = ys.get(r);
             double hy = cellHalfExtent(ys, r);
@@ -171,7 +176,7 @@ final class ExtendedTracePainter {
                 double val = trace.valueAt(c, r);
                 if (!Double.isFinite(val)) continue;
                 double xc = xs.get(c);
-                double hx = cellHalfExtent(xs, c);
+                double hx = halfX[c];
                 float px0 = (float) layout.xToScreen(xc - hx);
                 float px1 = (float) layout.xToScreen(xc + hx);
                 if (!Float.isFinite(px0) || !Float.isFinite(px1)) continue;
@@ -179,7 +184,7 @@ final class ExtendedTracePainter {
                 float cellW = Math.max(0.5f, Math.abs(px1 - px0) - gap);
                 if (left + cellW < layout.plotRect.x() || left > layout.plotRect.maxX()) continue;
 
-                Color fill = withAlpha(scale.sample((val - zMin) / zSpan), trace.opacity());
+                Color fill = ChartChrome.withAlpha(scale.sample((val - zMin) / zSpan), trace.opacity());
                 canvas.fillRect(new Rect(left, top, cellW, cellH), Brush.solid(fill));
                 vertices += 4;
 
@@ -259,7 +264,7 @@ final class ExtendedTracePainter {
         Color decCol = trace.decreasingColor() != null ? trace.decreasingColor() : palette.negative();
         Color totCol = trace.totalColor() != null ? trace.totalColor() : palette.accent();
         var connStroke = Stroke.width(1f).dashed(3f, 2.5f);
-        var connBrush = Brush.solid(withAlpha(palette.borderStrong(), 0.7f));
+        var connBrush = Brush.solid(ChartChrome.withAlpha(palette.borderStrong(), 0.7f));
         int vertices = 0;
 
         for (int i = 0; i < n; i++) {
@@ -271,7 +276,7 @@ final class ExtendedTracePainter {
             var m = trace.measure(i);
             Color base = m == WaterfallMeasure.TOTAL ? totCol
                     : (trace.barEnd(i) >= trace.barStart(i) ? incCol : decCol);
-            var brush = Brush.solid(withAlpha(base, trace.opacity()));
+            var brush = Brush.solid(ChartChrome.withAlpha(base, trace.opacity()));
             float top = Math.min(py0, py1);
             float bot = Math.max(py0, py1);
             float bh = Math.max(1.5f, bot - top);
@@ -335,7 +340,7 @@ final class ExtendedTracePainter {
                     pb.closePath();
                     double t = (poly.levelIndex() + 0.5) / bandCount;
                     canvas.fillPath(pb.build(), FillRule.NON_ZERO,
-                            Brush.solid(withAlpha(scale.sample(t), trace.opacity())));
+                            Brush.solid(ChartChrome.withAlpha(scale.sample(t), trace.opacity())));
                     vertices += pxs.length;
                 }
             }
@@ -345,7 +350,7 @@ final class ExtendedTracePainter {
             var stroke = Stroke.width(trace.lineWidth()).capRound();
             if (trace.lineColor() != null || trace.filled()) {
                 Color col = trace.lineColor() != null ? trace.lineColor()
-                        : withAlpha(Color.argb8(0xff0f172a), 0.35f * trace.opacity());
+                        : ChartChrome.withAlpha(Color.argb8(0xff0f172a), 0.35f * trace.opacity());
                 var pb = Path.builder();
                 for (var seg : geom.segments()) {
                     float x0 = (float) layout.xToScreen(seg.x0());
@@ -360,18 +365,32 @@ final class ExtendedTracePainter {
                 var path = pb.build();
                 if (!path.isEmpty()) canvas.strokePath(path, stroke, Brush.solid(col));
             } else {
+                // Batch isoline segments by contour level so each level emits one stroke draw call.
+                var levelPaths = new Path.@Nullable Builder[levels.length];
                 for (var seg : geom.segments()) {
                     float x0 = (float) layout.xToScreen(seg.x0());
                     float y0 = (float) layout.yToScreen(seg.y0(), trace.yAxis());
                     float x1 = (float) layout.xToScreen(seg.x1());
                     float y1 = (float) layout.yToScreen(seg.y1(), trace.yAxis());
                     if (!Float.isFinite(x0) || !Float.isFinite(y0) || !Float.isFinite(x1) || !Float.isFinite(y1)) continue;
-                    var pb = Path.builder();
+                    int lvl = Math.clamp(seg.levelIndex(), 0, levels.length - 1);
+                    Path.@Nullable Builder pb = levelPaths[lvl];
+                    if (pb == null) {
+                        pb = Path.builder();
+                        levelPaths[lvl] = pb;
+                    }
                     pb.moveTo(x0, y0);
                     pb.lineTo(x1, y1);
-                    double t = (double) seg.levelIndex() / bandCount;
-                    canvas.strokePath(pb.build(), stroke, Brush.solid(withAlpha(scale.sample(t), trace.opacity())));
                     vertices += 2;
+                }
+                for (int lvl = 0; lvl < levelPaths.length; lvl++) {
+                    Path.@Nullable Builder pb = levelPaths[lvl];
+                    if (pb == null) continue;
+                    var path = pb.build();
+                    if (path.isEmpty()) continue;
+                    double t = (double) lvl / bandCount;
+                    canvas.strokePath(path, stroke,
+                            Brush.solid(ChartChrome.withAlpha(scale.sample(t), trace.opacity())));
                 }
             }
         }
@@ -410,8 +429,8 @@ final class ExtendedTracePainter {
                               Color color, ThemePalette palette) {
         int bins = trace.binCount();
         if (bins == 0) return 0;
-        var brush = Brush.solid(withAlpha(color, trace.opacity()));
-        var strokeBrush = Brush.solid(withAlpha(color, Math.min(1f, trace.opacity() + 0.18f)));
+        var brush = Brush.solid(ChartChrome.withAlpha(color, trace.opacity()));
+        var strokeBrush = Brush.solid(ChartChrome.withAlpha(color, Math.min(1f, trace.opacity() + 0.18f)));
         float basePy = (float) layout.yToScreen(0.0, trace.yAxis());
         if (!Float.isFinite(basePy)) basePy = layout.plotRect.maxY();
         int vertices = 0;
@@ -462,8 +481,8 @@ final class ExtendedTracePainter {
         float boxW = Math.clamp((float) (minSpacing * pxPerUnit) * trace.boxWidthFraction(), 8f, 64f);
         float capW = boxW * 0.55f;
 
-        Color lineCol = withAlpha(color, trace.opacity());
-        Color fillCol = withAlpha(color, trace.opacity() * trace.fillAlpha());
+        Color lineCol = ChartChrome.withAlpha(color, trace.opacity());
+        Color fillCol = ChartChrome.withAlpha(color, trace.opacity() * trace.fillAlpha());
         var lineBrush = Brush.solid(lineCol);
         var fillBrush = Brush.solid(fillCol);
         var stroke = Stroke.width(1.4f).capRound();
@@ -504,16 +523,18 @@ final class ExtendedTracePainter {
             // Optional mean diamond.
             if (trace.showMean() && Double.isFinite(s.mean())) {
                 float pyMean = (float) layout.yToScreen(s.mean(), trace.yAxis());
-                float r = 3.8f;
-                var d = Path.builder();
-                d.moveTo(cx, pyMean - r);
-                d.lineTo(cx + r, pyMean);
-                d.lineTo(cx, pyMean + r);
-                d.lineTo(cx - r, pyMean);
-                d.closePath();
-                var dp = d.build();
-                canvas.fillPath(dp, FillRule.NON_ZERO, Brush.solid(palette.surface()));
-                canvas.strokePath(dp, Stroke.width(1.4f), lineBrush);
+                if (Float.isFinite(pyMean)) {
+                    float r = 3.8f;
+                    var d = Path.builder();
+                    d.moveTo(cx, pyMean - r);
+                    d.lineTo(cx + r, pyMean);
+                    d.lineTo(cx, pyMean + r);
+                    d.lineTo(cx - r, pyMean);
+                    d.closePath();
+                    var dp = d.build();
+                    canvas.fillPath(dp, FillRule.NON_ZERO, Brush.solid(palette.surface()));
+                    canvas.strokePath(dp, Stroke.width(1.4f), lineBrush);
+                }
             }
 
             // Optional outlier dots.
@@ -521,7 +542,7 @@ final class ExtendedTracePainter {
                 for (double o : s.outliers()) {
                     float pyO = (float) layout.yToScreen(o, trace.yAxis());
                     if (!Float.isFinite(pyO)) continue;
-                    canvas.fillCircle(cx, pyO, 3f, Brush.solid(withAlpha(color, trace.opacity() * 0.6f)));
+                    canvas.fillCircle(cx, pyO, 3f, Brush.solid(ChartChrome.withAlpha(color, trace.opacity() * 0.6f)));
                     canvas.strokeCircle(cx, pyO, 3f, 1f, lineBrush);
                 }
             }
@@ -639,11 +660,5 @@ final class ExtendedTracePainter {
         Color lin = background.toLinearSrgb();
         double luminance = 0.2126 * lin.c0() + 0.7152 * lin.c1() + 0.0722 * lin.c2();
         return luminance > 0.36 ? Color.argb8(0xff0f172a) : Color.WHITE;
-    }
-
-    /// Copies a color with replaced alpha.
-    private static Color withAlpha(Color color, float alpha) {
-        Color s = color.toSrgb();
-        return Color.srgb(s.c0(), s.c1(), s.c2(), Math.clamp(alpha, 0f, 1f));
     }
 }

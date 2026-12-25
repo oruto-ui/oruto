@@ -7,6 +7,7 @@ import cloud.oruto.charts.CartesianChart;
 import cloud.oruto.charts.CartesianPlotModel;
 import cloud.oruto.charts.ChartRenderer;
 import cloud.oruto.charts.ChartViewState;
+import cloud.oruto.charts.LegendPosition;
 import cloud.oruto.charts.PieChart;
 import cloud.oruto.charts.PieChartModel;
 import cloud.oruto.charts.PieSlice;
@@ -30,25 +31,10 @@ import cloud.oruto.charts.scale.ColorScale;
 import cloud.oruto.charts.trace.ContourTrace;
 import cloud.oruto.charts.trace.WaterfallMeasure;
 import cloud.oruto.charts.trace.WaterfallTrace;
-import cloud.oruto.core.component.EnvironmentProvider;
-import cloud.oruto.core.component.Widget;
-import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.input.PointerAction;
-import cloud.oruto.core.input.PointerEvent;
-import cloud.oruto.core.input.PointerKind;
-import cloud.oruto.core.input.StylusTool;
-import cloud.oruto.core.widgets.TextWidget;
-import cloud.oruto.print.PageOptions;
-import cloud.oruto.print.PdfDocument;
-import cloud.oruto.print.PdfResources;
 import cloud.oruto.scene.DisplayList;
-import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.test.HeadlessTestPlatform;
-import cloud.oruto.text.TextDirection;
-import cloud.oruto.text.WritingMode;
-import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.Themes;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -64,44 +50,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class Charts36CTest {
     private static HeadlessTestPlatform host() {
-        return HeadlessTestPlatform.create(new Size(800, 560), 1f, Color.WHITE);
-    }
-
-    private static Widget withEnv(Widget child) {
-        var env = Environment.empty()
-                .with(TextWidget.FONTS, TestFonts.chain())
-                .with(Theme.KEY, Themes.light())
-                .with(Environment.LOCALE, Locale.ENGLISH)
-                .with(Environment.TEXT_DIRECTION, TextDirection.LTR)
-                .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB);
-        return new EnvironmentProvider(env, child);
-    }
-
-    private static Rect bounds(HeadlessTestPlatform app, Widget widget) {
-        return requireNonNull(requireNonNull(app.runtime().lastHitTestSnapshot()).entry(widget, null)).worldBounds();
-    }
-
-    private static void pointer(HeadlessTestPlatform app, PointerAction action, float x, float y,
-                                int button, int mask, long nanos) {
-        var hits = requireNonNull(app.runtime().lastHitTestSnapshot());
-        app.runtime().inputDispatcher().dispatch(new PointerEvent(
-                1, PointerKind.MOUSE, StylusTool.NONE, action,
-                x, y, action == PointerAction.DOWN ? 1f : 0f,
-                0f, 0f, false, button, mask, 0, nanos,
-                hits.surfaceGeneration(), hits.commitVersion()));
-        app.commit();
-    }
-
-    private static void assertValidPdf(Scene scene, String label) {
-        var resources = new PdfResources(id -> TestFonts.face(), id -> null, id -> null);
-        byte[] pdf = PdfDocument.create()
-                .addPage(scene, PageOptions.exactViewport(scene.viewportSize()))
-                .toByteArray(resources);
-        String text = new String(pdf, StandardCharsets.ISO_8859_1);
-        assertTrue(text.startsWith("%PDF-1.7"), label + " missing PDF 1.7 header");
-        assertTrue(text.contains("/Type /Page"), label + " missing /Type /Page");
-        assertTrue(text.endsWith("%%EOF\n"), label + " missing %%EOF");
-        assertTrue(pdf.length > 500, label + " PDF unexpectedly tiny: " + pdf.length);
+        return ChartTestSupport.host(800, 560);
     }
 
     /// Verifies Waterfall RELATIVE, TOTAL, and ABSOLUTE accumulation and autoscale coverage.
@@ -166,6 +115,16 @@ final class Charts36CTest {
         var modelLinesOnly = CartesianPlotModel.builder().addTrace(filledContour.filled(false)).build();
         assertFalse(ChartRenderer.renderDisplayList(modelLinesOnly, new Size(640, 360),
                 Themes.light(), TestFonts.chain(), Locale.ENGLISH, ChartViewState.DEFAULT).isEmpty());
+
+        // Saddle cell (10, 0, 10, 0): 4-triangle fan clipping emits convex polygons <= 5 vertices matching MS.
+        var saddle = ContourTrace.of("Saddle", DoubleColumn.of(0.0, 1.0), DoubleColumn.of(0.0, 1.0),
+                        DoubleColumn.of(10.0, 0.0, 0.0, 10.0))
+                .levels(2).filled(true).showLines(true);
+        var saddleGeom = saddle.geometry();
+        assertFalse(saddleGeom.bands().isEmpty());
+        for (var band : saddleGeom.bands()) {
+            assertTrue(band.xs().length <= 5, "Center-fan clipped triangle must have <= 5 vertices, got " + band.xs().length);
+        }
     }
 
     /// Verifies Pie/Donut selection and legend toggle/isolate.
@@ -181,28 +140,41 @@ final class Charts36CTest {
                     .build();
             var picked = new AtomicReference<@Nullable PieSlice>();
             var chart = PieChart.of(model).onSliceSelect(picked::set);
-            app.mount(withEnv(chart));
+            app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
 
-            Rect b = bounds(app, chart);
+            Rect b = ChartTestSupport.bounds(app, chart);
             // Click top-right slice (Core, starts at -90 deg).
-            pointer(app, PointerAction.DOWN, b.x() + b.width() * 0.45f, b.y() + b.height() * 0.30f, 1, 1, 500_000_000L);
-            pointer(app, PointerAction.UP, b.x() + b.width() * 0.45f, b.y() + b.height() * 0.30f, 1, 0, 510_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, b.x() + b.width() * 0.45f, b.y() + b.height() * 0.30f, 0f, 1, 1, 500_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, b.x() + b.width() * 0.45f, b.y() + b.height() * 0.30f, 0f, 1, 0, 510_000_000L);
             assertNotNull(picked.get());
             assertEquals("core", picked.get().id());
 
             // Click first legend item on right to toggle hidden.
             float lx = b.maxX() - 40f;
             float ly = b.y() + 44f;
-            pointer(app, PointerAction.DOWN, lx, ly, 1, 1, 1_000_000_000L);
-            pointer(app, PointerAction.UP, lx, ly, 1, 0, 1_010_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, lx, ly, 0f, 1, 1, 1_000_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, lx, ly, 0f, 1, 0, 1_010_000_000L);
             assertTrue(chart.hiddenSliceIds().contains("core"));
 
-            assertValidPdf(chart.snapshotScene(new Size(520, 340)), "PieChart");
+            ChartTestSupport.assertValidPdf(chart.snapshotScene(new Size(520, 340)), "PieChart");
+
+            // Verify TOP and BOTTOM legends render cleanly too.
+            for (var pos : List.of(LegendPosition.TOP, LegendPosition.BOTTOM)) {
+                var posChart = PieChart.of(PieChartModel.builder()
+                        .title("Legend " + pos)
+                        .legendPosition(pos)
+                        .addSlice(PieSlice.of("a", "Alpha", 60))
+                        .addSlice(PieSlice.of("b", "Beta", 40))
+                        .build());
+                app.mount(ChartTestSupport.withEnv(posChart));
+                app.commit();
+                ChartTestSupport.assertValidPdf(posChart.snapshotScene(new Size(480, 300)), "PieChart " + pos);
+            }
         }
     }
 
-    /// Verifies Polar/Radar polygon & circle grids, legend toggle, and PDF export.
+    /// Verifies Polar/Radar polygon & circle grids, initial visibility, legend positions, and PDF export.
     @Test void polarChartPolygonCircleAndPdf() {
         try (var app = host()) {
             var cats = CategoryColumn.of("Speed", "Memory", "Latency", "Portability", "Vector");
@@ -210,24 +182,27 @@ final class Charts36CTest {
                     .title("Backends")
                     .categories(cats)
                     .gridStyle(PolarGridStyle.POLYGON)
+                    .legendPosition(LegendPosition.RIGHT)
                     .addTrace(PolarTrace.of("Vulkan", DoubleColumn.of(95, 80, 92, 85, 90)).id("vk"))
-                    .addTrace(PolarTrace.of("CPU", DoubleColumn.of(50, 95, 65, 100, 98)).id("cpu"))
+                    .addTrace(PolarTrace.of("CPU", DoubleColumn.of(50, 95, 65, 100, 98)).id("cpu").visible(false))
                     .build();
             var chart = PolarChart.of(model);
-            app.mount(withEnv(chart));
+            app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
-            assertValidPdf(chart.snapshotScene(new Size(500, 340)), "PolarChart Polygon");
+            assertEquals(Set.of("cpu"), chart.hiddenTraceIds(), "PolarChart must honor initiallyVisible(false)");
+            ChartTestSupport.assertValidPdf(chart.snapshotScene(new Size(500, 340)), "PolarChart Polygon");
 
             var circleModel = PolarChartModel.builder()
                     .title("Circle Grid")
                     .categories(cats)
+                    .legendPosition(LegendPosition.BOTTOM)
                     .gridStyle(PolarGridStyle.CIRCLE)
                     .addTrace(PolarTrace.of("WebGL2", DoubleColumn.of(78, 82, 74, 96, 88)))
                     .build();
             var circleChart = PolarChart.of(circleModel);
-            app.mount(withEnv(circleChart));
+            app.mount(ChartTestSupport.withEnv(circleChart));
             app.commit();
-            assertValidPdf(circleChart.snapshotScene(new Size(500, 340)), "PolarChart Circle");
+            ChartTestSupport.assertValidPdf(circleChart.snapshotScene(new Size(500, 340)), "PolarChart Circle");
         }
     }
 
@@ -259,21 +234,22 @@ final class Charts36CTest {
 
         try (var app = host()) {
             var chart = TreemapChart.of(TreemapModel.builder(root).title("Modules").build());
-            app.mount(withEnv(chart));
+            app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
             assertEquals("all", chart.currentRootId());
             chart.drillDown("core");
             app.commit();
             assertEquals("core", chart.currentRootId());
-            assertValidPdf(chart.snapshotScene(new Size(640, 360)), "TreemapChart DrillDown");
+            ChartTestSupport.assertValidPdf(chart.snapshotScene(new Size(640, 360)), "TreemapChart DrillDown");
             chart.resetDrillDown();
             app.commit();
             assertEquals("all", chart.currentRootId());
         }
     }
 
-    /// Verifies Sankey topological column ordering, non-overlapping slots, hover picking, and PDF export.
+    /// Verifies Sankey topological column ordering, validation, non-overlapping slots, and PDF export.
     @Test void sankeyLayoutInvariantsAndPdf() {
+        assertThrows(IllegalArgumentException.class, () -> new SankeyNode("bad", "Bad", null, -1));
         var model = SankeyModel.builder()
                 .title("Render Pipeline")
                 .addNode(SankeyNode.of("scene", "Scene"))
@@ -300,9 +276,9 @@ final class Charts36CTest {
 
         try (var app = host()) {
             var chart = SankeyChart.of(model);
-            app.mount(withEnv(chart));
+            app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
-            assertValidPdf(chart.snapshotScene(new Size(720, 360)), "SankeyChart");
+            ChartTestSupport.assertValidPdf(chart.snapshotScene(new Size(720, 360)), "SankeyChart");
         }
     }
 
@@ -320,14 +296,14 @@ final class Charts36CTest {
 
         try (var app = host()) {
             var wfChart = CartesianChart.of(CartesianPlotModel.builder().title("WF").addTrace(wf).build());
-            app.mount(withEnv(wfChart));
+            app.mount(ChartTestSupport.withEnv(wfChart));
             app.commit();
-            assertValidPdf(wfChart.snapshotScene(new Size(600, 320)), "Waterfall");
+            ChartTestSupport.assertValidPdf(wfChart.snapshotScene(new Size(600, 320)), "Waterfall");
 
             var ctChart = CartesianChart.of(CartesianPlotModel.builder().title("CT").addTrace(ct).build());
-            app.mount(withEnv(ctChart));
+            app.mount(ChartTestSupport.withEnv(ctChart));
             app.commit();
-            assertValidPdf(ctChart.snapshotScene(new Size(600, 320)), "Contour");
+            ChartTestSupport.assertValidPdf(ctChart.snapshotScene(new Size(600, 320)), "Contour");
         }
     }
 }

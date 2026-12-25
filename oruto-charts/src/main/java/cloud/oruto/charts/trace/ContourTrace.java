@@ -365,22 +365,35 @@ public final class ContourTrace implements Trace {
                 double cellMax = Math.max(Math.max(v0, v1), Math.max(v2, v3));
                 double center = (v0 + v1 + v2 + v3) * 0.25;
 
-                // Filled contour bands using exact cell clipping.
+                // Filled contour bands using 4 center-fan triangles matching Marching Squares saddle disambiguation.
                 if (filled) {
+                    double xc = (x0 + x1) * 0.5;
+                    double yc = (y0 + y1) * 0.5;
                     int bandCount = levels.length - 1;
                     for (int k = 0; k < bandCount; k++) {
                         double lo = levels[k];
                         double hi = levels[k + 1];
                         if (cellMax < lo || cellMin > hi) continue;
-                        inX[0] = x0; inY[0] = y0; inZ[0] = v0;
-                        inX[1] = x1; inY[1] = y0; inZ[1] = v1;
-                        inX[2] = x1; inY[2] = y1; inZ[2] = v2;
-                        inX[3] = x0; inY[3] = y1; inZ[3] = v3;
-                        int count = clipHalfPlane(inX, inY, inZ, 4, lo, true, tmpX, tmpY, tmpZ);
-                        if (count < 3) continue;
-                        count = clipHalfPlane(tmpX, tmpY, tmpZ, count, hi, false, inX, inY, inZ);
-                        if (count >= 3) {
-                            bands.add(new BandPolygon(k, Arrays.copyOf(inX, count), Arrays.copyOf(inY, count)));
+                        for (int tri = 0; tri < 4; tri++) {
+                            double ax, ay, az, bx, by, bz;
+                            switch (tri) {
+                                case 0 -> { ax = x0; ay = y0; az = v0; bx = x1; by = y0; bz = v1; }
+                                case 1 -> { ax = x1; ay = y0; az = v1; bx = x1; by = y1; bz = v2; }
+                                case 2 -> { ax = x1; ay = y1; az = v2; bx = x0; by = y1; bz = v3; }
+                                default -> { ax = x0; ay = y1; az = v3; bx = x0; by = y0; bz = v0; }
+                            }
+                            double tMin = Math.min(Math.min(az, bz), center);
+                            double tMax = Math.max(Math.max(az, bz), center);
+                            if (tMax < lo || tMin > hi) continue;
+                            inX[0] = ax; inY[0] = ay; inZ[0] = az;
+                            inX[1] = bx; inY[1] = by; inZ[1] = bz;
+                            inX[2] = xc; inY[2] = yc; inZ[2] = center;
+                            int count = clipHalfPlane(inX, inY, inZ, 3, lo, true, tmpX, tmpY, tmpZ);
+                            if (count < 3) continue;
+                            count = clipHalfPlane(tmpX, tmpY, tmpZ, count, hi, false, inX, inY, inZ);
+                            if (count >= 3) {
+                                bands.add(new BandPolygon(k, Arrays.copyOf(inX, count), Arrays.copyOf(inY, count)));
+                            }
                         }
                     }
                 }

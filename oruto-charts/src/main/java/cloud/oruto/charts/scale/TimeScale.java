@@ -23,13 +23,15 @@ public final class TimeScale implements AxisScale {
 
     /// Milliseconds per fixed interval step.
     private static final long[] FIXED_STEPS_MS = {
-            100L, 500L,
+            1L, 5L, 10L, 25L, 50L, 100L, 500L,
             1_000L, 5_000L, 15_000L, 30_000L,
             60_000L, 5 * 60_000L, 15 * 60_000L, 30 * 60_000L,
             3_600_000L, 6 * 3_600_000L, 12 * 3_600_000L,
             86_400_000L, 7 * 86_400_000L
     };
 
+    /// Formatter for millisecond precision.
+    private static final DateTimeFormatter FMT_HMS_SSS = DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.ROOT);
     /// Formatter for sub-second / second precision.
     private static final DateTimeFormatter FMT_HMS_MS = DateTimeFormatter.ofPattern("HH:mm:ss.S", Locale.ROOT);
     /// Formatter for second precision.
@@ -119,22 +121,42 @@ public final class TimeScale implements AxisScale {
                 ticks.add(new AxisTick(t, label, true));
             }
             if (!ticks.isEmpty()) return List.copyOf(ticks);
+            if (span < 1_000.0) {
+                double mid = range.center();
+                String label = customFormatter != null
+                        ? customFormatter.apply(mid)
+                        : fmt.format(Instant.ofEpochMilli(Math.round(mid)).atZone(zone));
+                return List.of(new AxisTick(mid, label, true));
+            }
         }
 
-        // Calendar month/quarter/year ticks for wide spans.
+        // Calendar month/quarter/year/multi-year ticks for wide spans.
         double daysPerTick = rawStep / 86_400_000.0;
-        int monthStep = daysPerTick <= 45.0 ? 1 : daysPerTick <= 120.0 ? 3 : daysPerTick <= 240.0 ? 6 : 12;
+        double yearsPerTick = daysPerTick / 365.25;
+        int monthStep = daysPerTick <= 45.0 ? 1
+                : daysPerTick <= 120.0 ? 3
+                : daysPerTick <= 240.0 ? 6
+                : yearsPerTick <= 1.5 ? 12
+                : yearsPerTick <= 3.0 ? 24
+                : yearsPerTick <= 7.0 ? 60
+                : yearsPerTick <= 15.0 ? 120
+                : yearsPerTick <= 35.0 ? 240
+                : yearsPerTick <= 75.0 ? 600
+                : 1200;
         DateTimeFormatter fmt = (monthStep >= 12 ? FMT_Y : FMT_YM).withLocale(locale);
         ZonedDateTime cursor = Instant.ofEpochMilli(minMs).atZone(zone)
                 .truncatedTo(ChronoUnit.DAYS).withDayOfMonth(1);
         if (monthStep >= 12) {
-            cursor = cursor.withMonth(1);
+            int yearStep = monthStep / 12;
+            int alignedYear = Math.floorDiv(cursor.getYear(), yearStep) * yearStep;
+            cursor = cursor.withYear(alignedYear).withMonth(1);
         } else if (monthStep > 1) {
             int alignedMonth = ((cursor.getMonthValue() - 1) / monthStep) * monthStep + 1;
             cursor = cursor.withMonth(alignedMonth);
         }
         var ticks = new ArrayList<AxisTick>(count + 4);
-        while (cursor.toInstant().toEpochMilli() < minMs && ticks.size() < 240) {
+        int advanceGuard = 0;
+        while (cursor.toInstant().toEpochMilli() < minMs && advanceGuard++ < 240) {
             cursor = cursor.plusMonths(monthStep);
         }
         while (cursor.toInstant().toEpochMilli() <= maxMs && ticks.size() < 128) {
@@ -155,6 +177,7 @@ public final class TimeScale implements AxisScale {
 
     /// Selects a concise time/date formatter matched to the visible span and tick interval.
     private static DateTimeFormatter pickFormatter(double spanMs, long stepMs) {
+        if (stepMs < 100L) return FMT_HMS_SSS;
         if (stepMs < 1_000L) return FMT_HMS_MS;
         if (stepMs < 60_000L) return FMT_HMS;
         if (spanMs <= 2 * 86_400_000.0 && stepMs < 86_400_000L) return FMT_HM;

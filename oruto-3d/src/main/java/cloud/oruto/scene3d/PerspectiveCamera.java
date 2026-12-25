@@ -37,13 +37,11 @@ public record PerspectiveCamera(Vec3 position, Vec3 target, Vec3 up,
         float ndcX = normalizedX * 2f - 1f;
         float ndcY = 1f - normalizedY * 2f;
         float tanHalf = (float) Math.tan(fovYRadians * 0.5);
-        Vec3 forward = target.sub(position).normalized();
-        Vec3 right = forward.cross(up).normalized();
-        if (right.lengthSquared() < 0.5f) right = Vec3.UNIT_X;
-        Vec3 camUp = right.cross(forward).normalized();
+        Mat4.CameraBasis basis = Mat4.cameraBasis(position, target, up);
+        Vec3 forward = basis.back().negate();
         Vec3 dir = forward
-                .add(right.scale(ndcX * safeAspect * tanHalf))
-                .add(camUp.scale(ndcY * tanHalf))
+                .add(basis.right().scale(ndcX * safeAspect * tanHalf))
+                .add(basis.up().scale(ndcY * tanHalf))
                 .normalized();
         return new Ray(position, dir);
     }

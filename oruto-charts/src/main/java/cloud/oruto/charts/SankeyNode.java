@@ -8,10 +8,13 @@ import org.jetbrains.annotations.Nullable;
 /// Immutable node entry inside a {@link SankeyModel}.
 @NotNullByDefault
 public record SankeyNode(String id, String label, @Nullable Color color, @Nullable Integer fixedColumn) {
-    /// Rejects null IDs and labels.
+    /// Rejects null IDs, null labels, and negative fixed columns.
     public SankeyNode {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(label, "label");
+        if (fixedColumn != null && fixedColumn < 0) {
+            throw new IllegalArgumentException("fixedColumn must be >= 0: " + fixedColumn);
+        }
     }
 
     /// Creates a node with automatic column assignment and palette color.

@@ -139,8 +139,8 @@ public final class DevToolsSession implements AutoCloseable {
             writing = null;
             contrast = reduced = null;
             apply();
-            setTimeScale(1);
-            if (clock.atHostTime()) runtime().setFrameClock(null);
+            clock.reset();
+            runtime().setFrameClock(null);
             setSimulatedDelayMillis(0);
             state.picker.set(false);
             state.hud.set(false);

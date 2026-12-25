@@ -38,13 +38,11 @@ public record OrthographicCamera(Vec3 position, Vec3 target, Vec3 up,
         float safeAspect = Math.max(1e-4f, aspect);
         float ndcX = normalizedX * 2f - 1f;
         float ndcY = 1f - normalizedY * 2f;
-        Vec3 forward = target.sub(position).normalized();
-        Vec3 right = forward.cross(up).normalized();
-        if (right.lengthSquared() < 0.5f) right = Vec3.UNIT_X;
-        Vec3 camUp = right.cross(forward).normalized();
+        Mat4.CameraBasis basis = Mat4.cameraBasis(position, target, up);
+        Vec3 forward = basis.back().negate();
         Vec3 origin = position
-                .add(right.scale(ndcX * halfHeight * safeAspect))
-                .add(camUp.scale(ndcY * halfHeight));
+                .add(basis.right().scale(ndcX * halfHeight * safeAspect))
+                .add(basis.up().scale(ndcY * halfHeight));
         return new Ray(origin, forward);
     }
 }

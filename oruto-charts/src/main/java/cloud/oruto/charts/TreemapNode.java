@@ -50,15 +50,19 @@ public final class TreemapNode {
     public static TreemapNode branch(String id, String label, @Nullable Color color, List<TreemapNode> children) {
         Objects.requireNonNull(children, "children");
         double sum = 0.0;
+        var directIds = new HashSet<String>(children.size() + 1);
+        directIds.add(id);
         for (var child : children) {
             sum += Objects.requireNonNull(child, "child").totalValue;
+            if (!directIds.add(child.id)) {
+                throw new IllegalArgumentException("Duplicate TreemapNode id: " + child.id);
+            }
         }
-        var node = new TreemapNode(id, label, sum, color, children);
-        validateUniqueIds(node, new HashSet<>());
-        return node;
+        return new TreemapNode(id, label, sum, color, children);
     }
 
-    private static void validateUniqueIds(TreemapNode node, Set<String> seen) {
+    /// Validates that every node ID inside this subtree is globally unique in a single linear pass.
+    static void validateUniqueIds(TreemapNode node, Set<String> seen) {
         if (!seen.add(node.id)) {
             throw new IllegalArgumentException("Duplicate TreemapNode id: " + node.id);
         }

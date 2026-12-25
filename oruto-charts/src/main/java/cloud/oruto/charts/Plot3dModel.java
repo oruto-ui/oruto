@@ -1,8 +1,10 @@
 package cloud.oruto.charts;
 
+import cloud.oruto.charts.data.DoubleColumn;
 import cloud.oruto.charts.scale.AxisRange;
 import cloud.oruto.charts.scale.AxisSpec;
 import cloud.oruto.charts.scale.ChartPalette;
+import cloud.oruto.charts.scale.LogScale;
 import cloud.oruto.charts.trace.Line3dTrace;
 import cloud.oruto.charts.trace.Mesh3dTrace;
 import cloud.oruto.charts.trace.Scatter3dTrace;
@@ -114,64 +116,120 @@ public final class Plot3dModel {
                 aspectX, aspectY, aspectZ);
     }
 
-    /// Computes effective {@code {xRange, yRange, zRange}} respecting fixed overrides and visible traces.
+    /// Computes effective {@code {xRange, yRange, zRange}} respecting fixed overrides, log scales, and visible traces.
     public AxisRange[] computeAutoRanges(Set<String> hiddenIds) {
+        boolean xLog = xAxis.scale() instanceof LogScale;
+        boolean yLog = yAxis.scale() instanceof LogScale;
+        boolean zLog = zAxis.scale() instanceof LogScale;
         double xMin = Double.POSITIVE_INFINITY, xMax = Double.NEGATIVE_INFINITY;
         double yMin = Double.POSITIVE_INFINITY, yMax = Double.NEGATIVE_INFINITY;
         double zMin = Double.POSITIVE_INFINITY, zMax = Double.NEGATIVE_INFINITY;
+        boolean hasDataTrace = false;
 
         for (Trace3d trace : traces) {
             if (hiddenIds.contains(trace.id())) continue;
             switch (trace) {
                 case Surface3dTrace s -> {
-                    xMin = minFinite(xMin, s.xCoords().min());
-                    xMax = maxFinite(xMax, s.xCoords().max());
-                    yMin = minFinite(yMin, s.yCoords().min());
-                    yMax = maxFinite(yMax, s.yCoords().max());
-                    zMin = minFinite(zMin, s.z().min());
-                    zMax = maxFinite(zMax, s.z().max());
+                    hasDataTrace = true;
+                    double[] bx = columnBounds(s.xCoords(), xLog);
+                    double[] by = columnBounds(s.yCoords(), yLog);
+                    double[] bz = columnBounds(s.z(), zLog);
+                    xMin = minFinite(xMin, bx[0]); xMax = maxFinite(xMax, bx[1]);
+                    yMin = minFinite(yMin, by[0]); yMax = maxFinite(yMax, by[1]);
+                    zMin = minFinite(zMin, bz[0]); zMax = maxFinite(zMax, bz[1]);
                 }
                 case Scatter3dTrace sc -> {
-                    xMin = minFinite(xMin, sc.x().min());
-                    xMax = maxFinite(xMax, sc.x().max());
-                    yMin = minFinite(yMin, sc.y().min());
-                    yMax = maxFinite(yMax, sc.y().max());
-                    zMin = minFinite(zMin, sc.z().min());
-                    zMax = maxFinite(zMax, sc.z().max());
+                    hasDataTrace = true;
+                    double[] bx = columnBounds(sc.x(), xLog);
+                    double[] by = columnBounds(sc.y(), yLog);
+                    double[] bz = columnBounds(sc.z(), zLog);
+                    xMin = minFinite(xMin, bx[0]); xMax = maxFinite(xMax, bx[1]);
+                    yMin = minFinite(yMin, by[0]); yMax = maxFinite(yMax, by[1]);
+                    zMin = minFinite(zMin, bz[0]); zMax = maxFinite(zMax, bz[1]);
                 }
                 case Line3dTrace l -> {
-                    xMin = minFinite(xMin, l.x().min());
-                    xMax = maxFinite(xMax, l.x().max());
-                    yMin = minFinite(yMin, l.y().min());
-                    yMax = maxFinite(yMax, l.y().max());
-                    zMin = minFinite(zMin, l.z().min());
-                    zMax = maxFinite(zMax, l.z().max());
+                    hasDataTrace = true;
+                    double[] bx = columnBounds(l.x(), xLog);
+                    double[] by = columnBounds(l.y(), yLog);
+                    double[] bz = columnBounds(l.z(), zLog);
+                    xMin = minFinite(xMin, bx[0]); xMax = maxFinite(xMax, bx[1]);
+                    yMin = minFinite(yMin, by[0]); yMax = maxFinite(yMax, by[1]);
+                    zMin = minFinite(zMin, bz[0]); zMax = maxFinite(zMax, bz[1]);
                 }
-                case Mesh3dTrace m -> {
+                case Mesh3dTrace ignored -> {}
+            }
+        }
+        // Only fall back to scene-space Mesh3dTrace bounds when no data-space traces define the domain.
+        if (!hasDataTrace) {
+            for (Trace3d trace : traces) {
+                if (hiddenIds.contains(trace.id())) continue;
+                if (trace instanceof Mesh3dTrace m) {
                     var b = m.mesh().bounds();
                     if (!b.isEmpty()) {
-                        xMin = minFinite(xMin, b.min().x());
-                        xMax = maxFinite(xMax, b.max().x());
-                        yMin = minFinite(yMin, -b.max().z());
-                        yMax = maxFinite(yMax, -b.min().z());
-                        zMin = minFinite(zMin, b.min().y());
-                        zMax = maxFinite(zMax, b.max().y());
+                        xMin = minValid(xMin, b.min().x(), xLog);
+                        xMax = maxValid(xMax, b.max().x(), xLog);
+                        yMin = minValid(yMin, -b.max().z(), yLog);
+                        yMax = maxValid(yMax, -b.min().z(), yLog);
+                        zMin = minValid(zMin, b.min().y(), zLog);
+                        zMax = maxValid(zMax, b.max().y(), zLog);
                     }
                 }
             }
         }
         return new AxisRange[] {
-                resolveAxisRange(xAxis, xMin, xMax),
-                resolveAxisRange(yAxis, yMin, yMax),
-                resolveAxisRange(zAxis, zMin, zMax)
+                resolveAxisRange(xAxis, xMin, xMax, xLog),
+                resolveAxisRange(yAxis, yMin, yMax, yLog),
+                resolveAxisRange(zAxis, zMin, zMax, zLog)
         };
     }
 
-    /// Resolves a fixed override or safe padded auto range.
-    private static AxisRange resolveAxisRange(AxisSpec spec, double lo, double hi) {
+    /// Scans finite (and strictly positive when logarithmic) bounds of {@code col}.
+    private static double[] columnBounds(DoubleColumn col, boolean isLog) {
+        if (!isLog) {
+            return new double[] {col.min(), col.max()};
+        }
+        double lo = Double.POSITIVE_INFINITY;
+        double hi = Double.NEGATIVE_INFINITY;
+        int n = col.size();
+        for (int i = 0; i < n; i++) {
+            double v = col.get(i);
+            if (Double.isFinite(v) && v > 0.0) {
+                if (v < lo) lo = v;
+                if (v > hi) hi = v;
+            }
+        }
+        return new double[] {lo, hi};
+    }
+
+    /// Resolves a fixed override or safe padded auto range respecting logarithmic positivity.
+    private static AxisRange resolveAxisRange(AxisSpec spec, double lo, double hi, boolean isLog) {
         if (spec.fixedRange() != null) return Objects.requireNonNull(spec.fixedRange());
+        if (isLog) {
+            if (!Double.isFinite(lo) || !Double.isFinite(hi) || !(lo > 0.0)) {
+                return new AxisRange(1.0, 10.0);
+            }
+            double safeHi = hi > lo ? hi : lo * 10.0;
+            double lnLo = Math.log(lo);
+            double lnHi = Math.log(safeHi);
+            double pad = (lnHi - lnLo) * spec.autoscalePadding();
+            double outLo = Math.exp(lnLo - pad);
+            double outHi = Math.exp(lnHi + pad);
+            return outLo > 0.0 && outHi > outLo && Double.isFinite(outLo) && Double.isFinite(outHi)
+                    ? new AxisRange(outLo, outHi)
+                    : new AxisRange(lo, safeHi);
+        }
         AxisRange base = AxisRange.safe(lo, hi);
         return base.padded(spec.autoscalePadding());
+    }
+
+    /// Scale-aware finite minimum helper.
+    private static double minValid(double current, double candidate, boolean isLog) {
+        return Double.isFinite(candidate) && (!isLog || candidate > 0.0) ? Math.min(current, candidate) : current;
+    }
+
+    /// Scale-aware finite maximum helper.
+    private static double maxValid(double current, double candidate, boolean isLog) {
+        return Double.isFinite(candidate) && (!isLog || candidate > 0.0) ? Math.max(current, candidate) : current;
     }
 
     /// Finite minimum helper.

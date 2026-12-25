@@ -63,10 +63,14 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
     private static MemorySegment lookup(String function, String name) {
         try (var a = Arena.ofConfined()) { return (MemorySegment)call("pp", symbol(LIB, function), a.allocateFrom(name)); }
     }
-    /// Borrows a selector.
-    private static MemorySegment sel(String name) { return lookup("sel_registerName", name); }
-    /// Borrows a class.
-    private static MemorySegment cls(String name) { return lookup("objc_getClass", name); }
+    /// Cached Objective-C selector handles.
+    private static final Map<String, MemorySegment> SELECTORS = new ConcurrentHashMap<>();
+    /// Cached Objective-C class handles.
+    private static final Map<String, MemorySegment> CLASSES = new ConcurrentHashMap<>();
+    /// Borrows a cached selector.
+    private static MemorySegment sel(String name) { return SELECTORS.computeIfAbsent(name, n -> lookup("sel_registerName", n)); }
+    /// Borrows a cached class.
+    private static MemorySegment cls(String name) { return CLASSES.computeIfAbsent(name, n -> lookup("objc_getClass", n)); }
     /// Sends an object-returning message.
     private static MemorySegment ptr(MemorySegment obj, String name) {
         return (MemorySegment)call("ppp", SEND, obj, sel(name));

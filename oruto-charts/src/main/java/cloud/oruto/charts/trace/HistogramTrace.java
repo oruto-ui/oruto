@@ -15,6 +15,8 @@ import org.jetbrains.annotations.Nullable;
 public final class HistogramTrace implements Trace {
     /// Monotonic fallback ID generator.
     private static final AtomicLong NEXT_ID = new AtomicLong(1);
+    /// Upper cap on fixed-width bin allocation to prevent accidental OOM on huge spans.
+    private static final int MAX_FIXED_WIDTH_BINS = 100_000;
 
     /// Stable trace identifier.
     private final String id;
@@ -55,6 +57,17 @@ public final class HistogramTrace implements Trace {
                            HistogramNorm normalization, double rangeMinOverride, double rangeMaxOverride,
                            float barGapFraction, float cornerRadius, @Nullable Color color,
                            YAxisSlot yAxis, boolean initiallyVisible, boolean showInLegend, float opacity) {
+        this(id, name, samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride,
+                barGapFraction, cornerRadius, color, yAxis, initiallyVisible, showInLegend, opacity,
+                computeBins(samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride));
+    }
+
+    /// Freezes configuration reusing precomputed bin arrays for style-only copies.
+    private HistogramTrace(String id, String name, DoubleColumn samples, BinStrategy binStrategy,
+                           HistogramNorm normalization, double rangeMinOverride, double rangeMaxOverride,
+                           float barGapFraction, float cornerRadius, @Nullable Color color,
+                           YAxisSlot yAxis, boolean initiallyVisible, boolean showInLegend, float opacity,
+                           double[][] precomputed) {
         this.id = Objects.requireNonNull(id, "id");
         this.name = Objects.requireNonNull(name, "name");
         this.samples = Objects.requireNonNull(samples, "samples");
@@ -69,10 +82,8 @@ public final class HistogramTrace implements Trace {
         this.initiallyVisible = initiallyVisible;
         this.showInLegend = showInLegend;
         this.opacity = Math.clamp(opacity, 0f, 1f);
-
-        double[][] computed = computeBins(samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride);
-        this.binEdges = computed[0];
-        this.binHeights = computed[1];
+        this.binEdges = precomputed[0];
+        this.binHeights = precomputed[1];
     }
 
     /// Creates a histogram trace using Freedman-Diaconis auto binning and raw counts.
@@ -119,6 +130,7 @@ public final class HistogramTrace implements Trace {
             double sum = 0.0;
             for (int j = 0; j < n; j++) {
                 double u = (x - finite[j]) * invH;
+                if (u < -5.0 || u > 5.0) continue;
                 sum += Math.exp(-0.5 * u * u);
             }
             ys[i] = coeff * sum;
@@ -163,7 +175,7 @@ public final class HistogramTrace implements Trace {
     /// Returns a copy with an explicit stable trace ID.
     public HistogramTrace id(String value) {
         return new HistogramTrace(value, name, samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride,
-                barGapFraction, cornerRadius, color, yAxis, initiallyVisible, showInLegend, opacity);
+                barGapFraction, cornerRadius, color, yAxis, initiallyVisible, showInLegend, opacity, cachedBins());
     }
 
     /// Returns a copy using the requested binning strategy.
@@ -190,43 +202,48 @@ public final class HistogramTrace implements Trace {
     /// Returns a copy adjusting inter-bar gap fraction in {@code [0, 0.5]}.
     public HistogramTrace barGapFraction(float fraction) {
         return new HistogramTrace(id, name, samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride,
-                fraction, cornerRadius, color, yAxis, initiallyVisible, showInLegend, opacity);
+                fraction, cornerRadius, color, yAxis, initiallyVisible, showInLegend, opacity, cachedBins());
     }
 
     /// Returns a copy adjusting rounded bar corner radius in logical pixels.
     public HistogramTrace cornerRadius(float px) {
         return new HistogramTrace(id, name, samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride,
-                barGapFraction, px, color, yAxis, initiallyVisible, showInLegend, opacity);
+                barGapFraction, px, color, yAxis, initiallyVisible, showInLegend, opacity, cachedBins());
     }
 
     /// Returns a copy overriding the series color.
     public HistogramTrace color(@Nullable Color value) {
         return new HistogramTrace(id, name, samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride,
-                barGapFraction, cornerRadius, value, yAxis, initiallyVisible, showInLegend, opacity);
+                barGapFraction, cornerRadius, value, yAxis, initiallyVisible, showInLegend, opacity, cachedBins());
     }
 
     /// Returns a copy binding to {@code slot}.
     public HistogramTrace yAxis(YAxisSlot slot) {
         return new HistogramTrace(id, name, samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride,
-                barGapFraction, cornerRadius, color, slot, initiallyVisible, showInLegend, opacity);
+                barGapFraction, cornerRadius, color, slot, initiallyVisible, showInLegend, opacity, cachedBins());
     }
 
     /// Returns a copy setting initial visibility.
     public HistogramTrace visible(boolean value) {
         return new HistogramTrace(id, name, samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride,
-                barGapFraction, cornerRadius, color, yAxis, value, showInLegend, opacity);
+                barGapFraction, cornerRadius, color, yAxis, value, showInLegend, opacity, cachedBins());
     }
 
     /// Returns a copy controlling legend inclusion.
     public HistogramTrace showInLegend(boolean value) {
         return new HistogramTrace(id, name, samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride,
-                barGapFraction, cornerRadius, color, yAxis, initiallyVisible, value, opacity);
+                barGapFraction, cornerRadius, color, yAxis, initiallyVisible, value, opacity, cachedBins());
     }
 
     /// Returns a copy setting opacity clamped to {@code [0, 1]}.
     public HistogramTrace opacity(float value) {
         return new HistogramTrace(id, name, samples, binStrategy, normalization, rangeMinOverride, rangeMaxOverride,
-                barGapFraction, cornerRadius, color, yAxis, initiallyVisible, showInLegend, value);
+                barGapFraction, cornerRadius, color, yAxis, initiallyVisible, showInLegend, value, cachedBins());
+    }
+
+    /// Wraps immutable precomputed bin arrays for zero-recompute style copies.
+    private double[][] cachedBins() {
+        return new double[][]{binEdges, binHeights};
     }
 
     /// Computes bin edges and normalized heights from finite samples in a single sort pass.
@@ -247,7 +264,13 @@ public final class HistogramTrace implements Trace {
         double span = max - min;
         int binCount = switch (strategy) {
             case BinStrategy.FixedCount fc -> fc.binCount();
-            case BinStrategy.FixedWidth fw -> Math.max(1, (int) Math.ceil(span / fw.binWidth()));
+            case BinStrategy.FixedWidth fw -> {
+                double rawCount = Math.ceil(span / fw.binWidth());
+                if (!Double.isFinite(rawCount) || rawCount > MAX_FIXED_WIDTH_BINS) {
+                    yield MAX_FIXED_WIDTH_BINS;
+                }
+                yield Math.max(1, (int) rawCount);
+            }
             case BinStrategy.Sturges ignored -> Math.max(1, (int) Math.ceil(Math.log(n) / Math.log(2.0) + 1.0));
             case BinStrategy.Auto ignored -> {
                 double q1 = percentile(finite, 0.25);
@@ -263,7 +286,9 @@ public final class HistogramTrace implements Trace {
             }
         };
 
-        double width = strategy instanceof BinStrategy.FixedWidth fw ? fw.binWidth() : span / binCount;
+        double width = (strategy instanceof BinStrategy.FixedWidth fw && span / fw.binWidth() <= MAX_FIXED_WIDTH_BINS)
+                ? fw.binWidth()
+                : span / binCount;
         double[] edges = new double[binCount + 1];
         for (int i = 0; i <= binCount; i++) {
             edges[i] = min + i * width;

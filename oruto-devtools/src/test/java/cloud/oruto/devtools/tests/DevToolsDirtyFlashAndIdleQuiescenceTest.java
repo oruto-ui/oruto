@@ -66,4 +66,26 @@ class DevToolsDirtyFlashAndIdleQuiescenceTest {
             }
         }
     }
+
+    /// Ensures clock timestamps before the first tick use System.nanoTime() and slow-mo close detaches cleanly.
+    @Test void clockPreTickAndSlowMoDetach() {
+        var clock = new cloud.oruto.devtools.DevToolsClock();
+        long before = System.nanoTime();
+        long now = clock.nowNanos();
+        long after = System.nanoTime();
+        assertTrue(now >= before && now <= after, "Unticked DevToolsClock must return System.nanoTime() scale");
+
+        try (var surface = new Target();
+             var app = HeadlessTestPlatform.create(surface.metrics().logicalSize(), 1, Color.WHITE);
+             var tools = DevToolsSession.attach(app.runtime(), (s, scene, damage) -> true, new ContainerWidget())) {
+            tools.setOpen(true);
+            tools.setTimeScale(0.25f);
+            app.mount(tools.rootWidget());
+            app.commit();
+            app.advanceTime(Duration.ofMillis(20));
+            tools.setOpen(false);
+            long t1 = tools.nowNanos();
+            assertTrue(t1 > 0L, "After closing slow-mo DevTools, clock must reset cleanly to host nanoTime scale");
+        }
+    }
 }

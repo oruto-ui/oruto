@@ -25,16 +25,13 @@ import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.DisplayList;
 import cloud.oruto.scene.FillRule;
 import cloud.oruto.scene.Path;
-import cloud.oruto.scene.Shadow;
 import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.tree.DisplayListNode;
 import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.text.FontFallbackChain;
-import cloud.oruto.text.TextLayoutEngine;
 import cloud.oruto.widgets.theme.Theme;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -48,9 +45,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// legend toggle/isolate, tooltip readouts, and direct {@code :oruto-print} PDF export.
 @NotNullByDefault
 public final class PieChart extends Widget implements OverlayPainter {
-    private static final long DOUBLE_CLICK_NANOS = 350_000_000L;
     private static final float PAD = 12f;
-    private static final ThreadLocal<TextLayoutEngine> ENGINE = ThreadLocal.withInitial(TextLayoutEngine::new);
 
     private final ReadableSignal<PieChartModel> modelSource;
     private Signal<@Nullable String> selectedIdSignal = Signal.of(null);
@@ -63,9 +58,7 @@ public final class PieChart extends Widget implements OverlayPainter {
     private List<LegendHit> lastLegends = List.of();
     private @Nullable Rect lastExportBtn;
     private float lastCenterX, lastCenterY, lastOuterR, lastInnerR;
-    private long lastLegendClickNanos = Long.MIN_VALUE / 2;
-    private @Nullable String lastLegendClickId;
-    private @Unmodifiable Set<String> hiddenBeforeClick = Set.of();
+    private final ChartChrome.LegendClickState legendClicks = new ChartChrome.LegendClickState();
 
     private PieChart(ReadableSignal<PieChartModel> source) {
         this.modelSource = Objects.requireNonNull(source, "source");
@@ -152,7 +145,7 @@ public final class PieChart extends Widget implements OverlayPainter {
                                            @Nullable String hoveredId, boolean showExport) {
         float w = area.width(), h = area.height();
         var palette = theme.palette();
-        var engine = ENGINE.get();
+        var engine = ChartChrome.textEngine();
         var card = RoundedRect.of(0f, 0f, w, h, 8f);
         canvas.fillRoundedRect(card, Brush.solid(palette.surface()));
         canvas.strokeRoundedRect(card, 1f, Brush.solid(palette.borderSubtle()));
@@ -169,29 +162,16 @@ public final class PieChart extends Widget implements OverlayPainter {
             top += sl.extent().height() + 4f;
         }
 
-        @Nullable Rect exportBtn = null;
-        if (showExport) {
-            exportBtn = new Rect(w - PAD - 24f, PAD - 2f, 24f, 24f);
-            canvas.fillRoundedRect(RoundedRect.of(exportBtn.x(), exportBtn.y(), 24f, 24f, 5f),
-                    Brush.solid(palette.surfaceElevated()));
-            canvas.strokeRoundedRect(RoundedRect.of(exportBtn.x(), exportBtn.y(), 24f, 24f, 5f),
-                    1f, Brush.solid(palette.borderSubtle()));
-            float bx = exportBtn.centerX(), by = exportBtn.centerY();
-            var p = Path.builder();
-            p.moveTo(bx - 4f, by - 5f); p.lineTo(bx + 1.5f, by - 5f); p.lineTo(bx + 4f, by - 2.5f);
-            p.lineTo(bx + 4f, by + 5f); p.lineTo(bx - 4f, by + 5f); p.closePath();
-            p.moveTo(bx, by - 1.5f); p.lineTo(bx, by + 3f);
-            p.moveTo(bx - 2f, by + 1f); p.lineTo(bx, by + 3f); p.lineTo(bx + 2f, by + 1f);
-            canvas.strokePath(p.build(), Stroke.width(1.3f).capRound().joinRound(), Brush.solid(palette.textSecondary()));
-        }
+        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPdfButton(canvas, w, PAD, palette) : null;
 
         double total = 0.0;
         for (var slice : model.slices()) {
             if (!hidden.contains(slice.id())) total += slice.value();
         }
 
-        // Reserve right-hand legend area.
+        // Reserve legend area for RIGHT, TOP, or BOTTOM positions.
         float legendReserve = 0f;
+        float bottomReserve = 0f;
         var legends = new ArrayList<LegendHit>(model.slices().size());
         if (model.legendPosition() == LegendPosition.RIGHT && !model.slices().isEmpty()) {
             float maxLW = 80f;
@@ -200,10 +180,47 @@ public final class PieChart extends Widget implements OverlayPainter {
                 maxLW = Math.max(maxLW, tl.extent().width() + 30f);
             }
             legendReserve = Math.min(w * 0.42f, maxLW + 12f);
+        } else if (model.legendPosition() == LegendPosition.TOP && !model.slices().isEmpty()) {
+            float lx = PAD;
+            float maxX = w - PAD - (showExport ? 32f : 0f);
+            for (int i = 0; i < model.slices().size(); i++) {
+                var s = model.slices().get(i);
+                boolean isHidden = hidden.contains(s.id());
+                Color col = model.colorOf(i);
+                Color ink = isHidden ? palette.textDisabled() : palette.textSecondary();
+                var tl = ChartRenderer.shapeText(engine, fonts, s.label(), 11f, ink);
+                float iw = tl.extent().width() + 26f;
+                if (lx > PAD && lx + iw > maxX) {
+                    lx = PAD;
+                    top += 20f;
+                }
+                var rect = new Rect(lx, top, iw - 6f, 18f);
+                canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 10f, 8f, 2f),
+                        Brush.solid(isHidden ? ChartChrome.withAlpha(col, 0.25f) : col));
+                canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 14f, rect.centerY() - tl.extent().height() * 0.5f,
+                        Brush.solid(ink));
+                legends.add(new LegendHit(s.id(), rect));
+                lx += iw;
+            }
+            top += 22f;
+        } else if (model.legendPosition() == LegendPosition.BOTTOM && !model.slices().isEmpty()) {
+            float rowW = w - PAD * 2f;
+            float lx = PAD;
+            int rows = 1;
+            for (var s : model.slices()) {
+                var tl = ChartRenderer.shapeText(engine, fonts, s.label(), 11f, palette.textSecondary());
+                float iw = tl.extent().width() + 26f;
+                if (lx > PAD && lx + iw > PAD + rowW) {
+                    lx = PAD;
+                    rows++;
+                }
+                lx += iw;
+            }
+            bottomReserve = rows * 20f + 4f;
         }
 
         float availW = Math.max(40f, w - PAD * 2f - legendReserve);
-        float availH = Math.max(40f, h - top - PAD);
+        float availH = Math.max(40f, h - top - PAD - bottomReserve);
         float outerR = Math.max(16f, Math.min(availW, availH) * 0.44f - Math.max(model.pullOnHover(), model.pullOnSelect()));
         float innerR = outerR * model.holeRatio();
         float cx = PAD + availW * 0.5f;
@@ -273,7 +290,7 @@ public final class PieChart extends Widget implements OverlayPainter {
             }
         }
 
-        // Interactive legend.
+        // Interactive legend (RIGHT or BOTTOM).
         if (legendReserve > 0f) {
             float lx = w - PAD - legendReserve + 8f;
             float ly = top + 6f;
@@ -281,7 +298,7 @@ public final class PieChart extends Widget implements OverlayPainter {
                 var s = model.slices().get(i);
                 boolean isHidden = hidden.contains(s.id());
                 Color col = model.colorOf(i);
-                Color swatch = isHidden ? withAlpha(col, 0.25f) : col;
+                Color swatch = isHidden ? ChartChrome.withAlpha(col, 0.25f) : col;
                 Color ink = isHidden ? palette.textDisabled() : palette.textSecondary();
                 var tl = ChartRenderer.shapeText(engine, fonts, s.label(), 11f, ink);
                 float rh = Math.max(18f, tl.extent().height() + 4f);
@@ -290,6 +307,27 @@ public final class PieChart extends Widget implements OverlayPainter {
                 canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 15f, rect.centerY() - tl.extent().height() * 0.5f, Brush.solid(ink));
                 legends.add(new LegendHit(s.id(), rect));
                 ly += rh + 2f;
+            }
+        } else if (bottomReserve > 0f) {
+            float lx = PAD;
+            float ly = h - PAD - bottomReserve + 4f;
+            for (int i = 0; i < model.slices().size(); i++) {
+                var s = model.slices().get(i);
+                boolean isHidden = hidden.contains(s.id());
+                Color col = model.colorOf(i);
+                Color swatch = isHidden ? ChartChrome.withAlpha(col, 0.25f) : col;
+                Color ink = isHidden ? palette.textDisabled() : palette.textSecondary();
+                var tl = ChartRenderer.shapeText(engine, fonts, s.label(), 11f, ink);
+                float iw = tl.extent().width() + 26f;
+                if (lx > PAD && lx + iw > w - PAD) {
+                    lx = PAD;
+                    ly += 20f;
+                }
+                var rect = new Rect(lx, ly, iw - 6f, 18f);
+                canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 10f, 8f, 2f), Brush.solid(swatch));
+                canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 14f, rect.centerY() - tl.extent().height() * 0.5f, Brush.solid(ink));
+                legends.add(new LegendHit(s.id(), rect));
+                lx += iw;
             }
         }
 
@@ -306,9 +344,7 @@ public final class PieChart extends Widget implements OverlayPainter {
                 float tx = Math.clamp(arc.cx + (float) Math.cos(arc.midAngle) * outerR * 0.6f, 6f, Math.max(6f, w - cw - 6f));
                 float ty = Math.clamp(arc.cy + (float) Math.sin(arc.midAngle) * outerR * 0.6f - ch - 4f, 6f, Math.max(6f, h - ch - 6f));
                 var box = RoundedRect.of(tx, ty, cw, ch, 6f);
-                canvas.drawShadow(box, Shadow.outer(0f, 3f, 8f, Color.srgb(0f, 0f, 0f, 0.16f)));
-                canvas.fillRoundedRect(box, Brush.solid(palette.surfaceElevated()));
-                canvas.strokeRoundedRect(box, 1f, Brush.solid(palette.border()));
+                ChartChrome.paintTooltipBox(canvas, box, palette);
                 canvas.drawGlyphRuns(tl.glyphRuns(), tx + 10f, ty + 6f, Brush.solid(palette.textPrimary()));
                 break;
             }
@@ -359,7 +395,7 @@ public final class PieChart extends Widget implements OverlayPainter {
     }
 
     private void handlePointer(RoutedEventContext<PointerEvent> cx) {
-        var bounds = worldBounds();
+        var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
         if (bounds == null) return;
         var e = cx.event();
         float lx = e.x() - bounds.x();
@@ -403,25 +439,10 @@ public final class PieChart extends Widget implements OverlayPainter {
     }
 
     private void handleLegendClick(String sliceId, long nanos) {
-        boolean isDouble = sliceId.equals(lastLegendClickId) && (nanos - lastLegendClickNanos) <= DOUBLE_CLICK_NANOS;
         var model = modelSource.peek();
-        if (isDouble) {
-            lastLegendClickId = null;
-            lastLegendClickNanos = Long.MIN_VALUE / 2;
-            var allOther = new LinkedHashSet<String>();
-            for (var s : model.slices()) {
-                if (!s.id().equals(sliceId)) allOther.add(s.id());
-            }
-            hiddenIds.set(hiddenBeforeClick.equals(allOther) ? Set.of() : Set.copyOf(allOther));
-            hiddenBeforeClick = hiddenIds.peek();
-        } else {
-            lastLegendClickId = sliceId;
-            lastLegendClickNanos = nanos;
-            hiddenBeforeClick = hiddenIds.peek();
-            var next = new LinkedHashSet<>(hiddenBeforeClick);
-            if (!next.add(sliceId)) next.remove(sliceId);
-            hiddenIds.set(Set.copyOf(next));
-        }
+        var allIds = new ArrayList<String>(model.slices().size());
+        for (var s : model.slices()) allIds.add(s.id());
+        hiddenIds.set(legendClicks.onClick(sliceId, nanos, hiddenIds.peek(), allIds));
         markDirty(DirtyDomain.PAINT);
     }
 
@@ -433,24 +454,10 @@ public final class PieChart extends Widget implements OverlayPainter {
         double ang = Math.atan2(dy, dx);
         double twoPi = Math.PI * 2.0;
         for (var arc : lastArcs) {
-            double norm = ang;
-            while (norm < arc.startRad) norm += twoPi;
-            while (norm >= arc.startRad + twoPi) norm -= twoPi;
+            double norm = (((ang - arc.startRad) % twoPi) + twoPi) % twoPi + arc.startRad;
             if (norm >= arc.startRad && norm <= arc.endRad) return arc;
         }
         return null;
-    }
-
-    private @Nullable Rect worldBounds() {
-        var snap = runtime().lastHitTestSnapshot();
-        if (snap == null) return null;
-        for (var entry : snap.entries()) if (entry.widget() == this) return entry.worldBounds();
-        return null;
-    }
-
-    private static Color withAlpha(Color c, float a) {
-        Color s = c.toSrgb();
-        return Color.srgb(s.c0(), s.c1(), s.c2(), Math.clamp(a, 0f, 1f));
     }
 
     @NotNullByDefault

@@ -23,6 +23,8 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class DevToolsOverlayPainter implements OverlayPainter {
+    /// Per-thread reusable text shaper for inspector overlays and rows.
+    private static final ThreadLocal<TextLayoutEngine> TEXT_ENGINE = ThreadLocal.withInitial(TextLayoutEngine::new);
     /// Source of the current inspection targets and telemetry.
     private final DevToolsSession session;
 
@@ -164,6 +166,6 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
         var style = TextStyle.builder(env.get(TextWidget.FONTS), 12).build();
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
                 TextDirection.LTR, TextAlign.START, 0, 64);
-        return new TextLayoutEngine().layout(TextParagraph.of(label, style), limits);
+        return TEXT_ENGINE.get().layout(TextParagraph.of(label, style), limits);
     }
 }

@@ -44,7 +44,9 @@ public final class WebView2Locator {
         if (!System.getProperty("os.name").startsWith("Windows") || ADDRESS.byteSize() != 8) return null;
         String arch = System.getProperty("os.arch").equals("aarch64") ? "arm64" : "x64";
         try (var a = Arena.ofConfined()) {
-            var fn = symbol(SymbolLookup.libraryLookup(Path.of(System.getenv("SystemRoot"), "System32", "advapi32.dll"), a),
+            String systemRoot = System.getenv("SystemRoot");
+            if (systemRoot == null || systemRoot.isBlank()) systemRoot = "C:\\Windows";
+            var fn = symbol(SymbolLookup.libraryLookup(Path.of(systemRoot, "System32", "advapi32.dll"), a),
                     "RegGetValueW");
             for (int hive : new int[]{0x80000002, 0x80000001}) {
                 String key = (hive == 0x80000002 ? "SOFTWARE\\WOW6432Node\\" : "Software\\") + KEY;

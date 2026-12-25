@@ -1,6 +1,7 @@
 package cloud.oruto.scene3d;
 
 import cloud.oruto.scene3d.math.Aabb;
+import cloud.oruto.scene3d.math.Mat4;
 import cloud.oruto.scene3d.math.Vec3;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -130,11 +131,8 @@ public final class OrbitCameraController {
         float worldHeight = 2f * distance * (float) Math.tan(Math.toRadians(fovYDegrees * 0.5));
         float worldPerPx = worldHeight / h;
         PerspectiveCamera cam = camera();
-        Vec3 forward = cam.target().sub(cam.position()).normalized();
-        Vec3 right = forward.cross(Vec3.UNIT_Y).normalized();
-        if (right.lengthSquared() < 0.5f) right = Vec3.UNIT_X;
-        Vec3 up = right.cross(forward).normalized();
-        target = target.add(right.scale(-deltaX * worldPerPx)).add(up.scale(deltaY * worldPerPx));
+        Mat4.CameraBasis basis = Mat4.cameraBasis(cam.position(), cam.target(), cam.up());
+        target = target.add(basis.right().scale(-deltaX * worldPerPx)).add(basis.up().scale(deltaY * worldPerPx));
     }
 
     /// Scales orbit distance by {@code factor} (values {@code < 1} zoom in).

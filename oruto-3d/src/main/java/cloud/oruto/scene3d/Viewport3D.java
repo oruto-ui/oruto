@@ -59,8 +59,10 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     /// Maximum elapsed nanoseconds between primary clicks for double-click camera reset.
     private static final long DOUBLE_CLICK_NANOS = 350_000_000L;
 
-    /// External surface mailbox owned for the lifetime of this widget.
-    private final ExternalSurfaceChannel channel = new ExternalSurfaceChannel();
+    /// External surface mailbox owned for the active mount cycle (recreated on remount after close).
+    private ExternalSurfaceChannel channel = new ExternalSurfaceChannel();
+    /// Whether {@link #channel} was closed by {@link #onUnmount()}.
+    private boolean channelClosed;
     /// Optional orbit camera controller backing interactive navigation.
     private final @Nullable OrbitCameraController orbitController;
     /// Optional reactive scene source for controlled/static modes.
@@ -90,11 +92,15 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     private float explicitScale = Float.NaN;
     /// Optional ray-pick listener invoked on primary non-drag clicks.
     private @Nullable Consumer<@Nullable PickHit3d> pickListener;
+    /// Optional listener notified whenever interactive input or reset mutates the orbit camera.
+    private @Nullable Runnable cameraChangeListener;
 
     /// Revision counter bumped whenever camera orbit/pan/zoom/reset mutates internal state.
     private long cameraVersion;
-    /// Last scene snapshot evaluated by {@link #paintOverlay}.
+    /// Last scene snapshot evaluated by {@link #watchPaint} or {@link #paintOverlay}.
     private @Nullable Scene3d currentScene;
+    /// True when {@link #watchPaint} already evaluated {@link #sceneBuilder} for the upcoming paint.
+    private boolean watchedSceneReady;
     /// Last submitted scene reference for change detection.
     private @Nullable Scene3d lastSubmittedScene;
     /// Last submitted physical width.
@@ -203,17 +209,32 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         return this;
     }
 
+    /// Registers a listener notified whenever interactive gestures, keys, or {@link #resetView()} mutate the camera.
+    public Viewport3D onCameraChanged(@Nullable Runnable listener) {
+        this.cameraChangeListener = listener;
+        return this;
+    }
+
     /// Resets the attached orbit controller, if present, and requests a repaint.
     public void resetView() {
         if (orbitController == null) return;
         orbitController.reset();
         cameraVersion++;
+        watchedSceneReady = false;
+        notifyCameraChanged();
         if (isMounted()) markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Notifies {@link #cameraChangeListener} when attached.
+    private void notifyCameraChanged() {
+        @Nullable Runnable listener = cameraChangeListener;
+        if (listener != null) listener.run();
     }
 
     /// Marks the scene dirty after external mutations to the orbit controller or dynamic scene inputs.
     public void invalidateScene() {
         cameraVersion++;
+        watchedSceneReady = false;
         if (isMounted()) markDirty(DirtyDomain.PAINT);
     }
 
@@ -229,14 +250,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
 
     /// Evaluates and returns the active {@link Scene3d} snapshot.
     public Scene3d currentScene() {
-        if (sceneSignal != null) {
-            currentScene = sceneSignal.peek();
-        } else if (orbitController != null && sceneBuilder != null) {
-            currentScene = sceneBuilder.apply(orbitController.camera());
-        } else {
-            currentScene = Objects.requireNonNull(staticScene);
-        }
-        return currentScene;
+        return evaluateScene();
     }
 
     /// Renders the active scene through the pure-Java software Z-buffer into packed {@code 0xRRGGBBAA} pixels.
@@ -251,6 +265,14 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     @Override
     protected void onMount() {
         super.onMount();
+        if (channelClosed) {
+            channel = new ExternalSurfaceChannel();
+            channelClosed = false;
+            lastSubmittedScene = null;
+            lastWidth = 0;
+            lastHeight = 0;
+            lastCameraVersion = -1L;
+        }
         @Nullable var session = environment().get(WindowHostSession.CURRENT);
         if (session != null) {
             removeChannel = session.registerExternalSurface(channel);
@@ -261,6 +283,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
             watchPaint(() -> {
                 cameraVersion++;
                 currentScene = sceneBuilder.apply(orbitController.camera());
+                watchedSceneReady = true;
             });
         }
     }
@@ -268,6 +291,11 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     /// Unregisters the external surface channel before closing it so render-thread retirement stays race-free.
     @Override
     protected void onUnmount() {
+        if (dragPointer >= 0) {
+            runtime().inputDispatcher().releasePointerCapture(dragPointer);
+            dragPointer = -1;
+            dragMoved = false;
+        }
         if (removeChannel != null) {
             removeChannel.run();
             removeChannel = null;
@@ -276,6 +304,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         lastWidth = 0;
         lastHeight = 0;
         channel.close();
+        channelClosed = true;
         super.onUnmount();
     }
 
@@ -304,13 +333,24 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         int physW = Math.max(1, Math.round(area.width() * scale));
         int physH = Math.max(1, Math.round(area.height() * scale));
 
+        long rev = ensureSurfaceReady(physW, physH);
+        if (rev > 0L) {
+            canvas.drawExternalSurface(channel.viewId(), rev, area, ImageSampling.LINEAR, 1f);
+        }
+    }
+
+    /// Ensures the external surface holds a frame for the active scene at {@code (width, height)} without replacing
+    /// the real hardware {@link External3dProducer}. Returns the published revision.
+    public long ensureSurfaceReady(int width, int height) {
+        int physW = Math.max(1, width);
+        int physH = Math.max(1, height);
         Scene3d scene = evaluateScene();
-        boolean changed = scene != lastSubmittedScene
+        boolean changed = channel.viewRevision() == 0L
+                || scene != lastSubmittedScene
                 || physW != lastWidth
                 || physH != lastHeight
                 || preferHardwareGpu != lastPreferGpu
                 || cameraVersion != lastCameraVersion;
-
         if (changed) {
             lastSubmittedScene = scene;
             lastWidth = physW;
@@ -324,15 +364,15 @@ public final class Viewport3D extends Widget implements OverlayPainter {
                 submitSoftwarePixels(scene, physW, physH);
             }
         }
-
-        long rev = channel.viewRevision();
-        if (rev > 0L) {
-            canvas.drawExternalSurface(channel.viewId(), rev, area, ImageSampling.LINEAR, 1f);
-        }
+        return channel.viewRevision();
     }
 
-    /// Evaluates the latest scene while keeping reactive dependency tracking intact for {@link #sceneBuilder}.
+    /// Evaluates the latest scene while avoiding duplicate {@link #sceneBuilder} calls in the same frame.
     private Scene3d evaluateScene() {
+        if (watchedSceneReady && currentScene != null) {
+            watchedSceneReady = false;
+            return currentScene;
+        }
         if (sceneSignal != null) {
             currentScene = sceneSignal.peek();
         } else if (orbitController != null && sceneBuilder != null) {
@@ -403,10 +443,14 @@ public final class Viewport3D extends Widget implements OverlayPainter {
                     if (dragPan && panEnabled) {
                         orbitController.pan(dx, dy, b.width(), b.height());
                         cameraVersion++;
+                        watchedSceneReady = false;
+                        notifyCameraChanged();
                         markDirty(DirtyDomain.PAINT);
                     } else if (orbitEnabled) {
                         orbitController.orbit(dx, dy, 0.008f);
                         cameraVersion++;
+                        watchedSceneReady = false;
+                        notifyCameraChanged();
                         markDirty(DirtyDomain.PAINT);
                     }
                 }
@@ -446,6 +490,8 @@ public final class Viewport3D extends Widget implements OverlayPainter {
                 if (dy == 0f) return;
                 orbitController.zoom(dy > 0f ? 1.15f : (1f / 1.15f));
                 cameraVersion++;
+                watchedSceneReady = false;
+                notifyCameraChanged();
                 markDirty(DirtyDomain.PAINT);
                 cx.preventDefault();
                 cx.stopPropagation();
@@ -501,6 +547,8 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         }
         if (handled) {
             cameraVersion++;
+            watchedSceneReady = false;
+            notifyCameraChanged();
             markDirty(DirtyDomain.PAINT);
             cx.preventDefault();
             cx.stopPropagation();
@@ -521,6 +569,9 @@ public final class Viewport3D extends Widget implements OverlayPainter {
             @Nullable Scene3d snapshot = scene;
             if (snapshot == null) return;
             if (gpuRenderer == null || gpuRenderer.deviceGeneration() != device.deviceGeneration()) {
+                if (gpuRenderer != null) {
+                    gpuRenderer.close();
+                }
                 gpuRenderer = new Gpu3dSceneRenderer(device);
             }
             gpuRenderer.render(snapshot, encoder, colorTarget, depthTarget);

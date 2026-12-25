@@ -10,6 +10,7 @@ import java.lang.invoke.MethodHandles;
 import java.net.URI;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.regex.Pattern;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 import static cloud.oruto.webview.system.internal.WebViewSystemMetadata.*;
@@ -55,6 +56,10 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
     private @Nullable Path temporary;
     /// Per-engine virtual origins for local resources, never backed by a socket.
     private final Map<String, String> origins = new HashMap<>();
+    /// Precompiled head tag matcher.
+    private static final Pattern HEAD_TAG = Pattern.compile("(?is)<head\\b[^>]*>");
+    /// Precompiled doctype tag matcher.
+    private static final Pattern DOCTYPE_TAG = Pattern.compile("(?is)<!doctype\\b[^>]*>");
     /// Retain one module reference per loaded runtime version.
     private static final Map<Path, SymbolLookup> RUNTIMES = new ConcurrentHashMap<>();
     /// Memory streams for intercepted responses.
@@ -70,7 +75,9 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
 
     /// Uses an absolute system library path.
     private static SymbolLookup library(String name) {
-        return SymbolLookup.libraryLookup(Path.of(System.getenv("SystemRoot"), "System32", name), Arena.global());
+        String root = System.getenv("SystemRoot");
+        if (root == null || root.isBlank()) root = "C:\\Windows";
+        return SymbolLookup.libraryLookup(Path.of(root, "System32", name), Arena.global());
     }
     /// Calls a fixed COM method on a borrowed interface.
     private static int com(String code, MemorySegment obj, int index, Object... args) {
@@ -302,12 +309,17 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
     /// Maps registered custom-scheme authorities to isolated virtual HTTPS origins.
     private String virtualUrl(String url) {
         var uri = URI.create(url);
-        if (uri.getScheme() != null && host.registeredSchemes().contains(uri.getScheme().toLowerCase(Locale.ROOT))) {
-            if (uri.getRawAuthority() == null) throw new IllegalArgumentException("Expected a scheme authority");
-            String prefix = uri.getScheme() + "://" + uri.getRawAuthority();
-            String origin = origins.computeIfAbsent(prefix, key -> "https://" + UUID.randomUUID() + ".invalid/");
-            String path = url.substring(prefix.length());
-            return origin + (path.startsWith("/") ? path.substring(1) : path);
+        @Nullable String scheme = uri.getScheme();
+        if (scheme != null) {
+            String lowerScheme = scheme.toLowerCase(Locale.ROOT);
+            if (host.registeredSchemes().contains(lowerScheme)) {
+                if (uri.getRawAuthority() == null) throw new IllegalArgumentException("Expected a scheme authority");
+                String prefix = lowerScheme + "://" + uri.getRawAuthority();
+                String origin = origins.computeIfAbsent(prefix, key -> "https://" + UUID.randomUUID() + ".invalid/");
+                String rawPrefix = scheme + "://" + uri.getRawAuthority();
+                String path = url.substring(rawPrefix.length());
+                return origin + (path.startsWith("/") ? path.substring(1) : path);
+            }
         }
         return url;
     }
@@ -317,9 +329,9 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
     }
     /// Inserts a base tag after any doctype or head opening tag.
     private static String insertBase(String html, String baseTag) {
-        var head = java.util.regex.Pattern.compile("(?is)<head\\b[^>]*>").matcher(html);
+        var head = HEAD_TAG.matcher(html);
         if (head.find()) return html.substring(0, head.end()) + baseTag + html.substring(head.end());
-        var doctype = java.util.regex.Pattern.compile("(?is)<!doctype\\b[^>]*>").matcher(html);
+        var doctype = DOCTYPE_TAG.matcher(html);
         if (doctype.find()) return html.substring(0, doctype.end()) + baseTag + html.substring(doctype.end());
         return baseTag + html;
     }
@@ -435,9 +447,9 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
         if (initialized) call("v", symbol(OLE, "CoUninitialize"));
         if (temporary != null) cleanup(temporary);
     }
-    /// Retries briefly while Edge exits and unlocks its profile.
+    /// Retries briefly while Edge exits and unlocks its profile without blocking JVM shutdown.
     private static void cleanup(Path path) {
-        Thread.ofPlatform().daemon(false).name("Oruto-WebView2-cleanup").start(() -> {
+        Thread.ofPlatform().daemon(true).name("Oruto-WebView2-cleanup").start(() -> {
             for (int attempt = 0; attempt < 60; attempt++) {
                 try {
                     List<Path> entries;

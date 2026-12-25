@@ -114,6 +114,9 @@ public final class CartesianPlotModel {
         for (var trace : traces) {
             if (trace.yAxis() == YAxisSlot.SECONDARY) return true;
         }
+        for (var ann : annotations) {
+            if (ann.yAxis() == YAxisSlot.SECONDARY) return true;
+        }
         return false;
     }
 
@@ -417,13 +420,19 @@ public final class CartesianPlotModel {
             switch (ann.kind()) {
                 case HORIZONTAL_LINE, HORIZONTAL_BAND -> {
                     boolean targetLog = secondary ? y2Log : yLog;
-                    if (validCoord(ann.start(), targetLog)) {
+                    boolean endValid = ann.kind() == ReferenceAnnotation.Kind.HORIZONTAL_LINE
+                            || validCoord(ann.end(), targetLog);
+                    if (validCoord(ann.start(), targetLog) && endValid) {
+                        double lo = ann.kind() == ReferenceAnnotation.Kind.HORIZONTAL_BAND
+                                ? Math.min(ann.start(), ann.end()) : ann.start();
+                        double hi = ann.kind() == ReferenceAnnotation.Kind.HORIZONTAL_BAND
+                                ? Math.max(ann.start(), ann.end()) : ann.start();
                         if (secondary) {
-                            if (ann.start() < y2Min) y2Min = ann.start();
-                            if (ann.end() > y2Max) y2Max = ann.end();
+                            if (lo < y2Min) y2Min = lo;
+                            if (hi > y2Max) y2Max = hi;
                         } else {
-                            if (ann.start() < yMin) yMin = ann.start();
-                            if (ann.end() > yMax) yMax = ann.end();
+                            if (lo < yMin) yMin = lo;
+                            if (hi > yMax) yMax = hi;
                         }
                     }
                 }

@@ -32,7 +32,7 @@ import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.widgets.theme.Theme;
-import java.util.LinkedHashSet;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -101,12 +101,14 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     private boolean pointerInside;
     /// Index of the hovered ModeBar button, or {@code -1}.
     private int hoveredModeBarIndex = -1;
-    /// Timestamp and target for double-click detection on plot area and legend items.
+    /// Timestamp for double-click detection on plot area.
     private long lastPlotClickNanos = Long.MIN_VALUE / 2;
-    private long lastLegendClickNanos = Long.MIN_VALUE / 2;
-    private @Nullable String lastLegendClickId;
-    /// Hidden trace snapshot recorded right before the previous legend single-click.
-    private @Unmodifiable Set<String> hiddenBeforeLegendClick = Set.of();
+    /// Legend click/double-click toggle and isolation state machine.
+    private final ChartChrome.LegendClickState legendClicks = new ChartChrome.LegendClickState();
+    /// Cached auto-ranges keyed by {@code (model, hiddenTraces)} to avoid rescanning large datasets on hover.
+    private @Nullable CartesianPlotModel cachedAutoModel;
+    private @Unmodifiable Set<String> cachedAutoHidden = Set.of();
+    private @Nullable CartesianPlotModel.AutoRanges cachedAutoRanges;
     /// Last reported stats signature to avoid spamming listeners with identical counts.
     private @Nullable ChartRenderStats lastReportedStats;
 
@@ -237,6 +239,11 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         return yRangeSignal.peek();
     }
 
+    /// Returns the currently active secondary Y range override ({@code null} when autoscaled).
+    public @Nullable AxisRange activeSecondaryYRange() {
+        return y2RangeSignal.peek();
+    }
+
     /// Returns the immutable set of trace IDs currently hidden via legend interaction.
     public @Unmodifiable Set<String> hiddenTraceIds() {
         return hiddenTraces.peek();
@@ -290,10 +297,13 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         });
     }
 
-    /// Releases capture flags on unmount.
+    /// Releases any active pointer capture and clears interaction flags on unmount.
     @Override
     protected void onUnmount() {
-        dragPointerId = -1;
+        if (dragPointerId >= 0) {
+            runtime().inputDispatcher().releasePointerCapture(dragPointerId);
+            dragPointerId = -1;
+        }
         activeBoxZoom = null;
         spaceHeld = false;
         pointerInside = false;
@@ -315,11 +325,17 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     public void paintOverlay(Canvas canvas, Rect area) {
         var env = environment();
         var model = modelSource.peek();
+        var hidden = hiddenTraces.peek();
+        if (cachedAutoRanges == null || cachedAutoModel != model || !Objects.equals(cachedAutoHidden, hidden)) {
+            cachedAutoModel = model;
+            cachedAutoHidden = hidden;
+            cachedAutoRanges = model.computeAutoRanges(hidden);
+        }
         var view = new ChartViewState(
                 xRangeSignal.peek(),
                 yRangeSignal.peek(),
                 y2RangeSignal.peek(),
-                hiddenTraces.peek(),
+                hidden,
                 hoverXSignal.peek(),
                 hoverYSignal.peek(),
                 activeBoxZoom,
@@ -329,7 +345,8 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                 minRightMargin);
         var layout = ChartRenderer.renderInto(canvas, model, area, Theme.from(env),
                 env.get(TextWidget.FONTS), env.get(Environment.LOCALE),
-                view, toolSignal.peek(), pdfExporter != null, hoveredModeBarIndex, pointerInside);
+                view, toolSignal.peek(), pdfExporter != null, hoveredModeBarIndex, pointerInside,
+                cachedAutoRanges);
         lastLayout = layout;
         if (naturalMarginsListener != null
                 && (Math.abs(layout.naturalLeftMargin - lastNaturalLeft) > 0.5f
@@ -356,23 +373,25 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         @Nullable ChartLayout layout = lastLayout;
         if (layout == null) return;
         var e = cx.event();
-        var bounds = worldBounds();
+        var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
         if (bounds == null) return;
         float lx = e.x() - bounds.x();
         float ly = e.y() - bounds.y();
 
         switch (e.action()) {
             case MOVE -> {
+                boolean wasInside = pointerInside;
                 pointerInside = bounds.contains(e.x(), e.y());
                 if (dragPointerId == e.pointerId()) {
                     handleDragMove(layout, lx, ly);
                     cx.stopPropagation();
                     return;
                 }
+                boolean dirty = pointerInside != wasInside;
                 int nextHoverBtn = findModeBarButton(layout, lx, ly);
                 if (nextHoverBtn != hoveredModeBarIndex) {
                     hoveredModeBarIndex = nextHoverBtn;
-                    markDirty(DirtyDomain.PAINT);
+                    dirty = true;
                 }
                 if (layout.plotRect.contains(lx, ly)) {
                     double hx = layout.screenToX(lx);
@@ -381,13 +400,15 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                         hoverXSignal.set(hx);
                         hoverYSignal.set(hy);
                     });
+                    dirty = true;
                 } else if (hoverXSignal.peek() != null) {
                     Signal.batch(() -> {
                         hoverXSignal.set(null);
                         hoverYSignal.set(null);
                     });
+                    dirty = true;
                 }
-                markDirty(DirtyDomain.PAINT);
+                if (dirty) markDirty(DirtyDomain.PAINT);
             }
             case LEAVE -> {
                 pointerInside = false;
@@ -419,7 +440,8 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                 }
                 // 3. Plot area drag or double-click reset.
                 if (layout.plotRect.contains(lx, ly)) {
-                    boolean doubleClick = (e.timestampNanos() - lastPlotClickNanos) <= DOUBLE_CLICK_NANOS
+                    long delta = e.timestampNanos() - lastPlotClickNanos;
+                    boolean doubleClick = delta >= 0L && delta <= DOUBLE_CLICK_NANOS
                             && e.button() <= 1;
                     lastPlotClickNanos = e.timestampNanos();
                     if (doubleClick) {
@@ -539,13 +561,14 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         float cy = Math.clamp(ly, pr.y(), pr.maxY());
         if (dragIsPan && panStartX != null && panStartY != null) {
             double dxNorm = -(lx - dragStartX) / Math.max(1f, pr.width());
-            double dyNorm = (ly - dragStartY) / Math.max(1f, pr.height());
+            double dyNormRaw = (ly - dragStartY) / Math.max(1f, pr.height());
             if (layout.xSpec.inverted()) dxNorm = -dxNorm;
-            if (layout.ySpec.inverted()) dyNorm = -dyNorm;
+            double dyNorm = layout.ySpec.inverted() ? -dyNormRaw : dyNormRaw;
+            double dy2Norm = layout.y2Spec != null && layout.y2Spec.inverted() ? -dyNormRaw : dyNormRaw;
             AxisRange nx = layout.xSpec.scale().panNormalized(panStartX, dxNorm);
             AxisRange ny = layout.ySpec.scale().panNormalized(panStartY, dyNorm);
             @Nullable AxisRange ny2 = (panStartY2 != null && layout.y2Spec != null)
-                    ? layout.y2Spec.scale().panNormalized(panStartY2, dyNorm) : null;
+                    ? layout.y2Spec.scale().panNormalized(panStartY2, dy2Norm) : null;
             Signal.batch(() -> {
                 xRangeSignal.set(nx);
                 yRangeSignal.set(ny);
@@ -617,10 +640,13 @@ public final class CartesianChart extends Widget implements OverlayPainter {
 
     /// Translates active ranges by normalized fractions of the current viewport span.
     private void panByFraction(ChartLayout layout, double dxNorm, double dyNorm) {
-        AxisRange nx = layout.xSpec.scale().panNormalized(layout.xRange, dxNorm);
-        AxisRange ny = layout.ySpec.scale().panNormalized(layout.yRange, dyNorm);
+        double effDx = layout.xSpec.inverted() ? -dxNorm : dxNorm;
+        double effDy = layout.ySpec.inverted() ? -dyNorm : dyNorm;
+        double effDy2 = layout.y2Spec != null && layout.y2Spec.inverted() ? -dyNorm : dyNorm;
+        AxisRange nx = layout.xSpec.scale().panNormalized(layout.xRange, effDx);
+        AxisRange ny = layout.ySpec.scale().panNormalized(layout.yRange, effDy);
         @Nullable AxisRange ny2 = (layout.y2Range != null && layout.y2Spec != null)
-                ? layout.y2Spec.scale().panNormalized(layout.y2Range, dyNorm) : null;
+                ? layout.y2Spec.scale().panNormalized(layout.y2Range, effDy2) : null;
         Signal.batch(() -> {
             xRangeSignal.set(nx);
             yRangeSignal.set(ny);
@@ -631,31 +657,12 @@ public final class CartesianChart extends Widget implements OverlayPainter {
 
     /// Handles single-click visibility toggle and double-click trace isolation/restore in the legend.
     private void handleLegendClick(String traceId, long timestampNanos) {
-        boolean isDouble = traceId.equals(lastLegendClickId)
-                && (timestampNanos - lastLegendClickNanos) <= DOUBLE_CLICK_NANOS;
-
         var model = modelSource.peek();
-        if (isDouble) {
-            lastLegendClickId = null;
-            lastLegendClickNanos = Long.MIN_VALUE / 2;
-            var allOther = new LinkedHashSet<String>();
-            for (var trace : model.traces()) {
-                if (!trace.id().equals(traceId)) allOther.add(trace.id());
-            }
-            if (hiddenBeforeLegendClick.equals(allOther)) {
-                hiddenTraces.set(Set.of());
-            } else {
-                hiddenTraces.set(Set.copyOf(allOther));
-            }
-            hiddenBeforeLegendClick = hiddenTraces.peek();
-        } else {
-            lastLegendClickId = traceId;
-            lastLegendClickNanos = timestampNanos;
-            hiddenBeforeLegendClick = hiddenTraces.peek();
-            var next = new LinkedHashSet<>(hiddenBeforeLegendClick);
-            if (!next.add(traceId)) next.remove(traceId);
-            hiddenTraces.set(Set.copyOf(next));
+        var allIds = new ArrayList<String>(model.traces().size());
+        for (var trace : model.traces()) {
+            allIds.add(trace.id());
         }
+        hiddenTraces.set(legendClicks.onClick(traceId, timestampNanos, hiddenTraces.peek(), allIds));
         markDirty(DirtyDomain.PAINT);
     }
 
@@ -762,15 +769,5 @@ public final class CartesianChart extends Widget implements OverlayPainter {
             if (layout.modeBarButtons.get(i).bounds().contains(lx, ly)) return i;
         }
         return -1;
-    }
-
-    /// Looks up this widget's committed world bounds from the active hit-test snapshot.
-    private @Nullable Rect worldBounds() {
-        var snapshot = runtime().lastHitTestSnapshot();
-        if (snapshot == null) return null;
-        for (var entry : snapshot.entries()) {
-            if (entry.widget() == this) return entry.worldBounds();
-        }
-        return null;
     }
 }

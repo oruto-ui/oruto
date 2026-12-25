@@ -22,14 +22,10 @@ import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.DisplayList;
-import cloud.oruto.scene.Path;
-import cloud.oruto.scene.Shadow;
-import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.tree.DisplayListNode;
 import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.text.FontFallbackChain;
-import cloud.oruto.text.TextLayoutEngine;
 import cloud.oruto.widgets.theme.Theme;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,7 +40,6 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class TreemapChart extends Widget implements OverlayPainter {
     private static final float PAD = 12f;
-    private static final ThreadLocal<TextLayoutEngine> ENGINE = ThreadLocal.withInitial(TextLayoutEngine::new);
 
     private final ReadableSignal<TreemapModel> modelSource;
     private final Signal<@Nullable String> drillRootId = Signal.of(null);
@@ -52,6 +47,9 @@ public final class TreemapChart extends Widget implements OverlayPainter {
     private @Nullable Consumer<TreemapNode> selectListener;
     private @Nullable Consumer<Scene> pdfExporter;
 
+    private @Nullable TreemapModel cachedLayoutModel;
+    private @Nullable String cachedLayoutRootId;
+    private @Nullable Rect cachedTreeRect;
     private List<SquarifiedTreemapLayout.Tile> lastTiles = List.of();
     private List<CrumbHit> lastCrumbs = List.of();
     private @Nullable Rect lastExportBtn;
@@ -111,7 +109,7 @@ public final class TreemapChart extends Widget implements OverlayPainter {
         var locale = env.get(Environment.LOCALE);
         var dl = DisplayList.record(c -> renderInto(c, modelSource.peek(),
                 new Rect(0f, 0f, logicalSize.width(), logicalSize.height()),
-                theme, fonts, locale, drillRootId.peek(), null, false));
+                theme, fonts, locale, drillRootId.peek(), null, false, null));
         return Scene.of(0L, logicalSize, 1f, theme.palette().surface(), new DisplayListNode(1L, Point.ZERO, dl));
     }
 
@@ -136,7 +134,7 @@ public final class TreemapChart extends Widget implements OverlayPainter {
         var env = environment();
         var res = renderInto(canvas, modelSource.peek(), area, Theme.from(env),
                 env.get(TextWidget.FONTS), env.get(Environment.LOCALE),
-                drillRootId.peek(), hoveredId.peek(), pdfExporter != null);
+                drillRootId.peek(), hoveredId.peek(), pdfExporter != null, this);
         lastTiles = res.tiles;
         lastCrumbs = res.crumbs;
         lastExportBtn = res.exportBtn;
@@ -145,10 +143,10 @@ public final class TreemapChart extends Widget implements OverlayPainter {
     private static RenderResult renderInto(Canvas canvas, TreemapModel model, Rect area, Theme theme,
                                            FontFallbackChain fonts, Locale locale,
                                            @Nullable String activeRootId, @Nullable String hoveredId,
-                                           boolean showExport) {
+                                           boolean showExport, @Nullable TreemapChart cacheOwner) {
         float w = area.width(), h = area.height();
         var palette = theme.palette();
-        var engine = ENGINE.get();
+        var engine = ChartChrome.textEngine();
         var card = RoundedRect.of(0f, 0f, w, h, 8f);
         canvas.fillRoundedRect(card, Brush.solid(palette.surface()));
         canvas.strokeRoundedRect(card, 1f, Brush.solid(palette.borderSubtle()));
@@ -165,21 +163,7 @@ public final class TreemapChart extends Widget implements OverlayPainter {
             top += sl.extent().height() + 4f;
         }
 
-        @Nullable Rect exportBtn = null;
-        if (showExport) {
-            exportBtn = new Rect(w - PAD - 24f, PAD - 2f, 24f, 24f);
-            canvas.fillRoundedRect(RoundedRect.of(exportBtn.x(), exportBtn.y(), 24f, 24f, 5f),
-                    Brush.solid(palette.surfaceElevated()));
-            canvas.strokeRoundedRect(RoundedRect.of(exportBtn.x(), exportBtn.y(), 24f, 24f, 5f),
-                    1f, Brush.solid(palette.borderSubtle()));
-            float bx = exportBtn.centerX(), by = exportBtn.centerY();
-            var p = Path.builder();
-            p.moveTo(bx - 4f, by - 5f); p.lineTo(bx + 1.5f, by - 5f); p.lineTo(bx + 4f, by - 2.5f);
-            p.lineTo(bx + 4f, by + 5f); p.lineTo(bx - 4f, by + 5f); p.closePath();
-            p.moveTo(bx, by - 1.5f); p.lineTo(bx, by + 3f);
-            p.moveTo(bx - 2f, by + 1f); p.lineTo(bx, by + 3f); p.lineTo(bx + 2f, by + 1f);
-            canvas.strokePath(p.build(), Stroke.width(1.3f).capRound().joinRound(), Brush.solid(palette.textSecondary()));
-        }
+        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPdfButton(canvas, w, PAD, palette) : null;
 
         // Resolve drill-down root and breadcrumb chain.
         TreemapNode root = model.root();
@@ -208,8 +192,22 @@ public final class TreemapChart extends Widget implements OverlayPainter {
         top += 22f;
 
         Rect treeRect = new Rect(PAD, top, Math.max(20f, w - PAD * 2f), Math.max(20f, h - top - PAD));
-        var tiles = SquarifiedTreemapLayout.layout(current, treeRect, model.palette(),
-                model.padding(), model.headerHeight());
+        List<SquarifiedTreemapLayout.Tile> tiles;
+        if (cacheOwner != null
+                && cacheOwner.cachedLayoutModel == model
+                && Objects.equals(cacheOwner.cachedLayoutRootId, current.id())
+                && treeRect.equals(cacheOwner.cachedTreeRect)
+                && !cacheOwner.lastTiles.isEmpty()) {
+            tiles = cacheOwner.lastTiles;
+        } else {
+            tiles = SquarifiedTreemapLayout.layout(current, treeRect, model.palette(),
+                    model.padding(), model.headerHeight());
+            if (cacheOwner != null) {
+                cacheOwner.cachedLayoutModel = model;
+                cacheOwner.cachedLayoutRootId = current.id();
+                cacheOwner.cachedTreeRect = treeRect;
+            }
+        }
 
         @Nullable SquarifiedTreemapLayout.Tile hoveredTile = null;
         for (var tile : tiles) {
@@ -217,25 +215,24 @@ public final class TreemapChart extends Widget implements OverlayPainter {
             boolean isHovered = tile.node().id().equals(hoveredId);
             if (isHovered) hoveredTile = tile;
             var rr = RoundedRect.of(b.x(), b.y(), b.width(), b.height(), Math.min(model.cornerRadius(), Math.min(b.width(), b.height()) * 0.25f));
-            Color fill = tile.node().isLeaf() ? tile.color() : withAlpha(tile.color(), 0.26f);
+            Color fill = tile.node().isLeaf() ? tile.color() : ChartChrome.withAlpha(tile.color(), 0.26f);
             canvas.fillRoundedRect(rr, Brush.solid(fill));
             canvas.strokeRoundedRect(rr, isHovered ? 2f : 1f,
-                    Brush.solid(isHovered ? palette.accent() : (tile.node().isLeaf() ? withAlpha(palette.surface(), 0.6f) : tile.color())));
+                    Brush.solid(isHovered ? palette.accent() : (tile.node().isLeaf() ? ChartChrome.withAlpha(palette.surface(), 0.6f) : tile.color())));
 
             Color ink = tile.node().isLeaf() ? ExtendedTracePainter.contrastInk(fill) : palette.textPrimary();
             canvas.withClip(b, clip -> {
                 if (b.width() >= 34f && b.height() >= 18f) {
-                    var tl = ChartRenderer.shapeText(engine, fonts, tile.node().label(),
-                            tile.node().isLeaf() ? 10.5f : 10.5f, ink);
+                    var tl = ChartRenderer.shapeText(engine, fonts, tile.node().label(), 10.5f, ink);
                     if (tl.extent().width() <= b.width() - 8f) {
                         clip.drawGlyphRuns(tl.glyphRuns(), b.x() + 5f, b.y() + 3f, Brush.solid(ink));
                     }
                     if (tile.node().isLeaf() && b.height() >= 36f) {
                         String val = model.valueFormatter() != null ? model.valueFormatter().apply(tile.node().totalValue())
                                 : LinearScale.formatCompact(tile.node().totalValue(), tile.node().totalValue(), locale);
-                        var vl = ChartRenderer.shapeText(engine, fonts, val, 9.5f, withAlpha(ink, 0.85f));
+                        var vl = ChartRenderer.shapeText(engine, fonts, val, 9.5f, ChartChrome.withAlpha(ink, 0.85f));
                         if (vl.extent().width() <= b.width() - 8f) {
-                            clip.drawGlyphRuns(vl.glyphRuns(), b.x() + 5f, b.y() + 18f, Brush.solid(withAlpha(ink, 0.85f)));
+                            clip.drawGlyphRuns(vl.glyphRuns(), b.x() + 5f, b.y() + 18f, Brush.solid(ChartChrome.withAlpha(ink, 0.85f)));
                         }
                     }
                 }
@@ -259,9 +256,7 @@ public final class TreemapChart extends Widget implements OverlayPainter {
             float tx = Math.clamp(hoveredTile.bounds().centerX(), 6f, Math.max(6f, w - cw - 6f));
             float ty = Math.clamp(hoveredTile.bounds().y() + 8f, 6f, Math.max(6f, h - ch - 6f));
             var box = RoundedRect.of(tx, ty, cw, ch, 6f);
-            canvas.drawShadow(box, Shadow.outer(0f, 3f, 8f, Color.srgb(0f, 0f, 0f, 0.16f)));
-            canvas.fillRoundedRect(box, Brush.solid(palette.surfaceElevated()));
-            canvas.strokeRoundedRect(box, 1f, Brush.solid(palette.border()));
+            ChartChrome.paintTooltipBox(canvas, box, palette);
             canvas.drawGlyphRuns(t1.glyphRuns(), tx + 10f, ty + 6f, Brush.solid(palette.textPrimary()));
             canvas.drawGlyphRuns(t2.glyphRuns(), tx + 10f, ty + 10f + t1.extent().height(), Brush.solid(palette.textSecondary()));
         }
@@ -270,7 +265,7 @@ public final class TreemapChart extends Widget implements OverlayPainter {
     }
 
     private void handlePointer(RoutedEventContext<PointerEvent> cx) {
-        var bounds = worldBounds();
+        var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
         if (bounds == null) return;
         var e = cx.event();
         float lx = e.x() - bounds.x();
@@ -319,18 +314,6 @@ public final class TreemapChart extends Widget implements OverlayPainter {
             }
         }
         return best;
-    }
-
-    private @Nullable Rect worldBounds() {
-        var snap = runtime().lastHitTestSnapshot();
-        if (snap == null) return null;
-        for (var entry : snap.entries()) if (entry.widget() == this) return entry.worldBounds();
-        return null;
-    }
-
-    private static Color withAlpha(Color c, float a) {
-        Color s = c.toSrgb();
-        return Color.srgb(s.c0(), s.c1(), s.c2(), Math.clamp(a, 0f, 1f));
     }
 
     @NotNullByDefault

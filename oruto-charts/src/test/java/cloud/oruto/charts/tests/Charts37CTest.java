@@ -14,33 +14,23 @@ import cloud.oruto.charts.scale.LinearScale;
 import cloud.oruto.charts.trace.Line3dTrace;
 import cloud.oruto.charts.trace.Scatter3dTrace;
 import cloud.oruto.charts.trace.Surface3dTrace;
-import cloud.oruto.core.component.EnvironmentProvider;
-import cloud.oruto.core.component.Widget;
-import cloud.oruto.core.environment.Environment;
-import cloud.oruto.core.widgets.TextWidget;
+import cloud.oruto.core.input.PointerAction;
 import cloud.oruto.print.PageOptions;
 import cloud.oruto.print.PdfDocument;
 import cloud.oruto.print.PdfImageData;
 import cloud.oruto.print.PdfPixelFormat;
 import cloud.oruto.print.PdfResources;
 import cloud.oruto.scene.tree.Scene;
-import cloud.oruto.scene3d.OrbitCameraController;
-import cloud.oruto.scene3d.PickHit3d;
 import cloud.oruto.scene3d.Scene3d;
 import cloud.oruto.scene3d.Software3dRasterizer;
-import cloud.oruto.scene3d.math.Ray;
 import cloud.oruto.scene3d.math.Vec3;
+import cloud.oruto.scene3d.math.Vec4;
 import cloud.oruto.scene3d.mesh.Mesh3d;
 import cloud.oruto.spi.gpu.GpuTopology;
-import cloud.oruto.test.HeadlessTestPlatform;
-import cloud.oruto.text.TextDirection;
-import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.Themes;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -53,16 +43,6 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Unit, Z-buffer intersection, picking, adaptive back-wall, theme, idle budget, and PDF export tests for Slice 37C.
 @NotNullByDefault
 final class Charts37CTest {
-    private static Widget withEnv(Widget child, Theme theme) {
-        var env = Environment.empty()
-                .with(TextWidget.FONTS, TestFonts.chain())
-                .with(Theme.KEY, theme)
-                .with(Environment.LOCALE, Locale.ENGLISH)
-                .with(Environment.TEXT_DIRECTION, TextDirection.LTR)
-                .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB);
-        return new EnvironmentProvider(env, child);
-    }
-
     /// Verifies bidirectional asymmetric data <-> scene cube coordinate mapping with data Z mapped to scene +Y.
     @Test
     void plot3dSpaceRoundTrip() {
@@ -117,8 +97,8 @@ final class Charts37CTest {
                 .build();
 
         var chart = Chart3D.of(model);
-        try (var app = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE)) {
-            app.mount(withEnv(chart, Themes.light()));
+        try (var app = ChartTestSupport.host(640, 480)) {
+            app.mount(ChartTestSupport.withEnv(chart, Themes.light()));
             app.commit();
             Scene3d scene3d = chart.viewport().currentScene();
             assertTrue(scene3d.nodes().stream().anyMatch(nd -> nd.id().equals("Ripple#wire")));
@@ -177,22 +157,34 @@ final class Charts37CTest {
                 .sizeColumn(DoubleColumn.of(sz), 0.03f, 0.09f)
                 .colorColumn(DoubleColumn.of(cv), ColorScale.PLASMA)
                 .labels(CategoryColumn.of(labels));
-        var model = Plot3dModel.builder().addTrace(trace).showGridWalls(false).build();
-        var chart = Chart3D.of(model);
+        var hiddenTrace = Scatter3dTrace.of("Hidden", DoubleColumn.of(0.0), DoubleColumn.of(0.0), DoubleColumn.of(0.0))
+                .id("hidden-trace")
+                .visible(false);
+        var model = Plot3dModel.builder().addTrace(trace).addTrace(hiddenTrace).showGridWalls(false).build();
+        var hovered = new AtomicReference<@Nullable Hover3dInfo>();
+        var chart = Chart3D.of(model).onHover(hovered::set);
 
-        try (var app = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE)) {
-            app.mount(withEnv(chart, Themes.light()));
+        try (var app = ChartTestSupport.host(640, 480)) {
+            app.mount(ChartTestSupport.withEnv(chart, Themes.light()));
+            app.commit();
+            assertEquals(Set.of("hidden-trace"), chart.hiddenTraceIds(), "Chart3D must honor initiallyVisible(false)");
+            // View straight down the Z axis so the surrounding radius-2 helix cannot occlude center point #25.
+            chart.viewTop();
             app.commit();
             Scene3d s = chart.viewport().currentScene();
             long scatterNodes = s.nodes().stream().filter(n -> n.id().equals("Clusters")).count();
             assertEquals(1, scatterNodes, "All scatter points must batch into a single Node3d");
 
-            var space = model.computeSpace(Set.of());
+            var space = model.computeSpace(Set.of("hidden-trace"));
             Vec3 targetWorld = space.dataToWorld(0.0, 0.0, 5.0);
-            Ray ray = new Ray(targetWorld.add(new Vec3(0f, 0f, 4f)), new Vec3(0f, 0f, -1f));
-            PickHit3d hit = requireNonNull(s.pick(ray));
-            assertEquals("Clusters", hit.node().id());
-            assertTrue(hit.worldPoint().distanceTo(targetWorld) < 0.2f);
+            var vpRect = ChartTestSupport.bounds(app, chart.viewport());
+            var clip = s.camera().viewProjectionMatrix(vpRect.width() / vpRect.height()).transformVec4(Vec4.of(targetWorld, 1f));
+            float sx = vpRect.x() + (clip.x() / clip.w() * 0.5f + 0.5f) * vpRect.width();
+            float sy = vpRect.y() + (0.5f - clip.y() / clip.w() * 0.5f) * vpRect.height();
+            ChartTestSupport.pointer(app, PointerAction.MOVE, sx, sy, 0f, 0, 0, 10_000_000L);
+            Hover3dInfo info = requireNonNull(hovered.get(), "Hover pick must resolve point #25");
+            assertEquals(25, info.pointIndex());
+            assertEquals("Pt-25", info.pointLabel());
         }
     }
 
@@ -208,8 +200,8 @@ final class Charts37CTest {
                         .colorColumn(DoubleColumn.of(0.0, 1.0, 2.0, 3.0, 4.0), ColorScale.PLASMA))
                 .build();
         var chart = Chart3D.of(model);
-        try (var app = HeadlessTestPlatform.create(new Size(480, 360), 1f, Color.WHITE)) {
-            app.mount(withEnv(chart, Themes.light()));
+        try (var app = ChartTestSupport.host(480, 360)) {
+            app.mount(ChartTestSupport.withEnv(chart, Themes.light()));
             app.commit();
             var node = chart.viewport().currentScene().nodes().stream()
                     .filter(n -> n.id().equals("Helix")).findFirst().orElseThrow();
@@ -242,10 +234,14 @@ final class Charts37CTest {
                 .addTrace(Surface3dTrace.of("Wave", 8, 8, DoubleColumn.range(0.0, 0.25, 64)))
                 .build();
         var chart = Chart3D.of(model);
-        try (var app = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE)) {
-            app.mount(withEnv(chart, Themes.light()));
+        try (var app = ChartTestSupport.host(640, 480)) {
+            app.mount(ChartTestSupport.withEnv(chart, Themes.light()));
             app.commit();
+            var liveFrame = requireNonNull(chart.viewport().surfaceChannel().frame3d());
+            var liveProducer = liveFrame.producer();
             Scene scene = chart.snapshotScene(new Size(640, 480));
+            var afterFrame = requireNonNull(chart.viewport().surfaceChannel().frame3d());
+            assertSame(liveProducer, afterFrame.producer(), "snapshotScene must preserve the live GPU producer");
             var resources = new PdfResources(
                     id -> TestFonts.face(),
                     id -> null,
@@ -273,8 +269,8 @@ final class Charts37CTest {
                 .build();
         for (Theme theme : List.of(Themes.light(), Themes.dark(), Themes.highContrast())) {
             var chart = Chart3D.of(model);
-            try (var app = HeadlessTestPlatform.create(new Size(520, 380), 1f, theme.palette().surface())) {
-                app.mount(withEnv(chart, theme));
+            try (var app = ChartTestSupport.host(520, 380)) {
+                app.mount(ChartTestSupport.withEnv(chart, theme));
                 app.commit();
                 assertEquals(0, app.runtime().activeTickers(), "Stationary Chart3D must have 0 active tickers");
                 chart.viewTop();

@@ -31,18 +31,11 @@ import cloud.oruto.charts.trace.LineTrace;
 import cloud.oruto.charts.trace.MarkerShape;
 import cloud.oruto.charts.trace.ReferenceAnnotation;
 import cloud.oruto.charts.trace.ScatterTrace;
-import cloud.oruto.core.component.EnvironmentProvider;
-import cloud.oruto.core.component.Widget;
-import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.input.KeyAction;
 import cloud.oruto.core.input.KeyEvent;
 import cloud.oruto.core.input.PhysicalKey;
 import cloud.oruto.core.input.PointerAction;
-import cloud.oruto.core.input.PointerEvent;
-import cloud.oruto.core.input.PointerKind;
-import cloud.oruto.core.input.StylusTool;
 import cloud.oruto.core.widgets.Column;
-import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.print.PageOptions;
 import cloud.oruto.print.PdfDocument;
 import cloud.oruto.print.PdfResources;
@@ -70,35 +63,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class Charts36ATest {
     /// Creates a headless test window with the shared in-memory font chain bound.
     private static HeadlessTestPlatform host() {
-        return HeadlessTestPlatform.create(new Size(800, 720), 1f, Color.WHITE);
-    }
-
-    /// Wraps a widget with explicit test font chain and theme environment.
-    private static Widget withChartEnv(Widget child, Theme theme, TextDirection dir, WritingMode mode) {
-        var env = Environment.empty()
-                .with(TextWidget.FONTS, TestFonts.chain())
-                .with(Theme.KEY, theme)
-                .with(Environment.LOCALE, Locale.ENGLISH)
-                .with(Environment.TEXT_DIRECTION, dir)
-                .with(Environment.WRITING_MODE, mode);
-        return new EnvironmentProvider(env, child);
-    }
-
-    /// Resolves committed world bounds of a widget.
-    private static Rect bounds(HeadlessTestPlatform app, Widget widget) {
-        return requireNonNull(requireNonNull(app.runtime().lastHitTestSnapshot()).entry(widget, null)).worldBounds();
-    }
-
-    /// Dispatches one mouse pointer event at surface coordinates.
-    private static void pointer(HeadlessTestPlatform app, PointerAction action, float x, float y,
-                                float scrollY, int button, int buttonsMask, long nanos) {
-        var hits = requireNonNull(app.runtime().lastHitTestSnapshot());
-        app.runtime().inputDispatcher().dispatch(new PointerEvent(
-                1, PointerKind.MOUSE, StylusTool.NONE, action,
-                x, y, action == PointerAction.DOWN ? 1f : 0f,
-                0f, scrollY, false, button, buttonsMask, 0, nanos,
-                hits.surfaceGeneration(), hits.commitVersion()));
-        app.commit();
+        return ChartTestSupport.host(800, 720);
     }
 
     /// Verifies DoubleColumn metadata, NaN gaps, monotonicity, and binary search bounds.
@@ -147,6 +112,18 @@ final class Charts36ATest {
             }
         }
         assertTrue(foundSpike, "Injected outlier spike at index 43,210 must be preserved verbatim");
+
+        // Zooming into a narrow window with far-away sentinel neighbors must retain full bucket resolution.
+        double[] wx = new double[2_002];
+        double[] wy = new double[2_002];
+        wx[0] = -1_000_000.0; wy[0] = 0.0;
+        for (int i = 1; i <= 2_000; i++) {
+            wx[i] = 1_000.0 + i * 0.5;
+            wy[i] = (i % 2 == 0) ? 10.0 : -10.0;
+        }
+        wx[2_001] = 1_000_000.0; wy[2_001] = 0.0;
+        int[] zoomed = DataDecimator.minMaxBuckets(DoubleColumn.ofUnsafe(wx), DoubleColumn.ofUnsafe(wy), 1_000.0, 2_000.0, 100);
+        assertTrue(zoomed.length >= 180, "Far sentinel neighbors must not collapse zoomed bucket resolution: " + zoomed.length);
     }
 
     /// Verifies LTTB downsampling respects budget, anchors endpoints, and preserves NaN gap indices.
@@ -190,14 +167,23 @@ final class Charts36ATest {
         var logTicks = log.generateTicks(logRange, 5, Locale.ENGLISH, null);
         assertTrue(logTicks.stream().anyMatch(t -> t.major() && Math.abs(t.value() - 10.0) < 1e-6));
 
-        // TimeScale adapts labels for seconds vs days.
+        // TimeScale adapts labels for sub-100ms, seconds, days, and century spans.
         Instant base = Instant.parse("2026-06-01T10:00:00Z");
+        var subMsTicks = TimeScale.UTC.generateTicks(
+                new AxisRange(base.toEpochMilli(), base.toEpochMilli() + 50), 5, Locale.ENGLISH, null);
+        assertTrue(subMsTicks.size() >= 2 && subMsTicks.getFirst().label().contains("."),
+                "Expected millisecond ticks for 50ms span: " + subMsTicks);
         var secTicks = TimeScale.UTC.generateTicks(
                 new AxisRange(base.toEpochMilli(), base.plusSeconds(30).toEpochMilli()), 5, Locale.ENGLISH, null);
         assertTrue(secTicks.getFirst().label().contains(":"), "Expected clock format for seconds span");
         var dayTicks = TimeScale.UTC.generateTicks(
                 new AxisRange(base.toEpochMilli(), base.plusSeconds(30L * 86400L).toEpochMilli()), 5, Locale.ENGLISH, null);
         assertFalse(dayTicks.getFirst().label().isEmpty());
+        var centuryStart = Instant.parse("1900-01-01T00:00:00Z").toEpochMilli();
+        var centuryEnd = Instant.parse("2100-01-01T00:00:00Z").toEpochMilli();
+        var centuryTicks = TimeScale.UTC.generateTicks(new AxisRange(centuryStart, centuryEnd), 6, Locale.ENGLISH, null);
+        assertTrue(centuryTicks.size() >= 3 && centuryTicks.size() <= 20,
+                "Expected bounded multi-year ticks across 200 years: " + centuryTicks);
 
         // CategoryScale padded range and skipping.
         var cats = CategoryColumn.of("Alpha", "Beta", "Gamma", "Delta");
@@ -277,42 +263,42 @@ final class Charts36ATest {
             var chartA = CartesianChart.of(modelA).xRange(sharedX).hoverX(sharedHover);
             var chartB = CartesianChart.of(modelB).xRange(sharedX).hoverX(sharedHover);
 
-            app.mount(withChartEnv(Column.create().gap(10f).children(chartA, chartB),
+            app.mount(ChartTestSupport.withEnv(Column.create().gap(10f).children(chartA, chartB),
                     Themes.light(), TextDirection.LTR, WritingMode.HORIZONTAL_TB));
             app.commit();
 
-            Rect boxA = bounds(app, chartA);
+            Rect boxA = ChartTestSupport.bounds(app, chartA);
             float midX = boxA.centerX();
             float midY = boxA.centerY();
 
             // 1. Wheel zoom in on Chart A syncs sharedX to Chart B.
-            pointer(app, PointerAction.SCROLL, midX, midY, -1.0f, 0, 0, 1_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.SCROLL, midX, midY, -1.0f, 0, 0, 1_000_000L);
             AxisRange zoomed = requireNonNull(sharedX.peek());
             assertTrue(zoomed.span() < 55.0);
             assertEquals(zoomed, chartB.activeXRange());
 
             // 2. Hover move on Chart A propagates crosshair X to Chart B.
-            pointer(app, PointerAction.MOVE, midX, midY, 0f, 0, 0, 2_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.MOVE, midX, midY, 0f, 0, 0, 2_000_000L);
             assertNotNull(sharedHover.peek());
 
             // 3. Double-click resets zoom back to autoscale.
-            pointer(app, PointerAction.DOWN, midX, midY, 0f, 1, 1, 10_000_000L);
-            pointer(app, PointerAction.UP, midX, midY, 0f, 1, 0, 20_000_000L);
-            pointer(app, PointerAction.DOWN, midX, midY, 0f, 1, 1, 100_000_000L);
-            pointer(app, PointerAction.UP, midX, midY, 0f, 1, 0, 110_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, midX, midY, 0f, 1, 1, 10_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, midX, midY, 0f, 1, 0, 20_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, midX, midY, 0f, 1, 1, 100_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, midX, midY, 0f, 1, 0, 110_000_000L);
             assertNull(sharedX.peek());
             assertNull(chartB.activeXRange());
 
             // 4. Box zoom drag narrows X range.
-            pointer(app, PointerAction.DOWN, midX - 60f, midY - 30f, 0f, 1, 1, 600_000_000L);
-            pointer(app, PointerAction.MOVE, midX + 60f, midY + 30f, 0f, 0, 1, 620_000_000L);
-            pointer(app, PointerAction.UP, midX + 60f, midY + 30f, 0f, 1, 0, 640_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, midX - 60f, midY - 30f, 0f, 1, 1, 600_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.MOVE, midX + 60f, midY + 30f, 0f, 0, 1, 620_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, midX + 60f, midY + 30f, 0f, 1, 0, 640_000_000L);
             AxisRange boxZoomed = requireNonNull(sharedX.peek());
             assertTrue(boxZoomed.span() < 25.0, "Box zoom should narrow X range significantly: " + boxZoomed);
 
             // 5. Escape cancels an in-progress box drag cleanly.
-            pointer(app, PointerAction.DOWN, midX - 40f, midY - 20f, 0f, 1, 1, 1_100_000_000L);
-            pointer(app, PointerAction.MOVE, midX + 20f, midY + 20f, 0f, 0, 1, 1_120_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, midX - 40f, midY - 20f, 0f, 1, 1, 1_100_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.MOVE, midX + 20f, midY + 20f, 0f, 0, 1, 1_120_000_000L);
             app.runtime().inputDispatcher().dispatch(new KeyEvent(
                     KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, 1_140_000_000L));
             app.commit();
@@ -321,9 +307,9 @@ final class Charts36ATest {
             // 6. Pan drag shifts active range.
             chartA.tool(ChartTool.PAN);
             app.commit();
-            pointer(app, PointerAction.DOWN, midX, midY, 0f, 1, 1, 1_600_000_000L);
-            pointer(app, PointerAction.MOVE, midX + 80f, midY, 0f, 0, 1, 1_620_000_000L);
-            pointer(app, PointerAction.UP, midX + 80f, midY, 0f, 1, 0, 1_640_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, midX, midY, 0f, 1, 1, 1_600_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.MOVE, midX + 80f, midY, 0f, 0, 1, 1_620_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, midX + 80f, midY, 0f, 1, 0, 1_640_000_000L);
             AxisRange panned = requireNonNull(sharedX.peek());
             assertTrue(panned.min() < boxZoomed.min(), "Dragging right must pan X domain left");
 
@@ -331,20 +317,20 @@ final class Charts36ATest {
             // First legend swatch sits near top-left below Chart A title.
             float legX = boxA.x() + 28f;
             float legY = boxA.y() + 40f;
-            pointer(app, PointerAction.DOWN, legX, legY, 0f, 1, 1, 2_200_000_000L);
-            pointer(app, PointerAction.UP, legX, legY, 0f, 1, 0, 2_210_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, legX, legY, 0f, 1, 1, 2_200_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, legX, legY, 0f, 1, 0, 2_210_000_000L);
             assertTrue(chartA.hiddenTraceIds().contains("alpha"), "First legend click should toggle alpha hidden");
 
-            pointer(app, PointerAction.DOWN, legX, legY, 0f, 1, 1, 2_700_000_000L);
-            pointer(app, PointerAction.UP, legX, legY, 0f, 1, 0, 2_710_000_000L);
-            pointer(app, PointerAction.DOWN, legX, legY, 0f, 1, 1, 2_790_000_000L);
-            pointer(app, PointerAction.UP, legX, legY, 0f, 1, 0, 2_800_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, legX, legY, 0f, 1, 1, 2_700_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, legX, legY, 0f, 1, 0, 2_710_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, legX, legY, 0f, 1, 1, 2_790_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, legX, legY, 0f, 1, 0, 2_800_000_000L);
             assertEquals(Set.of("beta"), chartA.hiddenTraceIds(), "Double-click should isolate alpha");
 
-            pointer(app, PointerAction.DOWN, legX, legY, 0f, 1, 1, 3_300_000_000L);
-            pointer(app, PointerAction.UP, legX, legY, 0f, 1, 0, 3_310_000_000L);
-            pointer(app, PointerAction.DOWN, legX, legY, 0f, 1, 1, 3_390_000_000L);
-            pointer(app, PointerAction.UP, legX, legY, 0f, 1, 0, 3_400_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, legX, legY, 0f, 1, 1, 3_300_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, legX, legY, 0f, 1, 0, 3_310_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, legX, legY, 0f, 1, 1, 3_390_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, legX, legY, 0f, 1, 0, 3_400_000_000L);
             assertTrue(chartA.hiddenTraceIds().isEmpty(), "Second double-click should restore all traces");
         }
     }
@@ -386,11 +372,14 @@ final class Charts36ATest {
         for (Theme theme : List.of(Themes.light(), Themes.dark(), Themes.highContrast())) {
             try (var app = host()) {
                 var chart = CartesianChart.of(model);
-                app.mount(withChartEnv(chart, theme,
+                app.mount(ChartTestSupport.withEnv(chart, theme,
                         theme == Themes.dark() ? TextDirection.RTL : TextDirection.LTR,
                         theme == Themes.highContrast() ? WritingMode.VERTICAL_RL : WritingMode.HORIZONTAL_TB));
                 app.commit();
-                assertNotNull(chart.snapshotScene(new Size(640, 320)));
+                var snap = chart.snapshotScene(new Size(640, 320));
+                assertEquals(new Size(640, 320), snap.viewportSize());
+                assertEquals(theme.palette().surface(), snap.backgroundColor());
+                ChartTestSupport.assertValidPdf(snap, "Theme " + theme.appearance());
             }
         }
     }

@@ -130,8 +130,13 @@ public final class Mat4 {
                 0f, 0f, 0f, 1f);
     }
 
-    /// Right-handed Y-up view matrix placing the camera at {@code eye} looking toward {@code target}.
-    public static Mat4 lookAt(Vec3 eye, Vec3 target, Vec3 up) {
+    /// Orthonormal camera basis vectors matching {@link #lookAt(Vec3, Vec3, Vec3)}.
+    @NotNullByDefault
+    public record CameraBasis(Vec3 right, Vec3 up, Vec3 back) {}
+
+    /// Computes a right-handed orthonormal camera basis for {@code eye}, {@code target}, and {@code up},
+    /// falling back deterministically when {@code eye == target} or the view direction aligns with {@code up}.
+    public static CameraBasis cameraBasis(Vec3 eye, Vec3 target, Vec3 up) {
         Vec3 z = eye.sub(target).normalized();
         if (z.lengthSquared() < 0.5f) z = Vec3.UNIT_Z;
         Vec3 x = up.cross(z).normalized();
@@ -140,6 +145,15 @@ public final class Mat4 {
             x = fallback.cross(z).normalized();
         }
         Vec3 y = z.cross(x);
+        return new CameraBasis(x, y, z);
+    }
+
+    /// Right-handed Y-up view matrix placing the camera at {@code eye} looking toward {@code target}.
+    public static Mat4 lookAt(Vec3 eye, Vec3 target, Vec3 up) {
+        CameraBasis basis = cameraBasis(eye, target, up);
+        Vec3 x = basis.right();
+        Vec3 y = basis.up();
+        Vec3 z = basis.back();
         return new Mat4(
                 x.x(), x.y(), x.z(), -x.dot(eye),
                 y.x(), y.y(), y.z(), -y.dot(eye),
@@ -292,29 +306,12 @@ public final class Mat4 {
     /// Computes the inverse-transpose of the upper-left 3x3 matrix packed into three {@link Vec4} rows
     /// for {@code normalMat0..normalMat2}. Falls back to identity rows if singular.
     public @Unmodifiable Vec4[] normalMatrixRows() {
-        double c00 = (double) m11 * m22 - (double) m12 * m21;
-        double c01 = (double) m12 * m20 - (double) m10 * m22;
-        double c02 = (double) m10 * m21 - (double) m11 * m20;
-        double c10 = (double) m02 * m21 - (double) m01 * m22;
-        double c11 = (double) m00 * m22 - (double) m02 * m20;
-        double c12 = (double) m01 * m20 - (double) m00 * m21;
-        double c20 = (double) m01 * m12 - (double) m02 * m11;
-        double c21 = (double) m02 * m10 - (double) m00 * m12;
-        double c22 = (double) m00 * m11 - (double) m01 * m10;
-        double det = m00 * c00 + m01 * c01 + m02 * c02;
-        if (Math.abs(det) < 1e-18 || !Double.isFinite(det)) {
-            return new Vec4[] {
-                    new Vec4(1f, 0f, 0f, 0f),
-                    new Vec4(0f, 1f, 0f, 0f),
-                    new Vec4(0f, 0f, 1f, 0f)
-            };
-        }
-        double inv = 1.0 / det;
-        // Cofactor matrix divided by det is already the inverse-transpose!
+        float[] buf = new float[12];
+        writeNormalRows(MemorySegment.ofArray(buf), 0L);
         return new Vec4[] {
-                new Vec4((float) (c00 * inv), (float) (c01 * inv), (float) (c02 * inv), 0f),
-                new Vec4((float) (c10 * inv), (float) (c11 * inv), (float) (c12 * inv), 0f),
-                new Vec4((float) (c20 * inv), (float) (c21 * inv), (float) (c22 * inv), 0f)
+                new Vec4(buf[0], buf[1], buf[2], buf[3]),
+                new Vec4(buf[4], buf[5], buf[6], buf[7]),
+                new Vec4(buf[8], buf[9], buf[10], buf[11])
         };
     }
 

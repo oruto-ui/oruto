@@ -14,11 +14,13 @@ import cloud.oruto.scene3d.LightRig3d;
 import cloud.oruto.scene3d.Material3d;
 import cloud.oruto.scene3d.Node3d;
 import cloud.oruto.scene3d.OrbitCameraController;
+import cloud.oruto.scene3d.OrthographicCamera;
 import cloud.oruto.scene3d.PerspectiveCamera;
 import cloud.oruto.scene3d.PickHit3d;
 import cloud.oruto.scene3d.Scene3d;
 import cloud.oruto.scene3d.Software3dRasterizer;
 import cloud.oruto.scene3d.Viewport3D;
+import cloud.oruto.scene3d.math.Aabb;
 import cloud.oruto.scene3d.math.Mat4;
 import cloud.oruto.scene3d.math.Quat;
 import cloud.oruto.scene3d.math.Ray;
@@ -334,6 +336,101 @@ class Scene3d37BTest {
         assertEquals(List.of("begin3d", "draw:SRC", "draw:SRC_OVER_PREMULTIPLIED", "draw:SRC_OVER_PREMULTIPLIED", "end3d"),
                 events);
         assertEquals(0, liveBuffers.get(), "All GPU buffers must be released on close()");
+    }
+
+    /// Verifies OrthographicCamera viewDir lighting, polar camera basis parity, FRONT/reflected picking,
+    /// Liang-Barsky line clipping, Aabb NaN immunity, partial OBJ normals, cone/grid primitives, and fence eviction.
+    @Test
+    void part6Regressions() {
+        // 1. Aabb NaN immunity.
+        Aabb box = Aabb.EMPTY.include(new Vec3(1f, 2f, 3f)).include(new Vec3(Float.NaN, 0f, 0f));
+        assertFalse(box.isEmpty());
+        assertEquals(new Vec3(1f, 2f, 3f), box.min());
+        assertTrue(Aabb.ofPoint(new Vec3(Float.NaN, 0f, 0f)).isEmpty());
+
+        // 2. Polar camera basis parity with Mat4.lookAt.
+        PerspectiveCamera topDown = new PerspectiveCamera(
+                new Vec3(0f, 10f, 0f), Vec3.ZERO, Vec3.UNIT_Y,
+                (float) Math.toRadians(60.0), 0.1f, 100f);
+        Mat4.CameraBasis basis = Mat4.cameraBasis(topDown.position(), topDown.target(), topDown.up());
+        assertEquals(Vec3.UNIT_Z.x(), basis.right().x(), 1e-4f);
+        assertEquals(Vec3.UNIT_Z.z(), basis.right().z(), 1e-4f);
+        Ray rightRay = topDown.screenToRay(0.9f, 0.5f, 1.0f);
+        assertTrue(rightRay.direction().z() > 0.2f, "Top-down right ray must tilt toward +Z matching lookAt");
+
+        // 3. OrthographicCamera viewDir lighting (quad facing +X viewed from +X vs -X produces non-degenerate shading).
+        var quadB = Mesh3d.builder(GpuTopology.TRIANGLES);
+        quadB.vertex(new Vec3(0f, -1f, -1f), Vec3.UNIT_X, 0f, 0f, Color.WHITE);
+        quadB.vertex(new Vec3(0f, -1f, 1f), Vec3.UNIT_X, 1f, 0f, Color.WHITE);
+        quadB.vertex(new Vec3(0f, 1f, 1f), Vec3.UNIT_X, 1f, 1f, Color.WHITE);
+        quadB.vertex(new Vec3(0f, 1f, -1f), Vec3.UNIT_X, 0f, 1f, Color.WHITE);
+        quadB.quad(0, 1, 2, 3);
+        Mesh3d quad = quadB.build();
+        var ortho = new OrthographicCamera(new Vec3(5f, 0f, 0f), Vec3.ZERO, Vec3.UNIT_Y, 2f, 0.1f, 20f);
+        var light = new LightRig3d(new Vec3(1f, 0f, 0f), Color.WHITE, 1.0f, Color.BLACK, Color.BLACK, 0f);
+        var rast = new Software3dRasterizer();
+        int[] orthoPx = rast.render(new Scene3d(ortho, light, Color.BLACK,
+                List.of(Node3d.of("q", quad, Material3d.builder().cullMode(GpuCullMode.NONE).specularStrength(1f).shininess(16f).build(), Mat4.IDENTITY))), 32, 32);
+        int centerPx = orthoPx[16 * 32 + 16];
+        assertTrue(((centerPx >>> 24) & 0xff) > 180, "Orthographic camera facing lit quad must be brightly lit: " + Integer.toHexString(centerPx));
+
+        // 4. FRONT cull & negative-determinant reflection picking.
+        var frontOnly = Node3d.of("front", Primitives3d.cube(2f), Material3d.builder().cullMode(GpuCullMode.FRONT).build(), Mat4.IDENTITY);
+        var reflected = Node3d.of("reflected", Primitives3d.cube(2f), Material3d.builder().cullMode(GpuCullMode.FRONT).build(), Mat4.scale(-1f, 1f, 1f));
+        var centerRay = new Ray(new Vec3(0f, 0f, 5f), new Vec3(0f, 0f, -1f));
+        PickHit3d frontHit = Objects.requireNonNull(new Scene3d(ortho, light, Color.BLACK, List.of(frontOnly)).pick(centerRay));
+        assertEquals(6.0f, frontHit.distance(), 1e-3f, "FRONT cull must hit the far inner face at z = -1");
+        PickHit3d reflectedHit = Objects.requireNonNull(new Scene3d(ortho, light, Color.BLACK, List.of(reflected)).pick(centerRay));
+        assertEquals(6.0f, reflectedHit.distance(), 1e-3f, "Reflected FRONT cull must un-swap winding and hit the far inner face");
+
+        // 5. Liang-Barsky line clipping renders long line extending well past screen bounds without dropping it.
+        var lineB = Mesh3d.builder(GpuTopology.LINES);
+        lineB.vertex(new Vec3(-500f, 0f, 0f), Vec3.UNIT_Y, 0f, 0f, Color.srgb(1f, 0f, 0f));
+        lineB.vertex(new Vec3(500f, 0f, 0f), Vec3.UNIT_Y, 1f, 0f, Color.srgb(1f, 0f, 0f));
+        lineB.line(0, 1);
+        int[] linePx = rast.render(new Scene3d(
+                new PerspectiveCamera(new Vec3(0f, 0f, 2f), Vec3.ZERO, Vec3.UNIT_Y, (float) Math.toRadians(60.0), 0.1f, 50f),
+                LightRig3d.STUDIO_DEFAULT, Color.BLACK,
+                List.of(Node3d.helper("line", lineB.build(), Material3d.DEFAULT_UNLIT, Mat4.IDENTITY))), 32, 32);
+        boolean sawRedLine = false;
+        for (int px : linePx) if (((px >>> 24) & 0xff) > 200) { sawRedLine = true; break; }
+        assertTrue(sawRedLine, "Liang-Barsky clipped line extending past screen edges must still draw");
+
+        // 6. ObjLoader partial normals recompute smooth normals; cone skips degenerate tris; odd grid has no major line.
+        String partialObj = """
+                v 0 0 0
+                v 1 0 0
+                v 0 0 1
+                vn 0 1 0
+                f 1//1 2 3
+                """;
+        Mesh3d partial = ObjLoader.parse(partialObj);
+        assertEquals(3, partial.indexCount());
+        Mesh3d cone = Primitives3d.cylinder(0f, 1f, 2f, 8, true);
+        assertEquals(8 * 2 * 3, cone.indexCount(), "Cone should emit 8 side triangles + 8 bottom cap triangles");
+        Mesh3d oddGrid = Primitives3d.gridLines(2f, 3, Color.srgb(1f, 0f, 0f), Color.srgb(0f, 0f, 1f));
+        for (int i = 0; i < oddGrid.vertexCount(); i++) {
+            float red = oddGrid.vertexFloat(i * Mesh3d.FLOATS_PER_VERTEX + 12);
+            assertTrue(red < 0.1f, "Odd-division grid must not mark an off-center line as major");
+        }
+
+        // 7. Gpu3dSceneRenderer.trimUnused() releases unused mesh buffers immediately.
+        var liveBuffers = new AtomicInteger();
+        var events = new ArrayList<String>();
+        var device = new MockGpuDevice(events, liveBuffers);
+        var color = new MockGpuTexture(32, 32, GpuTextureFormat.RGBA8_UNORM, GpuTextureUsage.RENDER_TARGET.mask());
+        var depth = new MockGpuTexture(32, 32, GpuTextureFormat.DEPTH32_FLOAT, GpuTextureUsage.DEPTH_ATTACHMENT.mask());
+        try (var renderer = new Gpu3dSceneRenderer(device)) {
+            renderer.render(new Scene3d(ortho, light, Color.BLACK, List.of(Node3d.of("a", Primitives3d.cube(1f), Material3d.DEFAULT_LIT, Mat4.IDENTITY))),
+                    device.beginFrame(), color, depth);
+            int withOne = liveBuffers.get();
+            renderer.render(new Scene3d(ortho, light, Color.BLACK, List.of(Node3d.of("b", Primitives3d.cube(2f), Material3d.DEFAULT_LIT, Mat4.IDENTITY))),
+                    device.beginFrame(), color, depth);
+            assertTrue(liveBuffers.get() > withOne);
+            renderer.trimUnused();
+            assertEquals(withOne, liveBuffers.get(), "trimUnused() must release buffers not in the latest frame");
+        }
+        assertEquals(0, liveBuffers.get());
     }
 
     /// Helper creating a pointer event for headless Viewport3D tests.

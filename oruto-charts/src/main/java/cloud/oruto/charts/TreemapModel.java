@@ -1,6 +1,7 @@
 package cloud.oruto.charts;
 
 import cloud.oruto.charts.scale.ChartPalette;
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.function.DoubleFunction;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -23,6 +24,7 @@ public final class TreemapModel {
         this.title = b.title;
         this.subtitle = b.subtitle;
         this.root = Objects.requireNonNull(b.root, "root");
+        TreemapNode.validateUniqueIds(this.root, new HashSet<>());
         this.palette = b.palette;
         this.padding = Math.max(0f, b.padding);
         this.headerHeight = Math.max(0f, b.headerHeight);

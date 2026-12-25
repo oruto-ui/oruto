@@ -14,6 +14,8 @@ import java.util.Objects;
 public final class WebViewWidget extends Component {
     /// Retained application controller.
     private final WebViewController controller;
+    /// True when this widget allocated {@link #controller} and should close it on unmount.
+    private final boolean ownsController;
 
     /// Application accelerators checked before embedded native key handling.
     private @Nullable java.util.function.Predicate<cloud.oruto.spi.surface.HostKeyEvent> accelerators;
@@ -28,12 +30,19 @@ public final class WebViewWidget extends Component {
     private @Nullable Runnable cancel;
 
     /// Uses an application-owned controller.
-    public WebViewWidget(WebViewController controller) { this.controller = Objects.requireNonNull(controller); }
-    /// Creates an automatically selected controller.
-    public WebViewWidget(WebViewConfig config) { this(new WebViewController(config)); }
-    /// Uses an explicit provider.
+    public WebViewWidget(WebViewController controller) {
+        this.controller = Objects.requireNonNull(controller);
+        this.ownsController = false;
+    }
+    /// Creates an automatically selected controller owned by this widget.
+    public WebViewWidget(WebViewConfig config) {
+        this.controller = new WebViewController(config);
+        this.ownsController = true;
+    }
+    /// Uses an explicit provider with a controller owned by this widget.
     public WebViewWidget(WebViewConfig config, WebViewEngineProvider provider) {
-        this(new WebViewController(config, provider));
+        this.controller = new WebViewController(config, provider);
+        this.ownsController = true;
     }
     /// Navigation controls.
     public WebViewController controller() { return controller; }
@@ -45,7 +54,8 @@ public final class WebViewWidget extends Component {
         cx.scope().onDispose(() -> {
             if (cancel != null) cancel.run();
             cancel = null;
-            controller.disconnect();
+            if (ownsController) controller.close();
+            else controller.disconnect();
         });
         if (engine instanceof OsrWebViewEngine osr) return new OsrWebViewHost(controller, osr);
         if (session.nativeViews() == null) {

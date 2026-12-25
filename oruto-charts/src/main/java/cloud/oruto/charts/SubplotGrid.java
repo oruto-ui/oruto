@@ -211,7 +211,8 @@ public final class SubplotGrid extends Component {
                     @Nullable CartesianChart chart = cells[r * cols + c];
                     if (chart == null) continue;
                     float cellH = availH * (Math.max(0.05f, rowWeights[r]) / sumRowW);
-                    var probeState = new ChartViewState(chart.activeXRange(), chart.activeYRange(), null,
+                    var probeState = new ChartViewState(chart.activeXRange(), chart.activeYRange(),
+                            chart.activeSecondaryYRange(),
                             chart.hiddenTraceIds(), null, null, null, false, chart.activeSelection(), 0f, 0f);
                     var probeRef = new ChartLayout[1];
                     DisplayList.record(probeCanvas -> probeRef[0] = ChartRenderer.renderInto(
@@ -238,7 +239,8 @@ public final class SubplotGrid extends Component {
                     float cellW = availW * (Math.max(0.05f, colWeights[c]) / finalSumColW);
                     @Nullable CartesianChart chart = cells[r * cols + c];
                     if (chart != null) {
-                        var state = new ChartViewState(chart.activeXRange(), chart.activeYRange(), null,
+                        var state = new ChartViewState(chart.activeXRange(), chart.activeYRange(),
+                                chart.activeSecondaryYRange(),
                                 chart.hiddenTraceIds(), null, null, null, false,
                                 chart.activeSelection(), finalLeft[c], finalRight[c]);
                         float ox = cx, oy = ry;

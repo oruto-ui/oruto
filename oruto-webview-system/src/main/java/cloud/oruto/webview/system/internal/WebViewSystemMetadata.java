@@ -17,11 +17,15 @@ public final class WebViewSystemMetadata {
             "ipp", "ippi", "ippippp", "ippp", "ipppippp", "ipppp", "ipr", "lp",
             "lpppppi", "p", "pi", "pp", "ppi", "ppiipp", "ppl", "ppp",
             "pppRp", "pppb", "pppl", "pppp", "ppppl", "pppplb", "pppplp", "pppplpp", "ppppp",
-            "v", "vp", "vpi", "vpii", "vpp", "vppR", "vppb", "vppl",
+            "v", "vp", "vpi", "vpii", "vpip", "vpp", "vppR", "vppb", "vppl",
             "vpplp", "vpplppppp", "vppp", "vpppp", "vppppp");
     /// Registered callback signatures.
     private static final @Unmodifiable List<String> UP = List.of(
             "ip", "ipip", "ippp", "pppp", "ppppppp", "vpip", "vpp", "vppp", "vpppp", "vppppp");
+    /// Constant-time membership lookup sets matching {@link #DOWN} and {@link #UP}.
+    private static final @Unmodifiable Set<String> DOWN_SET = Set.copyOf(DOWN);
+    /// Constant-time callback membership lookup set.
+    private static final @Unmodifiable Set<String> UP_SET = Set.copyOf(UP);
     /// No instances.
     private WebViewSystemMetadata() {}
 
@@ -75,7 +79,7 @@ public final class WebViewSystemMetadata {
     private static final Map<String, MethodHandle> CALLS = new java.util.concurrent.ConcurrentHashMap<>();
     /// Invokes a registered prototype.
     static @Nullable Object call(String code, MemorySegment fn, Object... args) {
-        if (!DOWN.contains(code)) throw new IllegalArgumentException("Unregistered ABI " + code);
+        if (!DOWN_SET.contains(code)) throw new IllegalArgumentException("Unregistered ABI " + code);
         var handle = CALLS.computeIfAbsent(code, WebViewSystemMetadata::link);
         try { return (Object) handle.invokeExact(fn, args); }
         catch (Throwable t) { throw new IllegalStateException("Native call " + code, t); }
@@ -83,7 +87,7 @@ public final class WebViewSystemMetadata {
 
     /// Binds a statically named callback with an explicit lifetime.
     static MemorySegment stub(String code, MethodHandles.Lookup lookup, String name, Arena arena) {
-        if (!UP.contains(code)) throw new IllegalArgumentException("Unregistered callback " + code);
+        if (!UP_SET.contains(code)) throw new IllegalArgumentException("Unregistered callback " + code);
         var descriptor = descriptor(code);
         try {
             var method = lookup.findStatic(lookup.lookupClass(), name, descriptor.toMethodType());
@@ -112,7 +116,7 @@ public final class WebViewSystemMetadata {
 
     /// Links only the registered ABI.
     private static MethodHandle exact(String code) {
-        if (!DOWN.contains(code)) throw new IllegalArgumentException(code);
+        if (!DOWN_SET.contains(code)) throw new IllegalArgumentException(code);
         return EXACT.computeIfAbsent(code, key -> Linker.nativeLinker().downcallHandle(descriptor(key)));
     }
 

@@ -24,8 +24,6 @@ import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.DisplayList;
 import cloud.oruto.scene.FillRule;
 import cloud.oruto.scene.Path;
-import cloud.oruto.scene.Shadow;
-import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.tree.DisplayListNode;
 import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.spi.surface.CursorShape;
@@ -43,13 +41,14 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class SankeyChart extends Widget implements OverlayPainter {
     private static final float PAD = 14f;
-    private static final ThreadLocal<TextLayoutEngine> ENGINE = ThreadLocal.withInitial(TextLayoutEngine::new);
 
     private final ReadableSignal<SankeyModel> modelSource;
     private final Signal<@Nullable Integer> hoveredNodeIdx = Signal.of(null);
     private final Signal<@Nullable Integer> hoveredLinkIdx = Signal.of(null);
     private @Nullable Consumer<Scene> pdfExporter;
 
+    private @Nullable SankeyModel cachedLayoutModel;
+    private @Nullable Rect cachedFlowArea;
     private @Nullable SankeyLayout.Result lastLayout;
     private @Nullable Rect lastExportBtn;
 
@@ -87,7 +86,7 @@ public final class SankeyChart extends Widget implements OverlayPainter {
         var locale = env.get(Environment.LOCALE);
         var dl = DisplayList.record(c -> renderInto(c, modelSource.peek(),
                 new Rect(0f, 0f, logicalSize.width(), logicalSize.height()),
-                theme, fonts, locale, null, null, false));
+                theme, fonts, locale, null, null, false, null));
         return Scene.of(0L, logicalSize, 1f, theme.palette().surface(), new DisplayListNode(1L, Point.ZERO, dl));
     }
 
@@ -110,9 +109,10 @@ public final class SankeyChart extends Widget implements OverlayPainter {
 
     @Override public void paintOverlay(Canvas canvas, Rect area) {
         var env = environment();
-        var res = renderInto(canvas, modelSource.peek(), area, Theme.from(env),
+        var model = modelSource.peek();
+        var res = renderInto(canvas, model, area, Theme.from(env),
                 env.get(TextWidget.FONTS), env.get(Environment.LOCALE),
-                hoveredNodeIdx.peek(), hoveredLinkIdx.peek(), pdfExporter != null);
+                hoveredNodeIdx.peek(), hoveredLinkIdx.peek(), pdfExporter != null, this);
         lastLayout = res.layout;
         lastExportBtn = res.exportBtn;
     }
@@ -120,10 +120,10 @@ public final class SankeyChart extends Widget implements OverlayPainter {
     private static RenderResult renderInto(Canvas canvas, SankeyModel model, Rect area, Theme theme,
                                            FontFallbackChain fonts, Locale locale,
                                            @Nullable Integer hoveredNode, @Nullable Integer hoveredLink,
-                                           boolean showExport) {
+                                           boolean showExport, @Nullable SankeyChart cacheOwner) {
         float w = area.width(), h = area.height();
         var palette = theme.palette();
-        var engine = ENGINE.get();
+        var engine = ChartChrome.textEngine();
         var card = RoundedRect.of(0f, 0f, w, h, 8f);
         canvas.fillRoundedRect(card, Brush.solid(palette.surface()));
         canvas.strokeRoundedRect(card, 1f, Brush.solid(palette.borderSubtle()));
@@ -140,27 +140,24 @@ public final class SankeyChart extends Widget implements OverlayPainter {
             top += sl.extent().height() + 6f;
         }
 
-        @Nullable Rect exportBtn = null;
-        if (showExport) {
-            exportBtn = new Rect(w - PAD - 24f, PAD - 2f, 24f, 24f);
-            canvas.fillRoundedRect(RoundedRect.of(exportBtn.x(), exportBtn.y(), 24f, 24f, 5f),
-                    Brush.solid(palette.surfaceElevated()));
-            canvas.strokeRoundedRect(RoundedRect.of(exportBtn.x(), exportBtn.y(), 24f, 24f, 5f),
-                    1f, Brush.solid(palette.borderSubtle()));
-            float bx = exportBtn.centerX(), by = exportBtn.centerY();
-            var p = Path.builder();
-            p.moveTo(bx - 4f, by - 5f); p.lineTo(bx + 1.5f, by - 5f); p.lineTo(bx + 4f, by - 2.5f);
-            p.lineTo(bx + 4f, by + 5f); p.lineTo(bx - 4f, by + 5f); p.closePath();
-            p.moveTo(bx, by - 1.5f); p.lineTo(bx, by + 3f);
-            p.moveTo(bx - 2f, by + 1f); p.lineTo(bx, by + 3f); p.lineTo(bx + 2f, by + 1f);
-            canvas.strokePath(p.build(), Stroke.width(1.3f).capRound().joinRound(), Brush.solid(palette.textSecondary()));
-        }
+        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPdfButton(canvas, w, PAD, palette) : null;
 
         // Reserve subtle label space on edges so outer column labels fit inside card cleanly.
         float flowX = PAD + 4f;
         float flowW = Math.max(80f, w - PAD * 2f - 8f);
         Rect flowArea = new Rect(flowX, top + 4f, flowW, Math.max(40f, h - top - PAD - 8f));
-        var layout = SankeyLayout.layout(model, flowArea);
+        SankeyLayout.Result layout;
+        if (cacheOwner != null && cacheOwner.lastLayout != null
+                && cacheOwner.cachedLayoutModel == model
+                && flowArea.equals(cacheOwner.cachedFlowArea)) {
+            layout = cacheOwner.lastLayout;
+        } else {
+            layout = SankeyLayout.layout(model, flowArea);
+            if (cacheOwner != null) {
+                cacheOwner.cachedLayoutModel = model;
+                cacheOwner.cachedFlowArea = flowArea;
+            }
+        }
 
         boolean anyHover = hoveredNode != null || hoveredLink != null;
 
@@ -176,7 +173,16 @@ public final class SankeyChart extends Widget implements OverlayPainter {
             ribbon.lineTo(pl.x1(), pl.y1End());
             ribbon.cubicTo(midX, pl.y1End(), midX, pl.y0End(), pl.x0(), pl.y0End());
             ribbon.closePath();
-            canvas.fillPath(ribbon.build(), FillRule.NON_ZERO, Brush.solid(withAlpha(pl.color(), alpha)));
+            canvas.fillPath(ribbon.build(), FillRule.NON_ZERO, Brush.solid(ChartChrome.withAlpha(pl.color(), alpha)));
+            @Nullable String linkLabel = pl.link().label();
+            if (linkLabel != null && !linkLabel.isEmpty() && Math.abs(pl.y0End() - pl.y0Start()) >= 12f) {
+                var ll = ChartRenderer.shapeText(engine, fonts, linkLabel, 9.5f, palette.textPrimary());
+                float lx = midX - ll.extent().width() * 0.5f;
+                float ly = ((pl.y0Start() + pl.y0End() + pl.y1Start() + pl.y1End()) * 0.25f)
+                        - ll.extent().height() * 0.5f;
+                canvas.drawGlyphRuns(ll.glyphRuns(), lx, ly,
+                        Brush.solid(ChartChrome.withAlpha(palette.textPrimary(), anyHover && !connected ? 0.25f : 0.9f)));
+            }
         }
 
         // Draw nodes and crisp aligned labels.
@@ -192,7 +198,10 @@ public final class SankeyChart extends Widget implements OverlayPainter {
                 canvas.strokeRoundedRect(rr, 1.8f, Brush.solid(palette.accent()));
             }
             var tl = ChartRenderer.shapeText(engine, fonts, pn.node().label(), 10.5f, palette.textPrimary());
-            float lx = pn.column() >= lastCol ? (b.x() - tl.extent().width() - 6f) : (b.maxX() + 6f);
+            float lx = (lastCol > 0 && pn.column() >= lastCol)
+                    ? (b.x() - tl.extent().width() - 6f)
+                    : (b.maxX() + 6f);
+            lx = Math.clamp(lx, PAD, Math.max(PAD, w - PAD - tl.extent().width()));
             float ly = b.centerY() - tl.extent().height() * 0.5f;
             canvas.drawGlyphRuns(tl.glyphRuns(), lx, ly, Brush.solid(palette.textPrimary()));
         }
@@ -228,9 +237,7 @@ public final class SankeyChart extends Widget implements OverlayPainter {
         float tx = Math.clamp(ax - cw * 0.5f, 6f, Math.max(6f, w - cw - 6f));
         float ty = Math.clamp(ay - ch - 6f, 6f, Math.max(6f, h - ch - 6f));
         var box = RoundedRect.of(tx, ty, cw, ch, 6f);
-        canvas.drawShadow(box, Shadow.outer(0f, 3f, 8f, Color.srgb(0f, 0f, 0f, 0.16f)));
-        canvas.fillRoundedRect(box, Brush.solid(palette.surfaceElevated()));
-        canvas.strokeRoundedRect(box, 1f, Brush.solid(palette.border()));
+        ChartChrome.paintTooltipBox(canvas, box, palette);
         canvas.drawGlyphRuns(tl.glyphRuns(), tx + 10f, ty + 6f, Brush.solid(palette.textPrimary()));
     }
 
@@ -246,7 +253,7 @@ public final class SankeyChart extends Widget implements OverlayPainter {
     }
 
     private void handlePointer(RoutedEventContext<PointerEvent> cx) {
-        var bounds = worldBounds();
+        var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
         @Nullable var layout = lastLayout;
         if (bounds == null || layout == null) return;
         var e = cx.event();
@@ -290,18 +297,6 @@ public final class SankeyChart extends Widget implements OverlayPainter {
             }
             default -> {}
         }
-    }
-
-    private @Nullable Rect worldBounds() {
-        var snap = runtime().lastHitTestSnapshot();
-        if (snap == null) return null;
-        for (var entry : snap.entries()) if (entry.widget() == this) return entry.worldBounds();
-        return null;
-    }
-
-    private static Color withAlpha(Color c, float a) {
-        Color s = c.toSrgb();
-        return Color.srgb(s.c0(), s.c1(), s.c2(), Math.clamp(a, 0f, 1f));
     }
 
     @NotNullByDefault

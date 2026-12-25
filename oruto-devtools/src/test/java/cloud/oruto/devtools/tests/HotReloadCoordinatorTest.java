@@ -88,4 +88,14 @@ class HotReloadCoordinatorTest {
             assertEquals(1, count.get());
         }
     }
+
+    /// Calling remount on an empty container slot is a safe no-op.
+    @Test void remountEmptySlotNoOp() {
+        try (var test = HeadlessTestPlatform.create(new Size(320, 240), 1, Color.WHITE);
+             var coordinator = new cloud.oruto.devtools.reload.HotReloadCoordinator(
+                     test.runtime(), new cloud.oruto.core.component.ContainerWidget(), TextInput::create)) {
+            assertDoesNotThrow(coordinator::remount);
+            assertEquals(0, coordinator.reloadCount());
+        }
+    }
 }

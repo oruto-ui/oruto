@@ -11,14 +11,14 @@ public record Aabb(Vec3 min, Vec3 max) {
             new Vec3(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
             new Vec3(Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY));
 
-    /// Single-point bounding box.
+    /// Single-point bounding box, or {@link #EMPTY} when any coordinate is non-finite.
     public static Aabb ofPoint(Vec3 p) {
-        return new Aabb(p, p);
+        return isFinite(p) ? new Aabb(p, p) : EMPTY;
     }
 
-    /// Returns true when the box contains no finite volume/point.
+    /// Returns true when the box contains no finite volume/point (including {@code NaN} bounds).
     public boolean isEmpty() {
-        return min.x() > max.x() || min.y() > max.y() || min.z() > max.z();
+        return !(min.x() <= max.x() && min.y() <= max.y() && min.z() <= max.z());
     }
 
     /// Returns a box enclosing both {@code this} and {@code other}.
@@ -28,10 +28,16 @@ public record Aabb(Vec3 min, Vec3 max) {
         return new Aabb(min.min(other.min), max.max(other.max));
     }
 
-    /// Returns a box expanded to contain {@code p}.
+    /// Returns a box expanded to contain {@code p}, ignoring non-finite coordinates.
     public Aabb include(Vec3 p) {
-        if (isEmpty()) return ofPoint(p);
+        if (!isFinite(p)) return this;
+        if (isEmpty()) return new Aabb(p, p);
         return new Aabb(min.min(p), max.max(p));
+    }
+
+    /// Returns true when all three vector components are finite.
+    private static boolean isFinite(Vec3 p) {
+        return Float.isFinite(p.x()) && Float.isFinite(p.y()) && Float.isFinite(p.z());
     }
 
     /// Returns the center point, or {@link Vec3#ZERO} when empty.

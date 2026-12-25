@@ -54,7 +54,13 @@ public record Scene3d(Camera3d camera, LightRig3d lights, Color backgroundColor,
             if (!Float.isFinite(boxT) || boxT > bestDist) continue;
 
             Mat4 model = node.transform();
-            boolean cullBack = node.material().cullMode() == GpuCullMode.BACK;
+            GpuCullMode cull = node.material().cullMode();
+            double det3 = model.m00 * ((double) model.m11 * model.m22 - (double) model.m12 * model.m21)
+                    - model.m01 * ((double) model.m10 * model.m22 - (double) model.m12 * model.m20)
+                    + model.m02 * ((double) model.m10 * model.m21 - (double) model.m11 * model.m20);
+            boolean flipWinding = det3 < 0.0;
+            boolean cullFace = cull != GpuCullMode.NONE;
+            boolean swapForTest = (cull == GpuCullMode.FRONT) ^ flipWinding;
             int idxCount = mesh.indexCount();
             for (int t = 0; t < idxCount; t += 3) {
                 int o0 = mesh.indexAt(t) * Mesh3d.FLOATS_PER_VERTEX;
@@ -63,13 +69,15 @@ public record Scene3d(Camera3d camera, LightRig3d lights, Color backgroundColor,
                 Vec3 v0 = model.transformPoint(new Vec3(mesh.vertexFloat(o0), mesh.vertexFloat(o0 + 1), mesh.vertexFloat(o0 + 2)));
                 Vec3 v1 = model.transformPoint(new Vec3(mesh.vertexFloat(o1), mesh.vertexFloat(o1 + 1), mesh.vertexFloat(o1 + 2)));
                 Vec3 v2 = model.transformPoint(new Vec3(mesh.vertexFloat(o2), mesh.vertexFloat(o2 + 1), mesh.vertexFloat(o2 + 2)));
-                float hitT = ray.intersectTriangle(v0, v1, v2, cullBack);
-                if (Float.isFinite(hitT) && hitT < bestDist) {
+                float hitT = swapForTest
+                        ? ray.intersectTriangle(v0, v2, v1, cullFace)
+                        : ray.intersectTriangle(v0, v1, v2, cullFace);
+                if (hitT > 0f && Float.isFinite(hitT) && hitT < bestDist) {
                     bestDist = hitT;
                     Vec3 point = ray.pointAt(hitT);
                     Vec3 normal = v1.sub(v0).cross(v2.sub(v0)).normalized();
                     if (normal.lengthSquared() < 0.5f) normal = Vec3.UNIT_Y;
-                    if (!cullBack && normal.dot(ray.direction()) > 0f) {
+                    if (normal.dot(ray.direction()) > 0f) {
                         normal = normal.negate();
                     }
                     best = new PickHit3d(node, t / 3, hitT, point, normal);

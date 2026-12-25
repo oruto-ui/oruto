@@ -30,31 +30,19 @@ import cloud.oruto.charts.trace.ScatterTrace;
 import cloud.oruto.core.FrameTicker;
 import cloud.oruto.core.component.BuildContext;
 import cloud.oruto.core.component.Component;
-import cloud.oruto.core.component.EnvironmentProvider;
 import cloud.oruto.core.component.Widget;
-import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.input.KeyAction;
 import cloud.oruto.core.input.KeyEvent;
 import cloud.oruto.core.input.PhysicalKey;
 import cloud.oruto.core.input.PointerAction;
-import cloud.oruto.core.input.PointerEvent;
 import cloud.oruto.core.input.PointerKind;
-import cloud.oruto.core.input.StylusTool;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.Column;
-import cloud.oruto.core.widgets.TextWidget;
-import cloud.oruto.print.PageOptions;
-import cloud.oruto.print.PdfDocument;
-import cloud.oruto.print.PdfResources;
 import cloud.oruto.scene.DisplayList;
 import cloud.oruto.test.HeadlessTestPlatform;
-import cloud.oruto.text.TextDirection;
-import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.TabItem;
 import cloud.oruto.widgets.Tabs;
-import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.Themes;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -72,35 +60,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class Charts36BTest {
     /// Creates an isolated headless test host.
     private static HeadlessTestPlatform host() {
-        return HeadlessTestPlatform.create(new Size(820, 900), 1f, Color.WHITE);
-    }
-
-    /// Wraps a widget with explicit test font chain and theme environment.
-    private static Widget withEnv(Widget child) {
-        var env = Environment.empty()
-                .with(TextWidget.FONTS, TestFonts.chain())
-                .with(Theme.KEY, Themes.light())
-                .with(Environment.LOCALE, Locale.ENGLISH)
-                .with(Environment.TEXT_DIRECTION, TextDirection.LTR)
-                .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB);
-        return new EnvironmentProvider(env, child);
-    }
-
-    /// Resolves committed world bounds of a widget.
-    private static Rect bounds(HeadlessTestPlatform app, Widget widget) {
-        return requireNonNull(requireNonNull(app.runtime().lastHitTestSnapshot()).entry(widget, null)).worldBounds();
-    }
-
-    /// Dispatches one mouse pointer event against the committed hit snapshot.
-    private static void pointer(HeadlessTestPlatform app, PointerAction action, float x, float y,
-                                float scrollY, int button, int buttonsMask, long nanos) {
-        var hits = requireNonNull(app.runtime().lastHitTestSnapshot());
-        app.runtime().inputDispatcher().dispatch(new PointerEvent(
-                1, PointerKind.MOUSE, StylusTool.NONE, action,
-                x, y, action == PointerAction.DOWN ? 1f : 0f,
-                0f, scrollY, false, button, buttonsMask, 0, nanos,
-                hits.surfaceGeneration(), hits.commitVersion()));
-        app.commit();
+        return ChartTestSupport.host(820, 900);
     }
 
     /// Verifies Candlestick/OHLC autoscale covers [min(low), max(high)] and renders densely with 5,000 bars.
@@ -168,13 +128,25 @@ final class Charts36BTest {
                 .title("Heatmap Test")
                 .addTrace(heat)
                 .build();
-        var viewWithHover = ChartViewState.DEFAULT
-                .withHover(2.0, 1.0);
-        DisplayList dl = ChartRenderer.renderDisplayList(model, new Size(640, 380),
-                Themes.light(), TestFonts.chain(), Locale.ENGLISH,
-                new ChartViewState(null, null, null, Set.of(), 2.0, 1.0, null, true));
-        assertFalse(dl.isEmpty());
-        assertTrue(viewWithHover.hoverX() == 2.0);
+        var viewPlain = ChartViewState.DEFAULT;
+        var viewWithHover = new ChartViewState(null, null, null, Set.of(), 2.0, 1.0, null, true);
+        DisplayList dlPlain = ChartRenderer.renderDisplayList(model, new Size(640, 380),
+                Themes.light(), TestFonts.chain(), Locale.ENGLISH, viewPlain);
+        DisplayList dlHover = ChartRenderer.renderDisplayList(model, new Size(640, 380),
+                Themes.light(), TestFonts.chain(), Locale.ENGLISH, viewWithHover);
+        assertFalse(dlPlain.isEmpty());
+        assertTrue(dlHover.commandCount() > dlPlain.commandCount(),
+                "Hover tooltip and crosshair must add display commands over plain heatmap");
+
+        // Compare against a no-ColorBar heatmap to verify ColorBar rendering commands are emitted.
+        var noBarModel = CartesianPlotModel.builder()
+                .title("Heatmap Test")
+                .addTrace(heat.showColorBar(false))
+                .build();
+        DisplayList dlNoBar = ChartRenderer.renderDisplayList(noBarModel, new Size(640, 380),
+                Themes.light(), TestFonts.chain(), Locale.ENGLISH, viewPlain);
+        assertTrue(dlPlain.commandCount() > dlNoBar.commandCount(),
+                "ColorBar must add gradient and tick commands");
     }
 
     /// Verifies Histogram binning normalization invariants (COUNT, PROBABILITY, DENSITY) and Gaussian KDE.
@@ -309,7 +281,7 @@ final class Charts36BTest {
             var tabs = Tabs.controlled(List.of(
                     TabItem.of(0, "Overview", Box::create),
                     TabItem.of(1, "Live", StreamingTabCard::new)), selectedTab, selectedTab::set);
-            app.mount(withEnv(tabs));
+            app.mount(ChartTestSupport.withEnv(tabs));
             assertEquals(0, app.runtime().activeTickers());
 
             app.runtime().runEventBatch(() -> selectedTab.set(1));
@@ -347,19 +319,19 @@ final class Charts36BTest {
                     .tool(ChartTool.BOX_SELECT)
                     .selection(selSig)
                     .onSelectionChange(s -> changes.incrementAndGet());
-            app.mount(withEnv(chart));
+            app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
 
-            Rect wb = bounds(app, chart);
+            Rect wb = ChartTestSupport.bounds(app, chart);
             Rect plot = chart.plotAreaBounds();
             float x0 = wb.x() + plot.x() + plot.width() * 0.30f;
             float x1 = wb.x() + plot.x() + plot.width() * 0.70f;
             float y0 = wb.y() + plot.y() + plot.height() * 0.30f;
             float y1 = wb.y() + plot.y() + plot.height() * 0.70f;
 
-            pointer(app, PointerAction.DOWN, x0, y0, 0f, 1, 1, 10_000_000L);
-            pointer(app, PointerAction.MOVE, x1, y1, 0f, 0, 1, 20_000_000L);
-            pointer(app, PointerAction.UP, x1, y1, 0f, 1, 0, 30_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, x0, y0, 0f, 1, 1, 10_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.MOVE, x1, y1, 0f, 0, 1, 20_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, x1, y1, 0f, 1, 0, 30_000_000L);
 
             @Nullable ChartSelection sel = selSig.peek();
             assertNotNull(sel, "Expected non-empty box selection");
@@ -403,7 +375,7 @@ final class Charts36BTest {
             var standaloneX = Signal.<@Nullable AxisRange>of(null);
             var slider = RangeSliderStrip.of(modelA, standaloneX).height(44f);
 
-            app.mount(withEnv(Column.create().gap(8f).children(
+            app.mount(ChartTestSupport.withEnv(Column.create().gap(8f).children(
                     cloud.oruto.core.widgets.Box.create().height(620f).child(grid),
                     slider)));
             // Second commit applies the synchronized max column margins computed on frame 1.
@@ -415,38 +387,41 @@ final class Charts36BTest {
             assertEquals(ax, bx, 0.5f, "Stacked subplots must align Y axes pixel-for-pixel");
 
             // Wheel zoom on chart A syncs to chart B.
-            Rect boxA = bounds(app, chartA);
-            pointer(app, PointerAction.SCROLL, boxA.centerX(), boxA.centerY(), -1f, 0, 0, 10_000_000L);
+            Rect boxA = ChartTestSupport.bounds(app, chartA);
+            ChartTestSupport.pointer(app, PointerAction.SCROLL, boxA.centerX(), boxA.centerY(), -1f, 0, 0, 10_000_000L);
             assertNotNull(chartA.activeXRange());
             assertEquals(chartA.activeXRange(), chartB.activeXRange());
 
             // Drag RangeSliderStrip left handle rightwards to shrink standaloneX.
-            Rect sb = bounds(app, slider);
+            Rect sb = ChartTestSupport.bounds(app, slider);
             var hitDown = requireNonNull(app.runtime().lastHitTestSnapshot()).hitTest(sb.x() + 2f, sb.centerY(), PointerKind.MOUSE);
             assertEquals(slider, hitDown != null ? hitDown.widget() : null, "Slider bounds=" + sb);
-            pointer(app, PointerAction.DOWN, sb.x() + 2f, sb.centerY(), 0f, 1, 1, 50_000_000L);
-            pointer(app, PointerAction.MOVE, sb.x() + sb.width() * 0.25f, sb.centerY(), 0f, 0, 1, 60_000_000L);
-            pointer(app, PointerAction.UP, sb.x() + sb.width() * 0.25f, sb.centerY(), 0f, 1, 0, 70_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, sb.x() + 2f, sb.centerY(), 0f, 1, 1, 50_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.MOVE, sb.x() + sb.width() * 0.25f, sb.centerY(), 0f, 0, 1, 60_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, sb.x() + sb.width() * 0.25f, sb.centerY(), 0f, 1, 0, 70_000_000L);
             assertNotNull(standaloneX.peek(), "Slider drag failed; sb=" + sb);
             assertTrue(standaloneX.peek().min() > 5.0);
 
+            // Dragging after an extreme zoom narrower than minSpan must never throw IllegalArgumentException.
+            // Wait past the 350 ms double-click threshold from the previous drag.
+            standaloneX.set(new AxisRange(10.0, 10.05));
+            app.commit();
+            float zoomedLeftX = sb.x() + (float) ((10.0 - 0.0) / 40.0) * sb.width();
+            ChartTestSupport.pointer(app, PointerAction.DOWN, zoomedLeftX, sb.centerY(), 0f, 1, 1, 520_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.MOVE, sb.x() + 10f, sb.centerY(), 0f, 0, 1, 530_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, sb.x() + 10f, sb.centerY(), 0f, 1, 0, 540_000_000L);
+            assertNotNull(standaloneX.peek());
+
             // Double-click resets standaloneX to null.
-            pointer(app, PointerAction.DOWN, sb.centerX(), sb.centerY(), 0f, 1, 1, 200_000_000L);
-            pointer(app, PointerAction.UP, sb.centerX(), sb.centerY(), 0f, 1, 0, 210_000_000L);
-            pointer(app, PointerAction.DOWN, sb.centerX(), sb.centerY(), 0f, 1, 1, 280_000_000L);
-            pointer(app, PointerAction.UP, sb.centerX(), sb.centerY(), 0f, 1, 0, 290_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, sb.centerX(), sb.centerY(), 0f, 1, 1, 1_000_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, sb.centerX(), sb.centerY(), 0f, 1, 0, 1_010_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.DOWN, sb.centerX(), sb.centerY(), 0f, 1, 1, 1_080_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.UP, sb.centerX(), sb.centerY(), 0f, 1, 0, 1_090_000_000L);
             assertNull(standaloneX.peek());
 
             // SubplotGrid exports cleanly to valid PDF 1.7.
             var scene = grid.snapshotScene(new Size(760, 520));
-            var resources = new PdfResources(id -> TestFonts.face(), id -> null, id -> null);
-            byte[] pdf = PdfDocument.create()
-                    .addPage(scene, PageOptions.exactViewport(scene.viewportSize()))
-                    .toByteArray(resources);
-            String text = new String(pdf, StandardCharsets.ISO_8859_1);
-            assertTrue(text.startsWith("%PDF-1.7"));
-            assertTrue(text.contains("/Type /Page"));
-            assertTrue(text.endsWith("%%EOF\n"));
+            ChartTestSupport.assertValidPdf(scene, "SubplotGrid");
         }
     }
 }

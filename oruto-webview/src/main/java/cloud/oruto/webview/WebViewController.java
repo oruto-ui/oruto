@@ -107,7 +107,10 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
     public Runnable onMessage(String channel, Consumer<String> listener) {
         var list = messages.computeIfAbsent(channel, key -> new ArrayList<>());
         list.add(listener);
-        return () -> list.remove(listener);
+        return () -> {
+            list.remove(listener);
+            if (list.isEmpty()) messages.remove(channel, list);
+        };
     }
     /// Registers an application-owned protocol.
     public void registerSchemeHandler(String scheme, WebResourceHandler handler) {

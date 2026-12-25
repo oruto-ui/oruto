@@ -3,7 +3,6 @@ package cloud.oruto.scene3d;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.scene3d.math.Mat4;
 import cloud.oruto.scene3d.math.Vec3;
-import cloud.oruto.scene3d.math.Vec4;
 import cloud.oruto.scene3d.mesh.Mesh3d;
 import cloud.oruto.spi.gpu.GpuCompareOp;
 import cloud.oruto.spi.gpu.GpuCullMode;
@@ -12,6 +11,7 @@ import cloud.oruto.spi.gpu.GpuFilterMode;
 import cloud.oruto.spi.gpu.GpuTopology;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -30,6 +30,8 @@ import org.jetbrains.annotations.Nullable;
 public final class Software3dRasterizer {
     /// Floats stored per clipped vertex: clip(4), normal(3), uv(2), color(4).
     private static final int CLIP_STRIDE = 13;
+    /// Big-endian unaligned 32-bit layout matching packed {@code 0xRRGGBBAA} RGBA8 bytes.
+    private static final ValueLayout.OfInt RGBA_BE = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
 
     /// Reusable premultiplied sRGB pixel buffer packed as {@code 0xRRGGBBAA}.
     private int[] pixels = new int[0];
@@ -43,8 +45,12 @@ public final class Software3dRasterizer {
     private final List<Node3d> opaque = new ArrayList<>();
     /// Translucent nodes sorted back-to-front.
     private final List<SortItem> translucent = new ArrayList<>();
-    /// Scratch matrix normal rows.
-    private final float[] nrmMat = new float[9];
+    /// Reusable normal matrix vec4 rows buffer (12 floats = 48 bytes).
+    private final float[] nrmBuf = new float[12];
+    /// Segment view over {@link #nrmBuf} for zero-allocation {@link Mat4#writeNormalRows}.
+    private final MemorySegment nrmSeg = MemorySegment.ofArray(nrmBuf);
+    /// Reusable Liang-Barsky interval {@code [t0, t1]} for line clipping.
+    private final float[] clipT = new float[2];
 
     /// Creates a reusable software rasterizer instance.
     public Software3dRasterizer() {}
@@ -72,14 +78,7 @@ public final class Software3dRasterizer {
         }
         renderInternal(scene, width, height);
         int count = width * height;
-        for (int i = 0; i < count; i++) {
-            int rgba = pixels[i];
-            long off = (long) i * 4L;
-            dst.set(ValueLayout.JAVA_BYTE, off, (byte) ((rgba >>> 24) & 0xff));
-            dst.set(ValueLayout.JAVA_BYTE, off + 1, (byte) ((rgba >>> 16) & 0xff));
-            dst.set(ValueLayout.JAVA_BYTE, off + 2, (byte) ((rgba >>> 8) & 0xff));
-            dst.set(ValueLayout.JAVA_BYTE, off + 3, (byte) (rgba & 0xff));
-        }
+        MemorySegment.copy(pixels, 0, dst, RGBA_BE, 0L, count);
     }
 
     /// Executes the full software Z-buffer frame into internal scratch arrays.
@@ -119,19 +118,21 @@ public final class Software3dRasterizer {
         Color skyLin = lights.ambientSky().toLinearSrgb();
         Color gndLin = lights.ambientGround().toLinearSrgb();
         Vec3 lightDir = lights.keyDirection();
+        Vec3 vdRaw = camera.position().sub(camera.target()).normalized();
+        Vec3 viewDir = vdRaw.lengthSquared() < 0.5f ? Vec3.UNIT_Z : vdRaw;
 
         for (int i = 0; i < opaque.size(); i++) {
-            drawNode(opaque.get(i), vp, lightDir, keyLin, lights.keyIntensity(),
+            drawNode(opaque.get(i), vp, viewDir, lightDir, keyLin, lights.keyIntensity(),
                     skyLin, gndLin, lights.ambientIntensity(), width, height);
         }
         for (int i = 0; i < translucent.size(); i++) {
-            drawNode(translucent.get(i).node(), vp, lightDir, keyLin, lights.keyIntensity(),
+            drawNode(translucent.get(i).node(), vp, viewDir, lightDir, keyLin, lights.keyIntensity(),
                     skyLin, gndLin, lights.ambientIntensity(), width, height);
         }
     }
 
     /// Transforms and rasterizes one scene node.
-    private void drawNode(Node3d node, Mat4 vp, Vec3 lightDir, Color keyLin, float keyIntensity,
+    private void drawNode(Node3d node, Mat4 vp, Vec3 viewDir, Vec3 lightDir, Color keyLin, float keyIntensity,
                           Color skyLin, Color gndLin, float ambIntensity, int width, int height) {
         Mesh3d mesh = node.mesh();
         int idxCount = mesh.indexCount();
@@ -140,10 +141,7 @@ public final class Software3dRasterizer {
         Material3d mat = node.material();
         Mat4 model = node.transform();
         Mat4 mvp = vp.multiply(model);
-        computeNormalMat(model);
-        // Match Oruto3dShaders: viewDir = safeNorm(normalMat * (-mvp3.xyz)).
-        Vec3 vdRaw = mulNormalMat(-mvp.m30, -mvp.m31, -mvp.m32).normalized();
-        Vec3 viewDir = vdRaw.lengthSquared() < 0.5f ? Vec3.UNIT_Z : vdRaw;
+        model.writeNormalRows(nrmSeg, 0L);
 
         Color tint = mat.baseColor().toLinearSrgb();
         float tr = tint.c0(), tg = tint.c1(), tb = tint.c2(), ta = tint.alpha();
@@ -197,11 +195,26 @@ public final class Software3dRasterizer {
         dst[off + 2] = mvp.m20 * px + mvp.m21 * py + mvp.m22 * pz + mvp.m23;
         dst[off + 3] = mvp.m30 * px + mvp.m31 * py + mvp.m32 * pz + mvp.m33;
 
-        Vec3 wn = mulNormalMat(mesh.vertexFloat(vo + 4), mesh.vertexFloat(vo + 5), mesh.vertexFloat(vo + 6)).normalized();
-        if (wn.lengthSquared() < 0.5f) wn = Vec3.UNIT_Z;
-        dst[off + 4] = wn.x();
-        dst[off + 5] = wn.y();
-        dst[off + 6] = wn.z();
+        float lnx = mesh.vertexFloat(vo + 4);
+        float lny = mesh.vertexFloat(vo + 5);
+        float lnz = mesh.vertexFloat(vo + 6);
+        float wnx = nrmBuf[0] * lnx + nrmBuf[1] * lny + nrmBuf[2] * lnz;
+        float wny = nrmBuf[4] * lnx + nrmBuf[5] * lny + nrmBuf[6] * lnz;
+        float wnz = nrmBuf[8] * lnx + nrmBuf[9] * lny + nrmBuf[10] * lnz;
+        float nLenSq = wnx * wnx + wny * wny + wnz * wnz;
+        if (nLenSq < 1e-12f || !Float.isFinite(nLenSq)) {
+            wnx = 0f;
+            wny = 0f;
+            wnz = 1f;
+        } else {
+            float invLen = 1f / (float) Math.sqrt(nLenSq);
+            wnx *= invLen;
+            wny *= invLen;
+            wnz *= invLen;
+        }
+        dst[off + 4] = wnx;
+        dst[off + 5] = wny;
+        dst[off + 6] = wnz;
 
         dst[off + 7] = mesh.vertexFloat(vo + 8);
         dst[off + 8] = mesh.vertexFloat(vo + 9);
@@ -210,22 +223,6 @@ public final class Software3dRasterizer {
         dst[off + 10] = mesh.vertexFloat(vo + 13) * tg;
         dst[off + 11] = mesh.vertexFloat(vo + 14) * tb;
         dst[off + 12] = mesh.vertexFloat(vo + 15) * ta;
-    }
-
-    /// Computes upper-left 3x3 inverse-transpose rows into {@link #nrmMat}.
-    private void computeNormalMat(Mat4 m) {
-        Vec4[] rows = m.normalMatrixRows();
-        nrmMat[0] = rows[0].x(); nrmMat[1] = rows[0].y(); nrmMat[2] = rows[0].z();
-        nrmMat[3] = rows[1].x(); nrmMat[4] = rows[1].y(); nrmMat[5] = rows[1].z();
-        nrmMat[6] = rows[2].x(); nrmMat[7] = rows[2].y(); nrmMat[8] = rows[2].z();
-    }
-
-    /// Multiplies a 3D vector by {@link #nrmMat}.
-    private Vec3 mulNormalMat(float x, float y, float z) {
-        return new Vec3(
-                nrmMat[0] * x + nrmMat[1] * y + nrmMat[2] * z,
-                nrmMat[3] * x + nrmMat[4] * y + nrmMat[5] * z,
-                nrmMat[6] * x + nrmMat[7] * y + nrmMat[8] * z);
     }
 
     /// Sutherland-Hodgman clips polygon {@code in} against canonical near plane {@code z_clip >= 0}.
@@ -261,7 +258,7 @@ public final class Software3dRasterizer {
         return outCount;
     }
 
-    /// Clips and rasterizes a single line segment with per-pixel depth testing.
+    /// Clips and rasterizes a single line segment with near-plane and Liang-Barsky NDC clipping.
     private void drawClippedLine(Material3d mat, int width, int height) {
         int o0 = 0, o1 = CLIP_STRIDE;
         float z0 = polyA[o0 + 2], z1 = polyA[o1 + 2];
@@ -269,7 +266,8 @@ public final class Software3dRasterizer {
         boolean in1 = z1 >= 0f && polyA[o1 + 3] > 1e-5f;
         if (!in0 && !in1) return;
         if (!in0 || !in1) {
-            float t = z0 / (z0 - z1);
+            float denom = z0 - z1;
+            float t = Math.abs(denom) < 1e-8f ? 0f : z0 / denom;
             int replace = !in0 ? o0 : o1;
             for (int k = 0; k < CLIP_STRIDE; k++) {
                 polyA[replace + k] = polyA[o0 + k] + (polyA[o1 + k] - polyA[o0 + k]) * t;
@@ -277,36 +275,78 @@ public final class Software3dRasterizer {
             if (polyA[replace + 3] < 1e-5f) polyA[replace + 3] = 1e-5f;
         }
         float iw0 = 1f / polyA[o0 + 3], iw1 = 1f / polyA[o1 + 3];
-        float x0 = (polyA[o0] * iw0 * 0.5f + 0.5f) * width;
-        float y0 = (0.5f - polyA[o0 + 1] * iw0 * 0.5f) * height;
-        float ndcZ0 = polyA[o0 + 2] * iw0;
+        float nx0 = polyA[o0] * iw0, ny0 = polyA[o0 + 1] * iw0, nz0 = polyA[o0 + 2] * iw0;
+        float nx1 = polyA[o1] * iw1, ny1 = polyA[o1 + 1] * iw1, nz1 = polyA[o1 + 2] * iw1;
+        if (!Float.isFinite(nx0) || !Float.isFinite(ny0) || !Float.isFinite(nz0)
+                || !Float.isFinite(nx1) || !Float.isFinite(ny1) || !Float.isFinite(nz1)) {
+            return;
+        }
 
-        float x1 = (polyA[o1] * iw1 * 0.5f + 0.5f) * width;
-        float y1 = (0.5f - polyA[o1 + 1] * iw1 * 0.5f) * height;
-        float ndcZ1 = polyA[o1 + 2] * iw1;
+        // Liang-Barsky clip against canonical NDC box [-1, 1] x [-1, 1] x [0, 1].
+        float dnx = nx1 - nx0, dny = ny1 - ny0, dnz = nz1 - nz0;
+        clipT[0] = 0f;
+        clipT[1] = 1f;
+        if (!clipInterval(-dnx, nx0 + 1f, clipT)
+                || !clipInterval(dnx, 1f - nx0, clipT)
+                || !clipInterval(-dny, ny0 + 1f, clipT)
+                || !clipInterval(dny, 1f - ny0, clipT)
+                || !clipInterval(-dnz, nz0, clipT)
+                || !clipInterval(dnz, 1f - nz0, clipT)) {
+            return;
+        }
+        float t0 = clipT[0];
+        float t1 = clipT[1];
+        if (t0 > t1) return;
+
+        float x0 = ((nx0 + dnx * t0) * 0.5f + 0.5f) * width;
+        float y0 = (0.5f - (ny0 + dny * t0) * 0.5f) * height;
+        float ndcZ0 = nz0 + dnz * t0;
+
+        float x1 = ((nx0 + dnx * t1) * 0.5f + 0.5f) * width;
+        float y1 = (0.5f - (ny0 + dny * t1) * 0.5f) * height;
+        float ndcZ1 = nz0 + dnz * t1;
 
         float dx = x1 - x0, dy = y1 - y0;
         int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
-        if (steps > 8192) return;
         GpuDepthState depth = mat.depthState();
         boolean blend = mat.transparent();
 
+        float r0 = polyA[o0 + 9], g0 = polyA[o0 + 10], b0 = polyA[o0 + 11], a0 = polyA[o0 + 12];
+        float dr = polyA[o1 + 9] - r0, dg = polyA[o1 + 10] - g0, db = polyA[o1 + 11] - b0, da = polyA[o1 + 12] - a0;
+
         for (int s = 0; s <= steps; s++) {
-            float t = (float) s / steps;
-            int px = (int) Math.floor(x0 + dx * t);
-            int py = (int) Math.floor(y0 + dy * t);
+            float f = (float) s / steps;
+            int px = (int) Math.floor(x0 + dx * f);
+            int py = (int) Math.floor(y0 + dy * f);
             if (px < 0 || py < 0 || px >= width || py >= height) continue;
-            float z = ndcZ0 + (ndcZ1 - ndcZ0) * t;
+            float z = ndcZ0 + (ndcZ1 - ndcZ0) * f;
             if (z < 0f || z > 1f) continue;
             int idx = py * width + px;
             if (depth.testEnabled() && !passesDepth(z, zBuffer[idx], depth.compareOp())) continue;
-            float r = polyA[o0 + 9] + (polyA[o1 + 9] - polyA[o0 + 9]) * t;
-            float g = polyA[o0 + 10] + (polyA[o1 + 10] - polyA[o0 + 10]) * t;
-            float b = polyA[o0 + 11] + (polyA[o1 + 11] - polyA[o0 + 11]) * t;
-            float a = polyA[o0 + 12] + (polyA[o1 + 12] - polyA[o0 + 12]) * t;
+            float ct = t0 + (t1 - t0) * f;
+            float r = r0 + dr * ct;
+            float g = g0 + dg * ct;
+            float b = b0 + db * ct;
+            float a = a0 + da * ct;
             if (depth.writeEnabled()) zBuffer[idx] = z;
             writePixel(idx, r * a, g * a, b * a, a, blend);
         }
+    }
+
+    /// Evaluates one Liang-Barsky half-space constraint against {@code range = [t0, t1]}.
+    private static boolean clipInterval(float p, float q, float[] range) {
+        if (Math.abs(p) < 1e-12f) {
+            return q >= 0f;
+        }
+        float r = q / p;
+        if (p < 0f) {
+            if (r > range[1]) return false;
+            if (r > range[0]) range[0] = r;
+        } else {
+            if (r < range[0]) return false;
+            if (r < range[1]) range[1] = r;
+        }
+        return true;
     }
 
     /// Rasterizes one near-clipped triangle with perspective-correct attribute interpolation and Z-buffering.
@@ -347,6 +387,11 @@ public final class Software3dRasterizer {
         if (minX > maxX || minY > maxY) return;
 
         Vec3 hVec = lit ? lightDir.add(viewDir).normalized() : Vec3.UNIT_Z;
+        float vx = viewDir.x(), vy = viewDir.y(), vz = viewDir.z();
+        float lx = lightDir.x(), ly = lightDir.y(), lz = lightDir.z();
+        float hx = hVec.x(), hy = hVec.y(), hz = hVec.z();
+        float skyR = skyLin.c0(), skyG = skyLin.c1(), skyB = skyLin.c2();
+        float gndR = gndLin.c0(), gndG = gndLin.c1(), gndB = gndLin.c2();
         float lkr = keyLin.c0() * keyIntensity;
         float lkg = keyLin.c1() * keyIntensity;
         float lkb = keyLin.c2() * keyIntensity;
@@ -401,19 +446,34 @@ public final class Software3dRasterizer {
                     float nx = pb0 * v[o0 + 4] + pb1 * v[o1 + 4] + pb2 * v[o2 + 4];
                     float ny = pb0 * v[o0 + 5] + pb1 * v[o1 + 5] + pb2 * v[o2 + 5];
                     float nz = pb0 * v[o0 + 6] + pb1 * v[o1 + 6] + pb2 * v[o2 + 6];
-                    Vec3 n = new Vec3(nx, ny, nz).normalized();
-                    if (n.lengthSquared() < 0.5f) n = Vec3.UNIT_Z;
+                    float nLenSq = nx * nx + ny * ny + nz * nz;
+                    if (nLenSq < 1e-12f || !Float.isFinite(nLenSq)) {
+                        nx = 0f;
+                        ny = 0f;
+                        nz = 1f;
+                    } else {
+                        float invLen = 1f / (float) Math.sqrt(nLenSq);
+                        nx *= invLen;
+                        ny *= invLen;
+                        nz *= invLen;
+                    }
                     // Two-sided lighting: match Oruto3dShaders normal flip toward camera ray.
-                    if (n.dot(viewDir) < 0f) n = n.negate();
+                    if (nx * vx + ny * vy + nz * vz < 0f) {
+                        nx = -nx;
+                        ny = -ny;
+                        nz = -nz;
+                    }
 
-                    float hemiT = Math.clamp(n.y() * 0.5f + 0.5f, 0f, 1f);
-                    float hr = (gndLin.c0() + (skyLin.c0() - gndLin.c0()) * hemiT) * ambIntensity;
-                    float hg = (gndLin.c1() + (skyLin.c1() - gndLin.c1()) * hemiT) * ambIntensity;
-                    float hb = (gndLin.c2() + (skyLin.c2() - gndLin.c2()) * hemiT) * ambIntensity;
+                    float hemiT = Math.clamp(ny * 0.5f + 0.5f, 0f, 1f);
+                    float hr = (gndR + (skyR - gndR) * hemiT) * ambIntensity;
+                    float hg = (gndG + (skyG - gndG) * hemiT) * ambIntensity;
+                    float hb = (gndB + (skyB - gndB) * hemiT) * ambIntensity;
 
-                    float ndotl = Math.max(0f, n.dot(lightDir));
-                    float ndoth = Math.max(0f, n.dot(hVec));
-                    float spec = (float) Math.pow(ndoth, shininess) * specStrength;
+                    float ndotl = Math.max(0f, nx * lx + ny * ly + nz * lz);
+                    float ndoth = Math.max(0f, nx * hx + ny * hy + nz * hz);
+                    float spec = (ndoth > 0f && specStrength > 0f)
+                            ? (float) Math.pow(ndoth, shininess) * specStrength
+                            : 0f;
 
                     outR = ar * (hr + lkr * ndotl) + lkr * spec;
                     outG = ag * (hg + lkg * ndotl) + lkg * spec;
@@ -484,10 +544,10 @@ public final class Software3dRasterizer {
     /// Converts premultiplied linear RGBA to sRGB and either writes or Porter-Duff SRC_OVER blends into {@link #pixels}.
     private void writePixel(int idx, float pr, float pg, float pb, float pa, boolean blend) {
         float a = Math.clamp(pa, 0f, 1f);
-        float sr = Math.clamp(Color.linearToSrgb(Math.max(0f, pr)), 0f, 1f);
-        float sg = Math.clamp(Color.linearToSrgb(Math.max(0f, pg)), 0f, 1f);
-        float sb = Math.clamp(Color.linearToSrgb(Math.max(0f, pb)), 0f, 1f);
         if (!blend) {
+            float sr = Math.clamp(Color.linearToSrgb(Math.max(0f, pr)), 0f, 1f);
+            float sg = Math.clamp(Color.linearToSrgb(Math.max(0f, pg)), 0f, 1f);
+            float sb = Math.clamp(Color.linearToSrgb(Math.max(0f, pb)), 0f, 1f);
             pixels[idx] = (Math.round(sr * 255f) << 24)
                     | (Math.round(sg * 255f) << 16)
                     | (Math.round(sb * 255f) << 8)

@@ -36,7 +36,8 @@ public final class ObjLoader {
         var normals = new ArrayList<Vec3>();
         var builder = Mesh3d.builder(GpuTopology.TRIANGLES);
         var dedup = new HashMap<FaceKey, Integer>();
-        boolean hasAnyNormal = false;
+        boolean hasAnyFace = false;
+        boolean hasAllNormals = true;
 
         try (var br = reader instanceof BufferedReader b ? b : new BufferedReader(reader)) {
             String line;
@@ -67,11 +68,12 @@ public final class ObjLoader {
                     }
                     case "f" -> {
                         if (parts.length < 4) continue;
+                        hasAnyFace = true;
                         int n = parts.length - 1;
                         int[] faceVerts = new int[n];
                         for (int i = 0; i < n; i++) {
                             FaceKey key = parseFaceVertex(parts[i + 1], positions.size(), uvs.size(), normals.size());
-                            if (key.vn() >= 0) hasAnyNormal = true;
+                            if (key.vn() < 0) hasAllNormals = false;
                             Integer existing = dedup.get(key);
                             if (existing != null) {
                                 faceVerts[i] = existing;
@@ -99,7 +101,7 @@ public final class ObjLoader {
                 }
             }
         }
-        if (!hasAnyNormal) {
+        if (hasAnyFace && !hasAllNormals) {
             builder.recomputeSmoothNormals();
         }
         return builder.build();

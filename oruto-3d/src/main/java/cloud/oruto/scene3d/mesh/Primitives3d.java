@@ -126,8 +126,8 @@ public final class Primitives3d {
             int b0 = t0 + 1;
             int t1 = t0 + 2;
             int b1 = t0 + 3;
-            b.triangle(t0, t1, b0);
-            b.triangle(t1, b1, b0);
+            if (radiusTop > 0f) b.triangle(t0, t1, b0);
+            if (radiusBottom > 0f) b.triangle(t1, b1, b0);
         }
         if (capped && radiusTop > 0f) {
             int center = b.vertex(new Vec3(0f, hy, 0f), Vec3.UNIT_Y, 0.5f, 0.5f, color);
@@ -236,7 +236,7 @@ public final class Primitives3d {
         var b = Mesh3d.builder(GpuTopology.LINES);
         for (int i = 0; i <= div; i++) {
             float t = -halfExtent + (2f * halfExtent * i) / div;
-            boolean major = (i == div / 2) || (div % 2 == 0 && i == div / 2);
+            boolean major = div % 2 == 0 && i == div / 2;
             Color c = major ? majorColor : minorColor;
             int a = b.vertex(new Vec3(t, 0f, -halfExtent), Vec3.UNIT_Y, 0f, 0f, c);
             int e = b.vertex(new Vec3(t, 0f, halfExtent), Vec3.UNIT_Y, 1f, 0f, c);

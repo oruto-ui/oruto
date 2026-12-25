@@ -26,13 +26,11 @@ import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.DisplayList;
 import cloud.oruto.scene.FillRule;
 import cloud.oruto.scene.Path;
-import cloud.oruto.scene.Shadow;
 import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.tree.DisplayListNode;
 import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.spi.surface.CursorShape;
 import cloud.oruto.text.FontFallbackChain;
-import cloud.oruto.text.TextLayoutEngine;
 import cloud.oruto.text.TextLayoutResult;
 import cloud.oruto.widgets.theme.Theme;
 import java.util.ArrayList;
@@ -50,12 +48,10 @@ import org.jetbrains.annotations.Unmodifiable;
 /// unified multi-series tooltip, legend toggle/isolate, and {@code :oruto-print} PDF export.
 @NotNullByDefault
 public final class PolarChart extends Widget implements OverlayPainter {
-    private static final long DOUBLE_CLICK_NANOS = 350_000_000L;
     private static final float PAD = 12f;
-    private static final ThreadLocal<TextLayoutEngine> ENGINE = ThreadLocal.withInitial(TextLayoutEngine::new);
 
     private final ReadableSignal<PolarChartModel> modelSource;
-    private final Signal<@Unmodifiable Set<String>> hiddenIds = Signal.of(Set.of());
+    private final Signal<@Unmodifiable Set<String>> hiddenIds;
     private final Signal<@Nullable Integer> hoveredSpoke = Signal.of(null);
     private @Nullable Consumer<Scene> pdfExporter;
 
@@ -64,12 +60,15 @@ public final class PolarChart extends Widget implements OverlayPainter {
     private float lastCx, lastCy, lastRadius;
     private int lastSpokeCount;
     private double lastStartRad;
-    private long lastLegendClickNanos = Long.MIN_VALUE / 2;
-    private @Nullable String lastLegendClickId;
-    private @Unmodifiable Set<String> hiddenBeforeClick = Set.of();
+    private final ChartChrome.LegendClickState legendClicks = new ChartChrome.LegendClickState();
 
     private PolarChart(ReadableSignal<PolarChartModel> source) {
         this.modelSource = Objects.requireNonNull(source, "source");
+        var initialHidden = new LinkedHashSet<String>();
+        for (var t : source.peek().traces()) {
+            if (!t.initiallyVisible()) initialHidden.add(t.id());
+        }
+        this.hiddenIds = Signal.of(initialHidden.isEmpty() ? Set.of() : Set.copyOf(initialHidden));
         focusable(false);
         style(s -> s.cursor(CursorShape.CROSSHAIR));
         onPointer(EventPhase.AT_TARGET, this::handlePointer);
@@ -142,7 +141,7 @@ public final class PolarChart extends Widget implements OverlayPainter {
                                            boolean showExport) {
         float w = area.width(), h = area.height();
         var palette = theme.palette();
-        var engine = ENGINE.get();
+        var engine = ChartChrome.textEngine();
         var card = RoundedRect.of(0f, 0f, w, h, 8f);
         canvas.fillRoundedRect(card, Brush.solid(palette.surface()));
         canvas.strokeRoundedRect(card, 1f, Brush.solid(palette.borderSubtle()));
@@ -159,23 +158,11 @@ public final class PolarChart extends Widget implements OverlayPainter {
             top += sl.extent().height() + 4f;
         }
 
-        @Nullable Rect exportBtn = null;
-        if (showExport) {
-            exportBtn = new Rect(w - PAD - 24f, PAD - 2f, 24f, 24f);
-            canvas.fillRoundedRect(RoundedRect.of(exportBtn.x(), exportBtn.y(), 24f, 24f, 5f),
-                    Brush.solid(palette.surfaceElevated()));
-            canvas.strokeRoundedRect(RoundedRect.of(exportBtn.x(), exportBtn.y(), 24f, 24f, 5f),
-                    1f, Brush.solid(palette.borderSubtle()));
-            float bx = exportBtn.centerX(), by = exportBtn.centerY();
-            var p = Path.builder();
-            p.moveTo(bx - 4f, by - 5f); p.lineTo(bx + 1.5f, by - 5f); p.lineTo(bx + 4f, by - 2.5f);
-            p.lineTo(bx + 4f, by + 5f); p.lineTo(bx - 4f, by + 5f); p.closePath();
-            p.moveTo(bx, by - 1.5f); p.lineTo(bx, by + 3f);
-            p.moveTo(bx - 2f, by + 1f); p.lineTo(bx, by + 3f); p.lineTo(bx + 2f, by + 1f);
-            canvas.strokePath(p.build(), Stroke.width(1.3f).capRound().joinRound(), Brush.solid(palette.textSecondary()));
-        }
+        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPdfButton(canvas, w, PAD, palette) : null;
 
         var legends = new ArrayList<LegendHit>(model.traces().size());
+        float legendRightReserve = 0f;
+        float legendBottomReserve = 0f;
         if (model.legendPosition() == LegendPosition.TOP && !model.traces().isEmpty()) {
             float lx = PAD;
             for (int i = 0; i < model.traces().size(); i++) {
@@ -186,16 +173,35 @@ public final class PolarChart extends Widget implements OverlayPainter {
                 var tl = ChartRenderer.shapeText(engine, fonts, t.name(), 11f,
                         isHidden ? palette.textDisabled() : palette.textSecondary());
                 float iw = tl.extent().width() + 26f;
-                if (lx > PAD && lx + iw > w - PAD - 32f) { lx = PAD; top += 20f; }
+                if (lx > PAD && lx + iw > w - PAD - (showExport ? 32f : 0f)) { lx = PAD; top += 20f; }
                 var rect = new Rect(lx, top, iw - 6f, 18f);
                 canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 10f, 8f, 2f),
-                        Brush.solid(isHidden ? withAlpha(col, 0.25f) : col));
+                        Brush.solid(isHidden ? ChartChrome.withAlpha(col, 0.25f) : col));
                 canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 14f, rect.centerY() - tl.extent().height() * 0.5f,
                         Brush.solid(isHidden ? palette.textDisabled() : palette.textSecondary()));
                 legends.add(new LegendHit(t.id(), rect));
                 lx += iw;
             }
             top += 22f;
+        } else if (model.legendPosition() == LegendPosition.RIGHT && !model.traces().isEmpty()) {
+            float maxLW = 80f;
+            for (var t : model.traces()) {
+                if (!t.showInLegend()) continue;
+                var tl = ChartRenderer.shapeText(engine, fonts, t.name(), 11f, palette.textSecondary());
+                maxLW = Math.max(maxLW, tl.extent().width() + 28f);
+            }
+            legendRightReserve = Math.min(w * 0.36f, maxLW + 12f);
+        } else if (model.legendPosition() == LegendPosition.BOTTOM && !model.traces().isEmpty()) {
+            float lx = PAD;
+            int rows = 1;
+            for (var t : model.traces()) {
+                if (!t.showInLegend()) continue;
+                var tl = ChartRenderer.shapeText(engine, fonts, t.name(), 11f, palette.textSecondary());
+                float iw = tl.extent().width() + 26f;
+                if (lx > PAD && lx + iw > w - PAD) { lx = PAD; rows++; }
+                lx += iw;
+            }
+            legendBottomReserve = rows * 20f + 4f;
         }
 
         int spokeCount = model.categories() != null ? model.categories().size() : 6;
@@ -212,16 +218,18 @@ public final class PolarChart extends Widget implements OverlayPainter {
         AxisRange rRange = model.radialRange() != null ? model.radialRange()
                 : AxisRange.safe(0.0, maxR > 0.0 ? maxR : 1.0);
 
-        float cx = w * 0.5f;
-        float cy = top + (h - top - PAD) * 0.5f;
+        float plotAvailW = Math.max(40f, w - PAD * 2f - legendRightReserve);
+        float plotAvailH = Math.max(40f, h - top - PAD - legendBottomReserve);
+        float cx = PAD + plotAvailW * 0.5f;
+        float cy = top + plotAvailH * 0.5f;
         float labelMargin = model.categories() != null ? 44f : 22f;
-        float radius = Math.max(20f, Math.min(w - PAD * 2f - labelMargin * 2f, h - top - PAD - labelMargin * 2f) * 0.5f);
+        float radius = Math.max(20f, Math.min(plotAvailW - labelMargin * 2f, plotAvailH - labelMargin * 2f) * 0.5f);
         double startRad = Math.toRadians(model.startAngleDegrees());
         double stepRad = (Math.PI * 2.0) / spokeCount;
 
         // Concentric grid rings.
         var gridStroke = Stroke.width(1f);
-        var gridBrush = Brush.solid(withAlpha(palette.borderSubtle(), 0.9f));
+        var gridBrush = Brush.solid(ChartChrome.withAlpha(palette.borderSubtle(), 0.9f));
         for (int ring = 1; ring <= model.radialTickCount(); ring++) {
             float rr = radius * ((float) ring / model.radialTickCount());
             if (model.gridStyle() == PolarGridStyle.CIRCLE) {
@@ -254,7 +262,7 @@ public final class PolarChart extends Widget implements OverlayPainter {
             sp.moveTo(cx, cy);
             sp.lineTo(sx, sy);
             canvas.strokePath(sp.build(), Stroke.width(active ? 1.8f : 1f),
-                    Brush.solid(active ? palette.accent() : withAlpha(palette.border(), 0.7f)));
+                    Brush.solid(active ? palette.accent() : ChartChrome.withAlpha(palette.border(), 0.7f)));
             if (model.categories() != null && s < model.categories().size()) {
                 String label = model.categories().label(s);
                 var tl = ChartRenderer.shapeText(engine, fonts, label, 10.5f,
@@ -276,35 +284,91 @@ public final class PolarChart extends Widget implements OverlayPainter {
             if (n == 0) continue;
             Color col = model.colorOf(i);
             var pb = Path.builder();
-            boolean started = false;
+            boolean inSeg = false;
+            boolean anyPoint = false;
+            boolean sawGap = false;
             var pts = new ArrayList<Point>(n);
             for (int k = 0; k < n; k++) {
                 double rv = trace.values().get(k);
-                if (!Double.isFinite(rv)) continue;
+                double thetaDeg = trace.thetaDegrees() != null && k < trace.thetaDegrees().size()
+                        ? trace.thetaDegrees().get(k) : Double.NaN;
+                if (!Double.isFinite(rv) || (trace.thetaDegrees() != null && k < trace.thetaDegrees().size() && !Double.isFinite(thetaDeg))) {
+                    inSeg = false;
+                    sawGap = true;
+                    continue;
+                }
                 double t = Math.clamp((rv - rRange.min()) / rRange.span(), 0.0, 1.2);
                 double a = trace.thetaDegrees() != null && k < trace.thetaDegrees().size()
-                        ? Math.toRadians(trace.thetaDegrees().get(k))
+                        ? startRad + Math.toRadians(thetaDeg)
                         : (startRad + k * stepRad);
                 float px = cx + (float) (Math.cos(a) * radius * t);
                 float py = cy + (float) (Math.sin(a) * radius * t);
                 pts.add(new Point(px, py));
-                if (!started) { pb.moveTo(px, py); started = true; }
-                else pb.lineTo(px, py);
+                if (!inSeg) {
+                    pb.moveTo(px, py);
+                    inSeg = true;
+                    anyPoint = true;
+                } else {
+                    pb.lineTo(px, py);
+                }
             }
-            if (!started) continue;
-            if (trace.closed()) pb.closePath();
+            if (!anyPoint) continue;
+            if (trace.closed() && !sawGap) pb.closePath();
             var path = pb.build();
-            if (trace.closed() && trace.fillAlpha() > 0f) {
-                canvas.fillPath(path, FillRule.NON_ZERO, Brush.solid(withAlpha(col, trace.opacity() * trace.fillAlpha())));
+            if (trace.closed() && !sawGap && trace.fillAlpha() > 0f) {
+                canvas.fillPath(path, FillRule.NON_ZERO, Brush.solid(ChartChrome.withAlpha(col, trace.opacity() * trace.fillAlpha())));
             }
             canvas.strokePath(path, Stroke.width(trace.lineWidth()).capRound().joinRound(),
-                    Brush.solid(withAlpha(col, trace.opacity())));
+                    Brush.solid(ChartChrome.withAlpha(col, trace.opacity())));
             if (trace.markerShape() != MarkerShape.NONE && trace.markerSize() > 0f) {
                 float mr = trace.markerSize() * 0.5f;
+                var mFill = Brush.solid(ChartChrome.withAlpha(col, trace.opacity()));
+                var mOutline = Brush.solid(palette.surface());
                 for (var pt : pts) {
-                    canvas.fillCircle(pt.x(), pt.y(), mr, Brush.solid(withAlpha(col, trace.opacity())));
-                    canvas.strokeCircle(pt.x(), pt.y(), mr, 1f, Brush.solid(palette.surface()));
+                    paintPolarMarker(canvas, trace.markerShape(), pt.x(), pt.y(), mr, mFill, mOutline);
                 }
+            }
+        }
+
+        // Interactive legend for RIGHT or BOTTOM placement.
+        if (legendRightReserve > 0f) {
+            float lx = w - PAD - legendRightReserve + 8f;
+            float ly = top + 6f;
+            for (int i = 0; i < model.traces().size(); i++) {
+                var t = model.traces().get(i);
+                if (!t.showInLegend()) continue;
+                boolean isHidden = hidden.contains(t.id());
+                Color col = model.colorOf(i);
+                Color ink = isHidden ? palette.textDisabled() : palette.textSecondary();
+                var tl = ChartRenderer.shapeText(engine, fonts, t.name(), 11f, ink);
+                float rh = Math.max(18f, tl.extent().height() + 4f);
+                var rect = new Rect(lx, ly, legendRightReserve - 10f, rh);
+                canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 10f, 8f, 2f),
+                        Brush.solid(isHidden ? ChartChrome.withAlpha(col, 0.25f) : col));
+                canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 14f, rect.centerY() - tl.extent().height() * 0.5f,
+                        Brush.solid(ink));
+                legends.add(new LegendHit(t.id(), rect));
+                ly += rh + 2f;
+            }
+        } else if (legendBottomReserve > 0f) {
+            float lx = PAD;
+            float ly = h - PAD - legendBottomReserve + 4f;
+            for (int i = 0; i < model.traces().size(); i++) {
+                var t = model.traces().get(i);
+                if (!t.showInLegend()) continue;
+                boolean isHidden = hidden.contains(t.id());
+                Color col = model.colorOf(i);
+                Color ink = isHidden ? palette.textDisabled() : palette.textSecondary();
+                var tl = ChartRenderer.shapeText(engine, fonts, t.name(), 11f, ink);
+                float iw = tl.extent().width() + 26f;
+                if (lx > PAD && lx + iw > w - PAD) { lx = PAD; ly += 20f; }
+                var rect = new Rect(lx, ly, iw - 6f, 18f);
+                canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 10f, 8f, 2f),
+                        Brush.solid(isHidden ? ChartChrome.withAlpha(col, 0.25f) : col));
+                canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 14f, rect.centerY() - tl.extent().height() * 0.5f,
+                        Brush.solid(ink));
+                legends.add(new LegendHit(t.id(), rect));
+                lx += iw;
             }
         }
 
@@ -335,9 +399,7 @@ public final class PolarChart extends Widget implements OverlayPainter {
                 float tx = Math.clamp(cx + radius * 0.35f, 6f, Math.max(6f, w - cw - 6f));
                 float ty = Math.clamp(top + 8f, 6f, Math.max(6f, h - ch - 6f));
                 var box = RoundedRect.of(tx, ty, cw, ch, 6f);
-                canvas.drawShadow(box, Shadow.outer(0f, 3f, 8f, Color.srgb(0f, 0f, 0f, 0.16f)));
-                canvas.fillRoundedRect(box, Brush.solid(palette.surfaceElevated()));
-                canvas.strokeRoundedRect(box, 1f, Brush.solid(palette.border()));
+                ChartChrome.paintTooltipBox(canvas, box, palette);
                 float ry = ty + 7f;
                 canvas.drawGlyphRuns(hl.glyphRuns(), tx + 10f, ry, Brush.solid(palette.textPrimary()));
                 ry += hl.extent().height() + 5f;
@@ -352,8 +414,46 @@ public final class PolarChart extends Widget implements OverlayPainter {
         return new RenderResult(legends, exportBtn, cx, cy, radius, spokeCount, startRad);
     }
 
+    /// Draws a polar trace vertex marker honoring {@link MarkerShape}.
+    private static void paintPolarMarker(Canvas canvas, MarkerShape shape, float cx, float cy, float r,
+                                         Brush fill, Brush outline) {
+        switch (shape) {
+            case NONE -> {}
+            case CIRCLE -> {
+                canvas.fillCircle(cx, cy, r, fill);
+                canvas.strokeCircle(cx, cy, r, 1f, outline);
+            }
+            case SQUARE -> {
+                var rr = RoundedRect.of(cx - r, cy - r, r * 2f, r * 2f, 0f);
+                canvas.fillRect(new Rect(cx - r, cy - r, r * 2f, r * 2f), fill);
+                canvas.strokeRoundedRect(rr, 1f, outline);
+            }
+            case DIAMOND -> {
+                var p = Path.builder();
+                p.moveTo(cx, cy - r); p.lineTo(cx + r, cy); p.lineTo(cx, cy + r); p.lineTo(cx - r, cy); p.closePath();
+                var path = p.build();
+                canvas.fillPath(path, FillRule.NON_ZERO, fill);
+                canvas.strokePath(path, Stroke.width(1f), outline);
+            }
+            case TRIANGLE_UP -> {
+                var p = Path.builder();
+                p.moveTo(cx, cy - r); p.lineTo(cx + r * 0.95f, cy + r * 0.85f); p.lineTo(cx - r * 0.95f, cy + r * 0.85f); p.closePath();
+                var path = p.build();
+                canvas.fillPath(path, FillRule.NON_ZERO, fill);
+                canvas.strokePath(path, Stroke.width(1f), outline);
+            }
+            case CROSS -> {
+                var p = Path.builder();
+                p.moveTo(cx - r, cy); p.lineTo(cx + r, cy);
+                p.moveTo(cx, cy - r); p.lineTo(cx, cy + r);
+                canvas.strokePath(p.build(), Stroke.width(Math.max(1.4f, r * 0.4f)).capRound(), fill);
+            }
+            case RING -> canvas.strokeCircle(cx, cy, r, Math.max(1.5f, r * 0.45f), fill);
+        }
+    }
+
     private void handlePointer(RoutedEventContext<PointerEvent> cx) {
-        var bounds = worldBounds();
+        var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
         if (bounds == null) return;
         var e = cx.event();
         float lx = e.x() - bounds.x();
@@ -394,38 +494,11 @@ public final class PolarChart extends Widget implements OverlayPainter {
     }
 
     private void handleLegendClick(String traceId, long nanos) {
-        boolean isDouble = traceId.equals(lastLegendClickId) && (nanos - lastLegendClickNanos) <= DOUBLE_CLICK_NANOS;
         var model = modelSource.peek();
-        if (isDouble) {
-            lastLegendClickId = null;
-            lastLegendClickNanos = Long.MIN_VALUE / 2;
-            var allOther = new LinkedHashSet<String>();
-            for (var t : model.traces()) {
-                if (!t.id().equals(traceId)) allOther.add(t.id());
-            }
-            hiddenIds.set(hiddenBeforeClick.equals(allOther) ? Set.of() : Set.copyOf(allOther));
-            hiddenBeforeClick = hiddenIds.peek();
-        } else {
-            lastLegendClickId = traceId;
-            lastLegendClickNanos = nanos;
-            hiddenBeforeClick = hiddenIds.peek();
-            var next = new LinkedHashSet<>(hiddenBeforeClick);
-            if (!next.add(traceId)) next.remove(traceId);
-            hiddenIds.set(Set.copyOf(next));
-        }
+        var allIds = new ArrayList<String>(model.traces().size());
+        for (var t : model.traces()) allIds.add(t.id());
+        hiddenIds.set(legendClicks.onClick(traceId, nanos, hiddenIds.peek(), allIds));
         markDirty(DirtyDomain.PAINT);
-    }
-
-    private @Nullable Rect worldBounds() {
-        var snap = runtime().lastHitTestSnapshot();
-        if (snap == null) return null;
-        for (var entry : snap.entries()) if (entry.widget() == this) return entry.worldBounds();
-        return null;
-    }
-
-    private static Color withAlpha(Color c, float a) {
-        Color s = c.toSrgb();
-        return Color.srgb(s.c0(), s.c1(), s.c2(), Math.clamp(a, 0f, 1f));
     }
 
     @NotNullByDefault

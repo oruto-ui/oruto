@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -37,8 +38,50 @@ import org.jetbrains.annotations.Nullable;
 final class Plot3dMeshBuilder {
     /// Cached reusable geometry for one {@code (Plot3dModel, hiddenIds)} snapshot.
     @NotNullByDefault
-    record CompiledPlot(Plot3dSpace space, List<Node3d> traceNodes, Map<String, ScatterMeta> scatterMeta,
-                        Map<String, Trace3d> traceById, @Nullable ColorBarSpec colorBar) {}
+    static final class CompiledPlot {
+        private final Plot3dSpace space;
+        private final List<Node3d> traceNodes;
+        private final Map<String, ScatterMeta> scatterMeta;
+        private final Map<String, Trace3d> traceById;
+        private final @Nullable ColorBarSpec colorBar;
+        private final Map<WallKey, List<Node3d>> wallCache = new ConcurrentHashMap<>();
+
+        CompiledPlot(Plot3dSpace space, List<Node3d> traceNodes, Map<String, ScatterMeta> scatterMeta,
+                     Map<String, Trace3d> traceById, @Nullable ColorBarSpec colorBar) {
+            this.space = space;
+            this.traceNodes = traceNodes;
+            this.scatterMeta = scatterMeta;
+            this.traceById = traceById;
+            this.colorBar = colorBar;
+        }
+
+        Plot3dSpace space() { return space; }
+        List<Node3d> traceNodes() { return traceNodes; }
+        Map<String, ScatterMeta> scatterMeta() { return scatterMeta; }
+        Map<String, Trace3d> traceById() { return traceById; }
+        @Nullable ColorBarSpec colorBar() { return colorBar; }
+
+        /// Returns cached adaptive back-wall nodes keyed by camera octant, colors, and locale.
+        List<Node3d> cachedWalls(Plot3dModel model, Vec3 camPos, Color wallFill,
+                                 Color gridColor, Color spineColor, Locale locale) {
+            int octant = (camPos.x() >= 0f ? 1 : 0)
+                    | (camPos.y() >= 0f ? 2 : 0)
+                    | (camPos.z() >= 0f ? 4 : 0);
+            var key = new WallKey(octant, wallFill.toRgba8(), gridColor.toRgba8(), spineColor.toRgba8(), locale);
+            List<Node3d> existing = wallCache.get(key);
+            if (existing != null) return existing;
+            if (wallCache.size() >= 16) {
+                wallCache.clear();
+            }
+            List<Node3d> built = buildAdaptiveWalls(model, space, camPos, wallFill, gridColor, spineColor, locale);
+            wallCache.put(key, built);
+            return built;
+        }
+    }
+
+    /// Cache key identifying one camera octant and theme/locale styling combination for 3D chart walls.
+    @NotNullByDefault
+    private record WallKey(int octant, int wallRgba, int gridRgba, int spineRgba, Locale locale) {}
 
     /// Metadata describing a right-hand continuous color bar.
     @NotNullByDefault
@@ -107,13 +150,13 @@ final class Plot3dMeshBuilder {
         return new CompiledPlot(space, List.copyOf(nodes), Map.copyOf(scatterMeta), Map.copyOf(traceById), colorBar);
     }
 
-    /// Assembles a complete {@link Scene3d} adding adaptive back-wall quads, grid lines, and border spines.
+    /// Assembles a complete {@link Scene3d} reusing cached adaptive back-wall planes per camera octant.
     static Scene3d assembleScene(Plot3dModel model, CompiledPlot compiled, Camera3d camera,
                                  Color background, Color wallFill, Color gridColor, Color spineColor,
                                  Locale locale) {
         var all = new ArrayList<Node3d>(compiled.traceNodes().size() + 3);
         if (model.showGridWalls()) {
-            all.addAll(buildAdaptiveWalls(model, compiled.space(), camera.position(), wallFill, gridColor, spineColor, locale));
+            all.addAll(compiled.cachedWalls(model, camera.position(), wallFill, gridColor, spineColor, locale));
         }
         all.addAll(compiled.traceNodes());
         return new Scene3d(camera, model.lights(), background, all);
@@ -301,11 +344,13 @@ final class Plot3dMeshBuilder {
         int trisPerMarker = tIdx / 3;
 
         @Nullable DoubleColumn sizes = sc.sizeColumn();
-        double sLo = sizes != null ? sizes.min() : 0.0;
-        double sSpan = sizes != null ? Math.max(1e-12, sizes.max() - sLo) : 1.0;
+        boolean hasValidSizes = sizes != null && Double.isFinite(sizes.min()) && Double.isFinite(sizes.max());
+        double sLo = hasValidSizes ? sizes.min() : 0.0;
+        double sSpan = hasValidSizes ? Math.max(1e-12, sizes.max() - sLo) : 1.0;
         @Nullable DoubleColumn colors = sc.colorColumn();
-        double cLo = colors != null ? colors.min() : 0.0;
-        double cSpan = colors != null ? Math.max(1e-12, colors.max() - cLo) : 1.0;
+        boolean hasValidColors = colors != null && Double.isFinite(colors.min()) && Double.isFinite(colors.max());
+        double cLo = hasValidColors ? colors.min() : 0.0;
+        double cSpan = hasValidColors ? Math.max(1e-12, colors.max() - cLo) : 1.0;
         Color baseUniform = sc.color() != null ? sc.color() : fallback;
         float opacity = sc.opacity();
 
@@ -318,11 +363,11 @@ final class Plot3dMeshBuilder {
             if (!sc.x().isFinite(i) || !sc.y().isFinite(i) || !sc.z().isFinite(i)) continue;
             Vec3 center = space.dataToWorld(sc.x().get(i), sc.y().get(i), sc.z().get(i));
             float radius = sc.markerRadius();
-            if (sizes != null && sizes.isFinite(i)) {
+            if (hasValidSizes && sizes.isFinite(i)) {
                 float t = (float) Math.clamp((sizes.get(i) - sLo) / sSpan, 0.0, 1.0);
                 radius = sc.minRadius() + (sc.maxRadius() - sc.minRadius()) * t;
             }
-            Color ptColor = (colors != null && colors.isFinite(i))
+            Color ptColor = (hasValidColors && colors.isFinite(i))
                     ? sc.colorScale().sample((colors.get(i) - cLo) / cSpan)
                     : baseUniform;
             Color lin = ptColor.toLinearSrgb();

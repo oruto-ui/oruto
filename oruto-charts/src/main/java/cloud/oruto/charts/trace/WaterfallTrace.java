@@ -171,87 +171,116 @@ public final class WaterfallTrace implements Trace {
     /// Accumulation measure of bar {@code index}.
     public WaterfallMeasure measure(int index) { return measures.get(index); }
 
+    /// Freezes configuration reusing precomputed cumulative bar spans for style-only copies.
+    private WaterfallTrace(String id, String name, DoubleColumn x, @Nullable CategoryColumn labels,
+                           DoubleColumn values, @Unmodifiable List<WaterfallMeasure> measures,
+                           @Nullable Color increasingColor, @Nullable Color decreasingColor, @Nullable Color totalColor,
+                           boolean showConnectors, boolean showValues, float barWidthFraction, float cornerRadius,
+                           YAxisSlot yAxis, boolean initiallyVisible, boolean showInLegend, float opacity,
+                           double[] barStarts, double[] barEnds, double[] runningTotals) {
+        this.id = Objects.requireNonNull(id, "id");
+        this.name = Objects.requireNonNull(name, "name");
+        this.x = x;
+        this.labels = labels;
+        this.values = values;
+        this.measures = measures;
+        this.increasingColor = increasingColor;
+        this.decreasingColor = decreasingColor;
+        this.totalColor = totalColor;
+        this.showConnectors = showConnectors;
+        this.showValues = showValues;
+        this.barWidthFraction = Math.clamp(barWidthFraction, 0.1f, 0.95f);
+        this.cornerRadius = Math.max(0f, cornerRadius);
+        this.yAxis = Objects.requireNonNull(yAxis, "yAxis");
+        this.initiallyVisible = initiallyVisible;
+        this.showInLegend = showInLegend;
+        this.opacity = Math.clamp(opacity, 0f, 1f);
+        this.barStarts = barStarts;
+        this.barEnds = barEnds;
+        this.runningTotals = runningTotals;
+    }
+
     /// Returns a copy with an explicit stable trace ID.
     public WaterfallTrace id(String value) {
         return new WaterfallTrace(value, name, x, labels, values, measures, increasingColor, decreasingColor,
                 totalColor, showConnectors, showValues, barWidthFraction, cornerRadius,
-                yAxis, initiallyVisible, showInLegend, opacity);
+                yAxis, initiallyVisible, showInLegend, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy overriding the increasing delta color.
     public WaterfallTrace increasingColor(@Nullable Color value) {
         return new WaterfallTrace(id, name, x, labels, values, measures, value, decreasingColor,
                 totalColor, showConnectors, showValues, barWidthFraction, cornerRadius,
-                yAxis, initiallyVisible, showInLegend, opacity);
+                yAxis, initiallyVisible, showInLegend, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy overriding the decreasing delta color.
     public WaterfallTrace decreasingColor(@Nullable Color value) {
         return new WaterfallTrace(id, name, x, labels, values, measures, increasingColor, value,
                 totalColor, showConnectors, showValues, barWidthFraction, cornerRadius,
-                yAxis, initiallyVisible, showInLegend, opacity);
+                yAxis, initiallyVisible, showInLegend, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy overriding the summary total color.
     public WaterfallTrace totalColor(@Nullable Color value) {
         return new WaterfallTrace(id, name, x, labels, values, measures, increasingColor, decreasingColor,
                 value, showConnectors, showValues, barWidthFraction, cornerRadius,
-                yAxis, initiallyVisible, showInLegend, opacity);
+                yAxis, initiallyVisible, showInLegend, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy toggling dashed horizontal connectors.
     public WaterfallTrace showConnectors(boolean show) {
         return new WaterfallTrace(id, name, x, labels, values, measures, increasingColor, decreasingColor,
                 totalColor, show, showValues, barWidthFraction, cornerRadius,
-                yAxis, initiallyVisible, showInLegend, opacity);
+                yAxis, initiallyVisible, showInLegend, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy toggling bar value labels.
     public WaterfallTrace showValues(boolean show) {
         return new WaterfallTrace(id, name, x, labels, values, measures, increasingColor, decreasingColor,
                 totalColor, showConnectors, show, barWidthFraction, cornerRadius,
-                yAxis, initiallyVisible, showInLegend, opacity);
+                yAxis, initiallyVisible, showInLegend, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy adjusting bar width fraction.
     public WaterfallTrace barWidthFraction(float fraction) {
         return new WaterfallTrace(id, name, x, labels, values, measures, increasingColor, decreasingColor,
                 totalColor, showConnectors, showValues, fraction, cornerRadius,
-                yAxis, initiallyVisible, showInLegend, opacity);
+                yAxis, initiallyVisible, showInLegend, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy adjusting tip corner radius.
     public WaterfallTrace cornerRadius(float px) {
         return new WaterfallTrace(id, name, x, labels, values, measures, increasingColor, decreasingColor,
                 totalColor, showConnectors, showValues, barWidthFraction, px,
-                yAxis, initiallyVisible, showInLegend, opacity);
+                yAxis, initiallyVisible, showInLegend, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy binding to {@code slot}.
     public WaterfallTrace yAxis(YAxisSlot slot) {
         return new WaterfallTrace(id, name, x, labels, values, measures, increasingColor, decreasingColor,
                 totalColor, showConnectors, showValues, barWidthFraction, cornerRadius,
-                slot, initiallyVisible, showInLegend, opacity);
+                slot, initiallyVisible, showInLegend, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy setting initial visibility.
     public WaterfallTrace visible(boolean value) {
         return new WaterfallTrace(id, name, x, labels, values, measures, increasingColor, decreasingColor,
                 totalColor, showConnectors, showValues, barWidthFraction, cornerRadius,
-                yAxis, value, showInLegend, opacity);
+                yAxis, value, showInLegend, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy controlling legend inclusion.
     public WaterfallTrace showInLegend(boolean value) {
         return new WaterfallTrace(id, name, x, labels, values, measures, increasingColor, decreasingColor,
                 totalColor, showConnectors, showValues, barWidthFraction, cornerRadius,
-                yAxis, initiallyVisible, value, opacity);
+                yAxis, initiallyVisible, value, opacity, barStarts, barEnds, runningTotals);
     }
 
     /// Returns a copy setting opacity clamped to {@code [0, 1]}.
     public WaterfallTrace opacity(float value) {
         return new WaterfallTrace(id, name, x, labels, values, measures, increasingColor, decreasingColor,
                 totalColor, showConnectors, showValues, barWidthFraction, cornerRadius,
-                yAxis, initiallyVisible, showInLegend, value);
+                yAxis, initiallyVisible, showInLegend, value, barStarts, barEnds, runningTotals);
     }
 }

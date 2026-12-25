@@ -53,6 +53,7 @@ public final class HotReloadCoordinator implements AutoCloseable {
         @Nullable var m = mount;
         if (m == null || pending || !m.slot.isMounted()) return;
         m.runtime.checkThread();
+        if (m.slot.children().isEmpty()) return;
         var previous = m.slot.children().getFirst();
         var values = registry.capture();
         var view = new ViewState();
@@ -93,21 +94,25 @@ public final class HotReloadCoordinator implements AutoCloseable {
         };
     }
 
-    /// Watches the direct children of an asset directory.
-    public AutoCloseable watchDirectory(Path directory, Runnable onChange) throws IOException {
-        return watchAssets(directory, onChange);
-    }
-
     /// Stops readers and releases the window, factory and registered state.
     @Override public void close() {
         mount = null;
         executor = null;
         registry.clear();
+        @Nullable RuntimeException firstFailure = null;
         try {
-            watchers.forEach(AssetWatcher::close);
+            for (var watcher : watchers) {
+                try {
+                    watcher.close();
+                } catch (RuntimeException ex) {
+                    if (firstFailure == null) firstFailure = ex;
+                    else firstFailure.addSuppressed(ex);
+                }
+            }
         } finally {
             watchers.clear();
         }
+        if (firstFailure != null) throw firstFailure;
     }
 
     /// The lifetime of a host and its app factory.

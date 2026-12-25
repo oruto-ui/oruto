@@ -117,11 +117,15 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
         });
     }
 
-    /// Clears capture flags on unmount.
+    /// Releases any active pointer capture and clears drag flags on unmount.
     @Override
     protected void onUnmount() {
+        if (dragPointerId >= 0) {
+            runtime().inputDispatcher().releasePointerCapture(dragPointerId);
+            dragPointerId = -1;
+        }
         dragMode = DragMode.NONE;
-        dragPointerId = -1;
+        dragStartRange = null;
         super.onUnmount();
     }
 
@@ -162,7 +166,7 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
         float wx0 = (float) Math.clamp(((active.min() - full.min()) / full.span()) * w, 0.0, w);
         float wx1 = (float) Math.clamp(((active.max() - full.min()) / full.span()) * w, wx0 + 2.0, w);
 
-        var curtain = Brush.solid(withAlpha(palette.overlayScrim(), 0.28f));
+        var curtain = Brush.solid(ChartChrome.withAlpha(palette.overlayScrim(), 0.28f));
         if (wx0 > 0.5f) canvas.fillRect(new Rect(0f, 0f, wx0, h), curtain);
         if (wx1 < w - 0.5f) canvas.fillRect(new Rect(wx1, 0f, w - wx1, h), curtain);
 
@@ -204,14 +208,18 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
             if (xs == null || ys == null || xs.isEmpty() || ys.isEmpty()) continue;
 
             if (bar) {
-                var brush = Brush.solid(withAlpha(accent, 0.35f));
+                var brush = Brush.solid(ChartChrome.withAlpha(accent, 0.35f));
                 int n = Math.min(xs.size(), ys.size());
                 float bw = Math.max(1f, (w / Math.max(1, n)) * 0.7f);
+                var xScale = model.xAxis().scale();
+                var yScale = model.yAxis().scale();
                 for (int i = 0; i < n; i++) {
                     double xv = xs.get(i), yv = ys.get(i);
-                    if (!Double.isFinite(xv) || !Double.isFinite(yv)) continue;
-                    float px = (float) (((xv - fullX.min()) / fullX.span()) * w);
-                    float py = (float) (h - ((yv - fullY.min()) / fullY.span()) * (h - 6f) - 3f);
+                    double tx = xScale.toNormalized(xv, fullX);
+                    double ty = yScale.toNormalized(yv, fullY);
+                    if (!Double.isFinite(tx) || !Double.isFinite(ty)) continue;
+                    float px = (float) (tx * w);
+                    float py = (float) (h - ty * (h - 6f) - 3f);
                     canvas.fillRect(new Rect(px - bw * 0.5f, py, bw, Math.max(1f, h - py)), brush);
                 }
                 return;
@@ -219,34 +227,49 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
 
             DataDecimator.minMaxBuckets(xs, ys, fullX.min(), fullX.max(), buckets, indexBuf);
             if (indexBuf.size() < 2) return;
+            var xScale = model.xAxis().scale();
+            var yScale = model.yAxis().scale();
             var line = Path.builder();
             var fill = Path.builder();
-            boolean started = false;
+            boolean inSeg = false;
+            boolean anyDrawn = false;
             float firstX = 0f, lastX = 0f;
             for (int k = 0; k < indexBuf.size(); k++) {
                 int idx = indexBuf.get(k);
-                double xv = xs.get(idx), yv = ys.get(idx);
-                if (!Double.isFinite(xv) || !Double.isFinite(yv)) continue;
-                float px = (float) (((xv - fullX.min()) / fullX.span()) * w);
-                float py = (float) (h - ((yv - fullY.min()) / fullY.span()) * (h - 8f) - 4f);
-                if (!started) {
+                double tx = xScale.toNormalized(xs.get(idx), fullX);
+                double ty = yScale.toNormalized(ys.get(idx), fullY);
+                if (!Double.isFinite(tx) || !Double.isFinite(ty)) {
+                    if (inSeg) {
+                        fill.lineTo(lastX, h);
+                        fill.lineTo(firstX, h);
+                        fill.closePath();
+                        inSeg = false;
+                    }
+                    continue;
+                }
+                float px = (float) (tx * w);
+                float py = (float) (h - ty * (h - 8f) - 4f);
+                if (!inSeg) {
                     line.moveTo(px, py);
                     fill.moveTo(px, h);
                     fill.lineTo(px, py);
                     firstX = px;
-                    started = true;
+                    inSeg = true;
+                    anyDrawn = true;
                 } else {
                     line.lineTo(px, py);
                     fill.lineTo(px, py);
                 }
                 lastX = px;
             }
-            if (started) {
+            if (inSeg) {
                 fill.lineTo(lastX, h);
                 fill.lineTo(firstX, h);
                 fill.closePath();
-                canvas.fillPath(fill.build(), FillRule.NON_ZERO, Brush.solid(withAlpha(accent, 0.14f)));
-                canvas.strokePath(line.build(), Stroke.width(1.2f), Brush.solid(withAlpha(accent, 0.72f)));
+            }
+            if (anyDrawn) {
+                canvas.fillPath(fill.build(), FillRule.NON_ZERO, Brush.solid(ChartChrome.withAlpha(accent, 0.14f)));
+                canvas.strokePath(line.build(), Stroke.width(1.2f), Brush.solid(ChartChrome.withAlpha(accent, 0.72f)));
             }
             return;
         }
@@ -256,7 +279,7 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
     private void handlePointer(RoutedEventContext<PointerEvent> cx) {
         @Nullable AxisRange full = lastFullRange;
         if (full == null || lastStripWidth <= 0f) return;
-        var bounds = worldBounds();
+        var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
         if (bounds == null) return;
         var e = cx.event();
         float lx = e.x() - bounds.x();
@@ -280,7 +303,8 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
                 }
             }
             case DOWN -> {
-                boolean isDouble = (e.timestampNanos() - lastClickNanos) <= DOUBLE_CLICK_NANOS;
+                long delta = e.timestampNanos() - lastClickNanos;
+                boolean isDouble = delta >= 0L && delta <= DOUBLE_CLICK_NANOS;
                 lastClickNanos = e.timestampNanos();
                 if (isDouble) {
                     lastClickNanos = Long.MIN_VALUE / 2;
@@ -332,36 +356,25 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
         double minSpan = Math.max(1e-9, full.span() * 0.01);
         switch (dragMode) {
             case LEFT_HANDLE -> {
-                double lo = Math.clamp(start.min() + deltaX, full.min(), start.max() - minSpan);
-                xRangeSignal.set(new AxisRange(lo, start.max()));
+                double maxLo = start.max() - minSpan;
+                double minLo = Math.min(full.min(), maxLo);
+                double lo = Math.clamp(start.min() + deltaX, minLo, maxLo);
+                xRangeSignal.set(AxisRange.safe(lo, start.max()));
             }
             case RIGHT_HANDLE -> {
-                double hi = Math.clamp(start.max() + deltaX, start.min() + minSpan, full.max());
-                xRangeSignal.set(new AxisRange(start.min(), hi));
+                double minHi = start.min() + minSpan;
+                double maxHi = Math.max(full.max(), minHi);
+                double hi = Math.clamp(start.max() + deltaX, minHi, maxHi);
+                xRangeSignal.set(AxisRange.safe(start.min(), hi));
             }
             case WINDOW -> {
                 double span = start.span();
-                double lo = Math.clamp(start.min() + deltaX, full.min(), Math.max(full.min(), full.max() - span));
-                xRangeSignal.set(new AxisRange(lo, lo + span));
+                double maxLo = Math.max(full.min(), full.max() - span);
+                double lo = Math.clamp(start.min() + deltaX, full.min(), maxLo);
+                xRangeSignal.set(AxisRange.safe(lo, lo + span));
             }
             case NONE -> {}
         }
         markDirty(DirtyDomain.PAINT);
-    }
-
-    /// Looks up this widget's committed world bounds.
-    private @Nullable Rect worldBounds() {
-        var snapshot = runtime().lastHitTestSnapshot();
-        if (snapshot == null) return null;
-        for (var entry : snapshot.entries()) {
-            if (entry.widget() == this) return entry.worldBounds();
-        }
-        return null;
-    }
-
-    /// Copies a color with replaced alpha.
-    private static Color withAlpha(Color color, float alpha) {
-        Color s = color.toSrgb();
-        return Color.srgb(s.c0(), s.c1(), s.c2(), Math.clamp(alpha, 0f, 1f));
     }
 }

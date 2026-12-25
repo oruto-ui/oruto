@@ -126,6 +126,11 @@ public final class DataDecimator {
 
         double domainMin = x.isFinite(start) ? x.get(start) : minX;
         double domainMax = x.isFinite(end - 1) ? x.get(end - 1) : maxX;
+        if (Double.isFinite(minX) && Double.isFinite(maxX) && maxX > minX) {
+            // Clamp bucket bounds to the requested window so far sentinel neighbors do not compress visible buckets.
+            domainMin = Math.max(domainMin, minX);
+            domainMax = Math.min(domainMax, maxX);
+        }
         if (!Double.isFinite(domainMin)) domainMin = minX;
         if (!Double.isFinite(domainMax)) domainMax = maxX;
         double span = domainMax - domainMin;

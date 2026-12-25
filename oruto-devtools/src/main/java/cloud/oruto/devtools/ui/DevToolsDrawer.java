@@ -278,7 +278,9 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
                     route.preventDefault();
                     route.stopPropagation();
                 } else if (e.action() == PointerAction.DOWN && tab == 0) {
-                    int index = (int) ((e.y() - box.y() + y) / PITCH);
+                    float localY = e.y() - box.y();
+                    if (localY < 0f) return;
+                    int index = (int) ((localY + y) / PITCH);
                     var rows = project();
                     if (index >= 0 && index < rows.size()) {
                         @Nullable Widget target = rows.get(index).target();
@@ -302,11 +304,13 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
             height = rows.size() * PITCH;
             y = Math.min(y, Math.max(0, height - area.height()));
             int first = (int) (y / PITCH);
+            int visibleRows = Math.max(1, (int) Math.ceil(area.height() / PITCH) + 2);
+            int cacheCap = Math.max(256, visibleRows * 2);
             float maxWidth = 0;
             for (int i = first; i < rows.size() && i * PITCH - y < area.height(); i++) {
                 var line = rows.get(i);
                 @Nullable var layout = layouts.computeIfAbsent(line.text(), label -> DevToolsOverlayPainter.shape(fontEnv, label));
-                if (layouts.size() > 128) layouts.pollFirstEntry();
+                if (layouts.size() > cacheCap) layouts.pollFirstEntry();
                 if (layout != null) maxWidth = Math.max(maxWidth, layout.extent().width() + 12 + line.indent());
             }
             width = maxWidth;

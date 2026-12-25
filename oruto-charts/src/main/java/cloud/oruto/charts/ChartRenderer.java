@@ -39,7 +39,6 @@ import cloud.oruto.scene.FillRule;
 import cloud.oruto.scene.Gradient;
 import cloud.oruto.scene.LayerSpec;
 import cloud.oruto.scene.Path;
-import cloud.oruto.scene.Shadow;
 import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.tree.DisplayListNode;
 import cloud.oruto.scene.tree.Scene;
@@ -66,8 +65,6 @@ import org.jetbrains.annotations.Nullable;
 /// {@link CartesianPlotModel}. Compatible directly with {@code :oruto-print} PDF export without an OS window.
 @NotNullByDefault
 public final class ChartRenderer {
-    /// Per-thread reusable text shaper workspace.
-    private static final ThreadLocal<TextLayoutEngine> TEXT_ENGINE = ThreadLocal.withInitial(TextLayoutEngine::new);
     /// Per-thread reusable primitive index buffer for zero-boxing decimation.
     private static final ThreadLocal<DataDecimator.IndexBuffer> INDEX_BUF =
             ThreadLocal.withInitial(() -> new DataDecimator.IndexBuffer(2048));
@@ -118,6 +115,16 @@ public final class ChartRenderer {
                                   FontFallbackChain fonts, Locale locale, ChartViewState viewState,
                                   ChartTool activeTool, boolean showExportPdf, int hoveredModeBarIndex,
                                   boolean pointerInsideChart) {
+        return renderInto(canvas, model, area, theme, fonts, locale, viewState,
+                activeTool, showExportPdf, hoveredModeBarIndex, pointerInsideChart, null);
+    }
+
+    /// Renders into an existing canvas, reusing {@code precomputedAuto} when supplied by the caller.
+    static ChartLayout renderInto(Canvas canvas, CartesianPlotModel model, Rect area, Theme theme,
+                                  FontFallbackChain fonts, Locale locale, ChartViewState viewState,
+                                  ChartTool activeTool, boolean showExportPdf, int hoveredModeBarIndex,
+                                  boolean pointerInsideChart,
+                                  @Nullable CartesianPlotModel.AutoRanges precomputedAuto) {
         Objects.requireNonNull(canvas, "canvas");
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(area, "area");
@@ -135,13 +142,13 @@ public final class ChartRenderer {
         }
 
         var palette = theme.palette();
-        var engine = TEXT_ENGINE.get();
+        var engine = ChartChrome.textEngine();
         var cardRect = RoundedRect.of(0f, 0f, w, h, 8f);
         canvas.fillRoundedRect(cardRect, Brush.solid(palette.surface()));
         canvas.strokeRoundedRect(cardRect, 1f, Brush.solid(palette.borderSubtle()));
 
-        // Resolve active axis ranges.
-        var auto = model.computeAutoRanges(viewState.hiddenTraceIds());
+        // Resolve active axis ranges, reusing cached auto-ranges when available.
+        var auto = precomputedAuto != null ? precomputedAuto : model.computeAutoRanges(viewState.hiddenTraceIds());
         AxisRange xRange = viewState.xRange() != null ? viewState.xRange() : auto.x();
         AxisRange yRange = viewState.yRange() != null ? viewState.yRange() : auto.y();
         AxisSpec y2Spec = model.effectiveSecondaryYAxis();
@@ -169,7 +176,7 @@ public final class ChartRenderer {
 
         float topCursor = OUTER_PAD;
         float titleReserveRight = viewState.showInteractiveOverlays() && model.showModeBar()
-                ? (showExportPdf ? 6 : 5) * (MODE_BAR_BTN + MODE_BAR_GAP) + 8f : 0f;
+                ? (showExportPdf ? 7 : 6) * (MODE_BAR_BTN + MODE_BAR_GAP) + 8f : 0f;
         if (titleLayout != null) {
             canvas.drawGlyphRuns(titleLayout.glyphRuns(), OUTER_PAD, topCursor, Brush.solid(palette.textPrimary()));
             topCursor += titleLayout.extent().height() + 2f;
@@ -183,7 +190,6 @@ public final class ChartRenderer {
 
         // Measure legend items and determine space reservation.
         var legendEntries = new ArrayList<LegendMeasure>();
-        float legendTotalWidth = 0f;
         float maxLegendItemW = 0f;
         float legendRowH = 18f;
         if (model.legendPosition() != LegendPosition.NONE) {
@@ -196,7 +202,6 @@ public final class ChartRenderer {
                 float itemW = 14f + 5f + textLayout.extent().width() + 14f;
                 legendRowH = Math.max(legendRowH, textLayout.extent().height() + 4f);
                 legendEntries.add(new LegendMeasure(trace.id(), i, model.colorOf(i), hidden, textLayout, itemW));
-                legendTotalWidth += itemW;
                 maxLegendItemW = Math.max(maxLegendItemW, itemW);
             }
         }
@@ -221,16 +226,24 @@ public final class ChartRenderer {
             }
         }
 
-        // Measure dynamic axis tick widths so labels never clip.
+        // Measure dynamic axis tick widths and cache layouts for reuse during tick rendering.
         float maxYLabelW = 0f;
-        for (var tick : yTicks) {
+        var yTickLayouts = new @Nullable TextLayoutResult[yTicks.size()];
+        for (int i = 0; i < yTicks.size(); i++) {
+            var tick = yTicks.get(i);
             if (!tick.major() || tick.label().isEmpty()) continue;
-            maxYLabelW = Math.max(maxYLabelW, shape(engine, fonts, tick.label(), TICK_SIZE, palette.textSecondary()).extent().width());
+            var tl = shape(engine, fonts, tick.label(), TICK_SIZE, palette.textSecondary());
+            yTickLayouts[i] = tl;
+            maxYLabelW = Math.max(maxYLabelW, tl.extent().width());
         }
         float maxY2LabelW = 0f;
-        for (var tick : y2Ticks) {
+        var y2TickLayouts = new @Nullable TextLayoutResult[y2Ticks.size()];
+        for (int i = 0; i < y2Ticks.size(); i++) {
+            var tick = y2Ticks.get(i);
             if (!tick.major() || tick.label().isEmpty()) continue;
-            maxY2LabelW = Math.max(maxY2LabelW, shape(engine, fonts, tick.label(), TICK_SIZE, palette.textSecondary()).extent().width());
+            var tl = shape(engine, fonts, tick.label(), TICK_SIZE, palette.textSecondary());
+            y2TickLayouts[i] = tl;
+            maxY2LabelW = Math.max(maxY2LabelW, tl.extent().width());
         }
 
         // Detect whether any visible HeatmapTrace or ContourTrace needs a vertical ColorBar reserved.
@@ -319,10 +332,9 @@ public final class ChartRenderer {
                 naturalLeft, naturalRight);
 
         // Paint subtle grid background and gridlines inside plot area.
-        var gridColor = withAlpha(palette.borderSubtle(), 0.72f);
-        var zeroColor = withAlpha(palette.borderStrong(), 0.75f);
-        var gridStroke = Stroke.width(1f);
-        var minorGridColor = withAlpha(palette.borderSubtle(), 0.35f);
+        var gridColor = ChartChrome.withAlpha(palette.borderSubtle(), 0.72f);
+        var zeroColor = ChartChrome.withAlpha(palette.borderStrong(), 0.75f);
+        var minorGridColor = ChartChrome.withAlpha(palette.borderSubtle(), 0.35f);
 
         canvas.withClip(plotRect, plot -> {
             // Horizontal gridlines from primary Y ticks.
@@ -387,11 +399,13 @@ public final class ChartRenderer {
 
             // Pass 1: Area traces (bands & fills sit cleanly behind lines/markers).
             var indexBuf = INDEX_BUF.get();
+            var scratch = SCRATCH.get();
             for (int i = 0; i < model.traces().size(); i++) {
                 var trace = model.traces().get(i);
                 if (viewState.hiddenTraceIds().contains(trace.id())) continue;
                 if (trace instanceof AreaTrace areaTrace) {
-                    renderedVertices += paintAreaTrace(plot, layout, areaTrace, model.colorOf(i), indexBuf);
+                    renderedVertices += paintAreaTrace(plot, layout, areaTrace, model.colorOf(i),
+                            indexBuf, scratch.upperIndexBuf, scratch.lowerIndexBuf);
                 }
             }
 
@@ -446,7 +460,7 @@ public final class ChartRenderer {
             // Active box-zoom or box-select marquee rectangle.
             @Nullable Rect boxZoom = viewState.boxZoomRect();
             if (boxZoom != null && !boxZoom.isEmpty()) {
-                plot.fillRect(boxZoom, Brush.solid(withAlpha(palette.selectionFill(), 0.35f)));
+                plot.fillRect(boxZoom, Brush.solid(ChartChrome.withAlpha(palette.selectionFill(), 0.35f)));
                 var marqueePath = Path.builder().addRect(boxZoom).build();
                 Stroke marqueeStroke = activeTool == ChartTool.BOX_SELECT
                         ? Stroke.width(1.25f).dashed(4f, 3f) : Stroke.width(1.2f);
@@ -458,7 +472,7 @@ public final class ChartRenderer {
             if (viewState.showInteractiveOverlays() && model.showCrosshair() && viewState.hoverX() != null) {
                 double hx = viewState.hoverX();
                 if (Double.isFinite(hx)) {
-                    hoverMatches = findHoverMatches(model, viewState, layout, hx, viewState.hoverY());
+                    hoverMatches = findHoverMatches(model, viewState, layout, hx, viewState.hoverY(), locale, palette);
                     float px = (float) layout.xToScreen(hx);
                     if (Float.isFinite(px) && px >= plotRect.x() && px <= plotRect.maxX()) {
                         var crossPath = Path.builder();
@@ -466,10 +480,10 @@ public final class ChartRenderer {
                         crossPath.lineTo(px, plotRect.maxY());
                         plot.strokePath(crossPath.build(),
                                 Stroke.width(1f).dashed(4f, 3f),
-                                Brush.solid(withAlpha(palette.textSecondary(), 0.55f)));
+                                Brush.solid(ChartChrome.withAlpha(palette.textSecondary(), 0.55f)));
                     }
                     for (var match : hoverMatches) {
-                        plot.fillCircle(match.px, match.py, 5.5f, Brush.solid(withAlpha(match.color, 0.25f)));
+                        plot.fillCircle(match.px, match.py, 5.5f, Brush.solid(ChartChrome.withAlpha(match.color, 0.25f)));
                         plot.fillCircle(match.px, match.py, 3.5f, Brush.solid(match.color));
                         plot.strokeCircle(match.px, match.py, 3.5f, 1.5f, Brush.solid(palette.surface()));
                     }
@@ -477,7 +491,6 @@ public final class ChartRenderer {
             }
 
             // Store computed stats via thread-local scratch slots.
-            var scratch = SCRATCH.get();
             scratch.stats = new ChartRenderStats(totalDataPoints, renderedVertices, visibleTraces);
             scratch.hoverMatches = hoverMatches;
         });
@@ -515,28 +528,30 @@ public final class ChartRenderer {
             }
         }
 
-        // Primary Y-axis ticks & labels.
-        for (var tick : yTicks) {
+        // Primary Y-axis ticks & labels (reusing measured TextLayoutResult instances).
+        for (int i = 0; i < yTicks.size(); i++) {
+            var tick = yTicks.get(i);
             if (!tick.major()) continue;
             float py = (float) layout.yToScreen(tick.value(), YAxisSlot.PRIMARY);
             if (!Float.isFinite(py) || py < plotRect.y() - 1f || py > plotRect.maxY() + 1f) continue;
             canvas.fillRect(new Rect(plotRect.x() - 4f, py - 0.5f, 4f, 1f), spineBrush);
-            if (!tick.label().isEmpty()) {
-                var tl = shape(engine, fonts, tick.label(), TICK_SIZE, palette.textSecondary());
+            @Nullable var tl = yTickLayouts[i];
+            if (tl != null) {
                 canvas.drawGlyphRuns(tl.glyphRuns(), plotRect.x() - 7f - tl.extent().width(),
                         py - tl.extent().height() * 0.5f, Brush.solid(palette.textSecondary()));
             }
         }
 
-        // Secondary Y-axis ticks & labels.
+        // Secondary Y-axis ticks & labels (reusing measured TextLayoutResult instances).
         if (y2Spec != null && y2Range != null) {
-            for (var tick : y2Ticks) {
+            for (int i = 0; i < y2Ticks.size(); i++) {
+                var tick = y2Ticks.get(i);
                 if (!tick.major()) continue;
                 float py = (float) layout.yToScreen(tick.value(), YAxisSlot.SECONDARY);
                 if (!Float.isFinite(py) || py < plotRect.y() - 1f || py > plotRect.maxY() + 1f) continue;
                 canvas.fillRect(new Rect(plotRect.maxX(), py - 0.5f, 4f, 1f), spineBrush);
-                if (!tick.label().isEmpty()) {
-                    var tl = shape(engine, fonts, tick.label(), TICK_SIZE, palette.textSecondary());
+                @Nullable var tl = y2TickLayouts[i];
+                if (tl != null) {
                     canvas.drawGlyphRuns(tl.glyphRuns(), plotRect.maxX() + 7f,
                             py - tl.extent().height() * 0.5f, Brush.solid(palette.textSecondary()));
                 }
@@ -587,9 +602,6 @@ public final class ChartRenderer {
             paintModeBar(canvas, modeBarButtons, activeTool, hoveredModeBarIndex, pointerInsideChart, palette, theme);
         }
 
-        // Suppress unused-variable warning on gridStroke kept for clarity.
-        if (gridStroke.width() < 0f) throw new AssertionError();
-
         return new ChartLayout(area, plotRect, xRange, yRange, y2Range,
                 model.xAxis(), model.yAxis(), y2Spec, legendHits, modeBarButtons, stats, naturalLeft, naturalRight);
     }
@@ -604,11 +616,16 @@ public final class ChartRenderer {
         ChartRenderStats stats = ChartRenderStats.EMPTY;
         /// Hover matches collected for the current render pass.
         List<HoverMatch> hoverMatches = List.of();
+        /// Reusable index buffers for dual-bound area band decimation.
+        final DataDecimator.IndexBuffer upperIndexBuf = new DataDecimator.IndexBuffer(2048);
+        final DataDecimator.IndexBuffer lowerIndexBuf = new DataDecimator.IndexBuffer(2048);
     }
 
     /// Paints an area or upper/lower confidence band trace, returning the emitted vertex count.
     private static int paintAreaTrace(Canvas canvas, ChartLayout layout, AreaTrace trace, Color color,
-                                      DataDecimator.IndexBuffer indexBuf) {
+                                      DataDecimator.IndexBuffer indexBuf,
+                                      DataDecimator.IndexBuffer upperBuf,
+                                      DataDecimator.IndexBuffer lowerBuf) {
         int n = trace.pointCount();
         if (n < 2) return 0;
         var xs = trace.x();
@@ -623,7 +640,13 @@ public final class ChartRenderer {
             mode = (xs.isMonotonicIncreasing() && n > buckets * 2) ? DecimationMode.MIN_MAX : DecimationMode.NONE;
         }
         if (mode == DecimationMode.MIN_MAX) {
-            DataDecimator.minMaxBuckets(xs, ys, minX, maxX, buckets, indexBuf);
+            if (lower != null) {
+                DataDecimator.minMaxBuckets(xs, ys, minX, maxX, buckets, upperBuf);
+                DataDecimator.minMaxBuckets(xs, lower, minX, maxX, buckets, lowerBuf);
+                mergeSortedIndices(upperBuf, lowerBuf, indexBuf);
+            } else {
+                DataDecimator.minMaxBuckets(xs, ys, minX, maxX, buckets, indexBuf);
+            }
         } else if (mode == DecimationMode.LTTB) {
             DataDecimator.lttb(xs, ys, minX, maxX, buckets * 2, indexBuf);
         } else {
@@ -644,9 +667,9 @@ public final class ChartRenderer {
         Brush fillBrush;
         if (trace.gradientFill()) {
             fillBrush = Gradient.linear(0f, layout.plotRect.y(), 0f, layout.plotRect.maxY(),
-                    withAlpha(color, alpha), withAlpha(color, alpha * 0.08f));
+                    ChartChrome.withAlpha(color, alpha), ChartChrome.withAlpha(color, alpha * 0.08f));
         } else {
-            fillBrush = Brush.solid(withAlpha(color, alpha));
+            fillBrush = Brush.solid(ChartChrome.withAlpha(color, alpha));
         }
 
         int vertices = 0;
@@ -696,10 +719,40 @@ public final class ChartRenderer {
             if (!sp.isEmpty()) {
                 canvas.strokePath(sp,
                         Stroke.width(trace.lineWidth()).capRound().joinRound(),
-                        Brush.solid(withAlpha(color, trace.opacity())));
+                        Brush.solid(ChartChrome.withAlpha(color, trace.opacity())));
             }
         }
         return vertices;
+    }
+
+    /// Merges two ascending index buffers into {@code out} without duplicates.
+    private static void mergeSortedIndices(DataDecimator.IndexBuffer a, DataDecimator.IndexBuffer b,
+                                           DataDecimator.IndexBuffer out) {
+        out.clear();
+        int ia = 0, ib = 0, na = a.size(), nb = b.size();
+        while (ia < na && ib < nb) {
+            int va = a.get(ia), vb = b.get(ib);
+            if (va < vb) {
+                appendUnique(out, va);
+                ia++;
+            } else if (vb < va) {
+                appendUnique(out, vb);
+                ib++;
+            } else {
+                appendUnique(out, va);
+                ia++;
+                ib++;
+            }
+        }
+        while (ia < na) appendUnique(out, a.get(ia++));
+        while (ib < nb) appendUnique(out, b.get(ib++));
+    }
+
+    /// Appends {@code index} only when it differs from the previous entry in {@code out}.
+    private static void appendUnique(DataDecimator.IndexBuffer out, int index) {
+        if (out.size() == 0 || out.last() != index) {
+            out.add(index);
+        }
     }
 
     /// Paints grouped, stacked, or overlaid bar traces, returning the emitted bar vertex count.
@@ -721,7 +774,7 @@ public final class ChartRenderer {
             var item = bars.get(s);
             var bar = item.trace;
             float alpha = bar.opacity();
-            var brush = Brush.solid(withAlpha(item.color, alpha));
+            var brush = Brush.solid(ChartChrome.withAlpha(item.color, alpha));
             float fullSlotPx = Math.max(2f, (float) (slotWidth * pxPerUnit) * bar.barWidthFraction());
             float barW = barMode == BarMode.GROUP ? Math.max(1.5f, (fullSlotPx - (seriesCount - 1) * 1.5f) / seriesCount)
                     : fullSlotPx;
@@ -730,11 +783,13 @@ public final class ChartRenderer {
                     : -barW * 0.5f;
             float radius = Math.min(bar.cornerRadius(), barW * 0.45f);
             boolean secondary = bar.yAxis() == YAxisSlot.SECONDARY;
+            AxisSpec targetYSpec = secondary && layout.y2Spec != null ? layout.y2Spec : layout.ySpec;
+            boolean targetLog = targetYSpec.scale() instanceof LogScale;
 
             int n = bar.pointCount();
             for (int i = 0; i < n; i++) {
                 boolean selected = !hasSelection || selection.contains(bar.id(), i);
-                var barBrush = selected ? brush : Brush.solid(withAlpha(item.color, alpha * 0.28f));
+                var barBrush = selected ? brush : Brush.solid(ChartChrome.withAlpha(item.color, alpha * 0.28f));
                 double xv = bar.x().get(i);
                 double yv = bar.y().get(i);
                 if (!Double.isFinite(xv) || !Double.isFinite(yv)) continue;
@@ -744,7 +799,7 @@ public final class ChartRenderer {
                 }
 
                 double y0, y1;
-                if (barMode == BarMode.STACK && !(layout.ySpec.scale() instanceof LogScale)) {
+                if (barMode == BarMode.STACK && !targetLog) {
                     long key = Math.round(xv * 1e4);
                     var posMap = secondary ? posStack2 : posStack;
                     var negMap = secondary ? negStack2 : negStack;
@@ -758,8 +813,7 @@ public final class ChartRenderer {
                         negMap.put(key, y1);
                     }
                 } else {
-                    y0 = (secondary ? layout.y2Spec : layout.ySpec) != null
-                            && (secondary ? layout.y2Spec : layout.ySpec).scale() instanceof LogScale
+                    y0 = targetLog
                             ? (secondary && layout.y2Range != null ? layout.y2Range.min() : layout.yRange.min())
                             : 0.0;
                     y1 = yv;
@@ -829,7 +883,7 @@ public final class ChartRenderer {
 
         var pathBuilder = Path.builder();
         int vertices = 0;
-        var brush = Brush.solid(withAlpha(color, trace.opacity()));
+        var brush = Brush.solid(ChartChrome.withAlpha(color, trace.opacity()));
         var interp = trace.interpolation();
 
         int pos = 0;
@@ -987,7 +1041,7 @@ public final class ChartRenderer {
         float top = layout.plotRect.y() - pad;
         float bot = layout.plotRect.maxY() + pad;
         @Nullable Brush outline = trace.outlineWidth() > 0f
-                ? Brush.solid(withAlpha(palette.surface(), 0.85f)) : null;
+                ? Brush.solid(ChartChrome.withAlpha(palette.surface(), 0.85f)) : null;
 
         int vertices = 0;
         for (int i = 0; i < n; i++) {
@@ -1011,7 +1065,7 @@ public final class ChartRenderer {
             @Nullable Brush ptOutline = (hasSelection && selected) ? Brush.solid(palette.accent()) : outline;
             float ptOutlineW = (hasSelection && selected) ? Math.max(1.6f, trace.outlineWidth()) : trace.outlineWidth();
             paintMarker(canvas, trace.markerShape(), px, py, r,
-                    Brush.solid(withAlpha(ptColor, alpha)), ptOutline, ptOutlineW);
+                    Brush.solid(ChartChrome.withAlpha(ptColor, alpha)), ptOutline, ptOutlineW);
             vertices++;
         }
         return vertices;
@@ -1080,9 +1134,9 @@ public final class ChartRenderer {
             canvas.fillRect(new Rect(rect.x(), top, rect.width(), Math.max(1f, Math.abs(y2 - y1))),
                     Brush.solid(ann.color()));
             if (!ann.label().isEmpty()) {
-                var tl = shape(engine, fonts, ann.label(), ANNOTATION_SIZE, withAlpha(ann.color(), 0.95f));
+                var tl = shape(engine, fonts, ann.label(), ANNOTATION_SIZE, ChartChrome.withAlpha(ann.color(), 0.95f));
                 canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 6f, top + 3f,
-                        Brush.solid(Color.srgb(ann.color().c0(), ann.color().c1(), ann.color().c2(), 0.9f)));
+                        Brush.solid(ChartChrome.withAlpha(ann.color(), 0.9f)));
             }
         } else {
             float x1 = (float) layout.xToScreen(ann.start());
@@ -1091,6 +1145,11 @@ public final class ChartRenderer {
             float left = Math.min(x1, x2);
             canvas.fillRect(new Rect(left, rect.y(), Math.max(1f, Math.abs(x2 - x1)), rect.height()),
                     Brush.solid(ann.color()));
+            if (!ann.label().isEmpty()) {
+                var tl = shape(engine, fonts, ann.label(), ANNOTATION_SIZE, ChartChrome.withAlpha(ann.color(), 0.95f));
+                canvas.drawGlyphRuns(tl.glyphRuns(), left + 4f, rect.y() + 3f,
+                        Brush.solid(ChartChrome.withAlpha(ann.color(), 0.9f)));
+            }
         }
     }
 
@@ -1139,7 +1198,8 @@ public final class ChartRenderer {
 
     /// Finds nearest matched points across visible traces at domain {@code hoverX} (and optional {@code hoverY}).
     private static List<HoverMatch> findHoverMatches(CartesianPlotModel model, ChartViewState viewState,
-                                                     ChartLayout layout, double hoverX, @Nullable Double hoverY) {
+                                                     ChartLayout layout, double hoverX, @Nullable Double hoverY,
+                                                     Locale locale, ThemePalette palette) {
         var matches = new ArrayList<HoverMatch>();
         float refPy = hoverY != null ? (float) layout.yToScreen(hoverY, YAxisSlot.PRIMARY) : layout.plotRect.centerY();
         float refPx = (float) layout.xToScreen(hoverX);
@@ -1159,7 +1219,7 @@ public final class ChartRenderer {
                         scatter.yAxis(), scatter.labels(), layout, hoverX, refPx, refPy);
                 case CandlestickTrace candle -> {
                     if (candle.pointCount() == 0) continue;
-                    int idx = candle.x().isMonotonicIncreasing() ? candle.x().nearestIndex(hoverX) : -1;
+                    int idx = nearestXIndex(candle.x(), hoverX);
                     if (idx >= 0 && idx < candle.pointCount() && candle.close().isFinite(idx)) {
                         double xv = candle.x().get(idx);
                         double cv = candle.close().get(idx);
@@ -1167,9 +1227,9 @@ public final class ChartRenderer {
                         float py = (float) layout.yToScreen(cv, candle.yAxis());
                         if (Float.isFinite(px) && Float.isFinite(py) && px >= layout.plotRect.x() - 2f && px <= layout.plotRect.maxX() + 2f) {
                             Color c = cv >= candle.open().get(idx)
-                                    ? (candle.increasingColor() != null ? candle.increasingColor() : Color.argb8(0xff10b981))
-                                    : (candle.decreasingColor() != null ? candle.decreasingColor() : Color.argb8(0xffef4444));
-                            String text = ExtendedTracePainter.formatCandlestickTooltip(candle, idx, Locale.ROOT);
+                                    ? (candle.increasingColor() != null ? candle.increasingColor() : palette.positive())
+                                    : (candle.decreasingColor() != null ? candle.decreasingColor() : palette.negative());
+                            String text = ExtendedTracePainter.formatCandlestickTooltip(candle, idx, locale);
                             matches.add(new HoverMatch(candle.name(), c, xv, cv, candle.yAxis(), px, py, null, text));
                         }
                     }
@@ -1186,7 +1246,7 @@ public final class ChartRenderer {
                                 Color c = heat.colorScale().sample((val - heat.effectiveZMin()) / zSpan);
                                 float px = (float) layout.xToScreen(xc);
                                 float py = (float) layout.yToScreen(yc, heat.yAxis());
-                                String text = ExtendedTracePainter.formatHeatmapTooltip(heat, col, row, Locale.ROOT);
+                                String text = ExtendedTracePainter.formatHeatmapTooltip(heat, col, row, locale);
                                 matches.add(new HoverMatch(heat.name(), c, xc, val, heat.yAxis(), px, py, null, text));
                             }
                         }
@@ -1199,17 +1259,25 @@ public final class ChartRenderer {
                         double val = hist.binValue(bin);
                         float px = (float) layout.xToScreen(center);
                         float py = (float) layout.yToScreen(val, hist.yAxis());
-                        String text = ExtendedTracePainter.formatHistogramTooltip(hist, bin, Locale.ROOT);
+                        String text = ExtendedTracePainter.formatHistogramTooltip(hist, bin, locale);
                         matches.add(new HoverMatch(hist.name(), color, center, val, hist.yAxis(), px, py, null, text));
                     }
                 }
                 case BoxPlotTrace box -> {
                     BoxPlotTrace bt = box;
+                    double minSpacing = Double.POSITIVE_INFINITY;
+                    for (int b = 1; b < bt.boxes().size(); b++) {
+                        double d = Math.abs(bt.boxes().get(b).position() - bt.boxes().get(b - 1).position());
+                        if (d > 1e-9 && d < minSpacing) minSpacing = d;
+                    }
+                    double tol = Double.isFinite(minSpacing)
+                            ? minSpacing * 0.6
+                            : Math.max(1e-9, layout.xRange.span() * 0.12);
                     int best = -1;
                     double bestDist = Double.POSITIVE_INFINITY;
                     for (int b = 0; b < bt.boxes().size(); b++) {
                         double d = Math.abs(bt.boxes().get(b).position() - hoverX);
-                        if (d < bestDist && d <= 0.6) {
+                        if (d < bestDist && d <= tol) {
                             bestDist = d;
                             best = b;
                         }
@@ -1219,21 +1287,21 @@ public final class ChartRenderer {
                         if (s.sampleCount() > 0) {
                             float px = (float) layout.xToScreen(s.position());
                             float py = (float) layout.yToScreen(s.median(), bt.yAxis());
-                            String text = ExtendedTracePainter.formatBoxTooltip(bt, s, Locale.ROOT);
+                            String text = ExtendedTracePainter.formatBoxTooltip(bt, s, locale);
                             matches.add(new HoverMatch(bt.name(), color, s.position(), s.median(), bt.yAxis(), px, py, null, text));
                         }
                     }
                 }
                 case WaterfallTrace wf -> {
                     if (wf.pointCount() == 0) continue;
-                    int idx = wf.x().isMonotonicIncreasing() ? wf.x().nearestIndex(hoverX) : -1;
+                    int idx = nearestXIndex(wf.x(), hoverX);
                     if (idx >= 0 && idx < wf.pointCount()) {
                         double xv = wf.x().get(idx);
                         double ev = wf.barEnd(idx);
                         float px = (float) layout.xToScreen(xv);
                         float py = (float) layout.yToScreen(ev, wf.yAxis());
                         if (Float.isFinite(px) && Float.isFinite(py) && px >= layout.plotRect.x() - 2f && px <= layout.plotRect.maxX() + 2f) {
-                            String text = ExtendedTracePainter.formatWaterfallTooltip(wf, idx, Locale.ROOT);
+                            String text = ExtendedTracePainter.formatWaterfallTooltip(wf, idx, locale);
                             matches.add(new HoverMatch(wf.name(), color, xv, ev, wf.yAxis(), px, py, null, text));
                         }
                     }
@@ -1246,7 +1314,7 @@ public final class ChartRenderer {
                             Color c = ct.colorScale().sample((val - ct.effectiveZMin()) / zSpan);
                             float px = (float) layout.xToScreen(hoverX);
                             float py = (float) layout.yToScreen(hoverY, ct.yAxis());
-                            String text = ExtendedTracePainter.formatContourTooltip(ct, hoverX, hoverY, val, Locale.ROOT);
+                            String text = ExtendedTracePainter.formatContourTooltip(ct, hoverX, hoverY, val, locale);
                             matches.add(new HoverMatch(ct.name(), c, hoverX, val, ct.yAxis(), px, py, null, text));
                         }
                     }
@@ -1254,6 +1322,24 @@ public final class ChartRenderer {
             }
         }
         return matches;
+    }
+
+    /// Finds the nearest finite X index using binary search when monotonic or linear scan otherwise.
+    private static int nearestXIndex(DoubleColumn xs, double target) {
+        if (xs.isEmpty()) return -1;
+        if (xs.isMonotonicIncreasing()) return xs.nearestIndex(target);
+        int best = -1;
+        double bestDist = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < xs.size(); i++) {
+            double v = xs.get(i);
+            if (!Double.isFinite(v)) continue;
+            double d = Math.abs(v - target);
+            if (d < bestDist) {
+                bestDist = d;
+                best = i;
+            }
+        }
+        return best;
     }
 
     /// Resolves the closest finite vertex using O(log n) binary search for monotonic X or Euclidean scan otherwise.
@@ -1327,9 +1413,7 @@ public final class ChartRenderer {
         float ty = Math.clamp(layout.plotRect.y() + 10f, 6f, Math.max(6f, chartH - cardH - 6f));
 
         var card = RoundedRect.of(tx, ty, cardW, cardH, 6f);
-        canvas.drawShadow(card, Shadow.outer(0f, 3f, 8f, Color.srgb(0f, 0f, 0f, 0.16f)));
-        canvas.fillRoundedRect(card, Brush.solid(withAlpha(palette.surfaceElevated(), 0.96f)));
-        canvas.strokeRoundedRect(card, 1f, Brush.solid(palette.border()));
+        ChartChrome.paintTooltipBox(canvas, card, palette);
 
         float cy = ty + padY;
         canvas.drawGlyphRuns(headerLayout.glyphRuns(), tx + padX, cy, Brush.solid(palette.textPrimary()));
@@ -1421,13 +1505,7 @@ public final class ChartRenderer {
                 p.lineTo(cx + 3.2f, cy + 4.5f); p.lineTo(cx + 3.2f, cy - 1f);
                 canvas.strokePath(p.build(), stroke, brush);
             }
-            case EXPORT_PDF -> {
-                p.moveTo(cx - 4f, cy - 5f); p.lineTo(cx + 1.5f, cy - 5f); p.lineTo(cx + 4f, cy - 2.5f);
-                p.lineTo(cx + 4f, cy + 5f); p.lineTo(cx - 4f, cy + 5f); p.closePath();
-                p.moveTo(cx, cy - 1.5f); p.lineTo(cx, cy + 3f);
-                p.moveTo(cx - 2f, cy + 1f); p.lineTo(cx, cy + 3f); p.lineTo(cx + 2f, cy + 1f);
-                canvas.strokePath(p.build(), stroke, brush);
-            }
+            case EXPORT_PDF -> ChartChrome.paintExportPdfIcon(canvas, b, color);
         }
     }
 
@@ -1465,7 +1543,7 @@ public final class ChartRenderer {
 
     /// Draws one legend color swatch and series label.
     private static void paintLegendItem(Canvas canvas, ThemePalette palette, LegendMeasure item, Rect rect) {
-        Color swatch = item.hidden ? withAlpha(item.color, 0.25f) : item.color;
+        Color swatch = item.hidden ? ChartChrome.withAlpha(item.color, 0.25f) : item.color;
         Color ink = item.hidden ? palette.textDisabled() : palette.textSecondary();
         canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 12f, 8f, 2f), Brush.solid(swatch));
         canvas.drawGlyphRuns(item.text.glyphRuns(), rect.x() + 17f,
@@ -1483,12 +1561,6 @@ public final class ChartRenderer {
                                           String text, float fontSize, Color color) {
         var style = TextStyle.builder(fonts, fontSize).color(color).build();
         return engine.layout(TextParagraph.of(text, style), SINGLE_LINE);
-    }
-
-    /// Copies a color with replaced alpha in {@code [0, 1]}.
-    private static Color withAlpha(Color color, float alpha) {
-        Color s = color.toSrgb();
-        return Color.srgb(s.c0(), s.c1(), s.c2(), Math.clamp(alpha, 0f, 1f));
     }
 
     /// Pre-measured legend item metadata.
