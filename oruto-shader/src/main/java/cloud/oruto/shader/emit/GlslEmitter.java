@@ -25,6 +25,8 @@ public final class GlslEmitter {
     private int depth;
     /// Whether the current function must return a value after a discard.
     private boolean returnsValue;
+    /// Declared return type of the current helper function, or null for void/entry points.
+    private @Nullable ShaderType currentReturnType;
     /// Whether the current entry point writes a dual-source secondary color output.
     private final boolean dualSource;
 
@@ -108,6 +110,9 @@ public final class GlslEmitter {
                 for (var output : entry.outputs()) {
                     if (output.builtIn() == ShaderBuiltIn.FRAG_COLOR) {
                         line("layout(location = 0) out " + type(output.type()) + " fragColor;");
+                    } else if (output.builtIn() == null) {
+                        line("layout(location = " + output.location() + ") out " + type(output.type())
+                                + " fragOut" + output.location() + ";");
                     }
                 }
             }
@@ -164,7 +169,8 @@ public final class GlslEmitter {
     /// Emits a helper or the entry point mapped to `void main()`.
     private void function(ShaderFunction f, boolean isEntry) {
         stage = f.stage();
-        returnsValue = f.returnType() != null;
+        currentReturnType = f.returnType();
+        returnsValue = currentReturnType != null;
         line("");
         if (isEntry) {
             line("void main() {");
@@ -217,8 +223,8 @@ public final class GlslEmitter {
                 }
                 case ForRange loop -> {
                     String name = "v_" + loop.loopVar();
-                    line("for (int " + name + " = " + integer(loop.startInclusive()) + "; " + name
-                            + " < " + integer(loop.endExclusive()) + "; ++" + name + ") {");
+                    line("for (int " + name + " = " + TextEmitterSupport.integer(loop.startInclusive()) + "; " + name
+                            + " < " + TextEmitterSupport.integer(loop.endExclusive()) + "; ++" + name + ") {");
                     depth++;
                     body(loop.body());
                     depth--;
@@ -230,9 +236,9 @@ public final class GlslEmitter {
                 }
                 case Discard _ -> {
                     line("discard;");
-                    if (returnsValue && stage != ShaderStage.FRAGMENT) {
+                    if (returnsValue && currentReturnType != null) {
                         // Guarded for unreachable helper safety.
-                        line("return 0.0;");
+                        line("return " + zeroValue(currentReturnType) + ";");
                     }
                     done = true;
                 }
@@ -254,14 +260,11 @@ public final class GlslEmitter {
         } else if (out.builtIn() == ShaderBuiltIn.FRAG_COLOR) {
             String target = dualSource ? "fragColor" + out.blendIndex() : "fragColor";
             line(target + " = " + expr(w.value()) + ";");
+        } else if (stage == ShaderStage.FRAGMENT) {
+            line("fragOut" + out.location() + " = " + expr(w.value()) + ";");
         } else {
             line("v_loc" + out.location() + " = " + expr(w.value()) + ";");
         }
-    }
-
-    /// Formats a signed 32-bit literal without overflowing `Integer.MIN_VALUE`.
-    private static String integer(int n) {
-        return n == Integer.MIN_VALUE ? "(-2147483647 - 1)" : Integer.toString(n);
     }
 
     /// Broadcasts a scalar expression to the requested vector width when needed.
@@ -299,11 +302,13 @@ public final class GlslEmitter {
         return type(c.type()) + "(" + v + ")";
     }
 
-    /// Lowers binary operators, using relational built-ins for vectors and `mod` for floats.
+    /// Lowers binary operators, using relational built-ins for vectors and truncated remainder for floats.
     private String binary(Binary b) {
         int n = b.type().componentCount();
         if (b.op() == BinaryOp.MOD && b.type().isFloat()) {
-            return "mod(" + broadcast(b.left(), n) + ", " + broadcast(b.right(), n) + ")";
+            String left = broadcast(b.left(), n);
+            String right = broadcast(b.right(), n);
+            return "((" + left + ") - (" + right + ") * trunc((" + left + ") / (" + right + ")))";
         }
         if (n > 1) {
             String rel = switch (b.op()) {
@@ -326,7 +331,7 @@ public final class GlslEmitter {
                         + type(uvec) + "(" + broadcast(b.right(), n) + ")), " + zeroValue(uvec) + ")";
             }
         }
-        return "(" + expr(b.left()) + " " + HlslEmitter.symbol(b.op()) + " " + expr(b.right()) + ")";
+        return "(" + expr(b.left()) + " " + TextEmitterSupport.symbol(b.op()) + " " + expr(b.right()) + ")";
     }
 
     /// Translates scalar and vector conditional selection for GLSL 330 / ESSL 300.
@@ -376,7 +381,7 @@ public final class GlslEmitter {
     /// Translates an IR expression strictly within GLSL 330 Core and ESSL 300 syntax.
     private String expr(Expr e) {
         return switch (e) {
-            case IntLit v -> integer(v.value());
+            case IntLit v -> TextEmitterSupport.integer(v.value());
             case UintLit v -> Integer.toUnsignedString(v.value()) + "u";
             case BoolLit v -> Boolean.toString(v.value());
             case FloatLit v -> formatFloat(v.value());
@@ -389,14 +394,14 @@ public final class GlslEmitter {
             case Bitcast c -> bitcast(c);
             case Unary u -> "(" + switch (u.op()) {
                 case NEG -> "-";
-                case NOT -> "!";
+                case NOT -> u.value().type().isVector() ? "not" : "!";
                 case BIT_NOT -> "~";
             } + "(" + expr(u.value()) + "))";
             case Binary b -> binary(b);
             case Select s -> select(s);
             case IntrinsicCall i -> intrinsic(i);
             case TexLoad t -> "texelFetch(" + t.texture().name() + ", " + expr(t.coord()) + ", 0)";
-            case TexDimensions t -> "textureSize(" + t.texture().name() + ", 0)";
+            case TexDimensions t -> "uvec2(textureSize(" + t.texture().name() + ", 0))";
             case TexSampleLod t -> "textureLod(" + t.texture().name() + ", " + expr(t.uv()) + ", " + expr(t.lod()) + ")";
             case Call c -> c.functionName() + "(" + args(c.args(), 1) + ")";
         };

@@ -104,10 +104,12 @@ public final class GpuRenderer implements AutoCloseable {
         if (closed) throw new IllegalStateException("Renderer closed");
         int prevW = swapchain.width(), prevH = swapchain.height();
         @Nullable Rect effectiveDamage = logicalDamage;
-        if (swapchain.retainsPreviousFrame() && effectiveDamage != null) {
+        if (swapchain.retainsPreviousFrame() && effectiveDamage != null && prevW > 0 && prevH > 0) {
             var bounds = new Rect(0, 0, prevW / scene.scaleFactor(), prevH / scene.scaleFactor());
             effectiveDamage = effectiveDamage.intersect(bounds);
             if (effectiveDamage.isEmpty()) return null;
+        } else if (prevW <= 0 || prevH <= 0) {
+            effectiveDamage = null;
         }
         try {
             @Nullable GpuTexture target = swapchain.acquireNextBackbuffer();

@@ -153,8 +153,9 @@ public final class HlslEmitter {
                 }
                 case ForRange loop -> {
                     String name = "v_" + loop.loopVar();
-                    line("[loop] for (int " + name + " = " + loop.startInclusive() + "; " + name + " < "
-                            + loop.endExclusive() + "; ++" + name + ") {");
+                    line("[loop] for (int " + name + " = " + TextEmitterSupport.integer(loop.startInclusive())
+                            + "; " + name + " < " + TextEmitterSupport.integer(loop.endExclusive())
+                            + "; ++" + name + ") {");
                     depth++;
                     body(loop.body(), outputs);
                     depth--;
@@ -178,7 +179,7 @@ public final class HlslEmitter {
     /// Writes fully parenthesized operators so target precedence cannot change the IR.
     private static String expr(Expr e) {
         return switch (e) {
-            case IntLit v -> v.value() == Integer.MIN_VALUE ? "(-2147483647 - 1)" : Integer.toString(v.value());
+            case IntLit v -> TextEmitterSupport.integer(v.value());
             case UintLit v -> Integer.toUnsignedString(v.value()) + "u";
             case BoolLit v -> Boolean.toString(v.value());
             case FloatLit v -> Float.toString(v.value()) + "f";
@@ -199,7 +200,7 @@ public final class HlslEmitter {
                 case NOT -> "!";
                 case BIT_NOT -> "~";
             } + "(" + expr(u.value()) + "))";
-            case Binary b -> "(" + expr(b.left()) + " " + symbol(b.op()) + " " + expr(b.right()) + ")";
+            case Binary b -> "(" + expr(b.left()) + " " + TextEmitterSupport.symbol(b.op()) + " " + expr(b.right()) + ")";
             case Select s -> "(" + expr(s.condition()) + " ? " + expr(s.whenTrue()) + " : " + expr(s.whenFalse()) + ")";
             case IntrinsicCall i -> switch (i.op()) {
                 case FRACT -> "frac";
@@ -211,30 +212,6 @@ public final class HlslEmitter {
             case TexSampleLod t -> t.texture().name() + ".SampleLevel(" + t.sampler().name() + ", "
                     + expr(t.uv()) + ", " + expr(t.lod()) + ")";
             case Call c -> c.functionName() + "(" + args(c.args()) + ")";
-        };
-    }
-
-    /// Infix spellings common to SM 5.0 and scalar WGSL.
-    static String symbol(BinaryOp op) {
-        return switch (op) {
-            case ADD -> "+";
-            case SUB -> "-";
-            case MUL -> "*";
-            case DIV -> "/";
-            case MOD -> "%";
-            case BIT_AND -> "&";
-            case BIT_OR -> "|";
-            case BIT_XOR -> "^";
-            case SHL -> "<<";
-            case SHR -> ">>";
-            case EQ -> "==";
-            case NE -> "!=";
-            case LT -> "<";
-            case LE -> "<=";
-            case GT -> ">";
-            case GE -> ">=";
-            case AND -> "&&";
-            case OR -> "||";
         };
     }
 }

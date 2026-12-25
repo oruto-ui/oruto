@@ -376,7 +376,12 @@ final class SvgPathParser {
                 throw new SvgException("Invalid exponent in path data", -1, start);
             }
         }
-        float value = Float.parseFloat(data.substring(start, pos));
+        float value;
+        try {
+            value = Float.parseFloat(data.substring(start, pos));
+        } catch (NumberFormatException ex) {
+            throw new SvgException("Invalid number in path data", ex);
+        }
         if (!Float.isFinite(value)) {
             throw new SvgException("Non-finite coordinate in path data", -1, start);
         }

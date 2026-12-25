@@ -138,7 +138,16 @@ final class SvgTransformParser {
             if (i == start) {
                 throw new SvgException("Invalid number in transform: " + text, -1, i);
             }
-            list.add(Float.parseFloat(text.substring(start, i)));
+            float value;
+            try {
+                value = Float.parseFloat(text.substring(start, i));
+            } catch (NumberFormatException ex) {
+                throw new SvgException("Invalid number in transform: " + text, ex);
+            }
+            if (!Float.isFinite(value)) {
+                throw new SvgException("Non-finite number in transform: " + text, -1, start);
+            }
+            list.add(value);
         }
         return list;
     }

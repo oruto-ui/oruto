@@ -93,6 +93,7 @@ public final class Oruto3dShaders {
     private static final UniformField MODEL1 = new UniformField("model1", VEC4);
     private static final UniformField MODEL2 = new UniformField("model2", VEC4);
     private static final UniformField MODEL3 = new UniformField("model3", VEC4);
+    /// Normal matrix rows in `.xyz`; optional world-space camera position packed in `normalMat0..2.w`.
     private static final UniformField NORMAL0 = new UniformField("normalMat0", VEC4);
     private static final UniformField NORMAL1 = new UniformField("normalMat1", VEC4);
     private static final UniformField NORMAL2 = new UniformField("normalMat2", VEC4);
@@ -185,18 +186,26 @@ public final class Oruto3dShaders {
         var uv = new Expr.StageInputRef(IN_UV);
         var col = new Expr.StageInputRef(IN_COLOR);
         var p = new Expr.VarRef("p", VEC4);
+        var wp = new Expr.VarRef("wp", VEC4);
         var wn = new Expr.VarRef("wn", VEC3);
+        var camPos = new Expr.VarRef("camPos", VEC3);
         var vd = new Expr.VarRef("vd", VEC3);
         var body = List.<Stmt>of(
                 new Stmt.VarDecl("p", VEC4, v4(x(pos), y(pos), z(pos), f(1f))),
                 new Stmt.StageOutputWrite(OUT_CLIP, mulRows4(uf(MVP0), uf(MVP1), uf(MVP2), uf(MVP3), p)),
-                new Stmt.StageOutputWrite(LIT_OUT_WORLD_POS, mulRows4(uf(MODEL0), uf(MODEL1), uf(MODEL2), uf(MODEL3), p)),
+                new Stmt.VarDecl("wp", VEC4, mulRows4(uf(MODEL0), uf(MODEL1), uf(MODEL2), uf(MODEL3), p)),
+                new Stmt.StageOutputWrite(LIT_OUT_WORLD_POS, wp),
                 new Stmt.VarDecl("wn", VEC3, safeNorm(mulRows3(uf(NORMAL0), uf(NORMAL1), uf(NORMAL2), rgb(nrm)))),
                 new Stmt.StageOutputWrite(LIT_OUT_WORLD_NORMAL, v4(x(wn), y(wn), z(wn), f(0f))),
                 new Stmt.StageOutputWrite(LIT_OUT_UV, uv),
                 new Stmt.StageOutputWrite(LIT_OUT_COLOR, col),
-                // Derive world-space view direction toward camera via normalMat * (-mvp3.xyz) (exact for perspective).
-                new Stmt.VarDecl("vd", VEC3, safeNorm(mulRows3(uf(NORMAL0), uf(NORMAL1), uf(NORMAL2), neg(rgb(uf(MVP3)))))),
+                // Use explicit world camera position packed in normalMat0..2.w when provided;
+                // otherwise fall back to normalMat * (-mvp3.xyz) for callers that leave .w zero.
+                new Stmt.VarDecl("camPos", VEC3, v3(w(uf(NORMAL0)), w(uf(NORMAL1)), w(uf(NORMAL2)))),
+                new Stmt.VarDecl("vd", VEC3, v3(f(0f), f(0f), f(1f))),
+                new Stmt.If(gt(dot(camPos, camPos), f(1e-12f)),
+                        List.of(set(vd, safeNorm(sub(camPos, rgb(wp))))),
+                        List.of(set(vd, safeNorm(mulRows3(uf(NORMAL0), uf(NORMAL1), uf(NORMAL2), neg(rgb(uf(MVP3)))))))),
                 new Stmt.StageOutputWrite(LIT_OUT_VIEW_DIR, v4(x(vd), y(vd), z(vd), f(0f))));
         return new ShaderFunction(VS_LIT, VERTEX, List.of(), null,
                 List.of(IN_POS, IN_NORMAL, IN_UV, IN_COLOR),

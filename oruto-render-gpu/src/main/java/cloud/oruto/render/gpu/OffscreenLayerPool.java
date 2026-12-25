@@ -79,13 +79,16 @@ public final class OffscreenLayerPool implements AutoCloseable {
         }
     }
 
-    /// Returns frame reservations and trims size buckets unused during this frame.
+    /// Grace period in frames before retiring an unused pooled attachment bucket.
+    private static final long IDLE_GRACE_FRAMES = 16;
+
+    /// Returns frame reservations and trims size buckets unused for at least {@link #IDLE_GRACE_FRAMES} frames.
     public void endFrame(long submittedFence) {
         fence = Math.max(fence, submittedFence);
         for (int i = entries.size() - 1; i >= 0; i--) {
             Entry entry = entries.get(i);
             entry.busy = false;
-            if (entry.lastFrame < frame) {
+            if (frame - entry.lastFrame >= IDLE_GRACE_FRAMES) {
                 entries.remove(i);
                 tracker.retireOwned(device.primaryQueue(), fence, entry.texture::close);
             }

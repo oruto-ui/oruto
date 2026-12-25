@@ -14,6 +14,7 @@ import cloud.oruto.render.cpu.RenderResources;
 import cloud.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import cloud.oruto.render.cpu.internal.sdf.Sdf;
 import cloud.oruto.scene.DisplayList;
+import cloud.oruto.scene.OpticalGlassSpec;
 import cloud.oruto.scene.tree.Scene;
 import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
@@ -41,25 +42,6 @@ public final class TilePipeline {
     private float[] @Nullable [] masks = new float[8][];
     /// Per-depth active rectangles.
     private int[] bounds = new int[32];
-    /// Multi-pass optical glass blur step weights matching SceneBatcher exactly.
-    private static final float @Unmodifiable [] GLASS_BLUR_2 = {0.28f, 0.49f};
-    /// Three-pass optical glass blur weights for medium-small radii.
-    private static final float @Unmodifiable [] GLASS_BLUR_3 = {0.13f, 0.27f, 0.48f};
-    /// Four-pass optical glass blur weights for medium radii.
-    private static final float @Unmodifiable [] GLASS_BLUR_4 = {0.065f, 0.145f, 0.27f, 0.47f};
-    /// Five-pass optical glass blur weights for large radii.
-    private static final float @Unmodifiable [] GLASS_BLUR_5 = {0.035f, 0.075f, 0.15f, 0.27f, 0.47f};
-    /// Six-pass optical glass blur weights for very large radii.
-    private static final float @Unmodifiable [] GLASS_BLUR_6 = {0.02f, 0.04f, 0.08f, 0.14f, 0.25f, 0.47f};
-
-    /// Selects the shared CPU/GPU optical glass blur weight schedule for a physical radius.
-    private static float @Unmodifiable [] glassBlurSchedule(float blurPx) {
-        if (blurPx <= 2.5f) return GLASS_BLUR_2;
-        if (blurPx <= 7.0f) return GLASS_BLUR_3;
-        if (blurPx <= 18.0f) return GLASS_BLUR_4;
-        if (blurPx <= 36.0f) return GLASS_BLUR_5;
-        return GLASS_BLUR_6;
-    }
 
     /// Strip and blur workspaces.
     private float[] coverage = new float[1024], scratch = new float[0], scratch2 = new float[0];
@@ -91,7 +73,7 @@ public final class TilePipeline {
             lastDamageLeft = lastDamageTop = lastDamageRight = lastDamageBottom = 0;
             return;
         }
-        t.order = clear.alpha() == 1 || target.alphaMode() == CpuAlphaMode.OPAQUE ? order : SubpixelLayout.NONE;
+        t.order = clear.alpha() == 1 ? order : SubpixelLayout.NONE;
         t.begin(target, factor, resources);
         try {
             if (scene != null) t.visit(scene.root());
@@ -176,22 +158,25 @@ public final class TilePipeline {
                 case END -> {
                     int j = t.first[i];
                     clip--;
-                    if (t.radius[j] > 0 && t.mode[j] == cloud.oruto.scene.BlendMode.SRC_OVER) {
-                        // A backdrop-blurred layer already holds the blurred backdrop; interpolate instead of double-blending.
-                        float[] below = layers[layer - 1], src = layers[layer];
-                        float op = t.opacity[j];
-                        for (int p = 0; p < pixels; p++) {
-                            float k = op * masks[clip][p];
-                            if (k == 0) continue;
-                            int o = p * 4;
-                            below[o] += k * (src[o] - below[o]);
-                            below[o + 1] += k * (src[o + 1] - below[o + 1]);
-                            below[o + 2] += k * (src[o + 2] - below[o + 2]);
-                            below[o + 3] += k * (src[o + 3] - below[o + 3]);
-                        }
-                    } else {
-                        for (int p = 0; p < pixels; p++) {
-                            Blender.layer(layers[layer-1], layers[layer], p*4, t.opacity[j], t.mode[j], masks[clip][p]);
+                    int cp = clip * 4;
+                    if (bounds[cp] < bounds[cp + 2] && bounds[cp + 1] < bounds[cp + 3]) {
+                        if (t.radius[j] > 0 && t.mode[j] == cloud.oruto.scene.BlendMode.SRC_OVER) {
+                            // A backdrop-blurred layer already holds the blurred backdrop; interpolate instead of double-blending.
+                            float[] below = layers[layer - 1], src = layers[layer];
+                            float op = t.opacity[j];
+                            for (int p = 0; p < pixels; p++) {
+                                float k = op * masks[clip][p];
+                                if (k == 0) continue;
+                                int o = p * 4;
+                                below[o] += k * (src[o] - below[o]);
+                                below[o + 1] += k * (src[o + 1] - below[o + 1]);
+                                below[o + 2] += k * (src[o + 2] - below[o + 2]);
+                                below[o + 3] += k * (src[o + 3] - below[o + 3]);
+                            }
+                        } else {
+                            for (int p = 0; p < pixels; p++) {
+                                Blender.layer(layers[layer-1], layers[layer], p*4, t.opacity[j], t.mode[j], masks[clip][p]);
+                            }
                         }
                     }
                     layer--;
@@ -281,7 +266,7 @@ public final class TilePipeline {
     /// Interpolates straight UVs and linear premultiplied colors.
     private void triangle(int i, int l, int top, int r, int bottom, float[] mask) {
         float[] v = t.vertices;
-        int a = i*24, b = a+8, c = a+16;
+        int a = t.first[i], b = a+8, c = a+16;
         double area = edge(v, a, b, v[c], v[c+1]);
         if (area == 0) return;
         if (area < 0) {
@@ -323,7 +308,7 @@ public final class TilePipeline {
         System.arraycopy(layers[layer], 0, scratch, 0, channels);
         if (radius <= 0.05f) return;
         if (scratch2.length < channels) scratch2 = new float[channels];
-        for (float weight : glassBlurSchedule(radius)) {
+        for (float weight : OpticalGlassSpec.glassBlurSchedule(radius)) {
             float r = radius * weight;
             // Horizontal pass: scratch -> scratch2.
             for (int y = 0; y < height; y++) {
@@ -496,9 +481,9 @@ public final class TilePipeline {
             bounds[k+5] = a;
             bounds[k+6] = r;
             bounds[k+7] = b;
+            if (l >= r || a >= b || t.scale[i] == 0) return;
             Arrays.fill(masks[clip], 0, pixels, 0);
-        }
-        if (l >= r || a >= b || t.scale[i] == 0) return;
+        } else if (l >= r || a >= b || t.scale[i] == 0) return;
         if (tag == MESH) {
             triangle(i, l, a, r, b, mask);
             return;
@@ -515,6 +500,15 @@ public final class TilePipeline {
             t.strips.copy(t.first[i], t.last[i], x0 * 3 - 1, y0, stride, height, subpixels);
         } else if (vector) t.strips.copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
         if (tag == IMAGE) sampler.bind(t, i);
+        float glyphStrength = 0f;
+        boolean fixedGlyphStrength = false;
+        if (t.glyphSize[i] > 0 && t.paint[i].samples.length == 4) {
+            float[] rgba = t.paint[i].samples;
+            float luminance = (rgba[0]*0.2126f + rgba[1]*0.7152f + rgba[2]*0.0722f)
+                    / Math.max(1e-8f, rgba[3]);
+            glyphStrength = 0.32f * Sdf.cover((luminance - 0.35f)/0.65f) * Sdf.cover((48-t.glyphSize[i])/32);
+            fixedGlyphStrength = true;
+        }
         float[] dst = layers[layer];
         for (int y = a; y < b; y++) {
             int p = (y-y0)*width+l-x0;
@@ -537,12 +531,15 @@ public final class TilePipeline {
                 float cov = vector ? coverage[p] : box(i, u, v);
                 if (tag == SHADOW) cov = shadow(i, u, v, cov);
                 if (t.glyphSize[i] > 0 && cov > 0 && cov < 1) {
-                    var paint = t.paint[i];
-                    int q = paint.index(lx, ly);
-                    float[] rgba = paint.samples;
-                    float luminance = (rgba[q]*0.2126f + rgba[q+1]*0.7152f + rgba[q+2]*0.0722f)
-                            / Math.max(1e-8f, rgba[q+3]);
-                    float strength = 0.32f * Sdf.cover((luminance - 0.35f)/0.65f) * Sdf.cover((48-t.glyphSize[i])/32);
+                    float strength = glyphStrength;
+                    if (!fixedGlyphStrength) {
+                        var paint = t.paint[i];
+                        int q = paint.index(lx, ly);
+                        float[] rgba = paint.samples;
+                        float luminance = (rgba[q]*0.2126f + rgba[q+1]*0.7152f + rgba[q+2]*0.0722f)
+                                / Math.max(1e-8f, rgba[q+3]);
+                        strength = 0.32f * Sdf.cover((luminance - 0.35f)/0.65f) * Sdf.cover((48-t.glyphSize[i])/32);
+                    }
                     cov += strength * cov * (1-cov);
                 }
                 cov *= mask[p];

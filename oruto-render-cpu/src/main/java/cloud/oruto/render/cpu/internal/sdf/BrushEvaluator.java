@@ -32,9 +32,9 @@ public final class BrushEvaluator {
         key = null;
         spread = null;
         if (paint instanceof Color color) {
-            store(0, color.toLinearSrgb());
+            storeLinear(0, color);
         } else if (paint instanceof SolidBrush solid) {
-            store(0, solid.color().toLinearSrgb());
+            storeLinear(0, solid.color());
         } else if (paint instanceof LinearGradient linear) {
             radial = false;
             x = linear.start().x();
@@ -53,11 +53,32 @@ public final class BrushEvaluator {
             radial = true;
             x = gradient.center().x();
             y = gradient.center().y();
-            dx = gradient.radius() == 0 ? 0 : 1.0 / gradient.radius();
+            // Negative reciprocal flags zero-radius radial gradients so they evaluate to t = 1.
+            dx = gradient.radius() == 0 ? -1 : 1.0 / gradient.radius();
             spread = gradient.spread();
             ramp(gradient.stops(), gradient.interpolation());
         }
         key = paint;
+    }
+
+    /// Stores a color in linear premultiplied form without allocating for sRGB or linear inputs.
+    private void storeLinear(int i, Color color) {
+        float a = color.alpha();
+        switch (color.space()) {
+            case SRGB -> {
+                samples[i] = a * Color.srgbToLinear(color.c0());
+                samples[i + 1] = a * Color.srgbToLinear(color.c1());
+                samples[i + 2] = a * Color.srgbToLinear(color.c2());
+                samples[i + 3] = a;
+            }
+            case LINEAR_SRGB, EXTENDED_LINEAR_SRGB -> {
+                samples[i] = a * color.c0();
+                samples[i + 1] = a * color.c1();
+                samples[i + 2] = a * color.c2();
+                samples[i + 3] = a;
+            }
+            default -> store(i, color.toLinearSrgb());
+        }
     }
 
     /// Premultiplies after interpolation.
@@ -101,7 +122,7 @@ public final class BrushEvaluator {
                 var l = encoded ? a.color().toSrgb() : a.color().toLinearSrgb();
                 var r = encoded ? b.color().toSrgb() : b.color().toLinearSrgb();
                 float la = l.alpha(), ra = r.alpha();
-                float alpha = la + u * (ra - la);
+                float alpha = Math.clamp(la + u * (ra - la), 0f, 1f);
                 if (alpha <= 1e-8f) {
                     samples[i * 4] = samples[i * 4 + 1] = samples[i * 4 + 2] = samples[i * 4 + 3] = 0;
                 } else {
@@ -126,7 +147,7 @@ public final class BrushEvaluator {
     public int index(double px, double py) {
         if (spread == null) return 0;
         double u = px - x, v = py - y;
-        double t = radial ? Math.sqrt(u*u + v*v)*dx : u*dx + v*dy;
+        double t = radial ? (dx < 0 ? 1 : Math.sqrt(u*u + v*v)*dx) : u*dx + v*dy;
         if (spread == GradientSpread.REPEAT) t -= Math.floor(t);
         if (spread == GradientSpread.REFLECT) t = 1 - Math.abs(t - 2*Math.floor(t/2) - 1);
         return 4 * (int) Math.round(1024 * Math.clamp(t, 0, 1));

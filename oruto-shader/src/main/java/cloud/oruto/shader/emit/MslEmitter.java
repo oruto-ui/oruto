@@ -228,8 +228,8 @@ public final class MslEmitter {
                 }
                 case ForRange loop -> {
                     String name = "v_" + loop.loopVar();
-                    line("for (int " + name + " = " + loop.startInclusive() + "; " + name
-                            + " < " + loop.endExclusive() + "; ++" + name + ") {");
+                    line("for (int " + name + " = " + TextEmitterSupport.integer(loop.startInclusive()) + "; " + name
+                            + " < " + TextEmitterSupport.integer(loop.endExclusive()) + "; ++" + name + ") {");
                     depth++;
                     statements(loop.body(), outputs, color);
                     depth--;
@@ -306,7 +306,7 @@ public final class MslEmitter {
     /// Maps IR operations directly to Metal expressions without global resource variables.
     private String expr(Expr e) {
         return switch (e) {
-            case IntLit v -> v.value() == Integer.MIN_VALUE ? "(-2147483647 - 1)" : Integer.toString(v.value());
+            case IntLit v -> TextEmitterSupport.integer(v.value());
             case UintLit v -> Integer.toUnsignedString(v.value()) + "u";
             case BoolLit v -> Boolean.toString(v.value());
             case FloatLit v -> Float.toString(v.value()) + "f";
@@ -328,12 +328,14 @@ public final class MslEmitter {
             } + "(" + expr(u.value()) + "))";
             case Binary b -> b.op() == BinaryOp.MOD && b.type().isFloat()
                     ? "fmod(" + args(List.of(b.left(), b.right()), b.type().componentCount()) + ")"
-                    : "(" + expr(b.left()) + " " + HlslEmitter.symbol(b.op()) + " " + expr(b.right()) + ")";
+                    : "(" + expr(b.left()) + " " + TextEmitterSupport.symbol(b.op()) + " " + expr(b.right()) + ")";
             case Select s -> s.condition().type().isScalar()
                     ? "((" + expr(s.condition()) + ") ? (" + expr(s.whenTrue()) + ") : (" + expr(s.whenFalse()) + "))"
                     : "select(" + expr(s.whenFalse()) + ", " + expr(s.whenTrue()) + ", " + expr(s.condition()) + ")";
-            case IntrinsicCall i -> i.op().name().toLowerCase(Locale.ROOT) + "("
-                    + args(i.args(), i.type().componentCount()) + ")";
+            case IntrinsicCall i -> i.op() == Intrinsic.LENGTH && i.args().getFirst().type().isScalar()
+                    ? "abs(" + expr(i.args().getFirst()) + ")"
+                    : i.op().name().toLowerCase(Locale.ROOT) + "("
+                            + args(i.args(), i.type().componentCount()) + ")";
             case TexLoad t -> use(Objects.requireNonNull(textureNames.get(t.texture())))
                     + ".read(uint2(" + expr(t.coord()) + "), 0)";
             case TexDimensions t -> {

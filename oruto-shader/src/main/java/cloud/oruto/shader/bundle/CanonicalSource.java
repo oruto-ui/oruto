@@ -34,7 +34,7 @@ final class CanonicalSource {
                     i.semanticName(), i.semanticIndex(), i.flat(), i.perInstance());
             source.add(f.outputs().size());
             for (var o : f.outputs()) source.add(o.name(), o.type(), o.builtIn(), o.location(),
-                    o.semanticName(), o.semanticIndex(), o.flat(), o.perInstance());
+                    o.semanticName(), o.semanticIndex(), o.flat(), o.perInstance(), o.blendIndex());
             source.body(f.body());
         }
         return source.tokens.toString().getBytes(StandardCharsets.UTF_8);

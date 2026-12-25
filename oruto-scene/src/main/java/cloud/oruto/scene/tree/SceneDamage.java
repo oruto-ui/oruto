@@ -29,7 +29,7 @@ public final class SceneDamage {
         }
         var world = new Space(1, 0, 0, 0, 1, 0, viewport);
         Rect damage = compare(previous.root(), current.root(), world);
-        if (!damage.isEmpty()) damage = lenses(current.root(), world, damage);
+        if (!damage.isEmpty() && current.hasGlass) damage = lenses(current.root(), world, damage);
         return damage.intersect(viewport);
     }
 
@@ -62,8 +62,13 @@ public final class SceneDamage {
             }
             case DisplayListNode n -> {
                 var list = n.displayList();
-                if (list.hasUnboundedLens()) {
-                    yield damage.intersect(space.clip).isEmpty() ? damage : damage.union(space.clip);
+                float unbounded = list.unboundedLensRadius();
+                if (unbounded > 0) {
+                    float hx = (float) ((Math.abs(space.a) + Math.abs(space.b)) * unbounded);
+                    float hy = (float) ((Math.abs(space.c) + Math.abs(space.d)) * unbounded);
+                    var halo = new Rect(space.clip.x() - hx, space.clip.y() - hy,
+                            space.clip.width() + 2 * hx, space.clip.height() + 2 * hy);
+                    yield damage.intersect(halo).isEmpty() ? damage : damage.union(space.clip);
                 }
                 var area = list.lensArea();
                 if (area.isEmpty()) yield damage;

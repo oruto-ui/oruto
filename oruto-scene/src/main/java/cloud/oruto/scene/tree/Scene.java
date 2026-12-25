@@ -61,12 +61,15 @@ public final class Scene {
             }
             case TransformNode n -> collect(n.child(), images, fonts);
             case ClipNode n -> collect(n.child(), images, fonts);
-            case LayerNode n -> collect(n.child(), images, fonts);
+            case LayerNode n -> {
+                boolean childGlass = collect(n.child(), images, fonts);
+                yield childGlass || n.spec().backdropBlurRadius() > 0;
+            }
             case ScrollNode n -> collect(n.child(), images, fonts);
             case DisplayListNode leaf -> {
                 if (!leaf.displayList().imageDependencies().isEmpty()) images.addAll(leaf.displayList().imageDependencies());
                 if (!leaf.displayList().fontDependencies().isEmpty()) fonts.addAll(leaf.displayList().fontDependencies());
-                yield !leaf.displayList().lensArea().isEmpty();
+                yield !leaf.displayList().lensArea().isEmpty() || leaf.displayList().hasUnboundedLens();
             }
         };
     }

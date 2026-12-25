@@ -114,13 +114,16 @@ public final class PathFlattener implements PathSink {
         emit(a * px + b * py + c, d * px + e * py + f);
     }
 
+    /// Upper bound on segments emitted per curve to prevent stalls under extreme scales.
+    private static final int MAX_SEGMENTS = 1 << 16;
+
     /// Wang's bound is degree * (degree - 1) * max second difference / (8 * n^2).
     private int count(double bound) {
         double n = Math.ceil(Math.sqrt(bound / tolerance));
-        if (!(n < Integer.MAX_VALUE)) {
-            throw new IllegalArgumentException("Curve exceeds segment range");
+        if (!(n >= 1)) {
+            return 1;
         }
-        return Math.max(1, (int) n);
+        return (int) Math.min(n, MAX_SEGMENTS);
     }
 
     /// Samples a quadratic and forwards the exact endpoint.

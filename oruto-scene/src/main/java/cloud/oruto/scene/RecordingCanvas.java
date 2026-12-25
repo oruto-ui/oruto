@@ -146,7 +146,10 @@ final class RecordingCanvas implements Canvas {
                     tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(box.outset(blur, blur)));
                 }
             } else if (tape.clip == null) {
-                tape.unboundedLens = true;
+                float scale = Math.max(
+                        Math.abs(tape.transform.m00()) + Math.abs(tape.transform.m01()),
+                        Math.abs(tape.transform.m10()) + Math.abs(tape.transform.m11()));
+                tape.unboundedLensRadius = Math.max(tape.unboundedLensRadius, blur * scale);
             } else if (!tape.clip.isEmpty()) {
                 float hx = (Math.abs(tape.transform.m00()) + Math.abs(tape.transform.m01())) * blur;
                 float hy = (Math.abs(tape.transform.m10()) + Math.abs(tape.transform.m11())) * blur;
@@ -303,7 +306,12 @@ final class RecordingCanvas implements Canvas {
             include(child.bounds());
             if (!child.lensArea().isEmpty())
                 tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(child.lensArea()));
-            if (child.hasUnboundedLens()) tape.unboundedLens = true;
+            if (child.unboundedLensRadius() > 0) {
+                float scale = Math.max(
+                        Math.abs(tape.transform.m00()) + Math.abs(tape.transform.m01()),
+                        Math.abs(tape.transform.m10()) + Math.abs(tape.transform.m11()));
+                tape.unboundedLensRadius = Math.max(tape.unboundedLensRadius, child.unboundedLensRadius() * scale);
+            }
             tape.emit(DRAW_DISPLAY_LIST);
             tape.ref(child);
             tape.images.addAll(child.imageDependencies());

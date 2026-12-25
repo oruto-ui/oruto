@@ -31,8 +31,8 @@ public final class DisplayList {
     private final Rect bounds;
     /// Source area sampled by optical glass in this fragment.
     private final Rect lensArea;
-    /// Whether this fragment contains an unclipped backdrop blur layer.
-    private final boolean unboundedLens;
+    /// Maximum blur radius of any unclipped backdrop blur layer inside this fragment.
+    private final float unboundedLensRadius;
     /// Referenced images including child fragments.
     private final @Unmodifiable Set<ImageResourceId> images;
     /// Referenced font faces including child fragments.
@@ -45,7 +45,7 @@ public final class DisplayList {
         refs = Arrays.copyOf(tape.refs, tape.references);
         bounds = tape.bounds;
         lensArea = tape.lensArea;
-        unboundedLens = tape.unboundedLens;
+        unboundedLensRadius = tape.unboundedLensRadius;
         images = Set.copyOf(tape.images);
         fonts = Set.copyOf(tape.fonts);
     }
@@ -76,7 +76,10 @@ public final class DisplayList {
     public Rect lensArea() { return lensArea; }
 
     /// Whether an unclipped backdrop blur layer requires propagating any enclosing damage across this fragment.
-    public boolean hasUnboundedLens() { return unboundedLens; }
+    public boolean hasUnboundedLens() { return unboundedLensRadius > 0; }
+
+    /// Maximum local blur radius of any unclipped backdrop blur layer in this fragment.
+    public float unboundedLensRadius() { return unboundedLensRadius; }
 
     /// All referenced image handles.
     public @Unmodifiable Set<ImageResourceId> imageDependencies() {

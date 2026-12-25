@@ -39,6 +39,7 @@ public final class CpuSurfacePresenter {
         if (capability == null) return false;
         int width = Math.round(scene.viewportSize().width() * scene.scaleFactor());
         int height = Math.round(scene.viewportSize().height() * scene.scaleFactor());
+        if (width <= 0 || height <= 0) return false;
         try (var frame = capability.acquireFrame(width, height)) {
             if (frame == null) return false;
             var format = frame.bgraOrder() ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM;

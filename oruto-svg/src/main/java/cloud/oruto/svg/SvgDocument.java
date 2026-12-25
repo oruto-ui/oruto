@@ -25,6 +25,7 @@ import cloud.oruto.scene.tree.Scene;
 import cloud.oruto.svg.SvgColorParser.ColorValue;
 import cloud.oruto.svg.SvgXmlParser.XmlElement;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +51,7 @@ public final class SvgDocument {
 
     /// Group node with optional transform, clip, opacity, and blend mode.
     private record SvgGroup(
+            Rect objectBounds,
             Affine transform,
             float opacity,
             BlendMode blendMode,
@@ -71,9 +73,10 @@ public final class SvgDocument {
             float strokeOpacity,
             @Nullable Stroke strokeStyle) implements SvgNode {}
 
-    /// Resolved clip path geometry.
+    /// Resolved clip path geometry, pre-combined for static `userSpaceOnUse` clips.
     private record ClipDef(
             @Unmodifiable List<Path> paths,
+            @Nullable Path staticPath,
             FillRule fillRule,
             boolean objectBoundingBox,
             Affine transform) {}
@@ -201,7 +204,10 @@ public final class SvgDocument {
     public static SvgDocument parse(byte[] bytes, SvgParseOptions options) {
         Objects.requireNonNull(bytes, "bytes");
         Objects.requireNonNull(options, "options");
-        byte[] decoded = maybeGunzip(bytes);
+        if (bytes.length > options.maxDocumentBytes()) {
+            throw new SvgException("SVG input exceeds maxDocumentBytes limit of " + options.maxDocumentBytes());
+        }
+        byte[] decoded = maybeGunzip(bytes, options.maxDocumentBytes());
         return parse(new String(decoded, StandardCharsets.UTF_8), options);
     }
 
@@ -215,7 +221,9 @@ public final class SvgDocument {
         Objects.requireNonNull(in, "in");
         Objects.requireNonNull(options, "options");
         try {
-            return parse(in.readAllBytes(), options);
+            byte[] raw = readBounded(in, options.maxDocumentBytes(),
+                    "SVG stream exceeds maxDocumentBytes limit of " + options.maxDocumentBytes());
+            return parse(raw, options);
         } catch (IOException ex) {
             throw new SvgException("Failed to read SVG stream", ex);
         }
@@ -276,16 +284,37 @@ public final class SvgDocument {
         return Scene.of(0, size, 1f, background, new DisplayListNode(1, Point.ZERO, list));
     }
 
-    /// Decompresses GZIP bytes when the `0x1F 0x8B` magic header is present.
-    private static byte[] maybeGunzip(byte[] bytes) {
+    /// Decompresses GZIP bytes when the `0x1F 0x8B` magic header is present, enforcing `maxBytes`.
+    private static byte[] maybeGunzip(byte[] bytes, int maxBytes) {
         if (bytes.length >= 2 && (bytes[0] & 0xFF) == 0x1F && (bytes[1] & 0xFF) == 0x8B) {
             try (var gz = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
-                return gz.readAllBytes();
+                return readBounded(gz, maxBytes,
+                        "Decompressed SVG (.svgz) exceeds maxDocumentBytes limit of " + maxBytes);
             } catch (IOException ex) {
                 throw new SvgException("Invalid GZIP-compressed SVG (.svgz)", ex);
             }
         }
         return bytes;
+    }
+
+    /// Reads a stream in chunks and rejects payloads larger than `maxBytes`.
+    private static byte[] readBounded(InputStream in, int maxBytes, String message) throws IOException {
+        var out = new ByteArrayOutputStream(Math.min(maxBytes, 8192));
+        byte[] buf = new byte[8192];
+        int total = 0;
+        while (true) {
+            int remaining = maxBytes - total;
+            int toRead = Math.min(buf.length, remaining + 1);
+            int read = in.read(buf, 0, toRead);
+            if (read < 0) {
+                return out.toByteArray();
+            }
+            total += read;
+            if (total > maxBytes) {
+                throw new SvgException(message);
+            }
+            out.write(buf, 0, read);
+        }
     }
 
     /// Computes the viewport transform mapping `viewBox` into `destination`.
@@ -327,7 +356,7 @@ public final class SvgDocument {
     /// Applies optional group clip before layer/children emission.
     private static void paintGroupClip(Canvas canvas, SvgGroup group, SvgRenderOptions options) {
         if (group.clip() != null) {
-            applyClip(canvas, group.clip(), Rect.EMPTY, c -> paintGroupLayer(c, group, options));
+            applyClip(canvas, group.clip(), group.objectBounds(), c -> paintGroupLayer(c, group, options));
         } else {
             paintGroupLayer(canvas, group, options);
         }
@@ -403,35 +432,40 @@ public final class SvgDocument {
         }
     }
 
-    /// Applies a `<clipPath>` definition onto `canvas`, chaining multiple child clip paths recursively.
+    /// Applies a `<clipPath>` definition onto `canvas`, clipping all content for empty clip paths.
     private static void applyClip(Canvas canvas, ClipDef clip, Rect objectBounds,
                                   java.util.function.Consumer<Canvas> body) {
         if (clip.paths().isEmpty()) {
-            body.accept(canvas);
             return;
         }
-        Affine tx = clip.transform();
-        if (clip.objectBoundingBox() && !objectBounds.isEmpty()) {
-            tx = Affine.translate(objectBounds.x(), objectBounds.y())
-                    .multiply(Affine.scale(objectBounds.width(), objectBounds.height()))
-                    .multiply(tx);
-        }
-        // Build a single transformed combined path when multiple shapes exist inside clipPath.
         Path combined;
-        if (clip.paths().size() == 1) {
-            combined = tx.isIdentity() ? clip.paths().get(0) : clip.paths().get(0).transformed(tx);
+        if (!clip.objectBoundingBox()) {
+            combined = clip.staticPath() != null ? clip.staticPath() : combinePaths(clip.paths(), clip.transform());
         } else {
-            var builder = Path.builder();
-            for (Path p : clip.paths()) {
-                (tx.isIdentity() ? p : p.transformed(tx)).forEach(builder);
+            if (objectBounds.isEmpty()) {
+                return;
             }
-            combined = builder.build();
+            Affine tx = Affine.translate(objectBounds.x(), objectBounds.y())
+                    .multiply(Affine.scale(objectBounds.width(), objectBounds.height()))
+                    .multiply(clip.transform());
+            combined = combinePaths(clip.paths(), tx);
         }
         if (combined.isEmpty()) {
-            body.accept(canvas);
             return;
         }
         canvas.withClip(combined, clip.fillRule(), body);
+    }
+
+    /// Combines one or more clip paths under `tx`.
+    private static Path combinePaths(List<Path> paths, Affine tx) {
+        if (paths.size() == 1) {
+            return tx.isIdentity() ? paths.get(0) : paths.get(0).transformed(tx);
+        }
+        var builder = Path.builder();
+        for (Path p : paths) {
+            (tx.isIdentity() ? p : p.transformed(tx)).forEach(builder);
+        }
+        return builder.build();
     }
 
     /// Resolves a {@link PaintSpec} into an Oruto {@link Brush} using dynamic render options.
@@ -444,8 +478,7 @@ public final class SvgDocument {
             case PaintSpec.Solid solid -> {
                 Color base = solid.color();
                 if (options.tintOverride() != null && base.alpha() > 0f) {
-                    Color tint = options.tintOverride();
-                    base = Color.srgb(tint.c0(), tint.c1(), tint.c2(), base.alpha());
+                    base = applyTint(base, options.tintOverride());
                 }
                 yield Brush.solid(multiplyAlpha(base, paintOpacity));
             }
@@ -471,8 +504,7 @@ public final class SvgDocument {
             Color c = s.usesCurrentColor() ? options.currentColor()
                     : (s.color() != null ? s.color() : Color.BLACK);
             if (options.tintOverride() != null && c.alpha() > 0f) {
-                Color tint = options.tintOverride();
-                c = Color.srgb(tint.c0(), tint.c1(), tint.c2(), c.alpha());
+                c = applyTint(c, options.tintOverride());
             }
             resolvedStops.add(new ColorStop(off, multiplyAlpha(c, s.opacity() * paintOpacity)));
         }
@@ -504,12 +536,17 @@ public final class SvgDocument {
         }
     }
 
-    /// Multiplies a color's alpha channel by a unit-range opacity factor.
+    /// Applies a tint color while preserving its color space and modulating by both alphas.
+    private static Color applyTint(Color base, Color tint) {
+        return Color.of(tint.space(), tint.c0(), tint.c1(), tint.c2(), Math.clamp(base.alpha() * tint.alpha(), 0f, 1f));
+    }
+
+    /// Multiplies a color's alpha channel by a unit-range opacity factor without losing its color space.
     private static Color multiplyAlpha(Color c, float factor) {
         if (factor >= 1f) {
             return c;
         }
-        return Color.srgb(c.c0(), c.c1(), c.c2(), Math.clamp(c.alpha() * factor, 0f, 1f));
+        return Color.of(c.space(), c.c0(), c.c1(), c.c2(), Math.clamp(c.alpha() * factor, 0f, 1f));
     }
 
     /// Internal compiler transforming an {@link XmlElement} tree into an immutable {@link SvgDocument}.
@@ -527,8 +564,19 @@ public final class SvgDocument {
         private final List<String> useStack = new ArrayList<>();
         /// Set if any paint or stop references `currentColor`.
         private boolean usesCurrentColor;
+        /// Resolved document `viewBox` used for percentage lengths.
+        private Rect viewBox = new Rect(0, 0, 300, 150);
+        /// Normalized diagonal reference for percentage radii and strokes.
+        private float diagRef = (float) (Math.hypot(300, 150) / Math.sqrt(2.0));
         /// Total compiled nodes.
         private int nodeCount;
+
+        /// Increments the compiled node count and enforces {@link SvgParseOptions#maxNodes()}.
+        private void countNode() {
+            if (++nodeCount > options.maxNodes()) {
+                throw new SvgException("Compiled SVG node count exceeds limit of " + options.maxNodes());
+            }
+        }
 
         /// Creates a compiler for the given root `<svg>` element.
         Compiler(XmlElement xmlRoot, SvgParseOptions options) {
@@ -583,6 +631,8 @@ public final class SvgDocument {
                 height = 150f;
             }
             Rect finalViewBox = (viewBox != null && !viewBox.isEmpty()) ? viewBox : new Rect(0, 0, width, height);
+            this.viewBox = finalViewBox;
+            this.diagRef = (float) (Math.hypot(finalViewBox.width(), finalViewBox.height()) / Math.sqrt(2.0));
             AspectRatio aspectRatio = parsePreserveAspectRatio(xmlRoot.attr("preserveAspectRatio"));
             SvgGroup rootGroup = compileGroup(xmlRoot, InheritedState.INITIAL, Affine.IDENTITY, 0);
             return new SvgDocument(new Size(width, height), finalViewBox, aspectRatio,
@@ -591,6 +641,7 @@ public final class SvgDocument {
 
         /// Compiles a container element (`<svg>`, `<g>`, `<symbol>`) into an {@link SvgGroup}.
         private SvgGroup compileGroup(XmlElement element, InheritedState parent, Affine extraTransform, int useDepth) {
+            countNode();
             var props = resolveProps(element);
             InheritedState state = deriveState(props, parent);
             float opacity = clampOpacity(props.get("opacity"));
@@ -599,14 +650,25 @@ public final class SvgDocument {
             ClipDef clip = resolveClipPath(props.get("clip-path"));
 
             var children = new ArrayList<SvgNode>();
+            Rect objectBounds = Rect.EMPTY;
             for (XmlElement child : element.children()) {
                 SvgNode node = compileNode(child, state, useDepth);
                 if (node != null) {
                     children.add(node);
+                    Rect childBounds = switch (node) {
+                        case SvgGroup g -> g.objectBounds().isEmpty() ? Rect.EMPTY
+                                : g.transform().isIdentity() ? g.objectBounds()
+                                : g.transform().transformBounds(g.objectBounds());
+                        case SvgShape s -> s.objectBounds().isEmpty() ? Rect.EMPTY
+                                : s.transform().isIdentity() ? s.objectBounds()
+                                : s.transform().transformBounds(s.objectBounds());
+                    };
+                    if (!childBounds.isEmpty()) {
+                        objectBounds = objectBounds.isEmpty() ? childBounds : objectBounds.union(childBounds);
+                    }
                 }
             }
-            nodeCount++;
-            return new SvgGroup(tx, opacity, blend, clip, List.copyOf(children));
+            return new SvgGroup(objectBounds, tx, opacity, blend, clip, List.copyOf(children));
         }
 
         /// Compiles any SVG element, returning `null` for non-rendering or hidden elements.
@@ -650,8 +712,8 @@ public final class SvgDocument {
             if (target == null) {
                 return null;
             }
-            float x = parseFloatOr(element.attr("x"), 0f);
-            float y = parseFloatOr(element.attr("y"), 0f);
+            float x = parseFloatOr(element.attr("x"), 0f, viewBox.width());
+            float y = parseFloatOr(element.attr("y"), 0f, viewBox.height());
             Affine tx = SvgTransformParser.parse(element.attr("transform")).multiply(Affine.translate(x, y));
             InheritedState state = deriveState(props, parent);
             float opacity = clampOpacity(props.get("opacity"));
@@ -669,8 +731,16 @@ public final class SvgDocument {
                 if (resolved == null) {
                     return null;
                 }
-                nodeCount++;
-                return new SvgGroup(tx, opacity, blend, clip, List.of(resolved));
+                countNode();
+                Rect childBounds = switch (resolved) {
+                    case SvgGroup g -> g.objectBounds().isEmpty() ? Rect.EMPTY
+                            : g.transform().isIdentity() ? g.objectBounds()
+                            : g.transform().transformBounds(g.objectBounds());
+                    case SvgShape s -> s.objectBounds().isEmpty() ? Rect.EMPTY
+                            : s.transform().isIdentity() ? s.objectBounds()
+                            : s.transform().transformBounds(s.objectBounds());
+                };
+                return new SvgGroup(childBounds, tx, opacity, blend, clip, List.of(resolved));
             } finally {
                 useStack.remove(useStack.size() - 1);
             }
@@ -687,6 +757,7 @@ public final class SvgDocument {
             if (path.isEmpty()) {
                 return null;
             }
+            countNode();
             Rect bounds = path.controlBounds();
             Affine tx = SvgTransformParser.parse(element.attr("transform"));
             float opacity = clampOpacity(props.get("opacity"));
@@ -704,7 +775,6 @@ public final class SvgDocument {
                 }
                 strokeStyle = st;
             }
-            nodeCount++;
             return new SvgShape(
                     path,
                     bounds,
@@ -726,9 +796,9 @@ public final class SvgDocument {
                 case "path" -> SvgPathParser.parse(el.attr("d"));
                 case "rect" -> buildRect(el);
                 case "circle" -> {
-                    float cx = parseFloatOr(el.attr("cx"), 0f);
-                    float cy = parseFloatOr(el.attr("cy"), 0f);
-                    float r = parseFloatOr(el.attr("r"), 0f);
+                    float cx = parseFloatOr(el.attr("cx"), 0f, viewBox.width());
+                    float cy = parseFloatOr(el.attr("cy"), 0f, viewBox.height());
+                    float r = parseFloatOr(el.attr("r"), 0f, diagRef);
                     if (r <= 0f) {
                         yield Path.EMPTY;
                     }
@@ -736,10 +806,10 @@ public final class SvgDocument {
                 }
                 case "ellipse" -> buildEllipse(el);
                 case "line" -> {
-                    float x1 = parseFloatOr(el.attr("x1"), 0f);
-                    float y1 = parseFloatOr(el.attr("y1"), 0f);
-                    float x2 = parseFloatOr(el.attr("x2"), 0f);
-                    float y2 = parseFloatOr(el.attr("y2"), 0f);
+                    float x1 = parseFloatOr(el.attr("x1"), 0f, viewBox.width());
+                    float y1 = parseFloatOr(el.attr("y1"), 0f, viewBox.height());
+                    float x2 = parseFloatOr(el.attr("x2"), 0f, viewBox.width());
+                    float y2 = parseFloatOr(el.attr("y2"), 0f, viewBox.height());
                     var b = Path.builder();
                     b.moveTo(x1, y1);
                     b.lineTo(x2, y2);
@@ -753,10 +823,10 @@ public final class SvgDocument {
 
         /// Builds a `<rect>` path following the W3C rule for `rx`/`ry` fallback and clamping.
         private Path buildRect(XmlElement el) {
-            float x = parseFloatOr(el.attr("x"), 0f);
-            float y = parseFloatOr(el.attr("y"), 0f);
-            float w = parseFloatOr(el.attr("width"), 0f);
-            float h = parseFloatOr(el.attr("height"), 0f);
+            float x = parseFloatOr(el.attr("x"), 0f, viewBox.width());
+            float y = parseFloatOr(el.attr("y"), 0f, viewBox.height());
+            float w = parseFloatOr(el.attr("width"), 0f, viewBox.width());
+            float h = parseFloatOr(el.attr("height"), 0f, viewBox.height());
             if (w <= 0f || h <= 0f) {
                 return Path.EMPTY;
             }
@@ -765,8 +835,9 @@ public final class SvgDocument {
             if (rxAttr == null && ryAttr == null) {
                 return Path.builder().addRect(new Rect(x, y, w, h)).build();
             }
-            float rx = rxAttr != null ? parseFloatOr(rxAttr, 0f) : parseFloatOr(ryAttr, 0f);
-            float ry = ryAttr != null ? parseFloatOr(ryAttr, 0f) : rx;
+            float rx = rxAttr != null ? parseFloatOr(rxAttr, 0f, viewBox.width())
+                    : parseFloatOr(ryAttr, 0f, viewBox.height());
+            float ry = ryAttr != null ? parseFloatOr(ryAttr, 0f, viewBox.height()) : rx;
             rx = Math.clamp(rx, 0f, w * 0.5f);
             ry = Math.clamp(ry, 0f, h * 0.5f);
             if (rx == 0f || ry == 0f) {
@@ -795,10 +866,10 @@ public final class SvgDocument {
 
         /// Builds an `<ellipse>` path as four exact cubic Bezier quadrants.
         private Path buildEllipse(XmlElement el) {
-            float cx = parseFloatOr(el.attr("cx"), 0f);
-            float cy = parseFloatOr(el.attr("cy"), 0f);
-            float rx = parseFloatOr(el.attr("rx"), 0f);
-            float ry = parseFloatOr(el.attr("ry"), 0f);
+            float cx = parseFloatOr(el.attr("cx"), 0f, viewBox.width());
+            float cy = parseFloatOr(el.attr("cy"), 0f, viewBox.height());
+            float rx = parseFloatOr(el.attr("rx"), 0f, viewBox.width());
+            float ry = parseFloatOr(el.attr("ry"), 0f, viewBox.height());
             if (rx <= 0f || ry <= 0f) {
                 return Path.EMPTY;
             }
@@ -835,9 +906,9 @@ public final class SvgDocument {
             return b.build();
         }
 
-        /// Merges CSS `<style>` rules, presentation attributes, and inline `style="..."` in exact specificity order.
+        /// Merges presentation attributes, CSS `<style>` rules, and inline `style="..."` in cascade order.
         private Map<String, String> resolveProps(XmlElement element) {
-            var map = new LinkedHashMap<String, String>(css.resolve(element));
+            var map = new LinkedHashMap<String, String>();
             for (var entry : element.attributes().entrySet()) {
                 String k = entry.getKey().toLowerCase(Locale.ROOT);
                 if (!k.equals("style") && !k.equals("id") && !k.equals("class") && !k.equals("d")
@@ -845,6 +916,7 @@ public final class SvgDocument {
                     map.put(k, entry.getValue());
                 }
             }
+            map.putAll(css.resolve(element));
             String inline = element.attr("style");
             if (inline != null && !inline.isBlank()) {
                 map.putAll(SvgCss.parseDeclarations(inline));
@@ -901,7 +973,7 @@ public final class SvgDocument {
             float strokeWidth = parent.strokeWidth();
             String swAttr = props.get("stroke-width");
             if (swAttr != null) {
-                Float parsed = parseLength(swAttr, 1f, options.defaultDpi());
+                Float parsed = parseLength(swAttr, diagRef, options.defaultDpi());
                 if (parsed != null && parsed >= 0f) {
                     strokeWidth = parsed;
                 }
@@ -930,7 +1002,7 @@ public final class SvgDocument {
             float miterLimit = parent.miterLimit();
             String miterAttr = props.get("stroke-miterlimit");
             if (miterAttr != null) {
-                float parsed = parseFloatOr(miterAttr, 4f);
+                float parsed = parseFloatOr(miterAttr, 4f, 0f);
                 if (Float.isFinite(parsed) && parsed >= 1f) {
                     miterLimit = parsed;
                 }
@@ -955,7 +1027,7 @@ public final class SvgDocument {
             float dashOffset = parent.dashOffset();
             String dashOffAttr = props.get("stroke-dashoffset");
             if (dashOffAttr != null) {
-                Float parsed = parseLength(dashOffAttr, 0f, options.defaultDpi());
+                Float parsed = parseLength(dashOffAttr, diagRef, options.defaultDpi());
                 if (parsed != null && Float.isFinite(parsed)) {
                     dashOffset = parsed;
                 }
@@ -1032,7 +1104,9 @@ public final class SvgDocument {
                     paths.add(childTx.isIdentity() ? p : p.transformed(childTx));
                 }
             }
-            return paths.isEmpty() ? null : new ClipDef(List.copyOf(paths), rule, bbox, tx);
+            @Unmodifiable List<Path> immutablePaths = List.copyOf(paths);
+            Path staticPath = (!bbox && !immutablePaths.isEmpty()) ? combinePaths(immutablePaths, tx) : null;
+            return new ClipDef(immutablePaths, staticPath, rule, bbox, tx);
         }
 
         /// Resolves `<linearGradient>` or `<radialGradient>` including `href`/`xlink:href` inheritance.
@@ -1074,13 +1148,13 @@ public final class SvgDocument {
                     ? SvgTransformParser.parse(el.attr("gradientTransform"))
                     : (inherited != null ? inherited.transform() : Affine.IDENTITY);
 
-            float x1 = parseCoord(el.attr("x1"), inherited != null ? inherited.x1() : 0f, bbox);
-            float y1 = parseCoord(el.attr("y1"), inherited != null ? inherited.y1() : 0f, bbox);
-            float x2 = parseCoord(el.attr("x2"), inherited != null ? inherited.x2() : 1f, bbox);
-            float y2 = parseCoord(el.attr("y2"), inherited != null ? inherited.y2() : 0f, bbox);
-            float cx = parseCoord(el.attr("cx"), inherited != null ? inherited.cx() : 0.5f, bbox);
-            float cy = parseCoord(el.attr("cy"), inherited != null ? inherited.cy() : 0.5f, bbox);
-            float r = parseCoord(el.attr("r"), inherited != null ? inherited.r() : 0.5f, bbox);
+            float x1 = parseCoord(el.attr("x1"), inherited != null ? inherited.x1() : 0f, bbox, viewBox.width());
+            float y1 = parseCoord(el.attr("y1"), inherited != null ? inherited.y1() : 0f, bbox, viewBox.height());
+            float x2 = parseCoord(el.attr("x2"), inherited != null ? inherited.x2() : 1f, bbox, viewBox.width());
+            float y2 = parseCoord(el.attr("y2"), inherited != null ? inherited.y2() : 0f, bbox, viewBox.height());
+            float cx = parseCoord(el.attr("cx"), inherited != null ? inherited.cx() : 0.5f, bbox, viewBox.width());
+            float cy = parseCoord(el.attr("cy"), inherited != null ? inherited.cy() : 0.5f, bbox, viewBox.height());
+            float r = parseCoord(el.attr("r"), inherited != null ? inherited.r() : 0.5f, bbox, diagRef);
 
             var stops = new ArrayList<StopDef>();
             for (XmlElement child : el.children()) {
@@ -1114,15 +1188,24 @@ public final class SvgDocument {
         }
 
         /// Parses a gradient coordinate in `objectBoundingBox` (`0..1` / `%`) or `userSpaceOnUse` units.
-        private float parseCoord(@Nullable String raw, float fallback, boolean objectBoundingBox) {
+        private float parseCoord(@Nullable String raw, float fallback, boolean objectBoundingBox, float userRef) {
             if (raw == null || raw.isBlank()) {
                 return fallback;
             }
             if (objectBoundingBox) {
                 return parsePercentOrFloat(raw, fallback);
             }
-            Float len = parseLength(raw, 1f, options.defaultDpi());
+            Float len = parseLength(raw, userRef, options.defaultDpi());
             return len != null ? len : fallback;
+        }
+
+        /// Parses a single length using document DPI and optional percentage reference, or returns `fallback`.
+        private float parseFloatOr(@Nullable String raw, float fallback, float reference) {
+            if (raw == null || raw.isBlank()) {
+                return fallback;
+            }
+            Float parsed = parseLength(raw, reference, options.defaultDpi());
+            return parsed != null && Float.isFinite(parsed) ? parsed : fallback;
         }
     }
 
@@ -1209,28 +1292,28 @@ public final class SvgDocument {
         }
         String s = raw.trim().toLowerCase(Locale.ROOT);
         try {
+            float value;
             if (s.endsWith("px")) {
-                return Float.parseFloat(s.substring(0, s.length() - 2));
+                value = Float.parseFloat(s.substring(0, s.length() - 2));
+            } else if (s.endsWith("pt")) {
+                value = Float.parseFloat(s.substring(0, s.length() - 2)) * (dpi / 72f);
+            } else if (s.endsWith("pc")) {
+                value = Float.parseFloat(s.substring(0, s.length() - 2)) * (dpi / 6f);
+            } else if (s.endsWith("in")) {
+                value = Float.parseFloat(s.substring(0, s.length() - 2)) * dpi;
+            } else if (s.endsWith("cm")) {
+                value = Float.parseFloat(s.substring(0, s.length() - 2)) * (dpi / 2.54f);
+            } else if (s.endsWith("mm")) {
+                value = Float.parseFloat(s.substring(0, s.length() - 2)) * (dpi / 25.4f);
+            } else if (s.endsWith("%")) {
+                if (reference <= 0f) {
+                    return null;
+                }
+                value = Float.parseFloat(s.substring(0, s.length() - 1)) * reference * 0.01f;
+            } else {
+                value = Float.parseFloat(s);
             }
-            if (s.endsWith("pt")) {
-                return Float.parseFloat(s.substring(0, s.length() - 2)) * (dpi / 72f);
-            }
-            if (s.endsWith("pc")) {
-                return Float.parseFloat(s.substring(0, s.length() - 2)) * (dpi / 6f);
-            }
-            if (s.endsWith("in")) {
-                return Float.parseFloat(s.substring(0, s.length() - 2)) * dpi;
-            }
-            if (s.endsWith("cm")) {
-                return Float.parseFloat(s.substring(0, s.length() - 2)) * (dpi / 2.54f);
-            }
-            if (s.endsWith("mm")) {
-                return Float.parseFloat(s.substring(0, s.length() - 2)) * (dpi / 25.4f);
-            }
-            if (s.endsWith("%")) {
-                return reference > 0f ? Float.parseFloat(s.substring(0, s.length() - 1)) * reference * 0.01f : null;
-            }
-            return Float.parseFloat(s);
+            return Float.isFinite(value) ? value : null;
         } catch (NumberFormatException ignored) {
             return null;
         }
@@ -1243,10 +1326,10 @@ public final class SvgDocument {
         }
         String s = raw.trim();
         try {
-            if (s.endsWith("%")) {
-                return Float.parseFloat(s.substring(0, s.length() - 1)) * 0.01f;
-            }
-            return Float.parseFloat(s);
+            float value = s.endsWith("%")
+                    ? Float.parseFloat(s.substring(0, s.length() - 1)) * 0.01f
+                    : Float.parseFloat(s);
+            return Float.isFinite(value) ? value : fallback;
         } catch (NumberFormatException ignored) {
             return fallback;
         }
@@ -1265,35 +1348,25 @@ public final class SvgDocument {
         }
     }
 
-    /// Parses a single float or returns `fallback`.
-    private static float parseFloatOr(@Nullable String raw, float fallback) {
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
-        Float parsed = parseLength(raw, 0f, 96f);
-        return parsed != null && Float.isFinite(parsed) ? parsed : fallback;
-    }
-
-    /// Splits a comma- or whitespace-separated float list.
+    /// Splits a comma- or whitespace-separated float list, rejecting malformed or non-finite values.
     private static float[] parseFloatList(String raw) {
         String normalized = raw.replace(',', ' ').trim();
         if (normalized.isEmpty()) {
             return new float[0];
         }
         String[] tokens = normalized.split("\\s+");
-        var out = new ArrayList<Float>(tokens.length);
-        for (String token : tokens) {
+        float[] arr = new float[tokens.length];
+        for (int i = 0; i < tokens.length; i++) {
+            float v;
             try {
-                float v = Float.parseFloat(token);
-                if (Float.isFinite(v)) {
-                    out.add(v);
-                }
-            } catch (NumberFormatException ignored) {
+                v = Float.parseFloat(tokens[i]);
+            } catch (NumberFormatException ex) {
+                throw new SvgException("Invalid number '" + tokens[i] + "' in numeric list", ex);
             }
-        }
-        float[] arr = new float[out.size()];
-        for (int i = 0; i < arr.length; i++) {
-            arr[i] = out.get(i);
+            if (!Float.isFinite(v)) {
+                throw new SvgException("Non-finite number '" + tokens[i] + "' in numeric list");
+            }
+            arr[i] = v;
         }
         return arr;
     }

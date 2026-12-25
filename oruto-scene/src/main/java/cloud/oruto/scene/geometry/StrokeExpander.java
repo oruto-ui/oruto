@@ -43,7 +43,7 @@ public final class StrokeExpander implements LineSegmentSink {
     public void expandInto(Path path, Stroke stroke, float tolerance, PathSink destination) {
         style = stroke;
         radius = stroke.width() * 0.5;
-        step = 2 * Math.acos(Math.max(0, 1 - tolerance / radius));
+        step = 2 * Math.asin(Math.min(1, Math.sqrt(tolerance / (2 * radius))));
         out = Objects.requireNonNull(destination);
         try {
             PathFlattener.flatten(path, Affine.IDENTITY, tolerance, false, this);

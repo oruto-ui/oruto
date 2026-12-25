@@ -206,11 +206,14 @@ final class SvgXmlParser {
     private String readEntity() {
         expect('&');
         int semi = src.indexOf(';', pos);
-        if (semi < 0 || semi - pos > 16) {
+        if (semi <= pos || semi - pos > 16) {
             // Preserve stray ampersand safely rather than crashing on loose SVG text.
             return "&";
         }
         String entity = src.substring(pos, semi);
+        if (!isValidEntityToken(entity)) {
+            return "&";
+        }
         pos = semi + 1;
         return switch (entity) {
             case "amp" -> "&";
@@ -229,6 +232,39 @@ final class SvgXmlParser {
                 yield "";
             }
         };
+    }
+
+    /// Returns whether `entity` has valid XML entity name or numeric reference characters.
+    private static boolean isValidEntityToken(String entity) {
+        if (entity.startsWith("#x") || entity.startsWith("#X")) {
+            if (entity.length() <= 2) {
+                return false;
+            }
+            for (int i = 2; i < entity.length(); i++) {
+                if (Character.digit(entity.charAt(i), 16) < 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (entity.startsWith("#")) {
+            if (entity.length() <= 1) {
+                return false;
+            }
+            for (int i = 1; i < entity.length(); i++) {
+                char ch = entity.charAt(i);
+                if (ch < '0' || ch > '9') {
+                    return false;
+                }
+            }
+            return true;
+        }
+        for (int i = 0; i < entity.length(); i++) {
+            if (!isNameChar(entity.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Decodes a numeric XML character reference.
@@ -290,12 +326,16 @@ final class SvgXmlParser {
         pos = end + 2;
     }
 
-    /// Safely skips `<!DOCTYPE ...>` including any internal `[ ... ]` subset without evaluating entities.
+    /// Safely skips `<!DOCTYPE ...>` including comments and any internal `[ ... ]` subset without evaluating entities.
     private void skipDoctype() {
         pos += 2; // "<!"
         int brackets = 0;
         char quote = 0;
         while (pos < len) {
+            if (quote == 0 && startsWith("<!--")) {
+                skipComment();
+                continue;
+            }
             char ch = advance();
             if (quote != 0) {
                 if (ch == quote) {

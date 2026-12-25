@@ -26,6 +26,7 @@ public abstract class SceneTraversal implements DisplayListSink {
     protected final void resetTransform(float scale) {
         m = 0;
         matrix[0] = matrix[4] = scale;
+        matrix[1] = matrix[2] = matrix[3] = matrix[5] = 0;
     }
 
     /// Pushes in double precision, including large scrolling and glyph offsets.

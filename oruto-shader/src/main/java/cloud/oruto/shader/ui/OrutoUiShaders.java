@@ -65,7 +65,7 @@ public final class OrutoUiShaders {
         static final ShaderBundle BUNDLE = ShaderBundle.compile("OrutoUI", module());
         /// Shared Metal module for runtime compilation.
         static final String MSL = new String(BUNDLE.payload("vs_sdf_box", ShaderTarget.MSL_2_1), StandardCharsets.UTF_8);
-        /// Shared WebGPU module with all eighteen stages.
+        /// Shared WebGPU module with all twenty stages.
         static final String WGSL = new String(BUNDLE.payload("vs_sdf_box", ShaderTarget.WGSL),
                 StandardCharsets.UTF_8);
         /// All entries share the same combined HLSL payload.
@@ -444,7 +444,9 @@ public final class OrutoUiShaders {
     /// Integer addressing keeps repeated columns and microtile borders exact.
     private static Expr strip(Body b, Fragment v) {
         var p = b.let("p", v.pixel());
-        var cell = b.let("cell", sub(cast(UVEC2, floor(p)), cast(UVEC2, xy(v.box))));
+        var zeroCell = b.let("zeroCell", i2(cast(INT, u(0)), cast(INT, u(0))));
+        var cell = b.let("cell", cast(UVEC2, max(zeroCell,
+                sub(cast(IVEC2, floor(p)), cast(IVEC2, xy(v.box))))));
         var pitch = b.let("pitch", cast(UINT, y(v.shape)));
         var width = b.let("width", cast(UINT, z(v.shape)));
         var idx = b.let("idx", add(add(cast(UINT, x(v.shape)), mul(y(cell), pitch)),

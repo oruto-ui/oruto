@@ -47,11 +47,19 @@ final class CpuSurfacePresenterDamageTest implements Surface, SoftwareFrame {
         presenter.present(this, Scene.of(2, metrics().logicalSize(), 2, Color.WHITE, layer), small);
         assertEquals(new IntRect(0, 0, 64, 64), damage);
         assertEquals(7, count);
+
+        // Zero-sized scenes must return false without acquiring a frame.
+        assertFalse(presenter.present(this, Scene.of(3, new Size(0, 45), 2, Color.WHITE, group), null));
+        assertFalse(presenter.present(this, Scene.of(4, new Size(50, 0), 2, Color.WHITE, group), null));
+        assertEquals(7, count);
     }
 
     /// Exposes a single retained lease.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        SoftwarePresentCapability capability = (w, h) -> this;
+        SoftwarePresentCapability capability = (w, h) -> {
+            assertTrue(w > 0 && h > 0, "acquireFrame must not be called for empty dimensions");
+            return this;
+        };
         return type == SoftwarePresentCapability.class ? type.cast(capability) : null;
     }
 

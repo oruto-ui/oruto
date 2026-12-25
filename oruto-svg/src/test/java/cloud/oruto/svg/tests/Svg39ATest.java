@@ -182,13 +182,16 @@ final class Svg39ATest {
         });
     }
 
-    /// Verifies CSS `<style>` specificity (`#id` > `.class` > `tag` < presentation attr < inline `style`)
+    /// Verifies CSS `<style>` specificity (`#id` > `.class` > `tag` > presentation attr, `<` inline `style`)
     /// and dynamic `currentColor` resolution without re-parsing.
     @Test
     void appliesCssSpecificityAndDynamicCurrentColor() {
         String svg = """
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 20">
                   <style>
+                    @media (min-width: 1px) {
+                      .ignored { fill: #000000; }
+                    }
                     rect { fill: #0000ff; }
                     .cls { fill: #00ff00; }
                     #special { fill: #ff0000; }
@@ -196,23 +199,25 @@ final class Svg39ATest {
                   <rect id="special" class="cls" x="0" y="0" width="10" height="20"/>
                   <rect class="cls" x="10" y="0" width="10" height="20" fill="#ffff00"/>
                   <rect class="cls" x="20" y="0" width="10" height="20" style="fill: rebeccapurple"/>
-                  <rect x="30" y="0" width="10" height="20" fill="currentColor"/>
+                  <rect x="30" y="0" width="10" height="20" style="fill: currentColor"/>
+                  <polygon points="40,0 50,0 50,20 40,20" fill="#ffff00"/>
                 </svg>
                 """;
         var doc = SvgDocument.parse(svg);
         assertTrue(doc.usesCurrentColor());
 
-        byte[] redPass = renderRgba(doc.toScene(new Size(40, 20), Color.TRANSPARENT,
+        byte[] redPass = renderRgba(doc.toScene(new Size(50, 20), Color.TRANSPARENT,
                 SvgRenderOptions.DEFAULT.withCurrentColor(Color.srgb8(255, 0, 0, 255))));
-        assertArrayEquals(new int[]{255, 0, 0, 255}, pixelAt(redPass, 40, 5, 10));
-        assertArrayEquals(new int[]{255, 255, 0, 255}, pixelAt(redPass, 40, 15, 10));
-        assertArrayEquals(new int[]{102, 51, 153, 255}, pixelAt(redPass, 40, 25, 10));
-        assertArrayEquals(new int[]{255, 0, 0, 255}, pixelAt(redPass, 40, 35, 10));
+        assertArrayEquals(new int[]{255, 0, 0, 255}, pixelAt(redPass, 50, 5, 10));
+        assertArrayEquals(new int[]{0, 255, 0, 255}, pixelAt(redPass, 50, 15, 10));
+        assertArrayEquals(new int[]{102, 51, 153, 255}, pixelAt(redPass, 50, 25, 10));
+        assertArrayEquals(new int[]{255, 0, 0, 255}, pixelAt(redPass, 50, 35, 10));
+        assertArrayEquals(new int[]{255, 255, 0, 255}, pixelAt(redPass, 50, 45, 10));
 
         // Re-render the exact same SvgDocument with blue currentColor.
-        byte[] bluePass = renderRgba(doc.toScene(new Size(40, 20), Color.TRANSPARENT,
+        byte[] bluePass = renderRgba(doc.toScene(new Size(50, 20), Color.TRANSPARENT,
                 SvgRenderOptions.DEFAULT.withCurrentColor(Color.srgb8(0, 0, 255, 255))));
-        assertArrayEquals(new int[]{0, 0, 255, 255}, pixelAt(bluePass, 40, 35, 10));
+        assertArrayEquals(new int[]{0, 0, 255, 255}, pixelAt(bluePass, 50, 35, 10));
     }
 
     /// Verifies gradients (`href` inheritance, `objectBoundingBox`, `userSpaceOnUse`), `<clipPath>`,
@@ -324,5 +329,62 @@ final class Svg39ATest {
         assertTrue(text.startsWith("%PDF-1.7"), "Expected PDF 1.7 header");
         assertTrue(text.contains("/ShadingType 2"), "Expected linear gradient shading (/ShadingType 2)");
         assertTrue(text.contains("/ShadingType 3"), "Expected radial gradient shading (/ShadingType 3)");
+    }
+
+    /// Verifies bounded raw/.svgz decompression, DAG node limits, empty clipPath, percentage lengths,
+    /// tint alpha/color-space preservation, and malformed token rejection.
+    @Test
+    void enforcesSafetyLimitsEmptyClipPercentagesAndMalformedInputs() throws IOException {
+        String large = "<svg viewBox=\"0 0 10 10\">" + " ".repeat(2048) + "<rect width=\"10\" height=\"10\"/></svg>";
+        var gzOut = new ByteArrayOutputStream();
+        try (var gz = new GZIPOutputStream(gzOut)) {
+            gz.write(large.getBytes(StandardCharsets.UTF_8));
+        }
+        var tiny = new SvgParseOptions(64, 50_000, 16, 96f, 256);
+        assertThrows(SvgException.class, () -> SvgDocument.parse(large.getBytes(StandardCharsets.UTF_8), tiny));
+        assertThrows(SvgException.class, () -> SvgDocument.parse(gzOut.toByteArray(), tiny));
+        assertThrows(SvgException.class, () -> SvgDocument.parse(
+                new java.io.ByteArrayInputStream(large.getBytes(StandardCharsets.UTF_8)), tiny));
+
+        String dag = """
+                <svg viewBox="0 0 10 10">
+                  <defs>
+                    <rect id="n0" width="1" height="1"/>
+                    <g id="n1"><use href="#n0"/><use href="#n0"/></g>
+                    <g id="n2"><use href="#n1"/><use href="#n1"/></g>
+                    <g id="n3"><use href="#n2"/><use href="#n2"/></g>
+                  </defs>
+                  <use href="#n3"/>
+                </svg>
+                """;
+        var fewNodes = new SvgParseOptions(64, 12, 16, 96f);
+        assertThrows(SvgException.class, () -> SvgDocument.parse(dag, fewNodes));
+
+        String emptyClipAndPct = """
+                <!DOCTYPE svg [<!-- comment with > and ' inside doctype -->]>
+                <svg viewBox="0 0 100 50">
+                  <defs><clipPath id="empty"/></defs>
+                  <rect width="100%" height="100%" fill="#0000ff"/>
+                  <rect x="0" y="0" width="50%" height="100%" fill="#ff0000" clip-path="url(#empty)"/>
+                  <title>a &amp; b & c; d</title>
+                </svg>
+                """;
+        var doc = SvgDocument.parse(emptyClipAndPct);
+        byte[] rgba = renderRgba(doc.toScene(new Size(100, 50), Color.TRANSPARENT, SvgRenderOptions.DEFAULT));
+        assertArrayEquals(new int[]{0, 0, 255, 255}, pixelAt(rgba, 100, 25, 25));
+
+        var tinted = doc.toDisplayList(SvgRenderOptions.DEFAULT.withTintOverride(Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 0.5f)));
+        var seenColors = new ArrayList<Color>();
+        tinted.replay(new NoOpSink() {
+            @Override public void fillPath(Path path, FillRule fillRule, Brush brush) {
+                if (brush instanceof cloud.oruto.scene.SolidBrush s) seenColors.add(s.color());
+            }
+        });
+        assertFalse(seenColors.isEmpty());
+        assertEquals(ColorSpace.DISPLAY_P3, seenColors.getFirst().space());
+        assertEquals(0.5f, seenColors.getFirst().alpha(), 1e-4f);
+
+        assertThrows(SvgException.class, () -> SvgDocument.parse("<svg viewBox=\"0 0 10 10\"><polygon points=\"0,0 bad,1\"/></svg>"));
+        assertThrows(SvgException.class, () -> SvgDocument.parse("<svg viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\" transform=\"rotate(1e39)\"/></svg>"));
     }
 }

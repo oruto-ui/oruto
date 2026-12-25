@@ -1,5 +1,6 @@
 package cloud.oruto.shader.tests;
 
+import cloud.oruto.shader.ui.Oruto3dShaders;
 import cloud.oruto.shader.ui.OrutoUiShaders;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -23,18 +24,27 @@ final class SpirvOracleTest {
         Assumptions.assumeTrue(tool.isPresent(), "spirv-val unavailable");
         int count = 0;
         for (var entry : OrutoUiShaders.compileBundle().entries().keySet()) {
-            var file = Files.createTempFile(Path.of("build"), entry, ".spv");
-            try {
-                Files.write(file, OrutoUiShaders.spirvBytes(entry));
-                var check = new ProcessBuilder(tool.orElseThrow().toString(), "--target-env", "vulkan1.1", file.toString())
-                        .redirectErrorStream(true).start();
-                String log = new String(check.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-                assertEquals(0, check.waitFor(), entry + ": " + log);
-                count++;
-            } finally {
-                Files.deleteIfExists(file);
-            }
+            validateOne(tool.orElseThrow(), entry, OrutoUiShaders.spirvBytes(entry));
+            count++;
         }
-        assertEquals(20, count);
+        for (var entry : Oruto3dShaders.compileBundle().entries().keySet()) {
+            validateOne(tool.orElseThrow(), entry, Oruto3dShaders.spirvBytes(entry));
+            count++;
+        }
+        assertEquals(24, count);
+    }
+
+    /// Invokes `spirv-val` for one compiled SPIR-V module.
+    private static void validateOne(Path tool, String entry, byte[] spirv) throws IOException, InterruptedException {
+        var file = Files.createTempFile(Path.of("build"), entry, ".spv");
+        try {
+            Files.write(file, spirv);
+            var check = new ProcessBuilder(tool.toString(), "--target-env", "vulkan1.1", file.toString())
+                    .redirectErrorStream(true).start();
+            String log = new String(check.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            assertEquals(0, check.waitFor(), entry + ": " + log);
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 }

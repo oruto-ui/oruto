@@ -85,4 +85,74 @@ final class GlslEmitterTest {
             }
         }
     }
+
+    /// Checks GLSL lowering regressions, scalar MSL length, and CanonicalSource blendIndex hashing.
+    @Test void emitterAndDigestRegressions() {
+        var bvec2 = cloud.oruto.shader.ir.ShaderType.vector(cloud.oruto.shader.ir.ShaderType.BOOL, 2);
+        var tex = new cloud.oruto.shader.ir.TextureBinding("tex", 0, 0, 0, cloud.oruto.shader.ir.ShaderType.FLOAT);
+        var helper = new cloud.oruto.shader.ir.ShaderFunction("pick", null,
+                List.of(new cloud.oruto.shader.ir.Parameter("a", cloud.oruto.shader.ir.ShaderType.FLOAT),
+                        new cloud.oruto.shader.ir.Parameter("b", cloud.oruto.shader.ir.ShaderType.FLOAT)),
+                cloud.oruto.shader.ir.ShaderType.INT, List.of(), List.of(), List.of(
+                        new cloud.oruto.shader.ir.Stmt.If(new cloud.oruto.shader.ir.Expr.BoolLit(true),
+                                List.of(new cloud.oruto.shader.ir.Stmt.Discard()), List.of()),
+                        new cloud.oruto.shader.ir.Stmt.Return(new cloud.oruto.shader.ir.Expr.IntLit(1))));
+        var out0 = new cloud.oruto.shader.ir.StageOutput("c0", cloud.oruto.shader.ir.ShaderType.VEC4,
+                null, 0, "SV_Target", 0, false, false, 0);
+        var out1 = new cloud.oruto.shader.ir.StageOutput("c1", cloud.oruto.shader.ir.ShaderType.VEC4,
+                null, 1, "SV_Target", 1, false, false, 0);
+        var entry = new cloud.oruto.shader.ir.ShaderFunction("ps_mrt", ShaderStage.FRAGMENT, List.of(), null,
+                List.of(), List.of(out0, out1), List.of(
+                        new cloud.oruto.shader.ir.Stmt.VarDecl("m", cloud.oruto.shader.ir.ShaderType.FLOAT,
+                                new cloud.oruto.shader.ir.Expr.Binary(cloud.oruto.shader.ir.BinaryOp.MOD,
+                                        new cloud.oruto.shader.ir.Expr.FloatLit(5f),
+                                        new cloud.oruto.shader.ir.Expr.FloatLit(2f))),
+                        new cloud.oruto.shader.ir.Stmt.VarDecl("l", cloud.oruto.shader.ir.ShaderType.FLOAT,
+                                new cloud.oruto.shader.ir.Expr.IntrinsicCall(cloud.oruto.shader.ir.Intrinsic.LENGTH,
+                                        List.of(new cloud.oruto.shader.ir.Expr.VarRef("m", cloud.oruto.shader.ir.ShaderType.FLOAT)))),
+                        new cloud.oruto.shader.ir.Stmt.VarDecl("nb", bvec2,
+                                new cloud.oruto.shader.ir.Expr.Unary(cloud.oruto.shader.ir.UnaryOp.NOT,
+                                        new cloud.oruto.shader.ir.Expr.Construct(bvec2, List.of(
+                                                new cloud.oruto.shader.ir.Expr.BoolLit(true),
+                                                new cloud.oruto.shader.ir.Expr.BoolLit(false))))),
+                        new cloud.oruto.shader.ir.Stmt.VarDecl("sz", cloud.oruto.shader.ir.ShaderType.UVEC2,
+                                new cloud.oruto.shader.ir.Expr.TexDimensions(tex)),
+                        new cloud.oruto.shader.ir.Stmt.VarDecl("h", cloud.oruto.shader.ir.ShaderType.INT,
+                                new cloud.oruto.shader.ir.Expr.Call("pick", cloud.oruto.shader.ir.ShaderType.INT,
+                                        List.of(new cloud.oruto.shader.ir.Expr.VarRef("l", cloud.oruto.shader.ir.ShaderType.FLOAT),
+                                                new cloud.oruto.shader.ir.Expr.FloatLit(1f)))),
+                        new cloud.oruto.shader.ir.Stmt.StageOutputWrite(out0,
+                                new cloud.oruto.shader.ir.Expr.Construct(cloud.oruto.shader.ir.ShaderType.VEC4,
+                                        List.of(new cloud.oruto.shader.ir.Expr.FloatLit(1f)))),
+                        new cloud.oruto.shader.ir.Stmt.StageOutputWrite(out1,
+                                new cloud.oruto.shader.ir.Expr.Construct(cloud.oruto.shader.ir.ShaderType.VEC4,
+                                        List.of(new cloud.oruto.shader.ir.Expr.FloatLit(0f)))),
+                        new cloud.oruto.shader.ir.Stmt.Return(null)));
+        var mod = new cloud.oruto.shader.ir.ShaderModule("RegTest", List.of(), List.of(tex), List.of(),
+                List.of(helper, entry));
+        String glsl = GlslEmitter.emit(mod, "ps_mrt", GlslProfile.GLSL_330);
+        assertTrue(glsl.contains("uvec2(textureSize(tex, 0))"), glsl);
+        assertTrue(glsl.contains("trunc("), glsl);
+        assertTrue(glsl.contains("not("), glsl);
+        assertTrue(glsl.contains("return 0;"), glsl);
+        assertTrue(glsl.contains("layout(location = 0) out vec4 fragOut0;"), glsl);
+        assertTrue(glsl.contains("layout(location = 1) out vec4 fragOut1;"), glsl);
+
+        String msl = cloud.oruto.shader.emit.MslEmitter.emit(mod, "ps_mrt");
+        assertTrue(msl.contains("abs(v_m)"), msl);
+
+        var d0 = cloud.oruto.shader.bundle.ShaderBundle.sourceDigest(new cloud.oruto.shader.ir.ShaderModule("D",
+                List.of(), List.of(), List.of(), List.of(new cloud.oruto.shader.ir.ShaderFunction("ps",
+                        ShaderStage.FRAGMENT, List.of(), null, List.of(),
+                        List.of(new cloud.oruto.shader.ir.StageOutput("c", cloud.oruto.shader.ir.ShaderType.VEC4,
+                                cloud.oruto.shader.ir.ShaderBuiltIn.FRAG_COLOR, 0, "SV_Target", 0, false, false, 0)),
+                        List.of(new cloud.oruto.shader.ir.Stmt.Return(null))))));
+        var d1 = cloud.oruto.shader.bundle.ShaderBundle.sourceDigest(new cloud.oruto.shader.ir.ShaderModule("D",
+                List.of(), List.of(), List.of(), List.of(new cloud.oruto.shader.ir.ShaderFunction("ps",
+                        ShaderStage.FRAGMENT, List.of(), null, List.of(),
+                        List.of(new cloud.oruto.shader.ir.StageOutput("c", cloud.oruto.shader.ir.ShaderType.VEC4,
+                                cloud.oruto.shader.ir.ShaderBuiltIn.FRAG_COLOR, 0, "SV_Target", 0, false, false, 1)),
+                        List.of(new cloud.oruto.shader.ir.Stmt.Return(null))))));
+        assertFalse(java.util.Arrays.equals(d0, d1), "CanonicalSource digest must include output blendIndex");
+    }
 }

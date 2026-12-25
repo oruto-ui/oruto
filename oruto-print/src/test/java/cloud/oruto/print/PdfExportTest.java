@@ -428,4 +428,55 @@ class PdfExportTest {
         assertTrue(text.contains("/CreationDate (D:20261225120000Z)"));
         assertTrue(objects.stream().anyMatch(o -> o.dict.contains("/Type /Catalog")));
     }
+
+    /// Verifies inset shadow ring, scroll viewport offset, nested blend reset, negative dash normalization,
+    /// gradient stop padding, and per-run font eligibility when sharing a font resource ID.
+    @Test void pdfEmissionRegressions() {
+        FontFace face = buildTestTrueTypeFont();
+        var fontId = new FontResourceId(9);
+        int[] gids = {'A', 'B'};
+        float[] xs = {0f, 10f}, ys = {0f, 0f};
+        var normalRun = GlyphRun.of(fontId, 14f, GlyphOrientation.HORIZONTAL_0, gids, xs, ys, new Rect(0, -14, 20, 16));
+        var boldRun = GlyphRun.of(fontId, 14f, GlyphOrientation.HORIZONTAL_0, gids, xs, ys,
+                new Rect(0, -14, 20, 16), VariationCoordinates.DEFAULT, true, 0f);
+        var resources = new PdfResources(id -> id.equals(fontId) ? face : null, PdfImageResolver.EMPTY);
+
+        var dl = DisplayList.record(c -> {
+            c.drawShadow(RoundedRect.of(10, 10, 100, 50, 6f),
+                    new Shadow(2, 2, 0, 4, Color.argb8(0x66000000), true));
+            c.strokePath(Path.builder().addRect(new Rect(10, 80, 60, 20)).build(),
+                    Stroke.width(2f).dashed(6f, 4f).dashOffset(-3f), Brush.solid(Color.BLACK));
+            c.fillRect(new Rect(10, 120, 100, 20),
+                    new LinearGradient(new Point(10, 120), new Point(110, 120),
+                            List.of(new ColorStop(0.25f, Color.argb8(0xffff0000)),
+                                    new ColorStop(0.75f, Color.argb8(0xff0000ff))),
+                            GradientSpread.CLAMP, GradientInterpolation.LINEAR_SRGB));
+            c.withLayer(LayerSpec.of(0.5f, BlendMode.MULTIPLY), outer ->
+                    outer.withLayer(LayerSpec.of(0.5f, BlendMode.SRC_OVER), inner ->
+                            inner.fillRect(new Rect(120, 10, 40, 40), Brush.solid(Color.BLACK))));
+            c.drawGlyphRun(normalRun, 10, 170, Brush.solid(Color.BLACK));
+            c.drawGlyphRun(boldRun, 10, 195, Brush.solid(Color.BLACK));
+        });
+        var scrolled = new cloud.oruto.scene.tree.ScrollNode(2, new Rect(50, 40, 200, 220), 10, 5,
+                new DisplayListNode(1, Point.ZERO, dl));
+        byte[] pdf = PdfDocument.create().addPage(Scene.of(1, new Size(300, 300), 1f, Color.WHITE, scrolled))
+                .toByteArray(resources);
+        var objects = parseAndVerify(pdf);
+        String whole = new String(pdf, StandardCharsets.ISO_8859_1);
+        assertTrue(whole.contains("/BM /Normal"), "Nested SRC_OVER inside MULTIPLY must emit /BM /Normal");
+        assertTrue(whole.contains("/ca 0.25"), "Nested 0.5x0.5 layer opacity must compose to 0.25");
+        assertTrue(whole.contains("/FunctionType 3"), "Unpadded linear-sRGB gradient must stitch padded [0, 1] stops");
+
+        String content = objects.stream()
+                .filter(o -> o.rawStream.length > 0 && !o.dict.contains("/Image") && !o.dict.contains("/Length1")
+                        && !new String(o.decodedStream(), StandardCharsets.ISO_8859_1).contains("begincmap"))
+                .map(o -> new String(o.decodedStream(), StandardCharsets.ISO_8859_1))
+                .findFirst().orElseThrow();
+        verifyContentStreamBalance(content);
+        assertTrue(content.contains("1 0 0 1 40 35 cm"), "ScrollNode must offset by viewport origin minus scroll");
+        assertTrue(content.contains("f*\n"), "Inset shadow must use even-odd ring fill");
+        assertTrue(content.contains("[6 4] 7 d\n"), "Negative dash offset -3 over period 10 must normalize to 7");
+        assertEquals(1, content.split("BT\n", -1).length - 1,
+                "Synthetic bold run sharing fontId must fall back to outlines instead of embedded BT/ET");
+    }
 }

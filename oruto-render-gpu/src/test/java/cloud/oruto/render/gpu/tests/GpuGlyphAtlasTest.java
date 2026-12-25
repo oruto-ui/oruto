@@ -5,12 +5,7 @@ import cloud.oruto.base.geometry.*;
 import cloud.oruto.base.resource.*;
 import cloud.oruto.render.gpu.*;
 import cloud.oruto.scene.*;
-import cloud.oruto.scene.geometry.PathFlattener;
-import cloud.oruto.scene.strips.*;
-import cloud.oruto.scene.tree.*;
 import cloud.oruto.spi.gpu.*;
-import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -92,7 +87,4 @@ class GpuGlyphAtlasTest {
             assertEquals(8, count[0]);
         }
     }
-
-    /// Nonuniform sampling or vector paint must preserve the original outline path.
-
 }

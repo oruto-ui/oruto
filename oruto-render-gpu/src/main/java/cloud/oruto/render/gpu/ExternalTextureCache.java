@@ -19,6 +19,8 @@ final class ExternalTextureCache {
     private final ArrayList<Runnable> releases = new ArrayList<>();
     /// Dirty offscreen 3D passes scheduled to execute before the main 2D UI pass.
     private final ArrayList<Pending3d> pending3d = new ArrayList<>();
+    /// Pending 3D revisions promoted only after frame submission succeeds.
+    private final Map<ExternalSurfaceId, Long> pending3dRevisions = new HashMap<>();
     /// Current sampled resource and optional companion depth buffer for 3D surfaces.
     @NotNullByDefault
     record Entry(GpuTexture texture, boolean premultiplied, long revision, @Nullable ImportedTexture imported,
@@ -92,7 +94,10 @@ final class ExternalTextureCache {
                 }
             }
             pending3d.add(new Pending3d(r3d.producer(), color, depth));
-            next = new Entry(color, true, r3d.revision(), null, null, depth);
+            pending3dRevisions.put(id, r3d.revision());
+            // Keep the previously committed revision until submission succeeds so failures retry next frame.
+            long committed = reuse ? old.revision : Long.MIN_VALUE;
+            next = new Entry(color, true, committed, null, null, depth);
         } else {
             var f = ((GpuExternalSurface.SharedSurface) source).frame();
             boolean reuse = old != null && old.imported != null && old.imported.descriptor().equals(f.descriptor());
@@ -138,9 +143,23 @@ final class ExternalTextureCache {
         }
     }
 
+    /// Promotes queued 3D surface revisions once the command buffer submits successfully.
+    void commitSubmitted() {
+        if (pending3dRevisions.isEmpty()) return;
+        for (var e : pending3dRevisions.entrySet()) {
+            @Nullable Entry current = entries.get(e.getKey());
+            if (current != null && current.depth != null) {
+                entries.put(e.getKey(), new Entry(current.texture, current.premultiplied,
+                        e.getValue(), current.imported, current.callback, current.depth));
+            }
+        }
+        pending3dRevisions.clear();
+    }
+
     /// Enqueues all releases behind the last possible read.
     void finish(long fence) {
         pending3d.clear();
+        pending3dRevisions.clear();
         for (int i = 0; i < releases.size(); i++)
             atlas.tracker.retireOwned(atlas.device.primaryQueue(), fence, releases.get(i));
         releases.clear();

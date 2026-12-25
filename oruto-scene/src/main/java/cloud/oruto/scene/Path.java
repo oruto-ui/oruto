@@ -86,8 +86,13 @@ public final class Path {
         float[] result = new float[coords.length];
         for (int i = 0; i < coords.length; i += 2) {
             float x = coords[i], y = coords[i + 1];
-            result[i] = transform.m00() * x + transform.m01() * y + transform.m02();
-            result[i + 1] = transform.m10() * x + transform.m11() * y + transform.m12();
+            float tx = transform.m00() * x + transform.m01() * y + transform.m02();
+            float ty = transform.m10() * x + transform.m11() * y + transform.m12();
+            if (!Float.isFinite(tx) || !Float.isFinite(ty)) {
+                throw new IllegalArgumentException("Nonfinite transformed path coordinate");
+            }
+            result[i] = tx;
+            result[i + 1] = ty;
         }
         return new Path(verbs, result);
     }

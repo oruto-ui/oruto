@@ -86,7 +86,7 @@ final class SvgCss {
                 break;
             }
             String selectorList = css.substring(i, open).trim();
-            int close = css.indexOf('}', open + 1);
+            int close = findMatchingBrace(css, open);
             if (close < 0) {
                 break;
             }
@@ -108,6 +108,31 @@ final class SvgCss {
                 out.add(new Rule(sel, spec, out.size(), decls));
             }
         }
+    }
+
+    /// Finds the closing `}` matching the `{` at `openIndex`, respecting nested blocks and quotes.
+    private static int findMatchingBrace(String css, int openIndex) {
+        int depth = 0;
+        char quote = 0;
+        for (int i = openIndex; i < css.length(); i++) {
+            char ch = css.charAt(i);
+            if (quote != 0) {
+                if (ch == '\\' && i + 1 < css.length()) {
+                    i++;
+                } else if (ch == quote) {
+                    quote = 0;
+                }
+            } else if (ch == '"' || ch == '\'') {
+                quote = ch;
+            } else if (ch == '{') {
+                depth++;
+            } else if (ch == '}') {
+                if (--depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     /// Parses a CSS declaration list (from a rule body or inline `style` attribute).

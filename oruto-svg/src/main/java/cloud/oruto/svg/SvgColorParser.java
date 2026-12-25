@@ -109,8 +109,8 @@ final class SvgColorParser {
     /// Parses comma or CSS Color 4 space/`/` `rgb(...)` / `rgba(...)`.
     private static @Nullable Color parseRgb(String s) {
         int open = s.indexOf('(');
-        int close = s.lastIndexOf(')');
-        if (open < 0 || close <= open) {
+        int close = s.indexOf(')', open + 1);
+        if (open < 0 || close <= open || close != s.length() - 1) {
             return null;
         }
         String[] parts = splitFuncArgs(s.substring(open + 1, close));
@@ -122,6 +122,9 @@ final class SvgColorParser {
             float g = parseRgbComponent(parts[1]);
             float b = parseRgbComponent(parts[2]);
             float a = parts.length == 4 ? parseAlpha(parts[3]) : 1f;
+            if (!Float.isFinite(r) || !Float.isFinite(g) || !Float.isFinite(b) || !Float.isFinite(a)) {
+                return null;
+            }
             return Color.srgb(r, g, b, a);
         } catch (NumberFormatException ignored) {
             return null;
@@ -130,17 +133,20 @@ final class SvgColorParser {
 
     /// Parses one RGB channel (`0..255` or `0%..100%`).
     private static float parseRgbComponent(String token) {
-        if (token.endsWith("%")) {
-            return Math.clamp(Float.parseFloat(token.substring(0, token.length() - 1)) / 100f, 0f, 1f);
+        float value = token.endsWith("%")
+                ? Float.parseFloat(token.substring(0, token.length() - 1)) / 100f
+                : Float.parseFloat(token) / 255f;
+        if (!Float.isFinite(value)) {
+            throw new NumberFormatException("Non-finite RGB component");
         }
-        return Math.clamp(Float.parseFloat(token) / 255f, 0f, 1f);
+        return Math.clamp(value, 0f, 1f);
     }
 
     /// Parses comma or CSS Color 4 space/`/` `hsl(...)` / `hsla(...)`.
     private static @Nullable Color parseHsl(String s) {
         int open = s.indexOf('(');
-        int close = s.lastIndexOf(')');
-        if (open < 0 || close <= open) {
+        int close = s.indexOf(')', open + 1);
+        if (open < 0 || close <= open || close != s.length() - 1) {
             return null;
         }
         String[] parts = splitFuncArgs(s.substring(open + 1, close));
@@ -149,8 +155,8 @@ final class SvgColorParser {
         }
         try {
             float h = parseHue(parts[0]);
-            float sat = Math.clamp(parsePercent(parts[1]), 0f, 1f);
-            float lig = Math.clamp(parsePercent(parts[2]), 0f, 1f);
+            float sat = parseUnitClamped(parts[1]);
+            float lig = parseUnitClamped(parts[2]);
             float a = parts.length == 4 ? parseAlpha(parts[3]) : 1f;
             return hslToColor(h, sat, lig, a);
         } catch (NumberFormatException ignored) {
@@ -172,8 +178,20 @@ final class SvgColorParser {
         } else {
             deg = Float.parseFloat(token);
         }
+        if (!Float.isFinite(deg)) {
+            throw new NumberFormatException("Non-finite hue");
+        }
         float mod = deg % 360f;
         return mod < 0f ? mod + 360f : mod;
+    }
+
+    /// Parses a finite unit or percentage token clamped to `[0, 1]`.
+    private static float parseUnitClamped(String token) {
+        float value = parsePercent(token);
+        if (!Float.isFinite(value)) {
+            throw new NumberFormatException("Non-finite percentage");
+        }
+        return Math.clamp(value, 0f, 1f);
     }
 
     /// Parses a percentage token as a unit float (`50%` -> `0.5f`).
@@ -186,7 +204,7 @@ final class SvgColorParser {
 
     /// Parses an alpha token (`0..1` or `0%..100%`).
     private static float parseAlpha(String token) {
-        return Math.clamp(parsePercent(token), 0f, 1f);
+        return parseUnitClamped(token);
     }
 
     /// Converts HSL (`h` in `[0, 360)`, `s`/`l` in `[0, 1]`) to sRGB {@link Color}.

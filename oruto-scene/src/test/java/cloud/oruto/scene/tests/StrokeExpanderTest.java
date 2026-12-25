@@ -83,17 +83,14 @@ class StrokeExpanderTest {
         // Compute non-zero winding at the square center (5, 5).
         var pts = new java.util.ArrayList<float[]>();
         var starts = new java.util.ArrayList<Integer>();
-        final float[] cur = new float[2];
         final int[] start = {0};
         expanded.forEach(new cloud.oruto.scene.PathSink() {
             @Override public void moveTo(float x, float y) {
                 start[0] = pts.size();
                 starts.add(start[0]);
-                cur[0] = x; cur[1] = y;
                 pts.add(new float[]{x, y});
             }
             @Override public void lineTo(float x, float y) {
-                cur[0] = x; cur[1] = y;
                 pts.add(new float[]{x, y});
             }
             @Override public void quadTo(float x1, float y1, float x, float y) { lineTo(x, y); }

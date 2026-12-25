@@ -26,6 +26,7 @@ final class TileBinner {
         Arrays.fill(backdrop, edges.minRow & ~3, n, 0);
         for (int i = 0; i < edges.size; i++) {
             double x = edges.x0[i], y = edges.y0[i], end = edges.y1[i];
+            if (y == end) continue;
             double slope = (edges.x1[i] - x) / (end - y);
             double low = Math.min(y, end), high = Math.max(y, end);
             for (int row = (int) low; row < high; row++) {

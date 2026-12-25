@@ -42,6 +42,12 @@ final class Commands extends CommandTable {
 
     /// Physical position, UV and premultiplied color per triangle vertex.
     float[] vertices = new float[0];
+    /// Live vertex count in {@link #vertices} (8 floats per vertex).
+    private int vertexCount;
+    /// Active layer command indices for O(1) push/pop pairing.
+    private int[] layerStack = new int[16];
+    /// Current depth in {@link #layerStack}.
+    private int layerDepth;
 
     /// Bins individual triangles with device-space bounds.
     @Override public void drawTriangleMesh(cloud.oruto.scene.TriangleMesh mesh) {
@@ -49,7 +55,12 @@ final class Commands extends CommandTable {
         if (mesh.textureId() != null && source == null) return;
         for (int j = 0; j < mesh.triangleCount(); j++) {
             int i = command(MESH);
-            if (vertices.length < (i+1)*24) vertices = Arrays.copyOf(vertices, kind.length*24);
+            int base = vertexCount * 8;
+            if (vertices.length < base + 24) {
+                vertices = Arrays.copyOf(vertices, Math.max(base + 24, Math.max(192, vertices.length * 2)));
+            }
+            first[i] = base;
+            vertexCount += 3;
             image[i] = source;
             sampling[i] = mesh.sampling();
             sx[i] = sy[i] = 0;
@@ -61,7 +72,7 @@ final class Commands extends CommandTable {
             top[i] = height;
             right[i] = bottom[i] = 0;
             for (int k = 0; k < 3; k++) {
-                int id = mesh.index(j*3+k), p = i*24+k*8;
+                int id = mesh.index(j*3+k), p = base+k*8;
                 float x = mesh.x(id), y = mesh.y(id);
                 float px = (float)(matrix[m]*x + matrix[m+1]*y + matrix[m+2]);
                 float py = (float)(matrix[m+3]*x + matrix[m+4]*y + matrix[m+5]);
@@ -103,7 +114,7 @@ final class Commands extends CommandTable {
         this.resources = resources;
         width = target.width();
         height = target.height();
-        count = halo = 0;
+        count = halo = vertexCount = layerDepth = 0;
         strips.reset();
         displayScale = factor;
         isolation = 0;
@@ -251,23 +262,19 @@ final class Commands extends CommandTable {
         int limit = Math.max(width, height);
         radius[i] = Math.clamp(r, 0, limit);
         halo = (int) Math.min(limit, (long) halo + radius[i] * 3L);
+        if (layerDepth == layerStack.length) layerStack = Arrays.copyOf(layerStack, layerDepth * 2);
+        layerStack[layerDepth++] = i;
     }
 
     /// Composites the current layer.
     @Override
     public void popLayer() {
+        if (layerDepth == 0) throw new IllegalStateException("Unmatched layer");
         isolation--;
         int i = add(END);
-        int depth = 0;
-        for (int j = i - 1; j >= 0; j--) {
-            if (kind[j] == END) depth++;
-            if (kind[j] == LAYER && depth-- == 0) {
-                first[i] = j;
-                if (inset[j]) popClip();
-                return;
-            }
-        }
-        throw new IllegalStateException("Unmatched layer");
+        int j = layerStack[--layerDepth];
+        first[i] = j;
+        if (inset[j]) popClip();
     }
 
     /// Fills a rectangle.

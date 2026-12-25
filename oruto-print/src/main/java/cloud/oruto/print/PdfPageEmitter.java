@@ -53,6 +53,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -98,7 +99,7 @@ final class PdfPageEmitter implements DisplayListSink {
                 name = "GS" + (gsNames.size() + 1);
                 String body = "<< /Type /ExtGState /ca " + PdfObjectWriter.num(ca / 1000.0)
                         + " /CA " + PdfObjectWriter.num(cap / 1000.0)
-                        + (blendMode.equals("Normal") ? "" : " /BM /" + blendMode) + " >>";
+                        + " /BM /" + blendMode + " >>";
                 try {
                     int id = writer.addObject(body);
                     gsNames.put(key, name);
@@ -123,10 +124,14 @@ final class PdfPageEmitter implements DisplayListSink {
     final Map<String, Integer> pageShadings = new LinkedHashMap<>();
     /// Inherited opacity stack aligned with {@code q} / {@code Q} saves.
     private final Deque<Float> alphaStack = new ArrayDeque<>();
+    /// Inherited PDF blend mode stack aligned with {@code q} / {@code Q} saves.
+    private final Deque<String> blendStack = new ArrayDeque<>();
     /// Reusable scratch buffer for glyph outline extraction.
     private final GlyphOutlineScratch outlineScratch = new GlyphOutlineScratch();
     /// Current inherited opacity in {@code [0, 1]}.
     private float currentAlpha = 1f;
+    /// Current inherited PDF blend mode name.
+    private String currentBlendMode = "Normal";
 
     /// Creates an emitter for one page.
     PdfPageEmitter(SharedState shared) {
@@ -170,6 +175,7 @@ final class PdfPageEmitter implements DisplayListSink {
         // Clip strictly to the printable area inside margins.
         append("q\n");
         alphaStack.push(currentAlpha);
+        blendStack.push(currentBlendMode);
         float clipBottom = pageH - margins.topPt() - printableH;
         append(PdfObjectWriter.num(margins.leftPt())).append(' ')
                 .append(PdfObjectWriter.num(clipBottom)).append(' ')
@@ -184,6 +190,7 @@ final class PdfPageEmitter implements DisplayListSink {
         visitNode(scene.root());
 
         currentAlpha = alphaStack.pop();
+        currentBlendMode = blendStack.pop();
         append("Q\n");
         return out.toString().getBytes(StandardCharsets.ISO_8859_1);
     }
@@ -203,7 +210,8 @@ final class PdfPageEmitter implements DisplayListSink {
             }
             case ScrollNode s -> {
                 pushRectClip(s.viewport().x(), s.viewport().y(), s.viewport().width(), s.viewport().height());
-                pushTransform(1, 0, (float) -s.scrollX(), 0, 1, (float) -s.scrollY());
+                pushTransform(1, 0, (float) (s.viewport().x() - s.scrollX()),
+                        0, 1, (float) (s.viewport().y() - s.scrollY()));
                 visitNode(s.child());
                 popTransform();
                 popClip();
@@ -247,16 +255,18 @@ final class PdfPageEmitter implements DisplayListSink {
         }
     }
 
-    /// Saves graphics state and tracks inherited alpha.
+    /// Saves graphics state and tracks inherited alpha and blend mode.
     private void save() {
         append("q\n");
         alphaStack.push(currentAlpha);
+        blendStack.push(currentBlendMode);
     }
 
-    /// Restores graphics state and inherited alpha.
+    /// Restores graphics state and inherited alpha and blend mode.
     private void restore() {
         append("Q\n");
         if (!alphaStack.isEmpty()) currentAlpha = alphaStack.pop();
+        if (!blendStack.isEmpty()) currentBlendMode = blendStack.pop();
     }
 
     @Override
@@ -315,11 +325,13 @@ final class PdfPageEmitter implements DisplayListSink {
                     .append(" re W n\n");
         }
         String pdfBlend = mapBlendMode(blendMode);
-        if (opacity < 1f || !pdfBlend.equals("Normal")) {
-            String gs = shared.extGState(opacity, opacity, pdfBlend, pageExtGStates);
+        float nextAlpha = currentAlpha * opacity;
+        if (opacity < 1f || !pdfBlend.equals(currentBlendMode)) {
+            String gs = shared.extGState(nextAlpha, nextAlpha, pdfBlend, pageExtGStates);
             append('/').append(gs).append(" gs\n");
-            currentAlpha *= opacity;
         }
+        currentAlpha = nextAlpha;
+        currentBlendMode = pdfBlend;
     }
 
     @Override
@@ -419,8 +431,29 @@ final class PdfPageEmitter implements DisplayListSink {
         if (inset) {
             emitRoundedRectPath(x, y, width, height, tl, tr, br, bl);
             append("W n\n");
-        }
-        if (blurRadius <= 0.5f) {
+            if (blurRadius <= 0.5f) {
+                emitSolidFillState(color, 1f);
+                emitInsetRing(x, y, width, height, tl, tr, br, bl, sx, sy, sw, sh, stl, str, sbr, sbl);
+            } else {
+                float totalWeight = 0f;
+                float[] weights = new float[SHADOW_SIGMA_STEPS.length];
+                for (int i = 0; i < SHADOW_SIGMA_STEPS.length; i++) {
+                    float s = SHADOW_SIGMA_STEPS[i];
+                    weights[i] = (float) Math.exp(-s * s * 1.4);
+                    totalWeight += weights[i];
+                }
+                for (int i = SHADOW_SIGMA_STEPS.length - 1; i >= 0; i--) {
+                    float shrink = SHADOW_SIGMA_STEPS[i] * blurRadius * 0.75f;
+                    float layerAlpha = color.alpha() * (weights[i] / totalWeight) * 0.9f;
+                    if (layerAlpha <= 0.002f) continue;
+                    emitSolidFillState(Color.of(color.space(), color.c0(), color.c1(), color.c2(), layerAlpha), 1f);
+                    emitInsetRing(x, y, width, height, tl, tr, br, bl,
+                            sx + shrink, sy + shrink, sw - shrink * 2f, sh - shrink * 2f,
+                            Math.max(0f, stl - shrink), Math.max(0f, str - shrink),
+                            Math.max(0f, sbr - shrink), Math.max(0f, sbl - shrink));
+                }
+            }
+        } else if (blurRadius <= 0.5f) {
             emitSolidFillState(color, 1f);
             emitRoundedRectPath(sx, sy, Math.max(0f, sw), Math.max(0f, sh), stl, str, sbr, sbl);
             append("f\n");
@@ -445,6 +478,20 @@ final class PdfPageEmitter implements DisplayListSink {
             }
         }
         restore();
+    }
+
+    /// Fills the even-odd region between the outer clip box and the unshadowed inner hole.
+    private void emitInsetRing(float ox, float oy, float ow, float oh,
+                               float otl, float otr, float obr, float obl,
+                               float ix, float iy, float iw, float ih,
+                               float itl, float itr, float ibr, float ibl) {
+        emitRoundedRectPath(ox, oy, ow, oh, otl, otr, obr, obl);
+        if (iw > 0f && ih > 0f) {
+            emitRoundedRectPath(ix, iy, iw, ih, itl, itr, ibr, ibl);
+            append("f*\n");
+        } else {
+            append("f\n");
+        }
     }
 
     @Override
@@ -473,12 +520,20 @@ final class PdfPageEmitter implements DisplayListSink {
         append(cap).append(" J ").append(join).append(" j ")
                 .append(PdfObjectWriter.num(stroke.miterLimit())).append(" M\n");
         if (stroke.isDashed()) {
+            double period = 0.0;
             append('[');
             for (int i = 0; i < stroke.dashCount(); i++) {
                 if (i > 0) append(' ');
-                append(PdfObjectWriter.num(stroke.dashLength(i)));
+                float length = stroke.dashLength(i);
+                period += length;
+                append(PdfObjectWriter.num(length));
             }
-            append("] ").append(PdfObjectWriter.num(stroke.dashOffset())).append(" d\n");
+            if ((stroke.dashCount() & 1) != 0) period *= 2.0;
+            double offset = stroke.dashOffset();
+            if (period > 0.0 && offset < 0.0) {
+                offset = ((offset % period) + period) % period;
+            }
+            append("] ").append(PdfObjectWriter.num(offset)).append(" d\n");
         }
         emitPath(path);
         append("S\n");
@@ -517,7 +572,8 @@ final class PdfPageEmitter implements DisplayListSink {
         if (run.isEmpty()) return;
         @Nullable var embedded = shared.fonts.find(run.fontId());
         @Nullable var face = shared.fonts.resolveFace(run.fontId());
-        boolean canEmbedRun = embedded != null && brush instanceof SolidBrush && face != null;
+        boolean canEmbedRun = embedded != null && brush instanceof SolidBrush && face != null
+                && shared.fonts.isRunEligible(run, face);
         if (canEmbedRun && ((SolidBrush) brush).color().alpha() <= 0f) return;
 
         if (canEmbedRun) {
@@ -585,8 +641,9 @@ final class PdfPageEmitter implements DisplayListSink {
     private void emitImageDraw(PdfImageEncoder.EmbeddedImage img, float x, float y, float w, float h, float opacity) {
         pageImages.put(img.resourceName, img.objectId);
         save();
-        if (opacity < 1f) {
-            String gs = shared.extGState(opacity, opacity, "Normal", pageExtGStates);
+        float effective = currentAlpha * opacity;
+        if (effective < 1f) {
+            String gs = shared.extGState(effective, effective, currentBlendMode, pageExtGStates);
             append('/').append(gs).append(" gs\n");
         }
         // Row 0 of PDF image data sits at y=1 of the unit square, so flip Y by -h and shift to y+h.
@@ -712,8 +769,9 @@ final class PdfPageEmitter implements DisplayListSink {
         }
         if (maxAlpha <= 0f) return;
         float uniformAlpha = (maxAlpha - minAlpha < 0.005f) ? maxAlpha : 1f;
-        if (uniformAlpha < 1f) {
-            String gs = shared.extGState(uniformAlpha, uniformAlpha, "Normal", pageExtGStates);
+        float effectiveAlpha = currentAlpha * uniformAlpha;
+        if (effectiveAlpha < 1f) {
+            String gs = shared.extGState(effectiveAlpha, effectiveAlpha, currentBlendMode, pageExtGStates);
             append('/').append(gs).append(" gs\n");
         }
         try {
@@ -744,9 +802,9 @@ final class PdfPageEmitter implements DisplayListSink {
         }
     }
 
-    /// Samples OKLab gradient intervals into smooth sRGB stops for PDF DeviceRGB shading functions.
+    /// Samples OKLab or linear-sRGB gradient intervals into smooth sRGB stops for PDF DeviceRGB shadings.
     private static List<ColorStop> expandStops(List<ColorStop> stops, GradientInterpolation interpolation) {
-        if (interpolation != GradientInterpolation.OKLAB || stops.size() < 2) return stops;
+        if (interpolation == GradientInterpolation.SRGB || stops.size() < 2) return stops;
         var out = new ArrayList<ColorStop>();
         for (int i = 0; i < stops.size() - 1; i++) {
             var a = stops.get(i);
@@ -756,18 +814,33 @@ final class PdfPageEmitter implements DisplayListSink {
                 out.add(b);
                 continue;
             }
-            var labA = a.color().toOklab();
-            var labB = b.color().toOklab();
             int steps = 8;
-            for (int k = 1; k < steps; k++) {
-                float t = k / (float) steps;
-                float off = a.offset() + (b.offset() - a.offset()) * t;
-                var c = Color.oklab(
-                        labA.l() + (labB.l() - labA.l()) * t,
-                        labA.a() + (labB.a() - labA.a()) * t,
-                        labA.b() + (labB.b() - labA.b()) * t,
-                        a.color().alpha() + (b.color().alpha() - a.color().alpha()) * t).toSrgb();
-                out.add(new ColorStop(off, c));
+            if (interpolation == GradientInterpolation.OKLAB) {
+                var labA = a.color().toOklab();
+                var labB = b.color().toOklab();
+                for (int k = 1; k < steps; k++) {
+                    float t = k / (float) steps;
+                    float off = a.offset() + (b.offset() - a.offset()) * t;
+                    var c = Color.oklab(
+                            labA.l() + (labB.l() - labA.l()) * t,
+                            labA.a() + (labB.a() - labA.a()) * t,
+                            labA.b() + (labB.b() - labA.b()) * t,
+                            a.color().alpha() + (b.color().alpha() - a.color().alpha()) * t).toSrgb();
+                    out.add(new ColorStop(off, c));
+                }
+            } else {
+                var linA = a.color().toLinearSrgb();
+                var linB = b.color().toLinearSrgb();
+                for (int k = 1; k < steps; k++) {
+                    float t = k / (float) steps;
+                    float off = a.offset() + (b.offset() - a.offset()) * t;
+                    var c = Color.linearSrgb(
+                            linA.c0() + (linB.c0() - linA.c0()) * t,
+                            linA.c1() + (linB.c1() - linA.c1()) * t,
+                            linA.c2() + (linB.c2() - linA.c2()) * t,
+                            a.color().alpha() + (b.color().alpha() - a.color().alpha()) * t).toSrgb();
+                    out.add(new ColorStop(off, c));
+                }
             }
             out.add(b);
         }
@@ -775,7 +848,18 @@ final class PdfPageEmitter implements DisplayListSink {
     }
 
     /// Writes a PDF Type 2 exponential function (2 stops) or Type 3 stitching function (3+ stops).
-    private int writeColorFunction(List<ColorStop> stops) throws IOException {
+    private int writeColorFunction(List<ColorStop> rawStops) throws IOException {
+        var stops = new ArrayList<ColorStop>(rawStops.size() + 2);
+        for (var stop : rawStops) {
+            stops.add(new ColorStop(Math.clamp(stop.offset(), 0f, 1f), stop.color()));
+        }
+        stops.sort(Comparator.comparingDouble(ColorStop::offset));
+        if (stops.getFirst().offset() > 1e-5f) {
+            stops.addFirst(new ColorStop(0f, stops.getFirst().color()));
+        }
+        if (stops.getLast().offset() < 1f - 1e-5f) {
+            stops.add(new ColorStop(1f, stops.getLast().color()));
+        }
         var intervals = new ArrayList<int[]>();
         for (int i = 0; i < stops.size() - 1; i++) {
             if (stops.get(i + 1).offset() - stops.get(i).offset() > 1e-5f) {
@@ -829,7 +913,7 @@ final class PdfPageEmitter implements DisplayListSink {
         append(rgbTriplet(srgb)).append(" rg\n");
         float a = Math.clamp(color.alpha() * extraAlpha, 0f, 1f);
         if (a < 1f) {
-            String gs = shared.extGState(currentAlpha * a, currentAlpha, "Normal", pageExtGStates);
+            String gs = shared.extGState(currentAlpha * a, currentAlpha, currentBlendMode, pageExtGStates);
             append('/').append(gs).append(" gs\n");
         }
     }
@@ -840,7 +924,7 @@ final class PdfPageEmitter implements DisplayListSink {
         append(PdfObjectWriter.num(strokeWidth)).append(" w ").append(rgbTriplet(srgb)).append(" RG\n");
         float a = Math.clamp(color.alpha(), 0f, 1f);
         if (a < 1f) {
-            String gs = shared.extGState(currentAlpha, currentAlpha * a, "Normal", pageExtGStates);
+            String gs = shared.extGState(currentAlpha, currentAlpha * a, currentBlendMode, pageExtGStates);
             append('/').append(gs).append(" gs\n");
         }
     }
@@ -1078,6 +1162,7 @@ final class PdfPageEmitter implements DisplayListSink {
             for (int i = 0; i < line.stopCount(); i++) {
                 list.add(new ColorStop(Math.clamp(line.stopOffset(i), 0f, 1f), line.stopColor(i)));
             }
+            list.sort(Comparator.comparingDouble(ColorStop::offset));
             if (list.size() == 1) list.add(new ColorStop(1f, list.getFirst().color()));
             return list;
         }

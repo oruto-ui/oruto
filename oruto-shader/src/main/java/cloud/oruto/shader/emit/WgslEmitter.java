@@ -221,7 +221,7 @@ public final class WgslEmitter {
         String op = switch (b.op()) {
             case AND -> n == 1 ? "&&" : "&";
             case OR -> n == 1 ? "||" : "|";
-            default -> HlslEmitter.symbol(b.op());
+            default -> TextEmitterSupport.symbol(b.op());
         };
         String right = broadcast(b.right(), n);
         if ((b.op() == BinaryOp.SHL || b.op() == BinaryOp.SHR) && b.right().type().isSignedInt()) {

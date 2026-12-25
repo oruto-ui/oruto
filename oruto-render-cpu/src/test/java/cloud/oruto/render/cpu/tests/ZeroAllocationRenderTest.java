@@ -42,6 +42,35 @@ class ZeroAllocationRenderTest {
         try (var arena = Arena.ofShared()) {
             measure(bean, renderer, scene, resources, target(arena.allocate(size), 192, 96));
         }
+
+        // Dynamic sRGB solid colors must allocate zero bytes when preparing BrushEvaluator.
+        var dynamicA = Scene.of(3, new Size(64, 64), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO,
+                DisplayList.record(c -> c.fillRect(new Rect(0, 0, 64, 64), Brush.solid(Color.srgb(0.2f, 0.4f, 0.8f, 1f))))));
+        var dynamicB = Scene.of(4, new Size(64, 64), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO,
+                DisplayList.record(c -> c.fillRect(new Rect(0, 0, 64, 64), Brush.solid(Color.srgb(0.8f, 0.3f, 0.1f, 1f))))));
+        var dynTarget = target(MemorySegment.ofArray(new byte[64 * 64 * 4]), 64, 64);
+        for (int i = 0; i < 64; i++) {
+            renderer.render(dynamicA, dynTarget, resources);
+            renderer.render(dynamicB, dynTarget, resources);
+        }
+        long beforeDyn = bean.getCurrentThreadAllocatedBytes();
+        for (int i = 0; i < 30; i++) {
+            renderer.render(dynamicA, dynTarget, resources);
+            renderer.render(dynamicB, dynTarget, resources);
+        }
+        assertEquals(0L, bean.getCurrentThreadAllocatedBytes() - beforeDyn, "Dynamic solid color switch");
+
+        // Zero-radius radial gradient must evaluate to its final stop (red), not its first stop (blue).
+        byte[] radialBuf = new byte[16 * 16 * 4];
+        var radialScene = Scene.of(5, new Size(16, 16), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO,
+                DisplayList.record(c -> c.fillRect(new Rect(0, 0, 16, 16),
+                        Gradient.radial(new Point(8, 8), 0f,
+                                java.util.List.of(new ColorStop(0f, Color.srgb(0, 0, 1, 1)),
+                                        new ColorStop(1f, Color.srgb(1, 0, 0, 1))),
+                                GradientSpread.CLAMP, GradientInterpolation.SRGB)))));
+        renderer.render(radialScene, target(MemorySegment.ofArray(radialBuf), 16, 16), resources);
+        assertEquals(255, radialBuf[0] & 0xff);
+        assertEquals(0, radialBuf[2] & 0xff);
     }
 
     /// Excludes all fixture construction, counter initialization and assertions.

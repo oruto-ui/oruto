@@ -231,4 +231,33 @@ class GpuBatchingTest {
             assertEquals(80, d.encoder.w);
         }
     }
+
+    /// Clamps out-of-bounds image source rectangles to the resident atlas region and avoids
+    /// double-blending translucent backdrop-blurred layers.
+    @Test
+    void clampsSourceRectAndInterpolatesBackdropBlur() {
+        var scene = scene(DisplayList.record(c -> {
+            c.drawImage(new ImageResourceId(1), new Rect(0, 0, 40, 40),
+                    new Rect(-2, -2, 100, 100), ImageSampling.LINEAR, 1f);
+            c.withLayer(new LayerSpec(0.5f, BlendMode.SRC_OVER, new Rect(0, 0, 32, 32), 4),
+                    inner -> inner.fillRect(new Rect(0, 0, 32, 32), Brush.solid(Color.srgb(1, 0, 0, 0.5f))));
+        }));
+        try (var d = new RecordingGpuDevice(); var renderer = new GpuRenderer(d)) {
+            renderer.renderToTexture(scene, d.target(512, 512), resources(), null);
+            int imgInst = d.encoder.first[0];
+            // 4x4 image region must stay within its own normalized UV bounds [0, 4/pageW].
+            float pageW = d.encoder.images[0].width();
+            float pageH = d.encoder.images[0].height();
+            assertEquals(0f, d.lane(imgInst, 4), 1e-5f);
+            assertEquals(0f, d.lane(imgInst, 5), 1e-5f);
+            assertEquals(4f / pageW, d.lane(imgInst, 6), 1e-5f);
+            assertEquals(4f / pageH, d.lane(imgInst, 7), 1e-5f);
+            boolean sawDstOut = false, sawPlus = false;
+            for (int i = 0; i < d.encoder.count; i++) {
+                if (d.encoder.blends[i] == GpuBlendState.DST_OUT) sawDstOut = true;
+                if (d.encoder.blends[i] == GpuBlendState.PLUS) sawPlus = true;
+            }
+            assertTrue(sawDstOut && sawPlus, "Translucent backdrop blur must fade parent with DST_OUT then PLUS");
+        }
+    }
 }

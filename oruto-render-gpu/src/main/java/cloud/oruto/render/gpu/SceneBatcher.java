@@ -27,25 +27,6 @@ final class SceneBatcher extends SceneTraversal {
     private static final GpuLoadOp CLEAR = GpuLoadOp.clear(Color.TRANSPARENT);
     /// Coverage brush for isolation masks.
     private static final Brush WHITE = Brush.solid(Color.WHITE);
-    /// Multi-pass optical glass blur step weights keeping reach inside halo and stride ghost-free.
-    private static final float @Unmodifiable [] GLASS_BLUR_2 = {0.28f, 0.49f};
-    /// Three-pass optical glass blur weights for medium-small radii.
-    private static final float @Unmodifiable [] GLASS_BLUR_3 = {0.13f, 0.27f, 0.48f};
-    /// Four-pass optical glass blur weights for medium radii.
-    private static final float @Unmodifiable [] GLASS_BLUR_4 = {0.065f, 0.145f, 0.27f, 0.47f};
-    /// Five-pass optical glass blur weights for large radii.
-    private static final float @Unmodifiable [] GLASS_BLUR_5 = {0.035f, 0.075f, 0.15f, 0.27f, 0.47f};
-    /// Six-pass optical glass blur weights for very large radii.
-    private static final float @Unmodifiable [] GLASS_BLUR_6 = {0.02f, 0.04f, 0.08f, 0.14f, 0.25f, 0.47f};
-
-    /// Selects the shared CPU/GPU optical glass blur weight schedule for a physical radius.
-    private static float @Unmodifiable [] glassBlurSchedule(float blurPx) {
-        if (blurPx <= 2.5f) return GLASS_BLUR_2;
-        if (blurPx <= 7.0f) return GLASS_BLUR_3;
-        if (blurPx <= 18.0f) return GLASS_BLUR_4;
-        if (blurPx <= 36.0f) return GLASS_BLUR_5;
-        return GLASS_BLUR_6;
-    }
     /// Maps explicitly so changes in either enumeration cannot silently change blending.
     private static GpuBlendState blend(BlendMode mode) {
         return switch (mode) {
@@ -110,6 +91,8 @@ final class SceneBatcher extends SceneTraversal {
     private static final class Scope {
         /// Device-space deferred rounded clip.
         boolean pending;
+        /// True when this scope holds a backdrop-blurred layer whose contents already include the backdrop.
+        boolean backdropBlur;
         /// Edges and radii in pixels.
         float l, t, r, b, tl, tr, br, bl;
         /// Parent scissor and origin.
@@ -164,7 +147,9 @@ final class SceneBatcher extends SceneTraversal {
         rendered = true;
         visit(scene.root());
         if (damage == null) external.sweep();
-        return stream.submit(strips, external.drainPending3d());
+        long fence = stream.submit(strips, external.drainPending3d());
+        external.commitSubmitted();
+        return fence;
     }
 
     /// Whether the most recent render call submitted a command buffer.
@@ -190,6 +175,9 @@ final class SceneBatcher extends SceneTraversal {
         stream.purge();
         Arrays.fill(layers, null);
         Arrays.fill(bounds, null);
+        coverage = new float[0];
+        pixels = new byte[0];
+        lcdCoverage = new float[0];
     }
 
     /// Projects a local point after double precision accumulation.
@@ -251,6 +239,7 @@ final class SceneBatcher extends SceneTraversal {
         if (scopes[depth] == null) scopes[depth] = new Scope();
         Scope s = scopes[depth++];
         s.pending = false;
+        s.backdropBlur = false;
         s.x = ox;
         s.y = oy;
         s.w = validW;
@@ -444,7 +433,7 @@ final class SceneBatcher extends SceneTraversal {
             stream.begin(snapshot, CLEAR, ox, oy, validW, validH);
             composite(parent, null, ox, oy, validW, validH, 1, 0, GpuBlendState.SRC);
         } else {
-            float[] weights = glassBlurSchedule(blurPx);
+            float[] weights = OpticalGlassSpec.glassBlurSchedule(blurPx);
             GpuTexture dst = pool.acquire(validW, validH);
             @Nullable GpuTexture alt = weights.length > 1 ? pool.acquire(validW, validH) : null;
             stream.begin(dst, CLEAR, ox, oy, validW, validH);
@@ -486,12 +475,19 @@ final class SceneBatcher extends SceneTraversal {
             region = atlas.put(id, data);
         }
         GpuTexture page = region.texture();
-        float u = region.x() + (source ? sx : 0), v = region.y() + (source ? sy : 0);
+        float srcX0 = source ? sx : 0f;
+        float srcY0 = source ? sy : 0f;
+        float srcW = source ? sw : region.width();
+        float srcH = source ? sh : region.height();
+        float u0 = Math.clamp(region.x() + srcX0, region.x(), region.x() + region.width());
+        float v0 = Math.clamp(region.y() + srcY0, region.y(), region.y() + region.height());
+        float u1 = Math.clamp(region.x() + srcX0 + srcW, region.x(), region.x() + region.width());
+        float v1 = Math.clamp(region.y() + srcY0 + srcH, region.y(), region.y() + region.height());
+        if (u1 <= u0 || v1 <= v0) return;
         int i = stream.add(IMAGE_QUAD, SRC_OVER_PREMULTIPLIED, page,
                 sampling == ImageSampling.NEAREST ? NEAREST : LINEAR, null);
         stream.put(i, x(x, y), y(x, y), (float) (matrix[m] * w), (float) (matrix[m + 4] * h));
-        stream.put(i + 4, u / page.width(), v / page.height(), (u + (source ? sw : region.width())) / page.width(),
-                (v + (source ? sh : region.height())) / page.height());
+        stream.put(i + 4, u0 / page.width(), v0 / page.height(), u1 / page.width(), v1 / page.height());
         stream.put(i + 8, 1, 1, 1, 1);
         stream.put(i + 12, opacity, region.premultiplied() ? 0 : GpuInstanceLayout.STRAIGHT_ALPHA,
                 (float) (matrix[m + 1] * h), (float) (matrix[m + 3] * w));
@@ -720,6 +716,16 @@ final class SceneBatcher extends SceneTraversal {
                 // Replace only covered pixels, including when the original backdrop is translucent.
                 composite(s.mask, null, stream.left, stream.top, srcW, srcH, 1, 0, GpuBlendState.DST_OUT);
                 s.blend = GpuBlendState.PLUS;
+            } else if (s.backdropBlur && s.blend == SRC_OVER_PREMULTIPLIED) {
+                // Interpolate instead of double-blending the already-blurred backdrop over translucent parents.
+                if (s.opacity >= 1f) {
+                    s.blend = GpuBlendState.SRC;
+                } else {
+                    int fade = stream.add(SDF_BOX, GpuBlendState.DST_OUT, null, NEAREST, null);
+                    stream.put(fade, stream.left, stream.top, stream.right - stream.left, stream.bottom - stream.top);
+                    stream.put(fade + 8, 0, 0, 0, s.opacity);
+                    s.blend = GpuBlendState.PLUS;
+                }
             }
             composite(src, s.mask, stream.left, stream.top, srcW, srcH, s.opacity, 0, s.blend);
             pool.release(src);
@@ -762,6 +768,7 @@ final class SceneBatcher extends SceneTraversal {
         if (bounded) intersect(x, y, w, h);
         if (empty()) return;
         isolate(scope, opacity, blend(mode));
+        scope.backdropBlur = blur > 0;
         if (blur > 0) composite(scope.parent, null, scope.x, scope.y, scope.w, scope.h, 1, blur * scale() * 0.5f, GpuBlendState.SRC);
     }
 
@@ -793,10 +800,10 @@ final class SceneBatcher extends SceneTraversal {
 
     /// Independent coverage workspace so atlas misses never disturb queued strip draws.
     private final StripRasterizer glyphs = new StripRasterizer();
-    /// Coverage and padded upload pixels.
-    private final float[] coverage = new float[256 * 256];
-    /// Shared upload buffer.
-    private byte[] pixels = new byte[256 * 256];
+    /// Coverage and padded upload pixels allocated lazily on first atlas miss.
+    private float[] coverage = new float[0];
+    /// Shared upload buffer allocated lazily on first atlas miss.
+    private byte[] pixels = new byte[0];
 
     /// Emits one device-aligned instance per resident monochrome glyph.
     private boolean cachedGlyph(GlyphRun run, int j, SolidBrush solid) {
@@ -804,7 +811,7 @@ final class SceneBatcher extends SceneTraversal {
         float size = Math.round(glyphSize(run) * 4) * 0.25f;
         if (size <= 0) return false;
         double inline = run.orientation() == cloud.oruto.base.resource.GlyphOrientation.HORIZONTAL_0 ? x : y;
-        int phase = (int) ((inline - Math.floor(inline)) * 4);
+        int phase = Math.clamp((int) ((inline - Math.floor(inline)) * 4), 0, 3);
         boolean upright = run.orientation() == cloud.oruto.base.resource.GlyphOrientation.HORIZONTAL_0;
         boolean hinted = upright && hinting.active(displayScale, size);
         boolean lcd = upright && !run.verticalLayout() && displayScale < 1.5f && order != SubpixelLayout.NONE && size <= 32
@@ -828,6 +835,7 @@ final class SceneBatcher extends SceneTraversal {
             lines.finishGlyph(lcd);
             glyphs.reset();
             if (found) glyphs.append(lines, FillRule.NON_ZERO);
+            if (glyphs.size() == 0) return true;
             int l = lcd ? 1536 : 512, t = 512, r = 0, b = 0;
             for (int k = 0; k < glyphs.size(); k++) {
                 l = Math.min(l, glyphs.left(k));
@@ -835,7 +843,7 @@ final class SceneBatcher extends SceneTraversal {
                 t = Math.min(t, glyphs.top(k));
                 b = Math.max(b, glyphs.top(k) + 4);
             }
-            if (lcd && glyphs.size() > 0) {
+            if (lcd) {
                 l = (l - 1) / 3;
                 r = (r + 3) / 3;
             }
@@ -845,8 +853,11 @@ final class SceneBatcher extends SceneTraversal {
                 if (pixels.length < w * h * 4) pixels = new byte[w * h * 4];
                 packLcd(l - 1, t - 1, w, h);
             } else {
+                int needed = w * h;
+                if (coverage.length < needed) coverage = new float[needed];
+                if (pixels.length < needed) pixels = new byte[needed];
                 glyphs.copy(0, glyphs.size(), l - 1, t - 1, w, h, coverage);
-                for (int k = 0; k < w * h; k++) pixels[k] = (byte) Math.round(coverage[k] * 255);
+                for (int k = 0; k < needed; k++) pixels[k] = (byte) Math.round(coverage[k] * 255);
             }
             region = atlas.put(key, new GpuImageData(java.lang.foreign.MemorySegment.ofArray(pixels),
                     w, h, lcd ? w * 4 : w, lcd ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.R8_UNORM,
@@ -897,6 +908,7 @@ final class SceneBatcher extends SceneTraversal {
         var s = scopes[depth - 1];
         if (!s.pending) return;
         s.pending = false;
+        s.backdropBlur = false;
         lines.reset(0, 0, width, height);
         flat.begin(1, 0, 0, 0, 1, 0, 0.003f, true, lines);
         contour(flat, s.l, s.t, s.r - s.l, s.b - s.t, s.tl, s.tr, s.br, s.bl, 0);
