@@ -11,6 +11,10 @@ import cloud.oruto.charts.scale.YAxisSlot;
 import cloud.oruto.charts.trace.AreaTrace;
 import cloud.oruto.charts.trace.BarMode;
 import cloud.oruto.charts.trace.BarTrace;
+import cloud.oruto.charts.trace.BoxPlotTrace;
+import cloud.oruto.charts.trace.CandlestickTrace;
+import cloud.oruto.charts.trace.HeatmapTrace;
+import cloud.oruto.charts.trace.HistogramTrace;
 import cloud.oruto.charts.trace.LineTrace;
 import cloud.oruto.charts.trace.ReferenceAnnotation;
 import cloud.oruto.charts.trace.ScatterTrace;
@@ -264,6 +268,92 @@ public final class CartesianPlotModel {
                         }
                     }
                 }
+                case CandlestickTrace candle -> {
+                    int n = candle.pointCount();
+                    DoubleColumn xs = candle.x(), hiCol = candle.high(), loCol = candle.low();
+                    double halfStep = medianHalfStep(xs);
+                    for (int i = 0; i < n; i++) {
+                        double xv = xs.get(i), lo = loCol.get(i), hi = hiCol.get(i);
+                        if (!validCoord(xv, xLog)) continue;
+                        if (xv - halfStep < xMin) xMin = xv - halfStep;
+                        if (xv + halfStep > xMax) xMax = xv + halfStep;
+                        if (validCoord(lo, targetLog)) {
+                            if (secondary) { if (lo < y2Min) y2Min = lo; }
+                            else { if (lo < yMin) yMin = lo; }
+                        }
+                        if (validCoord(hi, targetLog)) {
+                            if (secondary) { if (hi > y2Max) y2Max = hi; }
+                            else { if (hi > yMax) yMax = hi; }
+                        }
+                    }
+                }
+                case HeatmapTrace heat -> {
+                    DoubleColumn xs = heat.xCenters(), ys = heat.yCenters();
+                    double hx = medianHalfStep(xs);
+                    double hy = medianHalfStep(ys);
+                    if (xs.finiteCount() > 0) {
+                        if (xs.min() - hx < xMin) xMin = xs.min() - hx;
+                        if (xs.max() + hx > xMax) xMax = xs.max() + hx;
+                    }
+                    if (ys.finiteCount() > 0) {
+                        double lo = ys.min() - hy, hi = ys.max() + hy;
+                        if (secondary) {
+                            if (lo < y2Min) y2Min = lo;
+                            if (hi > y2Max) y2Max = hi;
+                        } else {
+                            if (lo < yMin) yMin = lo;
+                            if (hi > yMax) yMax = hi;
+                        }
+                    }
+                }
+                case HistogramTrace hist -> {
+                    int bins = hist.binCount();
+                    if (bins > 0) {
+                        double minE = hist.minEdge(), maxE = hist.maxEdge();
+                        if (validCoord(minE, xLog) && minE < xMin) xMin = minE;
+                        if (validCoord(maxE, xLog) && maxE > xMax) xMax = maxE;
+                        if (!targetLog) {
+                            if (secondary) { if (0.0 < y2Min) y2Min = 0.0; }
+                            else { if (0.0 < yMin) yMin = 0.0; }
+                        }
+                        for (int b = 0; b < bins; b++) {
+                            double v = hist.binValue(b);
+                            if (!validCoord(v, targetLog)) continue;
+                            if (secondary) {
+                                if (v < y2Min) y2Min = v;
+                                if (v > y2Max) y2Max = v;
+                            } else {
+                                if (v < yMin) yMin = v;
+                                if (v > yMax) yMax = v;
+                            }
+                        }
+                    }
+                }
+                case BoxPlotTrace box -> {
+                    for (var s : box.boxes()) {
+                        if (s.sampleCount() == 0) continue;
+                        double pos = s.position();
+                        if (validCoord(pos, xLog)) {
+                            if (pos - 0.5 < xMin) xMin = pos - 0.5;
+                            if (pos + 0.5 > xMax) xMax = pos + 0.5;
+                        }
+                        double lo = s.whiskerLow(), hi = s.whiskerHigh();
+                        if (box.showOutliers()) {
+                            for (double o : s.outliers()) {
+                                if (o < lo) lo = o;
+                                if (o > hi) hi = o;
+                            }
+                        }
+                        if (validCoord(lo, targetLog)) {
+                            if (secondary) { if (lo < y2Min) y2Min = lo; }
+                            else { if (lo < yMin) yMin = lo; }
+                        }
+                        if (validCoord(hi, targetLog)) {
+                            if (secondary) { if (hi > y2Max) y2Max = hi; }
+                            else { if (hi > yMax) yMax = hi; }
+                        }
+                    }
+                }
             }
         }
 
@@ -326,6 +416,22 @@ public final class CartesianPlotModel {
     /// Checks whether a coordinate is valid for the target scale.
     private static boolean validCoord(double value, boolean isLog) {
         return Double.isFinite(value) && (!isLog || value > 0.0);
+    }
+
+    /// Computes half the median positive spacing between adjacent X coordinates.
+    static double medianHalfStep(DoubleColumn xs) {
+        int n = xs.size();
+        if (n < 2) return 0.5;
+        int sampleCap = Math.min(n - 1, 256);
+        double[] diffs = new double[sampleCap];
+        int k = 0;
+        for (int i = 1; i < n && k < sampleCap; i++) {
+            double d = Math.abs(xs.get(i) - xs.get(i - 1));
+            if (Double.isFinite(d) && d > 1e-12) diffs[k++] = d;
+        }
+        if (k == 0) return 0.5;
+        java.util.Arrays.sort(diffs, 0, k);
+        return diffs[k / 2] * 0.5;
     }
 
     /// Applies padding and safeguards degenerate/logarithmic intervals.

@@ -38,6 +38,10 @@ final class ChartLayout {
     final @Unmodifiable List<ModeBarButton> modeBarButtons;
     /// Vertex and visibility statistics from the frame.
     final ChartRenderStats stats;
+    /// Computed natural left axis margin before applying {@code minLeftMargin}.
+    final float naturalLeftMargin;
+    /// Computed natural right axis margin before applying {@code minRightMargin}.
+    final float naturalRightMargin;
 
     /// One ModeBar action button hit box.
     @NotNullByDefault
@@ -48,6 +52,7 @@ final class ChartLayout {
     enum ModeBarAction {
         ZOOM_BOX,
         PAN,
+        BOX_SELECT,
         ZOOM_IN,
         ZOOM_OUT,
         RESET_AXES,
@@ -58,6 +63,15 @@ final class ChartLayout {
     ChartLayout(Rect bounds, Rect plotRect, AxisRange xRange, AxisRange yRange, @Nullable AxisRange y2Range,
                 AxisSpec xSpec, AxisSpec ySpec, @Nullable AxisSpec y2Spec,
                 List<LegendHit> legendHits, List<ModeBarButton> modeBarButtons, ChartRenderStats stats) {
+        this(bounds, plotRect, xRange, yRange, y2Range, xSpec, ySpec, y2Spec,
+                legendHits, modeBarButtons, stats, plotRect.x(), bounds.width() - plotRect.maxX());
+    }
+
+    /// Initializes an immutable layout snapshot preserving natural margins for subplot alignment.
+    ChartLayout(Rect bounds, Rect plotRect, AxisRange xRange, AxisRange yRange, @Nullable AxisRange y2Range,
+                AxisSpec xSpec, AxisSpec ySpec, @Nullable AxisSpec y2Spec,
+                List<LegendHit> legendHits, List<ModeBarButton> modeBarButtons, ChartRenderStats stats,
+                float naturalLeftMargin, float naturalRightMargin) {
         this.bounds = bounds;
         this.plotRect = plotRect;
         this.xRange = xRange;
@@ -69,6 +83,8 @@ final class ChartLayout {
         this.legendHits = List.copyOf(legendHits);
         this.modeBarButtons = List.copyOf(modeBarButtons);
         this.stats = stats;
+        this.naturalLeftMargin = naturalLeftMargin;
+        this.naturalRightMargin = naturalRightMargin;
     }
 
     /// Projects a domain X value onto local pixel X (returns {@code NaN} if invalid for scale).

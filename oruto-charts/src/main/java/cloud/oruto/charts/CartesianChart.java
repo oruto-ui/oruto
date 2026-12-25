@@ -5,6 +5,12 @@ import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.charts.scale.AxisRange;
+import cloud.oruto.charts.scale.YAxisSlot;
+import cloud.oruto.charts.trace.AreaTrace;
+import cloud.oruto.charts.trace.BarTrace;
+import cloud.oruto.charts.trace.CandlestickTrace;
+import cloud.oruto.charts.trace.LineTrace;
+import cloud.oruto.charts.trace.ScatterTrace;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.environment.Environment;
@@ -52,6 +58,18 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     private Signal<@Nullable AxisRange> yRangeSignal = Signal.of(null);
     /// Active secondary Y range signal.
     private Signal<@Nullable AxisRange> y2RangeSignal = Signal.of(null);
+    /// Active point selection brushing signal.
+    private Signal<@Nullable ChartSelection> selectionSignal = Signal.of(null);
+    /// Optional listener notified when brush selection changes.
+    private @Nullable Consumer<@Nullable ChartSelection> selectionListener;
+    /// Optional listener invoked after commit when natural left/right margins change (for subplot alignment).
+    private @Nullable Runnable naturalMarginsListener;
+    /// Minimum left/right margins enforced for pixel-exact vertical subplot axis alignment.
+    private float minLeftMargin;
+    private float minRightMargin;
+    /// Last reported natural margins.
+    private float lastNaturalLeft;
+    private float lastNaturalRight;
     /// Hovered data X coordinate signal (may be externally shared across linked charts).
     private Signal<@Nullable Double> hoverXSignal = Signal.of(null);
     /// Local hovered data Y coordinate for non-monotonic Euclidean scatter matching.
@@ -84,8 +102,8 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     /// Index of the hovered ModeBar button, or {@code -1}.
     private int hoveredModeBarIndex = -1;
     /// Timestamp and target for double-click detection on plot area and legend items.
-    private long lastPlotClickNanos;
-    private long lastLegendClickNanos;
+    private long lastPlotClickNanos = Long.MIN_VALUE / 2;
+    private long lastLegendClickNanos = Long.MIN_VALUE / 2;
     private @Nullable String lastLegendClickId;
     /// Hidden trace snapshot recorded right before the previous legend single-click.
     private @Unmodifiable Set<String> hiddenBeforeLegendClick = Set.of();
@@ -156,6 +174,59 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         return this;
     }
 
+    /// Binds active brush selection state to an external signal.
+    public CartesianChart selection(Signal<@Nullable ChartSelection> sharedSelection) {
+        this.selectionSignal = Objects.requireNonNull(sharedSelection, "sharedSelection");
+        return this;
+    }
+
+    /// Registers a listener invoked whenever brush selection changes.
+    public CartesianChart onSelectionChange(@Nullable Consumer<@Nullable ChartSelection> listener) {
+        this.selectionListener = listener;
+        return this;
+    }
+
+    /// Enforces minimum left and right margins in logical pixels so stacked subplots align vertically.
+    public CartesianChart minMargins(float leftPx, float rightPx) {
+        float l = Math.max(0f, leftPx);
+        float r = Math.max(0f, rightPx);
+        if (Math.abs(l - minLeftMargin) > 0.25f || Math.abs(r - minRightMargin) > 0.25f) {
+            this.minLeftMargin = l;
+            this.minRightMargin = r;
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Returns the active brush selection, or {@code null} when empty.
+    public @Nullable ChartSelection activeSelection() {
+        return selectionSignal.peek();
+    }
+
+    /// Clears the active brush selection.
+    public void clearSelection() {
+        if (selectionSignal.peek() != null) {
+            selectionSignal.set(null);
+            if (selectionListener != null) selectionListener.accept(null);
+            markDirty(DirtyDomain.PAINT);
+        }
+    }
+
+    /// Returns the reactive plot model source (used by {@link SubplotGrid}).
+    ReadableSignal<CartesianPlotModel> modelSource() {
+        return modelSource;
+    }
+
+    /// Returns the hidden traces signal (used by {@link SubplotGrid} and {@link RangeSliderStrip}).
+    ReadableSignal<@Unmodifiable Set<String>> hiddenTracesSignal() {
+        return hiddenTraces;
+    }
+
+    /// Registers a callback fired after commit when natural Y-axis margins change.
+    void onNaturalMarginsChange(@Nullable Runnable listener) {
+        this.naturalMarginsListener = listener;
+    }
+
     /// Returns the currently active X range override ({@code null} when autoscaled).
     public @Nullable AxisRange activeXRange() {
         return xRangeSignal.peek();
@@ -169,6 +240,11 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     /// Returns the immutable set of trace IDs currently hidden via legend interaction.
     public @Unmodifiable Set<String> hiddenTraceIds() {
         return hiddenTraces.peek();
+    }
+
+    /// Returns the latest computed inner plot rectangle in chart-local coordinates, or {@link Rect#EMPTY}.
+    public Rect plotAreaBounds() {
+        return lastLayout != null ? lastLayout.plotRect : Rect.EMPTY;
     }
 
     /// Returns the latest computed layout snapshot for tests and diagnostics.
@@ -190,7 +266,8 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     public Scene snapshotScene(Size logicalSize) {
         var env = environment();
         var view = new ChartViewState(xRangeSignal.peek(), yRangeSignal.peek(), y2RangeSignal.peek(),
-                hiddenTraces.peek(), null, null, null, false);
+                hiddenTraces.peek(), null, null, null, false, selectionSignal.peek(),
+                minLeftMargin, minRightMargin);
         return ChartRenderer.renderScene(modelSource.peek(), logicalSize, Theme.from(env),
                 env.get(TextWidget.FONTS), env.get(Environment.LOCALE), view);
     }
@@ -208,6 +285,7 @@ public final class CartesianChart extends Widget implements OverlayPainter {
             hoverXSignal.get();
             hoverYSignal.get();
             hiddenTraces.get();
+            selectionSignal.get();
             toolSignal.get();
         });
     }
@@ -245,11 +323,24 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                 hoverXSignal.peek(),
                 hoverYSignal.peek(),
                 activeBoxZoom,
-                true);
+                true,
+                selectionSignal.peek(),
+                minLeftMargin,
+                minRightMargin);
         var layout = ChartRenderer.renderInto(canvas, model, area, Theme.from(env),
                 env.get(TextWidget.FONTS), env.get(Environment.LOCALE),
                 view, toolSignal.peek(), pdfExporter != null, hoveredModeBarIndex, pointerInside);
         lastLayout = layout;
+        if (naturalMarginsListener != null
+                && (Math.abs(layout.naturalLeftMargin - lastNaturalLeft) > 0.5f
+                        || Math.abs(layout.naturalRightMargin - lastNaturalRight) > 0.5f)) {
+            lastNaturalLeft = layout.naturalLeftMargin;
+            lastNaturalRight = layout.naturalRightMargin;
+            var cb = naturalMarginsListener;
+            runtime().scheduleAfterCommit(() -> {
+                if (isMounted()) cb.run();
+            });
+        }
         if (statsListener != null && !layout.stats.equals(lastReportedStats)) {
             var reported = layout.stats;
             var listener = statsListener;
@@ -332,7 +423,7 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                             && e.button() <= 1;
                     lastPlotClickNanos = e.timestampNanos();
                     if (doubleClick) {
-                        lastPlotClickNanos = 0L;
+                        lastPlotClickNanos = Long.MIN_VALUE / 2;
                         resetAxes();
                         cx.stopPropagation();
                         return;
@@ -354,7 +445,11 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                 runtime().inputDispatcher().releasePointerCapture(dragPointerId);
                 dragPointerId = -1;
                 if (!dragIsPan) {
-                    applyBoxZoom(layout, lx, ly);
+                    if (toolSignal.peek() == ChartTool.BOX_SELECT) {
+                        applyBoxSelect(layout, lx, ly);
+                    } else {
+                        applyBoxZoom(layout, lx, ly);
+                    }
                 }
                 activeBoxZoom = null;
                 panStartX = null;
@@ -395,15 +490,25 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         @Nullable ChartLayout layout = lastLayout;
         if (layout == null) return;
 
-        if (e.physicalKey() == PhysicalKey.ESCAPE && (activeBoxZoom != null || dragPointerId >= 0)) {
-            if (dragPointerId >= 0) {
-                runtime().inputDispatcher().releasePointerCapture(dragPointerId);
-                dragPointerId = -1;
+        if (e.physicalKey() == PhysicalKey.ESCAPE) {
+            boolean handled = false;
+            if (activeBoxZoom != null || dragPointerId >= 0) {
+                if (dragPointerId >= 0) {
+                    runtime().inputDispatcher().releasePointerCapture(dragPointerId);
+                    dragPointerId = -1;
+                }
+                activeBoxZoom = null;
+                markDirty(DirtyDomain.PAINT);
+                handled = true;
             }
-            activeBoxZoom = null;
-            markDirty(DirtyDomain.PAINT);
-            cx.stopPropagation();
-            return;
+            if (selectionSignal.peek() != null) {
+                clearSelection();
+                handled = true;
+            }
+            if (handled) {
+                cx.stopPropagation();
+                return;
+            }
         }
 
         switch (e.physicalKey()) {
@@ -532,7 +637,7 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         var model = modelSource.peek();
         if (isDouble) {
             lastLegendClickId = null;
-            lastLegendClickNanos = 0L;
+            lastLegendClickNanos = Long.MIN_VALUE / 2;
             var allOther = new LinkedHashSet<String>();
             for (var trace : model.traces()) {
                 if (!trace.id().equals(traceId)) allOther.add(trace.id());
@@ -554,11 +659,91 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         markDirty(DirtyDomain.PAINT);
     }
 
+    /// Evaluates interior point indices inside the brushed marquee rectangle and updates {@link #selectionSignal}.
+    private void applyBoxSelect(ChartLayout layout, float lx, float ly) {
+        var pr = layout.plotRect;
+        float cx = Math.clamp(lx, pr.x(), pr.maxX());
+        float cy = Math.clamp(ly, pr.y(), pr.maxY());
+        float dx = Math.abs(cx - dragStartX);
+        float dy = Math.abs(cy - dragStartY);
+        if (dx < 6f && dy < 6f) {
+            clearSelection();
+            return;
+        }
+        double x0 = layout.screenToX(Math.min(dragStartX, cx));
+        double x1 = layout.screenToX(Math.max(dragStartX, cx));
+        double y0 = layout.screenToY(Math.max(dragStartY, cy), YAxisSlot.PRIMARY);
+        double y1 = layout.screenToY(Math.min(dragStartY, cy), YAxisSlot.PRIMARY);
+        if (!Double.isFinite(x0) || !Double.isFinite(x1) || !Double.isFinite(y0) || !Double.isFinite(y1)) return;
+        var xBounds = AxisRange.safe(Math.min(x0, x1), Math.max(x0, x1));
+        var yBounds = AxisRange.safe(Math.min(y0, y1), Math.max(y0, y1));
+        @Nullable AxisRange y2Bounds = null;
+        if (layout.y2Range != null && layout.y2Spec != null) {
+            double sy0 = layout.screenToY(Math.max(dragStartY, cy), YAxisSlot.SECONDARY);
+            double sy1 = layout.screenToY(Math.min(dragStartY, cy), YAxisSlot.SECONDARY);
+            if (Double.isFinite(sy0) && Double.isFinite(sy1)) {
+                y2Bounds = AxisRange.safe(Math.min(sy0, sy1), Math.max(sy0, sy1));
+            }
+        }
+
+        var model = modelSource.peek();
+        var hidden = hiddenTraces.peek();
+        var map = new java.util.LinkedHashMap<String, int[]>();
+        for (var trace : model.traces()) {
+            if (hidden.contains(trace.id())) continue;
+            AxisRange targetY = (trace.yAxis() == YAxisSlot.SECONDARY && y2Bounds != null) ? y2Bounds : yBounds;
+            int[] matched = collectSelectedIndices(trace, xBounds, targetY);
+            if (matched.length > 0) map.put(trace.id(), matched);
+        }
+        var selection = map.isEmpty() ? null : new ChartSelection(xBounds, yBounds, y2Bounds, map);
+        selectionSignal.set(selection);
+        if (selectionListener != null) selectionListener.accept(selection);
+    }
+
+    /// Collects sorted primitive indices belonging to {@code trace} inside {@code xBounds x yBounds}.
+    private static int[] collectSelectedIndices(cloud.oruto.charts.trace.Trace trace,
+                                                AxisRange xBounds, AxisRange yBounds) {
+        var buf = new cloud.oruto.charts.data.DataDecimator.IndexBuffer(64);
+        switch (trace) {
+            case ScatterTrace s -> {
+                for (int i = 0; i < s.pointCount(); i++) {
+                    if (xBounds.contains(s.x().get(i)) && yBounds.contains(s.y().get(i))) buf.add(i);
+                }
+            }
+            case LineTrace l -> {
+                for (int i = 0; i < l.pointCount(); i++) {
+                    if (xBounds.contains(l.x().get(i)) && yBounds.contains(l.y().get(i))) buf.add(i);
+                }
+            }
+            case AreaTrace a -> {
+                for (int i = 0; i < a.pointCount(); i++) {
+                    if (xBounds.contains(a.x().get(i)) && yBounds.contains(a.y().get(i))) buf.add(i);
+                }
+            }
+            case BarTrace b -> {
+                for (int i = 0; i < b.pointCount(); i++) {
+                    double yv = b.y().get(i);
+                    double lo = Math.min(0.0, yv), hi = Math.max(0.0, yv);
+                    if (xBounds.contains(b.x().get(i)) && hi >= yBounds.min() && lo <= yBounds.max()) buf.add(i);
+                }
+            }
+            case CandlestickTrace c -> {
+                for (int i = 0; i < c.pointCount(); i++) {
+                    if (xBounds.contains(c.x().get(i))
+                            && c.high().get(i) >= yBounds.min() && c.low().get(i) <= yBounds.max()) buf.add(i);
+                }
+            }
+            default -> {}
+        }
+        return buf.toArray();
+    }
+
     /// Dispatches one ModeBar button action.
     private void invokeModeBarAction(ChartLayout.ModeBarAction action, ChartLayout layout) {
         switch (action) {
             case ZOOM_BOX -> toolSignal.set(ChartTool.ZOOM_BOX);
             case PAN -> toolSignal.set(ChartTool.PAN);
+            case BOX_SELECT -> toolSignal.set(ChartTool.BOX_SELECT);
             case ZOOM_IN -> zoomAroundPoint(layout, layout.plotRect.centerX(), layout.plotRect.centerY(), 1.0 / 1.25);
             case ZOOM_OUT -> zoomAroundPoint(layout, layout.plotRect.centerX(), layout.plotRect.centerY(), 1.25);
             case RESET_AXES -> resetAxes();

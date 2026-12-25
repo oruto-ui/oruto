@@ -7,7 +7,8 @@ import org.jetbrains.annotations.Nullable;
 
 /// Common immutable contract shared by all Cartesian plot traces.
 @NotNullByDefault
-public sealed interface Trace permits LineTrace, AreaTrace, ScatterTrace, BarTrace {
+public sealed interface Trace permits LineTrace, AreaTrace, ScatterTrace, BarTrace,
+        CandlestickTrace, HeatmapTrace, HistogramTrace, BoxPlotTrace {
     /// Stable identifier used for legend toggling, isolation, and state preservation.
     String id();
 

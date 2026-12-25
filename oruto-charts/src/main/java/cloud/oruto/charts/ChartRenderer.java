@@ -20,6 +20,10 @@ import cloud.oruto.charts.scale.YAxisSlot;
 import cloud.oruto.charts.trace.AreaTrace;
 import cloud.oruto.charts.trace.BarMode;
 import cloud.oruto.charts.trace.BarTrace;
+import cloud.oruto.charts.trace.BoxPlotTrace;
+import cloud.oruto.charts.trace.CandlestickTrace;
+import cloud.oruto.charts.trace.HeatmapTrace;
+import cloud.oruto.charts.trace.HistogramTrace;
 import cloud.oruto.charts.trace.LineInterpolation;
 import cloud.oruto.charts.trace.LineTrace;
 import cloud.oruto.charts.trace.MarkerShape;
@@ -227,14 +231,28 @@ public final class ChartRenderer {
             maxY2LabelW = Math.max(maxY2LabelW, shape(engine, fonts, tick.label(), TICK_SIZE, palette.textSecondary()).extent().width());
         }
 
+        // Detect whether any visible HeatmapTrace needs a vertical ColorBar reserved.
+        @Nullable HeatmapTrace colorBarTrace = null;
+        for (var trace : model.traces()) {
+            if (!viewState.hiddenTraceIds().contains(trace.id())
+                    && trace instanceof HeatmapTrace ht && ht.showColorBar()) {
+                colorBarTrace = ht;
+                break;
+            }
+        }
+        float colorBarReserve = colorBarTrace != null ? ExtendedTracePainter.COLOR_BAR_RESERVE : 0f;
+
         float yTitleReserve = model.yAxis().title().isEmpty() ? 0f : 18f;
         float y2TitleReserve = (y2Spec != null && !y2Spec.title().isEmpty()) ? 18f : 0f;
         float xTitleReserve = model.xAxis().title().isEmpty() ? 0f : 18f;
         float xTickH = 18f;
 
-        float leftPad = OUTER_PAD + yTitleReserve + Math.max(24f, maxYLabelW) + 8f;
-        float rightPad = OUTER_PAD + legendRightReserve
-                + (y2Spec != null ? (Math.max(24f, maxY2LabelW) + 8f + y2TitleReserve) : 6f);
+        float naturalLeft = OUTER_PAD + yTitleReserve + Math.max(24f, maxYLabelW) + 8f;
+        float y2Reserve = y2Spec != null ? (Math.max(24f, maxY2LabelW) + 8f + y2TitleReserve) : 6f;
+        float naturalRight = OUTER_PAD + legendRightReserve + y2Reserve + colorBarReserve;
+
+        float leftPad = Math.max(naturalLeft, viewState.minLeftMargin());
+        float rightPad = Math.max(naturalRight, viewState.minRightMargin());
         float topPad = topCursor + legendTopH + 6f;
         float bottomPad = OUTER_PAD + xTickH + xTitleReserve + legendBottomH;
 
@@ -249,6 +267,7 @@ public final class ChartRenderer {
                     ? new ChartLayout.ModeBarAction[]{
                             ChartLayout.ModeBarAction.ZOOM_BOX,
                             ChartLayout.ModeBarAction.PAN,
+                            ChartLayout.ModeBarAction.BOX_SELECT,
                             ChartLayout.ModeBarAction.ZOOM_IN,
                             ChartLayout.ModeBarAction.ZOOM_OUT,
                             ChartLayout.ModeBarAction.RESET_AXES,
@@ -256,6 +275,7 @@ public final class ChartRenderer {
                     : new ChartLayout.ModeBarAction[]{
                             ChartLayout.ModeBarAction.ZOOM_BOX,
                             ChartLayout.ModeBarAction.PAN,
+                            ChartLayout.ModeBarAction.BOX_SELECT,
                             ChartLayout.ModeBarAction.ZOOM_IN,
                             ChartLayout.ModeBarAction.ZOOM_OUT,
                             ChartLayout.ModeBarAction.RESET_AXES};
@@ -292,7 +312,8 @@ public final class ChartRenderer {
         }
 
         var layout = new ChartLayout(area, plotRect, xRange, yRange, y2Range,
-                model.xAxis(), model.yAxis(), y2Spec, legendHits, modeBarButtons, ChartRenderStats.EMPTY);
+                model.xAxis(), model.yAxis(), y2Spec, legendHits, modeBarButtons, ChartRenderStats.EMPTY,
+                naturalLeft, naturalRight);
 
         // Paint subtle grid background and gridlines inside plot area.
         var gridColor = withAlpha(palette.borderSubtle(), 0.72f);
@@ -350,6 +371,15 @@ public final class ChartRenderer {
                 }
             }
 
+            // Pass 0: Heatmap traces sit beneath gridlines and overlays.
+            for (int i = 0; i < model.traces().size(); i++) {
+                var trace = model.traces().get(i);
+                if (viewState.hiddenTraceIds().contains(trace.id())) continue;
+                if (trace instanceof HeatmapTrace heatTrace) {
+                    renderedVertices += ExtendedTracePainter.paintHeatmap(plot, layout, heatTrace, engine, fonts, locale);
+                }
+            }
+
             // Pass 1: Area traces (bands & fills sit cleanly behind lines/markers).
             var indexBuf = INDEX_BUF.get();
             for (int i = 0; i < model.traces().size(); i++) {
@@ -360,9 +390,27 @@ public final class ChartRenderer {
                 }
             }
 
-            // Pass 2: Bar traces.
+            // Pass 2: Bar & Histogram traces.
             if (!barTraces.isEmpty()) {
-                renderedVertices += paintBars(plot, layout, barTraces, model.barMode());
+                renderedVertices += paintBars(plot, layout, barTraces, model.barMode(), viewState.selection());
+            }
+            for (int i = 0; i < model.traces().size(); i++) {
+                var trace = model.traces().get(i);
+                if (viewState.hiddenTraceIds().contains(trace.id())) continue;
+                if (trace instanceof HistogramTrace histTrace) {
+                    renderedVertices += ExtendedTracePainter.paintHistogram(plot, layout, histTrace, model.colorOf(i), palette);
+                }
+            }
+
+            // Pass 2b: Financial candlesticks & statistical box plots.
+            for (int i = 0; i < model.traces().size(); i++) {
+                var trace = model.traces().get(i);
+                if (viewState.hiddenTraceIds().contains(trace.id())) continue;
+                if (trace instanceof CandlestickTrace candle) {
+                    renderedVertices += ExtendedTracePainter.paintCandlestick(plot, layout, candle, palette, viewState.selection());
+                } else if (trace instanceof BoxPlotTrace boxTrace) {
+                    renderedVertices += ExtendedTracePainter.paintBoxPlot(plot, layout, boxTrace, model.colorOf(i), palette);
+                }
             }
 
             // Pass 3: Line traces.
@@ -379,7 +427,7 @@ public final class ChartRenderer {
                 var trace = model.traces().get(i);
                 if (viewState.hiddenTraceIds().contains(trace.id())) continue;
                 if (trace instanceof ScatterTrace scatterTrace) {
-                    renderedVertices += paintScatterTrace(plot, layout, scatterTrace, model.colorOf(i), palette);
+                    renderedVertices += paintScatterTrace(plot, layout, scatterTrace, model.colorOf(i), palette, viewState.selection());
                 }
             }
 
@@ -388,12 +436,14 @@ public final class ChartRenderer {
                 paintLineAnnotation(plot, layout, ann, engine, fonts, palette);
             }
 
-            // Active box-zoom selection rectangle.
+            // Active box-zoom or box-select marquee rectangle.
             @Nullable Rect boxZoom = viewState.boxZoomRect();
             if (boxZoom != null && !boxZoom.isEmpty()) {
                 plot.fillRect(boxZoom, Brush.solid(withAlpha(palette.selectionFill(), 0.35f)));
-                plot.strokeRoundedRect(RoundedRect.of(boxZoom.x(), boxZoom.y(), boxZoom.width(), boxZoom.height(), 1f),
-                        1.2f, Brush.solid(palette.accent()));
+                var marqueePath = Path.builder().addRect(boxZoom).build();
+                Stroke marqueeStroke = activeTool == ChartTool.BOX_SELECT
+                        ? Stroke.width(1.25f).dashed(4f, 3f) : Stroke.width(1.2f);
+                plot.strokePath(marqueePath, marqueeStroke, Brush.solid(palette.accent()));
             }
 
             // Hover crosshair & matched point highlights.
@@ -502,11 +552,17 @@ public final class ChartRenderer {
         }
         if (y2Spec != null && !y2Spec.title().isEmpty()) {
             var y2t = shape(engine, fonts, y2Spec.title(), AXIS_TITLE_SIZE, palette.textSecondary());
-            float cx = w - OUTER_PAD - legendRightReserve - 7f;
+            float cx = w - OUTER_PAD - legendRightReserve - colorBarReserve - 7f;
             float cy = plotRect.centerY();
             canvas.withTransform(new Affine(0f, -1f, cx, 1f, 0f, cy), c ->
                     c.drawGlyphRuns(y2t.glyphRuns(), -y2t.extent().width() * 0.5f,
                             -y2t.extent().height() * 0.5f, Brush.solid(palette.textSecondary())));
+        }
+
+        // Companion ColorBar for active HeatmapTrace.
+        if (colorBarTrace != null) {
+            Rect barRect = ExtendedTracePainter.colorBarRect(plotRect, y2Spec != null ? y2Reserve : 4f);
+            ExtendedTracePainter.paintColorBar(canvas, barRect, colorBarTrace, engine, fonts, locale, palette);
         }
 
         // Unified hover tooltip card.
@@ -523,7 +579,7 @@ public final class ChartRenderer {
         if (gridStroke.width() < 0f) throw new AssertionError();
 
         return new ChartLayout(area, plotRect, xRange, yRange, y2Range,
-                model.xAxis(), model.yAxis(), y2Spec, legendHits, modeBarButtons, stats);
+                model.xAxis(), model.yAxis(), y2Spec, legendHits, modeBarButtons, stats, naturalLeft, naturalRight);
     }
 
     /// Per-thread reusable scratch slots avoiding lambda capture arrays and race conditions across concurrent exports.
@@ -635,9 +691,11 @@ public final class ChartRenderer {
     }
 
     /// Paints grouped, stacked, or overlaid bar traces, returning the emitted bar vertex count.
-    private static int paintBars(Canvas canvas, ChartLayout layout, List<IndexedBar> bars, BarMode barMode) {
+    private static int paintBars(Canvas canvas, ChartLayout layout, List<IndexedBar> bars, BarMode barMode,
+                                 @Nullable ChartSelection selection) {
         int seriesCount = bars.size();
         if (seriesCount == 0) return 0;
+        boolean hasSelection = selection != null && !selection.isEmpty();
 
         double slotWidth = estimateBarSlotWidth(bars, layout.xRange);
         float pxPerUnit = (float) (layout.plotRect.width() / layout.xRange.span());
@@ -663,6 +721,8 @@ public final class ChartRenderer {
 
             int n = bar.pointCount();
             for (int i = 0; i < n; i++) {
+                boolean selected = !hasSelection || selection.contains(bar.id(), i);
+                var barBrush = selected ? brush : Brush.solid(withAlpha(item.color, alpha * 0.28f));
                 double xv = bar.x().get(i);
                 double yv = bar.y().get(i);
                 if (!Double.isFinite(xv) || !Double.isFinite(yv)) continue;
@@ -701,9 +761,9 @@ public final class ChartRenderer {
                 float bh = Math.max(1f, bot - top);
                 float bx = cx + groupOffset;
                 if (radius > 0.5f && bh > 2f && barMode != BarMode.STACK) {
-                    canvas.fillRoundedRect(RoundedRect.of(bx, top, barW, bh, Math.min(radius, bh * 0.45f)), brush);
+                    canvas.fillRoundedRect(RoundedRect.of(bx, top, barW, bh, Math.min(radius, bh * 0.45f)), barBrush);
                 } else {
-                    canvas.fillRect(new Rect(bx, top, barW, bh), brush);
+                    canvas.fillRect(new Rect(bx, top, barW, bh), barBrush);
                 }
                 vertices += 4;
             }
@@ -887,9 +947,10 @@ public final class ChartRenderer {
 
     /// Paints scatter and bubble markers culled to the plot rectangle.
     private static int paintScatterTrace(Canvas canvas, ChartLayout layout, ScatterTrace trace,
-                                         Color defaultColor, ThemePalette palette) {
+                                         Color defaultColor, ThemePalette palette, @Nullable ChartSelection selection) {
         int n = trace.pointCount();
         if (n == 0) return 0;
+        boolean hasSelection = selection != null && !selection.isEmpty();
         var xs = trace.x();
         var ys = trace.y();
         @Nullable var sizes = trace.sizeColumn();
@@ -933,8 +994,12 @@ public final class ChartRenderer {
             if (colors != null && scale != null && i < colors.size() && colors.isFinite(i)) {
                 ptColor = scale.sample((colors.get(i) - cMin) / cSpan);
             }
+            boolean selected = !hasSelection || selection.contains(trace.id(), i);
+            float alpha = trace.opacity() * (selected ? 1f : 0.28f);
+            @Nullable Brush ptOutline = (hasSelection && selected) ? Brush.solid(palette.accent()) : outline;
+            float ptOutlineW = (hasSelection && selected) ? Math.max(1.6f, trace.outlineWidth()) : trace.outlineWidth();
             paintMarker(canvas, trace.markerShape(), px, py, r,
-                    Brush.solid(withAlpha(ptColor, trace.opacity())), outline, trace.outlineWidth());
+                    Brush.solid(withAlpha(ptColor, alpha)), ptOutline, ptOutlineW);
             vertices++;
         }
         return vertices;
@@ -1080,6 +1145,73 @@ public final class ChartRenderer {
                         bar.yAxis(), bar.categories(), layout, hoverX, refPx, refPy);
                 case ScatterTrace scatter -> matchMonotonicOrNearest(matches, scatter.name(), color, scatter.x(), scatter.y(),
                         scatter.yAxis(), scatter.labels(), layout, hoverX, refPx, refPy);
+                case CandlestickTrace candle -> {
+                    if (candle.pointCount() == 0) continue;
+                    int idx = candle.x().isMonotonicIncreasing() ? candle.x().nearestIndex(hoverX) : -1;
+                    if (idx >= 0 && idx < candle.pointCount() && candle.close().isFinite(idx)) {
+                        double xv = candle.x().get(idx);
+                        double cv = candle.close().get(idx);
+                        float px = (float) layout.xToScreen(xv);
+                        float py = (float) layout.yToScreen(cv, candle.yAxis());
+                        if (Float.isFinite(px) && Float.isFinite(py) && px >= layout.plotRect.x() - 2f && px <= layout.plotRect.maxX() + 2f) {
+                            Color c = cv >= candle.open().get(idx)
+                                    ? (candle.increasingColor() != null ? candle.increasingColor() : Color.argb8(0xff10b981))
+                                    : (candle.decreasingColor() != null ? candle.decreasingColor() : Color.argb8(0xffef4444));
+                            String text = ExtendedTracePainter.formatCandlestickTooltip(candle, idx, Locale.ROOT);
+                            matches.add(new HoverMatch(candle.name(), c, xv, cv, candle.yAxis(), px, py, null, text));
+                        }
+                    }
+                }
+                case HeatmapTrace heat -> {
+                    if (hoverY != null) {
+                        int @Nullable [] cell = ExtendedTracePainter.hitHeatmapCell(heat, hoverX, hoverY);
+                        if (cell != null) {
+                            int col = cell[0], row = cell[1];
+                            double val = heat.valueAt(col, row);
+                            if (Double.isFinite(val)) {
+                                double xc = heat.xCenters().get(col), yc = heat.yCenters().get(row);
+                                double zSpan = Math.max(1e-12, heat.effectiveZMax() - heat.effectiveZMin());
+                                Color c = heat.colorScale().sample((val - heat.effectiveZMin()) / zSpan);
+                                float px = (float) layout.xToScreen(xc);
+                                float py = (float) layout.yToScreen(yc, heat.yAxis());
+                                String text = ExtendedTracePainter.formatHeatmapTooltip(heat, col, row, Locale.ROOT);
+                                matches.add(new HoverMatch(heat.name(), c, xc, val, heat.yAxis(), px, py, null, text));
+                            }
+                        }
+                    }
+                }
+                case HistogramTrace hist -> {
+                    int bin = ExtendedTracePainter.hitHistogramBin(hist, hoverX);
+                    if (bin >= 0) {
+                        double center = (hist.binLeft(bin) + hist.binRight(bin)) * 0.5;
+                        double val = hist.binValue(bin);
+                        float px = (float) layout.xToScreen(center);
+                        float py = (float) layout.yToScreen(val, hist.yAxis());
+                        String text = ExtendedTracePainter.formatHistogramTooltip(hist, bin, Locale.ROOT);
+                        matches.add(new HoverMatch(hist.name(), color, center, val, hist.yAxis(), px, py, null, text));
+                    }
+                }
+                case BoxPlotTrace box -> {
+                    BoxPlotTrace bt = box;
+                    int best = -1;
+                    double bestDist = Double.POSITIVE_INFINITY;
+                    for (int b = 0; b < bt.boxes().size(); b++) {
+                        double d = Math.abs(bt.boxes().get(b).position() - hoverX);
+                        if (d < bestDist && d <= 0.6) {
+                            bestDist = d;
+                            best = b;
+                        }
+                    }
+                    if (best >= 0) {
+                        var s = bt.boxes().get(best);
+                        if (s.sampleCount() > 0) {
+                            float px = (float) layout.xToScreen(s.position());
+                            float py = (float) layout.yToScreen(s.median(), bt.yAxis());
+                            String text = ExtendedTracePainter.formatBoxTooltip(bt, s, Locale.ROOT);
+                            matches.add(new HoverMatch(bt.name(), color, s.position(), s.median(), bt.yAxis(), px, py, null, text));
+                        }
+                    }
+                }
             }
         }
         return matches;
@@ -1121,7 +1253,7 @@ public final class ChartRenderer {
         if (!Float.isFinite(px) || !Float.isFinite(py)) return;
         if (px < layout.plotRect.x() - 2f || px > layout.plotRect.maxX() + 2f) return;
         @Nullable String ptLabel = (labels != null && best < labels.size()) ? labels.label(best) : null;
-        out.add(new HoverMatch(name, color, xv, yv, slot, px, py, ptLabel));
+        out.add(new HoverMatch(name, color, xv, yv, slot, px, py, ptLabel, null));
     }
 
     /// Paints the elevated unified hover card, automatically flipping to stay inside chart bounds.
@@ -1138,7 +1270,8 @@ public final class ChartRenderer {
             AxisSpec ySpec = m.slot == YAxisSlot.SECONDARY && layout.y2Spec != null ? layout.y2Spec : layout.ySpec;
             AxisRange yRange = m.slot == YAxisSlot.SECONDARY && layout.y2Range != null ? layout.y2Range : layout.yRange;
             String val = ySpec.scale().formatValue(m.y, yRange, locale, ySpec.tickFormatter());
-            String label = m.pointLabel != null ? m.name + " (" + m.pointLabel + "): " + val : m.name + ": " + val;
+            String label = m.overrideText != null ? m.overrideText
+                    : (m.pointLabel != null ? m.name + " (" + m.pointLabel + "): " + val : m.name + ": " + val);
             var tl = shape(engine, fonts, label, TOOLTIP_SIZE, palette.textSecondary());
             rowLayouts.add(tl);
             maxW = Math.max(maxW, 12f + tl.extent().width());
@@ -1189,7 +1322,8 @@ public final class ChartRenderer {
                 var btn = buttons.get(i);
                 var b = btn.bounds();
                 boolean selected = (btn.action() == ChartLayout.ModeBarAction.ZOOM_BOX && activeTool == ChartTool.ZOOM_BOX)
-                        || (btn.action() == ChartLayout.ModeBarAction.PAN && activeTool == ChartTool.PAN);
+                        || (btn.action() == ChartLayout.ModeBarAction.PAN && activeTool == ChartTool.PAN)
+                        || (btn.action() == ChartLayout.ModeBarAction.BOX_SELECT && activeTool == ChartTool.BOX_SELECT);
                 boolean hovered = i == hoveredIdx;
                 if (selected || hovered) {
                     layer.fillRoundedRect(RoundedRect.of(b.x(), b.y(), b.width(), b.height(), 4f),
@@ -1228,6 +1362,10 @@ public final class ChartRenderer {
                 p.moveTo(cx, cy + 5f); p.lineTo(cx - 1.8f, cy + 3.2f);
                 p.moveTo(cx, cy + 5f); p.lineTo(cx + 1.8f, cy + 3.2f);
                 canvas.strokePath(p.build(), stroke, brush);
+            }
+            case BOX_SELECT -> {
+                p.addRect(new Rect(cx - 4.5f, cy - 4.5f, 9f, 9f));
+                canvas.strokePath(p.build(), Stroke.width(1.25f).dashed(2.2f, 1.8f), brush);
             }
             case ZOOM_IN -> {
                 p.moveTo(cx - 4.5f, cy); p.lineTo(cx + 4.5f, cy);
@@ -1296,6 +1434,12 @@ public final class ChartRenderer {
     }
 
     /// Shapes a single line of text with the shared thread-local layout engine.
+    static TextLayoutResult shapeText(TextLayoutEngine engine, FontFallbackChain fonts,
+                                      String text, float fontSize, Color color) {
+        return shape(engine, fonts, text, fontSize, color);
+    }
+
+    /// Shapes a single line of text with the shared thread-local layout engine.
     private static TextLayoutResult shape(TextLayoutEngine engine, FontFallbackChain fonts,
                                           String text, float fontSize, Color color) {
         var style = TextStyle.builder(fonts, fontSize).color(color).build();
@@ -1320,5 +1464,5 @@ public final class ChartRenderer {
     /// Matched trace vertex surfaced in the unified hover tooltip.
     @NotNullByDefault
     private record HoverMatch(String name, Color color, double x, double y, YAxisSlot slot,
-                              float px, float py, @Nullable String pointLabel) {}
+                              float px, float py, @Nullable String pointLabel, @Nullable String overrideText) {}
 }
