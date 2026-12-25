@@ -27,6 +27,9 @@ import cloud.oruto.charts.trace.HeatmapTrace;
 import cloud.oruto.charts.trace.HistogramNorm;
 import cloud.oruto.charts.trace.HistogramTrace;
 import cloud.oruto.charts.trace.ScatterTrace;
+import cloud.oruto.core.FrameTicker;
+import cloud.oruto.core.component.BuildContext;
+import cloud.oruto.core.component.Component;
 import cloud.oruto.core.component.EnvironmentProvider;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.environment.Environment;
@@ -37,6 +40,7 @@ import cloud.oruto.core.input.PointerAction;
 import cloud.oruto.core.input.PointerEvent;
 import cloud.oruto.core.input.PointerKind;
 import cloud.oruto.core.input.StylusTool;
+import cloud.oruto.core.widgets.Box;
 import cloud.oruto.core.widgets.Column;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.print.PageOptions;
@@ -46,6 +50,8 @@ import cloud.oruto.scene.DisplayList;
 import cloud.oruto.test.HeadlessTestPlatform;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.WritingMode;
+import cloud.oruto.widgets.TabItem;
+import cloud.oruto.widgets.Tabs;
 import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.Themes;
 import java.nio.charset.StandardCharsets;
@@ -244,6 +250,87 @@ final class Charts36BTest {
         assertEquals(32.0, stream.latestX());
         var win = requireNonNull(stream.rollingWindowRange(5.0));
         assertEquals(new AxisRange(27.0, 32.0), win);
+    }
+
+    /// Verifies a lazy Tabs branch can seed a StreamingSeries and drive paused-by-default ticker writes safely.
+    @Test void lazyTabStreamingSeriesAndTickerLifecycle() {
+        var selectedTab = Signal.of(0);
+        var seriesRef = new java.util.concurrent.atomic.AtomicReference<@Nullable StreamingSeries>();
+        var runningRef = new java.util.concurrent.atomic.AtomicReference<@Nullable Signal<Boolean>>();
+        /// Local component mirroring LiveStreamCard's state initialization and scope-bound ticker lifecycle.
+        @NotNullByDefault
+        final class StreamingTabCard extends Component {
+            /// Next sample X coordinate.
+            private double cursorX;
+            /// Reusable X batch buffer.
+            private final double[] bx = new double[3];
+            /// Reusable Y batch buffer.
+            private final double[] by = new double[3];
+
+            /// Initializes the series in build and registers a paused-by-default ticker on the mount scope.
+            @Override
+            protected Widget build(BuildContext cx) {
+                var series = cx.state("series", () -> {
+                    var seeded = StreamingSeries.withCapacity(60);
+                    double[] initX = new double[12];
+                    double[] initY = new double[12];
+                    for (int i = 0; i < initX.length; i++) {
+                        initX[i] = i * 0.1;
+                        initY[i] = Math.sin(initX[i]);
+                        cursorX = initX[i];
+                    }
+                    seeded.appendBatch(initX, initY, initX.length);
+                    return seeded;
+                });
+                seriesRef.set(series);
+                var running = Signal.of(false);
+                runningRef.set(running);
+                var runtime = cx.runtime();
+                var guard = cx.mountGuard();
+                Runnable appendSample = () -> {
+                    if (!guard.isAlive() || !running.peek()) return;
+                    for (int i = 0; i < 3; i++) {
+                        cursorX += 0.1;
+                        bx[i] = cursorX;
+                        by[i] = Math.sin(cursorX);
+                    }
+                    series.appendBatch(bx, by, 3);
+                };
+                runtime.addTicker(cx.scope(), new FrameTicker() {
+                    @Override public boolean isActive() { return running.peek(); }
+                    @Override public void tick(long frameTimeNanos) {
+                        if (running.peek()) runtime.scheduleAfterCommit(appendSample);
+                    }
+                });
+                return Box.create();
+            }
+        }
+        try (var app = host()) {
+            var tabs = Tabs.controlled(List.of(
+                    TabItem.of(0, "Overview", Box::create),
+                    TabItem.of(1, "Live", StreamingTabCard::new)), selectedTab, selectedTab::set);
+            app.mount(withEnv(tabs));
+            assertEquals(0, app.runtime().activeTickers());
+
+            app.runtime().runEventBatch(() -> selectedTab.set(1));
+            app.commit();
+            var series = requireNonNull(seriesRef.get());
+            var running = requireNonNull(runningRef.get());
+            assertEquals(12, series.size());
+            int initialRev = series.revision().peek();
+            assertEquals(0, app.runtime().activeTickers());
+
+            app.runtime().runEventBatch(() -> running.set(true));
+            assertEquals(1, app.runtime().activeTickers());
+            app.runtime().commitFrame(16_000_000L);
+            app.runtime().commitFrame(32_000_000L);
+            assertTrue(series.size() > 12);
+            assertTrue(series.revision().peek() > initialRev);
+
+            app.runtime().runEventBatch(() -> selectedTab.set(0));
+            app.commit();
+            assertEquals(0, app.runtime().activeTickers());
+        }
     }
 
     /// Verifies BOX_SELECT marquee picks interior points, fires callback, and clears on ESC.

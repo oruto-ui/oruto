@@ -434,72 +434,66 @@ final class ChartsPage {
 
     /// Real-time oscilloscope card strictly paused by default to preserve zero idle wakeups.
     @NotNullByDefault
-    private static final class LiveStreamCard extends Component implements FrameTicker {
+    private static final class LiveStreamCard extends Component {
         /// Localized strings.
         private final StudioMessages m;
         /// PDF export callback.
         private final Consumer<Scene> exportChartPdf;
-        /// Fixed-capacity ring buffer backing the oscilloscope.
-        private final StreamingSeries series = StreamingSeries.withCapacity(600);
-        /// Whether the ticker is actively appending samples (false by default!).
-        private final Signal<Boolean> running = Signal.of(false);
         /// Sample X cursor.
         private double cursorX;
         /// Batch scratch arrays avoiding per-tick allocations.
         private final double[] bx = new double[3];
         private final double[] by = new double[3];
 
-        /// Seeds initial static waveform samples without starting any ticker.
+        /// Captures presentation dependencies; reactive state is initialized inside {@link #build(BuildContext)}.
         LiveStreamCard(StudioMessages m, Consumer<Scene> exportChartPdf) {
             this.m = m;
             this.exportChartPdf = exportChartPdf;
-            for (int i = 0; i < 120; i++) {
-                double x = i * 0.1;
-                series.append(x, sampleWave(x));
-                cursorX = x;
-            }
         }
 
-        /// Registers the ticker scoped to this component's mount lifetime.
-        @Override
-        protected void onMount() {
-            super.onMount();
-            runtime().addTicker(mountScope(), this);
-        }
-
-        /// Ensures streaming stops when detached.
-        @Override
-        protected void onUnmount() {
-            running.set(false);
-            super.onUnmount();
-        }
-
-        /// Reports whether the oscilloscope is actively streaming (false at rest for zero idle wakeups).
-        @Override
-        public boolean isActive() {
-            return running.peek();
-        }
-
-        /// Appends a small batch of waveform samples per frame while active.
-        @Override
-        public void tick(long frameTimeNanos) {
-            if (!running.peek()) return;
-            for (int i = 0; i < 3; i++) {
-                cursorX += 0.1;
-                bx[i] = cursorX;
-                by[i] = sampleWave(cursorX);
-            }
-            series.appendBatch(bx, by, 3);
-        }
-
-        /// Toggles active streaming state.
-        private void toggleRunning() {
-            running.set(!running.peek());
-        }
-
-        /// Builds the live oscilloscope card.
+        /// Builds the live oscilloscope card and binds its paused-by-default frame ticker to the mount scope.
         @Override
         protected Widget build(BuildContext cx) {
+            var series = cx.state("series", () -> {
+                var seeded = StreamingSeries.withCapacity(600);
+                double[] initX = new double[120];
+                double[] initY = new double[120];
+                for (int i = 0; i < initX.length; i++) {
+                    double x = i * 0.1;
+                    initX[i] = x;
+                    initY[i] = sampleWave(x);
+                    cursorX = x;
+                }
+                seeded.appendBatch(initX, initY, initX.length);
+                return seeded;
+            });
+            // Fresh per-mount paused flag so unmount simply disposes the ticker scope without mutating signals.
+            var running = Signal.of(false);
+            var runtime = cx.runtime();
+            var guard = cx.mountGuard();
+            Runnable appendSample = () -> {
+                if (!guard.isAlive() || !running.peek()) return;
+                for (int i = 0; i < 3; i++) {
+                    cursorX += 0.1;
+                    bx[i] = cursorX;
+                    by[i] = sampleWave(cursorX);
+                }
+                series.appendBatch(bx, by, 3);
+            };
+            runtime.addTicker(cx.scope(), new FrameTicker() {
+                /// Reports whether the oscilloscope is actively streaming (false at rest for zero idle wakeups).
+                @Override
+                public boolean isActive() {
+                    return running.peek();
+                }
+
+                /// Defers batched sample writes until post-commit so reactive propagation stays mutation-free.
+                @Override
+                public void tick(long frameTimeNanos) {
+                    if (running.peek()) runtime.scheduleAfterCommit(appendSample);
+                }
+            });
+
             var model = Signal.computed(() -> {
                 series.revision().get();
                 var xs = series.snapshotX();
@@ -518,7 +512,7 @@ final class ChartsPage {
 
             var chart = CartesianChart.controlled(model).onExportPdf(exportChartPdf);
             var toggleBtn = Switch.of(running, active ->
-                    ActionButton.of(active ? m.chStreamPause() : m.chStreamStart(), this::toggleRunning)
+                    ActionButton.of(active ? m.chStreamPause() : m.chStreamStart(), () -> running.set(!running.peek()))
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL));
             var clearBtn = ActionButton.of(m.clear(), () -> {
                 series.clear();
@@ -527,7 +521,10 @@ final class ChartsPage {
 
             var header = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                     FlexItem.grow(1).applyTo(GalleryComponents.text(m.chStreamTitle(), 15f, 600, false)),
-                    GalleryComponents.badge(() -> series.size() + " / " + series.capacity(), GalleryComponents.Tone.NEUTRAL),
+                    GalleryComponents.badge(() -> {
+                        series.revision().get();
+                        return series.size() + " / " + series.capacity();
+                    }, GalleryComponents.Tone.NEUTRAL),
                     toggleBtn, clearBtn);
             return GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(header, Box.create().height(270f).child(chart)));

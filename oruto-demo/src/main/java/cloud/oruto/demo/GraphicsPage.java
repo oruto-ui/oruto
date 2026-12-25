@@ -260,15 +260,20 @@ final class GraphicsPage {
                 lastNanos = -1L;
                 return;
             }
+            float step = 0f;
             if (lastNanos >= 0L) {
                 long dt = nanos - lastNanos;
                 if (dt > 0L && dt < 250_000_000L) {
-                    angle.set(angle.peek() + (float) (dt * 0.65e-9));
+                    step = (float) (dt * 0.65e-9);
                 }
             }
             lastNanos = nanos;
+            float delta = step;
             runtime().scheduleAfterCommit(() -> {
-                if (isMounted() && active.peek()) viewport.invalidateScene();
+                if (isMounted() && active.peek()) {
+                    if (delta != 0f) angle.set(angle.peek() + delta);
+                    viewport.invalidateScene();
+                }
             });
         }
 

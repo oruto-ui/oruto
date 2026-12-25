@@ -318,16 +318,17 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         throw new CommitPhaseViolationException(phase, "Reactive mutation");
     }
 
-    /// Enforces a fresh cutoff on every build, including neighboring components in one frame.
+    /// Enforces a fresh cutoff on every component build or lazy branch builder, including neighbors in one frame.
     @SuppressWarnings("try")
-    final Widget initialize(Supplier<Widget> build) {
+    final Widget initialize(Supplier<? extends Widget> build) {
+        boolean previous = building;
         try (var guard = ReactiveContext.installGuard((signal, local) -> {
             if (!local) throw new CommitPhaseViolationException(phase, "Existing signal during build");
         })) {
             building = true;
-            return build.get();
+            return Objects.requireNonNull(build.get());
         } finally {
-            building = false;
+            building = previous;
         }
     }
 

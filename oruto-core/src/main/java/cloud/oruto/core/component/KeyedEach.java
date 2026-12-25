@@ -68,7 +68,7 @@ public final class KeyedEach<T> extends Widget {
             if (row == null) {
                 var value = Signal.of(item);
                 var position = Signal.ofInt(index);
-                row = new Row<>(value, position, builder.apply(value, position));
+                row = new Row<>(value, position, host().initialize(() -> builder.apply(value, position)));
             }
             next.put(id, row);
             nodes.add(row.widget());

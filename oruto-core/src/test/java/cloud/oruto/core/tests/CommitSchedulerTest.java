@@ -9,6 +9,10 @@ import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.component.BuildContext;
 import cloud.oruto.core.component.Component;
 import cloud.oruto.core.component.ContainerWidget;
+import cloud.oruto.core.component.ErrorBoundary;
+import cloud.oruto.core.component.KeyedEach;
+import cloud.oruto.core.component.Show;
+import cloud.oruto.core.component.Switch;
 import cloud.oruto.core.component.VirtualizationScope;
 import cloud.oruto.core.component.Widget;
 import java.util.ArrayList;
@@ -133,6 +137,88 @@ final class CommitSchedulerTest {
             assertFalse(bad.isMounted());
             assertTrue(first.isMounted());
             assertEquals(1, ui.commitVersion());
+        }
+    }
+
+    /// Lazy branch and fallback builders may initialize fresh local signals but never pre-existing ones.
+    @Test
+    void lazyBuilderLocalCutoffs() {
+        var outside = Signal.ofInt(1);
+        var switchKey = Signal.of(1);
+        var switchLocal = new AtomicReference<IntSignal>();
+        var showFlag = Signal.ofBoolean(false);
+        var keyedItems = Signal.of(List.of(1));
+        var keyedLocal = new AtomicReference<IntSignal>();
+        var faultArmed = Signal.ofBoolean(false);
+        try (var ui = new UiRuntime()) {
+            var sw = Switch.of(switchKey, key -> {
+                var own = Signal.ofInt(0);
+                own.set(key * 10);
+                if (key == 1) {
+                    switchLocal.set(own);
+                } else {
+                    assertEquals(STRUCTURAL_RECONCILIATION,
+                            assertThrows(CommitPhaseViolationException.class, () -> switchLocal.get().inc()).phase());
+                }
+                assertEquals(STRUCTURAL_RECONCILIATION,
+                        assertThrows(CommitPhaseViolationException.class, outside::inc).phase());
+                return new ContainerWidget();
+            });
+            var show = Show.when(showFlag, () -> {
+                var own = Signal.ofInt(0);
+                own.set(5);
+                assertEquals(STRUCTURAL_RECONCILIATION,
+                        assertThrows(CommitPhaseViolationException.class, () -> switchLocal.get().inc()).phase());
+                assertEquals(STRUCTURAL_RECONCILIATION,
+                        assertThrows(CommitPhaseViolationException.class, outside::inc).phase());
+                return new ContainerWidget();
+            });
+            var each = KeyedEach.of(keyedItems, k -> k, (item, index) -> {
+                var own = Signal.ofInt(0);
+                own.set(item.peek() * 20);
+                if (item.peek() == 1) {
+                    keyedLocal.set(own);
+                } else {
+                    assertEquals(STRUCTURAL_RECONCILIATION,
+                            assertThrows(CommitPhaseViolationException.class, () -> keyedLocal.get().inc()).phase());
+                }
+                assertEquals(STRUCTURAL_RECONCILIATION,
+                        assertThrows(CommitPhaseViolationException.class, () -> ((Signal<Integer>) item).set(99)).phase());
+                assertEquals(STRUCTURAL_RECONCILIATION,
+                        assertThrows(CommitPhaseViolationException.class, () -> ((IntSignal) index).set(99)).phase());
+                assertEquals(STRUCTURAL_RECONCILIATION,
+                        assertThrows(CommitPhaseViolationException.class, outside::inc).phase());
+                return new ContainerWidget();
+            });
+            var fault = new Factory(cx -> {
+                cx.scope().effect(() -> {
+                    if (faultArmed.get()) throw new IllegalStateException("Boom");
+                });
+                return new ContainerWidget();
+            });
+            var boundary = new ErrorBoundary(fault, ex -> {
+                var own = Signal.ofInt(0);
+                own.set(30);
+                assertEquals(STRUCTURAL_RECONCILIATION,
+                        assertThrows(CommitPhaseViolationException.class, () -> switchLocal.get().inc()).phase());
+                assertEquals(STRUCTURAL_RECONCILIATION,
+                        assertThrows(CommitPhaseViolationException.class, outside::inc).phase());
+                return new ContainerWidget();
+            });
+            ui.mount(new ContainerWidget().children(sw, show, each, boundary));
+            ui.commitFrame(0);
+            assertEquals(10, switchLocal.get().peek());
+            assertEquals(20, keyedLocal.get().peek());
+            ui.runEventBatch(() -> {
+                switchKey.set(2);
+                showFlag.set(true);
+                keyedItems.set(List.of(1, 2));
+                faultArmed.set(true);
+            });
+            ui.commitFrame(1);
+            assertEquals(1, outside.peek());
+            assertEquals(10, switchLocal.get().peek());
+            assertEquals(20, keyedLocal.get().peek());
         }
     }
 

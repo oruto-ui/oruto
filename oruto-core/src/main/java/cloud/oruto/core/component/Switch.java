@@ -52,7 +52,8 @@ public final class Switch<K> extends Widget {
     void reconcile() {
         K next = selector.peek();
         if (children.isEmpty() || !Objects.equals(key, next)) {
-            host().replace(this, List.of(builder.apply(next)));
+            var branch = host().initialize(() -> builder.apply(next));
+            host().replace(this, List.of(branch));
             key = next;
         }
     }

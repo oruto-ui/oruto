@@ -47,7 +47,7 @@ public final class Show extends Widget {
     @Override
     void reconcile() {
         if (visible == children.isEmpty()) {
-            host().replace(this, visible ? List.of(builder.get()) : List.of());
+            host().replace(this, visible ? List.of(host().initialize(builder)) : List.of());
         }
     }
 

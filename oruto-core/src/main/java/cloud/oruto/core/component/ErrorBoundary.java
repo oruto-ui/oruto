@@ -33,7 +33,8 @@ public final class ErrorBoundary extends Widget {
     void recover(Throwable fault) {
         recovering = true;
         host().replace(this, List.of());
-        host().replace(this, List.of(fallback.apply(fault)));
+        var replacement = host().initialize(() -> fallback.apply(fault));
+        host().replace(this, List.of(replacement));
     }
 
     /// Restores the original description for a possible later mount.
