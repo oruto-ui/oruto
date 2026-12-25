@@ -68,6 +68,10 @@ import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.ComboBox;
 import cloud.oruto.widgets.Dialog;
+import cloud.oruto.widgets.Drawer;
+import cloud.oruto.widgets.Modal;
+import cloud.oruto.widgets.IconButton;
+import cloud.oruto.widgets.theme.ControlSize;
 import cloud.oruto.widgets.MenuBar;
 import cloud.oruto.widgets.MenuBarMenu;
 import cloud.oruto.widgets.MenuItem;
@@ -527,6 +531,12 @@ final class OrutoShowcase {
                 .actions(m.apply(), m.cancel())
                 .onConfirm(() -> state.toasts.show(ToastRequest.success(m.ctApplied())));
 
+        var drawer = Drawer.of(m.ctDrawer(), () -> ControlsPage.notes(state));
+        drawer.footer(ActionButton.of(m.close(), drawer::close));
+        var preview = Modal.of(() -> Flex.create(FlexDirection.BLOCK).gap(12).children(
+                GalleryComponents.text(state.projectName.peek(), 18, 600, false),
+                GalleryComponents.text(state.projectNotes.peek().isBlank() ? m.ctNotesHint() : state.projectNotes.peek(),
+                        14, 400, true))).title(m.ctModal()).maxWidth(440).maxHeight(360);
         var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.followSystem.get(),
                 state.theme.get().appearance(), state.theme.get().density(), state.uiFontFamily.get(),
                 state.backendId.get(), tools != null && tools.state().open().get(), state.verticalRl()));
@@ -542,7 +552,7 @@ final class OrutoShowcase {
         var workspace = Switch.of(state.page, current -> {
             var content = switch (current) {
                 case GalleryState.PAGE_CONTROLS -> ControlsPage.build(state, resetDialog::open,
-                        applyDialog::open, owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)));
+                        applyDialog::open, drawer::open, preview::open, owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)));
                 case GalleryState.PAGE_TYPOGRAPHY -> TypographyPage.build(state, state::selectLanguage,
                         state::isAutomatic, this::selectUiFont, activeFontPicker, fontOpener,
                         () -> chooseFontFile(window, session, jobs, fonts, state.specimenFontFamily::set));
@@ -603,7 +613,7 @@ final class OrutoShowcase {
                 .combineDigits(state.verticalRl() ? 2 : 0)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(canvas.environment()).palette().canvas()))
                 .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
-        return Stack.create().children(canvas, resetDialog, applyDialog);
+        return Stack.create().children(canvas, resetDialog, applyDialog, drawer, preview);
     }
 
     /// Preferences that invalidate the immutable menu descriptors.
@@ -693,13 +703,12 @@ final class OrutoShowcase {
     private Widget headerControls(WindowHostSession session, @Nullable DevToolsSession tools, StudioMessages m) {
         var placement = state.verticalRl() ? TooltipPlacement.LEFT
                 : state.vertical() ? TooltipPlacement.RIGHT : TooltipPlacement.BOTTOM;
-        var inactive = Signal.of(false);
         Supplier<GalleryIcons.Icon> themeIcon = () -> switch (state.theme.get().appearance()) {
             case DARK -> GalleryIcons.Icon.MOON;
             case HIGH_CONTRAST -> GalleryIcons.Icon.CONTRAST;
             case LIGHT -> GalleryIcons.Icon.SUN;
         };
-        var appearance = new GalleryComponents.HeaderIconButton(themeIcon, inactive, m::menuTheme, () -> {
+        var appearance = headerButton(themeIcon, m.menuTheme(), () -> {
             var next = state.theme.peek().appearance() == ThemeAppearance.DARK
                     ? ThemeAppearance.LIGHT : ThemeAppearance.DARK;
             selectAppearance(session, next);
@@ -708,9 +717,9 @@ final class OrutoShowcase {
         if (state.isChinese()) {
             Supplier<String> writing = () -> m.writingMode() + " · "
                     + (state.verticalRl() ? m.writingVerticalRl() : m.writingHorizontal());
-            var toggle = new GalleryComponents.HeaderIconButton(state.verticalRl()
+            var toggle = headerButton(() -> state.verticalRl()
                     ? GalleryIcons.Icon.WRITING_VERTICAL : GalleryIcons.Icon.WRITING_HORIZONTAL,
-                    Signal.of(state.verticalRl()), writing, () -> state.setChineseVertical(!state.verticalRl()));
+                    writing.get(), () -> state.setChineseVertical(!state.verticalRl())).selected(state.verticalRl());
             items.add(Tooltip.of(toggle, writing).placement(placement));
         }
         items.add(Tooltip.of(appearance, () -> {
@@ -728,7 +737,7 @@ final class OrutoShowcase {
             case COMFORTABLE -> GalleryIcons.Icon.DENSITY_COMFORTABLE;
             case TOUCH -> GalleryIcons.Icon.DENSITY_TOUCH;
         };
-        var density = new GalleryComponents.HeaderIconButton(densityIcon, inactive, m::menuDensity, () -> {
+        var density = headerButton(densityIcon, m.menuDensity(), () -> {
             var theme = state.theme.peek();
             var next = switch (theme.density()) {
                 case COMPACT -> Density.COMFORTABLE;
@@ -741,8 +750,8 @@ final class OrutoShowcase {
         items.add(Tooltip.of(density, () -> m.menuDensity() + " · " + densityLabel(state.theme.get().density(), m))
                 .placement(placement));
         if (tools != null) {
-            var inspector = new GalleryComponents.HeaderIconButton(GalleryIcons.Icon.INSPECTOR,
-                    tools.state().open(), m::inspector, tools::toggle);
+            var inspector = headerButton(() -> GalleryIcons.Icon.INSPECTOR, m.inspector(), tools::toggle)
+                    .selected(tools.state().open());
             items.add(Tooltip.of(inspector, m.inspector()).shortcut("F12").placement(placement));
         }
         return Flex.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)
@@ -990,5 +999,11 @@ final class OrutoShowcase {
              var out = Files.newOutputStream(path)) {
             ImageCodecRegistry.withBuiltins().encode(ImageFormat.PNG, pixels, EncodeOptions.defaults(), out);
         }
+    }
+
+    /// Matches the small menu targets using Gallery's custom vector artwork.
+    private static IconButton headerButton(Supplier<GalleryIcons.Icon> icon, String name, Runnable action) {
+        return IconButton.custom((canvas, bounds, tint, stroke) ->
+                GalleryIcons.paint(canvas, icon.get(), bounds, tint, stroke), name, action).size(ControlSize.S);
     }
 }

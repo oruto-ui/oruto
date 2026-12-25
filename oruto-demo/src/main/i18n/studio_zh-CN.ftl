@@ -482,3 +482,8 @@ menu-chinese-vertical = 中文竖排（右起直排）
 writing-mode = 书写方向
 writing-horizontal = 横排
 writing-vertical-rl = 竖排（右起）
+
+ct-notes = 项目备注
+ct-notes-hint = 简要说明项目内容
+ct-drawer = 编辑备注
+ct-modal = 预览备注

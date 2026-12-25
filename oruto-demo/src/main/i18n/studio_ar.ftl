@@ -489,3 +489,8 @@ menu-chinese-vertical = الصينية العمودية (من اليمين إل�
 writing-mode = اتجاه الكتابة
 writing-horizontal = أفقي
 writing-vertical-rl = عمودي (من اليمين إلى اليسار)
+
+ct-notes = ملاحظات المشروع
+ct-notes-hint = اكتب وصفًا للمشروع
+ct-drawer = تحرير الملاحظات
+ct-modal = معاينة الملاحظات

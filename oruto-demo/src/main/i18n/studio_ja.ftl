@@ -482,3 +482,8 @@ menu-chinese-vertical = 中国語の縦書き（右から左）
 writing-mode = 書字方向
 writing-horizontal = 横書き
 writing-vertical-rl = 縦書き（右から左）
+
+ct-notes = プロジェクトメモ
+ct-notes-hint = プロジェクトの説明を入力
+ct-drawer = メモを編集
+ct-modal = メモのプレビュー

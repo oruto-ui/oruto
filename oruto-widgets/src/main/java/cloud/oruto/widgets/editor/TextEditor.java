@@ -134,6 +134,46 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     @NotNullByDefault
     private record Row(@Nullable TextLayoutResult text, @Nullable TextLayoutResult number) {}
 
+    /// Empty-state prompt excluded from editing and accessibility values.
+    private String placeholder = "";
+    /// Shaped only during empty layout.
+    private @Nullable TextLayoutResult prompt;
+    /// UTF-16 insertion limit, or zero for unrestricted editing.
+    private int maxLength;
+    /// Whether plain Enter submits the document.
+    private boolean submitOnEnter;
+    /// Submission callback.
+    private Runnable submit = () -> {};
+
+    /// Sets the empty-state prompt.
+    public TextEditor placeholder(String text) {
+        checkMutation();
+        placeholder = java.util.Objects.requireNonNull(text);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+    /// Empty-state prompt.
+    public String placeholder() { return placeholder; }
+    /// Rejects user insertions exceeding the given UTF-16 length. Zero removes the limit.
+    public TextEditor maxLength(int limit) {
+        checkMutation();
+        if (limit < 0) throw new IllegalArgumentException("Negative text limit");
+        maxLength = limit;
+        return this;
+    }
+    /// Current insertion limit.
+    public int maxLength() { return maxLength; }
+    /// Reserves unmodified Enter for submission.
+    public TextEditor submitOnEnter(boolean enabled) { submitOnEnter = enabled; return this; }
+    /// Sets the submission callback.
+    public TextEditor onSubmit(Runnable action) { submit = action; return this; }
+
+    /// Allows deletion even if an external replacement exceeded the limit.
+    private boolean exceedsLimit(int first, int last, String text) {
+        return maxLength > 0 && !text.isEmpty()
+                && document.snapshot().length() - (last - first) + (long) text.length() > maxLength;
+    }
+
     /// Binds an editable document. The initial insertion point is at the start.
     public TextEditor(PieceTableDocument document) {
         super(new Behavior(), new Skin());
@@ -426,6 +466,10 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                 + tx.commitText().length() + tx.preeditText().length()) {
             throw new IllegalArgumentException("Invalid replacement");
         }
+        if (exceedsLimit(first, last, tx.commitText())) {
+            document.clearPreedit();
+            return;
+        }
         if (!tx.commitText().isEmpty() || (!overlay && first != last)) {
             int next = first + tx.commitText().length();
             replace(first, last, tx.commitText(), overlay ? next : tx.newSelectionStart(),
@@ -446,7 +490,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
 
     /// Records one replacement and both selections.
     private void replace(int start, int end, String value, int nextStart, int nextEnd) {
-        if (readOnly) return;
+        if (readOnly || exceedsLimit(start, end, value)) return;
         document.applyCommittedEdit(start, end, value, anchor, caret, nextStart, nextEnd);
         select(boundary(nextStart), boundary(nextEnd));
     }
@@ -768,7 +812,13 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                         if (a != b) replace(a, b, "");
                         return true;
                     }
-                    case ENTER -> value = "\n";
+                    case ENTER -> {
+                        if (submitOnEnter && (mods & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META | KeyEvent.SHIFT)) == 0) {
+                            if (!readOnly && event.action() == KeyAction.DOWN) submit.run();
+                            return true;
+                        }
+                        value = "\n";
+                    }
                     case SPACE -> value = " ";
                     default -> {
                         if (value == null || value.isEmpty() || Character.isISOControl(value.charAt(0))) return false;
@@ -864,6 +914,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         width = size.width();
         lineHeight = presented(StyleKey.FONT_SIZE) * 1.5f;
         var mode = environment().get(Environment.WRITING_MODE);
+        prompt = s.length() == 0 && !hasPreedit() && !placeholder.isEmpty()
+                ? shape(placeholder, 0, mode, presented(StyleKey.FONT_SIZE), Float.POSITIVE_INFINITY) : null;
         if (mode.isVertical()) {
             rows.clear();
             gutter = 0;
@@ -946,6 +998,14 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         /// Paints columns or horizontal lines, line-number gutter, and scrollbar thumb inside `clip`.
         private static void paintBody(TextEditor c, Canvas clip, Rect box, float scale,
                                       cloud.oruto.widgets.theme.ThemePalette palette, boolean focused) {
+            if (c.prompt != null) {
+                var fg = palette.textPrimary();
+                var ink = Brush.solid(cloud.oruto.base.color.Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * .45f));
+                float x = c.columns == null ? c.gutter + TEXT_INSET
+                        : c.columns.writingMode() == WritingMode.VERTICAL_RL ? box.width() - TEXT_INSET - c.prompt.extent().width() : TEXT_INSET;
+                float y = c.columns == null ? (c.lineHeight - c.prompt.extent().height()) / 2 : TEXT_INSET;
+                clip.drawGlyphRuns(c.prompt.glyphRuns(), x, y, ink);
+            }
             if (c.columns != null) {
                 c.paintColumns(clip, c.columns, focused);
                 return;

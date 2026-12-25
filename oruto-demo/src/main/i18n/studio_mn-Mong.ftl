@@ -482,3 +482,8 @@ menu-chinese-vertical = ᠬᠢᠲᠠᠳ ᠪᠣᠰᠤᠭ᠎ᠠ ᠪᠢᠴᠢᠭ (�
 writing-mode = ᠪᠢᠴᠢᠯᠭᠡ ᠶᠢᠨ ᠴᠢᠭᠯᠡᠯ
 writing-horizontal = ᠬᠡᠪᠲᠡᠭᠡ
 writing-vertical-rl = ᠪᠣᠰᠤᠭ᠎ᠠ (ᠪᠠᠷᠠᠭᠤᠨ ᠠᠴᠠ)
+
+ct-notes = ᠲᠥᠰᠦᠯ ᠦᠨ ᠲᠡᠮᠳᠡᠭᠯᠡᠯ
+ct-notes-hint = ᠲᠥᠰᠦᠯ ᠢᠶᠡᠨ ᠲᠠᠶᠢᠯᠪᠤᠷᠢᠯᠠᠨ᠎ᠠ ᠤᠤ
+ct-drawer = ᠲᠡᠮᠳᠡᠭᠯᠡᠯ ᠵᠠᠰᠠᠬᠤ
+ct-modal = ᠲᠡᠮᠳᠡᠭᠯᠡᠯ ᠦᠵᠡᠬᠦ

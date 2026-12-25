@@ -1,0 +1,262 @@
+package cloud.oruto.widgets;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.core.focus.FocusOrigin;
+import cloud.oruto.base.reactive.ReadableBooleanSignal;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.MountGuard;
+import cloud.oruto.core.component.BuildContext;
+import cloud.oruto.core.component.Component;
+import cloud.oruto.core.component.Show;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.focus.FocusScopeConfig;
+import cloud.oruto.core.focus.FocusTarget;
+import cloud.oruto.core.input.EventPhase;
+import cloud.oruto.core.input.HitTestPolicy;
+import cloud.oruto.core.input.KeyAction;
+import cloud.oruto.core.input.PhysicalKey;
+import cloud.oruto.core.layout.BoxConstraints;
+import cloud.oruto.core.layout.LayoutContext;
+import cloud.oruto.core.layout.LayoutMetrics;
+import cloud.oruto.core.style.StyleKey;
+import cloud.oruto.core.widgets.Box;
+import cloud.oruto.scene.Brush;
+import cloud.oruto.widgets.theme.Theme;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import cloud.oruto.base.color.Color;
+import cloud.oruto.core.component.ContainerWidget;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.input.PointerAction;
+import cloud.oruto.text.TextDirection;
+import java.util.function.Supplier;
+
+/// Focus-trapping surface intended as the last child of a viewport stack.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class Modal extends Component {
+    /// Content created once per presentation.
+    private final Supplier<Widget> content;
+    /// Authoritative visibility.
+    private final ReadableBooleanSignal visible;
+    /// Visibility change requests.
+    private final Consumer<Boolean> change;
+    /// Accessible name.
+    private String title = "";
+    /// Presentation and dismissal options.
+    private boolean framed = true, backdrop = true, escape = true, blocking = true;
+    /// Card limits.
+    private float width = Float.POSITIVE_INFINITY, height = Float.POSITIVE_INFINITY;
+    /// Optional edge attachment for drawers.
+    private @Nullable DrawerSide edge;
+    /// Requested drawer size.
+    private float extent;
+    /// Optional scrim override.
+    private @Nullable Color scrim;
+    /// Close veto.
+    private BooleanSupplier allowClose = () -> true;
+    /// Keyboard fallback for content without tab stops.
+    private @Nullable Stage active;
+    /// Previously focused control.
+    private @Nullable FocusTarget previous;
+    /// Prior mount generation.
+    private @Nullable MountGuard guard;
+    /// Prior focus indication.
+    private boolean previousVisible;
+    /// Prior focus modality.
+    private FocusOrigin previousOrigin = FocusOrigin.PROGRAMMATIC;
+
+    /// Associates one visibility source with its request handler.
+    private Modal(ReadableBooleanSignal visible, Consumer<Boolean> change, Supplier<Widget> content) {
+        this.visible = visible;
+        this.change = change;
+        this.content = content;
+        hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+    }
+
+    /// Presents an existing widget.
+    public static Modal of(Widget content) { return of(() -> content); }
+    /// Lazily creates the content.
+    public static Modal of(Supplier<Widget> content) {
+        var open = Signal.ofBoolean(false);
+        return controlled(open, open::set, content);
+    }
+    /// Delegates visibility to the caller.
+    public static Modal controlled(ReadableBooleanSignal visible, Consumer<Boolean> change, Supplier<Widget> content) {
+        return new Modal(visible, change, content);
+    }
+    /// Sets the accessible title.
+    public Modal title(String value) { title = value; semanticName(value); return this; }
+    /// Enables the themed frame and padding.
+    public Modal framed(boolean value) { framed = value; return this; }
+    /// Limits card width.
+    public Modal maxWidth(float value) { width = Math.max(0, value); return this; }
+    /// Limits card height.
+    public Modal maxHeight(float value) { height = Math.max(0, value); return this; }
+    /// Enables dismissal on a scrim press.
+    public Modal dismissOnBackdropClick(boolean value) { backdrop = value; return this; }
+    /// Enables dismissal on unhandled Escape.
+    public Modal dismissOnEscape(boolean value) { escape = value; return this; }
+    /// Overrides the inherited scrim.
+    public Modal scrimColor(@Nullable Color value) { scrim = value; return this; }
+    /// Supplies a close guard.
+    public Modal onCloseRequest(BooleanSupplier value) { allowClose = value; return this; }
+    /// Shares presentation and focus management with edge sheets.
+    void dock(DrawerSide side, float size, boolean modal) {
+        edge = side;
+        extent = size;
+        blocking = modal;
+        framed = false;
+    }
+    /// Leaves focus on the outside target for nonblocking drawers.
+    @Override public void onOutsidePress() {
+        if (!blocking && backdrop) close();
+    }
+
+    /// Requests presentation.
+    public void open() {
+        checkMutation();
+        if (!isDisabled() && !isOpen()) change.accept(true);
+    }
+
+    /// Requests dismissal unless vetoed.
+    public boolean close() {
+        checkMutation();
+        if (!isOpen() || !allowClose.getAsBoolean()) return false;
+        change.accept(false);
+        return true;
+    }
+
+    /// Current authoritative visibility.
+    public boolean isOpen() {
+        return visible.peek();
+    }
+
+    /// Promotes an open surface above siblings.
+    @Override
+    public boolean isOverlay() {
+        return isOpen();
+    }
+
+    /// Uses the viewport when presented.
+    @Override
+    public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+        if (isOpen() && Float.isFinite(limits.maxWidth()) && Float.isFinite(limits.maxHeight())) {
+            limits = BoxConstraints.tightFor(limits.maxWidth(), limits.maxHeight());
+        }
+        return super.measure(cx, limits);
+    }
+
+    /// Restores only a still-mounted prior focus target.
+    @Override
+    protected Widget build(BuildContext cx) {
+        var ui = cx.runtime();
+        var focus = ui.focusManager();
+        cx.scope().effect(() -> {
+            if (visible.get()) {
+                if (!blocking) return;
+                previous = focus.currentFocus();
+                guard = previous == null ? null : previous.widget().mountGuard();
+                previousVisible = focus.isFocusVisible();
+                previousOrigin = java.util.Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
+                ui.scheduleAfterCommit(() -> {
+                    if (isMounted() && isOpen() && !focus.focusInitial(this, FocusOrigin.PROGRAMMATIC)
+                            && active != null) focus.requestFocus(new FocusTarget(active), FocusOrigin.PROGRAMMATIC);
+                });
+            } else {
+                active = null;
+                if (previous == null) return;
+                FocusTarget target = previous;
+                @Nullable MountGuard mount = guard;
+                boolean showRing = previousVisible;
+                var cause = previousOrigin;
+                previous = null;
+                guard = null;
+                previousVisible = false;
+                ui.scheduleAfterCommit(() -> {
+                    if (!isOpen() && mount != null && mount.isAlive()) focus.requestFocus(target, cause, showRing);
+                });
+            }
+        });
+        return Show.when(visible, this::panel);
+    }
+
+    /// Releases the fallback target if the host goes away while open.
+    @Override protected void onUnmount() {
+        active = null;
+        previous = null;
+        guard = null;
+    }
+
+    /// Keeps the content hit area separate from the backdrop.
+    private Widget panel() {
+        var card = Box.create().child(new ContentSlot(content.get()));
+        card.hitTestPolicy(HitTestPolicy.OPAQUE);
+        if (framed) card.style(s -> s.paddingInline(20).paddingBlock(20).borderWidth(1)
+                .rounded(Theme.from(environment()).metrics().radiusLg())
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(environment()).palette().borderSubtle())
+                .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg()));
+        var stage = new Stage();
+        stage.children(card);
+        stage.semanticName(title);
+        if (blocking) {
+            active = stage;
+            stage.focusable(true);
+            stage.focusScope(new FocusScopeConfig(true, 0));
+            stage.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+            stage.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(scrim == null
+                    ? Theme.from(environment()).palette().overlayScrim() : scrim)));
+            stage.onPointer(EventPhase.AT_TARGET, cx -> {
+                if (backdrop && cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
+                    cx.preventDefault();
+                    cx.stopPropagation();
+                    close();
+                }
+            });
+        } else stage.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+        stage.onKey(EventPhase.BUBBLING, this::escapeKey);
+        stage.onKey(EventPhase.AT_TARGET, this::escapeKey);
+        return stage;
+    }
+
+    /// Leaves Escape to a nested control when it has already handled the key.
+    private void escapeKey(cloud.oruto.core.input.RoutedEventContext<cloud.oruto.core.input.KeyEvent> cx) {
+        if (escape && !cx.isDefaultPrevented() && cx.event().action() == KeyAction.DOWN
+                && cx.event().physicalKey() == PhysicalKey.ESCAPE) {
+            cx.preventDefault();
+            cx.stopPropagation();
+            close();
+        }
+    }
+
+    /// Positions the hit-tested panel independently of the full-size scrim.
+    @NotNullByDefault
+    private final class Stage extends ContainerWidget {
+        /// The backdrop is only a programmatic fallback.
+        @Override public boolean isTabStop(@Nullable cloud.oruto.core.control.PartId part) { return false; }
+
+        /// Centers dialogs or aligns a sheet to its physical edge.
+        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            float w = limits.maxWidth(), h = limits.maxHeight();
+            var child = children().getFirst();
+            float x, y;
+            if (edge == null) {
+                var size = cx.layout(child, new BoxConstraints(0, Math.min(width, Math.max(0, w - 32)),
+                        0, Math.min(height, Math.max(0, h - 32))), false);
+                x = (w - size.width()) / 2;
+                y = (h - size.height()) / 2;
+            } else {
+                boolean side = edge == DrawerSide.START || edge == DrawerSide.END;
+                boolean right = (edge == DrawerSide.END) != (environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL);
+                float cw = side ? Math.min(w * .9f, extent) : w;
+                float ch = side ? h : Math.min(h * .9f, extent);
+                cx.layout(child, BoxConstraints.tightFor(cw, ch), false);
+                x = side && right ? w - cw : 0;
+                y = edge == DrawerSide.BOTTOM ? h - ch : 0;
+            }
+            cx.place(child, x, y);
+            return LayoutMetrics.of(w, h);
+        }
+    }
+}

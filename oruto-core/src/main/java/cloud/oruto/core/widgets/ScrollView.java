@@ -19,7 +19,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// A two-axis viewport. Scroll offsets are absolute logical content coordinates, without clamping.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class ScrollView extends ContainerWidget {
+public final class ScrollView extends ContainerWidget implements cloud.oruto.core.scene.OverlayPainter, cloud.oruto.core.input.HoverBoundary {
     /// Horizontal content coordinate at the viewport origin.
     private double scrollX;
     /// Vertical content coordinate at the viewport origin.
@@ -37,6 +37,8 @@ public final class ScrollView extends ContainerWidget {
 
     /// Starts with empty content.
     public ScrollView() {
+        onPointer(EventPhase.CAPTURING, bars::pointer);
+        onPointer(EventPhase.AT_TARGET, bars::pointer);
         onPointer(EventPhase.AT_TARGET, this::onScroll);
         onPointer(EventPhase.BUBBLING, this::onScroll);
     }
@@ -196,4 +198,38 @@ public final class ScrollView extends ContainerWidget {
                 ? previousMaxScrollX : 0, 0);
     }
 
+
+    /// Scroll chrome stays in viewport coordinates.
+    private final OverlayBars bars = new OverlayBars(this, this::runtime);
+
+    /// Changes visual and pointer availability without affecting wheel scrolling.
+    public ScrollView scrollBarPolicy(ScrollBarPolicy policy) {
+        checkMutation();
+        bars.policy(policy);
+        return this;
+    }
+
+    /// Current scrollbar visibility rule.
+    public ScrollBarPolicy scrollBarPolicy() { return bars.policy; }
+
+    /// Clears the highlight when the pointer leaves the entire viewport.
+    @Override public void onHoverWithin(boolean inside) {
+        if (!inside) bars.leave();
+    }
+
+    /// Paints above the translated children.
+    @Override public void paintOverlay(cloud.oruto.scene.Canvas canvas, cloud.oruto.base.geometry.Rect bounds) {
+        bars.paint(canvas, bounds);
+    }
+
+    /// Measured contentWidth.
+    public float contentWidth() { return contentWidth; }
+    /// Measured contentHeight.
+    public float contentHeight() { return contentHeight; }
+    /// Measured viewportWidth.
+    public float viewportWidth() { return viewportWidth; }
+    /// Measured viewportHeight.
+    public float viewportHeight() { return viewportHeight; }
+    /// Cancels any pending thumb gesture.
+    @Override protected void onUnmount() { bars.reset(); }
 }

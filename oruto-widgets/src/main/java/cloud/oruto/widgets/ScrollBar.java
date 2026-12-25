@@ -1,0 +1,187 @@
+package cloud.oruto.widgets;
+
+import org.jetbrains.annotations.*;
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.reactive.*;
+import cloud.oruto.core.control.*;
+import cloud.oruto.core.focus.FocusTarget;
+import cloud.oruto.core.input.*;
+import cloud.oruto.core.layout.*;
+import cloud.oruto.core.semantics.*;
+import cloud.oruto.core.style.*;
+import cloud.oruto.scene.*;
+import cloud.oruto.text.*;
+import cloud.oruto.widgets.theme.*;
+import java.util.function.Consumer;
+
+/// Controlled physical scrollbar. Track clicks page by 90 percent of the viewport.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class ScrollBar extends SpectrumControl<ScrollBar> {
+    /// Physical axis.
+    private final boolean vertical;
+    /// Controlled dimensions and position in the same logical units.
+    private final ReadableSignal<Double> content, viewport, offset;
+    /// Receiver of clamped offset requests.
+    private final Consumer<Double> change;
+    /// Captured thumb pointer, or -1.
+    private int pointer = -1;
+    /// Distance from the leading thumb edge.
+    private double grab;
+
+    /// Binds live range data.
+    private ScrollBar(ScrollOrientation axis, ReadableSignal<Double> content, ReadableSignal<Double> viewport,
+                      ReadableSignal<Double> offset, Consumer<Double> change) {
+        super(new Behavior(), new Skin());
+        vertical = axis == ScrollOrientation.VERTICAL;
+        this.content = content;
+        this.viewport = viewport;
+        this.offset = offset;
+        this.change = change;
+    }
+
+    /// Creates a vertical track with reactive extents.
+    public static ScrollBar vertical(ReadableSignal<Double> content, ReadableSignal<Double> viewport,
+                                     ReadableSignal<Double> offset, Consumer<Double> change) {
+        return new ScrollBar(ScrollOrientation.VERTICAL, content, viewport, offset, change);
+    }
+
+    /// Creates a vertical track with fixed extents.
+    public static ScrollBar vertical(double content, double viewport, ReadableSignal<Double> offset,
+                                     Consumer<Double> change) {
+        return vertical(Signal.of(content), Signal.of(viewport), offset, change);
+    }
+
+    /// Creates a horizontal track with reactive extents.
+    public static ScrollBar horizontal(ReadableSignal<Double> content, ReadableSignal<Double> viewport,
+                                     ReadableSignal<Double> offset, Consumer<Double> change) {
+        return new ScrollBar(ScrollOrientation.HORIZONTAL, content, viewport, offset, change);
+    }
+
+    /// Creates a horizontal track with fixed extents.
+    public static ScrollBar horizontal(double content, double viewport, ReadableSignal<Double> offset,
+                                     Consumer<Double> change) {
+        return horizontal(Signal.of(content), Signal.of(viewport), offset, change);
+    }
+
+    /// Keeps the thumb and accessible range synchronized.
+    @Override protected void onMount() {
+        super.onMount();
+        watchLayout(content::get);
+        watchLayout(viewport::get);
+        watchLayout(offset::get);
+    }
+
+    /// Forgets a cancelled gesture.
+    @Override protected void onUnmount() { pointer = -1; super.onUnmount(); }
+    /// Exposes an adjustable range.
+    @Override public SemanticRole semanticRole() { return SemanticRole.SLIDER; }
+    /// Start of the scroll range.
+    @Override public Double semanticValueMin() { return 0d; }
+    /// End of the scroll range.
+    @Override public Double semanticValueMax() { return maximum(); }
+    /// Current offset.
+    @Override public Double semanticValueNow() { return offset.peek(); }
+    /// Content beyond the viewport.
+    private double maximum() { return Math.max(0, content.peek() - viewport.peek()); }
+    /// Extent along the scrolling axis.
+    private float span(Rect b) { return vertical ? b.height() : b.width(); }
+    /// Thumb covers the full track when there is no overflow.
+    private float thumb(float span) {
+        if (maximum() == 0) return span;
+        return Math.clamp((float) (span * viewport.peek() / content.peek()), Math.min(span, 24), span);
+    }
+    /// Position along the track.
+    private float start(float travel) {
+        return maximum() == 0 ? 0 : travel * (float) Math.clamp(offset.peek() / maximum(), 0, 1);
+    }
+    /// Requests a bounded position.
+    private void update(double value) { change.accept(Math.clamp(value, 0, maximum())); }
+    /// Advances by tenths of the visible range.
+    private void move(int count) { update(offset.peek() + count * viewport.peek() / 10); }
+
+    /// Supports thumb drag and track paging.
+    @NotNullByDefault
+    private static final class Behavior implements ControlBehavior<ScrollBar> {
+        /// Preserves the grab point even outside the track.
+        @Override public void pointer(ScrollBar c, RoutedEventContext<PointerEvent> cx) {
+            var e = cx.event();
+            var b = c.hitEntry().worldBounds();
+            float pos = c.vertical ? e.y() - b.y() : e.x() - b.x();
+            float thumb = c.thumb(c.span(b)), travel = c.span(b) - thumb;
+            var dispatcher = c.runtime().inputDispatcher();
+            if (e.action() == PointerAction.DOWN && e.button() <= 1 && c.pointer < 0 && travel > 0) {
+                c.focusManager().requestFocus(new FocusTarget(c), false);
+                c.grab = pos - c.start(travel);
+                if (c.grab < 0 || c.grab > thumb) c.move(c.grab < 0 ? -9 : 9);
+                else {
+                    c.pointer = e.pointerId();
+                    dispatcher.setPointerCapture(c.pointer, c, null);
+                    c.setPseudoState(PseudoState.PRESSED, true);
+                }
+            } else if (c.pointer == e.pointerId() && e.action() == PointerAction.MOVE && travel > 0) {
+                c.update((pos - c.grab) / travel * c.maximum());
+            } else if (c.pointer == e.pointerId() && (e.action() == PointerAction.UP || e.action() == PointerAction.CANCEL)) {
+                dispatcher.releasePointerCapture(c.pointer);
+                c.pointer = -1;
+                c.setPseudoState(PseudoState.PRESSED, false);
+            } else return;
+            cx.preventDefault();
+            cx.stopPropagation();
+        }
+        /// Moves along the physical axis.
+        @Override public void key(ScrollBar c, RoutedEventContext<KeyEvent> cx) {
+            if (cx.event().action() == KeyAction.UP) return;
+            switch (cx.event().physicalKey()) {
+                case HOME -> c.update(0);
+                case END -> c.update(c.maximum());
+                case PAGE_UP -> c.move(-9);
+                case PAGE_DOWN -> c.move(9);
+                case UP -> c.move(-1);
+                case DOWN -> c.move(1);
+                case RIGHT -> c.move(1);
+                case LEFT -> c.move(-1);
+                default -> { return; }
+            }
+            cx.preventDefault();
+        }
+
+        /// Applies accessible adjustment requests.
+        @Override public boolean perform(ScrollBar c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
+            switch (action) {
+                case INCREMENT -> c.move(1);
+                case DECREMENT -> c.move(-1);
+                case SET_VALUE -> {
+                    if (!(arg instanceof Number n) || !Double.isFinite(n.doubleValue())) return false;
+                    c.update(n.doubleValue());
+                }
+                default -> { return false; }
+            }
+            return true;
+        }
+    }
+
+    /// Fixed thickness independent of density.
+    @NotNullByDefault
+    private static final class Skin implements ControlSkin<ScrollBar> {
+        /// Fills the available track length.
+        @Override public LayoutMetrics measure(ScrollBar c, LayoutContext cx, BoxConstraints limits) {
+            float length = c.vertical ? limits.maxHeight() : limits.maxWidth();
+            if (!Float.isFinite(length)) length = 160;
+            var size = limits.constrain(c.vertical ? new Size(10, length) : new Size(length, 10));
+            return LayoutMetrics.of(size.width(), size.height());
+        }
+
+        /// Centers the expanding thumb on the track.
+        @Override public void paint(ScrollBar c, Canvas canvas, Rect b, float scale) {
+            var p = c.theme().palette();
+            boolean active = c.pointer >= 0 || (c.pseudoStateMask() & PseudoState.HOVERED.mask()) != 0;
+            float t = active ? 8 : 6, length = c.thumb(c.span(b)), start = c.start(c.span(b) - length);
+            if (active) canvas.fillRect(b, Brush.solid(p.surfaceSubtle()));
+            var ink = c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST ? p.accent()
+                    : c.pointer >= 0 ? p.textSecondary() : active ? p.borderStrong() : p.border();
+            canvas.fillRoundedRect(c.vertical ? RoundedRect.of(b.centerX() - t / 2, b.y() + start, t, length, t / 2)
+                    : RoundedRect.of(b.x() + start, b.centerY() - t / 2, length, t, t / 2), Brush.solid(ink));
+        }
+    }
+}

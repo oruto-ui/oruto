@@ -26,7 +26,7 @@ public final class FormField extends Component {
     private FormField(String label, Widget control) {
         this.label = label;
         this.control = control;
-        Widget target = control instanceof TextField field ? field.input() : control;
+        Widget target = control instanceof TextField field ? field.input() : control instanceof TextArea area ? area.editor() : control;
         if (target.semanticName() == null) target.semanticName(label);
     }
 

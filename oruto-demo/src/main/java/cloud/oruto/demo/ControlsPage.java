@@ -15,6 +15,9 @@ import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.Row;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.TextArea;
+import cloud.oruto.widgets.IconButton;
+import cloud.oruto.widgets.IconButtonShape;
 import cloud.oruto.widgets.Accordion;
 import cloud.oruto.widgets.AccordionItem;
 import cloud.oruto.widgets.Badge;
@@ -67,6 +70,7 @@ final class ControlsPage {
 
     /// Builds the Controls & Forms gallery page.
     static Widget build(GalleryState state, Runnable openResetDialog, Runnable openApplyDialog,
+                        Runnable openDrawer, Runnable openModal,
                         Consumer<Widget> openSummaryPopup) {
         var m = state.messages();
         var liveBadge = Switch.of(Signal.computed(() -> state.lastControlEvent.get().isEmpty()), empty -> empty
@@ -78,7 +82,7 @@ final class ControlsPage {
         var middleRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START)
                 .children(
                         FlexItem.grow(1).applyTo(buttonsCard(state)),
-                        FlexItem.grow(1).applyTo(overlaysCard(state)));
+                        FlexItem.grow(1).applyTo(overlaysCard(state, openDrawer, openModal)));
         var paletteCard = paletteTokensCard(state);
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
@@ -124,6 +128,7 @@ final class ControlsPage {
                                 .description(() -> state.accessKey.get().length() >= 8 ? m.ctKeyReady() : m.ctKeyHint())
                                 .error(Signal.computed(() -> shortKey.get() ? m.ctKeyHint() : null)),
                         keyStrength,
+                        notes(state),
                         FormField.of(m.ctEnv(), envSelect),
                         FormField.of(m.ctTier(), tiers)));
         var parentCheck = Checkbox.controlled(m.ctFeatAll(), state.allFeaturesState, requested -> {
@@ -222,6 +227,17 @@ final class ControlsPage {
                 ActionButton.of(m.ctLarge(), () -> report(state, m.ctLarge())).size(ControlSize.L)
                         .trailingIcon(StandardIcon.CHEVRON_RIGHT));
 
+        var pinned = Signal.of(false);
+        var live = Signal.computed(state.liveSync::get);
+        var actions = Flex.create(FlexDirection.INLINE).gap(8).children(
+                IconButton.of(StandardIcon.CHECK, m.ctLiveSync(), () -> state.liveSync.set(!state.liveSync.peek()))
+                        .selected(live).badgeDot(live, Tone.POSITIVE),
+                IconButton.of(StandardIcon.INFO, m.ctSummary(), () -> report(state, m.ctSummary()))
+                        .controlStyle(ControlStyle.OUTLINE).badgeCount(Signal.ofInt(12), Tone.INFORMATIVE),
+                IconButton.custom((canvas, bounds, ink, stroke) ->
+                                GalleryIcons.paint(canvas, GalleryIcons.Icon.INSPECTOR, bounds, ink, stroke),
+                        m.ctCtxInspect(), () -> pinned.set(!pinned.peek())).selected(pinned)
+                        .controlStyle(ControlStyle.FILL).shape(IconButtonShape.CIRCLE));
         var icons = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 IconWidget.of(StandardIcon.CHECK).size(17),
                 IconWidget.of(StandardIcon.MINUS).size(17),
@@ -240,11 +256,11 @@ final class ControlsPage {
                         fills, outlines, sizes,
                         GalleryComponents.divider(state.vertical()),
                         GalleryComponents.fieldLabel(m.ctIconsLabel()),
-                        icons));
+                        icons, actions));
     }
 
     /// Showcases menus, context menus, tooltips, retained disclosures, progress indicators, and toast triggers.
-    private static Widget overlaysCard(GalleryState state) {
+    private static Widget overlaysCard(GalleryState state, Runnable openDrawer, Runnable openModal) {
         var m = state.messages();
         FloatSignal progress = Signal.ofFloat(0.64f);
 
@@ -305,6 +321,9 @@ final class ControlsPage {
                         GalleryComponents.sectionHeader(m.ctOverlaysTitle(), null, null),
                         Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                 .children(menu, quick, tipBtn),
+                        Flex.create(FlexDirection.INLINE).gap(8).children(
+                                ActionButton.of(m.ctDrawer(), openDrawer).size(ControlSize.S),
+                                ActionButton.of(m.ctModal(), openModal).size(ControlSize.S)),
                         ctxMenu,
                         disclosure,
                         GalleryComponents.fieldLabel(m.ctProgressLabel()),
@@ -374,5 +393,12 @@ final class ControlsPage {
         return FlexItem.grow(1).applyTo(
                 Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(chip, GalleryComponents.text(label, 11f, 500, true).maxLines(1)));
+    }
+
+    /// Edits the same notes in the workspace and side sheet.
+    static Widget notes(GalleryState state) {
+        var m = state.messages();
+        return FormField.of(m.ctNotes(), TextArea.controlled(state.projectNotes, state.projectNotes::set)
+                .placeholder(m.ctNotesHint()).autoResize(2, 5).maxLength(240).showCharacterCount(true));
     }
 }

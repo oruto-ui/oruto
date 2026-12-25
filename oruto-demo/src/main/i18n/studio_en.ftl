@@ -485,3 +485,8 @@ menu-chinese-vertical = Vertical Chinese (Right-to-Left)
 writing-mode = Writing Mode
 writing-horizontal = Horizontal
 writing-vertical-rl = Vertical (Right-to-Left)
+
+ct-notes = Project notes
+ct-notes-hint = Describe your project
+ct-drawer = Edit notes
+ct-modal = Preview notes

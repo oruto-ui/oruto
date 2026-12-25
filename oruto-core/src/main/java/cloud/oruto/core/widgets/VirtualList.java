@@ -34,7 +34,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Only rows in the overscanned window own mounts. Measurement corrections preserve the reading anchor.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class VirtualList<T> extends ContainerWidget implements VirtualFocusHost {
+public final class VirtualList<T> extends ContainerWidget implements VirtualFocusHost, cloud.oruto.core.scene.OverlayPainter, cloud.oruto.core.input.HoverBoundary {
     /// Live row bindings survive reordering but never outlive a slot.
     @NotNullByDefault
     private record Row<T>(Signal<T> value, IntSignal index, Widget widget) {}
@@ -169,6 +169,8 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
         gravity = Objects.requireNonNull(anchorGravity);
         pinned = gravity == AnchorGravity.END;
         heights = new Heights(values, key, estimate, null);
+        onPointer(EventPhase.CAPTURING, bars::pointer);
+        onPointer(EventPhase.AT_TARGET, bars::pointer);
         onPointer(EventPhase.AT_TARGET, this::onScroll);
         onPointer(EventPhase.BUBBLING, this::onScroll);
     }
@@ -307,6 +309,7 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
     /// Drops the old slot descriptions after their lifetimes have ended.
     @Override
     protected void onUnmount() {
+        bars.reset();
         active.clear();
         clearGenerated();
     }
@@ -439,4 +442,30 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
         }
         return null;
     });
+
+    /// Scroll chrome stays in viewport coordinates.
+    private final OverlayBars bars = new OverlayBars(this, this::runtime);
+
+    /// Changes visual and pointer availability without affecting wheel scrolling.
+    public VirtualList<T> scrollBarPolicy(ScrollBarPolicy policy) {
+        checkMutation();
+        bars.policy(policy);
+        return this;
+    }
+
+    /// Current scrollbar visibility rule.
+    public ScrollBarPolicy scrollBarPolicy() { return bars.policy; }
+
+    /// Clears the highlight when the pointer leaves the entire viewport.
+    @Override public void onHoverWithin(boolean inside) {
+        if (!inside) bars.leave();
+    }
+
+    /// Paints above the translated children.
+    @Override public void paintOverlay(cloud.oruto.scene.Canvas canvas, cloud.oruto.base.geometry.Rect bounds) {
+        bars.paint(canvas, bounds);
+    }
+
+    /// Visible height in logical pixels.
+    public float viewportExtent() { return viewport; }
 }
