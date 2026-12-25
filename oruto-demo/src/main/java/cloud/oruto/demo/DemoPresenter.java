@@ -22,6 +22,7 @@ import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.surface.FramePacingConfig;
 import cloud.oruto.spi.surface.Surface;
 import cloud.oruto.spi.surface.RemoteGpuCapability;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -81,7 +82,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Remote devices can be replaced repeatedly as browser capabilities change.
-    DemoPresenter(Surface window, RenderResources data, @Nullable GpuHal hal, @Nullable RemoteGpuCapability remote) {
+    public DemoPresenter(Surface window, RenderResources data, @Nullable GpuHal hal, @Nullable RemoteGpuCapability remote) {
         this.remote = remote;
         active = BackendOption.of(remote != null ? "raster" : hal == null ? "cpu" : hal.backendId());
         this.hal = hal;
@@ -146,21 +147,32 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         if (reset != null) reset.resetPresentationSurface();
     }
 
+    /// Maps a negotiated browser remote device to its stable demo backend identifier.
+    private static String remoteBackendId(GpuCapabilities caps) {
+        if (caps.backendKind() == GpuBackendKind.GLES3) return "webgl2";
+        if (caps.adapterName().contains("WebGL2") && caps.adapterName().contains("WebGPU")) return "webgpu+webgl2";
+        return "webgpu";
+    }
+
     /// Switches on the presenter thread inside a session barrier. Invalid choices leave the device intact.
     public synchronized BackendSwitchResult switchBackend(String target) {
         if (target.equals(active.id()) && remote == null) return new BackendSwitchResult(false, active, null);
         if (remote != null) {
-            if (!target.equals("raster") && !target.equals("webgpu") && !target.equals("auto")) {
+            boolean isGpuTarget = target.equals("webgpu") || target.equals("webgl2")
+                    || target.equals("webgpu+webgl2");
+            if (!target.equals("raster") && !isGpuTarget && !target.equals("auto")) {
                 return unavailable(target);
             }
             boolean automatic = target.equals("auto");
             boolean ready = remote.isRemoteGpuReady();
-            if (target.equals("webgpu") && !ready) return unavailable(target);
+            if (isGpuTarget && !ready) return unavailable(target);
             preferRemoteGpu = !target.equals("raster");
-            String id = preferRemoteGpu && ready ? "webgpu" : "raster";
-            if (id.equals(active.id())) return new BackendSwitchResult(false, active, null);
+            boolean wantGpu = preferRemoteGpu && ready;
+            if (wantGpu && active.gpu()) return new BackendSwitchResult(false, active, null);
+            if (!wantGpu && active.id().equals("raster")) return new BackendSwitchResult(false, active, null);
             hibernate();
-            if (id.equals("webgpu")) {
+            String id = "raster";
+            if (wantGpu) {
                 try {
                     @Nullable var factory = remote.createRemoteGpuHal();
                     if (factory == null) {
@@ -168,10 +180,11 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                         return unavailable(target);
                     }
                     open(factory);
+                    id = remoteBackendId(Objects.requireNonNull(device).capabilities());
                 } catch (RuntimeException failure) {
                     close();
                     preferRemoteGpu = automatic;
-                    return new BackendSwitchResult(false, active, "WebGPU unavailable: " + failure.getMessage());
+                    return new BackendSwitchResult(false, active, "Browser GPU unavailable: " + failure.getMessage());
                 }
             }
             activate(id);
@@ -249,9 +262,10 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                     @Nullable var factory = capability.createRemoteGpuHal();
                     if (factory == null) return software().present(window, scene, null);
                     open(factory);
-                    activate("webgpu");
+                    var caps = Objects.requireNonNull(device).capabilities();
+                    activate(remoteBackendId(caps));
                     damage = null;
-                    System.out.println("Browser renderer: " + device.capabilities().adapterName());
+                    System.out.println("Browser renderer: " + caps.adapterName());
                 }
                 return submit(scene, damage);
             } catch (GpuDeviceLostException lost) {

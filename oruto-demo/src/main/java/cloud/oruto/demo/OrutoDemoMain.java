@@ -49,9 +49,11 @@ public final class OrutoDemoMain {
         for (String arg : args) {
             if (arg.equals("--web-no-auth")) options.put("web.requireAuth", "false");
             else if (arg.startsWith("--web-mode=")) {
-                if (!List.of("auto", "webgpu", "raster").contains(arg.substring(11))) {
-                    throw new IllegalArgumentException("Expected --web-mode=auto|webgpu|raster");
+                String mode = arg.substring(11);
+                if (!List.of("auto", "webgpu", "webgl2", "raster").contains(mode)) {
+                    throw new IllegalArgumentException("Expected --web-mode=auto|webgpu|webgl2|raster");
                 }
+                options.put("web.mode", mode);
             }
             else if (arg.startsWith("--web-host=")) options.put("web.host", arg.substring(11));
             else if (arg.startsWith("--web-port=")) options.put("web.port", arg.substring(11));
@@ -65,7 +67,17 @@ public final class OrutoDemoMain {
     /// Lists compatible providers in automatic selection order without opening devices.
     public static @Unmodifiable List<BackendOption> availableBackends(boolean nativeSurface,
                                                                      @Nullable RemoteGpuCapability remote) {
-        if (remote != null) return List.of(BackendOption.of("webgpu"), BackendOption.of("raster"));
+        return availableBackends(nativeSurface, remote, "auto");
+    }
+
+    /// Lists compatible providers, seeding the initial browser GPU option according to `webMode`.
+    public static @Unmodifiable List<BackendOption> availableBackends(boolean nativeSurface,
+                                                                     @Nullable RemoteGpuCapability remote,
+                                                                     String webMode) {
+        if (remote != null) {
+            String initialGpu = webMode.equals("webgl2") ? "webgl2" : "webgpu";
+            return List.of(BackendOption.of(initialGpu), BackendOption.of("raster"));
+        }
         var options = new java.util.ArrayList<BackendOption>();
         if (nativeSurface) {
             ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
@@ -154,7 +166,7 @@ public final class OrutoDemoMain {
         if (mirror && (provider.kind() == PlatformHostKind.WEB || preview != null))
             throw new IllegalArgumentException("Mirroring requires a native desktop window");
         @Nullable var mirrorConfig = mirror ? buildMirrorConfig(mirrorHost, mirrorPort, interactive,
-                mirrorAllowedOrigins, !webMode.equals("raster")) : null;
+                mirrorAllowedOrigins, webMode) : null;
         var options = webOptions(args);
         if (platform.equals("auto") && provider.kind() == PlatformHostKind.WEB) {
             System.out.println("No native desktop available in this session. Falling back to the browser.");
@@ -177,14 +189,17 @@ public final class OrutoDemoMain {
         if (smoke) System.out.println("Oruto demo smoke OK (" + provider.id() + ", " + backend + ")");
     }
 
-    /// Builds mirror server configuration preserving optional explicit origin restrictions.
+    /// Builds mirror server configuration preserving optional explicit origin restrictions and web GPU mode.
     private static cloud.oruto.platform.web.WebMirrorConfig buildMirrorConfig(
-            String host, int port, boolean interactive, Set<String> allowedOrigins, boolean webGpuEnabled) {
+            String host, int port, boolean interactive, Set<String> allowedOrigins, String webMode) {
+        boolean allowWebGpu = webMode.equals("auto") || webMode.equals("webgpu");
+        boolean allowWebGl2 = webMode.equals("auto") || webMode.equals("webgl2");
         var builder = cloud.oruto.platform.web.WebMirrorConfig.builder()
                 .listenAddress(new cloud.oruto.platform.web.WebListenAddress.Tcp(
                         java.net.InetAddress.ofLiteral(host), port))
                 .allowInteractive(interactive)
-                .webGpuEnabled(webGpuEnabled);
+                .webGpuEnabled(allowWebGpu)
+                .webGl2Enabled(allowWebGl2);
         if (!allowedOrigins.isEmpty()) builder.allowedOrigins(allowedOrigins);
         return builder.build();
     }

@@ -1,14 +1,22 @@
 package cloud.oruto.demo.tests;
 
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.core.host.VirtualOutputHost;
+import cloud.oruto.demo.BackendOption;
+import cloud.oruto.demo.DemoPresenter;
 import cloud.oruto.demo.OrutoDemoMain;
-import cloud.oruto.spi.gpu.GpuHalProvider;
+import cloud.oruto.render.cpu.RenderResources;
+import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.host.PlatformHostKind;
 import cloud.oruto.spi.host.PlatformHostProvider;
+import cloud.oruto.spi.resource.QueueKey;
+import cloud.oruto.spi.surface.*;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -67,5 +75,85 @@ final class PlatformSelectionTest {
         assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("d3d11")));
         assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("vulkan")));
         assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("metal")));
+    }
+
+    /// Supports explicit `--web-mode=webgl2` and exposes accurate WebGL2 and mixed labels.
+    @Test void webModeWebGl2OptionsAndLabels() {
+        assertEquals(Map.of(
+                        "web.host", "127.0.0.1",
+                        "web.port", "0",
+                        "web.requireAuth", "true",
+                        "web.mode", "webgl2"),
+                OrutoDemoMain.webOptions(new String[]{"--web-mode=webgl2"}));
+        assertThrows(IllegalArgumentException.class,
+                () -> OrutoDemoMain.webOptions(new String[]{"--web-mode=invalid"}));
+        assertEquals("WebGL2", BackendOption.of("webgl2").label());
+        assertEquals("WebGPU + WebGL2", BackendOption.of("webgpu+webgl2").label());
+        assertEquals("WebGPU", BackendOption.of("webgpu").label());
+    }
+
+    /// Remote WebGL2 device activates `webgl2` ID and label and toggles cleanly with `raster`.
+    @Test void presenterTracksRemoteWebGl2BackendIdAndLabel() {
+        var caps = new GpuCapabilities(GpuBackendKind.GLES3, 4096, false, true, "Browser WebGL2");
+        var queue = new QueueKey(1L, 0);
+        var swapchain = new GpuSwapchain() {
+            @Override public int width() { return 64; }
+            @Override public int height() { return 64; }
+            @Override public GpuTextureFormat format() { return GpuTextureFormat.RGBA8_UNORM; }
+            @Override public void resize(int width, int height) {}
+            @Override public @Nullable GpuTexture acquireNextBackbuffer() { return null; }
+            @Override public PresentationFeedback present(long commitVersion) {
+                return new PresentationFeedback(1, commitVersion, 0, 0, 0);
+            }
+            @Override public void close() {}
+        };
+        var device = new GpuDevice() {
+            @Override public long deviceGeneration() { return 1L; }
+            @Override public QueueKey primaryQueue() { return queue; }
+            @Override public GpuCapabilities capabilities() { return caps; }
+            @Override public GpuBuffer createBuffer(GpuBufferDescriptor descriptor) { throw new UnsupportedOperationException(); }
+            @Override public GpuTexture createTexture(GpuTextureDescriptor descriptor) { throw new UnsupportedOperationException(); }
+            @Override public GpuSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
+                return swapchain;
+            }
+            @Override public GpuCommandEncoder beginFrame() { throw new UnsupportedOperationException(); }
+            @Override public long submit(GpuCommandEncoder encoder) { return 0; }
+            @Override public long completedFence() { return 0; }
+            @Override public boolean isLost() { return false; }
+            @Override public void close() {}
+        };
+        var remote = new RemoteGpuCapability() {
+            @Override public boolean isRemoteGpuReady() { return true; }
+            @Override public GpuHal createRemoteGpuHal() {
+                return new GpuHal() {
+                    @Override public GpuDevice createDevice() { return device; }
+                    @Override public String backendId() { return "webgpu"; }
+                };
+            }
+            @Override public void setRemoteGpuStateListener(@Nullable Runnable listener) {}
+        };
+        assertEquals("webgl2", OrutoDemoMain.availableBackends(false, remote, "webgl2").getFirst().id());
+        assertEquals("webgpu", OrutoDemoMain.availableBackends(false, remote, "auto").getFirst().id());
+        try (var host = new VirtualOutputHost();
+             var surface = host.createWindow(new cloud.oruto.spi.host.WindowDescriptor("Test", new Size(64, 64), true, true));
+             var presenter = new DemoPresenter(surface, RenderResources.EMPTY, null, remote)) {
+            var toWebGl2 = presenter.switchBackend("webgl2");
+            assertTrue(toWebGl2.switched());
+            assertEquals("webgl2", presenter.activeBackendId());
+            assertEquals("WebGL2", presenter.activeBackendOption().label());
+
+            var redundant = presenter.switchBackend("webgpu");
+            assertFalse(redundant.switched());
+            assertEquals("webgl2", presenter.activeBackendId());
+
+            var toRaster = presenter.switchBackend("raster");
+            assertTrue(toRaster.switched());
+            assertEquals("raster", presenter.activeBackendId());
+
+            var backToWebGl2 = presenter.switchBackend("auto");
+            assertTrue(backToWebGl2.switched());
+            assertEquals("webgl2", presenter.activeBackendId());
+            assertEquals("WebGL2", presenter.activeBackendOption().label());
+        }
     }
 }

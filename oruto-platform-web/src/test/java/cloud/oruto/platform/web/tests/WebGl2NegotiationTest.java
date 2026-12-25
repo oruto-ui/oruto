@@ -8,6 +8,7 @@ import cloud.oruto.core.host.RenderThreadingMode;
 import cloud.oruto.core.host.WindowHostSession;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.platform.web.WebPlatformHost;
+import cloud.oruto.platform.web.WebPlatformHostProvider;
 import cloud.oruto.platform.web.internal.protocol.JsonCodec;
 import cloud.oruto.render.cpu.CpuSurfacePresenter;
 import cloud.oruto.render.gpu.GpuRenderResources;
@@ -233,5 +234,33 @@ final class WebGl2NegotiationTest {
             byte[] packet = tab.tile();
             if (packet[0] == 2 && batchFence(packet) > 0) return packet;
         }
+    }
+
+    /// Explicit `web.mode=webgl2` and `web.mode=webgpu` advertise the matching flags in `hello`.
+    @Test void providerWebModeFlags() {
+        var provider = new WebPlatformHostProvider();
+        try (var gl2Only = provider.create(Map.of("web.mode", "webgl2"));
+             var gl2Win = gl2Only.createWindow(new WindowDescriptor("GL2Only", new Size(64, 64), true, true))) {
+            assertFalse(gl2Win.metrics().logicalSize().isEmpty());
+            run(gl2Only, () -> {
+                try (var tab = new WebProbe(gl2Only)) {
+                    var hello = (Map<?, ?>) JsonCodec.parse(tab.await("hello"));
+                    assertEquals(Boolean.FALSE, hello.get("webgpu"));
+                    assertEquals(Boolean.TRUE, hello.get("webgl2"));
+                }
+            });
+        }
+        try (var gpuOnly = provider.create(Map.of("web.mode", "webgpu"));
+             var gpuWin = gpuOnly.createWindow(new WindowDescriptor("GpuOnly", new Size(64, 64), true, true))) {
+            assertFalse(gpuWin.metrics().logicalSize().isEmpty());
+            run(gpuOnly, () -> {
+                try (var tab = new WebProbe(gpuOnly)) {
+                    var hello = (Map<?, ?>) JsonCodec.parse(tab.await("hello"));
+                    assertEquals(Boolean.TRUE, hello.get("webgpu"));
+                    assertEquals(Boolean.FALSE, hello.get("webgl2"));
+                }
+            });
+        }
+        assertThrows(IllegalArgumentException.class, () -> provider.create(Map.of("web.mode", "unknown")));
     }
 }

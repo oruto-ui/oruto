@@ -119,6 +119,10 @@ final class OrutoShowcase {
     private final DemoPresenter presenter;
     /// Available renderer choices discovered at startup.
     private final @Unmodifiable List<BackendOption> options;
+    /// Whether this window negotiates browser remote GPU renderers dynamically.
+    private final boolean remoteMode;
+    /// Remembers the last negotiated remote GPU ID so switching to raster preserves the label.
+    private String lastRemoteGpuId = "webgpu";
     /// Active anchored summary popover or font picker popup, replaced on subsequent invocations.
     private @Nullable PopupSession popup;
     /// Trigger widget owning the currently open font picker popup, or null when closed.
@@ -126,11 +130,15 @@ final class OrutoShowcase {
 
     /// Constructs the shell over caller-owned services.
     private OrutoShowcase(GalleryState state, CaptureUtility utility, DemoPresenter presenter,
-                          @Unmodifiable List<BackendOption> options) {
+                          @Unmodifiable List<BackendOption> options, boolean remoteMode) {
         this.state = state;
         this.utility = utility;
         this.presenter = presenter;
         this.options = options;
+        this.remoteMode = remoteMode;
+        if (remoteMode && !options.isEmpty() && options.getFirst().gpu()) {
+            this.lastRemoteGpuId = options.getFirst().id();
+        }
         utility.notifications = state.toasts;
     }
 
@@ -193,8 +201,8 @@ final class OrutoShowcase {
         var available = browser && remote == null
                 ? List.of(BackendOption.of("raster"))
                 : OrutoDemoMain.availableBackends(preview == null
-                        && window.queryCapability(NativeHandleCapability.class) != null, remote);
-        var app = new OrutoShowcase(state, utility, presenter, available);
+                        && window.queryCapability(NativeHandleCapability.class) != null, remote, webMode);
+        var app = new OrutoShowcase(state, utility, presenter, available, remote != null);
         var initial = app.state.messages();
         var env = Environment.empty()
                 .with(TextWidget.FONTS, fonts.chain(initial.locale(), app.state.uiFontFamily.peek()))
@@ -228,7 +236,7 @@ final class OrutoShowcase {
             utility.attach(session, jobs, () -> app.state.page.set(GalleryState.PAGE_DESKTOP));
             if (browser) {
                 System.out.println("Browser renderer: Raster PNG"
-                        + (remote == null ? "" : " (awaiting WebGPU negotiation)"));
+                        + (remote == null ? "" : " (awaiting browser GPU negotiation)"));
             }
             if (remote != null) {
                 remote.setRemoteGpuStateListener(() -> {
@@ -366,13 +374,26 @@ final class OrutoShowcase {
         };
     }
 
+    /// Resolves effective renderer choices, reflecting the negotiated browser GPU API when running remotely.
+    private @Unmodifiable List<BackendOption> effectiveOptions(String activeId) {
+        if (!remoteMode) return options;
+        String gpuId = switch (activeId) {
+            case "webgl2", "webgpu+webgl2", "webgpu" -> {
+                lastRemoteGpuId = activeId;
+                yield activeId;
+            }
+            default -> lastRemoteGpuId;
+        };
+        return List.of(BackendOption.of(gpuId), BackendOption.of("raster"));
+    }
+
     /// Resolves the localized label of the currently active backend option.
     private String activeBackendLabel() {
         String id = state.backendId.get();
         for (var option : options) {
             if (option.id().equals(id)) return backendLabel(option);
         }
-        return backendLabel(options.getLast());
+        return backendLabel(BackendOption.of(id));
     }
 
     /// Reports switch outcomes without losing native error diagnostics.
@@ -397,15 +418,33 @@ final class OrutoShowcase {
         if (options.size() == 1) {
             return GalleryComponents.badge(() -> backendLabel(options.getFirst()), GalleryComponents.Tone.INFORMATIVE);
         }
+        if (remoteMode) {
+            var remoteGpuId = Signal.computed(() -> {
+                String id = state.backendId.get();
+                if (id.equals("webgl2") || id.equals("webgpu+webgl2") || id.equals("webgpu")) {
+                    lastRemoteGpuId = id;
+                    return id;
+                }
+                return lastRemoteGpuId;
+            });
+            return Switch.of(remoteGpuId, gpuId -> buildBackendCombo(host, session,
+                    List.of(BackendOption.of(gpuId), BackendOption.of("raster"))));
+        }
+        return buildBackendCombo(host, session, options);
+    }
+
+    /// Builds a controlled renderer `ComboBox` for the supplied option list.
+    private Widget buildBackendCombo(PlatformHost host, WindowHostSession session,
+                                     @Unmodifiable List<BackendOption> choices) {
         var selected = Signal.computed(() -> {
             String id = state.backendId.get();
-            for (var option : options) {
+            for (var option : choices) {
                 if (option.id().equals(id)) return option;
             }
-            return options.getLast();
+            return choices.getLast();
         });
         var previous = new AtomicReference<@Nullable FocusTarget>();
-        var control = ComboBox.controlled(options, this::backendLabel, selected, option -> {
+        var control = ComboBox.controlled(choices, this::backendLabel, selected, option -> {
             var focus = session.runtime().focusManager();
             var trigger = focus.currentFocus();
             var restore = previous.getAndSet(null);
@@ -694,7 +733,7 @@ final class OrutoShowcase {
                         MenuItem.separator(),
                         MenuItem.of(m.menuQuit(), host.eventLoop()::requestExit))),
                 new MenuBarMenu(m.menuView(), viewItems),
-                new MenuBarMenu(m.menuRenderer(), options.stream().map(option ->
+                new MenuBarMenu(m.menuRenderer(), effectiveOptions(checks.backend()).stream().map(option ->
                         MenuItem.checkbox(backendLabel(option), "", option.id().equalsIgnoreCase(checks.backend()),
                                 () -> host.eventLoop().post(() -> {
                                     if (session.runtime().isClosed()) return;
@@ -1057,7 +1096,7 @@ final class OrutoShowcase {
             commands.add(CommandItem.of(locale.toLanguageTag(), label, () -> state.selectLanguage(locale))
                     .withKeywords(locale.toLanguageTag()).withGroup(m.menuLanguage()));
         }
-        for (var option : options) {
+        for (var option : effectiveOptions(state.backendId.peek())) {
             commands.add(CommandItem.of("renderer-" + option.id(), backendLabel(option), () ->
                     host.eventLoop().post(() -> {
                         if (session.runtime().isClosed()) return;
