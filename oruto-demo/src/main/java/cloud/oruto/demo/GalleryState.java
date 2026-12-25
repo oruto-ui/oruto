@@ -1,5 +1,6 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.base.color.Color;
 import cloud.oruto.base.reactive.BooleanSignal;
 import cloud.oruto.base.reactive.EffectScope;
 import cloud.oruto.base.reactive.FloatSignal;
@@ -12,6 +13,7 @@ import cloud.oruto.devtools.reload.ReloadableStateRegistry;
 import cloud.oruto.image.ImageFormat;
 import cloud.oruto.scene.ImageSampling;
 import cloud.oruto.widgets.CheckState;
+import cloud.oruto.widgets.DateRange;
 import cloud.oruto.widgets.ToastController;
 import cloud.oruto.widgets.ToastRequest;
 import cloud.oruto.widgets.collection.SelectionMode;
@@ -19,6 +21,7 @@ import cloud.oruto.widgets.collection.SelectionModel;
 import cloud.oruto.widgets.editor.PieceTableDocument;
 import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.Themes;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -150,6 +153,15 @@ final class GalleryState {
     final Signal<Float> alertThreshold = Signal.of(72f);
     /// Dual-thumb scaling range bounds.
     final Signal<RangeSlider.Range> budgetRange = Signal.of(DEFAULT_BUDGET);
+    /// Selected accent color preview in Pickers & Display.
+    final Signal<Color> accentPreview = Signal.of(Color.argb8(0xff3b82f6));
+    /// Selected single release date in Pickers & Display.
+    final Signal<@Nullable LocalDate> releaseDate = Signal.of(LocalDate.of(2026, 12, 25));
+    /// Selected sprint date interval in Pickers & Display.
+    final Signal<@Nullable DateRange> sprintRange = Signal.of(
+            new DateRange(LocalDate.of(2026, 12, 21), LocalDate.of(2026, 12, 27)));
+    /// Switches the display preview card between Skeleton loading placeholders and EmptyState.
+    final BooleanSignal loadingPreview = Signal.ofBoolean(false);
     /// Latest interactive control feedback badge label.
     final Signal<String> lastControlEvent = Signal.of("");
 
@@ -358,6 +370,10 @@ final class GalleryState {
         strictMode.set(false);
         alertThreshold.set(72f);
         budgetRange.set(DEFAULT_BUDGET);
+        accentPreview.set(Color.argb8(0xff3b82f6));
+        releaseDate.set(LocalDate.of(2026, 12, 25));
+        sprintRange.set(new DateRange(LocalDate.of(2026, 12, 21), LocalDate.of(2026, 12, 27)));
+        loadingPreview.set(false);
         notifyUser(messages().ctResetDone());
     }
 

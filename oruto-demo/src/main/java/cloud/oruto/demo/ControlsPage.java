@@ -25,13 +25,21 @@ import cloud.oruto.widgets.IconButton;
 import cloud.oruto.widgets.IconButtonShape;
 import cloud.oruto.widgets.Accordion;
 import cloud.oruto.widgets.AccordionItem;
+import cloud.oruto.widgets.Avatar;
+import cloud.oruto.widgets.AvatarGroup;
+import cloud.oruto.widgets.AvatarShape;
+import cloud.oruto.widgets.AvatarStatus;
 import cloud.oruto.widgets.Badge;
 import cloud.oruto.widgets.BadgeVariant;
 import cloud.oruto.widgets.Breadcrumb;
 import cloud.oruto.widgets.BreadcrumbItem;
+import cloud.oruto.widgets.ColorPicker;
+import cloud.oruto.widgets.DatePicker;
 import cloud.oruto.widgets.Divider;
+import cloud.oruto.widgets.EmptyState;
 import cloud.oruto.widgets.InlineAlert;
 import cloud.oruto.widgets.Popover;
+import cloud.oruto.widgets.Skeleton;
 import cloud.oruto.widgets.Tag;
 import cloud.oruto.widgets.TagGroup;
 import cloud.oruto.widgets.Tone;
@@ -91,7 +99,8 @@ final class ControlsPage {
         var paletteCard = paletteTokensCard(state);
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, formCard, middleRow, workspace(m), feedbackCard(state), paletteCard);
+                .children(header, formCard, middleRow, workspace(m), pickersAndDisplayCard(state),
+                        feedbackCard(state), paletteCard);
     }
 
     /// Records control interaction feedback into both the header badge and status bar.
@@ -447,5 +456,59 @@ final class ControlsPage {
         });
         return GalleryComponents.surfaceCard(Flex.create(FlexDirection.BLOCK).gap(12)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(pickers, tabs));
+    }
+
+    /// Showcases ColorPicker, single/range DatePicker, Avatar/AvatarGroup, Skeleton, and EmptyState.
+    private static Widget pickersAndDisplayCard(GalleryState state) {
+        var m = state.messages();
+        var colorPicker = ColorPicker.controlled(state.accentPreview, state.accentPreview::set);
+        var singleDate = DatePicker.controlled(state.releaseDate, state.releaseDate::set).clearable(true);
+        var rangeDate = DatePicker.rangeControlled(state.sprintRange, state.sprintRange::set).clearable(true);
+
+        var pickerRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START)
+                .children(
+                        FlexItem.grow(1).applyTo(FormField.of(m.ctColorPicker(), colorPicker)),
+                        FlexItem.grow(1).applyTo(FormField.of(m.ctDatePicker(), singleDate)),
+                        FlexItem.grow(1).applyTo(FormField.of(m.ctDateRange(), rangeDate)));
+
+        var avatars = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                Avatar.of("Alice Chen").size(ControlSize.M).status(AvatarStatus.ONLINE),
+                Avatar.of("Devon Park").size(ControlSize.M).shape(AvatarShape.ROUNDED).status(AvatarStatus.AWAY),
+                Avatar.of("Maya Patel").size(ControlSize.M).status(AvatarStatus.BUSY),
+                GalleryComponents.divider(true),
+                AvatarGroup.of(
+                        Avatar.of("Lin Wan"),
+                        Avatar.of("Noah Kim"),
+                        Avatar.of("Sora Sato"),
+                        Avatar.of("Tariq Ali"),
+                        Avatar.of("Elena Ro"),
+                        Avatar.of("Omar Z")).maxVisible(4).size(32f));
+
+        var toggle = ToggleSwitch.controlled(m.ctSkeletonToggle(), state.loadingPreview, state.loadingPreview::set);
+        var previewSlot = Switch.of(Signal.computed(state.loadingPreview::get), loading -> loading
+                ? GalleryComponents.subtlePanel(Flex.create(FlexDirection.INLINE).gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(Skeleton.circle(36f), FlexItem.grow(1).applyTo(Skeleton.text(3))))
+                : GalleryComponents.subtlePanel(EmptyState.of(m.ctEmptyTitle(), m.ctEmptyBody())
+                        .icon(StandardIcon.SEARCH)
+                        .compact(true)
+                        .primaryAction(ActionButton.of(m.ctSkeletonToggle(),
+                                () -> state.loadingPreview.set(true))
+                                .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE))));
+
+        return GalleryComponents.surfaceCard(Flex.create(FlexDirection.BLOCK).gap(14f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(
+                        GalleryComponents.sectionHeader(m.ctPickersTitle(), null, null),
+                        pickerRow,
+                        GalleryComponents.divider(state.vertical()),
+                        Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                                .children(
+                                        Flex.create(FlexDirection.BLOCK).gap(6f).children(
+                                                GalleryComponents.fieldLabel(m.ctAvatars()),
+                                                avatars),
+                                        FlexItem.grow(1).applyTo(Box.create()),
+                                        toggle),
+                        previewSlot));
     }
 }

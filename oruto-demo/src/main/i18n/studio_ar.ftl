@@ -505,3 +505,12 @@ ct-picker = البحث عن صفحة
 ct-tags-picker = اختيار عدة صفحات
 ct-tab = مستند
 ct-tab-help = اسحب علامات التبويب لإعادة ترتيبها واضغط على زر الجمع لإضافة مستند.
+
+ct-pickers-title = المنتقيات والعرض
+ct-color-picker = اللون البارز
+ct-date-picker = تاريخ الإصدار
+ct-date-range = فترة السباق
+ct-avatars = صور الفريق
+ct-skeleton-toggle = هيكل التحميل
+ct-empty-title = لا توجد نتائج مطابقة
+ct-empty-body = عدّل عوامل التصفية أو بدّل حالة التحميل لمعاينة تأثير التموج.

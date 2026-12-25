@@ -67,6 +67,12 @@ public final class VectorIcons {
                 line(p, 3, 3, 13, 13);
                 line(p, 3, 13, 13, 3);
             }
+            case CALENDAR -> {
+                p.addRoundedRect(cloud.oruto.base.geometry.RoundedRect.of(2, 3, 12, 11, 2));
+                line(p, 2, 6.5f, 14, 6.5f);
+                line(p, 5, 1.5f, 5, 4.5f);
+                line(p, 11, 1.5f, 11, 4.5f);
+            }
             case SEARCH -> {
                 p.addCircle(6.5f, 6.5f, 5);
                 line(p, 10, 10, 14, 14);

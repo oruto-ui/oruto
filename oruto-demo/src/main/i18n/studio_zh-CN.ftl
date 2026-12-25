@@ -498,3 +498,12 @@ ct-picker = 查找页面
 ct-tags-picker = 选择多个页面
 ct-tab = 文档
 ct-tab-help = 拖动标签页调整顺序，点击加号新建文档。
+
+ct-pickers-title = 选择器与展示
+ct-color-picker = 强调色
+ct-date-picker = 发布日期
+ct-date-range = 迭代周期
+ct-avatars = 成员头像
+ct-skeleton-toggle = 加载骨架屏
+ct-empty-title = 暂无匹配记录
+ct-empty-body = 调整筛选条件或切换加载状态以预览骨架占位效果。

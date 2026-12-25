@@ -501,3 +501,12 @@ ct-picker = Find a page
 ct-tags-picker = Choose pages
 ct-tab = Document
 ct-tab-help = Drag a tab to reorder. Use the plus button to add a document.
+
+ct-pickers-title = Pickers & Display
+ct-color-picker = Accent color
+ct-date-picker = Release date
+ct-date-range = Sprint window
+ct-avatars = Team avatars
+ct-skeleton-toggle = Loading skeleton
+ct-empty-title = No matching records
+ct-empty-body = Adjust filters or toggle loading state to inspect placeholder shimmer.

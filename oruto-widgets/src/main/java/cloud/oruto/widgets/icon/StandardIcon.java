@@ -23,6 +23,8 @@ public enum StandardIcon {
     CHEVRON_RIGHT,
     /// Dismiss a panel.
     CLOSE,
+    /// Calendar date picker.
+    CALENDAR,
     /// Magnifier.
     SEARCH,
     /// Informational message.

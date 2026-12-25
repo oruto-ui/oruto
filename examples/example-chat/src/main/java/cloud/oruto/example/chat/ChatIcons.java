@@ -4,14 +4,6 @@ import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Point;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
-import cloud.oruto.base.geometry.Size;
-import cloud.oruto.core.component.Widget;
-import cloud.oruto.core.environment.Environment;
-import cloud.oruto.core.layout.BoxConstraints;
-import cloud.oruto.core.layout.LayoutContext;
-import cloud.oruto.core.layout.LayoutMetrics;
-import cloud.oruto.core.scene.OverlayPainter;
-import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.scene.ColorStop;
@@ -24,17 +16,9 @@ import cloud.oruto.scene.LinearGradient;
 import cloud.oruto.scene.Path;
 import cloud.oruto.scene.Stroke;
 import java.util.List;
-import cloud.oruto.text.TextAlign;
-import cloud.oruto.text.TextDirection;
-import cloud.oruto.text.TextLayoutConstraints;
-import cloud.oruto.text.TextLayoutEngine;
-import cloud.oruto.text.TextParagraph;
-import cloud.oruto.text.TextStyle;
-import cloud.oruto.text.WritingMode;
 import org.jetbrains.annotations.NotNullByDefault;
-import org.jetbrains.annotations.Nullable;
 
-/// Crisp geometric vector icons and circular gradient avatar widget used throughout Oruto Chat.
+/// Crisp geometric vector icons used throughout Oruto Chat.
 @NotNullByDefault
 final class ChatIcons {
     /// Utility container only.
@@ -351,86 +335,5 @@ final class ChatIcons {
         return new LinearGradient(new Point(x0, y0), new Point(x1, y1),
                 List.of(new ColorStop(0f, start), new ColorStop(1f, end)),
                 GradientSpread.CLAMP, GradientInterpolation.SRGB);
-    }
-
-    /// Circular gradient avatar displaying centered initials and an optional presence indicator dot.
-    @NotNullByDefault
-    static final class AvatarWidget extends Widget implements OverlayPainter {
-        /// Logical diameter of the circular avatar.
-        private final float size;
-        /// Short monogram text (1-2 characters).
-        private final String initials;
-        /// Top-left gradient color.
-        private final Color start;
-        /// Bottom-right gradient color.
-        private final Color end;
-        /// Optional presence status indicator dot.
-        private final @Nullable ChatModels.PresenceStatus status;
-        /// Ring color separating the presence dot from the surrounding surface.
-        private final Color ringColor;
-
-        /// Creates a circular avatar with optional presence badge.
-        AvatarWidget(float size, String initials, Color start, Color end,
-                     @Nullable ChatModels.PresenceStatus status, Color ringColor) {
-            this.size = size;
-            this.initials = initials;
-            this.start = start;
-            this.end = end;
-            this.status = status;
-            this.ringColor = ringColor;
-            focusable(false);
-        }
-
-        /// Reserves a fixed square matching the requested avatar diameter.
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var constrained = limits.constrain(new Size(size, size));
-            return LayoutMetrics.of(constrained.width(), constrained.height());
-        }
-
-        /// Draws the gradient circle, centered initials, and optional presence dot.
-        @Override
-        public void paintOverlay(Canvas canvas, Rect area) {
-            paintAvatar(canvas, area, environment(), initials, start, end, status, ringColor);
-        }
-    }
-
-    /// Paints a circular gradient avatar with centered initials and optional presence badge.
-    static void paintAvatar(Canvas canvas, Rect area, Environment env, String initials,
-                            Color start, Color end, @Nullable ChatModels.PresenceStatus status, Color ringColor) {
-        float d = Math.min(area.width(), area.height());
-        float cx = area.centerX();
-        float cy = area.centerY();
-        float r = Math.max(1f, d * 0.5f - 1f);
-        canvas.fillCircle(cx, cy, r, linear(cx - r, cy - r, cx + r, cy + r, start, end));
-
-        var chain = env.get(TextWidget.FONTS);
-        var style = TextStyle.builder(chain, Math.max(8f, d * 0.34f)).build().withWeight(600f);
-        var layout = new TextLayoutEngine().layout(
-                TextParagraph.of(initials, style),
-                new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
-                        env.get(Environment.TEXT_DIRECTION),
-                        TextAlign.START, 0, 1));
-        float tx = cx - layout.extent().width() * 0.5f;
-        float ty = cy - layout.extent().height() * 0.5f;
-        canvas.drawGlyphRuns(layout.glyphRuns(), tx, ty, Brush.solid(Color.WHITE));
-
-        if (status != null) {
-            float dotR = Math.clamp(d * 0.125f, 2.5f, 4.2f);
-            float ringPad = d <= 26f ? 1.2f : 1.6f;
-            float maxOffset = Math.max(0f, d * 0.5f - (dotR + ringPad) - 0.5f);
-            float offset = Math.min(r * 0.68f, maxOffset);
-            boolean rtl = env.get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-            float dx = rtl ? cx - offset : cx + offset;
-            float dy = cy + offset;
-            var dotColor = switch (status) {
-                case ONLINE -> Color.argb8(0xff28c76f);
-                case BUSY -> Color.argb8(0xffea5455);
-                case AWAY -> Color.argb8(0xffff9f43);
-                case OFFLINE -> Color.argb8(0xff8e98a8);
-            };
-            canvas.fillCircle(dx, dy, dotR + ringPad, Brush.solid(ringColor));
-            canvas.fillCircle(dx, dy, dotR, Brush.solid(dotColor));
-        }
     }
 }

@@ -498,3 +498,12 @@ ct-picker = ᠬᠠᠭᠤᠳᠠᠰᠤ ᠬᠠᠢᠬᠤ
 ct-tags-picker = ᠣᠯᠠᠨ ᠬᠠᠭᠤᠳᠠᠰᠤ ᠰᠣᠩᠭᠣᠬᠤ
 ct-tab = ᠪᠢᠴᠢᠭ
 ct-tab-help = ᠴᠢᠷᠦᠵᠦ ᠳᠠᠷᠠᠭ᠎ᠠ ᠶᠢ ᠰᠣᠯᠢᠬᠤ᠂ ᠨᠡᠮᠡᠬᠦ ᠳᠠᠷᠤᠭᠤᠯ ᠢᠶᠠᠷ ᠪᠢᠴᠢᠭ ᠨᠡᠮᠡᠬᠦ᠃
+
+ct-pickers-title = ᠰᠣᠩᠭᠣᠭᠴᠢ ᠪᠠ ᠦᠵᠡᠭᠦᠯᠭᠡ
+ct-color-picker = ᠲᠣᠳᠤ ᠥᠩᠭᠡ
+ct-date-picker = ᠣᠭᠨᠣᠭ᠎ᠠ
+ct-date-range = ᠬᠤᠭᠤᠴᠠᠭ᠎ᠠ
+ct-avatars = ᠪᠠᠭ ᠤᠨ ᠵᠢᠷᠤᠭ
+ct-skeleton-toggle = ᠠᠴᠢᠶᠠᠯᠠᠬᠤ ᠬᠡᠯᠪᠡᠷᠢ
+ct-empty-title = ᠲᠣᠬᠢᠷᠠᠬᠤ ᠦᠷ᠎ᠡ ᠳ᠋ᠦᠩ ᠦᠭᠡᠢ
+ct-empty-body = ᠬᠠᠢᠯᠲᠠ ᠪᠠᠨ ᠥᠪᠡᠷᠴᠢᠯᠡᠬᠦ ᠪᠤᠶᠤ ᠠᠴᠢᠶᠠᠯᠠᠬᠤ ᠲᠥᠯᠥᠪ ᠢ ᠰᠣᠯᠢᠭᠠᠷᠠᠢ᠃

@@ -498,3 +498,12 @@ ct-picker = ページを検索
 ct-tags-picker = ページを複数選択
 ct-tab = ドキュメント
 ct-tab-help = タブをドラッグして並べ替え、プラスボタンでドキュメントを追加します。
+
+ct-pickers-title = ピッカーと表示
+ct-color-picker = アクセントカラー
+ct-date-picker = リリース日
+ct-date-range = スプリント期間
+ct-avatars = チームアバター
+ct-skeleton-toggle = スケルトン表示
+ct-empty-title = 一致する項目がありません
+ct-empty-body = 条件を変更するか読み込み状態を切り替え、シマー表示を確認できます。

@@ -73,6 +73,8 @@ import cloud.oruto.text.TextParagraph;
 import cloud.oruto.text.TextStyle;
 import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.Avatar;
+import cloud.oruto.widgets.AvatarStatus;
 import cloud.oruto.widgets.ContextMenu;
 import cloud.oruto.widgets.Dialog;
 import cloud.oruto.widgets.MenuItem;
@@ -302,7 +304,7 @@ final class ChatShell implements AutoCloseable {
     private Widget buildNavRail(ChatMessages m, boolean verticalLocale) {
         var tipPlacement = verticalLocale ? TooltipPlacement.RIGHT
                 : ctx.isRightToLeft() ? TooltipPlacement.LEFT : TooltipPlacement.RIGHT;
-        var selfAvatar = new DynamicAvatar(36f, ChatStore.SELF_INITIALS,
+        var selfAvatar = chatAvatar(36f, ChatStore.SELF_INITIALS,
                 Color.argb8(0xff2a7fff), Color.argb8(0xff5b5eff), PresenceStatus.ONLINE, true);
 
         var allBtn = Tooltip.of(new BadgedIconButton(ChatIcons.Icon.MESSAGES,
@@ -471,7 +473,7 @@ final class ChatShell implements AutoCloseable {
 
     /// Builds one vertical Mongolian conversation card arranged top-to-bottom.
     private Widget buildVerticalConversationCard(Conversation c, ChatMessages m) {
-        var avatar = new DynamicAvatar(36f, c.initials(), c.avatarStart(), c.avatarEnd(),
+        var avatar = chatAvatar(36f, c.initials(), c.avatarStart(), c.avatarEnd(),
                 c.kind() == ConversationKind.DIRECT ? c.presence() : null, false);
         var title = TextWidget.of(c.title()).maxLines(1).overflow(TextOverflow.ELLIPSIS).selectable(false);
         title.style(s -> s.fontSize(12.5f).fontWeight(600)
@@ -523,7 +525,7 @@ final class ChatShell implements AutoCloseable {
 
     /// Builds one recyclable QQNT conversation row with vector pin/mute icons and unread pill.
     private Widget buildConversationRow(ReadableSignal<Conversation> item, ChatMessages m) {
-        var avatar = new BoundConversationAvatar(item, 40f);
+        var avatar = conversationAvatar(item, 40f);
         var title = TextWidget.bind(() -> item.get().title())
                 .maxLines(1).overflow(TextOverflow.ELLIPSIS).selectable(false);
         title.style(s -> s.fontSize(13.5f).fontWeight(500)
@@ -702,7 +704,7 @@ final class ChatShell implements AutoCloseable {
     /// Builds an incoming or outgoing chat bubble; omits redundant sender headers in 1-on-1 direct chats.
     private Widget buildChatBubbleRow(ReadableSignal<ChatMessage> item, ChatMessages m) {
         return Switch.of(Signal.computed(() -> item.get().outgoing()), outgoing -> {
-            var avatar = new BoundMessageAvatar(item, 34f);
+            var avatar = messageAvatar(item, 34f);
 
             var content = Switch.of(Signal.computed(() ->
                     !outgoing && store.activeConversation().get().kind() == ConversationKind.GROUP), showSender -> {
@@ -1094,7 +1096,7 @@ final class ChatShell implements AutoCloseable {
 
     /// Builds one compact QQNT member row with 24px avatar, single-line name, and subtle role pill.
     private Widget buildMemberRow(ReadableSignal<Member> item, ChatMessages m) {
-        var avatar = new BoundMemberAvatar(item, 24f);
+        var avatar = memberAvatar(item, 24f);
         var name = boundText(() -> item.get().name(), 12.5f, 400, false).maxLines(1).overflow(TextOverflow.ELLIPSIS);
         var role = Show.when(() -> item.get().role() != MemberRole.MEMBER,
                 () -> roleBadge(() -> item.get().role(), m));
@@ -1204,7 +1206,7 @@ final class ChatShell implements AutoCloseable {
             return Flex.create(FlexDirection.INLINE).mainAxisAlignment(MainAxisAlignment.CENTER).children(pill);
         }
         boolean outgoing = msg.outgoing();
-        var avatar = new DynamicAvatar(32f, msg.senderInitials(), msg.senderColorStart(), msg.senderColorEnd(), null, true);
+        var avatar = chatAvatar(32f, msg.senderInitials(), msg.senderColorStart(), msg.senderColorEnd(), null, true);
 
         Widget body = switch (msg.kind()) {
             case STICKER -> Box.create().size(92f, 92f).clipContent(true)
@@ -1319,7 +1321,7 @@ final class ChatShell implements AutoCloseable {
                                 ? Theme.from(col.environment()).palette().surfaceHover()
                                 : Color.TRANSPARENT)));
                 col.child(Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        new DynamicAvatar(24f, member.initials(), member.avatarStart(), member.avatarEnd(),
+                        chatAvatar(24f, member.initials(), member.avatarStart(), member.avatarEnd(),
                                 member.status(), false),
                         text(member.name(), 11.5f, 400, false).maxLines(1)));
                 cols.add(new ClickBox(col, hovered, () -> insertText("@" + member.name() + " ")));
@@ -2386,116 +2388,66 @@ final class ChatShell implements AutoCloseable {
         }
     }
 
-    /// Static avatar reading its ring color from the active theme.
-    @NotNullByDefault
-    private static final class DynamicAvatar extends Component {
-        private final float size;
-        private final String initials;
-        private final Color start;
-        private final Color end;
-        private final @Nullable PresenceStatus status;
-        private final boolean subtleBg;
-
-        DynamicAvatar(float size, String initials, Color start, Color end,
-                      @Nullable PresenceStatus status, boolean subtleBg) {
-            this.size = size;
-            this.initials = initials;
-            this.start = start;
-            this.end = end;
-            this.status = status;
-            this.subtleBg = subtleBg;
-        }
-
-        @Override
-        protected Widget build(BuildContext cx) {
-            var p = Theme.from(cx.environment()).palette();
-            return new ChatIcons.AvatarWidget(size, initials, start, end, status,
-                    subtleBg ? p.surfaceSubtle() : p.surface());
-        }
+    /// Maps chat presence status to the shared widget avatar status.
+    private static AvatarStatus toAvatarStatus(@Nullable PresenceStatus status) {
+        if (status == null) return AvatarStatus.NONE;
+        return switch (status) {
+            case ONLINE -> AvatarStatus.ONLINE;
+            case AWAY -> AvatarStatus.AWAY;
+            case BUSY -> AvatarStatus.BUSY;
+            case OFFLINE -> AvatarStatus.OFFLINE;
+        };
     }
 
-    /// Avatar widget bound directly to a conversation signal.
-    @NotNullByDefault
-    private static final class BoundConversationAvatar extends Widget implements OverlayPainter {
-        private final ReadableSignal<Conversation> source;
-        private final float size;
-
-        BoundConversationAvatar(ReadableSignal<Conversation> source, float size) {
-            this.source = source;
-            this.size = size;
-            focusable(false);
-        }
-
-        @Override protected void onMount() { watchPaint(source::get); }
-
-        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var s = limits.constrain(new Size(size, size));
-            return LayoutMetrics.of(s.width(), s.height());
-        }
-
-        @Override public void paintOverlay(Canvas canvas, Rect area) {
-            var c = source.peek();
-            var env = environment();
-            var ring = Theme.from(env).palette().surface();
-            ChatIcons.paintAvatar(canvas, area, env, c.initials(), c.avatarStart(), c.avatarEnd(),
-                    c.kind() == ConversationKind.DIRECT ? c.presence() : null, ring);
-        }
+    /// Creates a static gradient avatar reusing `cloud.oruto.widgets.Avatar`.
+    private static Avatar chatAvatar(float size, String initials, Color start, Color end,
+                                     @Nullable PresenceStatus status, boolean subtleBg) {
+        var avatar = Avatar.gradient(initials, start, end).initials(initials).size(size)
+                .status(toAvatarStatus(status));
+        avatar.statusRingColor(() -> {
+            var p = Theme.from(avatar.environment()).palette();
+            return subtleBg ? p.surfaceSubtle() : p.surface();
+        });
+        return avatar;
     }
 
-    /// Avatar widget bound directly to a message signal.
-    @NotNullByDefault
-    private static final class BoundMessageAvatar extends Widget implements OverlayPainter {
-        private final ReadableSignal<ChatMessage> source;
-        private final float size;
-
-        BoundMessageAvatar(ReadableSignal<ChatMessage> source, float size) {
-            this.source = source;
-            this.size = size;
-            focusable(false);
-        }
-
-        @Override protected void onMount() { watchPaint(source::get); }
-
-        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var s = limits.constrain(new Size(size, size));
-            return LayoutMetrics.of(s.width(), s.height());
-        }
-
-        @Override public void paintOverlay(Canvas canvas, Rect area) {
-            var m = source.peek();
-            var env = environment();
-            var ring = chatCanvasBg(Theme.from(env));
-            ChatIcons.paintAvatar(canvas, area, env, m.senderInitials(),
-                    m.senderColorStart(), m.senderColorEnd(), null, ring);
-        }
+    /// Creates a reactive avatar bound directly to a conversation signal.
+    private static Avatar conversationAvatar(ReadableSignal<Conversation> source, float size) {
+        var avatar = Avatar.reactive(
+                Signal.computed(() -> source.get().title()),
+                Signal.computed(() -> source.get().avatarStart()),
+                Signal.computed(() -> source.get().avatarEnd()))
+                .initials(Signal.computed(() -> source.get().initials()))
+                .size(size)
+                .status(Signal.computed(() -> {
+                    var c = source.get();
+                    return c.kind() == ConversationKind.DIRECT ? toAvatarStatus(c.presence()) : AvatarStatus.NONE;
+                }));
+        avatar.statusRingColor(() -> Theme.from(avatar.environment()).palette().surface());
+        return avatar;
     }
 
-    /// Avatar widget bound directly to a member signal.
-    @NotNullByDefault
-    private static final class BoundMemberAvatar extends Widget implements OverlayPainter {
-        private final ReadableSignal<Member> source;
-        private final float size;
+    /// Creates a reactive avatar bound directly to a message signal.
+    private static Avatar messageAvatar(ReadableSignal<ChatMessage> source, float size) {
+        return Avatar.reactive(
+                Signal.computed(() -> source.get().senderName()),
+                Signal.computed(() -> source.get().senderColorStart()),
+                Signal.computed(() -> source.get().senderColorEnd()))
+                .initials(Signal.computed(() -> source.get().senderInitials()))
+                .size(size);
+    }
 
-        BoundMemberAvatar(ReadableSignal<Member> source, float size) {
-            this.source = source;
-            this.size = size;
-            focusable(false);
-        }
-
-        @Override protected void onMount() { watchPaint(source::get); }
-
-        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var s = limits.constrain(new Size(size, size));
-            return LayoutMetrics.of(s.width(), s.height());
-        }
-
-        @Override public void paintOverlay(Canvas canvas, Rect area) {
-            var m = source.peek();
-            var env = environment();
-            var ring = Theme.from(env).palette().surface();
-            ChatIcons.paintAvatar(canvas, area, env, m.initials(),
-                    m.avatarStart(), m.avatarEnd(), m.status(), ring);
-        }
+    /// Creates a reactive avatar bound directly to a member signal.
+    private static Avatar memberAvatar(ReadableSignal<Member> source, float size) {
+        var avatar = Avatar.reactive(
+                Signal.computed(() -> source.get().name()),
+                Signal.computed(() -> source.get().avatarStart()),
+                Signal.computed(() -> source.get().avatarEnd()))
+                .initials(Signal.computed(() -> source.get().initials()))
+                .size(size)
+                .status(Signal.computed(() -> toAvatarStatus(source.get().status())));
+        avatar.statusRingColor(() -> Theme.from(avatar.environment()).palette().surface());
+        return avatar;
     }
 
     /// Modal backdrop filling the entire Stack viewport and centering a floating card.
