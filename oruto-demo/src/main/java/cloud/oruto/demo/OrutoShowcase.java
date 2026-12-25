@@ -8,6 +8,8 @@ import cloud.oruto.base.reactive.ReadableSignal;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.UiRuntime;
+import cloud.oruto.core.component.BuildContext;
+import cloud.oruto.core.component.Component;
 import cloud.oruto.core.component.EnvironmentProvider;
 import cloud.oruto.core.component.Switch;
 import cloud.oruto.core.component.Widget;
@@ -71,7 +73,9 @@ import cloud.oruto.widgets.MenuItem;
 import cloud.oruto.widgets.Titlebar;
 import cloud.oruto.widgets.ToastHost;
 import cloud.oruto.widgets.ToastRequest;
-import cloud.oruto.widgets.theme.ControlSize;
+import cloud.oruto.widgets.Tooltip;
+import cloud.oruto.widgets.TooltipPlacement;
+import cloud.oruto.widgets.theme.PlatformEtiquette;
 import cloud.oruto.widgets.theme.ControlStyle;
 import cloud.oruto.widgets.theme.ControlVariant;
 import cloud.oruto.widgets.theme.Density;
@@ -91,6 +95,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -546,8 +551,13 @@ final class OrutoShowcase {
 
         var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (state.vertical()) {
+            var strip = Box.create().child(Flex.create(FlexDirection.INLINE).gap(6f)
+                    .crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                            menus, FlexItem.grow(1).applyTo(Box.create()), controls));
+            strip.style(s -> s.paddingBlock(8f).paddingInline(4f)
+                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(strip.environment()).palette().surface())));
             var center = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    menus, controls, rail, GalleryComponents.divider(true),
+                    strip, GalleryComponents.divider(true), rail, GalleryComponents.divider(true),
                     FlexItem.grow(1).applyTo(workspace),
                     GalleryComponents.divider(true), buildStatusBar(m));
             var topTitle = new EnvironmentProvider(
@@ -661,40 +671,83 @@ final class OrutoShowcase {
                         MenuItem.of(m.menuShortcuts(), () -> state.page.set(GalleryState.PAGE_CONTROLS))))));
     }
 
-    /// Builds appearance, density, and optional Inspector controls placed in the header trailing slot.
+    /// Quick actions share the menu bar's density and writing direction.
     private Widget headerControls(WindowHostSession session, @Nullable DevToolsSession tools, StudioMessages m) {
-        var names = List.of(m.followSystem(), m.light(), m.dark(), m.highContrast());
-        var current = Signal.computed(() -> state.followSystem.get() ? 0 : switch (state.theme.get().appearance()) {
-            case LIGHT -> 1;
-            case DARK -> 2;
-            case HIGH_CONTRAST -> 3;
+        var placement = state.vertical() ? TooltipPlacement.RIGHT : TooltipPlacement.BOTTOM;
+        var inactive = Signal.of(false);
+        Supplier<GalleryIcons.Icon> themeIcon = () -> switch (state.theme.get().appearance()) {
+            case DARK -> GalleryIcons.Icon.MOON;
+            case HIGH_CONTRAST -> GalleryIcons.Icon.CONTRAST;
+            case LIGHT -> GalleryIcons.Icon.SUN;
+        };
+        var appearance = new GalleryComponents.HeaderIconButton(themeIcon, inactive, m::menuTheme, () -> {
+            var next = state.theme.peek().appearance() == ThemeAppearance.DARK
+                    ? ThemeAppearance.LIGHT : ThemeAppearance.DARK;
+            selectAppearance(session, next);
         });
-        var appearance = ComboBox.controlled(List.of(0, 1, 2, 3), names::get, current,
-                choice -> selectAppearance(session, switch (choice) {
-                    case 0 -> null;
-                    case 1 -> ThemeAppearance.LIGHT;
-                    case 2 -> ThemeAppearance.DARK;
-                    default -> ThemeAppearance.HIGH_CONTRAST;
-                }));
-        var densitySignal = Signal.computed(() -> state.theme.get().density());
-        var density = ComboBox.controlled(List.of(Density.values()), d -> switch (d) {
-            case COMPACT -> m.compact();
-            case COMFORTABLE -> m.comfortable();
-            case TOUCH -> m.touch();
-        }, densitySignal, d -> state.theme.set(state.theme.peek().withDensity(d)));
-
         var items = new ArrayList<Widget>();
-        items.add(appearance);
-        items.add(density);
+        items.add(Tooltip.of(appearance, () -> {
+            String mode = switch (state.theme.get().appearance()) {
+                case LIGHT -> m.light();
+                case DARK -> m.dark();
+                case HIGH_CONTRAST -> m.highContrast();
+            };
+            String detail = state.followSystem.get() ? m.followSystem() + " (" + mode + ")" : mode;
+            return m.menuTheme() + " · " + detail;
+        }).placement(placement));
+
+        Supplier<GalleryIcons.Icon> densityIcon = () -> switch (state.theme.get().density()) {
+            case COMPACT -> GalleryIcons.Icon.DENSITY_COMPACT;
+            case COMFORTABLE -> GalleryIcons.Icon.DENSITY_COMFORTABLE;
+            case TOUCH -> GalleryIcons.Icon.DENSITY_TOUCH;
+        };
+        var density = new GalleryComponents.HeaderIconButton(densityIcon, inactive, m::menuDensity, () -> {
+            var theme = state.theme.peek();
+            var next = switch (theme.density()) {
+                case COMPACT -> Density.COMFORTABLE;
+                case COMFORTABLE -> Density.TOUCH;
+                case TOUCH -> Density.COMPACT;
+            };
+            state.theme.set(theme.withDensity(next));
+            state.statusMessage.set(m.menuDensity() + " · " + densityLabel(next, m));
+        });
+        items.add(Tooltip.of(density, () -> m.menuDensity() + " · " + densityLabel(state.theme.get().density(), m))
+                .placement(placement));
         if (tools != null) {
-            items.add(ActionButton.of(m.inspector(), () -> tools.setOpen(!tools.isOpen()))
-                    .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
+            var inspector = new GalleryComponents.HeaderIconButton(GalleryIcons.Icon.INSPECTOR,
+                    tools.state().open(), m::inspector, tools::toggle);
+            items.add(Tooltip.of(inspector, m.inspector()).shortcut("F12").placement(placement));
         }
-        return Flex.create(FlexDirection.INLINE).gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        return Flex.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
     }
 
-    /// Builds the unified merged Titlebar (or matching fallback header on web/headless hosts).
+    /// Localized density shown by the tooltip and status bar.
+    private static String densityLabel(Density density, StudioMessages m) {
+        return switch (density) {
+            case COMPACT -> m.compact();
+            case COMFORTABLE -> m.comfortable();
+            case TOUCH -> m.touch();
+        };
+    }
+
+    /// Separates utilities from right-hand native caption controls only.
+    @NotNullByDefault
+    private static final class HeaderTrailing extends Component {
+        private final Widget controls;
+
+        HeaderTrailing(Widget controls) { this.controls = controls; }
+
+        @Override protected Widget build(BuildContext cx) {
+            if (!cx.environment().get(PlatformEtiquette.KEY).windowControlsOnRight()) return controls;
+            var separator = Box.create().size(1f, 16f);
+            separator.style(s -> s.bind(StyleKey.BACKGROUND,
+                    () -> Brush.solid(Theme.from(separator.environment()).palette().borderSubtle())));
+            return Row.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(controls, separator);
+        }
+    }
+
+    /// Uses native caption integration when available.
     private Widget buildHeader(PlatformHost host, WindowSurface window, Widget menus, Widget trailing, StudioMessages m) {
         var brand = Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 GalleryIcons.brandEmblem(22f),
@@ -708,7 +761,8 @@ final class OrutoShowcase {
 
         @Nullable var capability = window.queryCapability(TitlebarCapability.class);
         if (capability != null) {
-            return Titlebar.of("").bind(capability).leading(leading).trailing(trailing)
+            var utilities = state.vertical() ? trailing : new HeaderTrailing(trailing);
+            return Titlebar.of("").bind(capability).leading(leading).trailing(utilities)
                     .onClose(host.eventLoop()::requestExit);
         }
 

@@ -885,7 +885,7 @@ final class GalleryComponents {
                 var p = theme.palette();
                 boolean contrast = theme.appearance() == ThemeAppearance.HIGH_CONTRAST;
                 int mask = c.pseudoStateMask();
-                boolean disabled = c.isEffectivelyDisabled();
+                boolean disabled = c.isDisabled() || (mask & PseudoState.DISABLED.mask()) != 0;
                 boolean on = !disabled && owner.active.peek();
                 boolean pressed = !disabled && (mask & PseudoState.PRESSED.mask()) != 0;
                 boolean hover = !disabled && (mask & PseudoState.HOVERED.mask()) != 0;
