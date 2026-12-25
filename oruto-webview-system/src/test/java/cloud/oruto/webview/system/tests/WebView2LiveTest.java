@@ -129,4 +129,88 @@ class WebView2LiveTest {
             assertEquals("oruto://app/test", controller.state().get().url());
         }
     }
+
+    /// Ensures WebView2 stays above a presentation child and handles modal occlusion visibility toggles.
+    @Test void presentationChildAndVisibility() {
+        Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows") && Win32EventLoop.interactiveDesktop());
+        try (var host = new Win32PlatformHost()) {
+            Assumptions.assumeTrue(new WebView2EngineProvider().isAvailable(host));
+            var loop = (Win32EventLoop) host.eventLoop();
+            var config = WebViewConfig.builder().preferredEngineId("webview2").incognito(true)
+                    .initialUrl("oruto://app/test").build();
+            var modal = cloud.oruto.base.reactive.Signal.of(false);
+            var sizedBefore = new AtomicReference<CompletableFuture<String>>();
+            var sizedAfter = new AtomicReference<CompletableFuture<String>>();
+            var failure = new AtomicReference<Throwable>();
+            try (var window = host.createWindow(new WindowDescriptor("BrowserZOrder", new Size(360, 240), true, true));
+                 var controller = new WebViewController(config);
+                 var session = new WindowHostSession(host, window, new UiRuntime(), (s, scene, r) -> true,
+                         new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                var reset = Objects.requireNonNull(window.queryCapability(PresentationSurfaceResetCapability.class));
+                assertTrue(reset.resetPresentationSurface());
+                long renderHwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
+                long parentHwnd = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class)).parentNativeHandle();
+                controller.registerSchemeHandler("oruto", r ->
+                        WebResourceResponse.html("<title>Visible Check</title><body style='margin:0'>OK</body>"));
+                var webView = new WebViewWidget(controller);
+                var root = cloud.oruto.core.widgets.Stack.create().children(
+                        webView,
+                        cloud.oruto.core.component.Switch.of(modal, open -> open
+                                ? cloud.oruto.core.widgets.Box.create().size(360f, 240f)
+                                        .hitTestPolicy(cloud.oruto.core.input.HitTestPolicy.MODAL_BARRIER)
+                                : cloud.oruto.core.widgets.Box.create()));
+                session.mount(root);
+                assertEquals("webview2", controller.activeEngineId());
+                var order = loop.childOrder(parentHwnd);
+                assertEquals(renderHwnd, order.getLast());
+                assertTrue(order.size() >= 2, "Expected WebView child slot above presentation child");
+                int[] stage = {0};
+                try (var timer = Executors.newSingleThreadScheduledExecutor()) {
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                    timer.scheduleWithFixedDelay(() -> loop.post(() -> {
+                        try {
+                            var state = controller.state().get();
+                            if (System.nanoTime() >= deadline) {
+                                fail("Timed out stage=" + stage[0] + " state=" + state
+                                        + " before=" + sizedBefore + " after=" + sizedAfter);
+                            }
+                            if (state.loading() || !state.title().equals("Visible Check")) return;
+                            if (stage[0] == 0) {
+                                sizedBefore.set(controller.evaluateJs("innerWidth > 0 && innerHeight > 0"));
+                                stage[0] = 1;
+                            } else if (stage[0] == 1 && sizedBefore.get().isDone()) {
+                                assertEquals("true", sizedBefore.get().join());
+                                session.runtime().runEventBatch(() -> modal.set(true));
+                                session.commit();
+                                var hits = Objects.requireNonNull(session.runtime().lastHitTestSnapshot());
+                                assertTrue(hits.isBlocked(webView.children().getFirst(), null),
+                                        "Expected modal barrier to occlude the native WebView slot");
+                                stage[0] = 2;
+                            } else if (stage[0] == 2) {
+                                session.runtime().runEventBatch(() -> modal.set(false));
+                                session.commit();
+                                var hits = Objects.requireNonNull(session.runtime().lastHitTestSnapshot());
+                                assertFalse(hits.isBlocked(webView.children().getFirst(), null),
+                                        "Expected WebView slot to become unblocked after modal dismissal");
+                                sizedAfter.set(controller.evaluateJs("innerWidth > 0 && innerHeight > 0"));
+                                stage[0] = 3;
+                            } else if (stage[0] == 3 && sizedAfter.get().isDone()) {
+                                assertEquals("true", sizedAfter.get().join());
+                                var currentOrder = loop.childOrder(parentHwnd);
+                                assertEquals(renderHwnd, currentOrder.getLast());
+                                loop.requestExit();
+                            }
+                        } catch (Throwable error) {
+                            failure.set(error);
+                            loop.requestExit();
+                        }
+                    }), 20, 30, TimeUnit.MILLISECONDS);
+                    loop.runLoop();
+                }
+                if (failure.get() != null) throw new AssertionError(failure.get());
+                assertEquals("true", sizedBefore.get().join());
+                assertEquals("true", sizedAfter.get().join());
+            }
+        }
+    }
 }

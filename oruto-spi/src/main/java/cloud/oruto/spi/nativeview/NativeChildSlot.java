@@ -36,6 +36,10 @@ public abstract class NativeChildSlot implements NativeViewHandle, NativeHandleC
         listener = value;
         if (value != null && last != null) value.accept(last);
     }
+    /// Replays the last committed placement when host window position or visibility changes.
+    protected final void replayPlacement() {
+        if (!closed && listener != null && last != null) listener.accept(last);
+    }
     /// Applies geometry only when it changes.
     @Override public final void updatePlacement(NativeViewPlacement value) {
         if (closed || value.equals(last)) return;

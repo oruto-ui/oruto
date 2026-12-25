@@ -181,6 +181,7 @@ final class WebViewPage {
                 controller.close();
             });
 
+            var ui = cx.environment().get(Environment.UI_EXECUTOR);
             var toolbar = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                     GalleryComponents.staticBadge("oruto://gallery/index.html", GalleryComponents.Tone.INFORMATIVE),
                     ActionButton.of(m.wvReload(), controller::reload)
@@ -190,8 +191,11 @@ final class WebViewPage {
                         controller.postMessage("theme", dark ? "dark" : "light");
                     }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
                     ActionButton.of(m.wvPingJs(), () -> controller.evaluateJs("1 + 1")
-                            .thenAccept(result -> cx.runtime().scheduleAfterCommit(() ->
-                                    lastMessage.set("eval(1+1) = " + result))))
+                            .whenComplete((result, failure) -> ui.execute(() -> {
+                                if (!cx.scope().isDisposed()) {
+                                    lastMessage.set(failure == null ? "eval(1+1) = " + result : "eval error");
+                                }
+                            })))
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
                     FlexItem.grow(1).applyTo(Box.create()),
                     ActionButton.of(m.wvUnmountBtn(), onUnmountRequest)

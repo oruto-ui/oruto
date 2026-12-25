@@ -203,6 +203,8 @@ enum Call {
     ScreenToClient(JAVA_INT, ADDRESS, ADDRESS),
     /// Selects a window's nearest monitor.
     MonitorFromWindow(ADDRESS, ADDRESS, JAVA_INT),
+    /// Retrieves a window with the specified relationship to a given window.
+    GetWindow(ADDRESS, ADDRESS, JAVA_INT),
     /// Reads the physical monitor work area.
     GetMonitorInfoW(JAVA_INT, ADDRESS, ADDRESS),
     /// Enumerates attached monitors.

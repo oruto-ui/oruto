@@ -13,13 +13,16 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 import static cloud.oruto.platform.win32.internal.Call.*;
 import static java.lang.foreign.MemorySegment.NULL;
@@ -511,5 +514,18 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             return new cloud.oruto.base.geometry.IntSize(rect.get(java.lang.foreign.ValueLayout.JAVA_INT, 8),
                     rect.get(java.lang.foreign.ValueLayout.JAVA_INT, 12));
         }
+    }
+
+    /// Returns direct child HWNDs of an owned window in top-to-bottom Z-order.
+    public @Unmodifiable List<Long> childOrder(long parentHwnd) {
+        checkOwner();
+        if (!windows.containsKey(parentHwnd)) throw new IllegalArgumentException("Unknown window");
+        var order = new ArrayList<Long>();
+        var current = GetWindow.pointer(MemorySegment.ofAddress(parentHwnd), 5); // GW_CHILD
+        while (current.address() != 0) {
+            order.add(current.address());
+            current = GetWindow.pointer(current, 2); // GW_HWNDNEXT
+        }
+        return List.copyOf(order);
     }
 }

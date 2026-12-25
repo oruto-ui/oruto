@@ -56,4 +56,52 @@ class Win32PresentationSurfaceResetTest {
             }
         }
     }
+
+    /// Native view slots always stay above the presentation child across creation, reset, resize, and moves.
+    @Test void nativeSlotsStayAbovePresentationChild() {
+        try (var host = new Win32PlatformHost()) {
+            var loop = (Win32EventLoop) host.eventLoop();
+            var window = host.createWindow(new WindowDescriptor("ZOrder", new Size(240, 180), true, true));
+            var reset = Objects.requireNonNull(window.queryCapability(PresentationSurfaceResetCapability.class));
+            var handles = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class));
+            var slots = Objects.requireNonNull(window.queryCapability(cloud.oruto.spi.nativeview.NativeViewHostCapability.class));
+            long parent = slots.parentNativeHandle();
+            assertTrue(reset.resetPresentationSurface());
+            long firstRender = handles.nativeHandle();
+            var placement = Objects.requireNonNull(window.queryCapability(WindowPlacementCapability.class));
+            var initialBounds = placement.screenBounds();
+            try (var first = slots.createNativeViewSlot(new cloud.oruto.spi.nativeview.NativeViewSlotConfig("First", false));
+                 var second = slots.createNativeViewSlot(new cloud.oruto.spi.nativeview.NativeViewSlotConfig("Second", false))) {
+                long firstHwnd = Objects.requireNonNull(first.queryCapability(NativeHandleCapability.class)).nativeHandle();
+                long secondHwnd = Objects.requireNonNull(second.queryCapability(NativeHandleCapability.class)).nativeHandle();
+                var order = loop.childOrder(parent);
+                assertEquals(firstRender, order.getLast());
+                assertTrue(order.indexOf(firstHwnd) >= 0 && order.indexOf(firstHwnd) < order.indexOf(firstRender));
+                assertTrue(order.indexOf(secondHwnd) >= 0 && order.indexOf(secondHwnd) < order.indexOf(firstRender));
+
+                assertTrue(reset.resetPresentationSurface());
+                long secondRender = handles.nativeHandle();
+                assertNotEquals(firstRender, secondRender);
+                order = loop.childOrder(parent);
+                assertEquals(secondRender, order.getLast());
+                assertTrue(order.indexOf(firstHwnd) < order.indexOf(secondRender));
+                assertTrue(order.indexOf(secondHwnd) < order.indexOf(secondRender));
+
+                placement.setScreenBounds(new Rect(initialBounds.x(), initialBounds.y(), 360, 260));
+                order = loop.childOrder(parent);
+                assertEquals(secondRender, order.getLast());
+                assertTrue(order.indexOf(firstHwnd) < order.indexOf(secondRender));
+                assertTrue(order.indexOf(secondHwnd) < order.indexOf(secondRender));
+
+                var replays = new java.util.concurrent.atomic.AtomicInteger();
+                var area = new IntRect(0, 0, 120, 80);
+                first.updatePlacement(new cloud.oruto.spi.nativeview.NativeViewPlacement(area, area, 1f, true, false));
+                first.setPlacementListener(p -> replays.incrementAndGet());
+                assertEquals(1, replays.get());
+                placement.setScreenBounds(new Rect(initialBounds.x() + 24, initialBounds.y() + 16, 360, 260));
+                assertTrue(replays.get() >= 2, "Expected placement replay on host window move");
+            }
+            window.close();
+        }
+    }
 }

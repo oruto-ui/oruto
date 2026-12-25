@@ -688,6 +688,8 @@ function message(m) {
             }
             primary = active = id;
             maxUploadBytes = m.maxUploadBytes || 0;
+            for (const view of nativeViews.values()) view.remove();
+            nativeViews.clear();
             register(id, main);
             if (m.webgpu === false) {
                 const previousGpu = gpu;

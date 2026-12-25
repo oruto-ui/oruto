@@ -39,6 +39,18 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
     private @Nullable NativeViewHandle slot;
     /// Initialization and release flags.
     private boolean initialized, ready, closed;
+    /// Latest requested controller client width and height in physical pixels.
+    private int physicalWidth, physicalHeight;
+    /// Latest requested controller visibility derived from placement and modal occlusion.
+    private boolean visible = true;
+    /// Whether an explicit placement or resize has been received.
+    private boolean hasPlacement;
+    /// Last controller bounds committed via put_Bounds, or -1 if unset.
+    private int appliedWidth = -1, appliedHeight = -1;
+    /// Whether put_IsVisible has been committed to the live controller.
+    private boolean visibilityApplied;
+    /// Last visibility state committed via put_IsVisible.
+    private boolean appliedVisible;
     /// Owned profile only.
     private @Nullable Path temporary;
     /// Per-engine virtual origins for local resources, never backed by a socket.
@@ -137,8 +149,7 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
             Path profile = config.userDataDir() == null || config.incognito()
                     ? (temporary = Files.createTempDirectory("oruto-webview2-")) : config.userDataDir();
             var dir = a.allocateFrom(profile.toAbsolutePath().toString(), UTF_16LE);
-            value.setPlacementListener(p -> resize(p.physicalBounds().width()/p.scaleFactor(),
-                    p.physicalBounds().height()/p.scaleFactor(), p.scaleFactor()));
+            value.setPlacementListener(this::updatePlacement);
             try (var handler = step("4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d",
                     env -> createController(env, MemorySegment.ofAddress(handle.nativeHandle())))) {
                 if (path.endsWith("WebView2Loader.dll"))
@@ -218,9 +229,10 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
             host.onPopupRequested(URI.create(logicalUrl(string(args, 3))));
         });
         listen(web, 55, "ab00b74c-15f1-4646-80e8-e76341d25d71", this::resource);
-        check(com("ipi", controller, 4, 1));
+        syncController(true);
         try (var a = Arena.ofConfined(); var handler = step("b99369f3-9b11-47b5-bc6f-8e7895fcea17", ignored -> {
             ready = true;
+            syncController(true);
             while (!commands.isEmpty()) commands.remove().run();
         })) {
             check(com("ippp", web, 27, a.allocateFrom(WebViewBridgeScripts.WEBVIEW2_SHIM, UTF_16LE), handler.self));
@@ -353,15 +365,50 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
     @Override public void setFocused(boolean value) {
         submit(() -> { if (value) check(com("ipi", controller, 12, 0)); });
     }
+    /// Records physical slot bounds and visibility without queuing duplicate commands behind initialization.
+    private void updatePlacement(NativeViewPlacement placement) {
+        if (closed) return;
+        var bounds = placement.physicalBounds();
+        var clip = bounds.intersect(placement.physicalClip());
+        if (bounds.width() > 0 && bounds.height() > 0) {
+            physicalWidth = bounds.width();
+            physicalHeight = bounds.height();
+        }
+        visible = placement.visible() && !placement.occludedByModal() && !clip.isEmpty();
+        hasPlacement = true;
+        if (controller.address() != 0) syncController(true);
+    }
     /// Positions the controller in physical client pixels.
     @Override public void resize(float width, float height, float scale) {
-        submit(() -> {
+        if (closed) throw new IllegalStateException("WebView closed");
+        physicalWidth = Math.max(0, Math.round(width * scale));
+        physicalHeight = Math.max(0, Math.round(height * scale));
+        hasPlacement = true;
+        if (controller.address() != 0) syncController(true);
+    }
+    /// Applies committed bounds before visibility and notifies Edge when host position changes.
+    private void syncController(boolean notifyPosition) {
+        if (closed || controller.address() == 0) return;
+        boolean show = !hasPlacement || visible;
+        boolean hasSize = physicalWidth > 0 && physicalHeight > 0;
+        boolean boundsChanged = hasSize && (physicalWidth != appliedWidth || physicalHeight != appliedHeight);
+        boolean becameVisible = show && (!visibilityApplied || !appliedVisible);
+        if (hasSize && (boundsChanged || becameVisible)) {
             try (var a = Arena.ofConfined()) {
-                var rect = a.allocateFrom(JAVA_INT, 0, 0, Math.round(width * scale), Math.round(height * scale));
+                var rect = a.allocateFrom(JAVA_INT, 0, 0, physicalWidth, physicalHeight);
                 check(com("ipr", controller, 6, rect));
-                check(com("ip", controller, 23));
             }
-        });
+            appliedWidth = physicalWidth;
+            appliedHeight = physicalHeight;
+        }
+        if (!visibilityApplied || appliedVisible != show) {
+            check(com("ipi", controller, 4, show ? 1 : 0));
+            visibilityApplied = true;
+            appliedVisible = show;
+        }
+        if (show && (notifyPosition || boundsChanged || becameVisible)) {
+            check(com("ip", controller, 23));
+        }
     }
     /// Fails pending calls without retaining their scripts.
     private void fail(Throwable cause) {
@@ -380,6 +427,8 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
         fail(new CancellationException("WebView closed"));
         while (!revoke.isEmpty()) revoke.pop().run();
         if (controller.address() != 0) com("ip", controller, 24);
+        appliedWidth = appliedHeight = -1;
+        visibilityApplied = false;
         release(web);
         release(controller);
         release(environment);

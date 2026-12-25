@@ -54,6 +54,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
     private static MemorySegment create(Win32EventLoop loop, WindowDescriptor descriptor) {
         int style = descriptor.decorated() ? 0x00CA0000 : 0x80000000;
         if (descriptor.resizable()) style |= 0x00050000;
+        style |= 0x02000000; // WS_CLIPCHILDREN keeps parent painting from overdrawing native child slots.
         try (var temp = Arena.ofConfined()) {
             var rect = temp.allocate(16, 4);
             int dpi = GetDpiForSystem.number();
@@ -85,6 +86,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         if (lifecycleState() != SurfaceLifecycleState.HIBERNATED) {
             transition(visible ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED);
         }
+        if (visible) notifySlots();
         for (var popup : popups.toArray(Win32PopupSurface[]::new)) {
             ShowWindow.number(popup.hwnd, visible ? 4 : 0);
             if (popup.lifecycleState() != SurfaceLifecycleState.HIBERNATED) {
@@ -97,6 +99,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
     @Override
     void onMoved() {
         for (var popup : popups.toArray(Win32PopupSurface[]::new)) popup.close();
+        notifySlots();
     }
 
     /// Opens a tool window at the requested logical anchor.
@@ -115,7 +118,24 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
     }
 
     /// Children owned by this top-level window.
-    private final java.util.Set<NativeChildSlot> slots = new java.util.HashSet<>();
+    private final java.util.Set<Win32NativeViewSlot> slots = new java.util.HashSet<>();
+
+    /// Ensures the top-level window clips child HWNDs when painting.
+    private void ensureClipChildren() {
+        int style = GetWindowLongW.number(hwnd, -16);
+        if ((style & 0x02000000) == 0) SetWindowLongW.number(hwnd, -16, style | 0x02000000);
+    }
+
+    /// Keeps the swapchain presentation child behind all native view slots.
+    private void keepRenderChildBehind() {
+        var target = renderHwnd;
+        if (target != null) SetWindowPos.check(target, MemorySegment.ofAddress(1), 0, 0, 0, 0, 0x13);
+    }
+
+    /// Notifies live native view slots that host window position or visibility changed.
+    void notifySlots() {
+        for (var slot : java.util.List.copyOf(slots)) slot.notifyParentChanged();
+    }
 
     /// Platform container type.
     @Override public NativeViewContainerKind containerKind() { return NativeViewContainerKind.WIN32_HWND; }
@@ -136,13 +156,17 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         @Override public NativeSurfaceKind nativeSurfaceKind() { return NativeSurfaceKind.WIN32_HWND; }
         /// Child window.
         private final MemorySegment child;
-        /// Creates the initially hidden child.
+        /// Creates the initially hidden child above any presentation surface.
         Win32NativeViewSlot(NativeViewSlotConfig config) {
-            super(slots::remove);
-            int style = GetWindowLongW.number(hwnd, -16);
-            if ((style & 0x02000000) == 0) SetWindowLongW.number(hwnd, -16, style | 0x02000000);
+            super(slot -> slots.remove((Win32NativeViewSlot) slot));
+            ensureClipChildren();
             child = loop.createHandle(0, 0x46000000, config.label(), 0, 0, 0, 0, hwnd);
+            // CreateWindowExW appends WS_CHILD windows at the bottom, which would hide slots behind renderHwnd.
+            SetWindowPos.check(child, NULL, 0, 0, 0, 0, 0x13);
+            keepRenderChildBehind();
         }
+        /// Replays committed placement when host position or visibility changes.
+        void notifyParentChanged() { replayPlacement(); }
         /// Borrowed HWND.
         @Override public long nativeHandle() { return child.address(); }
         /// Applies a client-relative region before exposing the child.
@@ -219,6 +243,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
     /// Places the target behind native controls and preserves the parent input route.
     private boolean replaceChild() {
         requireLive();
+        ensureClipChildren();
         presenter.hibernate();
         var size = metrics().physicalSize();
         var child = loop.createHandle(0, 0x54000000, "", 0, 0, size.width(), size.height(), hwnd);
@@ -234,12 +259,12 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         return true;
     }
 
-    /// Tracks the actual client extent after DPI and size changes.
+    /// Tracks the actual client extent after DPI and size changes while staying behind native slots.
     void resizeChild() {
         var child = renderHwnd;
         if (child == null) return;
         var size = metrics().physicalSize();
-        SetWindowPos.check(child, NULL, 0, 0, size.width(), size.height(), 0x14);
+        SetWindowPos.check(child, MemorySegment.ofAddress(1), 0, 0, size.width(), size.height(), 0x10);
     }
 
     /// Detaches the child before releasing the owning HWND.

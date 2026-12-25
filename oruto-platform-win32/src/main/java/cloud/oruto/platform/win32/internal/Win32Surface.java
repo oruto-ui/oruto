@@ -134,8 +134,12 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
                 if (wParam == 1) {
                     if (state != SurfaceLifecycleState.HIBERNATED) transition(SurfaceLifecycleState.OCCLUDED);
                 } else {
+                    boolean wasOccluded = state == SurfaceLifecycleState.OCCLUDED;
                     refreshMetrics();
-                    if (this instanceof Win32WindowSurface window) window.resizeChild();
+                    if (this instanceof Win32WindowSurface window) {
+                        window.resizeChild();
+                        if (wasOccluded) window.notifySlots();
+                    }
                     if (state != SurfaceLifecycleState.HIBERNATED) {
                         transition(SurfaceLifecycleState.ACTIVE);
                         if (listener != null) listener.onPaintRequested();
