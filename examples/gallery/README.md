@@ -17,6 +17,16 @@ Open [localhost:8000](http://localhost:8000/) in a desktop browser with WasmGC a
 
 Desktop and Wasm start on Overview and share the same nine rooms, menus, command palette (Ctrl+K), grouped navigation and status bar. Select a language on Overview or choose **View → Language → Automatic** to follow the browser. Use the header to switch theme and density. Changes to a form or document survive navigation.
 
+### Web Image options
+
+Pass extra `native-image` flags to `buildWebImage` or `webDist` with `oruto.wasm.args`. Separate flags with spaces and quote values containing spaces. An explicit optimization level replaces the default `-Ob`.
+
+```sh
+./gradlew :examples:gallery:webDist "-Poruto.wasm.args=-O3" --configuration-cache
+```
+
+When `oruto.wasm.args` is absent, Web Image uses `oruto.native.args`. Set `-Poruto.wasm.args=` to ignore shared flags. The gallery's required module and initialization options remain in effect.
+
 ### Font policy
 
 `SYSTEM_PREFERRED` is the default. The Gradle property `oruto.wasm.fontPolicy` selects the policy for `webDist`. This command builds a distribution that never queries system fonts.

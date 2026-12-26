@@ -1,6 +1,7 @@
 import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
+import org.apache.tools.ant.types.Commandline
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
@@ -40,6 +41,12 @@ abstract class BuildWebImageTask : DefaultTask() {
 
     init {
         val providers = project.providers
+        extraArgs.addAll(
+            providers.gradleProperty("oruto.wasm.args")
+                .orElse(providers.gradleProperty("oruto.native.args"))
+                .map { Commandline.translateCommandline(it).toList() }
+                .orElse(emptyList())
+        )
         graalHome.convention(providers.gradleProperty("oruto.wasm.graalHome")
             .orElse(providers.environmentVariable("GRAALVM_HOME")))
         binaryenBin.convention(providers.gradleProperty("oruto.wasm.binaryenBin"))
@@ -71,9 +78,11 @@ abstract class BuildWebImageTask : DefaultTask() {
             workingDir(scratch)
             val pathKey = environment.keys.firstOrNull { it.equals("PATH", ignoreCase = windows) } ?: "PATH"
             environment(pathKey, path)
-            args("--tool:svm-wasm", "-Ob")
+            val options = extraArgs.get()
+            args("--tool:svm-wasm")
+            if (options.none { it.startsWith("-O") }) args("-Ob")
             if (modules != null) args("-J--limit-modules=$modules")
-            args(extraArgs.get())
+            args(options)
             args("-cp", classpath.asPath, "-o", name, mainClass.get())
         }
         val launcher = scratch.resolve("$name.js")
