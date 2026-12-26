@@ -310,6 +310,26 @@ class Software3dRasterizerTest {
         }
     }
 
+    /// A projected corner on a pixel center belongs to the face whose left edge it touches.
+    @Test
+    void perspectiveCornerOwner() {
+        var camera = new PerspectiveCamera(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.UNIT_Y,
+                (float) Math.toRadians(45), 0.1f, 100);
+        var model = Mat4.translation(0.315f, -0.315f, 0).multiply(Mat4.scale(0.045f));
+        var cube = Node3d.of("cube", Primitives3d.cube(1), Material3d.DEFAULT_LIT, model);
+        var scene = new Scene3d(camera, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(cube));
+        // The top and left faces meet along (470.09, 370.09) to (471.15, 371.15).
+        int corner = 370 * 800 + 470;
+        for (int lanes : new int[]{1, 4}) {
+            int[] pixels = new Software3dRasterizer(lanes).render(scene, 800, 600);
+            int top = pixels[corner + 1], left = pixels[corner + 800];
+            assertNotEquals(0x000000ff, top);
+            assertNotEquals(0x000000ff, left);
+            assertNotEquals(left, top);
+            assertEquals(top, pixels[corner]);
+        }
+    }
+
     /// Each projected slab contributes once, even along a diagonal with nonintegral endpoints.
     @Test
     void translucentSlabDiagonals() {
