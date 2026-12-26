@@ -249,12 +249,40 @@ public final class TilePipeline {
     private void fill(int i, int l, int a, int r, int b, float @Nullable [] mask) {
         var brush = t.paint[i];
         float[] dst = layers[layer];
+        float[] rgba = brush.samples;
+        if (rgba.length == 4) {
+            if (mask == null && rgba[3] == 1) {
+                solid(dst, rgba, l, a, r, b);
+                return;
+            }
+            for (int y = a; y < b; y++) {
+                int p = (y - y0) * width + l - x0;
+                int end = p + r - l;
+                for (; p < end; p++) Blender.over(dst, p * 4, rgba, 0, mask == null ? 1 : mask[p]);
+            }
+            return;
+        }
         for (int y = a; y < b; y++) {
             int p = (y-y0)*width+l-x0;
             double ly = t.e[i]*(y+0.5)+t.f[i];
             for (int x = l; x < r; x++, p++) {
                 double lx = t.a[i]*(x+0.5)+t.c[i];
                 Blender.over(dst, p*4, brush.samples, brush.index(lx, ly), mask == null ? 1 : mask[p]);
+            }
+        }
+    }
+
+    /// Overwrites a fully covered rectangle in an unmasked plane.
+    private void solid(float[] dst, float[] rgba, int l, int a, int r, int b) {
+        float red = rgba[0], green = rgba[1], blue = rgba[2], alpha = rgba[3];
+        for (int y = a; y < b; y++) {
+            int start = ((y - y0) * width + l - x0) * 4;
+            int end = start + (r - l) * 4;
+            for (int p = start; p < end; p += 4) {
+                dst[p] = red;
+                dst[p + 1] = green;
+                dst[p + 2] = blue;
+                dst[p + 3] = alpha;
             }
         }
     }
