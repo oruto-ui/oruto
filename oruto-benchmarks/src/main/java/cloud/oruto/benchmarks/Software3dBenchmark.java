@@ -27,8 +27,11 @@ public class Software3dBenchmark {
     /// Camera looking along the negative Z axis.
     private static final Camera3d CAMERA = new PerspectiveCamera(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.UNIT_Y,
             (float) Math.toRadians(45), 0.1f, 100);
-    /// Renderer and destination private to the JMH worker.
-    private final Software3dRasterizer renderer = new Software3dRasterizer();
+    /// Maximum rendering threads including the caller. Zero selects the default.
+    @Param({"0"})
+    public int parallelism;
+    /// One renderer per JMH worker.
+    private Software3dRasterizer renderer = new Software3dRasterizer();
     /// Tightly packed RGBA8 output.
     private final MemorySegment target = MemorySegment.ofArray(new byte[WIDTH * HEIGHT * 4]);
     /// Heavy vertex reuse with small projected triangles.
@@ -43,6 +46,12 @@ public class Software3dBenchmark {
     private final Scene3d layers = layers(true);
     /// Opaque surfaces submitted from far to near.
     private final Scene3d covered = layers(false);
+
+    /// Configures the concurrency limit outside measurement.
+    @Setup
+    public void setup() {
+        if (parallelism != 0) renderer = new Software3dRasterizer(parallelism);
+    }
 
     /// Places an indexed sphere at a fixed depth.
     private static Scene3d sphere(Mesh3d mesh, float x) {

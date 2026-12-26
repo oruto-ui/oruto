@@ -25,8 +25,11 @@ import org.openjdk.jmh.annotations.*;
 @Fork(1)
 @NotNullByDefault
 public class CpuRendererBenchmark {
-    /// Renderer and scratch storage private to this worker.
-    private final CpuRenderer renderer = new CpuRenderer();
+    /// Maximum rendering threads including the caller. Zero selects the default.
+    @Param({"0"})
+    public int parallelism;
+    /// One renderer per JMH worker.
+    private CpuRenderer renderer = new CpuRenderer();
     /// Lifetime of the native target.
     private final Arena arena = Arena.ofConfined();
     /// Shared dimensions and color encoding for the heap trials.
@@ -104,6 +107,7 @@ public class CpuRendererBenchmark {
     /// Initializes the retained destination outside the measured interval.
     @Setup
     public void setup() {
+        if (parallelism != 0) renderer = new CpuRenderer(parallelism);
         renderer.render(first, large);
     }
 

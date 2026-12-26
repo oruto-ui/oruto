@@ -29,8 +29,11 @@ import org.openjdk.jmh.annotations.*;
 @Fork(1)
 @NotNullByDefault
 public class CpuWorkloadBenchmark {
-    /// Single render thread for each trial.
-    private final CpuRenderer renderer = new CpuRenderer();
+    /// Maximum rendering threads including the caller. Zero selects the default.
+    @Param({"0"})
+    public int parallelism;
+    /// One renderer per JMH worker.
+    private CpuRenderer renderer = new CpuRenderer();
     /// Full-page destination.
     private final CpuRenderTarget page = target(1280, 720, CpuAlphaMode.OPAQUE);
     /// Persistent 4K destination for the caret.
@@ -245,6 +248,7 @@ public class CpuWorkloadBenchmark {
     /// Initializes the retained frame outside measurement.
     @Setup
     public void setup() {
+        if (parallelism != 0) renderer = new CpuRenderer(parallelism);
         renderer.render(before, retained, resources);
     }
 
