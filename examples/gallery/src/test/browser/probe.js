@@ -99,30 +99,34 @@ async function probe(canvas, context, frame) {
         }
     }
 
-    // Exercise the actual File to Wasm transfer and download without native dialogs.
-    async function editorFiles() {
-        const text = JSON.stringify({title: "Oruto \u4e2d\u6587 \u00e9"});
+    // Exercise the actual File to Wasm transfer without native dialogs.
+    async function pickFile(file, y, x) {
         const original = HTMLInputElement.prototype.click;
         let picked = false;
         HTMLInputElement.prototype.click = function () {
             if (this.type !== "file") return original.call(this);
             const data = new DataTransfer();
-            data.items.add(new File([text], "example.json", {type: "application/json"}));
+            data.items.add(file);
             this.files = data.files;
             picked = true;
             queueMicrotask(() => this.dispatchEvent(new Event("change")));
         };
         try {
-            click(117, 274);
+            click(y, x);
             await waitFor("file picker", () => picked);
-            await waitFor("short document", () => {
-                const pixels = context.getImageData(310, 175, 380, 170).data;
-                for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 180) return false;
-                return true;
-            });
         } finally {
             HTMLInputElement.prototype.click = original;
         }
+    }
+
+    async function editorFiles() {
+        const text = JSON.stringify({title: "Oruto \u4e2d\u6587 \u00e9"});
+        await pickFile(new File([text], "example.json", {type: "application/json"}), 117, 274);
+        await waitFor("short document", () => {
+            const pixels = context.getImageData(310, 175, 380, 170).data;
+            for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 180) return false;
+            return true;
+        });
         const {name, blob} = await captureDownload(117, 339);
         if (name !== "oruto-studio.json" || await blob.text() !== text) {
             throw new Error("The browser editor did not preserve UTF-8 content.");
@@ -147,6 +151,27 @@ async function probe(canvas, context, frame) {
         await waitFor("grayscale specimen", () => !hasSubpixels());
     }
 
+    // Distinct colors and a non-sample aspect ratio require new image IDs and intrinsic sizes.
+    async function localImages() {
+        const source = document.createElement("canvas");
+        source.width = 24;
+        source.height = 12;
+        const ctx = source.getContext("2d");
+        for (const [type, channel] of [["image/png", 0], ["image/jpeg", 1], ["image/webp", 2]]) {
+            ctx.fillStyle = ["#ee1010", "#10ee10", "#1010ee"][channel];
+            ctx.fillRect(0, 0, source.width, source.height);
+            const blob = await new Promise(resolve => source.toBlob(resolve, type));
+            if (blob.type !== type) throw new Error("Missing test codec " + type);
+            await pickFile(new File([blob], "sample.bin", {type}), 638, 820);
+            await waitFor(type, () => {
+                const color = pixel(765, 540);
+                return color[channel] > 210 && color[(channel + 1) % 3] < 50 && color[(channel + 2) % 3] < 50;
+            });
+        }
+        click(638, 709);
+        await waitFor("sample after import", () => probe.artwork(pixel));
+    }
+
     async function graphics() {
         const green = (x, y) => {
             const [r, g, b] = pixel(x, y);
@@ -166,6 +191,7 @@ async function probe(canvas, context, frame) {
         await waitFor("Java QOI", () => active(746) && !active(695) && probe.artwork(pixel));
         click(640, 705);
         await waitFor("restored PNG", () => active(695) && probe.artwork(pixel));
+        await localImages();
         pointer("pointerdown", 295, 312);
         pointer("pointermove", 320, 264);
         pointer("pointerup", 320, 264);

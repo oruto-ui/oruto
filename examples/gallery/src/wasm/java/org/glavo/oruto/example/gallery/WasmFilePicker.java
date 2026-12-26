@@ -18,8 +18,18 @@ final class WasmFilePicker {
     /// Call during a user action. Completion is asynchronous on the browser thread.
     /// The failure callback receives an empty name if the picker itself failed.
     static void open(String accept, BiConsumer<String, byte[]> loaded, Runnable cancelled, Consumer<String> failed) {
+        open(accept, Integer.MAX_VALUE, loaded, cancelled, failed);
+    }
+
+    /// Rejects oversized files before creating an object URL or copying bytes into Wasm.
+    static void open(String accept, int maxBytes, BiConsumer<String, byte[]> loaded, Runnable cancelled,
+                     Consumer<String> failed) {
         choose(JSString.of(accept), file -> {
             String name = file.get("name", String.class);
+            if (file.get("size", Double.class) > maxBytes) {
+                failed.accept(name);
+                return;
+            }
             var url = objectUrl(file);
             WasmResources.fetch(url.asString(), data -> {
                 revoke(url);

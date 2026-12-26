@@ -1,6 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.EncodeOptions;
@@ -38,8 +39,13 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
 
     /// Metadata produced when encoding and decoding one codec sample lazily.
     @NotNullByDefault
-    record CodecAsset(ImageResourceId id, ImageFormat format, int encodedBytes, long decodeMicros) {}
+    record CodecAsset(ImageResourceId id, ImageFormat format, int encodedBytes, long decodeMicros,
+                      int width, int height) {}
 
+    /// Active local image, if the user has replaced the sample.
+    final Signal<@Nullable CodecAsset> imported = Signal.of(null);
+    /// Imported snapshots have distinct IDs so in-flight frames retain the old texture.
+    private long nextImageId = 900_003L;
     /// Lifecycle ledger pinning gallery images until the session shuts down.
     private final ResourceLifecycleTracker tracker;
     /// Secondary resolver serving screen captures.
@@ -90,9 +96,32 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
 
     /// Registers the browser-decoded sample in straight RGBA order.
     CodecAsset browserPng(byte[] pixels, int encodedBytes, long decodeMicros) {
-        pin(PNG_ARTWORK_ID, new ImageView(MemorySegment.ofArray(pixels), ARTWORK_WIDTH, ARTWORK_HEIGHT,
-                ARTWORK_WIDTH * 4, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB));
-        return new CodecAsset(PNG_ARTWORK_ID, ImageFormat.PNG, encodedBytes, decodeMicros);
+        return registerRgba(PNG_ARTWORK_ID, ImageFormat.PNG, encodedBytes, decodeMicros,
+                ARTWORK_WIDTH, ARTWORK_HEIGHT, pixels);
+    }
+
+    /// Replaces a local image only after a complete straight RGBA snapshot is available.
+    void replaceImage(ImageFormat format, int encodedBytes, long micros, int width, int height, byte[] pixels) {
+        var id = new ImageResourceId(nextImageId++);
+        setImported(registerRgba(id, format, encodedBytes, micros, width, height, pixels));
+    }
+
+    /// Pins an immutable browser snapshot at its native resolution.
+    private CodecAsset registerRgba(ImageResourceId id, ImageFormat format, int encodedBytes, long micros,
+                                    int width, int height, byte[] pixels) {
+        pin(id, new ImageView(MemorySegment.ofArray(pixels), width, height, width * 4,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB));
+        return new CodecAsset(id, format, encodedBytes, micros, width, height);
+    }
+
+    /// Releases the previous image once its last consumer has finished.
+    void setImported(@Nullable CodecAsset next) {
+        @Nullable var previous = imported.peek();
+        imported.set(next);
+        if (previous != null) {
+            tracker.unpin(ResourceKey.of(previous.id()));
+            tracker.collectReclaimable();
+        }
     }
 
     /// Creates one sample without requiring other codecs to run on this host.
@@ -125,7 +154,7 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
                 alphaMode == AlphaMode.PREMULTIPLIED ? CpuAlphaMode.PREMULTIPLIED : CpuAlphaMode.STRAIGHT,
                 ColorSpace.SRGB);
         pin(id, view);
-        return new CodecAsset(id, format, encoded.length, micros);
+        return new CodecAsset(id, format, encoded.length, micros, ARTWORK_WIDTH, ARTWORK_HEIGHT);
     }
 
     /// Holds a snapshot until the session releases its pin.
@@ -196,10 +225,10 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     /// Unpins all gallery-owned images and asks the lifecycle tracker to reclaim unused entries.
     @Override
     public void close() {
-        for (var id : images.keySet()) {
-            tracker.unpin(ResourceKey.of(id));
-        }
+        @Nullable var local = imported.peek();
+        if (local != null) tracker.unpin(ResourceKey.of(local.id()));
+        if (images.containsKey(PNG_ARTWORK_ID)) tracker.unpin(ResourceKey.of(PNG_ARTWORK_ID));
+        if (images.containsKey(QOI_ARTWORK_ID)) tracker.unpin(ResourceKey.of(QOI_ARTWORK_ID));
         tracker.collectReclaimable();
-        images.clear();
     }
 }

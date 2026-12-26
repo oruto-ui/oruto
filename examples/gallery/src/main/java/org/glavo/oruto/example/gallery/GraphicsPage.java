@@ -122,13 +122,23 @@ final class GraphicsPage {
 
     /// Adds the desktop image codec demo.
     static Widget build(GalleryState state, DemoImageStore imageStore) {
-        return build(state, PdfExportOptions.DEFAULT, imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset())));
+        return build(state, PdfExportOptions.DEFAULT, imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset()), null));
+    }
+
+    /// File operations offered by the browser image preview.
+    @NotNullByDefault
+    interface ImageActions {
+        /// Starts an asynchronous local image selection.
+        void open();
+
+        /// Cancels pending imports and releases any local image.
+        void reset();
     }
 
     /// Uses browser PNG decoding and exports without native zlib.
     static Widget browser(GalleryState state, DemoImageStore images,
-                          ReadableSignal<DemoImageStore.@Nullable CodecAsset> png) {
-        return build(state, new PdfExportOptions(false, true, false), imageCodecCard(state, images, png));
+                          ReadableSignal<DemoImageStore.@Nullable CodecAsset> png, @Nullable ImageActions actions) {
+        return build(state, new PdfExportOptions(false, true, false), imageCodecCard(state, images, png, actions));
     }
 
     /// Shares card layout across renderers.
@@ -500,10 +510,12 @@ final class GraphicsPage {
 
     /// Shows QOI while an asynchronous PNG sample is pending.
     private static Widget imageCodecCard(GalleryState state, DemoImageStore imageStore,
-                                         ReadableSignal<DemoImageStore.@Nullable CodecAsset> png) {
+                                         ReadableSignal<DemoImageStore.@Nullable CodecAsset> png, @Nullable ImageActions actions) {
         var m = state.messages();
         var qoi = imageStore.qoiAsset();
         var selected = Signal.computed(() -> {
+            @Nullable var local = imageStore.imported.get();
+            if (local != null) return local;
             @Nullable var sample = png.get();
             return sample != null && state.imageFormat.get().equals(ImageFormat.PNG) ? sample : qoi;
         });
@@ -518,8 +530,7 @@ final class GraphicsPage {
                         + state.imageFit.get().name() + ":" + state.imageSampling.get().name()),
                 ignored -> {
                     var asset = selected.peek();
-                    var image = ImageWidget.of(asset.id(),
-                                    new Size(DemoImageStore.ARTWORK_WIDTH, DemoImageStore.ARTWORK_HEIGHT))
+                    var image = ImageWidget.of(asset.id(), new Size(asset.width(), asset.height()))
                             .fit(state.imageFit.peek())
                             .sampling(state.imageSampling.peek());
                     return Box.create().height(118f).clipContent(true).child(image);
@@ -527,11 +538,18 @@ final class GraphicsPage {
 
         var frame = GalleryComponents.subtlePanel(preview);
 
-        var formats = Flex.create(FlexDirection.INLINE).gap(6f).children(
-                new GalleryComponents.FilterChip(Signal.computed(() -> selected.get().format().equals(ImageFormat.PNG)),
-                        "PNG", () -> state.imageFormat.set(ImageFormat.PNG)),
-                new GalleryComponents.FilterChip(Signal.computed(() -> selected.get().format().equals(ImageFormat.QOI)),
-                        "QOI", () -> state.imageFormat.set(ImageFormat.QOI)));
+        java.util.function.Consumer<ImageFormat> showSample = format -> {
+            state.imageFormat.set(format);
+            if (actions != null) actions.reset();
+        };
+        var samples = Flex.create(FlexDirection.INLINE).gap(6f).children(
+                new GalleryComponents.FilterChip(Signal.computed(() -> selected.get().id().equals(DemoImageStore.PNG_ARTWORK_ID)),
+                        "PNG", () -> showSample.accept(ImageFormat.PNG)),
+                new GalleryComponents.FilterChip(Signal.computed(() -> selected.get().id().equals(DemoImageStore.QOI_ARTWORK_ID)),
+                        "QOI", () -> showSample.accept(ImageFormat.QOI)));
+
+        var formats = actions == null ? samples : Flex.create(FlexDirection.INLINE).gap(8f).children(
+                samples, ActionButton.of(m.edOpen(), actions::open).size(ControlSize.S).variant(ControlVariant.SECONDARY));
 
         var fitSelect = ComboBox.controlled(List.of(ImageFit.values()), ImageFit::name, state.imageFit, state.imageFit::set);
         var nearest = ToggleSwitch.controlled(m.grImgNearest(),
