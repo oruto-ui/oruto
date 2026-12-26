@@ -40,6 +40,12 @@ public class Software3dBenchmark {
     private final Scene3d lit = sphere(Primitives3d.uvSphere(1, 32, 32), 0);
     /// Geometry-heavy rendering at the same projected size.
     private final Scene3d detailed = sphere(dense, 0);
+    /// Translated snapshots keep vertex transformation and binning in the measured frame.
+    private final Scene3d moved = sphere(dense, 0.12f);
+    /// Unlit objects have no per-vertex normal requirements.
+    private final Scene3d flat = unlit(0), flatMoved = unlit(0.12f);
+    /// Alternates between the two poses.
+    private boolean alternate;
     /// Geometry outside the frustum.
     private final Scene3d hidden = sphere(dense, 8);
     /// Overlapping translucent surfaces on a transparent background.
@@ -56,6 +62,12 @@ public class Software3dBenchmark {
     /// Places an indexed sphere at a fixed depth.
     private static Scene3d sphere(Mesh3d mesh, float x) {
         var node = Node3d.of("sphere", mesh, Material3d.DEFAULT_LIT, Mat4.translation(x, 0, 0));
+        return new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));
+    }
+
+    /// Places an unlit copy of the dense mesh at the requested offset.
+    private Scene3d unlit(float x) {
+        var node = Node3d.of("flat", dense, Material3d.DEFAULT_UNLIT, Mat4.translation(x, 0, 0));
         return new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));
     }
 
@@ -83,6 +95,22 @@ public class Software3dBenchmark {
     @Benchmark
     public MemorySegment denseSphere() {
         renderer.render(detailed, WIDTH, HEIGHT, target);
+        return target;
+    }
+
+    /// Alternates model transforms on the same densely tessellated sphere.
+    @Benchmark
+    public MemorySegment movingSphere() {
+        alternate = !alternate;
+        renderer.render(alternate ? detailed : moved, WIDTH, HEIGHT, target);
+        return target;
+    }
+
+    /// Exercises per-frame geometry processing without fragment lighting.
+    @Benchmark
+    public MemorySegment movingUnlit() {
+        alternate = !alternate;
+        renderer.render(alternate ? flat : flatMoved, WIDTH, HEIGHT, target);
         return target;
     }
 
