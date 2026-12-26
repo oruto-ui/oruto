@@ -59,34 +59,34 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         style |= 0x02000000; // WS_CLIPCHILDREN keeps parent painting from overdrawing native child slots.
         try (var temp = Arena.ofConfined()) {
             var placement = descriptor.initialPlacement();
-            int systemDpi = GetDpiForSystem.number();
+            int systemDpi = Win32Dpi.system();
             MemorySegment monitor = NULL;
             int dpi = systemDpi;
             switch (placement) {
                 case WindowInitialPlacement.Standard s when s.kind() == WindowInitialPlacement.Kind.SYSTEM_DEFAULT -> {}
                 case WindowInitialPlacement.Standard s when s.kind() == WindowInitialPlacement.Kind.CENTER_PRIMARY -> {
                     monitor = MonitorFromPoint.exactPointer(temp.allocate(Win32Abi.POINT_LAYOUT), 1);
-                    dpi = monitorDpi(monitor, temp, systemDpi);
+                    dpi = Win32Dpi.monitor(monitor, temp, systemDpi);
                 }
                 case WindowInitialPlacement.Standard _ -> {
                     var cursor = temp.allocate(Win32Abi.POINT_LAYOUT);
                     if (GetCursorPos.exactInt(cursor) == 0) cursor.fill((byte) 0);
                     monitor = MonitorFromPoint.exactPointer(cursor, 1);
-                    dpi = monitorDpi(monitor, temp, systemDpi);
+                    dpi = Win32Dpi.monitor(monitor, temp, systemDpi);
                 }
                 case WindowInitialPlacement.Explicit explicit -> {
                     float sysScale = systemDpi / 96f;
                     int estX = Math.round(explicit.logicalOrigin().x() * sysScale);
                     int estY = Math.round(explicit.logicalOrigin().y() * sysScale);
                     monitor = MonitorFromPoint.exactPointer(temp.allocateFrom(JAVA_INT, estX, estY), 1);
-                    dpi = monitorDpi(monitor, temp, systemDpi);
+                    dpi = Win32Dpi.monitor(monitor, temp, systemDpi);
                 }
             }
             float scale = dpi / 96f;
             var rect = temp.allocate(16, 4);
             rect.set(JAVA_INT, 8, Math.round(descriptor.initialLogicalSize().width() * scale));
             rect.set(JAVA_INT, 12, Math.round(descriptor.initialLogicalSize().height() * scale));
-            AdjustWindowRectExForDpi.check(rect, style, 0, 0, dpi);
+            Win32Dpi.adjust(rect, style, dpi);
             int outerW = rect.get(JAVA_INT, 8) - rect.get(JAVA_INT, 0);
             int outerH = rect.get(JAVA_INT, 12) - rect.get(JAVA_INT, 4);
 
@@ -118,19 +118,6 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
             }
             return loop.createHandle(0, style, descriptor.title(), x, y, outerW, outerH, NULL);
         }
-    }
-
-    /// Queries the effective DPI of the target monitor, falling back to system DPI.
-    private static int monitorDpi(MemorySegment monitor, Arena temp, int fallbackDpi) {
-        if (monitor.address() != 0 && GetDpiForMonitor.available()) {
-            var dpiX = temp.allocate(JAVA_INT);
-            var dpiY = temp.allocate(JAVA_INT);
-            if (GetDpiForMonitor.number(monitor, 0, dpiX, dpiY) == 0) {
-                int value = dpiX.get(JAVA_INT, 0);
-                if (value > 0) return value;
-            }
-        }
-        return fallbackDpi;
     }
 
     /// Sets the native caption.

@@ -39,6 +39,8 @@ public final class Win32DesktopLaunch implements DesktopLaunchCapability {
                 var item = arena.allocateFrom(target, UTF_16LE);
                 if (!reveal) return ShellExecuteW.pointer(NULL, arena.allocateFrom("open", UTF_16LE),
                         item, NULL, NULL, 1).address() > 32;
+                if (!ILCreateFromPathW.available() || !ILFree.available() || !SHOpenFolderAndSelectItems.available())
+                    return false;
                 var id = ILCreateFromPathW.pointer(item);
                 if (id.address() == 0) return false;
                 try {

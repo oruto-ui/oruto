@@ -264,9 +264,14 @@ public final class Win32Clipboard implements ClipboardCapability {
     }
 
     /// WM_RENDERFORMAT arrives with the clipboard already open by the reader.
-    boolean dispatch(int message, long wParam) {
+    boolean dispatch(int message, long wParam, long lParam) {
         switch (message) {
-            case 0x031d -> {
+            case 0x030d -> { // WM_CHANGECBCHAIN
+                if (wParam != 0 && nextViewer.address() == wParam) nextViewer = MemorySegment.ofAddress(lParam);
+                else forward(message, wParam, lParam);
+            }
+            case 0x0308, 0x031d -> {
+                if (message == 0x0308) forward(message, wParam, lParam);
                 try {
                     if (changeListener != null) changeListener.run();
                 } catch (Throwable failure) {
@@ -327,13 +332,31 @@ public final class Win32Clipboard implements ClipboardCapability {
         SendMessageW.result(mailbox, 0x031d, 0L, 0L);
     }
 
+    /// Next legacy viewer, or NULL for the final viewer and modern listeners.
+    private MemorySegment nextViewer = NULL;
+
+    /// Passes legacy notifications down the chain before invoking application code.
+    private void forward(int message, long wParam, long lParam) {
+        if (nextViewer.address() != 0 && nextViewer.address() != mailbox.address())
+            SendMessageW.result(nextViewer, message, wParam, lParam);
+    }
+
     /// Active mailbox subscription.
     private @Nullable Runnable changeListener;
     /// Registers only across null-to-live transitions.
     @Override public void setChangeListener(@Nullable Runnable listener) {
         check();
-        if (changeListener == null && listener != null) AddClipboardFormatListener.check(mailbox);
-        if (changeListener != null && listener == null) RemoveClipboardFormatListener.check(mailbox);
+        if ((changeListener == null) != (listener == null)) {
+            if (AddClipboardFormatListener.available() && RemoveClipboardFormatListener.available()) {
+                if (listener == null) RemoveClipboardFormatListener.check(mailbox);
+                else AddClipboardFormatListener.check(mailbox);
+            } else if (listener != null) {
+                nextViewer = SetClipboardViewer.pointer(mailbox);
+            } else {
+                ChangeClipboardChain.number(mailbox, nextViewer);
+                nextViewer = NULL;
+            }
+        }
         changeListener = listener;
     }
 }

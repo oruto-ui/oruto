@@ -90,7 +90,7 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
         void detach() {
             owner = null;
             try {
-                UiaDisconnectProvider.number(pointers.get(SIMPLE));
+                if (UiaDisconnectProvider.available()) UiaDisconnectProvider.number(pointers.get(SIMPLE));
             } finally {
                 release();
             }
@@ -162,12 +162,13 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
             }
         }
         long root = rootProvider();
-        if (!changedIds.isEmpty() && root != 0)
+        if (!changedIds.isEmpty() && root != 0 && UiaRaiseAutomationEvent.available())
             UiaRaiseAutomationEvent.number(MemorySegment.ofAddress(root), 20008);
         if (!Objects.equals(focus, focusedNodeId)) {
             focus = focusedNodeId;
             @Nullable var node = focus == null ? null : handler.node(focus);
-            if (node != null) UiaRaiseAutomationEvent.number(peer(node).pointers.get(SIMPLE), 20005);
+            if (node != null && UiaRaiseAutomationEvent.available())
+                UiaRaiseAutomationEvent.number(peer(node).pointers.get(SIMPLE), 20005);
         }
     }
 
@@ -295,7 +296,8 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
             switch (method) {
                 case PROPERTY -> property(arena, node, (int) args[1], out);
                 case HOST -> {
-                    if (peer.pointers.containsKey(FRAGMENT_ROOT)) return UiaHostProviderFromHwnd.number(surface.hwnd, out);
+                    if (peer.pointers.containsKey(FRAGMENT_ROOT) && UiaHostProviderFromHwnd.available())
+                        return UiaHostProviderFromHwnd.number(surface.hwnd, out);
                 }
                 case EMBEDDED -> {}
                 case RUNTIME_ID -> {

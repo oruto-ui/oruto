@@ -42,7 +42,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     /// Native composition state.
     private final Win32Ime ime = new Win32Ime(this);
     /// Accessibility callbacks are activated by WM_GETOBJECT.
-    private final Win32Uia uia;
+    private final @Nullable Win32Uia uia;
     /// Current client extent and DPI.
     private volatile SurfaceMetrics metrics;
     /// Published availability for the optional worker thread.
@@ -70,7 +70,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         this.hwnd = hwnd;
         try {
             metrics = readMetrics();
-            uia = new Win32Uia(this);
+            uia = UiaReturnRawElementProvider.available() ? new Win32Uia(this) : null;
             loop.attach(this);
         } catch (Throwable failure) {
             DestroyWindow.check(hwnd);
@@ -85,8 +85,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             GetClientRect.exactCheck(hwnd, rect);
             int w = rect.get(JAVA_INT, 8);
             int h = rect.get(JAVA_INT, 12);
-            int dpi = GetDpiForWindow.number(hwnd);
-            float scale = (dpi == 0 ? 96 : dpi) / 96f;
+            float scale = Win32Dpi.window(hwnd) / 96f;
             return new SurfaceMetrics(new Size(w / scale, h / scale), new IntSize(w, h), scale, Rect.EMPTY);
         }
     }
@@ -115,7 +114,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         if (closing) return Long.MIN_VALUE;
         return switch (message) {
             case 0x0020 -> desktop.setCursorMessage(lParam);
-            case 0x003D -> (int) lParam == -25 ? uia.getObject(wParam, lParam) : Long.MIN_VALUE;
+            case 0x003D -> uia != null && (int) lParam == -25 ? uia.getObject(wParam, lParam) : Long.MIN_VALUE;
             case 0x0083 -> wParam != 0 ? frame.calculate(lParam) : Long.MIN_VALUE;
             case 0x0084 -> frame.hit(lParam);
             default -> Long.MIN_VALUE;
@@ -452,7 +451,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         if (timerPending) cancelTimer();
         detachOwned();
         try {
-            uia.close();
+            if (uia != null) uia.close();
         } catch (Throwable failure) {
             loop.report(failure);
         }

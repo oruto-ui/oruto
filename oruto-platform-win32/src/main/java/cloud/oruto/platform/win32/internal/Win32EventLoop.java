@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.RunnableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -147,7 +148,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     public Win32EventLoop() {
         try {
             // A process that already selected its DPI context can refuse this request.
-            SetProcessDpiAwarenessContext.number(MemorySegment.ofAddress(-4));
+            Win32Dpi.initialize();
             instance = GetModuleHandleW.handle(NULL);
             className = arena.allocateFrom("Oruto-" + CLASS_IDS.incrementAndGet(), StandardCharsets.UTF_16LE);
             registerClass();
@@ -215,6 +216,12 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     /// Required GraalVM registrations, available even on non-Windows build hosts.
     public static String foreignMetadata() {
         return Call.metadata();
+    }
+
+    /// Lists optional entry points without initializing any native libraries.
+    public static @Unmodifiable Set<String> optionalSymbols() {
+        return java.util.Arrays.stream(Call.values()).filter(Call::optional).map(Call::name)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     /// Changes the callback failure observer.
@@ -315,7 +322,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                     return 0;
                 }
             }
-            if (clipboard != null && hwnd.address() == mailbox.address() && clipboard.dispatch(message, wParam)) return 0;
+            if (clipboard != null && hwnd.address() == mailbox.address() && clipboard.dispatch(message, wParam, lParam)) return 0;
             if (!renderChildren.isEmpty()) {
                 @Nullable var owner = renderChildren.get(hwnd.address());
                 if (owner != null) {

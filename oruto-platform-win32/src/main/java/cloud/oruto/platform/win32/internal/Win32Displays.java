@@ -116,8 +116,7 @@ final class Win32Displays implements DisplayTopologyCapability {
             var info = arena.allocate(104, 4);
             info.set(JAVA_INT, 0, 104);
             GetMonitorInfoW.check(handle, info);
-            var dpi = arena.allocate(8, 4);
-            float scale = GetDpiForMonitor.number(handle, 0, dpi, dpi.asSlice(4)) == 0 ? dpi.get(JAVA_INT, 0)/96f : 1;
+            float scale = Win32Dpi.monitor(handle, arena, 0) / 96f;
             var bounds = rect(info, 4);
             pending.add(new DisplayInfo(handle.address(), info.getString(40, StandardCharsets.UTF_16LE),
                     (info.get(JAVA_INT, 36)&1) != 0, logical(bounds, scale), logical(rect(info, 20), scale), bounds, scale));

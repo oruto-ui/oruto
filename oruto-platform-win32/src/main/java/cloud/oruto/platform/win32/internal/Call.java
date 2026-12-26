@@ -309,6 +309,28 @@ enum Call {
     CoTaskMemFree(null, ADDRESS),
     /// Balances successful apartment initialization.
     CoUninitialize(null),
+    /// Sets process-wide awareness on Vista through Windows 8.
+    SetProcessDPIAware(JAVA_INT),
+    /// Reads screen DPI from a GDI device context.
+    GetDeviceCaps(JAVA_INT, ADDRESS, JAVA_INT),
+    /// Calculates frame dimensions at the process DPI.
+    AdjustWindowRectEx(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT),
+    /// Queries metrics at the process DPI.
+    GetSystemMetrics(JAVA_INT, JAVA_INT),
+    /// Joins the legacy clipboard viewer chain.
+    SetClipboardViewer(ADDRESS, ADDRESS),
+    /// Removes the mailbox from the viewer chain.
+    ChangeClipboardChain(JAVA_INT, ADDRESS, ADDRESS),
+    /// Selects one or more existing files.
+    GetOpenFileNameW(JAVA_INT, ADDRESS),
+    /// Selects a destination file.
+    GetSaveFileNameW(JAVA_INT, ADDRESS),
+    /// Distinguishes cancellation from common dialog failures.
+    CommDlgExtendedError(JAVA_INT),
+    /// Selects a shell folder.
+    SHBrowseForFolderW(ADDRESS, ADDRESS),
+    /// Converts a filesystem PIDL to a path.
+    SHGetPathFromIDListW(JAVA_INT, ADDRESS, ADDRESS),
     /// Resolves an initial directory as a shell item.
     SHCreateItemFromParsingName(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
 
@@ -341,35 +363,47 @@ enum Call {
             var symbols = SymbolLookup.libraryLookup("user32.dll", Arena.global())
                     .or(SymbolLookup.libraryLookup("gdi32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("imm32.dll", Arena.global()))
-                    .or(SymbolLookup.libraryLookup("dwmapi.dll", Arena.global()))
-                    .or(SymbolLookup.libraryLookup("uiautomationcore.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("oleaut32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("shell32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("ole32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("advapi32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("kernel32.dll", Arena.global()));
-            try {
-                symbols = symbols.or(SymbolLookup.libraryLookup("shcore.dll", Arena.global()));
-            } catch (IllegalArgumentException unavailable) {
-                // Use 96 DPI without Shcore.
-            }
-            try {
-                @Nullable String root = System.getenv("SystemRoot");
-                var hid = java.nio.file.Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32", "hid.dll");
-                symbols = symbols.or(SymbolLookup.libraryLookup(hid, Arena.global()));
-            } catch (IllegalArgumentException | UnsatisfiedLinkError unavailable) {
-                // XInput remains available.
+            @Nullable String root = System.getenv("SystemRoot");
+            var system = java.nio.file.Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32");
+            for (var dll : java.util.List.of("dwmapi.dll", "uiautomationcore.dll", "shcore.dll", "hid.dll", "comdlg32.dll")) {
+                try {
+                    symbols = symbols.or(SymbolLookup.libraryLookup(system.resolve(dll), Arena.global()));
+                } catch (IllegalArgumentException | UnsatisfiedLinkError ignored) {
+                    // Missing components disable only their own features.
+                }
             }
             var calls = values();
             var handles = new MethodHandle[calls.length];
             for (var call : calls) {
-                if ((call == GetDpiForMonitor || call.name().startsWith("HidP_")) && symbols.find(call.name()).isEmpty()) continue;
-                var nativeCall = linker.downcallHandle(symbols.find(call.name()).orElseThrow(), call.descriptor);
+                var address = symbols.find(call.name());
+                if (address.isEmpty() && call.optional()) continue;
+                var nativeCall = linker.downcallHandle(address.orElseThrow(), call.descriptor);
                 handles[call.ordinal()] = ADDRESS.byteSize() == 8 ? nativeCall
                         : MethodHandles.explicitCastArguments(nativeCall, signature(call.descriptor, JAVA_LONG).toMethodType());
             }
             return handles;
         }
+    }
+
+    /// Optional functions may be absent on XP or on reduced Windows installations.
+    boolean optional() {
+        return switch (this) {
+            case SetProcessDpiAwarenessContext, SetProcessDPIAware, GetDpiForWindow, GetDpiForSystem,
+                    AdjustWindowRectExForDpi, GetSystemMetricsForDpi, GetDpiForMonitor,
+                    AddClipboardFormatListener, RemoveClipboardFormatListener,
+                    DwmGetWindowAttribute, DwmSetWindowAttribute, DwmExtendFrameIntoClientArea,
+                    SHCreateItemFromParsingName, ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems,
+                    UiaReturnRawElementProvider, UiaHostProviderFromHwnd, UiaRaiseAutomationEvent, UiaDisconnectProvider,
+                    HidP_GetCaps, HidP_GetButtonCaps, HidP_GetValueCaps, HidP_GetUsages, HidP_GetUsageValue,
+                    GetOpenFileNameW, GetSaveFileNameW, CommDlgExtendedError, SHBrowseForFolderW,
+                    SHGetPathFromIDListW -> true;
+            default -> false;
+        };
     }
 
     /// Whether the optional entry point was resolved.
@@ -379,7 +413,7 @@ enum Call {
     @Nullable Object invoke(Object... arguments) {
         try {
             var handle = Libraries.HANDLES[ordinal()];
-            if (handle == null) return -1;
+            if (handle == null) throw new UnsupportedOperationException(name());
             return (Object) handle.invokeExact(arguments);
         } catch (RuntimeException | Error failure) {
             throw failure;

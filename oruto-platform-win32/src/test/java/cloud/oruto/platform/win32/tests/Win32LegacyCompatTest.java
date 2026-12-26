@@ -1,6 +1,13 @@
 package cloud.oruto.platform.win32.tests;
 
+import cloud.oruto.platform.win32.Win32PlatformHost;
 import cloud.oruto.platform.win32.internal.Win32Abi;
+import cloud.oruto.platform.win32.internal.Win32ClassicDialogs;
+import cloud.oruto.platform.win32.internal.Win32EventLoop;
+import cloud.oruto.spi.dialog.FileFilter;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
 import java.lang.foreign.StructLayout;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -9,6 +16,47 @@ import static org.junit.jupiter.api.Assertions.*;
 /// SDK layout and fallback contracts that also run on non-Windows hosts.
 @NotNullByDefault
 class Win32LegacyCompatTest {
+    /// Checks the double terminator and the two Explorer selection formats.
+    @Test void classicDialogs() {
+        assertEquals("All Files\0*.*\0\0", Win32ClassicDialogs.filters(List.of()));
+        assertEquals("PNG Images\0*.png\0Archives\0*.zip;*.tar.gz\0All Files\0*.*\0\0",
+                Win32ClassicDialogs.filters(List.of(new FileFilter("PNG Images", List.of("png")),
+                        new FileFilter("Archives", List.of("zip", "tar.gz")))));
+        assertEquals(List.of(Path.of("C:\\dir\\file.txt")),
+                Win32ClassicDialogs.parse("C:\\dir\\file.txt\0\0", true));
+        assertEquals(List.of(Path.of("C:\\dir\\file.txt")),
+                Win32ClassicDialogs.parse("C:\\dir\\file.txt\0stale\0\0", false));
+        assertEquals(List.of(Path.of("C:\\dir", "a.txt"), Path.of("C:\\dir", "b.txt")),
+                Win32ClassicDialogs.parse("C:\\dir\0a.txt\0b.txt\0\0", true));
+        assertTrue(Win32ClassicDialogs.parse("\0\0", true).isEmpty());
+        assertTrue(Win32ClassicDialogs.parse("dir\0truncated", true).isEmpty());
+    }
+
+    /// Verifies the optional symbol policy without requiring a Windows linker.
+    @Test void optionalSymbols() {
+        assertEquals(Set.of(
+                "SetProcessDpiAwarenessContext", "SetProcessDPIAware", "GetDpiForWindow", "GetDpiForSystem",
+                "GetDpiForMonitor", "GetSystemMetricsForDpi", "AdjustWindowRectExForDpi",
+                "DwmGetWindowAttribute", "DwmSetWindowAttribute", "DwmExtendFrameIntoClientArea",
+                "AddClipboardFormatListener", "RemoveClipboardFormatListener",
+                "UiaReturnRawElementProvider", "UiaHostProviderFromHwnd", "UiaRaiseAutomationEvent",
+                "UiaDisconnectProvider", "HidP_GetCaps", "HidP_GetButtonCaps", "HidP_GetValueCaps",
+                "HidP_GetUsages", "HidP_GetUsageValue", "GetOpenFileNameW", "GetSaveFileNameW",
+                "CommDlgExtendedError", "SHBrowseForFolderW", "SHGetPathFromIDListW",
+                "SHCreateItemFromParsingName", "ILCreateFromPathW", "ILFree", "SHOpenFolderAndSelectItems"),
+                Win32EventLoop.optionalSymbols());
+    }
+
+    /// The single manifest must cover both WNDPROC carriers and by-value structs.
+    @Test void metadata() {
+        String metadata = Win32PlatformHost.foreignMetadata();
+        assertTrue(metadata.contains("struct(int, int)"));
+        assertTrue(metadata.contains("struct(int, int, int, int)"));
+        String upcalls = metadata.substring(metadata.indexOf("\"upcalls\""));
+        assertTrue(upcalls.contains("\"void*\", \"int\", \"long long\", \"long long\""));
+        assertTrue(upcalls.contains("\"void*\", \"int\", \"int\", \"int\""));
+    }
+
     /// Checks every field against the SDK offsets for both target architectures.
     @Test void layouts() {
         assertThrows(IllegalArgumentException.class, () -> Win32Abi.of(2));

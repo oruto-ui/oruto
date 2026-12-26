@@ -71,11 +71,14 @@ record Win32Dialogs(Win32EventLoop loop) implements FileDialogCapability {
     /// Returns selected filesystem items, or an empty list after cancellation.
     private static @Unmodifiable List<Path> show(MemorySegment owner, FileDialogRequest request, Arena arena)
             throws Throwable {
+        if (!SHCreateItemFromParsingName.available()) return Win32ClassicDialogs.show(owner, request, arena);
         boolean save = request.mode() == FileDialogMode.SAVE_FILE;
         var cls = guid(arena, save ? "c0b4e2f3-ba21-4773-8dba-335ec946eb8b" : "dc1c5a9c-e88a-4dde-a5a1-60f82a20aef7");
         var iid = guid(arena, save ? "84bccd23-5fde-4cdb-aea4-af64b83d78ab" : "d57c7288-d4ad-4768-be02-9d969532d960");
         var out = arena.allocate(ADDRESS);
-        check(CoCreateInstance.number(cls, NULL, 1, iid, out));
+        int result = CoCreateInstance.number(cls, NULL, 1, iid, out);
+        if (result == 0x80040154) return Win32ClassicDialogs.show(owner, request, arena); // REGDB_E_CLASSNOTREG
+        check(result);
         var dialog = out.get(ADDRESS, 0);
         try {
             configure(dialog, request, arena);

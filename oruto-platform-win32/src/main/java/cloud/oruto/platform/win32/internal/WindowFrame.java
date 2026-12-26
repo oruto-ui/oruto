@@ -27,6 +27,7 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
     @Override public boolean isBackdropSupported(WindowBackdrop value) {
         window.requireLive();
         if (value == WindowBackdrop.NONE) return true;
+        if (!DwmGetWindowAttribute.available() || !DwmSetWindowAttribute.available()) return false;
         try (var arena = Arena.ofConfined()) {
             return DwmGetWindowAttribute.number(window.hwnd, 38, arena.allocate(JAVA_INT), 4) == 0;
         }
@@ -39,6 +40,7 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
     @Override public boolean setBackdrop(WindowBackdrop value) {
         window.requireLive();
         if (material == value) return true;
+        if (!DwmSetWindowAttribute.available()) return false;
         int type = switch (value) {
             case NONE -> 1;
             case MICA -> 2;
@@ -57,7 +59,7 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
 
     /// Follows the current system color scheme.
     void refreshAppearance() {
-        if (material == WindowBackdrop.NONE) return;
+        if (material == WindowBackdrop.NONE || !DwmSetWindowAttribute.available()) return;
         try (var arena = Arena.ofConfined()) {
             boolean dark = window.loop.appearance().currentAppearance().colorScheme() == cloud.oruto.spi.host.ColorScheme.DARK;
             DwmSetWindowAttribute.number(window.hwnd, 20, arena.allocateFrom(JAVA_INT, dark ? 1 : 0), 4);
@@ -90,6 +92,7 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
 
     /// Restores the merged caption inset when disabling a material.
     private void margins() {
+        if (!DwmExtendFrameIntoClientArea.available()) return;
         try (var arena = Arena.ofConfined()) {
             var margins = arena.allocate(16, 4);
             if (material != WindowBackdrop.NONE) margins.fill((byte)-1);
@@ -115,11 +118,10 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
     @Override
     public Rect captionControlsInset() {
         window.requireLive();
-        int dpi = GetDpiForWindow.number(window.hwnd);
-        if (dpi == 0) dpi = 96;
+        int dpi = Win32Dpi.window(window.hwnd);
         float width = window.metrics().logicalSize().width();
-        float controls = Math.min(width, 3 * GetSystemMetricsForDpi.number(30, dpi) * 96f / dpi);
-        return new Rect(width - controls, 0, controls, GetSystemMetricsForDpi.number(31, dpi) * 96f / dpi);
+        float controls = Math.min(width, 3 * Win32Dpi.metric(30, dpi) * 96f / dpi);
+        return new Rect(width - controls, 0, controls, Win32Dpi.metric(31, dpi) * 96f / dpi);
     }
 
     /// Selects HWND_TOPMOST or HWND_NOTOPMOST without stealing focus.
@@ -196,9 +198,8 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
             }
             if (mode == TitlebarMode.SYSTEM) return Long.MIN_VALUE;
             if ((GetWindowLongW.number(window.hwnd, -16) & 0x40000) != 0 && IsZoomed.number(window.hwnd) == 0) {
-                int dpi = GetDpiForWindow.number(window.hwnd);
-                if (dpi == 0) dpi = 96;
-                int edge = GetSystemMetricsForDpi.number(32, dpi) + GetSystemMetricsForDpi.number(92, dpi);
+                int dpi = Win32Dpi.window(window.hwnd);
+                int edge = Win32Dpi.metric(32, dpi) + Win32Dpi.metric(92, dpi);
                 var size = window.metrics().physicalSize();
                 boolean left = x < edge;
                 boolean right = x >= size.width() - edge;
