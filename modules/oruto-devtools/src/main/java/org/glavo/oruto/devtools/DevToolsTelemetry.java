@@ -1,5 +1,9 @@
 package org.glavo.oruto.devtools;
 
+import org.glavo.oruto.core.host.PresentationMetrics;
+import org.glavo.oruto.base.geometry.IntDamageRegion;
+import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.CommitSnapshot;
 import org.glavo.oruto.scene.tree.Scene;
@@ -13,7 +17,12 @@ public final class DevToolsTelemetry {
     /// Commit and presentation timings in microseconds. A negative present time denotes an unpresented commit.
     @NotNullByDefault
     public record Frame(long version, int dirtyMask, long commitMicros, long presentMicros,
-                        float damageRatio, int tiles, int nodes, int tickers) {}
+                        float damageRatio, int tiles, int damageRects, long syncedBytes, int nodes, int tickers) {
+        /// Compact transfer count for the HUD and the performance history.
+        public String syncLabel() {
+            return syncedBytes < 1024 ? syncedBytes + " B" : String.format(Locale.ROOT, "%.1f KiB", syncedBytes / 1024d);
+        }
+    }
 
     /// Publication identity without a reference to the signal or its value.
     @NotNullByDefault
@@ -26,7 +35,7 @@ public final class DevToolsTelemetry {
     /// Maximum flash lifetime in host nanoseconds.
     public static final long FADE_NANOS = 600_000_000L;
     /// Ring indexed by commit version, including skipped frames.
-    private final Frame[] frames = new Frame[64];
+    private final @Nullable Frame[] frames = new Frame[64];
     /// Versions for which the application changed independently of the overlay.
     private final long[] changed = new long[64];
     /// Actual completion timestamps.
@@ -51,37 +60,54 @@ public final class DevToolsTelemetry {
         latest = snapshot.commitVersion();
         int index = (int) latest & 63;
         changed[index] = app ? latest : -1;
-        frames[index] = new Frame(latest, snapshot.dirtyMaskProcessed(), nanos / 1000, -1, 0, 0, nodes, tickers);
+        frames[index] = new Frame(latest, snapshot.dirtyMaskProcessed(), nanos / 1000, -1, 0, 0, 0, 0, nodes, tickers);
     }
 
     /// Associates asynchronous results only with the matching commit.
     synchronized void present(Scene scene, @Nullable Rect damage, long elapsed, boolean flash) {
+        present(scene, damage == null ? null : DamageRegion.of(damage), null, elapsed, flash);
+    }
+
+    /// Records logical coverage separately from measured tile and transfer counts.
+    synchronized void present(Scene scene, @Nullable DamageRegion damage, @Nullable PresentationMetrics metrics,
+                              long elapsed, boolean flash) {
         long version = scene.commitVersion();
         int index = (int) version & 63;
         @Nullable Frame frame = frames[index];
         if (frame != null && frame.version() != version || version + 64 <= latest) return;
         if (frame == null) {
             latest = Math.max(latest, version);
-            frame = new Frame(version, 0, 0, -1, 0, 0, 0, 0);
+            frame = new Frame(version, 0, 0, -1, 0, 0, 0, 0, 0, 0);
         }
         times[(int) (presented++ % 60)] = System.nanoTime();
         var size = scene.viewportSize();
         var viewport = new Rect(0, 0, size.width(), size.height());
-        var area = damage == null ? viewport : viewport.intersect(damage);
-        float ratio = area.isEmpty() ? 0 : area.width() * area.height() / (size.width() * size.height());
-        float scale = scene.scaleFactor();
-        int tiles = area.isEmpty() ? 0 : span(area.x(), area.maxX(), scale) * span(area.y(), area.maxY(), scale);
-        frames[index] = new Frame(version, frame.dirtyMask(), frame.commitMicros(), elapsed / 1000,
-                ratio, tiles, frame.nodes(), frame.tickers());
-        if (flash && !area.isEmpty() && changed[index] == version) {
-            if (highlights.size() == 32) highlights.removeLast();
-            highlights.addFirst(new Flash(area, now));
+        boolean measured = metrics != null && metrics.totalTiles() > 0;
+        var touched = IntDamageRegion.EMPTY;
+        double area = 0;
+        double scale = scene.scaleFactor() / 32d;
+        for (var rect : damage == null ? List.of(viewport) : damage.rects()) {
+            var clipped = viewport.intersect(rect);
+            if (clipped.isEmpty()) continue;
+            area += (double) clipped.width() * clipped.height();
+            if (!measured) {
+                int x = (int) Math.floor(clipped.x() * scale);
+                int y = (int) Math.floor(clipped.y() * scale);
+                int right = (int) Math.ceil(clipped.maxX() * scale);
+                int bottom = (int) Math.ceil(clipped.maxY() * scale);
+                touched = touched.union(new IntRect(x, y, right - x, bottom - y));
+            }
+            if (flash && changed[index] == version) {
+                if (highlights.size() == 32) highlights.removeLast();
+                highlights.addFirst(new Flash(clipped, now));
+            }
         }
-    }
-
-    /// Counts touched physical tiles on one axis.
-    private static int span(float start, float end, float scale) {
-        return (int) Math.ceil(end * scale / 32) - (int) Math.floor(start * scale / 32);
+        float ratio = viewport.isEmpty() ? 0
+                : (float) Math.clamp(area / ((double) size.width() * size.height()), 0, 1);
+        int tiles = measured ? metrics.dirtyTiles() : (int) touched.totalPixels();
+        int rects = metrics != null ? metrics.damageRects() : damage == null ? 1 : damage.size();
+        frames[index] = new Frame(version, frame.dirtyMask(), frame.commitMicros(), elapsed / 1000,
+                ratio, tiles, rects, metrics == null ? 0 : metrics.syncedBytes(), frame.nodes(), frame.tickers());
     }
 
     /// Captures only scalar diagnostics.

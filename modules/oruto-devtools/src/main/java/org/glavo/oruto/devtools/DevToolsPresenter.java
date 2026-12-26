@@ -1,5 +1,7 @@
 package org.glavo.oruto.devtools;
 
+import org.glavo.oruto.core.host.PresentationMetrics;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.scene.tree.Scene;
@@ -39,6 +41,11 @@ public final class DevToolsPresenter implements SurfacePresenter {
 
     /// Records successful presents only.
     @Override public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
+        return present(surface, scene, logicalDamage == null ? null : DamageRegion.of(logicalDamage));
+    }
+
+    /// Preserves individual rectangles through the instrumentation layer.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
         if (!enabled) return delegate.present(surface, scene, logicalDamage);
         long start = System.nanoTime();
         if (delay > 0) {
@@ -47,11 +54,16 @@ public final class DevToolsPresenter implements SurfacePresenter {
         }
         boolean success = delegate.present(surface, scene, logicalDamage);
         if (success && enabled) {
-            telemetry.present(scene, logicalDamage, System.nanoTime() - start, flash);
+            telemetry.present(scene, logicalDamage, lastPresentationMetrics(), System.nanoTime() - start, flash);
             // Dedicated presentation can finish after the UI has already gone idle.
             if (flash && telemetry.flashing()) surface.requestWakeup();
         }
         return success;
+    }
+
+    /// Passes through measured work for other instrumentation.
+    @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
+        return delegate.lastPresentationMetrics();
     }
 
     /// Preserves the presenter's thread affinity.

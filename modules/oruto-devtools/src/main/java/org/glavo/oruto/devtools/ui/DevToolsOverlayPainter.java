@@ -53,9 +53,10 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
                 var last = frames.getFirst();
                 String present = last.presentMicros() < 0 ? "--"
                         : String.format(Locale.ROOT, "%.2f ms", last.presentMicros() / 1000d);
-                String label = String.format(Locale.ROOT, "%d FPS   Commit %.2f ms   Present %s   %.0f%%   %d nodes   %d tickers",
+                String label = String.format(Locale.ROOT, "%d FPS  Commit %.2f ms  Present %s  %.0f%%  %d rects  %d tiles  Sync %s  %d nodes  %d tickers",
                         session.telemetry().fps(), last.commitMicros() / 1000d, present,
-                        last.damageRatio() * 100, last.nodes(), last.tickers());
+                        last.damageRatio() * 100, last.damageRects(), last.tiles(), last.syncLabel(),
+                        last.nodes(), last.tickers());
                 pill(canvas, area, 10, area.maxY() - 34, label);
             }
         }

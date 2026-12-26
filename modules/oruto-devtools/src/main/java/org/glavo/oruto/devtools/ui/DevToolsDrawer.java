@@ -394,12 +394,13 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
         private void history(ArrayList<Line> rows) {
             var writes = session.telemetry().signals();
             var frames = session.telemetry().frames();
-            rows.add(title("Commit / present (us)    Damage    Tiles"));
+            rows.add(title("Commit / present (us)    Damage    Rects    Tiles    Sync"));
             for (int i = 0; i < Math.max(writes.size(), frames.size()); i++) {
                 if (i < frames.size()) {
                     var f = frames.get(i);
-                    rows.add(line(String.format(Locale.ROOT, "#%d  0x%x   %d / %d   %.1f%%   %d", f.version(),
-                            f.dirtyMask(), f.commitMicros(), f.presentMicros(), f.damageRatio() * 100, f.tiles())));
+                    rows.add(line(String.format(Locale.ROOT, "#%d  0x%x   %d / %d   %.1f%%   %d   %d   %s", f.version(),
+                            f.dirtyMask(), f.commitMicros(), f.presentMicros(), f.damageRatio() * 100,
+                            f.damageRects(), f.tiles(), f.syncLabel())));
                 }
                 if (i < writes.size()) {
                     var w = writes.get(i);
