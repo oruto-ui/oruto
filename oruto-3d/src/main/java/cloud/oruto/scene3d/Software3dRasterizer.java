@@ -121,19 +121,21 @@ public final class Software3dRasterizer {
         Vec3 vdRaw = camera.position().sub(camera.target()).normalized();
         Vec3 viewDir = vdRaw.lengthSquared() < 0.5f ? Vec3.UNIT_Z : vdRaw;
 
+        Vec3 halfDir = lightDir.add(viewDir).normalized();
         for (int i = 0; i < opaque.size(); i++) {
-            drawNode(opaque.get(i), vp, viewDir, lightDir, keyLin, lights.keyIntensity(),
+            drawNode(opaque.get(i), vp, viewDir, lightDir, halfDir, keyLin, lights.keyIntensity(),
                     skyLin, gndLin, lights.ambientIntensity(), width, height);
         }
         for (int i = 0; i < translucent.size(); i++) {
-            drawNode(translucent.get(i).node(), vp, viewDir, lightDir, keyLin, lights.keyIntensity(),
+            drawNode(translucent.get(i).node(), vp, viewDir, lightDir, halfDir, keyLin, lights.keyIntensity(),
                     skyLin, gndLin, lights.ambientIntensity(), width, height);
         }
     }
 
     /// Transforms and rasterizes one scene node.
-    private void drawNode(Node3d node, Mat4 vp, Vec3 viewDir, Vec3 lightDir, Color keyLin, float keyIntensity,
-                          Color skyLin, Color gndLin, float ambIntensity, int width, int height) {
+    private void drawNode(Node3d node, Mat4 vp, Vec3 viewDir, Vec3 lightDir, Vec3 halfDir,
+                          Color keyLin, float keyIntensity, Color skyLin, Color gndLin, float ambIntensity,
+                          int width, int height) {
         Mesh3d mesh = node.mesh();
         int idxCount = mesh.indexCount();
         if (idxCount == 0) return;
@@ -176,7 +178,7 @@ public final class Software3dRasterizer {
             for (int t = 1; t + 1 < clipped; t++) {
                 rasterTriangle(polyB, 0, t * CLIP_STRIDE, (t + 1) * CLIP_STRIDE,
                         width, height, cull, depth, blend, lit,
-                        viewDir, lightDir, keyLin, keyIntensity,
+                        viewDir, lightDir, halfDir, keyLin, keyIntensity,
                         skyLin, gndLin, ambIntensity,
                         specStrength, shininess, alphaCutoff, tex);
             }
@@ -361,7 +363,7 @@ public final class Software3dRasterizer {
     /// Rasterizes one near-clipped triangle with perspective-correct attribute interpolation and Z-buffering.
     private void rasterTriangle(float[] v, int o0, int o1, int o2,
                                 int width, int height, GpuCullMode cull, GpuDepthState depth, boolean blend, boolean lit,
-                                Vec3 viewDir, Vec3 lightDir, Color keyLin, float keyIntensity,
+                                Vec3 viewDir, Vec3 lightDir, Vec3 halfDir, Color keyLin, float keyIntensity,
                                 Color skyLin, Color gndLin, float ambIntensity,
                                 float specStrength, float shininess, float alphaCutoff,
                                 @Nullable Texture3d tex) {
@@ -398,10 +400,9 @@ public final class Software3dRasterizer {
         int maxY = Math.min(height - 1, (int) Math.ceil(Math.max(y0, Math.max(y1, y2))));
         if (minX > maxX || minY > maxY) return;
 
-        Vec3 hVec = lit ? lightDir.add(viewDir).normalized() : Vec3.UNIT_Z;
         float vx = viewDir.x(), vy = viewDir.y(), vz = viewDir.z();
         float lx = lightDir.x(), ly = lightDir.y(), lz = lightDir.z();
-        float hx = hVec.x(), hy = hVec.y(), hz = hVec.z();
+        float hx = halfDir.x(), hy = halfDir.y(), hz = halfDir.z();
         float skyR = skyLin.c0(), skyG = skyLin.c1(), skyB = skyLin.c2();
         float gndR = gndLin.c0(), gndG = gndLin.c1(), gndB = gndLin.c2();
         float lkr = keyLin.c0() * keyIntensity;
