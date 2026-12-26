@@ -1,4 +1,4 @@
-/// Browser-hosted UI and software presentation with caller-supplied JavaScript bindings.
+/// Browser-driven software presentation with optional GraalVM Web Image bindings.
 @NotNullByDefault
 package org.glavo.oruto.platform.wasm;
 
