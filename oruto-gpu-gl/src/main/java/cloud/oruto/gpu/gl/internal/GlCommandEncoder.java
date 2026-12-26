@@ -89,8 +89,7 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
             float r = c.c0() * a;
             float g = c.c1() * a;
             float b = c.c2() * a;
-            if (device.isGles() && tex.internalFormat == GL_SRGB8_ALPHA8) {
-                // GLES 3.0 glClear does not apply linear->sRGB encoding on SRGB8_ALPHA8 attachments.
+            if (device.encodeSrgbClear && tex.internalFormat == GL_SRGB8_ALPHA8) {
                 r = Color.linearToSrgb(r);
                 g = Color.linearToSrgb(g);
                 b = Color.linearToSrgb(b);
@@ -432,7 +431,7 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
             var c = colorLoadOp.clearColor().toLinearSrgb();
             float a = c.alpha();
             float r = c.c0() * a, g = c.c1() * a, b = c.c2() * a;
-            if (device.isGles() && color.internalFormat == GL_SRGB8_ALPHA8) {
+            if (device.encodeSrgbClear && color.internalFormat == GL_SRGB8_ALPHA8) {
                 r = Color.linearToSrgb(r);
                 g = Color.linearToSrgb(g);
                 b = Color.linearToSrgb(b);

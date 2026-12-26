@@ -162,6 +162,25 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
         throw new UnsupportedOperationException("OpenGL backend is unavailable on OS: " + os);
     }
 
+    /// Whether this GLES driver writes unencoded clear values into sRGB attachments.
+    final boolean encodeSrgbClear;
+
+    /// Checks the actual clear behavior once per GLES context, including Mesa GBM drivers.
+    private boolean needsEncodedClear() {
+        try (var probe = new GlTexture(this, new GpuTextureDescriptor(1, 1, GpuTextureFormat.RGBA8_UNORM,
+                GpuTextureUsage.RENDER_TARGET.mask(), "sRGB clear probe"))) {
+            gl.bindFramebuffer(GL_FRAMEBUFFER, probe.framebuffer());
+            gl.clearColor(0.5f, 0.5f, 0.5f, 1);
+            gl.clear(GL_COLOR_BUFFER_BIT);
+            gl.readPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, intScratch);
+            // A raw clear stores 128, while a hardware-encoded clear stores 188.
+            return Byte.toUnsignedInt(intScratch.get(JAVA_BYTE, 0)) < 158;
+        } finally {
+            gl.bindFramebuffer(GL_FRAMEBUFFER, 0);
+            gl.clearColor(0, 0, 0, 0);
+        }
+    }
+
     /// Initializes core GL state, samplers, UBO, VAO, capabilities, and shader programs.
     private GlDevice(GlApi api, GlPlatform platform) {
         this.api = api;
@@ -199,6 +218,7 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
         int createdLinearSampler = 0;
         @Nullable GlTexture createdDummy = null;
         try {
+            encodeSrgbClear = platform.isGles() && needsEncodedClear();
             createdVao = genVertexArray();
             createdUniformBuffer = genBuffer();
             gl.bindBuffer(GL_UNIFORM_BUFFER, createdUniformBuffer);
