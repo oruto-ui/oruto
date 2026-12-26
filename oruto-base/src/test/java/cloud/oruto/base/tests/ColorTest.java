@@ -8,6 +8,26 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Transfer curves, color matrices and packing.
 @NotNullByDefault
 class ColorTest {
+    /// Quantization agrees with the analytic transfer on both sides of every byte transition.
+    @Test
+    void byteTransitions() {
+        for (int code = 0; code < 255; code++) {
+            float value = Color.srgbToLinear((code + 0.5f) / 255);
+            int bits = Float.floatToRawIntBits(value);
+            for (int i = bits - 32; i <= bits + 32; i++) {
+                float c = Float.intBitsToFloat(i);
+                assertEquals(Math.round(Color.linearToSrgb(c) * 255), Color.linearToSrgb8(c));
+            }
+        }
+        for (int i = 0; i <= 65535; i++) {
+            float c = i / 65535f;
+            assertEquals(Math.round(Color.linearToSrgb(c) * 255), Color.linearToSrgb8(c));
+        }
+        assertEquals(0, Color.linearToSrgb8(Float.NaN));
+        assertEquals(0, Color.linearToSrgb8(Float.NEGATIVE_INFINITY));
+        assertEquals(255, Color.linearToSrgb8(Float.POSITIVE_INFINITY));
+    }
+
     /// All unsigned byte values round-trip exactly.
     @Test
     void transfer() {

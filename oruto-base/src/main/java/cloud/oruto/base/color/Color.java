@@ -114,9 +114,42 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         return LINEAR[channel(channel8)];
     }
 
+    /// Monotone byte transitions for the exact float transfer and rounding rules.
+    @NotNullByDefault
+    private static final class SrgbBytes {
+        /// The maximum slope is 12.92 * 255, so a bin crosses at most one threshold.
+        static final byte @Unmodifiable [] BASE = new byte[4096];
+        /// Smallest input that advances past each output code.
+        static final float @Unmodifiable [] NEXT = new float[256];
+
+        static {
+            for (int code = 0; code < 255; code++) {
+                int low = 0, high = Float.floatToRawIntBits(1f);
+                while (low < high) {
+                    int mid = (low + high) >>> 1;
+                    if (quantize(linearToSrgb(Float.intBitsToFloat(mid))) <= code) low = mid + 1;
+                    else high = mid;
+                }
+                NEXT[code] = Float.intBitsToFloat(low);
+            }
+            NEXT[255] = Float.POSITIVE_INFINITY;
+            int code = 0;
+            for (int i = 0; i < BASE.length; i++) {
+                if (i / 4096f >= NEXT[code]) code++;
+                BASE[i] = (byte) code;
+            }
+        }
+
+        /// No instances.
+        private SrgbBytes() {}
+    }
+
     /// Encodes and saturates to an unsigned byte.
     public static int linearToSrgb8(float c) {
-        return quantize(linearToSrgb(c));
+        if (!(c > 0)) return 0;
+        if (c >= 1) return 255;
+        int code = SrgbBytes.BASE[(int) (c * 4096)] & 255;
+        return c >= SrgbBytes.NEXT[code] ? code + 1 : code;
     }
 
     /// Converts D65 RGB primaries without gamut clipping.
