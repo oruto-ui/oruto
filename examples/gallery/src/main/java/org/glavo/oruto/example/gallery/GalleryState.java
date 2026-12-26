@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import org.glavo.oruto.text.WritingMode;
 import java.util.Set;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -179,8 +180,11 @@ final class GalleryState {
 
     // --- Shell & Runtime ---
 
-    /// Resolved UI display language, independent of edited documents.
+    /// Preferred direction for Chinese text.
     final BooleanSignal chineseVertical = Signal.ofBoolean(false);
+    /// Language source consulted on reactivation and when selecting Automatic.
+    private Supplier<Locale> displayLocale = () -> Locale.getDefault(Locale.Category.DISPLAY);
+    /// Resolved UI display language, independent of edited documents.
     final Signal<Locale> locale = Signal.of(displayLanguage());
     /// Active global interface font family ("system-ui", generic family, or installed/loaded family name).
     final Signal<String> uiFontFamily = Signal.of("system-ui");
@@ -754,9 +758,32 @@ final class GalleryState {
         registry.register(scope, "editorFontFamily", editorFontFamily::peek, editorFontFamily::set);
     }
 
-    /// Resolves the initial UI language from the JVM display locale.
-    private static Locale displayLanguage() {
-        return StudioMessages.forLocale(Locale.getDefault(Locale.Category.DISPLAY)).locale();
+    /// Returns the localized label for the supplied backend option.
+    String backendLabel(BackendOption option) {
+        return switch (option.id()) {
+            case "cpu" -> messages().software();
+            case "raster" -> messages().raster();
+            default -> option.label();
+        };
+    }
+
+    /// Updates the global UI font family across text widgets, controls, and menus.
+    void selectUiFont(String family) {
+        String normalized = family.isBlank() ? "system-ui" : family;
+        if (normalized.equals(uiFontFamily.peek())) return;
+        uiFontFamily.set(normalized);
+        notifyUser(messages().fontUiSwitched(uiFontDisplayLabel()));
+    }
+
+    /// Uses the host's display language for automatic selection.
+    void displayLocale(Supplier<Locale> source) {
+        displayLocale = source;
+        refreshLanguage();
+    }
+
+    /// Resolves the host language to one of the available translations.
+    private Locale displayLanguage() {
+        return StudioMessages.forLocale(displayLocale.get()).locale();
     }
 
     /// Selects a manual locale or restores automatic system matching when choice is null.
