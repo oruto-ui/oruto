@@ -18,6 +18,8 @@ final class SoftwareDrawList {
     private @Nullable WeakReference<Scene3d> prepared;
     /// Camera projection aspect used by the cached matrices.
     private float preparedAspect;
+    /// Changes when a new immutable scene or camera projection is prepared.
+    long revision;
     /// Number of visible node indices.
     int count;
     /// Packed premultiplied sRGB clear color.
@@ -41,6 +43,7 @@ final class SoftwareDrawList {
     void prepare(Scene3d scene, float aspect) {
         if (prepared != null && prepared.refersTo(scene) && preparedAspect == aspect) return;
         prepared = null;
+        revision++;
         clear = scene.backgroundColor().toPremultipliedRgba8();
         Camera3d camera = scene.camera();
         Mat4 vp = camera.viewProjectionMatrix(aspect);

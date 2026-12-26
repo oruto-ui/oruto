@@ -40,6 +40,12 @@ public final class Software3dRasterizer {
     private float[] polyB = new float[CLIP_STRIDE * 6];
     /// Transformed attributes shared by indexed triangles in one draw.
     private float[] vertices = new float[0];
+    /// The last projected vertex range belongs to one node of one draw list and viewport.
+    private long projectedRevision;
+    /// Node index, or -1 while the scratch vertices contain clip coordinates.
+    private int projectedIndex = -1;
+    /// Physical dimensions used by the perspective divide.
+    private int projectedWidth, projectedHeight;
     /// Reusable scene preparation, independent of destination storage.
     private final SoftwareDrawList draws = new SoftwareDrawList();
     /// Reusable normal matrix vec4 rows buffer (12 floats = 48 bytes).
@@ -108,17 +114,22 @@ public final class Software3dRasterizer {
         Arrays.fill(zBuffer, 0, count, 1.0f);
         for (int i = 0; i < draws.count; i++) {
             int index = (int) draws.order[i];
-            drawNode(scene.nodes().get(index), Objects.requireNonNull(draws.transforms[index]),
+            drawNode(index, scene.nodes().get(index), Objects.requireNonNull(draws.transforms[index]),
                     Objects.requireNonNull(draws.tints[index]), width, height);
         }
     }
 
     /// Transforms and rasterizes one scene node.
-    private void drawNode(Node3d node, Mat4 mvp, Color tint, int width, int height) {
+    private void drawNode(int index, Node3d node, Mat4 mvp, Color tint, int width, int height) {
         Mesh3d mesh = node.mesh();
         int idxCount = mesh.indexCount();
 
         Material3d mat = node.material();
+        if (index == projectedIndex && projectedRevision == draws.revision
+                && projectedWidth == width && projectedHeight == height) {
+            drawProjected(mesh, mat, width, height);
+            return;
+        }
         Mat4 model = node.transform();
         model.writeNormalRows(nrmSeg, 0L);
 
@@ -139,6 +150,7 @@ public final class Software3dRasterizer {
         // Bound persistent storage and keep sparse or unshared meshes on the streaming path.
         boolean indexed = count <= 262144 && idxCount >= count;
         if (indexed) {
+            projectedIndex = -1;
             if (vertices.length < count * CLIP_STRIDE) vertices = new float[count * CLIP_STRIDE];
             boolean visible = true;
             for (int i = 0; i < count; i++) {
@@ -148,6 +160,10 @@ public final class Software3dRasterizer {
             }
             if (visible) {
                 project(vertices, count, width, height);
+                projectedIndex = index;
+                projectedRevision = draws.revision;
+                projectedWidth = width;
+                projectedHeight = height;
                 drawProjected(mesh, mat, width, height);
                 return;
             }

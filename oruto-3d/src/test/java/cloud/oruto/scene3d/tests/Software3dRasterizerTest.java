@@ -166,6 +166,27 @@ class Software3dRasterizerTest {
         assertArrayEquals(square, renderer.render(scene, 8, 8));
     }
 
+    /// The last projected range can outlive one frame but cannot cross resizes or a change of scene.
+    @Test
+    void projectedGeometryLifetime() {
+        var mesh = Primitives3d.uvSphere(0.7f, 24, 16);
+        var red = Node3d.of("object", mesh, material(Color.srgb(1, 0, 0), false), Mat4.IDENTITY);
+        var blue = red.withMaterial(material(Color.srgb(0, 0, 1), false)).withTransform(Mat4.translation(0.2f, 0, 0));
+        var first = new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(red));
+        var second = new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.WHITE, List.of(blue));
+        var pair = new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(blue, red));
+        for (int lanes : new int[]{1, 4}) {
+            var renderer = new Software3dRasterizer(lanes);
+            for (var scene : List.of(first, second, pair, first)) {
+                for (int size : new int[]{256, 320, 256}) {
+                    var expected = new Software3dRasterizer(1).render(scene, size, size);
+                    assertArrayEquals(expected, renderer.render(scene, size, size));
+                    assertArrayEquals(expected, renderer.render(scene, size, size));
+                }
+            }
+        }
+    }
+
     /// Every tile sees the same face order and depth history, including across resizes.
     @Test
     void parallelFramesMatchStreaming() {
