@@ -144,16 +144,15 @@ final class Commands extends CommandTable {
         int i = box(GLASS, r.x(), r.y(), r.width(), r.height(), radii.topLeft(), radii.topRight(),
                 radii.bottomRight(), radii.bottomLeft(), 0, 1);
         color(i, spec.tint());
-        blur[i] = spec.blurRadius()*scale[i];
-        ox[i] = spec.refractionStrength()*scale[i];
-        oy[i] = spec.dispersion()*scale[i];
+        float blur = spec.blurRadius() * scale[i];
+        float bend = spec.refractionStrength() * scale[i], dispersion = spec.dispersion() * scale[i];
+        effect(i, bend, dispersion, blur, Math.max(6, Math.min(w[i], h[i]) * 0.30f) * scale[i]);
         opacity[i] = spec.rimHighlight();
-        spread[i] = Math.max(6, Math.min(w[i], h[i])*0.30f)*scale[i];
         // Each fractional pass can reach one whole texel beyond its truncated radius.
-        double reach = Math.ceil((double) ox[i] + oy[i]);
-        if (blur[i] > 0.05f) {
-            for (float weight : cloud.oruto.scene.OpticalGlassSpec.glassBlurSchedule(blur[i]))
-                reach += Math.ceil(blur[i] * weight);
+        double reach = Math.ceil((double) bend + dispersion);
+        if (blur > 0.05f) {
+            for (float weight : cloud.oruto.scene.OpticalGlassSpec.glassBlurSchedule(blur))
+                reach += Math.ceil(blur * weight);
         }
         radius[i] = (int) Math.min(Math.max(width, height), reach);
     }
@@ -169,7 +168,7 @@ final class Commands extends CommandTable {
         workB = height;
         localGlyphs = !resources.colors().mayDrawOutsideRun();
         workDepth = -1;
-        count = vertexCount = faceSize = layerDepth = 0;
+        count = effectSize = vertexCount = faceSize = layerDepth = 0;
         strips.reset();
         if (paths != null) paths.begin();
         gradients.begin();
@@ -464,10 +463,7 @@ final class Commands extends CommandTable {
                 + Math.max(0, spreadRadius) + Math.ceil(2*blurRadius);
         if (!visible(x, y, width, height, pad)) return;
         int i = box(SHADOW, x, y, width, height, tl, tr, br, bl, 0, pad);
-        ox[i] = offsetX;
-        oy[i] = offsetY;
-        blur[i] = blurRadius;
-        spread[i] = spreadRadius;
+        effect(i, offsetX, offsetY, blurRadius, spreadRadius);
         if (inset) mark(i, INSET);
         color(i, color);
     }

@@ -181,12 +181,15 @@ final class TileCompositor {
 
     /// Scanline integration state for the active shadow.
     private final Sdf.Shadow shadow = new Sdf.Shadow();
+    /// Local displacement of the active shadow.
+    private float shadowX, shadowY;
+    /// Whether the active shadow is confined to the box.
+    private boolean inner;
 
     /// Subtracts the original box for outer shadows and confines inner shadows to it.
-    private float shadow(int i, double u, double v, float original) {
-        boolean inner = t.has(i, INSET);
+    private float shadow(double u, double v, float original) {
         if (inner ? original == 0 : original == 1) return 0;
-        float blurred = shadow.coverage(u - t.ox[i], v - t.oy[i]);
+        float blurred = shadow.coverage(u - shadowX, v - shadowY);
         return inner ? (1 - blurred) * original : blurred * (1 - original);
     }
 
@@ -391,6 +394,8 @@ final class TileCompositor {
     private double lensDet;
     /// Normalization distance for the radial bend.
     private float lensExtent;
+    /// Refraction, dispersion and bevel reach in device pixels.
+    private float lensBend, lensDispersion, lensBevel;
 
     /// Interior strips in which the normal stencil cannot intersect a rounded corner.
     private double lensLeft, lensRight, lensTop, lensBottom;
@@ -510,7 +515,11 @@ final class TileCompositor {
         lensTop = Math.max(t.tl[i], t.tr[i]) + half;
         lensBottom = (double) t.h[i] - Math.max(t.bl[i], t.br[i]) - half;
         axisNormals = !vector && Math.abs(t.a[i]) >= 1e-4 && Math.abs(t.e[i]) >= 1e-4;
-        snapshot(t.blur[i]);
+        int offset = t.payload[i];
+        lensBend = t.effects[offset];
+        lensDispersion = t.effects[offset + 1];
+        lensBevel = Math.max(1f, t.effects[offset + 3]);
+        snapshot(t.effects[offset + 2]);
         for (int y = a; y < b; y++) {
             int p = (y - y0) * width + l - x0;
             double px = t.b[i] * (y + 0.5) + t.c[i], py = t.e[i] * (y + 0.5) + t.f[i];
@@ -536,7 +545,7 @@ final class TileCompositor {
 
     /// Evaluates 3D convex squircle bevel refraction, continuous dispersion, vibrancy, and dual-lobe specular.
     private void lens(int i, int p, int x, int y, double u, double v, float coverage, float d) {
-        float bevelT = Sdf.cover(1f + d / Math.max(1f, t.spread[i]));
+        float bevelT = Sdf.cover(1f + d / lensBevel);
         float nx = 0, ny = 0, invLen = 1, refract = 0;
         // Outside both the bevel and the 0.85 ± 1.25 pixel rim, only the radial bend remains.
         if (bevelT > 0 || d > -2.1f) {
@@ -576,22 +585,22 @@ final class TileCompositor {
         float ry = det == 0 ? 0f : (float) ((dv * t.a[i] - du * t.d[i]) / det);
         float cDenom = Math.max((float) Math.sqrt((double) rx * rx + (double) ry * ry), lensExtent);
         float cVecX = rx / cDenom, cVecY = ry / cDenom;
-        float bendX = (-nx * refract - cVecX * 0.14f * (1f - refract)) * t.ox[i];
-        float bendY = (-ny * refract - cVecY * 0.14f * (1f - refract)) * t.ox[i];
+        float bendX = (-nx * refract - cVecX * 0.14f * (1f - refract)) * lensBend;
+        float bendY = (-ny * refract - cVecY * 0.14f * (1f - refract)) * lensBend;
         float bx = x + bendX;
         float by = y + bendY;
         tap.at(bx, by, width, height);
         float sr = tap.channel(scratch, 0), sgC = tap.channel(scratch, 1);
         float sb = tap.channel(scratch, 2), sa = tap.channel(scratch, 3);
-        if (t.oy[i] > 0f && refract == 0) {
+        if (lensDispersion > 0f && refract == 0) {
             // All dispersion coordinates coincide. Keep the original multiply-add order.
             sr = 0.55f * sr + 0.35f * sr + 0.10f * sr;
             sgC = 0.25f * sgC + 0.50f * sgC + 0.25f * sgC;
             sb = 0.10f * sb + 0.35f * sb + 0.55f * sb;
             sa = 0.25f * sa + 0.50f * sa + 0.25f * sa;
-        } else if (t.oy[i] > 0f) {
+        } else if (lensDispersion > 0f) {
             float dispScale = refract * (0.45f + 0.55f * refract);
-            float dispX = -nx * (dispScale * t.oy[i]), dispY = -ny * (dispScale * t.oy[i]);
+            float dispX = -nx * (dispScale * lensDispersion), dispY = -ny * (dispScale * lensDispersion);
             float hDispX = dispX * 0.5f, hDispY = dispY * 0.5f;
             tap.at(bx + hDispX, by + hDispY, width, height);
             float pr = tap.channel(scratch, 0), pg = tap.channel(scratch, 1), pa = tap.channel(scratch, 3);
@@ -790,8 +799,13 @@ final class TileCompositor {
                     4 * ((a - y0) * width + l - x0), width * 4)) return;
         }
         if (tag == SHADOW) {
+            int offset = t.payload[i];
+            shadowX = t.effects[offset];
+            shadowY = t.effects[offset + 1];
+            float spread = t.effects[offset + 3];
+            inner = t.has(i, INSET);
             shadow.prepare(t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
-                    t.has(i, INSET) ? -t.spread[i] : t.spread[i], t.blur[i] * 0.5, t.scale[i]);
+                    inner ? -spread : spread, t.effects[offset + 2] * 0.5, t.scale[i]);
         }
         float glyphStrength = 0f;
         boolean fixedGlyphStrength = false;
@@ -826,7 +840,7 @@ final class TileCompositor {
                 } else {
                     cov = vector ? coverage[p] : box(i, u, v);
                 }
-                if (tag == SHADOW) cov = shadow(i, u, v, cov);
+                if (tag == SHADOW) cov = shadow(u, v, cov);
                 if (t.glyphSize[i] > 0 && cov > 0 && cov < 1) {
                     float strength = glyphStrength;
                     if (!fixedGlyphStrength) {

@@ -66,14 +66,10 @@ abstract class CommandTable extends SceneTraversal {
     float[] bl = new float[64];
     /// Border operands.
     float[] border = new float[64];
-    /// Shadow horizontal offset.
-    float[] ox = new float[64];
-    /// Shadow vertical offset.
-    float[] oy = new float[64];
-    /// Blur operands.
-    float[] blur = new float[64];
-    /// Spread operands.
-    float[] spread = new float[64];
+    /// Shadow offsets or optical bend and dispersion, followed by blur and spread.
+    float[] effects = new float[8 * 4];
+    /// End of the frame's active effect operands.
+    int effectSize;
     /// Opacity operands.
     float[] opacity = new float[64];
     /// Local distance to physical distance.
@@ -139,10 +135,6 @@ abstract class CommandTable extends SceneTraversal {
             br = Arrays.copyOf(br, capacity);
             bl = Arrays.copyOf(bl, capacity);
             border = Arrays.copyOf(border, capacity);
-            ox = Arrays.copyOf(ox, capacity);
-            oy = Arrays.copyOf(oy, capacity);
-            blur = Arrays.copyOf(blur, capacity);
-            spread = Arrays.copyOf(spread, capacity);
             opacity = Arrays.copyOf(opacity, capacity);
             scale = Arrays.copyOf(scale, capacity);
             glyphSize = Arrays.copyOf(glyphSize, capacity);
@@ -154,6 +146,16 @@ abstract class CommandTable extends SceneTraversal {
         first[count] = -1;
         border[count] = 0;
         return count++;
+    }
+
+    /// Appends a shadow or lens to the frame's effect data.
+    final void effect(int i, float x, float y, float blur, float spread) {
+        if (effectSize == effects.length) effects = Arrays.copyOf(effects, effectSize * 2);
+        payload[i] = effectSize;
+        effects[effectSize++] = x;
+        effects[effectSize++] = y;
+        effects[effectSize++] = blur;
+        effects[effectSize++] = spread;
     }
 
     /// Associates one resolved image and its sampling window with a draw.
