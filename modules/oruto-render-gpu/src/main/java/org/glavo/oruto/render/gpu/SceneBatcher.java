@@ -67,6 +67,8 @@ final class SceneBatcher extends SceneTraversal {
     private final PathFlattener flat = new PathFlattener();
     /// Stroke workspace.
     private final StrokeExpander strokes = new StrokeExpander();
+    /// Paint-independent coverage for dense, retained outlines.
+    private final StrokeCoverageCache strokeCache = new StrokeCoverageCache(lines);
     /// Current attachment and origin.
     private @Nullable GpuTexture target;
     /// Attachment origin and full frame bounds.
@@ -173,6 +175,7 @@ final class SceneBatcher extends SceneTraversal {
         pool.purgeAll();
         paint.purge(stream.tracker, stream.fence);
         stream.purge();
+        strokeCache.clear();
         Arrays.fill(layers, null);
         Arrays.fill(bounds, null);
         coverage = new float[0];
@@ -253,9 +256,14 @@ final class SceneBatcher extends SceneTraversal {
 
     /// Starts a vector primitive in the full device grid.
     private void start() {
+        start(lines);
+    }
+
+    /// Optionally observes the expanded outline before viewport clipping.
+    private void start(LineSegmentSink sink) {
         lines.reset(0, 0, width, height);
         flat.begin(matrix[m], matrix[m+1], matrix[m+2], matrix[m+3], matrix[m+4], matrix[m+5],
-                0.003f, true, lines);
+                0.003f, true, sink);
     }
 
     /// Appends the current winding coverage.
@@ -352,9 +360,17 @@ final class SceneBatcher extends SceneTraversal {
     public void strokePath(Path path, Stroke stroke, Brush brush) {
         materialize();
         if (empty()) return;
-        start();
+        boolean cacheable = StrokeCoverageCache.accepts(path, stroke);
+        int first = strips.size();
+        if (cacheable && strokeCache.restore(path, stroke, matrix, m, stream, strips)) {
+            emit(first, brush);
+            return;
+        }
+        start(cacheable ? strokeCache.observe(width, height) : lines);
         strokes.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
-        emit(finish(FillRule.NON_ZERO), brush);
+        finish(FillRule.NON_ZERO);
+        if (cacheable) strokeCache.store(path, stroke, matrix, m, strips, first);
+        emit(first, brush);
     }
 
     /// Streams glyph outlines with the requested per-run orientation.
