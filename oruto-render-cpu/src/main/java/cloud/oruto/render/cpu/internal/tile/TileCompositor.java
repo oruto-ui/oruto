@@ -1,0 +1,809 @@
+package cloud.oruto.render.cpu.internal.tile;
+
+import cloud.oruto.scene.SubpixelLayout;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.color.ColorSpace;
+import cloud.oruto.render.cpu.CpuPixelFormat;
+import cloud.oruto.render.cpu.CpuRenderTarget;
+import cloud.oruto.render.cpu.internal.sdf.BrushEvaluator;
+import cloud.oruto.render.cpu.internal.sdf.Sdf;
+import cloud.oruto.scene.OpticalGlassSpec;
+import java.lang.foreign.MemorySegment;
+import java.util.Arrays;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import static cloud.oruto.render.cpu.internal.tile.CommandTable.*;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
+
+/// Mutable raster and sampling workspaces private to one tile worker.
+@NotNullByDefault
+final class TileCompositor {
+    /// Shared read-only frame data.
+    private final Commands t;
+    /// Command chains for each work rectangle.
+    private final TileBins bins;
+    /// Prepared frame background.
+    private final BrushEvaluator background;
+    /// Image sampling state.
+    private final ImageSampler sampler = new ImageSampler();
+    /// Tile-local layers, one linear RGBA plane per active level.
+    private float[] @Nullable [] layers = new float[8][];
+    /// Clip coverage stack.
+    private float[] @Nullable [] masks = new float[8][];
+    /// Full coverage is implicit for root planes and clips that contain the entire work area.
+    private boolean[] unmasked = new boolean[8];
+    /// Per-depth active rectangles.
+    private int[] bounds = new int[32];
+
+    /// Strip and blur workspaces.
+    private float[] coverage = new float[1024], scratch = new float[0], scratch2 = new float[0];
+    /// Vertical box-filter sums for a complete RGBA row.
+    private double[] sums = new double[0];
+    /// One output row.
+    private byte[] row = new byte[128];
+    /// Current work rectangle including the optional blur halo.
+    private int x0, y0, width, height, pixels, channels;
+    /// Stack depths.
+    private int layer, clip;
+
+    /// Horizontally oversampled LCD coverage.
+    private float[] subpixels = new float[0];
+
+    /// Binds the frame structures populated before any tile is dispatched.
+    TileCompositor(Commands commands, TileBins bins, BrushEvaluator background) {
+        this.t = commands;
+        this.bins = bins;
+        this.background = background;
+    }
+
+    /// Composites a tile or its entire shared filtering rectangle.
+    void render(CpuRenderTarget target, int x, int y) {
+        int tile = y * bins.pitch + x;
+        if (bins.backdrop.owner(tile) != tile) return;
+        int w = bins.backdrop.width(tile), h = bins.backdrop.height(tile);
+        renderTile(x * 32, y * 32, tile, w, h);
+        write(target, x * 32, y * 32, w, h);
+    }
+
+    /// Drops the last borrowed source.
+    void release() {
+        sampler.clear();
+    }
+
+    /// Ensures storage at the current depth.
+    private void ensure() {
+        if (layer >= layers.length) layers = Arrays.copyOf(layers, layer*2);
+        if (clip >= masks.length) {
+            masks = Arrays.copyOf(masks, clip*2);
+            unmasked = Arrays.copyOf(unmasked, clip * 2);
+            bounds = Arrays.copyOf(bounds, clip*8);
+        }
+        if (layers[layer] == null || layers[layer].length < channels) layers[layer] = new float[channels];
+    }
+
+    /// Starts an unclipped plane. A layer inherits the parent mask at composite time only.
+    private void fullMask() {
+        int p = clip*4;
+        bounds[p] = x0;
+        bounds[p+1] = y0;
+        bounds[p+2] = x0+width;
+        bounds[p+3] = y0+height;
+        unmasked[clip] = true;
+    }
+
+    /// Renders an independent tile, including all neighboring samples needed for the central output.
+    private void renderTile(int x, int y, int tile, int w, int h) {
+        int halo = bins.backdrop.margin(tile);
+        x0 = Math.max(0, x - halo);
+        y0 = Math.max(0, y - halo);
+        width = (int) Math.min(t.width, (long) x + w + halo) - x0;
+        height = (int) Math.min(t.height, (long) y + h + halo) - y0;
+        pixels = Math.multiplyExact(width, height);
+        channels = Math.multiplyExact(pixels, 4);
+        if (coverage.length < pixels) coverage = new float[pixels];
+        layer = clip = 0;
+        ensure();
+        fullMask();
+        if (!bins.covered[tile]) solid(layers[0], background.samples, x0, y0, x0 + width, y0 + height);
+        for (int entry = bins.head[tile]; entry >= 0; entry = bins.next[entry]) {
+            int i = bins.index[entry];
+            switch (t.kind[i]) {
+                case UNCLIP -> clip--;
+                case LAYER -> {
+                    clip++;
+                    layer++;
+                    ensure();
+                    fullMask();
+                    if (t.radius[i] > 0) {
+                        if (scratch.length < channels) scratch = new float[channels];
+                        System.arraycopy(layers[layer-1], 0, layers[layer], 0, channels);
+                        if (sums.length < width * 4) sums = new double[width * 4];
+                        Blender.blur(layers[layer], scratch, sums, width, height, t.radius[i]);
+                    } else {
+                        Arrays.fill(layers[layer], 0, channels, 0);
+                    }
+                }
+                case END -> {
+                    int j = t.first[i];
+                    clip--;
+                    int cp = clip * 4;
+                    if (bounds[cp] < bounds[cp + 2] && bounds[cp + 1] < bounds[cp + 3]) {
+                        float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
+                        if (t.radius[j] > 0 && t.mode[j] == cloud.oruto.scene.BlendMode.SRC_OVER) {
+                            // A backdrop-blurred layer already holds the blurred backdrop; interpolate instead of double-blending.
+                            float[] below = layers[layer - 1], src = layers[layer];
+                            float op = t.opacity[j];
+                            for (int p = 0; p < pixels; p++) {
+                                float k = mask == null ? op : op * mask[p];
+                                if (k == 0) continue;
+                                int o = p * 4;
+                                below[o] += k * (src[o] - below[o]);
+                                below[o + 1] += k * (src[o + 1] - below[o + 1]);
+                                below[o + 2] += k * (src[o + 2] - below[o + 2]);
+                                below[o + 3] += k * (src[o + 3] - below[o + 3]);
+                            }
+                        } else {
+                            for (int p = 0; p < pixels; p++) {
+                                Blender.layer(layers[layer-1], layers[layer], p*4, t.opacity[j], t.mode[j],
+                                        mask == null ? 1 : mask[p]);
+                            }
+                        }
+                    }
+                    layer--;
+                }
+                default -> draw(i);
+            }
+        }
+    }
+
+    /// Returns exact box intersection area or signed-distance coverage.
+    private float box(int i, double u, double v) {
+        double w = t.w[i], h = t.h[i];
+        if (!t.rounded[i] && t.border[i] == 0) {
+            double dx = Math.abs(t.a[i]), dy = Math.abs(t.e[i]);
+            double fx = Math.min(w, u+dx*0.5) - Math.max(0, u-dx*0.5);
+            double fy = Math.min(h, v+dy*0.5) - Math.max(0, v-dy*0.5);
+            return fx <= 0 || fy <= 0 ? 0 : Sdf.cover(fx*fy/(dx*dy));
+        }
+        double distance = Sdf.distance(u, v, w, h, t.tl[i], t.tr[i], t.br[i], t.bl[i]);
+        if (t.border[i] == 0) {
+            return Sdf.coverage(u, v, w, h, t.tl[i], t.tr[i], t.br[i], t.bl[i],
+                    Math.abs(t.a[i]), Math.abs(t.e[i]), distance);
+        }
+        distance = Math.abs(distance) - t.border[i]*0.5;
+        // Both edges can cross the same pixel when the border is narrower than a pixel.
+        return Math.min(t.border[i] * t.scale[i], Sdf.cover(0.5 - distance * t.scale[i]));
+    }
+
+    /// Scanline integration state for the active shadow.
+    private final Sdf.Shadow shadow = new Sdf.Shadow();
+
+    /// Subtracts the original box for outer shadows and confines inner shadows to it.
+    private float shadow(int i, double u, double v, float original) {
+        boolean inner = t.inset[i];
+        if (inner ? original == 0 : original == 1) return 0;
+        float blurred = shadow.coverage(u - t.ox[i], v - t.oy[i]);
+        return inner ? (1 - blurred) * original : blurred * (1 - original);
+    }
+
+    /// Paints fully covered spans without evaluating the distance field per pixel.
+    private void fill(int i, int l, int a, int r, int b, float @Nullable [] mask) {
+        var brush = t.paint[i];
+        float[] dst = layers[layer];
+        float[] rgba = brush.samples;
+        if (rgba.length == 4) {
+            if (mask == null && rgba[3] == 1) {
+                solid(dst, rgba, l, a, r, b);
+                return;
+            }
+            for (int y = a; y < b; y++) {
+                int p = (y - y0) * width + l - x0;
+                int end = p + r - l;
+                for (; p < end; p++) Blender.over(dst, p * 4, rgba, 0, mask == null ? 1 : mask[p]);
+            }
+            return;
+        }
+        for (int y = a; y < b; y++) {
+            int p = (y-y0)*width+l-x0;
+            double ly = t.e[i]*(y+0.5)+t.f[i];
+            for (int x = l; x < r; x++, p++) {
+                double lx = t.a[i]*(x+0.5)+t.c[i];
+                Blender.over(dst, p*4, brush.samples, brush.index(lx, ly), mask == null ? 1 : mask[p]);
+            }
+        }
+    }
+
+    /// Overwrites a fully covered rectangle in an unmasked plane.
+    private void solid(float[] dst, float[] rgba, int l, int a, int r, int b) {
+        float red = rgba[0], green = rgba[1], blue = rgba[2], alpha = rgba[3];
+        for (int y = a; y < b; y++) {
+            int start = ((y - y0) * width + l - x0) * 4;
+            int end = start + (r - l) * 4;
+            for (int p = start; p < end; p += 4) {
+                dst[p] = red;
+                dst[p + 1] = green;
+                dst[p + 2] = blue;
+                dst[p + 3] = alpha;
+            }
+        }
+    }
+
+    /// Splits a partially covered box into two analytic edges and a fully interior span per row.
+    private void boxRows(int i, int l, int a, int r, int b, float @Nullable [] mask) {
+        double sx = t.a[i], sy = t.e[i];
+        double w = t.w[i], h = t.h[i];
+        double pad = t.border[i] == 0 ? 0 : t.border[i] * 0.5 + 0.5 / t.scale[i];
+        double dx = t.x[i] - t.c[i];
+        for (int y = a; y < b; y++) {
+            double ly = sy * (y + 0.5) + t.f[i], v = ly - t.y[i];
+            double top = v - 0.5 * Math.abs(sy) - pad;
+            double bottom = h - v - 0.5 * Math.abs(sy) - pad;
+            if (top >= 0 && bottom >= 0) {
+                // The furthest inset within the pixel row occurs at one of its endpoints.
+                double x1 = pad + Math.max(Sdf.inset(t.tl[i] - pad, top), Sdf.inset(t.bl[i] - pad, bottom));
+                double x2 = w - pad - Math.max(Sdf.inset(t.tr[i] - pad, top), Sdf.inset(t.br[i] - pad, bottom));
+                if (x2 > x1) {
+                    double u = (x1 + dx) / sx, z = (x2 + dx) / sx;
+                    int start = Math.max(l, (int) Math.ceil(Math.min(u, z)));
+                    int end = Math.min(r, (int) Math.floor(Math.max(u, z)));
+                    if (start < end) {
+                        if (t.border[i] == 0) fill(i, start, y, end, y + 1, mask);
+                        if (l < start) boxEdge(i, l, start, y, ly, mask);
+                        if (end < r) boxEdge(i, end, r, y, ly, mask);
+                        continue;
+                    }
+                }
+            }
+            boxEdge(i, l, r, y, ly, mask);
+        }
+    }
+
+    /// Evaluates only the columns that can intersect an analytic boundary.
+    private void boxEdge(int i, int l, int r, int y, double ly, float @Nullable [] mask) {
+        var paint = t.paint[i];
+        float[] dst = layers[layer];
+        int p = (y - y0) * width + l - x0;
+        for (int x = l; x < r; x++, p++) {
+            double lx = t.a[i] * (x + 0.5) + t.c[i];
+            float cov = box(i, lx - t.x[i], ly - t.y[i]);
+            if (mask != null) cov *= mask[p];
+            if (cov > 0) Blender.over(dst, p * 4, paint.samples, paint.index(lx, ly), cov);
+        }
+    }
+
+    /// Reusable per-pixel source for layer operators.
+    private final float[] source = new float[4];
+
+    /// Oriented edge function in device coordinates.
+    private static double edge(float[] v, int a, int b, double x, double y) {
+        return ((double)v[b]-v[a])*(y-v[a+1]) - ((double)v[b+1]-v[a+1])*(x-v[a]);
+    }
+
+    /// Shared edges belong to the top or left triangle only.
+    private static boolean inside(float[] v, int a, int b, double e) {
+        return e > 0 || e == 0 && (v[b+1] < v[a+1] || v[b+1] == v[a+1] && v[b] > v[a]);
+    }
+
+    /// Interpolates straight UVs and linear premultiplied colors.
+    private void triangle(int i, int l, int top, int r, int bottom, float @Nullable [] mask) {
+        float[] v = t.vertices;
+        int a = t.first[i], b = a+8, c = a+16;
+        double area = edge(v, a, b, v[c], v[c+1]);
+        if (area == 0) return;
+        if (area < 0) {
+            int tmp = c;
+            c = b;
+            b = tmp;
+            area = -area;
+        }
+        boolean textured = t.image[i] != null;
+        if (textured) sampler.bind(t, i);
+        double inverse = 1 / area;
+        double du = (double) v[b+1] - v[c+1], dw = (double) v[c+1] - v[a+1], dz = (double) v[a+1] - v[b+1];
+        for (int y = top; y < bottom; y++) {
+            double u = edge(v, b, c, l + 0.5, y + 0.5);
+            double w = edge(v, c, a, l + 0.5, y + 0.5);
+            double z = edge(v, a, b, l + 0.5, y + 0.5);
+            int p = (y - y0) * width + l - x0;
+            for (int x = l; x < r; x++, p++, u += du, w += dw, z += dz) {
+                if (!inside(v, b, c, u) || !inside(v, c, a, w) || !inside(v, a, b, z)) continue;
+                float coverage = mask == null ? 1 : mask[p];
+                if (coverage == 0) continue;
+                float f = (float) (u * inverse), g = (float) (w * inverse), h = 1 - f - g;
+                if (textured) sampler.sample((f*v[a+2]+g*v[b+2]+h*v[c+2])*t.sw[i],
+                        (f*v[a+3]+g*v[b+3]+h*v[c+3])*t.sh[i]);
+                for (int j = 0; j < 4; j++) {
+                    float color = f*v[a+4+j]+g*v[b+4+j]+h*v[c+4+j];
+                    source[j] = textured ? color * sampler.result[j] : color;
+                }
+                Blender.layer(layers[layer], p * 4, source, 0, t.opacity[i], t.mode[i], coverage);
+            }
+        }
+    }
+
+    /// Bilinear footprint shared by the channels sampled at the current lens coordinate.
+    @NotNullByDefault
+    private static final class Footprint {
+        /// Upper left channel and clamped neighbor offsets.
+        private int p, dx, dy;
+        /// Horizontal and vertical fractions.
+        private float fx, fy;
+
+        /// Clamps a sample once for every participating channel.
+        void at(float x, float y, int width, int height) {
+            x = Math.clamp(x, 0f, width - 1f);
+            y = Math.clamp(y, 0f, height - 1f);
+            p = ((int) y * width + (int) x) * 4;
+            dx = (int) x == width - 1 ? 0 : 4;
+            dy = (int) y == height - 1 ? 0 : width * 4;
+            fx = x - (int) x;
+            fy = y - (int) y;
+        }
+
+        /// Filters one premultiplied channel.
+        float channel(float[] data, int channel) {
+            int q = p + channel;
+            return (data[q] * (1 - fx) + data[q + dx] * fx) * (1 - fy)
+                    + (data[q + dy] * (1 - fx) + data[q + dy + dx] * fx) * fy;
+        }
+    }
+
+    /// Scratch for the five dispersion sample locations.
+    private final Footprint tap = new Footprint();
+    /// Determinant of the inverse affine transform for the current lens.
+    private double lensDet;
+    /// Normalization distance for the radial bend.
+    private float lensExtent;
+
+    /// Clamped horizontal sample addresses per column.
+    private int[] glassColumns = new int[0];
+    /// Fractional parts of the two horizontal offsets.
+    private float[] glassWeights = new float[0];
+
+    /// Multi-pass separable [1, 2, 1] / 4 snapshot matching the GPU tent schedule.
+    private void snapshot(float radius) {
+        if (scratch.length < channels) scratch = new float[channels];
+        float[] source = layers[layer];
+        if (radius <= 0.05f) {
+            System.arraycopy(source, 0, scratch, 0, channels);
+            return;
+        }
+        if (scratch2.length < channels) scratch2 = new float[channels];
+        int stride = width * 4;
+        if (glassColumns.length < stride) {
+            glassColumns = new int[stride];
+            glassWeights = new float[2 * width];
+        }
+        for (float weight : OpticalGlassSpec.glassBlurSchedule(radius)) {
+            float r = radius * weight;
+            for (int x = 0; x < width; x++) {
+                float xm = Math.clamp(x - r, 0f, width - 1f);
+                float xp = Math.clamp(x + r, 0f, width - 1f);
+                glassColumns[4 * x] = (int) xm * 4;
+                glassColumns[4 * x + 1] = Math.min((int) xm + 1, width - 1) * 4;
+                glassColumns[4 * x + 2] = (int) xp * 4;
+                glassColumns[4 * x + 3] = Math.min((int) xp + 1, width - 1) * 4;
+                glassWeights[2 * x] = xm - (int) xm;
+                glassWeights[2 * x + 1] = xp - (int) xp;
+            }
+            for (int row = 0; row < channels; row += stride) {
+                for (int x = 0; x < stride; x += 4) {
+                    int pm0 = row + glassColumns[x], pm1 = row + glassColumns[x + 1];
+                    int pp0 = row + glassColumns[x + 2], pp1 = row + glassColumns[x + 3];
+                    float fxm = glassWeights[x / 2], fxp = glassWeights[x / 2 + 1];
+                    for (int k = 0; k < 4; k++) {
+                        float left = source[pm0 + k] * (1f - fxm) + source[pm1 + k] * fxm;
+                        float right = source[pp0 + k] * (1f - fxp) + source[pp1 + k] * fxp;
+                        scratch2[row + x + k] = (source[row + x + k] * 2f + left + right) * 0.25f;
+                    }
+                }
+            }
+            for (int y = 0; y < height; y++) {
+                float ym = Math.clamp(y - r, 0f, height - 1f);
+                float yp = Math.clamp(y + r, 0f, height - 1f);
+                float fym = ym - (int) ym, fyp = yp - (int) yp;
+                int pm0 = (int) ym * stride, pm1 = Math.min((int) ym + 1, height - 1) * stride;
+                int pp0 = (int) yp * stride, pp1 = Math.min((int) yp + 1, height - 1) * stride;
+                int row = y * stride;
+                for (int k = 0; k < stride; k++) {
+                    float up = scratch2[pm0 + k] * (1f - fym) + scratch2[pm1 + k] * fym;
+                    float down = scratch2[pp0 + k] * (1f - fyp) + scratch2[pp1 + k] * fyp;
+                    scratch[row + k] = (scratch2[row + k] * 2f + up + down) * 0.25f;
+                }
+            }
+            source = scratch;
+        }
+    }
+
+    /// Signed distance in physical pixels.
+    private float distance(int i, double x, double y) {
+        return (float)Sdf.distance(x, y, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i])*t.scale[i];
+    }
+
+    /// Evaluates 3D convex squircle bevel refraction, continuous dispersion, vibrancy, and dual-lobe specular.
+    private void lens(int i, int p, int x, int y, double u, double v, float coverage) {
+        double h = 0.5 / t.scale[i];
+        float d = distance(i, u, v);
+        float gx = distance(i, u + h, v) - distance(i, u - h, v);
+        float gy = distance(i, u, v + h) - distance(i, u, v - h);
+        // Transform local SDF gradient to device space via the Jacobian transpose of the inverse affine.
+        float nx = (float) (gx * t.a[i] + gy * t.d[i]);
+        float ny = (float) (gx * t.b[i] + gy * t.e[i]);
+        float len = Math.max(1e-5f, (float) Math.sqrt(nx * nx + ny * ny));
+        nx /= len;
+        ny /= len;
+        // Superellipse bevel profile and Snell refraction (IOR 1.52 -> 1/IOR = 0.6578947).
+        float bevelT = Sdf.cover(1f + d / Math.max(1f, t.spread[i]));
+        float t2 = bevelT * bevelT;
+        float t4 = t2 * t2;
+        float slope = t2 / (float) Math.sqrt(Math.max(0.10f, 1f - 0.90f * t4));
+        float sg = 0.68f * slope;
+        float invLen = 1f / (float) Math.sqrt(1f + sg * sg);
+        float sinT = sg * invLen * 0.6578947f;
+        float cosT = (float) Math.sqrt(Math.max(1e-4f, 1f - sinT * sinT));
+        float refract = Sdf.cover((sinT / cosT) * 1.346f);
+        // Forward-map local offset from box center back to physical pixels via the inverse of inverse affine.
+        double det = lensDet;
+        double du = u - t.w[i] * 0.5, dv = v - t.h[i] * 0.5;
+        float rx = det == 0 ? 0f : (float) ((du * t.e[i] - dv * t.b[i]) / det);
+        float ry = det == 0 ? 0f : (float) ((dv * t.a[i] - du * t.d[i]) / det);
+        float cDenom = Math.max((float) Math.sqrt((double) rx * rx + (double) ry * ry), lensExtent);
+        float cVecX = rx / cDenom, cVecY = ry / cDenom;
+        float bendX = (-nx * refract - cVecX * 0.14f * (1f - refract)) * t.ox[i];
+        float bendY = (-ny * refract - cVecY * 0.14f * (1f - refract)) * t.ox[i];
+        float bx = x + bendX;
+        float by = y + bendY;
+        tap.at(bx, by, width, height);
+        float sr = tap.channel(scratch, 0), sgC = tap.channel(scratch, 1);
+        float sb = tap.channel(scratch, 2), sa = tap.channel(scratch, 3);
+        if (t.oy[i] > 0f) {
+            float dispScale = refract * (0.45f + 0.55f * refract);
+            float dispX = -nx * (dispScale * t.oy[i]), dispY = -ny * (dispScale * t.oy[i]);
+            float hDispX = dispX * 0.5f, hDispY = dispY * 0.5f;
+            tap.at(bx + hDispX, by + hDispY, width, height);
+            float pr = tap.channel(scratch, 0), pg = tap.channel(scratch, 1), pa = tap.channel(scratch, 3);
+            tap.at(bx - hDispX, by - hDispY, width, height);
+            float mg = tap.channel(scratch, 1), mb = tap.channel(scratch, 2), ma = tap.channel(scratch, 3);
+            tap.at(bx + dispX, by + dispY, width, height);
+            sr = 0.55f * tap.channel(scratch, 0) + 0.35f * pr + 0.10f * sr;
+            tap.at(bx - dispX, by - dispY, width, height);
+            sgC = 0.25f * pg + 0.50f * sgC + 0.25f * mg;
+            sb = 0.10f * sb + 0.35f * mb + 0.55f * tap.channel(scratch, 2);
+            sa = 0.25f * pa + 0.50f * sa + 0.25f * ma;
+        }
+        // Vibrancy boost, sculpted Fresnel grazing depth contrast, and premultiplied tint.
+        float lum = sr * 0.2126f + sgC * 0.7152f + sb * 0.0722f;
+        float sat = 1.18f + 0.14f * refract;
+        float vr = Math.clamp(lum + (sr - lum) * sat, 0f, sa);
+        float vg = Math.clamp(lum + (sgC - lum) * sat, 0f, sa);
+        float vb = Math.clamp(lum + (sb - lum) * sat, 0f, sa);
+        float fresnelBase = 1f - invLen;
+        float fresnel = fresnelBase * fresnelBase;
+        float fresnel2 = fresnel * fresnel;
+        float align = nx * -0.6f + ny * -0.8f;
+        float rimStrength = t.opacity[i];
+        float rimDepth = fresnel * (0.24f + 0.28f * Sdf.cover(-align)) * rimStrength;
+        float bodyScale = 1f - rimDepth;
+        float[] tint = t.paint[i].samples;
+        float invTintA = 1f - tint[3];
+        float tintedR = tint[0] + vr * bodyScale * invTintA;
+        float tintedG = tint[1] + vg * bodyScale * invTintA;
+        float tintedB = tint[2] + vb * bodyScale * invTintA;
+        float tintedA = tint[3] + sa * invTintA;
+        // Linear-calibrated crystal catchlights, tight Fresnel lip glint, and whisper top gloss.
+        float top = Sdf.cover(align);
+        float top2 = top * top;
+        float top3 = top2 * top;
+        float bot = Sdf.cover(-align);
+        float bot2 = bot * bot;
+        float bot3 = bot2 * bot;
+        float edgeBand = Sdf.cover(1f - Math.abs(d + 0.85f) / 1.25f);
+        float edgeCurve = edgeBand * edgeBand * (3f - 2f * edgeBand);
+        float rimSpec = edgeCurve * (0.025f + 0.975f * top3 + 0.65f * bot3);
+        float bevelSheen = fresnel2 * (0.18f + 0.95f * top2 + 0.45f * bot2);
+        float topSlope = Sdf.cover(0.42f - (float) (v * t.scale[i]) / Math.max(t.h[i] * t.scale[i], 1f));
+        float domeGloss = topSlope * topSlope * 0.045f * (1f - fresnel);
+        float spec = (rimSpec * 0.85f + bevelSheen * 0.42f + domeGloss) * rimStrength;
+        float litR = Math.clamp(tintedR + spec * (1f - tintedR * 0.48f), 0f, 1f);
+        float litG = Math.clamp(tintedG + spec * (1f - tintedG * 0.48f), 0f, 1f);
+        float litB = Math.clamp(tintedB + spec * (1f - tintedB * 0.48f), 0f, 1f);
+        float outA = Sdf.cover(tintedA + spec * 0.35f * (1f - tintedA));
+        // Replace background proportionally to coverage because result already includes the refracted backdrop.
+        float[] dst = layers[layer];
+        int o = p * 4;
+        float inv = 1f - coverage;
+        dst[o] = dst[o] * inv + litR * coverage;
+        dst[o + 1] = dst[o + 1] * inv + litG * coverage;
+        dst[o + 2] = dst[o + 2] * inv + litB * coverage;
+        dst[o + 3] = dst[o + 3] * inv + outA * coverage;
+    }
+
+    /// Scales stem darkening by unassociated paint luminance and device size.
+    private static float stemStrength(float[] rgba, int q, float size) {
+        float luminance = (rgba[q]*0.2126f + rgba[q+1]*0.7152f + rgba[q+2]*0.0722f)
+                / Math.max(1e-8f, rgba[q+3]);
+        return 0.32f * Sdf.cover((luminance - 0.35f)/0.65f) * Sdf.cover((48-size)/32);
+    }
+
+    /// Blends only occupied mask rectangles, preserving glyph order and local paint coordinates.
+    private void glyphs(int i, int l, int a, int r, int b, float @Nullable [] clipMask) {
+        var cache = Objects.requireNonNull(t.glyphs);
+        var paint = Objects.requireNonNull(t.paint[i]);
+        float[] ink = paint.samples, dst = layers[layer];
+        boolean solid = ink.length == 4, lcd = t.lcd[i];
+        int step = lcd ? 3 : 1;
+        float strength = solid ? stemStrength(ink, 0, t.glyphSize[i]) : 0;
+        for (int j = t.first[i]; j < t.last[i]; j++) {
+            int xg = cache.left[j], yg = cache.top[j];
+            if (xg >= r || yg >= b) continue;
+            var glyph = Objects.requireNonNull(cache.masks[j]);
+            int left = Math.max(l, xg), right = Math.min(r, xg + glyph.width);
+            int top = Math.max(a, yg), bottom = Math.min(b, yg + glyph.height);
+            if (left >= right || top >= bottom) continue;
+            for (int y = top; y < bottom; y++) {
+                int p = (y - y0) * width + left - x0;
+                int s = (y - yg) * glyph.stride + (left - xg) * step + (lcd ? 1 : 0);
+                double ly = t.e[i] * (y + 0.5) + t.f[i];
+                for (int x = left; x < right; x++, p++, s += step) {
+                    float mask = clipMask == null ? 1 : clipMask[p];
+                    if (mask == 0) continue;
+                    if (lcd && dst[p * 4 + 3] == 1) {
+                        for (int channel = 0; channel < 3; channel++) {
+                            int tap = s + (t.order == SubpixelLayout.RGB_HORIZONTAL ? channel : 2 - channel);
+                            float amount = glyph.filter(tap) * (mask / 255);
+                            int offset = p * 4 + channel;
+                            dst[offset] += (ink[channel] - dst[offset] * ink[3]) * amount;
+                        }
+                        continue;
+                    }
+                    float cov = lcd ? (glyph.sample(s) + glyph.sample(s + 1) + glyph.sample(s + 2)) / 3
+                            : glyph.sample(s);
+                    if (cov == 0) continue;
+                    int q = solid ? 0 : paint.index(t.a[i] * (x + 0.5) + t.c[i], ly);
+                    if (cov < 1) {
+                        float k = solid ? strength : stemStrength(ink, q, t.glyphSize[i]);
+                        cov += k * cov * (1 - cov);
+                    }
+                    Blender.over(dst, p * 4, ink, q, cov * mask);
+                }
+            }
+        }
+    }
+
+    /// Composites sparse vector coverage without first clearing and expanding a tile mask.
+    private void vector(int i, int l, int a, int r, int b, float @Nullable [] mask) {
+        var strips = t.strips;
+        var paint = t.paint[i];
+        float[] rgba = paint.samples, dst = layers[layer];
+        boolean constant = rgba.length == 4;
+        int last = t.last[i];
+        for (int k = strips.next(t.first[i], last, l, a, r, b); k < last;
+             k = strips.next(k + 1, last, l, a, r, b)) {
+            int start = Math.max(l, strips.left(k)), end = Math.min(r, strips.right(k));
+            int top = strips.top(k), bottom = Math.min(b, top + 4);
+            int stride = strips.alphaPitch(k), offset = strips.alphaOffset(k);
+            for (int y = Math.max(a, top); y < bottom; y++) {
+                int p = (y - y0) * width + start - x0;
+                int s = offset + (y - top) * stride;
+                int repeated = stride == 1 ? strips.alphaByte(s) : -1;
+                if (repeated == 0) continue;
+                if (repeated == 255 && constant && rgba[3] == 1 && mask == null) {
+                    solid(dst, rgba, start, y, end, y + 1);
+                    continue;
+                }
+                double dx = t.b[i] * (y + 0.5) + t.c[i], dy = t.e[i] * (y + 0.5) + t.f[i];
+                s += start - strips.left(k);
+                for (int x = start; x < end; x++, p++, s++) {
+                    int value = repeated < 0 ? strips.alphaByte(s) : repeated;
+                    if (value == 0) continue;
+                    float cov = value / 255f;
+                    if (mask != null) cov *= mask[p];
+                    if (cov == 0) continue;
+                    int q = constant ? 0 : paint.index(t.a[i] * (x + 0.5) + dx, t.d[i] * (x + 0.5) + dy);
+                    Blender.over(dst, p * 4, rgba, q, cov);
+                }
+            }
+        }
+    }
+
+    /// Evaluates one command only over its intersection with the active clip.
+    private void draw(int i) {
+        int tag = t.kind[i], k = clip*4;
+        int l = Math.max(bounds[k], t.left[i]), r = Math.min(bounds[k+2], t.right[i]);
+        int a = Math.max(bounds[k+1], t.top[i]), b = Math.min(bounds[k+3], t.bottom[i]);
+        float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
+        boolean clipping = tag == CLIP;
+        if (clipping) {
+            clip++;
+            ensure();
+            bounds[k+4] = l;
+            bounds[k+5] = a;
+            // A collapsed transform can still have a nonempty rounded pixel box.
+            bounds[k+6] = t.scale[i] == 0 ? l : r;
+            bounds[k+7] = b;
+            unmasked[clip] = true;
+            if (l >= r || a >= b || t.scale[i] == 0) return;
+            if (mask == null && t.first[i] < 0 && l == x0 && a == y0 && r == x0 + width && b == y0 + height
+                    && t.interior(i, l, a, r, b)) return;
+            unmasked[clip] = false;
+            if (masks[clip] == null || masks[clip].length < pixels) masks[clip] = new float[pixels];
+            else Arrays.fill(masks[clip], 0, pixels, 0);
+        } else if (l >= r || a >= b || t.scale[i] == 0) return;
+        if (tag == MESH) {
+            triangle(i, l, a, r, b, mask);
+            return;
+        }
+        if (tag == GLYPHS) {
+            glyphs(i, l, a, r, b, mask);
+            return;
+        }
+        if (tag == VECTOR && t.glyphSize[i] == 0) {
+            vector(i, l, a, r, b, mask);
+            return;
+        }
+        if (tag == GLASS) {
+            lensDet = t.a[i] * t.e[i] - t.b[i] * t.d[i];
+            lensExtent = Math.max(Math.max(t.w[i], t.h[i]) * 0.5f * t.scale[i], 1f);
+            snapshot(t.blur[i]);
+        }
+        boolean vector = t.first[i] >= 0;
+        if (!vector && (tag == BOX || tag == SHADOW && !t.inset[i]) && t.interior(i, l, a, r, b)) {
+            if (tag == BOX && t.border[i] == 0) fill(i, l, a, r, b, mask);
+            return;
+        }
+        if (tag == BOX && !vector && r - l >= 8) {
+            boxRows(i, l, a, r, b, mask);
+            return;
+        }
+        if (t.lcd[i]) {
+            int stride = width * 3 + 2;
+            if (subpixels.length < stride * height) subpixels = new float[stride * height];
+            t.strips.copy(t.first[i], t.last[i], x0 * 3 - 1, y0, stride, height, subpixels);
+        } else if (vector) t.strips.copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
+        if (tag == IMAGE) {
+            sampler.bind(t, i);
+            if (!vector && mask == null && sampler.blit(t, i, l, a, r - l, b - a, layers[layer],
+                    4 * ((a - y0) * width + l - x0), width * 4)) return;
+        }
+        if (tag == SHADOW) {
+            shadow.prepare(t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
+                    t.inset[i] ? -t.spread[i] : t.spread[i], t.blur[i] * 0.5, t.scale[i]);
+        }
+        float glyphStrength = 0f;
+        boolean fixedGlyphStrength = false;
+        if (t.glyphSize[i] > 0 && t.paint[i].samples.length == 4) {
+            glyphStrength = stemStrength(t.paint[i].samples, 0, t.glyphSize[i]);
+            fixedGlyphStrength = true;
+        }
+        float[] dst = layers[layer];
+        for (int y = a; y < b; y++) {
+            int p = (y-y0)*width+l-x0;
+            double px = t.b[i]*(y+0.5)+t.c[i], py = t.e[i]*(y+0.5)+t.f[i];
+            for (int x = l; x < r; x++, p++) {
+                float clipCoverage = mask == null ? 1 : mask[p];
+                if (clipCoverage == 0) continue;
+                double lx = t.a[i]*(x+0.5)+px, ly = t.d[i]*(x+0.5)+py;
+                double u = lx-t.x[i], v = ly-t.y[i];
+                float cov;
+                if (t.lcd[i]) {
+                    int center = (y - y0) * (width * 3 + 2) + (x - x0) * 3 + 1;
+                    if (dst[p * 4 + 3] == 1) {
+                        var ink = t.paint[i].samples;
+                        for (int channel = 0; channel < 3; channel++) {
+                            int tap = center + (t.order == SubpixelLayout.RGB_HORIZONTAL ? channel : 2 - channel);
+                            float amount = SubpixelLayout.filter(subpixels, tap) * (clipCoverage / 255);
+                            int offset = p * 4 + channel;
+                            dst[offset] += (ink[channel] - dst[offset] * ink[3]) * amount;
+                        }
+                        continue;
+                    }
+                    // Earlier layers can erase an opaque background. Recover scalar coverage before blending.
+                    cov = (subpixels[center] + subpixels[center + 1] + subpixels[center + 2]) / 3;
+                } else {
+                    cov = vector ? coverage[p] : box(i, u, v);
+                }
+                if (tag == SHADOW) cov = shadow(i, u, v, cov);
+                if (t.glyphSize[i] > 0 && cov > 0 && cov < 1) {
+                    float strength = glyphStrength;
+                    if (!fixedGlyphStrength) {
+                        var paint = t.paint[i];
+                        int q = paint.index(lx, ly);
+                        strength = stemStrength(paint.samples, q, t.glyphSize[i]);
+                    }
+                    cov += strength * cov * (1-cov);
+                }
+                cov *= clipCoverage;
+                if (cov <= 0) continue;
+                if (clipping) {
+                    masks[clip][p] = cov;
+                } else if (tag == GLASS) {
+                    lens(i, p, x - x0, y - y0, u, v, cov);
+                } else if (tag == IMAGE) {
+                    sampler.sample(t.sx[i]+u*t.sw[i]/t.w[i], t.sy[i]+v*t.sh[i]/t.h[i]);
+                    Blender.over(dst, p*4, sampler.result, 0, cov*t.opacity[i]);
+                } else {
+                    var brush = t.paint[i];
+                    Blender.over(dst, p*4, brush.samples, brush.index(lx, ly), cov);
+                }
+            }
+        }
+    }
+
+    /// Encodes additive excess separately from the associated contribution.
+    private static byte encodePremul(float premul, float alpha) {
+        if (alpha == 1 || alpha == 0) return (byte) Color.linearToSrgb8(premul);
+        if (premul <= alpha) return (byte) Color.linearToPremultipliedSrgb8(premul / alpha, alpha);
+        return (byte) Math.round(Math.min(1f, alpha + Color.linearToSrgb(premul - alpha)) * 255);
+    }
+
+    /// Quantizes a linear channel, saturating out-of-gamut output.
+    private static byte linear(float v) {
+        return (byte) Math.round(Math.clamp(v, 0f, 1f) * 255);
+    }
+
+    /// Encodes one opaque row without consulting the alpha plane.
+    private void opaqueRow(float[] data, int p, int bytes, int red, boolean srgb) {
+        int blue = 2 - red;
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            row[i] = srgb ? (byte) Color.linearToSrgb8(data[p + red]) : linear(data[p + red]);
+            row[i + 1] = srgb ? (byte) Color.linearToSrgb8(data[p + 1]) : linear(data[p + 1]);
+            row[i + 2] = srgb ? (byte) Color.linearToSrgb8(data[p + blue]) : linear(data[p + blue]);
+            row[i + 3] = (byte) 255;
+        }
+    }
+
+    /// Preserves premultiplication in the target transfer space.
+    private void associatedRow(float[] data, int p, int bytes, int red, boolean srgb) {
+        int blue = 2 - red;
+        if (!srgb) {
+            for (int i = 0; i < bytes; i += 4, p += 4) {
+                row[i] = linear(data[p + red]);
+                row[i + 1] = linear(data[p + 1]);
+                row[i + 2] = linear(data[p + blue]);
+                row[i + 3] = linear(data[p + 3]);
+            }
+            return;
+        }
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            float alpha = Math.clamp(data[p + 3], 0f, 1f);
+            row[i] = encodePremul(data[p + red], alpha);
+            row[i + 1] = encodePremul(data[p + 1], alpha);
+            row[i + 2] = encodePremul(data[p + blue], alpha);
+            row[i + 3] = (byte) Math.round(alpha * 255);
+        }
+    }
+
+    /// Removes linear premultiplication before converting to the output color space.
+    private void straightRow(float[] data, int p, int bytes, int red, boolean srgb) {
+        int blue = 2 - red;
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            float alpha = Math.clamp(data[p + 3], 0f, 1f);
+            float k = alpha == 0 ? 0 : 1 / alpha;
+            float r = data[p + red] * k, g = data[p + 1] * k, b = data[p + blue] * k;
+            row[i] = srgb ? (byte) Color.linearToSrgb8(r) : linear(r);
+            row[i + 1] = srgb ? (byte) Color.linearToSrgb8(g) : linear(g);
+            row[i + 2] = srgb ? (byte) Color.linearToSrgb8(b) : linear(b);
+            row[i + 3] = (byte) Math.round(alpha * 255);
+        }
+    }
+
+    /// Copies only the central output rectangle to the borrowed strided target.
+    private void write(CpuRenderTarget target, int x, int y, int w, int h) {
+        int red = target.pixelFormat() == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
+        boolean srgb = target.colorSpace() == ColorSpace.SRGB;
+        int bytes = Math.min(w, target.width() - x) * 4;
+        if (row.length < bytes) row = new byte[bytes];
+        var data = layers[0];
+        for (int j = y; j < Math.min(y + h, target.height()); j++) {
+            int p = 4 * ((j - y0) * width + x - x0);
+            switch (target.alphaMode()) {
+                case OPAQUE -> opaqueRow(data, p, bytes, red, srgb);
+                case PREMULTIPLIED -> associatedRow(data, p, bytes, red, srgb);
+                case STRAIGHT -> straightRow(data, p, bytes, red, srgb);
+            }
+            MemorySegment.copy(row, 0, target.segment(), JAVA_BYTE, (long) j * target.strideBytes() + x * 4L, bytes);
+        }
+    }
+}
