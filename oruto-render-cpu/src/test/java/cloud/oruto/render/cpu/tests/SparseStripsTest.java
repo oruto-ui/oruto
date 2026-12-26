@@ -192,6 +192,24 @@ class SparseStripsTest {
         for (var rule : FillRule.values()) assertEquals(128 / 255f, draw(crossed.build(), Affine.IDENTITY, rule)[0]);
     }
 
+    /// Overlapping segments of a dashed curve cover about 85% of each pixel when integrated by horizontal slices.
+    @Test
+    void dashedCurveOverlaps() {
+        var path = Path.builder();
+        path.moveTo(12, 88);
+        for (int x = 12; x < 228; x += 36) {
+            path.cubicTo(x + 30, 0, x - 6, 174, x + 36, 88);
+        }
+        path.cubicTo(228, 174, 12, 174, 12, 88);
+        path.closePath();
+        var style = Stroke.width(3).capRound().joinRound().dashed(8, 4);
+        var list = DisplayList.record(c -> c.withTransform(Affine.translate(-136, -56),
+                v -> v.strokePath(path.build(), style, RenderFixtures.WHITE)));
+        var pixels = RenderFixtures.render(list);
+        assertEquals(217, RenderFixtures.alpha(pixels, 90, 33), 1);
+        assertEquals(217, RenderFixtures.alpha(pixels, 2, 55), 1);
+    }
+
     /// At y = 16/7 the two diagonals exchange order inside pixel (1, 2).
     @Test
     void fractionalCrossing() {
