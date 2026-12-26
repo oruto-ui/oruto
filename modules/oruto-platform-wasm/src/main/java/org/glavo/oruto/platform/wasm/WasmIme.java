@@ -146,6 +146,8 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
             window.addEventListener("scroll", place, {...options, capture: true});
             const key = e => {
                 if (composing || e.isComposing || e.keyCode === 229 || e.key === "Dead" || e.key === "Process") return;
+                // The hidden editor receives native copy, cut and paste events after keydown.
+                if (e.target === field && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^Key[CXV]$/.test(e.code)) return;
                 const down = e.type === "keydown";
                 const printable = !e.metaKey && ((!e.ctrlKey && !e.altKey) || e.getModifierState("AltGraph"))
                     && /^[^\\p{C}\\p{Zl}\\p{Zp}]$/u.test(e.key);
@@ -253,6 +255,7 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
                         e.preventDefault();
                         if (composing || !input.selection || !e.clipboardData) return;
                         e.clipboardData.setData("text/plain", input.selection);
+                        dispatch({type: "clipboard", text: input.selection});
                         if (type === "cut") ime("COMMIT", "");
                     }, options);
                     document.body.append(field);

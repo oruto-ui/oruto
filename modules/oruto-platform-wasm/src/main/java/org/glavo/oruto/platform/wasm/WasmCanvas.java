@@ -44,6 +44,8 @@ public final class WasmCanvas implements AutoCloseable {
     private final WasmWindowSurface window;
     /// Keyboard and editor binding for this canvas.
     private final WasmIme ime;
+    /// Clipboard snapshot shared by browser edit events and application commands.
+    private final WasmClipboard clipboard = new WasmClipboard();
     /// Embedded documents survive a change of canvas graphics context.
     private final WasmNativeViewHost nativeViews;
     /// Removes the DOM listeners and observers.
@@ -60,6 +62,7 @@ public final class WasmCanvas implements AutoCloseable {
     private WasmCanvas(JSObject element) {
         this.element = element;
         host = new WasmPlatformHost(() -> (long) (now() * 1_000_000), WasmCanvas::schedule, this::present);
+        host.bindClipboard(clipboard);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
         ime = new WasmIme(element, this::dispatch);
@@ -140,6 +143,7 @@ public final class WasmCanvas implements AutoCloseable {
             case "resize" -> resize();
             case "focus" -> window.setFocused(event.get("focused", Boolean.class));
             case "close" -> close();
+            case "clipboard" -> clipboard.copied(event.get("text", String.class));
             case "ime" -> ime.accept(ImeEventKind.valueOf(event.get("kind", String.class)),
                     event.get("text", String.class));
             case "pointer" -> window.pointer(new HostPointerEvent(event.get("id", Integer.class),

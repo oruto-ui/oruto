@@ -1,5 +1,18 @@
 // Restore an existing grant with an additional script, inactive roles and an unused family.
 probe.install = () => {
+    // Isolate browser clipboard requests from the user's actual clipboard.
+    probe.board = {writes: [], reads: 0, denied: false};
+    Object.defineProperty(navigator, "clipboard", {value: {
+        async writeText(text) {
+            probe.board.writes.push(text);
+            if (probe.board.denied) throw new Error("Write denied");
+        },
+        async readText() {
+            probe.board.reads++;
+            if (probe.board.denied) throw new Error("Read denied");
+            return "Browser text";
+        }
+    }});
     probe.families = ["Unused", "Segoe UI", "Microsoft YaHei UI", "Noto Sans Arabic", "Inter Variable", "JetBrains Mono"];
     // Observe the rendered document from inside its opaque sandbox without granting same-origin access.
     const descriptor = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "srcdoc");
@@ -14,6 +27,11 @@ probe.install = () => {
                     parent.postMessage({preview:task.checked}, "*");
                     if (!window.tested) {
                         window.tested = true;
+                        const code = main.querySelector("section pre");
+                        if (code) {
+                            parent.postMessage({code: code.textContent}, "*");
+                            main.querySelector("section button").click();
+                        }
                         task.click();
                     }
                 }).observe(main, {childList:true});
@@ -24,6 +42,8 @@ probe.install = () => {
     window.addEventListener("message", e => {
         if (e.origin === "null" && e.source === document.querySelector("iframe")?.contentWindow &&
             typeof e.data?.preview === "boolean") probe.preview.push(e.data.preview);
+        if (e.origin === "null" && e.source === document.querySelector("iframe")?.contentWindow && e.data?.code)
+            probe.code = e.data.code;
     });
 };
 
@@ -300,6 +320,7 @@ async function probe(canvas, context, frame) {
         if (page === "editor") await editorFiles();
         if (page === "webview") {
             await waitFor("round-trip Markdown task update", () => new Set(probe.preview).size === 2);
+            await waitFor("WebView clipboard write", () => probe.code && probe.board.writes.includes(probe.code));
             const view = document.querySelector("iframe");
             if (view.contentDocument || !view.style.clipPath || !view.getClientRects().length) {
                 throw new Error("Expected a visible clipped, sandboxed WebView.");
@@ -407,10 +428,29 @@ async function probe(canvas, context, frame) {
     if (copied !== committed) throw new Error("Unexpected composition result: " + copied);
     if (await selection("cut") !== committed) throw new Error("Cut lost the selection.");
     await waitFor("cut project name", () => nameInk() < 10);
+    // DOM editor shortcuts are followed by native events. Never process both paths.
+    press("KeyV", "v", 86, {ctrlKey: true});
+    if (probe.board.reads) throw new Error("Duplicate clipboard request from native editing");
     input("insertFromPaste", "Pasted");
     await waitFor("pasted project name", () => nameInk() > 15);
     if (await selection("cut") !== "Pasted") throw new Error("Paste lost the original text.");
     await waitFor("empty field before blur", () => nameInk() < 10);
+
+    // Canvas commands use the platform capability even when the system read is denied.
+    function pasteCommand() {
+        for (const type of ["keydown", "keyup"]) {
+            canvas.dispatchEvent(new KeyboardEvent(type, {code:"KeyV", key:"v", keyCode:86, ctrlKey:true}));
+        }
+    }
+    pasteCommand();
+    await waitFor("platform clipboard read", () => probe.board.reads === 1 && nameInk() > 15);
+    if (await selection("cut") !== "Browser text") throw new Error("Unexpected browser clipboard content");
+    await waitFor("cut browser text", () => nameInk() < 10);
+    probe.board.denied = true;
+    pasteCommand();
+    await waitFor("denied clipboard fallback", () => probe.board.reads === 2 && nameInk() > 15);
+    if (await selection("cut") !== "Browser text") throw new Error("Lost local snapshot after denial");
+    await waitFor("cut local text", () => nameInk() < 10);
 
     composition("start");
     composition("update", "Cancelled");

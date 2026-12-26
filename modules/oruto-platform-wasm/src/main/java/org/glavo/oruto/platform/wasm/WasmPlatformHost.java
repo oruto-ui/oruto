@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.wasm;
 
+import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -29,6 +30,8 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     private final ArrayDeque<Runnable> work = new ArrayDeque<>();
     /// Stable callback shared by all frame requests.
     private final Runnable tick = this::onFrame;
+    /// DOM clipboard service, absent for raw frame hosts.
+    private @Nullable WasmClipboard clipboard;
     /// The current occupant of the canvas.
     private @Nullable WasmWindowSurface window;
     /// Last assigned window identity.
@@ -44,6 +47,16 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         this.clock = Objects.requireNonNull(clockNanos);
         this.requestAnimationFrame = Objects.requireNonNull(requestAnimationFrame);
         this.sink = Objects.requireNonNull(sink);
+    }
+
+    /// Installs the clipboard owned by the browser canvas.
+    void bindClipboard(WasmClipboard clipboard) {
+        this.clipboard = clipboard;
+    }
+
+    /// Raw frame hosts do not expose browser permissions.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == ClipboardCapability.class ? type.cast(clipboard) : null;
     }
 
     /// Backend identifier.
@@ -121,6 +134,11 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         if (closed) return;
         closed = true;
         work.clear();
-        if (window != null) window.close();
+        try {
+            if (window != null) window.close();
+        } finally {
+            if (clipboard != null) clipboard.close();
+            clipboard = null;
+        }
     }
 }
