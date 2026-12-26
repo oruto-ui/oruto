@@ -16,6 +16,20 @@ public final class WebViewBridgeScripts {
             """;
     /// Cocoa transport.
     public static final String WKWEBVIEW_SHIM = shim("window.webkit.messageHandlers.oruto");
+    /// ES5 bridge for WebKit releases predating arrow functions and shorthand properties.
+    public static final String LEGACY_WKWEBVIEW_SHIM = """
+            (function () {
+                if (window !== window.top) return;
+                window.oruto = {postMessage: function (channel, payload) {
+                    window.webkit.messageHandlers.oruto.postMessage(JSON.stringify({channel:String(channel), payload:String(payload)}));
+                }};
+                window.__orutoDispatch = function (channel, payload) {
+                    var event = document.createEvent('CustomEvent');
+                    event.initCustomEvent('oruto:message', false, false, {channel:channel, payload:payload});
+                    return window.dispatchEvent(event);
+                };
+            })();
+            """;
     /// GTK uses WebKit's message handler convention.
     public static final String WEBKITGTK_SHIM = WKWEBVIEW_SHIM;
 

@@ -9,6 +9,14 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Browser-independent message codec and headers.
 @NotNullByDefault
 class WebViewBridgeScriptsTest {
+    /// Legacy WebKit must parse the bridge before the first inline script runs.
+    @Test void legacyBridge() {
+        assertFalse(LEGACY_WKWEBVIEW_SHIM.contains("=>"));
+        assertTrue(LEGACY_WKWEBVIEW_SHIM.contains("window.webkit.messageHandlers.oruto.postMessage"));
+        assertTrue(LEGACY_WKWEBVIEW_SHIM.contains("window.__orutoDispatch"));
+        assertTrue(LEGACY_WKWEBVIEW_SHIM.contains("'oruto:message'"));
+    }
+
     /// Preserves control characters and non-BMP payloads.
     @Test void messages() {
         var payload = "a\"\\\n\r\t\u2028</script>\ud83c\udf0d";

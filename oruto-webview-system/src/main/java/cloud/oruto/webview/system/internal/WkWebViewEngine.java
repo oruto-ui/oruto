@@ -21,21 +21,28 @@ import java.util.concurrent.atomic.AtomicLong;
 @SuppressWarnings("restricted")
 public final class WkWebViewEngine implements NativeHostWebViewEngine {
     /// System frameworks retained for the lifetime of registered Objective-C classes.
-    private static final SymbolLookup LIB = SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global())
-            .or(framework("Foundation")).or(framework("AppKit")).or(framework("WebKit"))
-            .or(Linker.nativeLinker().defaultLookup());
+    private static final SymbolLookup LIB = libraries();
     /// Dynamic Objective-C dispatch.
-    private static final MemorySegment SEND = symbol(LIB, "objc_msgSend");
+    private static final MemorySegment SEND = LIB.find("objc_msgSend").orElse(NULL);
     /// Delegate to engine routing on the main thread.
     private static final Map<Long, WkWebViewEngine> LIVE = new HashMap<>();
     /// Unique block context numbers.
     private static final AtomicLong IDS = new AtomicLong();
-    /// Shared stack block descriptor.
-    private static final MemorySegment DESCRIPTOR = Arena.global().allocateFrom(JAVA_LONG, 0L, 48L);
-    /// Completion trampoline.
-    private static final MemorySegment COMPLETE = stub("vppp", MethodHandles.lookup(), "completion", Arena.global());
-    /// Delegate class shared by the navigation, resource, message and popup protocols.
-    private static final MemorySegment DELEGATE = register();
+    /// Defers callback registration until the first view attaches, after class and selector caches exist.
+    @NotNullByDefault
+    private static final class Callbacks {
+        /// Shared stack block descriptor.
+        static final MemorySegment DESCRIPTOR = Arena.global().allocateFrom(JAVA_LONG, 0L, 48L);
+        /// Completion trampoline.
+        static final MemorySegment COMPLETE = completionStub();
+        /// Delegate shared by navigation, resource, message and popup protocols.
+        static final MemorySegment DELEGATE = register();
+    }
+
+    /// Resolves the callback in the class that declares it.
+    private static MemorySegment completionStub() {
+        return stub("vppp", MethodHandles.lookup(), "completion", Arena.global());
+    }
     /// Application configuration.
     private final WebViewConfig config;
     /// UI callbacks.
@@ -51,8 +58,52 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
 
     /// Creates an unattached view.
     public WkWebViewEngine(WebViewConfig config, WebViewHostCallbacks host) {
+        if (!isAvailable()) throw new UnsupportedOperationException("WKWebView unavailable");
+        if (config.incognito() && !supportsPrivateBrowsing())
+            throw new UnsupportedOperationException("Private WKWebView sessions unavailable");
         this.config = config;
         this.host = host;
+    }
+
+    /// A legacy WebKit installation may lack the modern framework or its Objective-C classes.
+    private static SymbolLookup libraries() {
+        if (ADDRESS.byteSize() == 8 && System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac")) {
+            try {
+                return SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global())
+                        .or(framework("Foundation")).or(framework("AppKit")).or(framework("WebKit"))
+                        .or(Linker.nativeLinker().defaultLookup());
+            } catch (IllegalArgumentException | IllegalCallerException | UnsatisfiedLinkError unavailable) {
+                // Continue provider discovery without WebKit.
+            }
+        }
+        return name -> Optional.empty();
+    }
+
+    /// Requires modern WebKit without creating views or registering callbacks.
+    public static boolean isAvailable() {
+        return SEND.address() != 0 && cls("WKWebView").address() != 0 && cls("WKWebViewConfiguration").address() != 0;
+    }
+
+    /// Private browsing must never silently use a persistent data store.
+    public static boolean supportsPrivateBrowsing() {
+        return isAvailable() && responds(cls("WKWebsiteDataStore"), "nonPersistentDataStore")
+                && configurationSupports("setWebsiteDataStore:");
+    }
+
+    /// Scheme support requires both the registration and built-in scheme checks.
+    public static boolean supportsCustomSchemes() {
+        return isAvailable() && responds(cls("WKWebView"), "handlesURLScheme:")
+                && configurationSupports("setURLSchemeHandler:forURLScheme:");
+    }
+
+    /// Tests a configuration method before allocating the view.
+    private static boolean configurationSupports(String selector) {
+        return (byte)call("bppp", SEND, cls("WKWebViewConfiguration"), sel("instancesRespondToSelector:"), sel(selector)) != 0;
+    }
+
+    /// Missing classes and optional selectors are unavailable.
+    private static boolean responds(MemorySegment receiver, String selector) {
+        return receiver.address() != 0 && (byte)call("bppp", SEND, receiver, sel("respondsToSelector:"), sel(selector)) != 0;
     }
 
     /// Loads a system framework.
@@ -197,32 +248,42 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
         var parent = MemorySegment.ofAddress(Objects.requireNonNull(value.queryCapability(NativeHandleCapability.class)).nativeHandle());
         var cfg = ptr(cls("WKWebViewConfiguration"), "new");
         try (var a = Arena.ofConfined()) {
-            delegate = ptr(DELEGATE, "new");
+            delegate = ptr(Callbacks.DELEGATE, "new");
             LIVE.put(delegate.address(), this);
             manager = ptr(cls("WKUserContentController"), "new");
+            boolean customSchemes = responds(cls("WKWebView"), "handlesURLScheme:")
+                    && responds(cfg, "setURLSchemeHandler:forURLScheme:");
+            var bridge = customSchemes ? WebViewBridgeScripts.WKWEBVIEW_SHIM : WebViewBridgeScripts.LEGACY_WKWEBVIEW_SHIM;
             var script = (MemorySegment)call("pppplb", SEND, ptr(cls("WKUserScript"), "alloc"),
-                    sel("initWithSource:injectionTime:forMainFrameOnly:"), str(WebViewBridgeScripts.WKWEBVIEW_SHIM), 0L, (byte)1);
+                    sel("initWithSource:injectionTime:forMainFrameOnly:"), str(bridge), 0L, (byte)1);
             set(manager, "addUserScript:", script);
             send(script, "release");
             call("vpppp", SEND, manager, sel("addScriptMessageHandler:name:"), delegate, str("oruto"));
             set(cfg, "setUserContentController:", manager);
-            if (config.incognito()) set(cfg, "setWebsiteDataStore:", ptr(cls("WKWebsiteDataStore"), "nonPersistentDataStore"));
-            var schemes = new HashSet<>(host.registeredSchemes());
-            schemes.add("oruto");
-            for (var scheme : schemes) {
-                if ((byte)call("bppp", SEND, cls("WKWebView"), sel("handlesURLScheme:"), str(scheme)) == 0)
-                    call("vpppp", SEND, cfg, sel("setURLSchemeHandler:forURLScheme:"), delegate, str(scheme));
+            if (config.incognito()) {
+                var store = ptr(cls("WKWebsiteDataStore"), "nonPersistentDataStore");
+                if (store.address() == 0) throw new UnsupportedOperationException("Private data store unavailable");
+                set(cfg, "setWebsiteDataStore:", store);
+            }
+            if (customSchemes) {
+                var schemes = new HashSet<>(host.registeredSchemes());
+                schemes.add("oruto");
+                for (var scheme : schemes) {
+                    if ((byte)call("bppp", SEND, cls("WKWebView"), sel("handlesURLScheme:"), str(scheme)) == 0)
+                        call("vpppp", SEND, cfg, sel("setURLSchemeHandler:forURLScheme:"), delegate, str(scheme));
+                }
             }
             web = (MemorySegment)call("pppRp", SEND, ptr(cls("WKWebView"), "alloc"), sel("initWithFrame:configuration:"),
                     a.allocate(32, 8), cfg);
             call("vppl", SEND, web, sel("setAutoresizingMask:"), 18L);
             set(web, "setNavigationDelegate:", delegate);
             set(web, "setUIDelegate:", delegate);
-            if (config.userAgent() != null) set(web, "setCustomUserAgent:", str(config.userAgent()));
-            if (config.transparentBackground())
+            if (config.userAgent() != null && responds(web, "setCustomUserAgent:"))
+                set(web, "setCustomUserAgent:", str(config.userAgent()));
+            if (config.transparentBackground() && (responds(web, "setDrawsBackground:") || responds(web, "_setDrawsBackground:")))
                 call("vpppp", SEND, web, sel("setValue:forKey:"), call("pppb", SEND, cls("NSNumber"),
                         sel("numberWithBool:"), (byte)0), str("drawsBackground"));
-            if (config.devToolsEnabled() && (byte)call("bppp", SEND, web, sel("respondsToSelector:"), sel("setInspectable:")) != 0)
+            if (config.devToolsEnabled() && responds(web, "setInspectable:"))
                 call("vppb", SEND, web, sel("setInspectable:"), (byte)1);
             set(parent, "addSubview:", web);
             value.setPlacementListener(p -> resize(p.physicalBounds().width()/p.scaleFactor(),
@@ -319,8 +380,8 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
         try (var a = Arena.ofConfined()) {
             var block = a.allocate(48, 8);
             block.set(ADDRESS, 0, symbol(LIB, "_NSConcreteStackBlock"));
-            block.set(ADDRESS, 16, COMPLETE);
-            block.set(ADDRESS, 24, DESCRIPTOR);
+            block.set(ADDRESS, 16, Callbacks.COMPLETE);
+            block.set(ADDRESS, 24, Callbacks.DESCRIPTOR);
             block.set(JAVA_LONG, 32, delegate.address());
             block.set(JAVA_LONG, 40, id);
             call("vpppp", SEND, web, sel("evaluateJavaScript:completionHandler:"), str(script), block);

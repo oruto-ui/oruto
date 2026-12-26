@@ -20,7 +20,7 @@ public final class WkWebViewEngineProvider implements WebViewEngineProvider {
     @Override public int priority() { return 200; }
     /// Checks the platform before loading optional libraries.
     @Override public boolean isAvailable(PlatformHost host) {
-        return java.lang.foreign.ValueLayout.ADDRESS.byteSize() == 8 && host.name().equals("macos") && System.getProperty("os.name").startsWith("Mac");
+        return host.name().equals("macos") && WkWebViewEngine.isAvailable();
     }
     /// Creates a detached engine.
     @Override public NativeHostWebViewEngine create(WebViewConfig config, PlatformHost host, WebViewHostCallbacks callbacks) {

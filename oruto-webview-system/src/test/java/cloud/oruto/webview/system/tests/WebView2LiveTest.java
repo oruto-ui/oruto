@@ -75,10 +75,15 @@ class WebView2LiveTest {
     }
     /// Tests both directions of the bridge and an in-memory navigation.
     static void run(PlatformHost host, String id) {
-        var config = WebViewConfig.builder().preferredEngineId(id).incognito(true).initialHtml("""
+        run(host, id, true, true);
+    }
+
+    /// Exercises inline HTML and script messaging even when legacy WebKit lacks optional features.
+    static void run(PlatformHost host, String id, boolean incognito, boolean customSchemes) {
+        var config = WebViewConfig.builder().preferredEngineId(id).incognito(incognito).initialHtml("""
                 <!doctype html><title>Oruto WebView2</title>
                 <script>
-                    window.addEventListener('oruto:message', e => oruto.postMessage('reply', e.detail.payload));
+                    window.addEventListener('oruto:message', function (e) { oruto.postMessage('reply', e.detail.payload); });
                     window.oruto.postMessage('ready','hello-from-edge');
                 </script>
                 """).build();
@@ -116,7 +121,8 @@ class WebView2LiveTest {
                             controller.postMessage("ping", "world");
                         } else if (result.get().isDone() && "world".equals(reply.get())) {
                             reply.set("done");
-                            controller.loadUrl("oruto://app/test");
+                            if (customSchemes) controller.loadUrl("oruto://app/test");
+                            else loop.requestExit();
                         }
                     } catch (Throwable error) { failure.set(error); loop.requestExit(); }
                 }), 20, 30, TimeUnit.MILLISECONDS);
@@ -125,8 +131,11 @@ class WebView2LiveTest {
             if (failure.get() != null) throw new AssertionError(failure.get());
             assertEquals("hello-from-edge", ready.get());
             assertEquals("42", result.get().join());
-            assertEquals("Custom Scheme", controller.state().get().title());
-            assertEquals("oruto://app/test", controller.state().get().url());
+            assertEquals("done", reply.get());
+            if (customSchemes) {
+                assertEquals("Custom Scheme", controller.state().get().title());
+                assertEquals("oruto://app/test", controller.state().get().url());
+            }
         }
     }
 

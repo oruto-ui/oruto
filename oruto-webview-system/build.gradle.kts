@@ -27,6 +27,7 @@ val wkWebViewLiveTest by tasks.registering(JavaExec::class) {
     classpath = livePath
     mainModule.set("cloud.oruto.webview.system.tests")
     mainClass.set("cloud.oruto.webview.system.tests.WkWebViewLiveTest")
+    jvmArgs(exportsForTests)
     jvmArgs("-XstartOnFirstThread", "--illegal-native-access=deny",
         "--enable-native-access=cloud.oruto.webview.system,cloud.oruto.platform.macos")
 }
