@@ -3,6 +3,7 @@
 module cloud.oruto.gpu.gl {
     requires static org.jetbrains.annotations;
     requires cloud.oruto.shader;
+    requires cloud.oruto.win32.abi;
     requires transitive cloud.oruto.spi;
 
     exports cloud.oruto.gpu.gl;

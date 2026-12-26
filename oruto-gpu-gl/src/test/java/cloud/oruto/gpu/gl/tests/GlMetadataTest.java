@@ -23,6 +23,10 @@ class GlMetadataTest {
             assertTrue(json.contains("\"foreign\""));
             assertTrue(json.contains("\"downcalls\""));
             assertFalse(json.contains("\"reflection\""));
+            // The four x86 buffer calls share these layouts with existing GL commands.
+            assertTrue(json.contains("\"parameterTypes\": [\"int\", \"int\", \"void*\", \"int\"]"));
+            assertTrue(json.contains("\"parameterTypes\": [\"int\", \"int\", \"int\", \"void*\"]"));
+            assertTrue(json.contains("\"parameterTypes\": [\"int\", \"int\", \"int\", \"int\", \"int\"]"));
             // Verify key 37A 3D depth downcall signatures are declared.
             assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"int\", \"int\", \"int\", \"void*\"]}"));
             assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"int\", \"int\", \"long long\", \"long long\", \"long long\"]}"));

@@ -142,7 +142,8 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
     private static GlPlatform createPlatform(GlApi api) {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (os.startsWith("windows")) {
-            if (api == GlApi.GLES_3_0 && !Boolean.getBoolean("oruto.gles.allowDesktop")) {
+            if (api == GlApi.GLES_3_0 && (java.lang.foreign.ValueLayout.ADDRESS.byteSize() == 4
+                    || !Boolean.getBoolean("oruto.gles.allowDesktop"))) {
                 throw new UnsupportedOperationException("GLES 3.0 is disabled on Windows");
             }
             if (api == GlApi.GLES_3_0) {

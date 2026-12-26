@@ -1,5 +1,6 @@
 package cloud.oruto.gpu.gl.internal;
 
+import cloud.oruto.win32.abi.WindowsAbi;
 import cloud.oruto.spi.surface.FramePacingConfig;
 import cloud.oruto.spi.surface.NativeHandleCapability;
 import cloud.oruto.spi.surface.NativeSurfaceKind;
@@ -39,6 +40,8 @@ final class WglPlatform implements GlPlatform {
     private static final int WGL_CONTEXT_PROFILE_MASK_ARB = 0x9126;
     private static final int WGL_CONTEXT_CORE_PROFILE_BIT_ARB = 0x00000001;
 
+    /// Native WNDCLASSEXW layout and pointer sentinel policy.
+    private static final WglClassLayout LAYOUT = WglClassLayout.forPointerSize((int) ADDRESS.byteSize());
     /// Hidden helper window class registered once per process.
     private static final String HELPER_CLASS = "OrutoWglHelperWindow";
     /// Shared native linker.
@@ -81,6 +84,7 @@ final class WglPlatform implements GlPlatform {
 
     /// Bootstraps a WGL OpenGL 3.3 Core context on a hidden dummy window.
     static WglPlatform open() {
+        WindowsAbi.requireSupported();
         return new WglPlatform();
     }
 
@@ -184,12 +188,12 @@ final class WglPlatform implements GlPlatform {
             if (classRegistered) return;
             try (var local = Arena.ofConfined()) {
                 var className = local.allocateFrom(HELPER_CLASS, StandardCharsets.UTF_16LE);
-                var wc = local.allocate(80, 8);
-                wc.set(JAVA_INT, 0, 80);
+                var wc = local.allocate(LAYOUT.size(), LAYOUT.align());
+                wc.set(JAVA_INT, 0, LAYOUT.size());
                 wc.set(JAVA_INT, 4, CS_OWNDC);
-                wc.set(ADDRESS, 8, defWindowProcW);
-                wc.set(ADDRESS, 24, hInstance);
-                wc.set(ADDRESS, 64, className);
+                wc.set(ADDRESS, LAYOUT.lpfnWndProcOffset(), defWindowProcW);
+                wc.set(ADDRESS, LAYOUT.hInstanceOffset(), hInstance);
+                wc.set(ADDRESS, LAYOUT.lpszClassNameOffset(), className);
                 short atom = (short) registerClassExW.invokeExact(wc);
                 // Tolerate pre-registration if another classloader/run registered the same class name.
                 if (atom == 0) {
@@ -303,7 +307,7 @@ final class WglPlatform implements GlPlatform {
             var cname = local.allocateFrom(name);
             var addr = (MemorySegment) wglGetProcAddress.invokeExact(cname);
             long raw = addr.address();
-            if (raw != 0 && raw != 1 && raw != 2 && raw != 3 && raw != -1L) {
+            if (!LAYOUT.isMissing(raw)) {
                 return addr;
             }
         } catch (Throwable ignored) {
@@ -315,7 +319,7 @@ final class WglPlatform implements GlPlatform {
     /// Binds an optional WGL extension handle during bootstrap.
     private @Nullable MethodHandle bindWglExt(String name, FunctionDescriptor descriptor) {
         var addr = procAddress(name);
-        return addr.address() == 0 ? null : LINKER.downcallHandle(addr, descriptor);
+        return addr.address() == 0 ? null : LINKER.downcallHandle(addr, descriptor, WindowsAbi.options());
     }
 
     /// Rebinds the OpenGL 3.3 Core context to the device's persistent hidden HDC when needed.
@@ -446,7 +450,7 @@ final class WglPlatform implements GlPlatform {
 
     private static MethodHandle bind(SymbolLookup lookup, String name, FunctionDescriptor descriptor) {
         return LINKER.downcallHandle(lookup.find(name).orElseThrow(() ->
-                new UnsupportedOperationException("Missing Win32 symbol: " + name)), descriptor);
+                new UnsupportedOperationException("Missing Win32 symbol: " + name)), descriptor, WindowsAbi.options());
     }
 
     private MemorySegment invokeGetModuleHandle(MemorySegment name) {

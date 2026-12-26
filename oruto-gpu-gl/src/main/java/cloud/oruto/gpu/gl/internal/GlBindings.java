@@ -1,8 +1,10 @@
 package cloud.oruto.gpu.gl.internal;
 
+import cloud.oruto.win32.abi.WindowsAbi;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -14,7 +16,17 @@ import static java.lang.foreign.ValueLayout.*;
 /// Every handle is bound once during device creation so hot draw paths execute zero lookups and zero
 /// boxing allocations.
 @NotNullByDefault
-final class GlBindings {
+public final class GlBindings {
+    /// Native pointer width for GL buffer offsets and sizes.
+    private static final boolean PTR_64 = ADDRESS.byteSize() == 8;
+    /// Both GLintptr and GLsizeiptr are signed.
+    private static final ValueLayout GL_SIZEIPTR = PTR_64 ? JAVA_LONG : JAVA_INT;
+
+    /// Returns the actual layout used in buffer command descriptors.
+    public static ValueLayout bufferLayout() {
+        return GL_SIZEIPTR;
+    }
+
     // Common GL 3.3 Core / GLES 3.0 constants.
     static final int GL_DEPTH_BUFFER_BIT = 0x00000100;
     static final int GL_COLOR_BUFFER_BIT = 0x00004000;
@@ -234,13 +246,13 @@ final class GlBindings {
         glDeleteBuffers = req(platform, "glDeleteBuffers", voidIntPtr);
         glBindBuffer = req(platform, "glBindBuffer", voidIntInt);
         glBufferData = req(platform, "glBufferData",
-                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_LONG, ADDRESS, JAVA_INT));
+                FunctionDescriptor.ofVoid(JAVA_INT, GL_SIZEIPTR, ADDRESS, JAVA_INT));
         glBufferSubData = req(platform, "glBufferSubData",
-                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_LONG, JAVA_LONG, ADDRESS));
+                FunctionDescriptor.ofVoid(JAVA_INT, GL_SIZEIPTR, GL_SIZEIPTR, ADDRESS));
         glCopyBufferSubData = req(platform, "glCopyBufferSubData",
-                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG));
+                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, GL_SIZEIPTR, GL_SIZEIPTR, GL_SIZEIPTR));
         glBindBufferRange = req(platform, "glBindBufferRange",
-                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG));
+                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, GL_SIZEIPTR, GL_SIZEIPTR));
 
         glGenVertexArrays = req(platform, "glGenVertexArrays", voidIntPtr);
         glDeleteVertexArrays = req(platform, "glDeleteVertexArrays", voidIntPtr);
@@ -318,19 +330,25 @@ final class GlBindings {
         glProgramParameteri = opt(platform, "glProgramParameteri", voidIntIntInt);
     }
 
+    /// WGL commands use APIENTRY, including pointers obtained directly from the driver.
+    private static MethodHandle bind(GlPlatform platform, MemorySegment address, FunctionDescriptor descriptor) {
+        return platform instanceof WglPlatform ? LINKER.downcallHandle(address, descriptor, WindowsAbi.options())
+                : LINKER.downcallHandle(address, descriptor);
+    }
+
     /// Binds a required GL entry point or throws if unavailable.
     private static MethodHandle req(GlPlatform platform, String name, FunctionDescriptor descriptor) {
         var addr = platform.procAddress(name);
         if (addr.address() == 0) {
             throw new UnsupportedOperationException("Missing required OpenGL function: " + name);
         }
-        return LINKER.downcallHandle(addr, descriptor);
+        return bind(platform, addr, descriptor);
     }
 
     /// Binds an optional GL entry point, returning `null` if unavailable.
     private static @Nullable MethodHandle opt(GlPlatform platform, String name, FunctionDescriptor descriptor) {
         var addr = platform.procAddress(name);
-        return addr.address() == 0 ? null : LINKER.downcallHandle(addr, descriptor);
+        return addr.address() == 0 ? null : bind(platform, addr, descriptor);
     }
 
     /// Whether program binary save/load entry points are all present.
@@ -412,22 +430,37 @@ final class GlBindings {
         try { glBindBuffer.invokeExact(target, buffer); } catch (Throwable t) { throw rethrow(t); }
     }
 
+    /// Allocates a buffer whose size fits GLsizeiptr.
     void bufferData(int target, long size, MemorySegment data, int usage) {
-        try { glBufferData.invokeExact(target, size, data, usage); } catch (Throwable t) { throw rethrow(t); }
-    }
-
-    void bufferSubData(int target, long offset, long size, MemorySegment data) {
-        try { glBufferSubData.invokeExact(target, offset, size, data); } catch (Throwable t) { throw rethrow(t); }
-    }
-
-    void copyBufferSubData(int readTarget, int writeTarget, long readOffset, long writeOffset, long size) {
         try {
-            glCopyBufferSubData.invokeExact(readTarget, writeTarget, readOffset, writeOffset, size);
+            if (PTR_64) glBufferData.invokeExact(target, size, data, usage);
+            else glBufferData.invokeExact(target, Math.toIntExact(size), data, usage);
         } catch (Throwable t) { throw rethrow(t); }
     }
 
+    /// Updates an addressable range of the bound buffer.
+    void bufferSubData(int target, long offset, long size, MemorySegment data) {
+        try {
+            if (PTR_64) glBufferSubData.invokeExact(target, offset, size, data);
+            else glBufferSubData.invokeExact(target, Math.toIntExact(offset), Math.toIntExact(size), data);
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    /// Copies a range between two bound buffers.
+    void copyBufferSubData(int readTarget, int writeTarget, long readOffset, long writeOffset, long size) {
+        try {
+            if (PTR_64) glCopyBufferSubData.invokeExact(readTarget, writeTarget, readOffset, writeOffset, size);
+            else glCopyBufferSubData.invokeExact(readTarget, writeTarget, Math.toIntExact(readOffset),
+                    Math.toIntExact(writeOffset), Math.toIntExact(size));
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    /// Binds an addressable subrange to an indexed target.
     void bindBufferRange(int target, int index, int buffer, long offset, long size) {
-        try { glBindBufferRange.invokeExact(target, index, buffer, offset, size); } catch (Throwable t) { throw rethrow(t); }
+        try {
+            if (PTR_64) glBindBufferRange.invokeExact(target, index, buffer, offset, size);
+            else glBindBufferRange.invokeExact(target, index, buffer, Math.toIntExact(offset), Math.toIntExact(size));
+        } catch (Throwable t) { throw rethrow(t); }
     }
 
     void genVertexArrays(int n, MemorySegment arrays) {
