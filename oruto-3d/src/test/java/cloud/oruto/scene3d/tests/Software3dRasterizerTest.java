@@ -61,4 +61,26 @@ class Software3dRasterizerTest {
             for (int pixel : frame(Color.WHITE, node)) assertEquals(color.toPremultipliedRgba8(), pixel);
         }
     }
+
+    /// Encoding premultiplied light directly would produce red greater than alpha.
+    @Test
+    void associatedOutput() {
+        var red = Color.srgb(1, 0, 0, 0.5f);
+        for (boolean blend : new boolean[]{false, true}) {
+            var node = Node3d.of("red", quad(false), material(red, blend), Mat4.IDENTITY);
+            for (int pixel : frame(Color.TRANSPARENT, node)) assertEquals(0x80000080, pixel);
+        }
+    }
+
+    /// Destination bytes must be unassociated before the sRGB transfer.
+    @Test
+    void linearSourceOver() {
+        var clear = Color.srgb8(0, 0, 255, 128);
+        var node = Node3d.of("red", quad(false), material(Color.srgb(1, 0, 0, 0.5f), true), Mat4.IDENTITY);
+        float remaining = 0.5f * (128 / 255f);
+        float alpha = 0.5f + remaining;
+        int expected = Color.linearSrgb(0.5f / alpha, 0, remaining / alpha, alpha).toPremultipliedRgba8();
+        for (int pixel : frame(clear, node)) assertEquals(expected, pixel);
+        for (int pixel : frame(Color.BLACK, node)) assertEquals(0xbc0000ff, pixel);
+    }
 }

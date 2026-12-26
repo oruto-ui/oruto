@@ -549,30 +549,30 @@ public final class Software3dRasterizer {
         return Math.clamp(Math.round(top + (bot - top) * ty), 0, 255);
     }
 
-    /// Converts premultiplied linear RGBA to sRGB and either writes or Porter-Duff SRC_OVER blends into {@link #pixels}.
+    /// Blends in linear light and associates the encoded sRGB channels with output alpha.
     private void writePixel(int idx, float pr, float pg, float pb, float pa, boolean blend) {
         float a = Math.clamp(pa, 0f, 1f);
-        if (!blend || a == 1) {
-            pixels[idx] = (Color.linearToSrgb8(pr) << 24)
-                    | (Color.linearToSrgb8(pg) << 16)
-                    | (Color.linearToSrgb8(pb) << 8)
-                    | Math.round(a * 255f);
-            return;
+        if (blend && a < 1) {
+            if (a == 0) return;
+            int dst = pixels[idx], alpha = dst & 255;
+            if (alpha != 0) {
+                float remaining = (alpha / 255f) * (1 - a);
+                pr += Color.premultipliedSrgb8ToLinear(dst >>> 24, alpha) * remaining;
+                pg += Color.premultipliedSrgb8ToLinear(dst >>> 16 & 255, alpha) * remaining;
+                pb += Color.premultipliedSrgb8ToLinear(dst >>> 8 & 255, alpha) * remaining;
+                a += remaining;
+            }
         }
-        int dst = pixels[idx];
-        float dr = Color.srgb8ToLinear((dst >>> 24) & 0xff);
-        float dg = Color.srgb8ToLinear((dst >>> 16) & 0xff);
-        float db = Color.srgb8ToLinear((dst >>> 8) & 0xff);
-        float da = (dst & 0xff) / 255f;
-        float invA = 1f - a;
-        float or = Math.max(0f, pr) + dr * invA;
-        float og = Math.max(0f, pg) + dg * invA;
-        float ob = Math.max(0f, pb) + db * invA;
-        float oa = Math.clamp(a + da * invA, 0f, 1f);
-        pixels[idx] = (Color.linearToSrgb8(or) << 24)
-                | (Color.linearToSrgb8(og) << 16)
-                | (Color.linearToSrgb8(ob) << 8)
-                | Math.round(oa * 255f);
+        if (a >= 1) {
+            pixels[idx] = (Color.linearToSrgb8(pr) << 24) | (Color.linearToSrgb8(pg) << 16)
+                    | (Color.linearToSrgb8(pb) << 8) | 255;
+        } else if (a > 0) {
+            pixels[idx] = (Color.linearToPremultipliedSrgb8(pr / a, a) << 24)
+                    | (Color.linearToPremultipliedSrgb8(pg / a, a) << 16)
+                    | (Color.linearToPremultipliedSrgb8(pb / a, a) << 8) | Math.round(a * 255);
+        } else {
+            pixels[idx] = 0;
+        }
     }
 
     /// Distance sort wrapper for translucent nodes.
