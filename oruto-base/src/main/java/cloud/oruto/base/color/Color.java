@@ -152,6 +152,39 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         return c >= SrgbBytes.NEXT[code] ? code + 1 : code;
     }
 
+    /// Lookup for non-unit output opacity, where byte transitions depend on alpha.
+    @NotNullByDefault
+    private static final class AssociatedBytes {
+        /// Positive float bits of 2^-9, below the end of the linear toe.
+        static final int FIRST = 0x3b000000;
+        /// 128 interpolation segments per power of two up to 1.
+        static final float @Unmodifiable [] CURVE = new float[9 * 128 + 1];
+
+        static {
+            for (int i = 0; i < CURVE.length; i++) CURVE[i] = linearToSrgb(Float.intBitsToFloat(FIRST + (i << 16)));
+        }
+
+        /// No instances.
+        private AssociatedBytes() {}
+    }
+
+    /// Encodes a straight linear channel and premultiplies in sRGB before rounding.
+    /// Both arguments are saturated to the unit interval.
+    public static int linearToPremultipliedSrgb8(float c, float alpha) {
+        if (!(c > 0) || !(alpha > 0)) return 0;
+        if (alpha >= 1) return linearToSrgb8(c);
+        if (c >= 1) return Math.round(alpha * 255);
+        if (c <= 0.0031308) return Math.round((float) (c * 12.92) * alpha * 255);
+        int bits = Float.floatToRawIntBits(c) - AssociatedBytes.FIRST;
+        int index = bits >>> 16;
+        float lo = AssociatedBytes.CURVE[index], hi = AssociatedBytes.CURVE[index + 1];
+        float scaled = (lo + (hi - lo) * ((bits & 65535) / 65536f)) * alpha * 255;
+        int result = Math.round(scaled);
+        // The power curve's linear interpolation error is below 0.001 code, including the toe.
+        // Evaluate near half-integers directly to preserve float rounding.
+        return Math.abs(scaled - result) < 0.498f ? result : Math.round(linearToSrgb(c) * alpha * 255);
+    }
+
     /// Converts D65 RGB primaries without gamut clipping.
     public Color toLinearSrgb() {
         return switch (space) {

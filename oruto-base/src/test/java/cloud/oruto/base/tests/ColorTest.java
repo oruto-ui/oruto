@@ -28,6 +28,28 @@ class ColorTest {
         assertEquals(255, Color.linearToSrgb8(Float.POSITIVE_INFINITY));
     }
 
+    /// Exercises arbitrary opacities and rounding boundaries of every byte alpha.
+    @Test
+    void associatedTransfer() {
+        for (int a = 1; a <= 255; a++) {
+            float alpha = a / 255f;
+            for (int code = 0; code < a; code++) {
+                float v = Color.srgbToLinear((code + 0.5f) / a);
+                int bits = Float.floatToRawIntBits(v);
+                for (int j = -3; j <= 3; j++) {
+                    float c = Float.intBitsToFloat(bits + j);
+                    assertEquals(Math.round(Color.linearToSrgb(c) * alpha * 255),
+                            Color.linearToPremultipliedSrgb8(c, alpha));
+                }
+            }
+        }
+        var random = new java.util.Random(8721);
+        for (int i = 0; i < 400000; i++) {
+            float alpha = random.nextFloat(), c = random.nextFloat();
+            assertEquals(Math.round(Color.linearToSrgb(c) * alpha * 255), Color.linearToPremultipliedSrgb8(c, alpha));
+        }
+    }
+
     /// All unsigned byte values round-trip exactly.
     @Test
     void transfer() {
