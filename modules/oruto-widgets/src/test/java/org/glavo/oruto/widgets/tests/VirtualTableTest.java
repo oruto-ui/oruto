@@ -159,6 +159,42 @@ final class VirtualTableTest {
         }
     }
 
+    /// Removed rows stay selected until the frozen order is released.
+    @Test void removedSelectionFollowsVisualOrder() {
+        var source = Signal.of(data(10));
+        var table = table(source, new HashMap<>());
+        try (var host = platform()) {
+            host.mount(table);
+            table.selection().selectSingle("A");
+            var lock = table.freezeVisualOrder();
+            source.set(List.of(new Score("B", 20)));
+            host.commit();
+            assertTrue(table.selection().isSelected("A"));
+            lock.close();
+            host.commit();
+            assertEquals(List.of("B"), table.visualKeys());
+            assertTrue(table.selection().selectedKeys().peek().isEmpty());
+            assertNull(table.selection().anchorKey());
+            assertNull(table.selection().activeKey());
+        }
+    }
+
+    /// A post-commit source replacement supersedes pending selection cleanup.
+    @Test void restoredSelectionSurvivesTransientRemoval() {
+        var source = Signal.of(data(10));
+        var table = table(source, new HashMap<>());
+        try (var host = platform()) {
+            host.mount(table);
+            table.selection().selectSingle("A");
+            source.set(List.of());
+            host.runtime().scheduleAfterCommit(() -> source.set(data(20)));
+            host.commit();
+            host.commit();
+            assertTrue(table.selection().isSelected("A"));
+            assertEquals("A", table.selection().activeKey());
+        }
+    }
+
     /// A contextual menu and an application transaction hold independent locks.
     @Test void contextLock() {
         var source = Signal.of(data(10));

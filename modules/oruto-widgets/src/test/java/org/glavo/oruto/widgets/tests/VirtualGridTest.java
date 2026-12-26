@@ -107,6 +107,28 @@ final class VirtualGridTest {
         }
     }
 
+    /// Removing cells preserves surviving keys and drops invalid range endpoints.
+    @Test void removedCellsPruneSelection() {
+        var model = new SelectionModel<Object>(SelectionMode.MULTIPLE);
+        var data = Signal.of(List.of(1, 2, 3));
+        var grid = new VirtualGrid<>(data, i -> i, (value, index) -> new ContainerWidget(),
+                50, 50, 0, 0, 6, 0, 32, model);
+        try (var host = platform()) {
+            host.mount(grid);
+            model.selectAll(List.of(1, 2, 3));
+            data.set(List.of(3, 2));
+            host.commit();
+            assertEquals(Set.of(2, 3), model.selectedKeys().peek());
+            assertNull(model.anchorKey());
+            assertEquals(3, model.activeKey());
+            data.set(List.of());
+            host.runtime().scheduleAfterCommit(() -> data.set(List.of(2, 3)));
+            host.commit();
+            host.commit();
+            assertEquals(Set.of(2, 3), model.selectedKeys().peek());
+        }
+    }
+
     /// Ranges remain keyed when the visible ordering changes.
     @Test void keyedSelection() {
         var model = new SelectionModel<String>(SelectionMode.MULTIPLE);

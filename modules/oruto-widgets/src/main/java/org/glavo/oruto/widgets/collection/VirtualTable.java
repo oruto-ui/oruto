@@ -874,7 +874,14 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             var indexMap = HashMap.<Object, Integer>newHashMap(order.size());
             for (int i = 0; i < order.size(); i++) indexMap.put(order.get(i), i);
             rowPositions = indexMap;
-            selection.retainExisting(next.keySet());
+            if (selection.hasMissingKeys(indexMap.keySet())) {
+                // An earlier post-commit action may already have replaced the source.
+                runtime().scheduleAfterCommit(() -> {
+                    if (rowPositions == indexMap && items.peek() == currentItems) {
+                        selection.retainExisting(indexMap.keySet());
+                    }
+                });
+            }
         }
         data = next;
         lastItems = currentItems;

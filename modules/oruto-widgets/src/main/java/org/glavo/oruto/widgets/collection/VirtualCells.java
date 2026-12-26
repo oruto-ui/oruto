@@ -137,7 +137,17 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
     @Override
     protected final void onReconcile() {
         var next = source();
-        if (next == values) return;
+        if (next != values) updateProjection(next);
+        if (selection.hasMissingKeys(positions.keySet())) {
+            // An earlier post-commit action may already have replaced the source.
+            runtime().scheduleAfterCommit(() -> {
+                if (values == next && source() == next) selection.retainExisting(positions.keySet());
+            });
+        }
+    }
+
+    /// Reindexes the new snapshot and updates retained cells without changing selection.
+    private void updateProjection(@Unmodifiable List<T> next) {
         var order = new ArrayList<Object>(next.size());
         positions.clear();
         for (T item : next) {
@@ -147,7 +157,6 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
         }
         keys = List.copyOf(order);
         values = next;
-        selection.retainExisting(positions.keySet());
         for (var entry : slots.entrySet()) {
             @Nullable Integer i = positions.get(entry.getKey());
             if (i == null) continue;

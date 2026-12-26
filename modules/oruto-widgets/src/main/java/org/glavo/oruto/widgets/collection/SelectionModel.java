@@ -103,6 +103,13 @@ public final class SelectionModel<K> {
         selected.set(Set.of());
     }
 
+    /// Whether the projection has lost a selected key or a navigation endpoint.
+    boolean hasMissingKeys(Set<K> validKeys) {
+        return (active != null && !validKeys.contains(active))
+                || (anchor != null && !validKeys.contains(anchor))
+                || !validKeys.containsAll(selected.peek());
+    }
+
     /// Discards deleted keys without interpreting their former positions.
     public void retainExisting(Set<K> validKeys) {
         if (active != null && !validKeys.contains(active)) active = null;
