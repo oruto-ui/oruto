@@ -82,17 +82,24 @@ public final class WasmCanvas implements AutoCloseable {
     /// Software presentation remains available while retrying. Changing context types replaces the
     /// DOM canvas, preserving its attributes and Oruto input. Failed retries leave the canvas intact.
     public void requestWebGpu(String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
-        requestGpu("webgpu", baseUrl, ready, redraw);
+        requestGpu("webgpu", baseUrl, ready, redraw, () -> {});
     }
 
     /// Requests WebGL2 with the same lifetime and callbacks as [#requestWebGpu].
     /// The asset directory must contain webgl2.js and oruto-webgl2-shaders.json.
     public void requestWebGl2(String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
-        requestGpu("webgl2", baseUrl, ready, redraw);
+        requestWebGl2(baseUrl, ready, redraw, () -> {});
+    }
+
+    /// Also signals when a lost WebGL2 context becomes available for a new device request.
+    /// Another request or closing the window suppresses this notification.
+    public void requestWebGl2(String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw, Runnable restored) {
+        requestGpu("webgl2", baseUrl, ready, redraw, Objects.requireNonNull(restored));
     }
 
     /// Negotiates one device generation without disturbing a live software frame.
-    private void requestGpu(String api, String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
+    private void requestGpu(String api, String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw,
+                            Runnable restored) {
         host.checkThread();
         if (closed || window.lifecycleState() == SurfaceLifecycleState.CLOSED
                 || (gpu != null && !gpu.isClosed())) {
@@ -109,7 +116,9 @@ public final class WasmCanvas implements AutoCloseable {
                 window.releaseSoftwareFrames();
             }
             ready.accept(device);
-        }, Objects.requireNonNull(redraw));
+        }, Objects.requireNonNull(redraw), generation -> {
+            if (gpu == generation && !closed && window.lifecycleState() != SurfaceLifecycleState.CLOSED) restored.run();
+        });
         window.bindGpu(gpu);
     }
 

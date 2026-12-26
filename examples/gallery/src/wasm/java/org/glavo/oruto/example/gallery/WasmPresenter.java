@@ -50,6 +50,8 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private final Signal<Backend> backend = Signal.of(Backend.CPU);
     /// Automatic selection can try WebGL2 after a WebGPU failure.
     private boolean automatic;
+    /// A manual CPU selection cancels recovery of the last lost context.
+    private boolean restoreGl;
     /// The first software frame on a new canvas has no retained pixels.
     private boolean repaint = true;
     /// Text rasterization settings persist across device replacement.
@@ -114,6 +116,7 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             case "webgl2" -> Backend.WEBGL2;
             default -> Backend.CPU;
         };
+        if (target == Backend.CPU) restoreGl = false;
         if (target == backend.peek()) return;
         useCpu();
         if (target != Backend.CPU) request(target, () -> {
@@ -123,6 +126,7 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Keeps the software renderer available during a device request.
     private void request(Backend target, Runnable ready) {
+        restoreGl = target == Backend.WEBGL2;
         backend.set(Backend.REQUESTING);
         Consumer<@Nullable GpuDevice> connected = adapter -> {
             if (adapter == null) {
@@ -141,8 +145,15 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             ready.run();
             redraw();
         };
-        if (target == Backend.WEBGL2) canvas.requestWebGl2("./", connected, this::redraw);
+        if (target == Backend.WEBGL2) canvas.requestWebGl2("./", connected, this::redraw, this::restoreWebGl2);
         else canvas.requestWebGpu("./", connected, this::redraw);
+    }
+
+    /// A restored context cannot reuse the previous device's textures or pipelines.
+    private void restoreWebGl2() {
+        if (!restoreGl || session == null) return;
+        if (device != null && device.isLost()) useCpu();
+        if (backend.peek() == Backend.CPU) request(Backend.WEBGL2, () -> {});
     }
 
     /// Retires the current GPU generation and schedules a full software frame.

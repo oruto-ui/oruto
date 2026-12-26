@@ -40,11 +40,12 @@ final class WasmBrowserGpu implements WebGpuTransport, AutoCloseable {
 
     /// Begins negotiation without blocking the browser event loop.
     WasmBrowserGpu(WasmWindowSurface window, JSObject canvas, String baseUrl, String api,
-                   Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
+                   Consumer<@Nullable GpuDevice> ready, Runnable redraw, Consumer<WasmBrowserGpu> restored) {
         this.window = window;
         this.pending = ready;
         this.redraw = redraw;
-        binding = connect(canvas, JSString.of(baseUrl), JSString.of(api), this::connected, this::failed);
+        binding = connect(canvas, JSString.of(baseUrl), JSString.of(api), this::connected, this::failed,
+                () -> restored.accept(this));
     }
 
     /// Publishes the browser's negotiated device limits and presentation format.
@@ -140,7 +141,7 @@ final class WasmBrowserGpu implements WebGpuTransport, AutoCloseable {
     }
 
     /// Loads only the selected interpreter and shaders, shared with the streamed browser client.
-    @JS(args = {"canvas", "root", "api", "ready", "failed"}, value = """
+    @JS(args = {"canvas", "root", "api", "ready", "failed", "restored"}, value = """
             const controller = new AbortController();
             const state = {controller, device: null, renderer: null, staging: null};
             const fail = error => {
@@ -165,6 +166,8 @@ final class WasmBrowserGpu implements WebGpuTransport, AutoCloseable {
                 if (gl2) {
                     canvas.addEventListener("webglcontextlost", event => {
                         event.preventDefault();
+                        // Restoration invalidates all GL objects. Only signal a retry on a fresh canvas.
+                        canvas.addEventListener("webglcontextrestored", () => restored(), {once: true});
                         fail(new Error("WebGL2 context lost"));
                     }, {signal: controller.signal});
                     const renderer = state.renderer = new module.WebGl2Renderer(canvas, shaders);
@@ -203,7 +206,7 @@ final class WasmBrowserGpu implements WebGpuTransport, AutoCloseable {
             return state;
             """)
     private static native JSObject connect(JSObject canvas, JSString root, JSString api,
-                                           Consumer<JSObject> ready, Runnable failed);
+                                           Consumer<JSObject> ready, Runnable failed, Runnable restored);
 
     /// Submits a binary command batch without round-tripping rendered pixels through the CPU.
     @JS.Coerce

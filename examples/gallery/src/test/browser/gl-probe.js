@@ -99,11 +99,26 @@ async function probe(original, _context, frame) {
     loss.loseContext();
     await waitFor("software recovery", () => canvas().dataset.renderer === "cpu" && canvas().width > 1);
     if (document.activeElement !== editor) throw new Error("Lost editor on WebGL2 context loss");
-    click(canvas().clientHeight - 57);
-    await frame();
-    await frame();
     const frames = state.frames;
-    click(canvas().clientHeight - 130);
+    if (state.expectedRequests) {
+        click(canvas().clientHeight - 57);
+        await frame();
+        await frame();
+        click(canvas().clientHeight - 130);
+    } else {
+        loss.restoreContext();
+    }
     await waitFor("WebGL2 retry", () => ready() && state.frames > frames && state.latest.controls);
+    if (canvas().getContext("webgl2") === gl) throw new Error("Reused a lost GL generation");
+    if (!state.expectedRequests && document.activeElement !== editor) throw new Error("Lost editor on restoration");
+    if (state.expectedRequests) {
+        // A delayed restoration must not replace the user's new device.
+        const replacement = canvas();
+        loss.restoreContext();
+        await waitFor("late restoration", () => !gl.isContextLost());
+        await frame();
+        await frame();
+        if (canvas() !== replacement) throw new Error("Stale restoration replaced the active canvas");
+    }
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
 }
