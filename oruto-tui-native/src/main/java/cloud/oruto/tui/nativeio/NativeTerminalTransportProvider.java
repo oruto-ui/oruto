@@ -1,5 +1,6 @@
 package cloud.oruto.tui.nativeio;
 
+import cloud.oruto.win32.abi.WindowsAbi;
 import cloud.oruto.tui.spi.TerminalTransport;
 import cloud.oruto.tui.spi.TerminalTransportProvider;
 import java.io.IOException;
@@ -28,7 +29,7 @@ public final class NativeTerminalTransportProvider implements TerminalTransportP
     @Override
     public boolean isSupported() {
         try {
-            return WINDOWS ? Win32TerminalTransport.isInteractive() : PosixTerminalTransport.isInteractive(MACOS);
+            return WINDOWS ? WindowsAbi.isSupported() && Win32TerminalTransport.isInteractive() : PosixTerminalTransport.isInteractive(MACOS);
         } catch (UnsatisfiedLinkError | RuntimeException ex) {
             return false;
         }
@@ -36,6 +37,7 @@ public final class NativeTerminalTransportProvider implements TerminalTransportP
 
     @Override
     public TerminalTransport open() throws IOException {
+        if (WINDOWS && !WindowsAbi.isSupported()) throw new IOException("Windows stdcall is unavailable");
         return WINDOWS ? Win32TerminalTransport.open() : PosixTerminalTransport.open(MACOS);
     }
 }

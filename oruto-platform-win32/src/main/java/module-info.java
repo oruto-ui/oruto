@@ -2,6 +2,7 @@
 @SuppressWarnings("module")
 module cloud.oruto.platform.win32 {
     requires static org.jetbrains.annotations;
+    requires cloud.oruto.win32.abi;
     requires transitive cloud.oruto.spi;
     requires cloud.oruto.font;
     requires cloud.oruto.image;

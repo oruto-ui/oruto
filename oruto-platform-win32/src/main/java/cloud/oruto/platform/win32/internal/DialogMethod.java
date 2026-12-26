@@ -1,5 +1,6 @@
 package cloud.oruto.platform.win32.internal;
 
+import cloud.oruto.win32.abi.WindowsAbi;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
 import java.lang.foreign.MemoryLayout;
@@ -85,7 +86,7 @@ enum DialogMethod {
     private static final class Native {
         /// Unbound vtable methods with explicit receiver.
         static final java.lang.invoke.MethodHandle[] METHODS = java.util.Arrays.stream(values())
-                .map(method -> Linker.nativeLinker().downcallHandle(method.signature))
+                .map(method -> Linker.nativeLinker().downcallHandle(method.signature, WindowsAbi.options()))
                 .toArray(java.lang.invoke.MethodHandle[]::new);
     }
 }

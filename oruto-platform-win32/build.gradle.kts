@@ -9,6 +9,7 @@ val demoJar = tasks.register<Jar>("demoJar") {
 }
 
 dependencies {
+    implementation(project(":oruto-win32-abi"))
     api(project(":oruto-spi"))
     implementation(project(":oruto-font"))
     implementation(project(":oruto-image"))
@@ -33,6 +34,7 @@ dependencies {
     add(demo.compileOnlyConfigurationName, libs.jetbrains.annotations)
     add(demo.implementationConfigurationName, project(":oruto-demo")) { isTransitive = false }
     add(demo.implementationConfigurationName, files(tasks.jar))
+    add(demo.implementationConfigurationName, project(":oruto-win32-abi"))
     add(demo.implementationConfigurationName, project(":oruto-core"))
     add(demo.implementationConfigurationName, project(":oruto-widgets"))
     add(demo.implementationConfigurationName, project(":oruto-webview"))

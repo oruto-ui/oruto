@@ -1,5 +1,6 @@
 package cloud.oruto.tui.nativeio;
 
+import cloud.oruto.win32.abi.WindowsAbi;
 import cloud.oruto.tui.spi.TerminalColorProfile;
 import cloud.oruto.tui.spi.TerminalSize;
 import cloud.oruto.tui.spi.TerminalTransport;
@@ -364,6 +365,6 @@ final class Win32TerminalTransport implements TerminalTransport {
     private static MethodHandle bind(String name, FunctionDescriptor descriptor) {
         MemorySegment addr = KERNEL32.find(name)
                 .orElseThrow(() -> new UnsatisfiedLinkError("Missing kernel32 symbol: " + name));
-        return LINKER.downcallHandle(addr, descriptor);
+        return LINKER.downcallHandle(addr, descriptor, WindowsAbi.options());
     }
 }

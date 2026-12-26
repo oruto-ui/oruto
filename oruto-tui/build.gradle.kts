@@ -17,6 +17,7 @@ dependencies {
         api(project(":oruto-$module"))
     }
     demoNative(project(":oruto-tui-native"))
+    demoNative(project(":oruto-win32-abi"))
     testImplementation(project(":oruto-charts"))
 }
 

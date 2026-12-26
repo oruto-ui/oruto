@@ -1,5 +1,6 @@
 package cloud.oruto.platform.win32.internal;
 
+import cloud.oruto.win32.abi.WindowsAbi;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -382,7 +383,7 @@ enum Call {
             for (var call : calls) {
                 var address = symbols.find(call.name());
                 if (address.isEmpty() && call.optional()) continue;
-                var nativeCall = linker.downcallHandle(address.orElseThrow(), call.descriptor);
+                var nativeCall = linker.downcallHandle(address.orElseThrow(), call.descriptor, WindowsAbi.options());
                 handles[call.ordinal()] = ADDRESS.byteSize() == 8 ? nativeCall
                         : MethodHandles.explicitCastArguments(nativeCall, signature(call.descriptor, JAVA_LONG).toMethodType());
             }

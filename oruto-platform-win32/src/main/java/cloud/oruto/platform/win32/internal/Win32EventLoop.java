@@ -1,5 +1,6 @@
 package cloud.oruto.platform.win32.internal;
 
+import cloud.oruto.win32.abi.WindowsAbi;
 import cloud.oruto.spi.dialog.FileDialogCapability;
 import cloud.oruto.spi.host.HostEventLoop;
 import cloud.oruto.spi.host.SystemAppearanceCapability;
@@ -146,6 +147,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
 
     /// Registers the callback before constructing the private HWND_MESSAGE window.
     public Win32EventLoop() {
+        WindowsAbi.requireSupported();
         try {
             // A process that already selected its DPI context can refuse this request.
             Win32Dpi.initialize();
@@ -171,7 +173,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             var method = MethodHandles.lookup().findVirtual(Win32EventLoop.class, "procedure",
                     MethodType.methodType(long.class, MemorySegment.class, int.class, long.class, long.class));
             var stub = Linker.nativeLinker().upcallStub(MethodHandles.explicitCastArguments(
-                    method.bindTo(this), PROCEDURE.toMethodType()), PROCEDURE, arena);
+                    method.bindTo(this), PROCEDURE.toMethodType()), PROCEDURE, arena, WindowsAbi.options());
             var layout = CURRENT.wndClass;
             var wc = arena.allocate(layout);
             wc.set(JAVA_INT, 0, (int) layout.byteSize());

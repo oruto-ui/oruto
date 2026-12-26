@@ -3,5 +3,6 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":oruto-win32-abi"))
     api(project(":oruto-tui"))
 }
