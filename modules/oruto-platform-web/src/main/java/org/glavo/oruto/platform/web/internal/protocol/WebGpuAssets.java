@@ -14,8 +14,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
-/// Generates the browser-local WebGPU resources on the build JVM.
+/// Generates browser GPU resources on the build JVM.
 @NotNullByDefault
 public final class WebGpuAssets {
     /// No instances.
@@ -41,18 +42,43 @@ public final class WebGpuAssets {
         return List.copyOf(names);
     }
 
-    /// Writes the renderer module and its matching initialization data to one directory.
+    /// ESSL 300 sources for the requested UI pipelines.
+    public static @Unmodifiable Map<String, String> essl(List<String> names) {
+        var sources = new LinkedHashMap<String, String>();
+        for (var name : names) sources.put(name, OrutoUiShaders.essl300Source(name));
+        return java.util.Collections.unmodifiableMap(sources);
+    }
+
+    /// ESSL 300 sources for depth-tested meshes.
+    public static @Unmodifiable Map<String, String> essl3d() {
+        var sources = new LinkedHashMap<String, String>();
+        for (var name : List.of(Oruto3dShaders.VS_LIT, Oruto3dShaders.FS_LIT,
+                Oruto3dShaders.VS_UNLIT, Oruto3dShaders.FS_UNLIT)) {
+            sources.put(name, Oruto3dShaders.essl300Source(name));
+        }
+        return java.util.Collections.unmodifiableMap(sources);
+    }
+
+    /// Writes each interpreter and its separately loadable shader bundle.
     public static void main(String[] args) throws IOException {
         if (args.length != 1) throw new IllegalArgumentException("Expected one output directory");
         var output = Files.createDirectories(Path.of(args[0]));
-        try (var js = WebGpuAssets.class.getResourceAsStream("/org/glavo/oruto/platform/web/client/webgpu.js")) {
-            if (js == null) throw new IOException("Missing WebGPU renderer module");
-            Files.copy(js, output.resolve("webgpu.js"), StandardCopyOption.REPLACE_EXISTING);
+        for (var file : List.of("webgpu.js", "webgl2.js")) {
+            try (var js = WebGpuAssets.class.getResourceAsStream("/org/glavo/oruto/platform/web/client/" + file)) {
+                if (js == null) throw new IOException("Missing browser renderer " + file);
+                Files.copy(js, output.resolve(file), StandardCopyOption.REPLACE_EXISTING);
+            }
         }
+        var names = entryNames();
         var init = new LinkedHashMap<String, Object>();
         init.put("wgsl", OrutoUiShaders.wgslSource());
         init.put("wgsl3d", Oruto3dShaders.wgslSource());
-        init.put("entryNames", entryNames());
+        init.put("entryNames", names);
         Files.writeString(output.resolve("oruto-shaders.json"), JsonCodec.stringify(init));
+        var gl = new LinkedHashMap<String, Object>();
+        gl.put("essl", essl(names));
+        gl.put("essl3d", essl3d());
+        gl.put("entryNames", names);
+        Files.writeString(output.resolve("oruto-webgl2-shaders.json"), JsonCodec.stringify(gl));
     }
 }

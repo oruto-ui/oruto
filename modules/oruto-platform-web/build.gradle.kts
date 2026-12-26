@@ -15,11 +15,11 @@ dependencies {
     testImplementation(project(":oruto-render-cpu"))
 }
 
-// Compile WGSL outside the Web Image reachability graph.
+// Compile WGSL and ESSL outside the Web Image reachability graph.
 val webGpuDirectory = layout.buildDirectory.dir("webgpu")
 val generateWebGpuAssets = tasks.register<JavaExec>("generateWebGpuAssets") {
     group = "build"
-    description = "Generate the standalone WebGPU module and shaders for browser-local applications."
+    description = "Generate standalone WebGPU and WebGL2 modules and shaders for browser-local applications."
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("org.glavo.oruto.platform.web.internal.protocol.WebGpuAssets")

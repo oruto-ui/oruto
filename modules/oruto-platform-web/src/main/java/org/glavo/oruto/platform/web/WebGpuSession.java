@@ -93,17 +93,8 @@ final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
                 : null;
         @Nullable String esslInit = null;
         if (needWebGl2) {
-            var essl = new LinkedHashMap<String, String>(names.size());
-            for (String entryName : names) {
-                essl.put(entryName, OrutoUiShaders.essl300Source(entryName));
-            }
-            var essl3d = new LinkedHashMap<String, String>(4);
-            for (String entry3d : List.of(Oruto3dShaders.VS_LIT, Oruto3dShaders.FS_LIT,
-                    Oruto3dShaders.VS_UNLIT, Oruto3dShaders.FS_UNLIT)) {
-                essl3d.put(entry3d, Oruto3dShaders.essl300Source(entry3d));
-            }
-            esslInit = Wire.message("gpu_init", surface.id, "api", "webgl2", "essl", essl,
-                    "essl3d", essl3d, "entryNames", names, "bindings", bindings);
+            esslInit = Wire.message("gpu_init", surface.id, "api", "webgl2", "essl", WebGpuAssets.essl(names),
+                    "essl3d", WebGpuAssets.essl3d(), "entryNames", names, "bindings", bindings);
         }
         synchronized (this) {
             if (!isRemoteGpuReady() || peers.isEmpty()) throw new GpuDeviceLostException("Browser GPU disconnected");
