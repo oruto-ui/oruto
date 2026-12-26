@@ -97,6 +97,7 @@ final class CollectionsPage {
     /// Builds Tab 0: searchable 25,000-item catalog with Tree, Table/Grid switch, and Detail Inspector.
     private static Widget explorerTab(GalleryState state) {
         var m = state.messages();
+        var panel = Box.create();
         var search = GalleryComponents.styledInput(
                 TextInput.controlled(state.catalogSearch, state.catalogSearch::set));
         search.semanticName(m.coSearch());
@@ -126,11 +127,7 @@ final class CollectionsPage {
         var table = new VirtualTable<>(state.filteredEntries, GalleryState.CatalogEntry::id, List.of(
                 new TableColumn<GalleryState.CatalogEntry>("name", m.coColName(), 192, 120, 340, true,
                         Comparator.comparing(GalleryState.CatalogEntry::name),
-                        (item, index) -> TextWidget.bind(() -> {
-                            var e = item.get();
-                            boolean starred = state.starredIds.get().contains(e.id());
-                            return (starred ? "\u2605 " : "") + e.name();
-                        }).maxLines(1))
+                        (item, index) -> TextWidget.bind(() -> catalogName(state, item.get(), panel)).maxLines(1))
                         .withPin(ColumnPin.LEFT),
                 new TableColumn<>("module", m.coColModule(), 180, 120, 260, true,
                         Comparator.comparing(GalleryState.CatalogEntry::module),
@@ -203,7 +200,7 @@ final class CollectionsPage {
 
         var body = new EnvironmentProvider(
                 Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), split);
-        return Box.create().style(s -> s.paddingBlock(12f)).child(
+        return panel.style(s -> s.paddingBlock(12f)).child(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(toolbar, FlexItem.grow(1).applyTo(body)));
     }
@@ -455,6 +452,13 @@ final class CollectionsPage {
         return box;
     }
 
+    /// Marks starred entries with an asterisk when the current fonts lack the star glyph.
+    private static String catalogName(GalleryState state, GalleryState.CatalogEntry entry, Widget host) {
+        if (!state.starredIds.get().contains(entry.id())) return entry.name();
+        var fonts = host.environment().get(TextWidget.FONTS);
+        return (fonts.resolve('\u2605').face().glyphId('\u2605') == 0 ? "* " : "\u2605 ") + entry.name();
+    }
+
     /// Renders one virtualized marquee-selectable tile inside VirtualGrid.
     private static Widget gridTile(GalleryState state, ReadableSignal<GalleryState.CatalogEntry> item) {
         var dot = Box.create().size(8f, 8f);
@@ -467,12 +471,11 @@ final class CollectionsPage {
                 default -> p.informative();
             });
         }));
-        var title = GalleryComponents.boundText(() -> {
-            var e = item.get();
-            return (state.starredIds.get().contains(e.id()) ? "\u2605 " : "") + e.name();
-        }, 12.5f, 600, false).maxLines(1);
+        var tile = Box.create();
+        var title = GalleryComponents.boundText(() -> catalogName(state, item.get(), tile),
+                12.5f, 600, false).maxLines(1);
         var meta = GalleryComponents.boundText(() -> item.get().module(), 11f, 400, true).maxLines(1);
-        var tile = Box.create().child(
+        tile.child(
                 Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         Row.create().gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                 .children(dot, FlexItem.grow(1).applyTo(title)),
