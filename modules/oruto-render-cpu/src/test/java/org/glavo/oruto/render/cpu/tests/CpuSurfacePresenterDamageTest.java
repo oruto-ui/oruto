@@ -3,11 +3,13 @@ package org.glavo.oruto.render.cpu.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.LayerSpec;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.spi.surface.*;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -23,6 +25,22 @@ final class CpuSurfacePresenterDamageTest implements Surface, SoftwareFrame {
     private @Nullable IntRect damage;
     /// Number of submitted leases.
     private int count;
+
+    /// Single-threaded presentation can resume with partial damage after releasing scratch storage.
+    @Test void explicitParallelism() {
+        assertThrows(IllegalArgumentException.class, () -> new CpuSurfacePresenter(RenderResources.EMPTY, 0));
+        var presenter = new CpuSurfacePresenter(RenderResources.EMPTY, 1);
+        var group = new GroupNode(1, List.of());
+        var size = metrics().logicalSize();
+        assertTrue(presenter.present(this, Scene.of(1, size, 2, Color.WHITE, group), (Rect) null));
+        assertEquals(-1, pixels.get(ValueLayout.JAVA_BYTE, 0));
+        presenter.hibernate();
+        assertTrue(presenter.present(this, Scene.of(2, size, 2, Color.BLACK, group), new Rect(0, 0, 1, 1)));
+        assertEquals(0, pixels.get(ValueLayout.JAVA_BYTE, 0));
+        assertEquals(-1, pixels.get(ValueLayout.JAVA_BYTE, pixels.byteSize() - 4));
+        assertEquals(new IntRect(0, 0, 32, 32), damage);
+        assertEquals(2, count);
+    }
 
     /// Empty damage must reset previous bounds and backdrop reads must expand the submission.
     @Test void physicalBounds() {

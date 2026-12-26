@@ -3,6 +3,7 @@ package org.glavo.oruto.render.cpu;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.scene.raster.RasterWorkers;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import org.glavo.oruto.spi.surface.Surface;
@@ -15,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class CpuSurfacePresenter {
     /// Reusable tile storage.
-    private final CpuRenderer renderer = new CpuRenderer();
+    private final CpuRenderer renderer;
     /// Borrowed resource resolvers.
     private final RenderResources resources;
 
@@ -32,7 +33,14 @@ public final class CpuSurfacePresenter {
 
     /// Creates a presenter with shared resource resolvers.
     public CpuSurfacePresenter(RenderResources resources) {
+        this(resources, RasterWorkers.recommended());
+    }
+
+    /// Requests a positive thread count including the caller, capped at eight.
+    /// Pass one to render entirely on the calling thread.
+    public CpuSurfacePresenter(RenderResources resources, int parallelism) {
         this.resources = Objects.requireNonNull(resources);
+        renderer = new CpuRenderer(parallelism);
     }
 
     /// Releases retained raster scratch storage between presentations.
