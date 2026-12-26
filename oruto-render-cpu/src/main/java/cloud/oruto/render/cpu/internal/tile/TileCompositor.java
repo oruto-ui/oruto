@@ -154,6 +154,7 @@ final class TileCompositor {
                     }
                     layer--;
                 }
+                case GLASS -> glass(i);
                 default -> draw(i);
             }
         }
@@ -452,15 +453,44 @@ final class TileCompositor {
         }
     }
 
+    /// Evaluates coverage and the central lens distance together over the clipped glass.
+    private void glass(int i) {
+        int k = clip * 4;
+        int l = Math.max(bounds[k], t.left[i]), r = Math.min(bounds[k + 2], t.right[i]);
+        int a = Math.max(bounds[k + 1], t.top[i]), b = Math.min(bounds[k + 3], t.bottom[i]);
+        if (l >= r || a >= b || t.scale[i] == 0) return;
+        float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
+        boolean vector = t.first[i] >= 0;
+        if (vector) t.strips.copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
+        lensDet = t.a[i] * t.e[i] - t.b[i] * t.d[i];
+        lensExtent = Math.max(Math.max(t.w[i], t.h[i]) * 0.5f * t.scale[i], 1f);
+        snapshot(t.blur[i]);
+        for (int y = a; y < b; y++) {
+            int p = (y - y0) * width + l - x0;
+            double px = t.b[i] * (y + 0.5) + t.c[i], py = t.e[i] * (y + 0.5) + t.f[i];
+            for (int x = l; x < r; x++, p++) {
+                float cov = mask == null ? 1 : mask[p];
+                if (vector) cov *= coverage[p];
+                if (cov == 0) continue;
+                double u = t.a[i] * (x + 0.5) + px - t.x[i], v = t.d[i] * (x + 0.5) + py - t.y[i];
+                double d = Sdf.distance(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i]);
+                if (!vector) {
+                    cov *= t.rounded[i] ? Sdf.coverage(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
+                            Math.abs(t.a[i]), Math.abs(t.e[i]), d) : box(i, u, v);
+                }
+                if (cov > 0) lens(i, p, x - x0, y - y0, u, v, cov, (float) d * t.scale[i]);
+            }
+        }
+    }
+
     /// Signed distance in physical pixels.
     private float distance(int i, double x, double y) {
         return (float)Sdf.distance(x, y, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i])*t.scale[i];
     }
 
     /// Evaluates 3D convex squircle bevel refraction, continuous dispersion, vibrancy, and dual-lobe specular.
-    private void lens(int i, int p, int x, int y, double u, double v, float coverage) {
+    private void lens(int i, int p, int x, int y, double u, double v, float coverage, float d) {
         double h = 0.5 / t.scale[i];
-        float d = distance(i, u, v);
         float gx = distance(i, u + h, v) - distance(i, u - h, v);
         float gy = distance(i, u, v + h) - distance(i, u, v - h);
         // Transform local SDF gradient to device space via the Jacobian transpose of the inverse affine.
@@ -674,11 +704,6 @@ final class TileCompositor {
             vector(i, l, a, r, b, mask);
             return;
         }
-        if (tag == GLASS) {
-            lensDet = t.a[i] * t.e[i] - t.b[i] * t.d[i];
-            lensExtent = Math.max(Math.max(t.w[i], t.h[i]) * 0.5f * t.scale[i], 1f);
-            snapshot(t.blur[i]);
-        }
         boolean vector = t.first[i] >= 0;
         if (!vector && (tag == BOX || tag == SHADOW && !t.inset[i]) && t.interior(i, l, a, r, b)) {
             if (tag == BOX && t.border[i] == 0) fill(i, l, a, r, b, mask);
@@ -749,8 +774,6 @@ final class TileCompositor {
                 if (cov <= 0) continue;
                 if (clipping) {
                     masks[clip][p] = cov;
-                } else if (tag == GLASS) {
-                    lens(i, p, x - x0, y - y0, u, v, cov);
                 } else if (tag == IMAGE) {
                     sampler.sample(t.sx[i]+u*t.sw[i]/t.w[i], t.sy[i]+v*t.sh[i]/t.h[i]);
                     Blender.over(dst, p*4, sampler.result, 0, cov*t.opacity[i]);
