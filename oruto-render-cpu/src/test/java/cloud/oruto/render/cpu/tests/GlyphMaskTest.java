@@ -88,6 +88,30 @@ class GlyphMaskTest {
         }
     }
 
+    /// Long runs may revisit earlier tiles, overlap across groups and change direction.
+    @Test
+    void longPositionedRun() {
+        int[] ids = new int[97];
+        float[] x = new float[ids.length], y = new float[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = 1 + i % 5;
+            x[i] = ((i / 17 & 1) == 0 ? i % 17 : 16 - i % 17) * 5.25f;
+            y[i] = i / 17 * 11;
+        }
+        var run = GlyphRun.of(FONT, 12, ids, x, y, new Rect(0, -12, 91, 68));
+        var list = DisplayList.record(c -> {
+            c.drawGlyphRun(run, 2, 18, Brush.solid(Color.srgb(1, 0.4f, 0.1f, 0.72f)));
+            c.withClip(RoundedRect.of(6, 6, 71, 73, 11), v ->
+                    v.drawGlyphRun(run, 2, 26, Gradient.linear(5, 7, 76, 91, Color.WHITE, Color.BLACK)));
+        });
+        var renderer = new CpuRenderer();
+        var provider = new Outlines();
+        for (var layout : SubpixelLayout.values()) {
+            renderer.configureText(layout, GlyphHintingMode.NONE);
+            assertArrayEquals(draw(renderer, list, new Outlines()::emitOutline), draw(renderer, list, provider));
+        }
+    }
+
     /// Missing outlines are retried and live fonts can invalidate cached results.
     @Test
     void lifetimeAndVariations() {
