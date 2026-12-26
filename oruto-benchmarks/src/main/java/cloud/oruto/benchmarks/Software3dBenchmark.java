@@ -6,6 +6,7 @@ import cloud.oruto.scene3d.math.Mat4;
 import cloud.oruto.scene3d.math.Vec3;
 import cloud.oruto.scene3d.mesh.Mesh3d;
 import cloud.oruto.scene3d.mesh.Primitives3d;
+import cloud.oruto.spi.gpu.GpuTopology;
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +47,8 @@ public class Software3dBenchmark {
     private final Scene3d flat = unlit(0), flatMoved = unlit(0.12f);
     /// Alternates between the two poses.
     private boolean alternate;
+    /// Long narrow faces occupying only a fraction of their screen bounds.
+    private final Scene3d strips = diagonals();
     /// Geometry outside the frustum.
     private final Scene3d hidden = sphere(dense, 8);
     /// Overlapping translucent surfaces on a transparent background.
@@ -68,6 +71,22 @@ public class Software3dBenchmark {
     /// Places an unlit copy of the dense mesh at the requested offset.
     private Scene3d unlit(float x) {
         var node = Node3d.of("flat", dense, Material3d.DEFAULT_UNLIT, Mat4.translation(x, 0, 0));
+        return new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));
+    }
+
+    /// Places diagonal strips across the view to measure empty tile rejection.
+    private static Scene3d diagonals() {
+        var mesh = Mesh3d.builder(GpuTopology.TRIANGLES);
+        for (int i = 0; i < 16; i++) {
+            float y = i * 0.06f - 0.45f;
+            int j = i * 4;
+            mesh.vertex(new Vec3(-1.4f, y - 0.8f, 0), Vec3.UNIT_Z, 0, 0, Color.WHITE);
+            mesh.vertex(new Vec3(1.4f, y + 0.8f, 0), Vec3.UNIT_Z, 1, 0, Color.WHITE);
+            mesh.vertex(new Vec3(1.4f, y + 0.82f, 0), Vec3.UNIT_Z, 1, 1, Color.WHITE);
+            mesh.vertex(new Vec3(-1.4f, y - 0.78f, 0), Vec3.UNIT_Z, 0, 1, Color.WHITE);
+            mesh.quad(j, j + 1, j + 2, j + 3);
+        }
+        var node = Node3d.of("strips", mesh.build(), Material3d.DEFAULT_UNLIT, Mat4.IDENTITY);
         return new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));
     }
 
@@ -111,6 +130,13 @@ public class Software3dBenchmark {
     public MemorySegment movingUnlit() {
         alternate = !alternate;
         renderer.render(alternate ? flat : flatMoved, WIDTH, HEIGHT, target);
+        return target;
+    }
+
+    /// Draws thin diagonal quads with large bounding rectangles.
+    @Benchmark
+    public MemorySegment diagonalStrips() {
+        renderer.render(strips, WIDTH, HEIGHT, target);
         return target;
     }
 
