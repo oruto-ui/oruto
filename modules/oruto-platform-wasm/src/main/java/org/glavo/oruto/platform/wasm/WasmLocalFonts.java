@@ -89,9 +89,21 @@ public final class WasmLocalFonts {
             """)
     private static native void enumerate(boolean requestPermission, Consumer<JSObject> add, Runnable done);
 
-    /// Delivers both synchronous and asynchronous read failures through the promise.
+    /// Checks for revocation even when the browser retains a previously authorized FontData handle.
     @JS(args = {"data"}, value = """
-            return Promise.resolve().then(() => data.blob()).then(blob => blob.arrayBuffer());
+            return (async () => {
+                let permission;
+                try {
+                    permission = await navigator.permissions.query({name: "local-fonts"});
+                } catch {
+                    // Browsers without this permission descriptor enforce access on FontData itself.
+                }
+                if (permission && permission.state !== "granted") {
+                    throw new DOMException("Local font access revoked", "NotAllowedError");
+                }
+                const blob = await data.blob();
+                return blob.arrayBuffer();
+            })();
             """)
     private static native JSObject readFont(JSObject data);
 }
