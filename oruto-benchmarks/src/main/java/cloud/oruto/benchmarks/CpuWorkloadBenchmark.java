@@ -83,6 +83,19 @@ public class CpuWorkloadBenchmark {
                     v.drawImage(new ImageResourceId(2), new Rect(0, 0, 512, 512))));
     /// The same ramp is reused by many commands, alternating between two palettes.
     private final DisplayList light = gradients(Color.WHITE), dark = gradients(Color.BLACK);
+    /// A final opaque panel hides a translucent, clipped stack of documents.
+    private final DisplayList covered = DisplayList.record(c -> {
+        for (int j = 0; j < 4; j++) {
+            float inset = j * 12;
+            c.withClip(new Rect(inset, inset, 1280 - 2 * inset, 720 - 2 * inset), v -> {
+                v.drawDisplayList(light);
+                v.drawDisplayList(text);
+            });
+        }
+        c.fillRoundedRect(RoundedRect.of(14, 14, 1252, 692, 32), Brush.solid(Color.WHITE));
+    });
+    /// A dense indexed grid with shared edges.
+    private final DisplayList mesh = triangles();
     /// Unchanged content under the moving caret.
     private final SceneNode document = document();
     /// Both frames share the document by identity.
@@ -108,6 +121,31 @@ public class CpuWorkloadBenchmark {
         }
         return new ImageView(MemorySegment.ofArray(pixels), width, height, width * 4,
                 CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+    }
+
+    /// Records a grid whose cells each use two indexed triangles.
+    private static DisplayList triangles() {
+        int w = 80, h = 45;
+        int[] colors = new int[(w + 1) * (h + 1)], indices = new int[w * h * 6];
+        float[] positions = new float[colors.length * 2];
+        int k = 0;
+        for (int y = 0; y <= h; y++) {
+            for (int x = 0; x <= w; x++) {
+                int v = y * (w + 1) + x;
+                positions[2 * v] = 16 * x;
+                positions[2 * v + 1] = 16 * y;
+                colors[v] = 0xff000088 | (x * 3 << 8) | (y * 5 << 16);
+                if (x == w || y == h) continue;
+                indices[k++] = v;
+                indices[k++] = v + 1;
+                indices[k++] = v + w + 1;
+                indices[k++] = v + w + 1;
+                indices[k++] = v + 1;
+                indices[k++] = v + w + 2;
+            }
+        }
+        var grid = TriangleMesh.of(positions, null, colors, indices, null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 1);
+        return DisplayList.record(c -> c.drawTriangleMesh(grid));
     }
 
     /// Records 36 lines of 100 glyphs.
@@ -175,6 +213,20 @@ public class CpuWorkloadBenchmark {
     @Setup
     public void setup() {
         renderer.render(before, retained, resources);
+    }
+
+    /// Paints a mostly occluded stack.
+    @Benchmark
+    public CpuRenderTarget coveredPage() {
+        renderer.renderDisplayList(covered, Color.WHITE, 1, page, resources);
+        return page;
+    }
+
+    /// Interpolates the grid's vertex colors over shared boundaries.
+    @Benchmark
+    public CpuRenderTarget triangleGrid() {
+        renderer.renderDisplayList(mesh, Color.WHITE, 1, page, resources);
+        return page;
     }
 
     /// Repaints repeated outlines on an opaque page.
