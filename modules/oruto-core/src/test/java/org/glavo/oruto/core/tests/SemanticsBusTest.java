@@ -16,7 +16,9 @@ import org.glavo.oruto.core.semantics.CommandRegistry;
 import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.semantics.SemanticActionRequest;
 import org.glavo.oruto.core.semantics.SemanticFlag;
+import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.semantics.SemanticTreePatch;
+import org.glavo.oruto.spi.a11y.A11yRole;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.TextWidget;
 import java.util.ArrayList;
@@ -30,6 +32,12 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Public semantic discovery, transactional patches and execution-time revalidation.
 @NotNullByDefault
 final class SemanticsBusTest {
+    /// Every role published by the semantic bus can cross the host accessibility bridge.
+    @Test
+    void allRolesHaveAccessibilityPeers() {
+        for (var role : SemanticRole.values()) assertEquals(role.name(), A11yRole.valueOf(role.name()).name());
+    }
+
     /// Starts with a configured surface and no subscribers.
     private static UiRuntime runtime() {
         var ui = new UiRuntime();

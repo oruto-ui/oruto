@@ -65,5 +65,15 @@ public enum A11yRole {
     /// Table row.
     ROW,
     /// Table data cell.
-    CELL
+    CELL,
+    /// Adjustable splitter.
+    SEPARATOR,
+    /// Contextual help.
+    TOOLTIP,
+    /// Polite notification.
+    STATUS,
+    /// Urgent notification.
+    ALERT,
+    /// Application command strip.
+    MENU_BAR
 }

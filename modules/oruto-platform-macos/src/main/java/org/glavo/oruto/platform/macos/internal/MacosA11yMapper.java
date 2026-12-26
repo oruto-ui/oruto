@@ -13,7 +13,9 @@ public final class MacosA11yMapper {
         return switch (role) {
             case WINDOW -> "AXWindow";
             case BUTTON -> "AXButton";
-            case TEXT, LIVE_REGION -> "AXStaticText";
+            case TEXT, LIVE_REGION, STATUS, ALERT, TOOLTIP -> "AXStaticText";
+            case SEPARATOR -> "AXSplitter";
+            case MENU_BAR -> "AXMenuBar";
             case TEXT_FIELD -> "AXTextField";
             case SLIDER -> "AXSlider";
             case LIST -> "AXList";
