@@ -102,6 +102,31 @@ class TileWorkersTest {
         }
     }
 
+    /// A large reduction crosses only a handful of output tiles and may have a confined source or target.
+    @Test
+    void thumbnailPrefilter() {
+        int w = 48, h = 27, sw = 960, sh = 540;
+        var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, w, h), null, ImageSampling.BICUBIC, 1));
+        var bytes = new byte[sw * sh * 4];
+        new java.util.Random(473).nextBytes(bytes);
+        var shared = MemorySegment.ofArray(bytes);
+        var serial = new CpuRenderer(1);
+        var parallel = new CpuRenderer(4);
+        var expected = MemorySegment.ofArray(new byte[w * h * 4]);
+        try (var arena = Arena.ofConfined()) {
+            var actual = arena.allocate(expected.byteSize());
+            for (var data : new MemorySegment[]{shared, arena.allocate(shared.byteSize()).copyFrom(shared), shared}) {
+                var image = new ImageView(data, sw, sh, sw * 4, CpuPixelFormat.RGBA8_UNORM,
+                        CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                var resources = new RenderResources(id -> image, GlyphOutlineResolver.EMPTY);
+                actual.fill((byte) 0);
+                serial.renderDisplayList(list, Color.BLACK, 1, target(expected, w, h), resources);
+                parallel.renderDisplayList(list, Color.BLACK, 1, target(actual, w, h), resources);
+                assertEquals(-1, expected.mismatch(actual));
+            }
+        }
+    }
+
     /// Source memory can be confined even when the destination is globally accessible.
     @Test
     void confinedSource() {

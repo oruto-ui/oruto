@@ -87,6 +87,8 @@ final class Commands extends CommandTable {
     int[] faces = new int[0];
     /// Size of the live triangle prefix in integers.
     private int faceSize;
+    /// A small destination may still need to read a large area of source pixels.
+    boolean largeReduction;
     /// Active layer command indices for O(1) push/pop pairing.
     private int[] layerStack = new int[16];
     /// Current depth in {@link #layerStack}.
@@ -188,6 +190,7 @@ final class Commands extends CommandTable {
         workR = width;
         workB = height;
         localGlyphs = !hasText || !resources.colors().mayDrawOutsideRun();
+        largeReduction = false;
         workDepth = -1;
         count = linearSize = effectSize = vertexCount = faceSize = layerDepth = 0;
         strips.reset();
@@ -570,6 +573,11 @@ final class Commands extends CommandTable {
         int i = box(IMAGE, dstX, dstY, dstW, dstH, 0, 0, 0, 0, 0, 0);
         if (hasSourceRect) texture(i, view, sampling, srcX, srcY, srcW, srcH);
         else texture(i, view, sampling, 0, 0, view.width(), view.height());
+        if (sampling == ImageSampling.BICUBIC) {
+            double pixels = hasSourceRect ? (double) srcW * srcH : (double) view.width() * view.height();
+            double area = (double) dstW * dstH * scale[i] * scale[i];
+            largeReduction |= pixels >= 65536 && pixels >= area * 4;
+        }
         this.opacity[i] = opacity;
     }
 

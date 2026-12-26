@@ -32,6 +32,8 @@ public final class TilePipeline {
     private final RasterWorkers workers;
     /// First dirty tile not yet claimed in row-major order.
     private final AtomicInteger next = new AtomicInteger();
+    /// Number of consecutive tiles claimed per iteration of a parallel draw.
+    private int chunk;
     /// Direct or caller-staged output for the selected tiles.
     private final TileOutput output = new TileOutput();
     /// Requested LCD configuration for opaque destinations.
@@ -95,10 +97,13 @@ public final class TilePipeline {
                 lastDamageBottom = Math.min(target.height(), bins.bottom * 32);
             }
             int count = (bins.right - bins.left) * (bins.bottom - bins.top);
-            boolean parallel = workers.parallelism() > 1 && count >= 64 && independent(target);
+            // A thumbnail can read millions of samples in just a few output tiles.
+            boolean small = count < 128 && t.largeReduction;
+            boolean parallel = workers.parallelism() > 1 && count >= (small ? 2 : 64) && independent(target);
             if (output.bind(target, bins, parallel)) {
                 next.set(0);
-                workers.run(Math.ceilDiv(count, 32));
+                chunk = small ? 1 : 8;
+                workers.run(small ? count : Math.ceilDiv(count, 32));
                 output.present(target);
             } else {
                 var compositor = Objects.requireNonNull(compositors[0]);
@@ -134,9 +139,9 @@ public final class TilePipeline {
         if (compositor == null) compositors[lane] = compositor = new TileCompositor(t, bins, background);
         int columns = bins.right - bins.left;
         int count = columns * (bins.bottom - bins.top);
-        for (int first; (first = next.getAndAdd(8)) < count;) {
+        for (int first; (first = next.getAndAdd(chunk)) < count;) {
             int y = bins.top + first / columns, x = bins.left + first % columns;
-            int end = Math.min(first + 8, count);
+            int end = Math.min(first + chunk, count);
             for (int i = first; i < end; i++) {
                 compositor.render(output, x, y);
                 if (++x == bins.right) {
