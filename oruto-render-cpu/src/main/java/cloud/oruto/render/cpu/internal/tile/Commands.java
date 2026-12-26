@@ -235,6 +235,7 @@ final class Commands extends CommandTable {
         resources = RenderResources.EMPTY;
         Arrays.fill(image, 0, imageCount, null);
         imageCount = 0;
+        releasePaints();
     }
 
     /// Stores the inverse local mapping for paint and image sampling.

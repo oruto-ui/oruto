@@ -6,6 +6,8 @@ import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.geometry.Point;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
+import cloud.oruto.render.cpu.CpuRenderer;
+import cloud.oruto.render.cpu.RenderResources;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.ColorStop;
 import cloud.oruto.scene.DisplayList;
@@ -15,6 +17,7 @@ import cloud.oruto.scene.GradientInterpolation;
 import cloud.oruto.scene.GradientSpread;
 import cloud.oruto.scene.Path;
 import cloud.oruto.scene.Shadow;
+import java.lang.foreign.MemorySegment;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
@@ -173,6 +176,31 @@ class SdfFastPathTest {
             assertEquals(128, alpha(data, 40, 0));
             assertEquals(0, alpha(data, 48, 0));
             assertEquals(0, alpha(data, 79, 0));
+        }
+    }
+
+    /// Shared paint slots can split and rejoin across consecutive frames.
+    @Test
+    void reusedPaints() {
+        var gradient = Gradient.linear(0, 0, 96, 0, Color.BLACK, Color.WHITE);
+        var other = Gradient.linearOklab(0, 0, 96, 0, Color.WHITE, Color.srgb(1, 0, 0));
+        var solid = Brush.solid(Color.srgb(0, 1, 0));
+        var renderer = new CpuRenderer();
+        var data = new byte[96 * 96 * 4];
+        var target = target(MemorySegment.ofArray(data), 96, 96);
+        for (int n : new int[]{1, 2, 3, 1, 3}) {
+            var list = DisplayList.record(c -> {
+                for (int x = 0; x < 96; x++) {
+                    Brush paint = switch (x % n) {
+                        case 0 -> gradient;
+                        case 1 -> solid;
+                        default -> other;
+                    };
+                    c.fillRect(new Rect(x, 0, 1, 96), paint);
+                }
+            });
+            renderer.renderDisplayList(list, Color.TRANSPARENT, 1, target, RenderResources.EMPTY);
+            assertArrayEquals(render(list), data);
         }
     }
 

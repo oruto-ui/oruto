@@ -5,6 +5,7 @@ import cloud.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import cloud.oruto.render.cpu.internal.sdf.GradientCache;
 import cloud.oruto.scene.BlendMode;
 import cloud.oruto.scene.ImageSampling;
+import cloud.oruto.scene.SolidBrush;
 import cloud.oruto.scene.strips.SceneTraversal;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -88,8 +89,16 @@ abstract class CommandTable extends SceneTraversal {
     @Nullable ImageSampling[] sampling = new ImageSampling[8];
     /// Source rectangle per borrowed view, in x, y, width, height order.
     float[] crop = new float[8 * 4];
-    /// Reusable paint slots.
+    /// Paint references for commands sharing a frame.
     @Nullable BrushEvaluator[] paint = new BrushEvaluator[64];
+    /// A short list covers consecutive text and common interleaved card paints.
+    private final @Nullable Object[] recent = new Object[4];
+    /// Corresponding indices into the active evaluator pool.
+    private final int[] slots = new int[4];
+    /// Number of paint slots in use until the end of this frame.
+    private int paintCount;
+    /// Reusable slots independent of command indices and aliases from earlier frames.
+    private @Nullable BrushEvaluator[] evaluators = new BrushEvaluator[16];
     /// Linear ramps shared between all commands in a frame.
     final GradientCache gradients = new GradientCache();
 
@@ -176,9 +185,29 @@ abstract class CommandTable extends SceneTraversal {
         crop[k + 3] = h;
     }
 
-    /// Reuses prepared ramps while immutable paint identities are stable.
+    /// Reuses recently prepared paints without reassigning any active evaluator.
     void color(int i, Object value) {
-        if (paint[i] == null) paint[i] = new BrushEvaluator();
-        paint[i].prepare(value, gradients);
+        if (value instanceof SolidBrush brush) value = brush.color();
+        for (int j = 0; j < recent.length; j++) {
+            if (value == recent[j]) {
+                paint[i] = evaluators[slots[j]];
+                return;
+            }
+        }
+        int slot = paintCount++;
+        if (slot == evaluators.length) evaluators = Arrays.copyOf(evaluators, 2 * slot);
+        @Nullable var evaluator = evaluators[slot];
+        if (evaluator == null) evaluators[slot] = evaluator = new BrushEvaluator();
+        evaluator.prepare(value, gradients);
+        paint[i] = evaluator;
+        int j = slot % recent.length;
+        recent[j] = value;
+        slots[j] = slot;
+    }
+
+    /// Makes all paint slots available for the next frame.
+    final void releasePaints() {
+        paintCount = 0;
+        Arrays.fill(recent, null);
     }
 }
