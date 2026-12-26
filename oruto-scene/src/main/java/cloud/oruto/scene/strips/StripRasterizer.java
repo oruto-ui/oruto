@@ -76,10 +76,12 @@ public final class StripRasterizer {
         for (int top = edges.minRow & ~3; top < edges.maxRow; top += 4) {
             System.arraycopy(bins.backdrop, top, winding, 0, 4);
             int cursor = edges.left & ~3;
+            int band = (top >>> 2) * bins.pitch;
             while (item < bins.size) {
                 int key = (int) (bins.keys[item] >>> 32);
-                if (key / bins.pitch != top / 4) break;
-                int left = (key % bins.pitch) * 4;
+                int column = key - band;
+                if (Integer.compareUnsigned(column, bins.pitch) >= 0) break;
+                int left = column * 4;
                 if (cursor < left) emit(cursor, top, left, 1, winding, rule);
                 for (int i = 0; i < 4; i++) Arrays.fill(area, i * 4, i * 4 + 4, winding[i]);
                 do {
@@ -136,18 +138,34 @@ public final class StripRasterizer {
         used += n;
     }
 
+    /// Returns the first descriptor in the range intersecting a half-open pixel rectangle, or last.
+    public int next(int first, int last, int left, int top, int right, int bottom) {
+        while (first < last && y[first] < bottom) {
+            if (y[first] + 4 > top && x[first] < right && end[first] > left) return first;
+            if (last - first <= 8) {
+                first++;
+                continue;
+            }
+            // An entire band can be skipped once its remaining columns lie to the right.
+            if (x[first] >= right) top = Math.max(top, y[first] + 4);
+            else top = Math.max(top, y[first]);
+            int high = last;
+            first++;
+            while (first < high) {
+                int mid = (first + high) >>> 1;
+                if (y[mid] + 4 <= top || (y[mid] <= top && end[mid] <= left)) first = mid + 1;
+                else high = mid;
+            }
+        }
+        return last;
+    }
+
     /// Intersects a descriptor range with a tile, writing coverage into a cleared mask.
     public void copy(int first, int last, int left, int top, int width, int height, float[] mask) {
         Arrays.fill(mask, 0, width * height, 0);
-        int high = last;
-        while (first < high) {
-            int mid = (first + high) >>> 1;
-            if (y[mid] + 4 <= top) first = mid + 1;
-            else high = mid;
-        }
-        for (int i = first; i < last && y[i] < top + height; i++) {
+        for (int i = next(first, last, left, top, left + width, top + height); i < last;
+             i = next(i + 1, last, left, top, left + width, top + height)) {
             int l = Math.max(left, x[i]), r = Math.min(left + width, end[i]);
-            if (r <= l) continue;
             for (int j = Math.max(top, y[i]); j < Math.min(top + height, y[i] + 4); j++) {
                 int p = offset[i] + (j - y[i]) * pitch[i];
                 int dst = (j - top) * width + l - left;

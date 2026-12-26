@@ -57,6 +57,33 @@ class SparseStripsTest {
         }
     }
 
+    /// Reads irregular tiles from sparse bands without losing strips at either edge.
+    @Test
+    void windowedReads() {
+        var path = Path.builder();
+        for (int y = 0; y < 70; y += 7) {
+            for (int x = (y % 3) * 2; x < 157; x += 9)
+                path.addRect(new Rect(x + 0.25f, y + 0.5f, 5.5f, 4.25f));
+        }
+        var lines = new LineBuffer();
+        lines.reset(0, 0, 158, 70);
+        PathFlattener.flatten(path.build(), Affine.IDENTITY, 0.01f, true, lines);
+        var strips = new StripRasterizer();
+        strips.append(lines, FillRule.NON_ZERO);
+        var full = new float[158 * 70];
+        strips.copy(0, strips.size(), 0, 0, 158, 70, full);
+        var tile = new float[19 * 11];
+        for (int y = -1; y < 70; y += 5) {
+            for (int x = -2; x < 158; x += 13) {
+                strips.copy(0, strips.size(), x, y, 19, 11, tile);
+                for (int j = 0; j < tile.length; j++) {
+                    int px = x + j % 19, py = y + j / 19;
+                    assertEquals(px < 0 || py < 0 || px >= 158 || py >= 70 ? 0 : full[py * 158 + px], tile[j]);
+                }
+            }
+        }
+    }
+
     /// Integrates raster coverage.
     private static double area(float[] mask) {
         double sum = 0;
