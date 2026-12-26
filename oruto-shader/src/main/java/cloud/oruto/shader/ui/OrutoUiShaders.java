@@ -2,6 +2,7 @@ package cloud.oruto.shader.ui;
 
 import cloud.oruto.shader.bundle.ShaderBundle;
 import cloud.oruto.shader.bundle.ShaderTarget;
+import cloud.oruto.shader.emit.MslEmitter;
 import cloud.oruto.shader.ir.*;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -33,6 +34,16 @@ public final class OrutoUiShaders {
     /// Combined Metal 2.1 translation unit.
     public static String mslSource() { return Compiled.MSL; }
 
+    /// Single-source blending translation unit for Metal 1.1 and drivers without LCD blending.
+    public static String mslSourceWithoutLcd() { return SingleSource.MSL; }
+
+    /// Keeps the fallback out of normal bundle compilation.
+    @NotNullByDefault
+    private static final class SingleSource {
+        /// Excludes both LCD stages before layout generation.
+        static final String MSL = MslEmitter.emit(build(false));
+    }
+
     /// Combined WebGPU translation unit.
     public static String wgslSource() { return Compiled.WGSL; }
 
@@ -55,7 +66,7 @@ public final class OrutoUiShaders {
     @NotNullByDefault
     private static final class Source {
         /// Validated UI shader library.
-        static final ShaderModule MODULE = build();
+        static final ShaderModule MODULE = build(true);
     }
 
     /// Thread-safe lazy compilation.
@@ -144,11 +155,12 @@ public final class OrutoUiShaders {
     }
 
     /// Orders helper definitions before entry points.
-    private static ShaderModule build() {
+    private static ShaderModule build(boolean includeLcd) {
         var functions = new ArrayList<>(List.of(evaluatePaint(), boxDistance(), edgeInset(), spanAt(), boxCoverage(),
                 cdf(), blurred(), glyphCoverage(), safeUV(), imageTap(), sampleImage(), imageCoverage(), blurTap(), meshColor()));
         for (String name : List.of("sdf_box", "sdf_shadow", "sparse_strip", "image_quad", "glyph_quad", "glyph_lcd",
                 "layer_composite", "kawase_blur", "triangle_mesh", "optical_glass")) {
+            if (!includeLcd && name.equals("glyph_lcd")) continue;
             functions.add(vertex(name));
             functions.add(fragment(name));
         }

@@ -70,8 +70,11 @@ public final class MetalDevice implements GpuDevice, GpuReadbackCapability, Shar
                 if (queue.address() == 0) throw new IllegalStateException("Unable to create Metal command queue");
                 unified = responds(device, "hasUnifiedMemory") && bool(device, "hasUnifiedMemory");
                 String name = text(ptr(device, "name"));
-                caps = new GpuCapabilities(GpuBackendKind.METAL, 16384, true, true, name, true);
-                pipelines = states = new MetalPipelines(device, archiveFile != null ? archiveFile : archivePath(name));
+                var version = osVersion();
+                var language = MetalLanguageSupport.forVersion(version.major(), version.minor());
+                pipelines = states = new MetalPipelines(device, archiveFile != null ? archiveFile : archivePath(name, version),
+                        language);
+                caps = new GpuCapabilities(GpuBackendKind.METAL, 16384, pipelines.dualSource, true, name, true);
                 dummy = new MetalTexture(this, new GpuTextureDescriptor(1, 1, GpuTextureFormat.RGBA8_UNORM,
                         GpuTextureUsage.COPY_DST.mask() | GpuTextureUsage.SAMPLED.mask(), "Transparent"));
                 dummy.uploadRegion(0, 0, 1, 1, MemorySegment.ofArray(new byte[4]), 4);
@@ -87,12 +90,12 @@ public final class MetalDevice implements GpuDevice, GpuReadbackCapability, Shar
     }
 
     /// The OS build and registry ID isolate driver-specific pipeline archives.
-    private @Nullable Path archivePath(String name) {
+    private @Nullable Path archivePath(String name, SystemVersion version) {
         if (!Boolean.getBoolean("oruto.metal.binaryArchive")) return null;
         try {
             long id = responds(device, "registryID") ? number(device, "registryID") : 0;
             String file = name.replaceAll("[^A-Za-z0-9_-]", "_") + "-" + Long.toHexString(id)
-                    + "-" + osVersion() + ".metallib";
+                    + "-" + version + ".metallib";
             return Path.of(System.getProperty("user.home"), "Library", "Caches", "cloud.oruto", file);
         } catch (InvalidPathException | SecurityException ignored) {
             return null;

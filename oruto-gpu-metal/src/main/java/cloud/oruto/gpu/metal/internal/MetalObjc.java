@@ -269,12 +269,20 @@ public final class MetalObjc {
         return ptr(object, "UTF8String").reinterpret(bytes + 1).getString(0);
     }
 
-    /// Reads NSOperatingSystemVersion by value for the pipeline cache key.
-    static String osVersion() {
+    /// Foundation release used by shader compilation and binary archive keys.
+    @NotNullByDefault
+    record SystemVersion(int major, int minor, int patch) {
+        /// Preserves the existing release component of the cache filename.
+        @Override public String toString() { return major + "." + minor + "." + patch; }
+    }
+
+    /// All Metal-capable macOS releases provide NSOperatingSystemVersion.
+    static SystemVersion osVersion() {
         try (var arena = Arena.ofConfined()) {
             var info = ptr(cls("NSProcessInfo"), "processInfo");
             var version = (MemorySegment) call("O", arena, info, selector("operatingSystemVersion"));
-            return version.get(JAVA_LONG, 0) + "." + version.get(JAVA_LONG, 8) + "." + version.get(JAVA_LONG, 16);
+            return new SystemVersion((int) version.get(JAVA_LONG, 0), (int) version.get(JAVA_LONG, 8),
+                    (int) version.get(JAVA_LONG, 16));
         }
     }
 

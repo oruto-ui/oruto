@@ -1,7 +1,6 @@
 package cloud.oruto.gpu.metal.internal;
 
 import cloud.oruto.shader.ui.Oruto3dShaders;
-import cloud.oruto.shader.ui.OrutoUiShaders;
 import cloud.oruto.spi.gpu.*;
 import java.io.IOException;
 import java.lang.foreign.*;
@@ -27,6 +26,10 @@ final class MetalPipelines implements AutoCloseable {
 
     /// Borrowed device, released by the owner after this cache.
     private final MemorySegment device;
+    /// Shared dialect for both the UI and lazy mesh libraries.
+    private final MetalLanguageSupport language;
+    /// Actual blend support after driver compilation.
+    final boolean dualSource;
     /// Optional archive destination.
     private final @Nullable Path file;
     /// Retained render states.
@@ -43,26 +46,49 @@ final class MetalPipelines implements AutoCloseable {
     boolean loaded;
 
     /// Compiles from the shared source once, even for multiple attachment formats.
-    MetalPipelines(MemorySegment device, @Nullable Path archiveFile) {
+    MetalPipelines(MemorySegment device, @Nullable Path archiveFile, MetalLanguageSupport language) {
         this.device = device;
+        this.language = language;
         file = archiveFile;
-        try (var ignored = pool(); var arena = Arena.ofConfined()) {
-            var error = arena.allocate(ADDRESS);
-            var options = descriptor("MTLCompileOptions");
-            try {
-                send(options, "setLanguageVersion:", 0x20001L);
-                send(options, "setFastMathEnabled:", (byte) 0);
-                library = ptr(device, "newLibraryWithSource:options:error:", string(OrutoUiShaders.mslSource()), options, error);
-                check(library, error, "Metal shader compilation");
-            } finally {
-                release(options);
-            }
+        try (var ignored = pool()) {
+            dualSource = language.compileUi(this::compileUi);
             nearest = createSampler(0);
             linear = createSampler(1);
             if (file != null && responds(device, "newBinaryArchiveWithDescriptor:error:")) archive = openArchive(file);
         } catch (RuntimeException | Error failure) {
             close();
             throw failure;
+        }
+    }
+
+    /// Legacy drivers can defer rejection of the secondary output until pipeline creation.
+    private void compileUi(String source, boolean lcd) {
+        library = compileLibrary(source, "Metal shader compilation");
+        if (lcd && language.languageVersion() < 0x20001L) {
+            try {
+                pipeline(GpuPipelineKind.GLYPH_LCD, GpuBlendState.DUAL_SOURCE_LCD, 81L);
+            } catch (IllegalStateException rejected) {
+                release(library);
+                library = NULL;
+                throw rejected;
+            }
+        }
+    }
+
+    /// Creates a retained library with the same floating-point options for every stage.
+    private MemorySegment compileLibrary(String source, String operation) {
+        try (var arena = Arena.ofConfined()) {
+            var error = arena.allocate(ADDRESS);
+            var options = descriptor("MTLCompileOptions");
+            try {
+                send(options, "setLanguageVersion:", language.languageVersion());
+                send(options, "setFastMathEnabled:", (byte) 0);
+                var result = ptr(device, "newLibraryWithSource:options:error:", string(source), options, error);
+                check(result, error, operation);
+                return result;
+            } finally {
+                release(options);
+            }
         }
     }
 
@@ -200,18 +226,8 @@ final class MetalPipelines implements AutoCloseable {
     /// Lazily compiles the 3D Metal shader library once on first 3D pass.
     void ensureMesh3d() {
         if (library3d.address() != 0) return;
-        try (var ignored = pool(); var arena = Arena.ofConfined()) {
-            var error = arena.allocate(ADDRESS);
-            var options = descriptor("MTLCompileOptions");
-            try {
-                send(options, "setLanguageVersion:", 0x20001L);
-                send(options, "setFastMathEnabled:", (byte) 0);
-                library3d = ptr(device, "newLibraryWithSource:options:error:",
-                        string(Oruto3dShaders.mslSource()), options, error);
-                check(library3d, error, "Metal 3D shader compilation");
-            } finally {
-                release(options);
-            }
+        try (var ignored = pool()) {
+            library3d = compileLibrary(Oruto3dShaders.mslSource(), "Metal 3D shader compilation");
         }
     }
 
