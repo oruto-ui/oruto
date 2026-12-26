@@ -16,6 +16,7 @@ import cloud.oruto.scene.Path;
 import cloud.oruto.scene.Shadow;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;
 import static cloud.oruto.render.cpu.tests.RenderFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -102,6 +103,21 @@ class SdfFastPathTest {
             assertEquals(0, alpha(data, 48, 0));
             assertEquals(0, alpha(data, 79, 0));
         }
+    }
+
+    /// Rendering many distinct ramps in one frame must not overwrite an earlier active ramp.
+    @Test
+    void concurrentRamps() {
+        var list = DisplayList.record(c -> {
+            for (int x = 0; x < 96; x++) {
+                var color = Color.linearSrgb(x / 255f, 0, 0, 1);
+                @Unmodifiable List<ColorStop> stops = List.of(new ColorStop(0, color), new ColorStop(1, Color.WHITE));
+                c.fillRect(new Rect(x, 0, 1, 1), Gradient.linear(new Point(x + 0.5f, 0),
+                        new Point(x + 1, 0), stops, GradientSpread.CLAMP, GradientInterpolation.LINEAR_SRGB));
+            }
+        });
+        var pixels = render(list);
+        for (int x = 0; x < 96; x++) assertEquals(x, pixels[x * 4] & 255);
     }
 
     /// Asymmetric large radii must respect the maximum of edge and all corner-quadrant signed distances.

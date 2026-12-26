@@ -116,6 +116,7 @@ final class Commands extends CommandTable {
         height = target.height();
         count = halo = vertexCount = layerDepth = 0;
         strips.reset();
+        gradients.begin();
         displayScale = factor;
         isolation = 0;
         resetTransform(factor);

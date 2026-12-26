@@ -78,7 +78,7 @@ public final class TilePipeline {
         try {
             if (scene != null) t.visit(scene.root());
             else Objects.requireNonNull(list).replayFlattened(t);
-            background.prepare(clear);
+            background.prepare(clear, t.gradients);
             bins.build(t, factor, damage);
             if (!lastDamageFull) {
                 lastDamageLeft = Math.min(target.width(), bins.left * 32);

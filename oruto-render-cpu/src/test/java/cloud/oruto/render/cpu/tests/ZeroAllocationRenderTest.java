@@ -11,7 +11,9 @@ import com.sun.management.ThreadMXBean;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.management.ManagementFactory;
+import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;
 import static cloud.oruto.render.cpu.tests.RenderFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,6 +74,42 @@ class ZeroAllocationRenderTest {
         renderer.render(radialScene, target(MemorySegment.ofArray(radialBuf), 16, 16), resources);
         assertEquals(255, radialBuf[0] & 0xff);
         assertEquals(0, radialBuf[2] & 0xff);
+    }
+
+    /// Prebuilds a page with many positions, two projections and a shared set of stops.
+    private static DisplayList palette(Color color) {
+        @Unmodifiable List<ColorStop> stops = List.of(
+                new ColorStop(0, color), new ColorStop(1, Color.srgb(0.2f, 0.6f, 0.7f)));
+        return DisplayList.record(c -> {
+            for (int x = 0; x < 48; x++) {
+                var start = new Point(x, 0);
+                var paint = x % 2 == 0
+                        ? Gradient.linear(start, new Point(x + 1, 0), stops, GradientSpread.CLAMP, GradientInterpolation.LINEAR_SRGB)
+                        : Gradient.radial(start, 2, stops, GradientSpread.REFLECT, GradientInterpolation.LINEAR_SRGB);
+                c.fillRect(new Rect(x, 0, 1, 1), paint);
+            }
+        });
+    }
+
+    /// A warmed renderer reuses linear ramps across frames and command positions.
+    @Test
+    void alternatingGradients() {
+        var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+        if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
+        var renderer = new CpuRenderer();
+        var target = target(MemorySegment.ofArray(new byte[48 * 4]), 48, 1);
+        var a = palette(Color.WHITE);
+        var b = palette(Color.BLACK);
+        for (int i = 0; i < 400; i++) {
+            renderer.renderDisplayList(a, Color.WHITE, 1, target, RenderResources.EMPTY);
+            renderer.renderDisplayList(b, Color.WHITE, 1, target, RenderResources.EMPTY);
+        }
+        long before = bean.getCurrentThreadAllocatedBytes();
+        for (int i = 0; i < 30; i++) {
+            renderer.renderDisplayList(a, Color.WHITE, 1, target, RenderResources.EMPTY);
+            renderer.renderDisplayList(b, Color.WHITE, 1, target, RenderResources.EMPTY);
+        }
+        assertEquals(0L, bean.getCurrentThreadAllocatedBytes() - before);
     }
 
     /// Excludes all fixture construction, counter initialization and assertions.

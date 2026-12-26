@@ -2,6 +2,7 @@ package cloud.oruto.render.cpu.internal.tile;
 
 import cloud.oruto.render.cpu.ImageView;
 import cloud.oruto.render.cpu.internal.sdf.BrushEvaluator;
+import cloud.oruto.render.cpu.internal.sdf.GradientCache;
 import cloud.oruto.scene.BlendMode;
 import cloud.oruto.scene.ImageSampling;
 import cloud.oruto.scene.strips.SceneTraversal;
@@ -97,6 +98,8 @@ abstract class CommandTable extends SceneTraversal {
     @Nullable ImageSampling[] sampling = new ImageSampling[64];
     /// Reusable paint slots.
     @Nullable BrushEvaluator[] paint = new BrushEvaluator[64];
+    /// Linear ramps shared between all commands in a frame.
+    final GradientCache gradients = new GradientCache();
 
     /// Allocates a slot, growing all columns together.
     int add(int tag) {
@@ -154,6 +157,6 @@ abstract class CommandTable extends SceneTraversal {
     /// Reuses prepared ramps while immutable paint identities are stable.
     void color(int i, Object value) {
         if (paint[i] == null) paint[i] = new BrushEvaluator();
-        paint[i].prepare(value);
+        paint[i].prepare(value, gradients);
     }
 }
