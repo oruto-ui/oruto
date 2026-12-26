@@ -77,9 +77,6 @@ import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.ComboBox;
-import org.glavo.oruto.widgets.Dialog;
-import org.glavo.oruto.widgets.Drawer;
-import org.glavo.oruto.widgets.Modal;
 import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.CommandPalette;
 import org.glavo.oruto.widgets.CommandItem;
@@ -621,26 +618,13 @@ public final class OrutoShowcase {
                                  ExecutorService jobs, DemoFonts fonts, NoteFiles files,
                                  DemoImageStore imageStore, @Nullable DevToolsSession tools,
                                  StudioMessages m) {
-        var resetDialog = Dialog.of(m.ctResetTitle(), TextWidget.of(m.ctResetBody()))
-                .actions(m.reset(), m.cancel()).autoFocusCancel(true)
-                .onConfirm(state::resetSettingsForm);
-
-        var applyDialog = Dialog.of(m.ctApplyTitle(), TextWidget.of(m.ctApplyBody()))
-                .actions(m.apply(), m.cancel())
-                .onConfirm(() -> state.toasts.show(ToastRequest.success(m.ctApplied())));
-
-        var drawer = Drawer.of(m.ctDrawer(), () -> ControlsPage.notes(state));
-        drawer.footer(ActionButton.of(m.close(), drawer::close));
-        var preview = Modal.of(() -> Flex.create(FlexDirection.BLOCK).gap(12).children(
-                GalleryComponents.text(state.projectName.peek(), 18, 600, false),
-                GalleryComponents.text(state.projectNotes.peek().isBlank() ? m.ctNotesHint() : state.projectNotes.peek(),
-                        14, 400, true))).title(m.ctModal()).maxWidth(440).maxHeight(360);
+        var overlays = ControlsPage.overlays(state);
         var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.followSystem.get(),
                 state.themePack.get(), state.effectiveAppearance.get(), state.s2Accent.get(),
                 state.density.get(), state.uiFontFamily.get(),
                 state.backendId.get(), tools != null && tools.state().open().get(), state.verticalRl()));
         var menus = Switch.of(checks, current -> buildMenuBar(host, session, window, jobs, fonts, imageStore, files, tools, m, current));
-        var launcher = launcher(host, session, window, jobs, fonts, imageStore, tools, m, resetDialog::open);
+        var launcher = launcher(host, session, window, jobs, fonts, imageStore, tools, m, overlays.reset()::open);
         var controls = headerControls(tools, m, launcher);
         var header = buildHeader(host, window, state.vertical() ? Box.create() : menus,
                 state.vertical() ? Box.create() : controls, m);
@@ -651,8 +635,8 @@ public final class OrutoShowcase {
 
         var workspace = Switch.of(state.page, current -> {
             var content = switch (current) {
-                case GalleryState.PAGE_CONTROLS -> ControlsPage.build(state, resetDialog::open,
-                        applyDialog::open, drawer::open, preview::open, owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)));
+                case GalleryState.PAGE_CONTROLS -> ControlsPage.build(state, overlays, () -> state.openSyncedInspector.run(),
+                        owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)));
                 case GalleryState.PAGE_TYPOGRAPHY -> TypographyPage.build(state, state::selectLanguage,
                         state::isAutomatic, this::selectUiFont, activeFontPicker, fontOpener,
                         () -> chooseFontFile(window, session, jobs, fonts, state.specimenFontFamily::set));
@@ -716,7 +700,8 @@ public final class OrutoShowcase {
                 .combineDigits(state.verticalRl() ? 2 : 0)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(canvas.environment()).palette().canvas()))
                 .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
-        var shell = Stack.create().children(canvas, resetDialog, applyDialog, drawer, preview, launcher);
+        var shell = Stack.create().children(canvas, overlays.reset(), overlays.apply(), overlays.drawer(),
+                overlays.preview(), launcher);
         launcher.registerShortcut(shell);
         return shell;
     }

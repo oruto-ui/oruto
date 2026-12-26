@@ -13,6 +13,7 @@ import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.FlexItem;
 import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
@@ -38,6 +39,9 @@ import org.glavo.oruto.widgets.BreadcrumbItem;
 import org.glavo.oruto.widgets.ColorPicker;
 import org.glavo.oruto.widgets.DatePicker;
 import org.glavo.oruto.widgets.Divider;
+import org.glavo.oruto.widgets.Dialog;
+import org.glavo.oruto.widgets.Drawer;
+import org.glavo.oruto.widgets.Modal;
 import org.glavo.oruto.widgets.EmptyState;
 import org.glavo.oruto.widgets.InlineAlert;
 import org.glavo.oruto.widgets.Popover;
@@ -76,6 +80,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Spectrum 2 controls exhibition pairing a realistic settings form with variants, overlays, and palette tokens.
 @NotNullByDefault
@@ -83,25 +88,51 @@ final class ControlsPage {
     /// Utility container only.
     private ControlsPage() {}
 
-    /// Builds the Controls & Forms gallery page.
-    static Widget build(GalleryState state, Runnable openResetDialog, Runnable openApplyDialog,
-                        Runnable openDrawer, Runnable openModal,
+    /// Controls shared by the page and its containing stack.
+    @NotNullByDefault
+    record Overlays(Dialog reset, Dialog apply, Drawer drawer, Modal preview) {}
+
+    /// Creates the form dialogs, notes drawer and project preview.
+    static Overlays overlays(GalleryState state) {
+        var m = state.messages();
+        var resetDialog = Dialog.of(m.ctResetTitle(), TextWidget.of(m.ctResetBody()))
+                .actions(m.reset(), m.cancel()).autoFocusCancel(true)
+                .onConfirm(state::resetSettingsForm);
+
+        var applyDialog = Dialog.of(m.ctApplyTitle(), TextWidget.of(m.ctApplyBody()))
+                .actions(m.apply(), m.cancel())
+                .onConfirm(() -> state.toasts.show(ToastRequest.success(m.ctApplied())));
+
+        var drawer = Drawer.of(m.ctDrawer(), () -> notes(state));
+        drawer.footer(ActionButton.of(m.close(), drawer::close));
+        var preview = Modal.of(() -> Flex.create(FlexDirection.BLOCK).gap(12).children(
+                GalleryComponents.text(state.projectName.peek(), 18, 600, false),
+                GalleryComponents.text(state.projectNotes.peek().isBlank() ? m.ctNotesHint() : state.projectNotes.peek(),
+                        14, 400, true))).title(m.ctModal()).maxWidth(440).maxHeight(360);
+        return new Overlays(resetDialog, applyDialog, drawer, preview);
+    }
+
+    /// Builds the Controls & Forms page, offering an inspector when the host supports extra windows.
+    static Widget build(GalleryState state, Overlays overlays, @Nullable Runnable openInspector,
                         Consumer<Widget> openSummaryPopup) {
         var m = state.messages();
         var liveBadge = Switch.of(Signal.computed(() -> state.lastControlEvent.get().isEmpty()), empty -> empty
                 ? Box.create()
                 : GalleryComponents.badge(() -> state.lastControlEvent.get(), GalleryComponents.Tone.INFORMATIVE));
-        var popOutBtn = ActionButton.of(m.mwOpen(), () -> state.openSyncedInspector.run())
-                .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
-        var headerTrailing = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(liveBadge, popOutBtn);
+        Widget headerTrailing = liveBadge;
+        if (openInspector != null) {
+            var popOutBtn = ActionButton.of(m.mwOpen(), openInspector)
+                    .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
+            headerTrailing = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(liveBadge, popOutBtn);
+        }
 
         var header = GalleryComponents.pageHeader(m.ctTitle(), null, headerTrailing);
-        var formCard = settingsFormCard(state, openResetDialog, openApplyDialog, openSummaryPopup);
+        var formCard = settingsFormCard(state, overlays.reset()::open, overlays.apply()::open, openSummaryPopup);
         var middleRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START)
                 .children(
                         FlexItem.grow(1).applyTo(buttonsCard(state)),
-                        FlexItem.grow(1).applyTo(overlaysCard(state, openDrawer, openModal)));
+                        FlexItem.grow(1).applyTo(overlaysCard(state, overlays.drawer()::open, overlays.preview()::open)));
         var paletteCard = paletteTokensCard(state);
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
