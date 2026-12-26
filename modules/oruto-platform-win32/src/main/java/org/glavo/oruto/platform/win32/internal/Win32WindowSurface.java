@@ -8,6 +8,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.host.WindowInitialPlacement;
 import org.glavo.oruto.spi.surface.*;
+import org.glavo.oruto.spi.tray.TrayIconImage;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
@@ -120,6 +121,24 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         }
     }
 
+    /// Private HICON shared by the taskbar and caption while the HWND is alive.
+    private MemorySegment icon = NULL;
+
+    /// Updates both WM_SETICON slots before releasing the previously installed icon.
+    @Override public void setWindowIcon(TrayIconImage image) {
+        requireLive();
+        installIcon(Win32Tray.createIcon(image));
+    }
+
+    /// Never destroys borrowed class icons returned by the window procedure.
+    private void installIcon(MemorySegment next) {
+        SendMessageW.result(hwnd, 0x80, 1L, next.address());
+        SendMessageW.result(hwnd, 0x80, 0L, next.address());
+        var previous = icon;
+        icon = next;
+        if (previous.address() != 0) DestroyIcon.number(previous);
+    }
+
     /// Sets the native caption.
     @Override
     public void setTitle(String title) {
@@ -163,6 +182,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
     /// Closes owned HWNDs while their owner is still valid.
     @Override
     void detachOwned() {
+        if (icon.address() != 0) installIcon(NULL);
         destroyChild();
         for (var slot : java.util.List.copyOf(slots)) slot.close();
         for (var popup : popups.toArray(Win32PopupSurface[]::new)) popup.close();

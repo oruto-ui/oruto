@@ -17,6 +17,7 @@ import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.ime.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
+import org.glavo.oruto.spi.tray.TrayIconImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,6 +29,24 @@ import org.junit.jupiter.api.Test;
 final class Win32ImeAndTitlebarTest {
     /// Client size independent of monitor DPI.
     private static final WindowDescriptor WINDOW = new WindowDescriptor("Hidden", new Size(420, 180), true, true);
+
+    /// WM_GETICON reports both the large taskbar icon and small caption icon after replacement.
+    @Test
+    void windowIcons() {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        try (var host = new Win32PlatformHost(); var window = host.createWindow(WINDOW)) {
+            long hwnd = requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
+            long previous = 0;
+            for (int edge : List.of(32, 64)) {
+                window.setWindowIcon(new TrayIconImage(edge, edge, new byte[edge * edge * 4]));
+                long large = host.sendMessage(hwnd, 0x7F, 1, 0);
+                assertNotEquals(0, large);
+                assertNotEquals(previous, large);
+                assertNotEquals(0, host.sendMessage(hwnd, 0x7F, 0, 0));
+                previous = large;
+            }
+        }
+    }
 
     /// All caption buttons, resize edges and transparency are tested with physical screen coordinates.
     @Test

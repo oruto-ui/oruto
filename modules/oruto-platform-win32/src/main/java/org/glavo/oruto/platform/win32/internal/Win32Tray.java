@@ -28,7 +28,7 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
 
     /// Converts straight RGBA to premultiplied BGRA.
     @SuppressWarnings("restricted")
-    private static MemorySegment create(TrayIconImage image) {
+    static MemorySegment createIcon(TrayIconImage image) {
         try (var a = Arena.ofConfined()) {
             int w = image.width(), h = image.height();
             var info = a.allocate(40,4);
@@ -134,7 +134,7 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
             primary=spec.onPrimaryClick();
             items=spec.menu();
             tip=spec.tooltip();
-            handle=create(spec.icon());
+            handle=createIcon(spec.icon());
             try { installed = notifyShell(0,handle,tip); }
             finally { if (!installed) DestroyIcon.number(handle); }
         }
@@ -160,7 +160,7 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
         /// Transfers ownership only after acceptance.
         @Override public void setIcon(TrayIconImage image) {
             if (!installed) return;
-            var next = create(image);
+            var next = createIcon(image);
             try {
                 if (notifyShell(1,next,tip)) {
                     var old = handle;
