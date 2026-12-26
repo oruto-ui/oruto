@@ -8,6 +8,7 @@ import static org.glavo.oruto.platform.macos.internal.MacosStructs.box;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.surface.*;
+import org.glavo.oruto.spi.tray.TrayIconImage;
 import org.glavo.oruto.base.geometry.*;
 import java.util.*;
 import static java.lang.foreign.MemorySegment.NULL;
@@ -140,6 +141,11 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
             }
         }
     }
+    /// The Dock displays one icon shared by the application.
+    @Override public void setWindowIcon(TrayIconImage image) {
+        MacosTray.applyImage(host.loop.app, "setApplicationIconImage:", image, image.width(), image.height());
+    }
+
     /// Changes the native window title.
     @Override public void setTitle(String title) {
         try (var scope = pool()) { send(window,"setTitle:",str(title)); }

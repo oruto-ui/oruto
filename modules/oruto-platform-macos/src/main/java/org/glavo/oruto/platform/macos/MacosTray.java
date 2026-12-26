@@ -13,6 +13,36 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 @NotNullByDefault
 @SuppressWarnings("try")
 final class MacosTray implements TrayCapability, AutoCloseable {
+    /// Copies the RGBA image into AppKit storage at the requested point size.
+    static void applyImage(MemorySegment target, String selector, TrayIconImage image, int width, int height) {
+        try (var a=Arena.ofConfined(); var scope=pool()) {
+            var rgba=a.allocateFrom(JAVA_BYTE,image.rgba8Pixels());
+            var data = NULL;
+            var provider = NULL;
+            var space = NULL;
+            try {
+                data=(MemorySegment)call("CFDataCreate",NULL,rgba,rgba.byteSize());
+                if (data.address()==0) throw new IllegalStateException("Invalid icon CFData");
+                provider=(MemorySegment)call("CGDataProviderCreateWithCFData",data);
+                if (provider.address()==0) throw new IllegalStateException("Invalid icon data provider");
+                space=(MemorySegment)call("CGColorSpaceCreateDeviceRGB");
+                if (space.address()==0) throw new IllegalStateException("Invalid icon color space");
+                var cg=(MemorySegment)call("CGImageCreate",(long)image.width(),(long)image.height(),8L,32L,
+                        4L*image.width(),space,3,provider,NULL,(byte)0,0);
+                if (cg.address()==0) throw new IllegalStateException("Invalid CGImage");
+                try {
+                    var icon=(MemorySegment)msg("ppP",ptr(cls("NSImage"),"alloc"),"initWithCGImage:size:",cg,box(a,width,height));
+                    try { send(target,selector,icon); }
+                    finally { send(icon,"release"); }
+                } finally { call("CGImageRelease",cg); }
+            } finally {
+                if (space.address()!=0) call("CGColorSpaceRelease",space);
+                if (provider.address()!=0) call("CGDataProviderRelease",provider);
+                if (data.address()!=0) call("CFRelease",data);
+            }
+        }
+    }
+
     /// Owning application.
     private final MacosPlatformHost host;
     /// Retained action target.
@@ -95,32 +125,7 @@ final class MacosTray implements TrayCapability, AutoCloseable {
         /// Copies RGBA bytes into a CoreGraphics-owned image at 18 logical points.
         @Override public void setIcon(TrayIconImage image) {
             if (!items.contains(this)) return;
-            try (var a=Arena.ofConfined(); var scope=pool()) {
-                var rgba=a.allocateFrom(JAVA_BYTE,image.rgba8Pixels());
-                var data = NULL;
-                var provider = NULL;
-                var space = NULL;
-                try {
-                    data=(MemorySegment)call("CFDataCreate",NULL,rgba,rgba.byteSize());
-                    if (data.address()==0) throw new IllegalStateException("Invalid tray CFData");
-                    provider=(MemorySegment)call("CGDataProviderCreateWithCFData",data);
-                    if (provider.address()==0) throw new IllegalStateException("Invalid tray data provider");
-                    space=(MemorySegment)call("CGColorSpaceCreateDeviceRGB");
-                    if (space.address()==0) throw new IllegalStateException("Invalid tray color space");
-                    var cg=(MemorySegment)call("CGImageCreate",(long)image.width(),(long)image.height(),8L,32L,
-                            4L*image.width(),space,3,provider,NULL,(byte)0,0);
-                    if (cg.address()==0) throw new IllegalStateException("Invalid tray image");
-                    try {
-                        var icon=(MemorySegment)msg("ppP",ptr(cls("NSImage"),"alloc"),"initWithCGImage:size:",cg,box(a,18,18));
-                        try { send(button,"setImage:",icon); }
-                        finally { send(icon,"release"); }
-                    } finally { call("CGImageRelease",cg); }
-                } finally {
-                    if (space.address()!=0) call("CGColorSpaceRelease",space);
-                    if (provider.address()!=0) call("CGDataProviderRelease",provider);
-                    if (data.address()!=0) call("CFRelease",data);
-                }
-            }
+            applyImage(button, "setImage:", image, 18, 18);
         }
 
         /// Rebuilds the menu, retaining enabled and checked states.
