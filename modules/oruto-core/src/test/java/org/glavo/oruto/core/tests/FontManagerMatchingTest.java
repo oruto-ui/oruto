@@ -27,6 +27,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -55,6 +56,7 @@ final class FontManagerMatchingTest {
         manager.close();
         assertNull(manager.resolveFace(id));
         assertThrows(IllegalStateException.class, () -> manager.registerFace("Fixture", face));
+        assertThrows(IllegalStateException.class, () -> manager.onMissingGlyph(null));
     }
 
     /// Repackages the common test outlines with a Han glyph, requested OS/2 style and optional weight axis.
@@ -111,6 +113,59 @@ final class FontManagerMatchingTest {
 
     /// A private catalog prevents accidental use of machine-specific faces.
     private static FontManager empty() { return new FontManager(new SystemFontCatalog(List.of(), Map.of())); }
+
+    /// Cached misses preserve the primary .notdef until a new chain discovers the registered fallback.
+    @Test void missingGlyphNotification() {
+        try (var manager = empty()) {
+            manager.registerFace("Latin", TestFonts.face());
+            var misses = new ArrayList<Integer>();
+            manager.onMissingGlyph(misses::add);
+            var chain = manager.resolveChain(List.of("Latin"), 400, NORMAL, FontSynthesis.ALL, US);
+            assertNotEquals(0, chain.resolve('A').face().glyphId('A'));
+            assertTrue(misses.isEmpty());
+
+            var missing = chain.resolve(0x4e2d);
+            assertSame(chain.entries().getFirst(), missing);
+            assertEquals(0, missing.face().glyphId(0x4e2d));
+            assertSame(missing, chain.resolve(0x4e2d));
+            assertEquals(List.of(0x4e2d), misses);
+
+            var han = manager.registerFace("Han", face(400, NORMAL));
+            var updated = manager.resolveChain(List.of("Latin"), 400, NORMAL, FontSynthesis.ALL, US);
+            assertEquals(han, updated.resolve(0x4e2d).id());
+            assertEquals(List.of(0x4e2d), misses);
+        }
+    }
+
+    /// Replacing the listener gives new requests a fresh cache and detaches the previous callback.
+    @Test void replaceMissingGlyphListener() {
+        try (var manager = empty()) {
+            manager.registerFace("Latin", TestFonts.face());
+            var first = new ArrayList<Integer>();
+            var second = new ArrayList<Integer>();
+            manager.onMissingGlyph(first::add);
+            manager.resolveChain(List.of("Latin"), 400, NORMAL, FontSynthesis.ALL, US).resolve(0x4e2d);
+            manager.onMissingGlyph(second::add);
+            var chain = manager.resolveChain(List.of("Latin"), 400, NORMAL, FontSynthesis.ALL, US);
+            chain.resolve(0x4e2d);
+            manager.onMissingGlyph(null);
+            chain.resolve(0x4e2e);
+            assertEquals(List.of(0x4e2d), first);
+            assertEquals(List.of(0x4e2d), second);
+        }
+    }
+
+    /// An unsuccessful color probe still has a usable monochrome glyph despite incomplete index data.
+    @Test void monochromeGlyphIsNotMissing(@TempDir Path dir) throws IOException {
+        var file = Files.write(dir.resolve("han.ttf"), fixture(400, NORMAL, false));
+        var descriptor = new SystemFontDescriptor("Han", 400, false, false, file, 0, 1L, 0, 0,
+                false, false, false, List.of());
+        try (var manager = new FontManager(new SystemFontCatalog(List.of(descriptor), Map.of()))) {
+            manager.onMissingGlyph(cp -> fail("Unexpected missing glyph for " + cp));
+            var chain = manager.resolveChain(List.of("Han"), 400, NORMAL, FontSynthesis.ALL, US);
+            assertNotEquals(0, chain.resolve(0x4e2d, true).face().glyphId(0x4e2d));
+        }
+    }
 
     /// CSS searches toward 500 first only for requests inside the 400–500 interval.
     @Test void weightOrder() {

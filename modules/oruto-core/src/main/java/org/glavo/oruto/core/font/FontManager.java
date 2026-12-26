@@ -21,6 +21,7 @@ import java.nio.file.StandardOpenOption;
 import java.text.Normalizer;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.IntConsumer;
 
 /// Shared application and system font catalog. Close after the last layout and render
 /// consumers finish using its borrowed faces, fallback chains and glyph resolvers.
@@ -75,6 +76,18 @@ public final class FontManager implements AutoCloseable {
     private final Map<WebFontFaceSource, Loaded> slices = new IdentityHashMap<>();
     /// Blank line metrics when the catalog contains only CSS slices.
     private @Nullable FontEntry missing;
+    /// Receives uncached misses after synchronous fallback is exhausted.
+    private @Nullable IntConsumer missingGlyphListener;
+
+    /// Reports missing code points synchronously during layout. Pass `null` to stop reporting.
+    /// Schedule font loading for later. The listener must not resolve fonts or modify this manager.
+    /// Existing chains retain their cached misses. Resolve a new chain after registering a face.
+    public synchronized void onMissingGlyph(@Nullable IntConsumer listener) {
+        ensureOpen();
+        if (missingGlyphListener == listener) return;
+        missingGlyphListener = listener;
+        chains.clear();
+    }
 
     /// Registers metadata only. A matching character opens the source at most once.
     public synchronized void registerWebFont(WebFontFaceSource source) {
@@ -334,7 +347,7 @@ public final class FontManager implements AutoCloseable {
         var fixed = List.copyOf(entries.values());
         return new FontFallbackChain(fixed, (cp, emoji) -> {
             var found = fallback.isEmpty() ? null : slice(fallback, fixed, request, entries, cp);
-            return found != null ? found : discover(request, entries, cp, emoji);
+            return found != null ? found : discover(request, entries, fixed, cp, emoji);
         }, preferred.isEmpty() ? null : (cp, emoji) -> slice(preferred, fixed, request, entries, cp));
     }
 
@@ -441,7 +454,7 @@ public final class FontManager implements AutoCloseable {
 
     /// Uses only index data to order last-resort probes. The chain caches both hits and misses.
     private synchronized @Nullable FontEntry discover(Request request, Map<FontResourceId, FontEntry> instances,
-                                                       int cp, boolean emoji) {
+                                                       @Unmodifiable List<FontEntry> fixed, int cp, boolean emoji) {
         ensureOpen();
         var order = new HashMap<String, Integer>();
         if (cp >= 0x1800 && cp <= 0x18af || request.locale.getScript().equals("Mong")) {
@@ -460,6 +473,13 @@ public final class FontManager implements AutoCloseable {
             if (loaded != null && loaded.face.glyphId(cp) != 0) {
                 return instances.computeIfAbsent(loaded.id, ignored -> instance(loaded, request));
             }
+        }
+        if (missingGlyphListener != null) {
+            // A color probe can follow a monochrome hit even when the catalog omits its range.
+            if (emoji) {
+                for (var entry : fixed) if (entry.face().glyphId(cp) != 0) return null;
+            }
+            missingGlyphListener.accept(cp);
         }
         return null;
     }
@@ -508,6 +528,7 @@ public final class FontManager implements AutoCloseable {
         catalog.clear();
         families.clear();
         chains.clear();
+        missingGlyphListener = null;
         closed = true;
         if (arena != null) arena.close();
     }
