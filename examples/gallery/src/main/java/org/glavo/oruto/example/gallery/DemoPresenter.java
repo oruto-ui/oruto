@@ -13,7 +13,6 @@ import org.glavo.oruto.base.resource.VariationCoordinates;
 import org.glavo.oruto.scene.PathSink;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
-import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.host.FallbackSurfacePresenter;
 import org.glavo.oruto.core.host.SurfacePresenter;
@@ -35,36 +34,12 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Session lookup shared by CPU and GPU rendering threads.
     volatile @Nullable WindowHostSession session;
 
-    /// Borrows an immutable snapshot for the software renderer.
-    private @Nullable ImageView externalImage(ExternalSurfaceId id) {
-        @Nullable var frame = session == null ? null : session.resolveExternalPixelFrame(id);
-        if (frame == null) return null;
-        @Nullable var format = switch (frame.format()) {
-            case RGBA8_UNORM -> CpuPixelFormat.RGBA8_UNORM;
-            case BGRA8_UNORM -> CpuPixelFormat.BGRA8_UNORM;
-            default -> null;
-        };
-        return format == null ? null : new ImageView(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
-                format, frame.premultipliedAlpha() ? CpuAlphaMode.PREMULTIPLIED : CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
-    }
-
-    /// Resolves offscreen hardware 3D passes and imported handles before falling back to pixel rows.
+    /// Retires detached 3D producers on the presentation thread.
     private @Nullable GpuExternalSurface externalTexture(ExternalSurfaceId id) {
-        if (session == null) return null;
-        if (device != null) {
-            session.drainRetiredExternal3d(device.deviceGeneration());
-            if (device.capabilities().supports3dDepthPass()) {
-                @Nullable var f3d = session.resolveExternal3dFrame(id);
-                if (f3d != null) {
-                    return new GpuExternalSurface.Rendered3d(f3d.width(), f3d.height(), f3d.revision(),
-                            (dev, enc, col, dep) -> f3d.producer().render(dev, enc, col, dep));
-                }
-            }
-        }
-        @Nullable var shared = session.resolveExternalSharedFrame(id);
-        if (shared != null) return new GpuExternalSurface.SharedSurface(shared);
-        @Nullable var frame = session.resolveExternalPixelFrame(id);
-        return frame == null ? null : new GpuExternalSurface.PixelSurface(frame);
+        @Nullable var attached = session;
+        if (attached == null) return null;
+        if (device != null) attached.drainRetiredExternal3d(device.deviceGeneration());
+        return GallerySurfaces.texture(attached, id, device != null && device.capabilities().supports3dDepthPass());
     }
 
     /// Primary surface, shared with the UI session.
@@ -104,7 +79,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         if (hal != null && remote == null) resetSurface();
         cpu = ThreadLocal.withInitial(() -> {
             var presenter = new CpuSurfacePresenter(new RenderResources(
-                    data.images(), data.glyphs(), data.colors(), this::externalImage));
+                    data.images(), data.glyphs(), data.colors(), id -> GallerySurfaces.image(session, id)));
             cpus.add(presenter);
             return presenter;
         });
