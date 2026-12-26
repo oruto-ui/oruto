@@ -115,7 +115,7 @@ public final class Software3dRasterizer {
             if (outside(node.mesh().bounds(), mvp, i)) continue;
             transforms[i] = mvp;
             if (node.material().transparent()) {
-                float distance = node.worldBounds().center().sub(camPos).lengthSquared();
+                float distance = distanceSquared(node, camPos);
                 // Nonnegative float bits sort by distance. The original index breaks ties stably.
                 order[--translucent] = ((long) ~Float.floatToIntBits(distance) << 32) | i;
             } else {
@@ -166,6 +166,23 @@ public final class Software3dRasterizer {
         return a * ((a >= 0) == high ? hi.x() : lo.x())
                 + b * ((b >= 0) == high ? hi.y() : lo.y())
                 + c * ((c >= 0) == high ? hi.z() : lo.z()) + d;
+    }
+
+    /// Matches world-box center sorting without constructing intermediate boxes for affine transforms.
+    private static float distanceSquared(Node3d node, Vec3 eye) {
+        var m = node.transform();
+        var b = node.mesh().bounds();
+        if (m.m30 == 0 && m.m31 == 0 && m.m32 == 0 && m.m33 == 1 && !b.isEmpty()) {
+            float x = (bound(b, m.m00, m.m01, m.m02, m.m03, false)
+                    + bound(b, m.m00, m.m01, m.m02, m.m03, true)) * 0.5f - eye.x();
+            float y = (bound(b, m.m10, m.m11, m.m12, m.m13, false)
+                    + bound(b, m.m10, m.m11, m.m12, m.m13, true)) * 0.5f - eye.y();
+            float z = (bound(b, m.m20, m.m21, m.m22, m.m23, false)
+                    + bound(b, m.m20, m.m21, m.m22, m.m23, true)) * 0.5f - eye.z();
+            float d = x * x + y * y + z * z;
+            if (Float.isFinite(d)) return d;
+        }
+        return node.worldBounds().center().sub(eye).lengthSquared();
     }
 
     /// Rejects boxes wholly outside the canonical clip volume, including nodes behind the eye.
