@@ -6,6 +6,7 @@ import cloud.oruto.scene3d.math.Mat4;
 import cloud.oruto.scene3d.math.Vec3;
 import cloud.oruto.scene3d.mesh.Mesh3d;
 import cloud.oruto.scene3d.mesh.Primitives3d;
+import cloud.oruto.spi.gpu.GpuFilterMode;
 import cloud.oruto.spi.gpu.GpuTopology;
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
@@ -49,6 +50,8 @@ public class Software3dBenchmark {
     private boolean alternate;
     /// Long narrow faces occupying only a fraction of their screen bounds.
     private final Scene3d strips = diagonals();
+    /// Bilinear texture samples on a low-polygon sphere.
+    private final Scene3d textured = textured();
     /// Geometry outside the frustum.
     private final Scene3d hidden = sphere(dense, 8);
     /// Overlapping translucent surfaces on a transparent background.
@@ -87,6 +90,17 @@ public class Software3dBenchmark {
             mesh.quad(j, j + 1, j + 2, j + 3);
         }
         var node = Node3d.of("strips", mesh.build(), Material3d.DEFAULT_UNLIT, Mat4.IDENTITY);
+        return new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));
+    }
+
+    /// Uses an odd-sized texture to exercise wrapping without a power-of-two assumption.
+    private static Scene3d textured() {
+        var rgba = new byte[257 * 193 * 4];
+        new java.util.Random(413).nextBytes(rgba);
+        for (int i = 3; i < rgba.length; i += 4) rgba[i] = -1;
+        var texture = Texture3d.ofRgba8(257, 193, rgba, GpuFilterMode.LINEAR);
+        var material = Material3d.builder().lit(false).albedoTexture(texture).build();
+        var node = Node3d.of("texture", Primitives3d.uvSphere(1, 32, 32), material, Mat4.IDENTITY);
         return new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));
     }
 
@@ -137,6 +151,13 @@ public class Software3dBenchmark {
     @Benchmark
     public MemorySegment diagonalStrips() {
         renderer.render(strips, WIDTH, HEIGHT, target);
+        return target;
+    }
+
+    /// Renders perspective-correct bilinear texture samples.
+    @Benchmark
+    public MemorySegment texturedSphere() {
+        renderer.render(textured, WIDTH, HEIGHT, target);
         return target;
     }
 
