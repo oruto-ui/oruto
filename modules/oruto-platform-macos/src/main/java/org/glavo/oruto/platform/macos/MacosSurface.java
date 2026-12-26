@@ -134,8 +134,7 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
                     send(createdView,"release");
                 }
                 if (createdWindow.address()!=0) {
-                    send(createdWindow,"orderOut:",NULL);
-                    send(createdWindow,"close");
+                    closeWindow(createdWindow);
                     send(createdWindow,"release");
                 }
                 host.surfaces.remove(this);
@@ -320,6 +319,13 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
         transition(SurfaceLifecycleState.ACTIVE);
         requestWakeup();
     }
+    /// Detaches the Java-backed view even if AppKit retains the closed window.
+    private static void closeWindow(MemorySegment window) {
+        send(window,"orderOut:",NULL);
+        msg("bp",window,"makeFirstResponder:",NULL);
+        send(window,"setContentView:",NULL);
+        send(window,"close");
+    }
     /// Unroutes callbacks before releasing native objects.
     @Override public void close() {
         if (state==SurfaceLifecycleState.CLOSED) return;
@@ -335,8 +341,7 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
                 MacosClasses.ROUTES.remove(delegate.address());
                 MacosClasses.ROUTES.remove(view.address());
                 pixels.clear();
-                send(window,"orderOut:",NULL);
-                send(window,"close");
+                closeWindow(window);
                 send(delegate,"release");
                 send(view,"release");
                 send(window,"release");

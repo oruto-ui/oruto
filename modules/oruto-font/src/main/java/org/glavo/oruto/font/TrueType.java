@@ -152,8 +152,8 @@ final class TrueType {
         int limit = s.points + n;
         for (int i = s.points; i < limit; ) {
             require(p < end);
-            int flag = u8(glyf, p++);
-            require((flag & 128) == 0);
+            // Some installed fonts set the reserved high bit. It carries no point or delta data.
+            int flag = u8(glyf, p++) & 0x7f;
             int copies = 1;
             if ((flag & 8) != 0) {
                 require(p < end);

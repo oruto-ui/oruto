@@ -51,6 +51,18 @@ class TrueTypeGlyphOutlineTest {
         assertThrows(IndexOutOfBoundsException.class, () -> wide.emitOutline(2, 10, true, flipped));
     }
 
+    /// The reserved high bit does not affect ordinary or repeated point flags.
+    @Test
+    void reservedPointFlag() {
+        var ordinary = simple(0x81, 1, 1, 1);
+        var repeated = cat(words(1, 0, 0, 200, 400, 3, 0), bytes(0x89, 3),
+                words(0, 200, 0, -200, 0, 0, 400, 0));
+        var face = FontFace.parse(new TestFontBuilder().glyphs(false, new byte[0], rectangle(), ordinary, repeated).build());
+        var expected = outline(face, 1);
+        assertArrayEquals(expected.coords, outline(face, 2).coords);
+        assertArrayEquals(expected.coords, outline(face, 3).coords);
+    }
+
     /// Checks translation, independent scales, rotation, point matching and nesting.
     @Test
     void components() {
@@ -89,7 +101,7 @@ class TrueTypeGlyphOutlineTest {
         for (var glyph : new byte[][]{composite(3, 1, 0, 0), composite(3, 12, 0, 0),
                 composite(1, 0, 4, 0), words(1, 0, 0, 0, 0, 3, 500),
                 words(2, 0, 0, 0, 0, 3, 2, 0), cat(words(1, 0, 0, 0, 0, 1, 0), bytes(9, 2)),
-                Arrays.copyOf(rectangle(), 20)}) {
+                cat(words(1, 0, 0, 0, 0, 1, 0), bytes(0xb9, 2)), Arrays.copyOf(rectangle(), 20)}) {
             reject(new TestFontBuilder().glyphs(false, new byte[0], glyph, rectangle()));
         }
         var chain = new byte[19][];

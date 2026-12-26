@@ -2,13 +2,16 @@ package org.glavo.oruto.platform.macos.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.host.*;
+import org.glavo.oruto.spi.nativeview.NativeViewHostCapability;
 import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.base.geometry.*;
 
+import java.lang.foreign.MemorySegment;
 import java.util.*;
 
 import org.glavo.oruto.platform.macos.*;
 import org.glavo.oruto.platform.macos.internal.MacosVersion;
+import static org.glavo.oruto.platform.macos.internal.MacosObjc.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import org.glavo.oruto.core.UiRuntime;
@@ -25,12 +28,42 @@ import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 public final class MacosLiveSmoke {
     /// Static launcher only.
     private MacosLiveSmoke() {}
+
+    /// Installs a native menu on the AppKit thread and verifies idempotent removal.
+    private static void checkApplicationMenu(MacosPlatformHost host) {
+        var bridge = Objects.requireNonNull(host.queryCapability(AppMenuCapability.class));
+        var item = new AppMenuItem("save", "Save", "Ctrl+S", false, true, false, List.of());
+        bridge.setApplicationMenu(List.of(new AppMenu("File", List.of(item))), id -> {});
+        bridge.clearApplicationMenu();
+        bridge.clearApplicationMenu();
+    }
+
+    /// A retained NSWindow must no longer reference the closed surface's callback receiver.
+    private static void checkWindowTeardown(MacosPlatformHost host, WindowDescriptor descriptor) {
+        var surface = host.createWindow(descriptor);
+        var parent = Objects.requireNonNull(surface.queryCapability(NativeViewHostCapability.class));
+        var view = MemorySegment.ofAddress(parent.parentNativeHandle());
+        var window = ptr(ptr(view, "window"), "retain");
+        try {
+            assertEquals(view.address(), ptr(window, "contentView").address());
+            surface.close();
+            assertNotEquals(view.address(), ptr(window, "contentView").address());
+            assertNotEquals(view.address(), ptr(window, "firstResponder").address());
+        } finally {
+            send(window, "release");
+        }
+    }
+
     /// Exercises hidden windows, native panels and a worker wakeup.
+    @SuppressWarnings("try")
     public static void main(String[] args) throws InterruptedException {
         var errors=new ArrayList<Throwable>();
         var descriptor=new WindowDescriptor("AppKit smoke",new Size(240,140),true,true);
-        try (var host=new MacosPlatformHost()) {
+        // Drain objects created outside the event loop while Java callbacks can still run.
+        try (var host=new MacosPlatformHost(); var scope=pool()) {
             host.setUncaughtUpcallHandler(errors::add);
+            checkApplicationMenu(host);
+            checkWindowTeardown(host, descriptor);
             assertNotNull(host.queryCapability(SystemAppearanceCapability.class));
             @Nullable var controllers = host.queryCapability(org.glavo.oruto.spi.controller.ControllerCapability.class);
             if (controllers != null) {

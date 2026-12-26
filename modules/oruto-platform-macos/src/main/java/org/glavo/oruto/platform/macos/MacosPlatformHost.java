@@ -128,6 +128,8 @@ public final class MacosPlatformHost implements PlatformHost {
             if (tray != null) tray.close();
             if (shortcuts != null) shortcuts.close();
             loop.requestExit();
+            // There may be no further AppKit turn to commit pending layer changes before JVM shutdown.
+            send(cls("CATransaction"),"flush");
         }
     }
 }

@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  windows-x64:
+  windows-x86-64:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -40,8 +40,16 @@ jobs:
         with:
           node-version: '24'
       - run: chmod +x gradlew && ./gradlew check --configuration-cache
+      - name: Show macOS JVM crash frames
+        if: failure()
+        run: |
+          find . -type f -name 'hs_err_pid*.log' -exec awk '
+            /^Current thread / { print }
+            /^Native frames:/ { frames = 1 }
+            frames { print; if (/^$/ || ++lines >= 40) exit }
+          ' {} \;
 
-  linux-x64:
+  linux-x86-64:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

@@ -23,6 +23,23 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Hidden window and live browser exercises with a bounded message pump.
 @NotNullByDefault
 class WebView2LiveTest {
+    /// Allows a cold browser profile to start without extending the checks on a loaded page.
+    @NotNullByDefault
+    private static final class PageTimeout {
+        /// Deadline on the event loop's monotonic clock.
+        private long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+
+        /// Starts the interaction timeout once the initial document is ready.
+        void pageReady() {
+            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        }
+
+        /// Whether the current phase has timed out.
+        boolean expired() {
+            return System.nanoTime() - deadline >= 0;
+        }
+    }
+
     /// Slot contract is independent of the optional browser runtime.
     static void slot(PlatformHost host) {
         try (var window = host.createWindow(new WindowDescriptor("Slots", new Size(200, 160), true, true))) {
@@ -107,16 +124,17 @@ class WebView2LiveTest {
             session.mount(new WebViewWidget(controller));
             assertEquals(id, controller.activeEngineId());
             try (var timer = Executors.newSingleThreadScheduledExecutor()) {
-                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                var timeout = new PageTimeout();
                 timer.scheduleWithFixedDelay(() -> loop.post(() -> {
                     try {
                         var state = controller.state().get();
-                        if (System.nanoTime() >= deadline)
+                        if (timeout.expired())
                             fail("Timed out " + state + " ready=" + ready + " reply=" + reply + " script=" + result);
                         if (state.loading()) return;
                         if (state.title().equals("Custom Scheme")) { loop.requestExit(); return; }
                         if (!state.title().equals("Oruto WebView2") || ready.get() == null) return;
                         if (result.get() == null) {
+                            timeout.pageReady();
                             result.set(controller.evaluateJs("21 * 2"));
                             controller.postMessage("ping", "world");
                         } else if (result.get().isDone() && "world".equals(reply.get())) {
@@ -175,16 +193,17 @@ class WebView2LiveTest {
                 assertTrue(order.size() >= 2, "Expected WebView child slot above presentation child");
                 int[] stage = {0};
                 try (var timer = Executors.newSingleThreadScheduledExecutor()) {
-                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                    var timeout = new PageTimeout();
                     timer.scheduleWithFixedDelay(() -> loop.post(() -> {
                         try {
                             var state = controller.state().get();
-                            if (System.nanoTime() >= deadline) {
+                            if (timeout.expired()) {
                                 fail("Timed out stage=" + stage[0] + " state=" + state
                                         + " before=" + sizedBefore + " after=" + sizedAfter);
                             }
                             if (state.loading() || !state.title().equals("Visible Check")) return;
                             if (stage[0] == 0) {
+                                timeout.pageReady();
                                 sizedBefore.set(controller.evaluateJs("innerWidth > 0 && innerHeight > 0"));
                                 stage[0] = 1;
                             } else if (stage[0] == 1 && sizedBefore.get().isDone()) {

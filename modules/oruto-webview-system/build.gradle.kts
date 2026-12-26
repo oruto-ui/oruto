@@ -16,6 +16,7 @@ tasks.compileTestJava {
     options.compilerArgs.addAll(exportsForTests)
 }
 tasks.test {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
     jvmArgs(exportsForTests)
     jvmArgs("--enable-native-access=org.glavo.oruto.webview.system,org.glavo.oruto.platform.win32,org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg")
