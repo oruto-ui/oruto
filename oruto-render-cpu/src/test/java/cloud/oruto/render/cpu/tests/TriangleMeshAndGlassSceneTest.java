@@ -46,6 +46,28 @@ class TriangleMeshAndGlassSceneTest {
         }
     }
 
+    /// Dense and sparse index sets can share a frame without mixing transforms or colors.
+    @Test void meshOffsets() {
+        var sparse = TriangleMesh.of(new float[]{0, 0, 1, 1, 32, 0, 42, 8, 0, 32}, null,
+                new int[]{-1, 0, -1, 0, -1}, new int[]{0, 2, 4}, null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 1);
+        var shared = TriangleMesh.of(new float[]{0, 0, 32, 0, 32, 32, 0, 32}, null,
+                new int[]{0xff0000ff, 0xff0000ff, 0xff0000ff, 0xff0000ff}, new int[]{0, 1, 2, 0, 2, 3},
+                null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 1);
+        var pixels = RenderFixtures.render(DisplayList.record(c -> {
+            c.drawTriangleMesh(sparse);
+            c.withTransform(Affine.translate(32, 0), v -> v.drawTriangleMesh(shared));
+            c.withTransform(Affine.translate(64, 0), v -> v.drawTriangleMesh(sparse));
+        }));
+        for (int x = 0; x < 96; x++) {
+            int p = (96 + x) * 4;
+            boolean center = x >= 32 && x < 64;
+            int expected = center || x % 32 < 30 ? 255 : 0;
+            assertEquals(expected, pixels[p] & 255);
+            assertEquals(center ? 0 : expected, pixels[p + 1] & 255);
+            assertEquals(expected, pixels[p + 3] & 255);
+        }
+    }
+
     /// Records the texture and all pixels needed by a displaced sample.
     @Test void dependencies() {
         var id = new ImageResourceId(42);

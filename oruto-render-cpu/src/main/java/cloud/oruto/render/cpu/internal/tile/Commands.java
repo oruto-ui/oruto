@@ -22,6 +22,7 @@ import cloud.oruto.scene.ImageSampling;
 import cloud.oruto.scene.Path;
 import cloud.oruto.scene.SolidBrush;
 import cloud.oruto.scene.Stroke;
+import cloud.oruto.scene.TriangleMesh;
 import cloud.oruto.scene.geometry.PathFlattener;
 import cloud.oruto.scene.geometry.StrokeExpander;
 import java.util.Arrays;
@@ -62,24 +63,47 @@ final class Commands extends CommandTable {
     float[] vertices = new float[0];
     /// Live vertex count in {@link #vertices} (8 floats per vertex).
     private int vertexCount;
+    /// Offsets of indexed position, UV and color data for each triangle.
+    int[] corners = new int[0];
+    /// Live corner offsets in this frame.
+    private int cornerCount;
     /// Active layer command indices for O(1) push/pop pairing.
     private int[] layerStack = new int[16];
     /// Current depth in {@link #layerStack}.
     private int layerDepth;
 
-    /// Bins individual triangles with device-space bounds.
-    @Override public void drawTriangleMesh(cloud.oruto.scene.TriangleMesh mesh) {
+    /// Appends a physical position, texture coordinate and premultiplied linear color.
+    private void vertex(TriangleMesh mesh, int id) {
+        int p = vertexCount * 8;
+        float x = mesh.x(id), y = mesh.y(id);
+        vertices[p] = (float) (matrix[m] * x + matrix[m + 1] * y + matrix[m + 2]);
+        vertices[p + 1] = (float) (matrix[m + 3] * x + matrix[m + 4] * y + matrix[m + 5]);
+        vertices[p + 2] = mesh.u(id);
+        vertices[p + 3] = mesh.v(id);
+        int rgba = mesh.rgba8(id);
+        float alpha = (rgba >>> 24) / 255f;
+        for (int c = 0; c < 3; c++) vertices[p + 4 + c] = Color.srgb8ToLinear((rgba >>> (c * 8)) & 255) * alpha;
+        vertices[p + 7] = alpha;
+        vertexCount++;
+    }
+
+    /// Shares transformed vertices within an indexed draw and skips unused sparse input ranges.
+    @Override public void drawTriangleMesh(TriangleMesh mesh) {
         if (!visible(mesh.bounds())) return;
         @Nullable var source = mesh.textureId() == null ? null : resources.images().resolve(mesh.textureId());
         if (mesh.textureId() != null && source == null) return;
-        for (int j = 0; j < mesh.triangleCount(); j++) {
+        int n = mesh.triangleCount() * 3, base = vertexCount;
+        int size = Math.multiplyExact(Math.addExact(vertexCount, Math.min(n, mesh.vertexCount())), 8);
+        if (vertices.length < size) vertices = Arrays.copyOf(vertices, Math.max(size, vertices.length * 2));
+        int end = Math.addExact(cornerCount, n);
+        if (corners.length < end) corners = Arrays.copyOf(corners, Math.max(end, corners.length * 2));
+        boolean indexed = mesh.vertexCount() <= n;
+        if (indexed) {
+            for (int j = 0; j < mesh.vertexCount(); j++) vertex(mesh, j);
+        }
+        for (int j = 0; j < n; j += 3) {
             int i = command(MESH);
-            int base = vertexCount * 8;
-            if (vertices.length < base + 24) {
-                vertices = Arrays.copyOf(vertices, Math.max(base + 24, Math.max(192, vertices.length * 2)));
-            }
-            first[i] = base;
-            vertexCount += 3;
+            first[i] = cornerCount;
             image[i] = source;
             sampling[i] = mesh.sampling();
             sx[i] = sy[i] = 0;
@@ -91,22 +115,15 @@ final class Commands extends CommandTable {
             top[i] = height;
             right[i] = bottom[i] = 0;
             for (int k = 0; k < 3; k++) {
-                int id = mesh.index(j*3+k), p = base+k*8;
-                float x = mesh.x(id), y = mesh.y(id);
-                float px = (float)(matrix[m]*x + matrix[m+1]*y + matrix[m+2]);
-                float py = (float)(matrix[m+3]*x + matrix[m+4]*y + matrix[m+5]);
-                left[i] = Math.min(left[i], (int)Math.floor(px));
-                top[i] = Math.min(top[i], (int)Math.floor(py));
-                right[i] = Math.max(right[i], (int)Math.ceil(px));
-                bottom[i] = Math.max(bottom[i], (int)Math.ceil(py));
-                vertices[p] = px;
-                vertices[p+1] = py;
-                vertices[p+2] = mesh.u(id);
-                vertices[p+3] = mesh.v(id);
-                int rgba = mesh.rgba8(id);
-                float alpha = (rgba >>> 24)/255f;
-                for (int c = 0; c < 3; c++) vertices[p+4+c] = Color.srgb8ToLinear((rgba >>> (c*8)) & 255)*alpha;
-                vertices[p+7] = alpha;
+                int id = mesh.index(j + k);
+                int p = (indexed ? base + id : vertexCount) * 8;
+                if (!indexed) vertex(mesh, id);
+                corners[cornerCount++] = p;
+                float px = vertices[p], py = vertices[p + 1];
+                left[i] = Math.min(left[i], (int) Math.floor(px));
+                top[i] = Math.min(top[i], (int) Math.floor(py));
+                right[i] = Math.max(right[i], (int) Math.ceil(px));
+                bottom[i] = Math.max(bottom[i], (int) Math.ceil(py));
             }
         }
     }
@@ -143,7 +160,7 @@ final class Commands extends CommandTable {
         workB = height;
         localGlyphs = !resources.colors().mayDrawOutsideRun();
         workDepth = -1;
-        count = vertexCount = layerDepth = 0;
+        count = vertexCount = cornerCount = layerDepth = 0;
         strips.reset();
         gradients.begin();
         @Nullable Object key = resources.glyphs().glyphCacheKey();

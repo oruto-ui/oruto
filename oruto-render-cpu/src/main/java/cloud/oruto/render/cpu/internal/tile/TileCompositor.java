@@ -289,7 +289,8 @@ final class TileCompositor {
     /// Interpolates straight UVs and linear premultiplied colors.
     private void triangle(int i, int l, int top, int r, int bottom, float @Nullable [] mask) {
         float[] v = t.vertices;
-        int a = t.first[i], b = a+8, c = a+16;
+        int first = t.first[i];
+        int a = t.corners[first], b = t.corners[first + 1], c = t.corners[first + 2];
         double area = edge(v, a, b, v[c], v[c+1]);
         if (area == 0) return;
         if (area < 0) {
