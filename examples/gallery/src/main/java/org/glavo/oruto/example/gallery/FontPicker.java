@@ -543,6 +543,7 @@ final class FontPicker {
                 selected.get();
                 labelRef[0] = labelSupplier.get();
                 state.uiFontFamily.get();
+                state.theme.get();
                 activeAnchor.get();
                 if (button.isMounted()) {
                     cx.runtime().scheduleAfterCommit(() -> {
