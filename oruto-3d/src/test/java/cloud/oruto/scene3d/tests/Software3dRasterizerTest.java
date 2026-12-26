@@ -266,6 +266,30 @@ class Software3dRasterizerTest {
         }
     }
 
+    /// Each projected slab contributes once, even along a diagonal with nonintegral endpoints.
+    @Test
+    void translucentSlabDiagonals() {
+        var camera = new PerspectiveCamera(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.UNIT_Y,
+                (float) Math.toRadians(45), 0.1f, 100);
+        var red = Material3d.builder().lit(false).transparent(true).baseColor(Color.srgb(1, 0, 0, 0.25f)).build();
+        var model = Mat4.scale(1.5f, 1.5f, 0.05f);
+        var far = Node3d.of("far", Primitives3d.cube(1), red, model);
+        var near = far.withTransform(Mat4.translation(0, 0, 0.3f).multiply(model));
+        var scene = new Scene3d(camera, LightRig3d.STUDIO_DEFAULT, Color.TRANSPARENT, List.of(far, near));
+        double scale = 0.75 * 300 / Math.tan(Math.PI / 8);
+        double inner = scale / (3 - 0.025), outer = scale / (3 - 0.325);
+        for (int lanes : new int[]{1, 4}) {
+            int[] pixels = new Software3dRasterizer(lanes).render(scene, 800, 600);
+            for (int y = 0; y < 600; y++) {
+                for (int x = 0; x < 800; x++) {
+                    double radius = Math.max(Math.abs(x + 0.5 - 400), Math.abs(y + 0.5 - 300));
+                    int expected = radius < inner ? 0x70000070 : radius < outer ? 0x40000040 : 0;
+                    assertEquals(expected, pixels[y * 800 + x]);
+                }
+            }
+        }
+    }
+
     /// Perspective depth sorting preserves ties and respects intervening depth-disabled draws.
     @Test
     void perspectiveSlabs() {
