@@ -59,7 +59,8 @@ final class WebGpuTexture implements GpuTexture {
         if (stride < row || pixels.byteSize() < (long) (h - 1) * stride + row) {
             throw new IllegalArgumentException("Invalid source rows");
         }
-        if (format() == GpuTextureFormat.R8_UNORM && w == width() && y == 0 && stride == row
+        if (device.transport.incrementalUploads() && format() == GpuTextureFormat.R8_UNORM
+                && w == width() && y == 0 && stride == row
                 && (usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0) {
             int size = row * h;
             int first = 0;

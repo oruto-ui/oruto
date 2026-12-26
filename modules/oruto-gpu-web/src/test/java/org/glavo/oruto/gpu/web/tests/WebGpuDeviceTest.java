@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;
 
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +30,8 @@ final class WebGpuDeviceTest {
         final List<ByteBuffer> packets = new ArrayList<>();
         /// Simulates a busy consumer.
         boolean stalled;
+        /// Local consumers can request complete updates.
+        boolean incremental = true;
         /// Number of retired generations.
         int releases;
         /// Whether an allocation exceeded the texture limit.
@@ -36,6 +39,8 @@ final class WebGpuDeviceTest {
 
         /// Owns its swapchain.
         @Override public Surface surface() { return this; }
+        /// Selects the upload policy for this canvas.
+        @Override public boolean incrementalUploads() { return incremental; }
         /// Uses both halves of the routing field.
         @Override public long surfaceId() { return 0x1122334455667788L; }
         /// A generation distinct from commit versions.
@@ -115,6 +120,37 @@ final class WebGpuDeviceTest {
             assertEquals(41, device.completedFence());
         }
         assertEquals(1, canvas.releases);
+    }
+
+    /// Local batches repeat the full requested range and all live R8 rows even after a sparse change.
+    @Test void sendsCompleteUploadsWhenIncrementalUploadsAreDisabled() {
+        var canvas = new Canvas();
+        canvas.incremental = false;
+        try (var device = new WebGpuDevice(canvas, 4096, GpuTextureFormat.BGRA8_UNORM, 0);
+             var instances = device.createBuffer(new GpuBufferDescriptor(256, GpuBufferUsage.INSTANCE.mask(), true, "UI"));
+             var coverage = device.createTexture(new GpuTextureDescriptor(2, 3, GpuTextureFormat.R8_UNORM,
+                     GpuTextureUsage.SAMPLED.mask(), "Coverage"))) {
+            var packed = new float[32];
+            packed[0] = 1;
+            var data = MemorySegment.ofArray(packed);
+            var rows = new byte[]{1, 2, 3, 4, 5, 6};
+            for (int frame = 0; frame < 3; frame++) {
+                if (frame == 2) {
+                    packed[31] = 2;
+                    rows[2] = 7;
+                }
+                instances.upload(data, 0, 64, data.byteSize());
+                coverage.uploadRegion(0, 0, 2, 3, MemorySegment.ofArray(rows), 2);
+                try (var encoder = device.beginFrame()) {
+                    device.complete(device.submit(encoder));
+                }
+                if (frame == 0) continue;
+                var expected = ByteBuffer.allocate(256).putInt(2)
+                        .put((byte) 2).putInt(1).putInt(64).putInt(128).put(data.toArray(ValueLayout.JAVA_BYTE))
+                        .put((byte) 5).putInt(2).putInt(0).putInt(0).putInt(2).putInt(3).putInt(6).put(rows).flip();
+                assertEquals(expected, canvas.packets.get(frame));
+            }
+        }
     }
 
     /// Offscreen work flushes at submit and only sent fences can advance the watermark.

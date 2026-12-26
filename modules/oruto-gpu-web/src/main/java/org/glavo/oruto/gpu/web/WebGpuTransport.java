@@ -14,6 +14,9 @@ public interface WebGpuTransport {
     /// Routing identifier written to the packet header.
     default long surfaceId() { return surface().surfaceId(); }
 
+    /// Whether to keep upload mirrors to reduce traffic across a network connection.
+    default boolean incrementalUploads() { return true; }
+
     /// Returns false while the consumer has too many outstanding frames.
     boolean acquire(WebGpuDevice device);
 

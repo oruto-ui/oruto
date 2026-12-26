@@ -41,7 +41,7 @@ final class WebGpuBuffer implements GpuBuffer {
         Objects.checkFromIndexSize(from, length, source.byteSize());
         Objects.checkFromIndexSize(to, length, byteSize());
         if (length == 0) return;
-        if (byteSize() > 16 * 1024 * 1024) {
+        if (!device.transport.incrementalUploads() || byteSize() > 16 * 1024 * 1024) {
             send(source, from, to, length);
             return;
         }
