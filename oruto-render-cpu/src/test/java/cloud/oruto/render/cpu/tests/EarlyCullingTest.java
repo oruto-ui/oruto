@@ -52,6 +52,31 @@ class EarlyCullingTest {
         assertEquals(0, alpha(data, 60, 86));
     }
 
+    /// A clip on the tape can reject individual draws even when the whole list is visible.
+    @Test
+    void nestedClipsRestoreTheWorkArea() {
+        var list = DisplayList.record(c -> {
+            c.withClip(new Rect(0, 0, 20, 20), v -> {
+                v.drawImage(IMAGE, new Rect(48, 0, 8, 8));
+                v.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, new Rect(0, 0, 5, 5), 0),
+                        b -> b.drawGlyphRun(RUN, 14, 3, WHITE));
+                v.drawGlyphRun(RUN, 14, 3, WHITE);
+            });
+            c.drawGlyphRun(RUN, 50, 3, WHITE);
+        });
+        int[] calls = new int[1];
+        var resources = new RenderResources(id -> fail("clipped image resolved"), (font, id, size, sink) -> {
+            calls[0]++;
+            return glyph(font, id, size, sink);
+        });
+        byte[] data = new byte[96 * 96 * 4];
+        new CpuRenderer().renderDisplayList(list, Color.TRANSPARENT, 1, target(MemorySegment.ofArray(data), 96, 96),
+                resources);
+        assertEquals(2, calls[0]);
+        assertEquals(255, alpha(data, 15, 6));
+        assertEquals(255, alpha(data, 51, 6));
+    }
+
     /// A dynamic glyph can supply a backdrop filter absent from the recorded scene.
     @Test
     void retainsDynamicBackdropInputs() {

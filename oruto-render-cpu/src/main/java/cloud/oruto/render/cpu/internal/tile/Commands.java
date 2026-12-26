@@ -34,6 +34,10 @@ final class Commands extends CommandTable {
     private int workL, workT, workR, workB;
     /// Custom glyph artwork may affect pixels beyond recorded run or fragment bounds.
     private boolean localGlyphs;
+    /// Enclosing device bounds, four integers per clip. Disabled for backdrop dependencies.
+    private int[] workStack = new int[64];
+    /// Next saved clip offset, or -1 when sources can be sampled from outside the clip.
+    private int workDepth;
     /// Current frame services.
     private RenderResources resources = RenderResources.EMPTY;
     /// Flattening destination.
@@ -124,6 +128,7 @@ final class Commands extends CommandTable {
         workR = width;
         workB = height;
         localGlyphs = !resources.colors().mayDrawOutsideRun();
+        workDepth = -1;
         count = halo = vertexCount = layerDepth = 0;
         strips.reset();
         gradients.begin();
@@ -134,10 +139,25 @@ final class Commands extends CommandTable {
 
     /// Without backdrop reads, no draws beyond the selected tiles can affect them.
     void limit(TileBins bins) {
+        workDepth = 0;
         workL = Math.min(width, bins.left * 32);
         workT = Math.min(height, bins.top * 32);
         workR = Math.min(width, bins.right * 32);
         workB = Math.min(height, bins.bottom * 32);
+    }
+
+    /// Saves the enclosing work rectangle, intersecting only conservative device bounds.
+    private void intersect(int i) {
+        if (workDepth < 0) return;
+        if (workDepth == workStack.length) workStack = Arrays.copyOf(workStack, workDepth * 2);
+        workStack[workDepth++] = workL;
+        workStack[workDepth++] = workT;
+        workStack[workDepth++] = workR;
+        workStack[workDepth++] = workB;
+        workL = Math.max(workL, left[i]);
+        workT = Math.max(workT, top[i]);
+        workR = Math.min(workR, right[i]);
+        workB = Math.min(workB, bottom[i]);
     }
 
     /// Recorded bounds include all finite writes except custom, dynamically resolved artwork.
@@ -273,22 +293,34 @@ final class Commands extends CommandTable {
     @Override
     public void pushRoundedRectClip(float x, float y, float width, float height, float tl, float tr, float br,
                 float bl) {
-        box(CLIP, x, y, width, height, tl, tr, br, bl, 0, 0);
+        intersect(box(CLIP, x, y, width, height, tl, tr, br, bl, 0, 0));
     }
 
     /// Intersects with a filled path.
     @Override
     public void pushPathClip(Path path, FillRule fillRule) {
         int i = command(CLIP);
-        start();
-        path.forEach(flat);
-        finish(i, fillRule);
+        if (visible(path.controlBounds(), 0, 0, 0)) {
+            start();
+            path.forEach(flat);
+            finish(i, fillRule);
+        } else {
+            left[i] = top[i] = right[i] = bottom[i] = 0;
+            first[i] = last[i] = 0;
+        }
+        intersect(i);
     }
 
     /// Restores the enclosing clip.
     @Override
     public void popClip() {
         add(UNCLIP);
+        if (workDepth >= 0) {
+            workB = workStack[--workDepth];
+            workR = workStack[--workDepth];
+            workT = workStack[--workDepth];
+            workL = workStack[--workDepth];
+        }
     }
 
     /// Begins isolated composition. Missing bounds have zero coordinates.

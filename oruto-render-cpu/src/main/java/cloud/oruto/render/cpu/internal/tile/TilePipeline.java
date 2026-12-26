@@ -77,12 +77,17 @@ public final class TilePipeline {
         t.begin(target, factor, resources);
         try {
             bins.select(t, factor, damage);
-            if (scene != null && !scene.hasBackdropEffects()
-                    && (scene.fontDependencies().isEmpty() || !resources.colors().mayDrawOutsideRun())) {
-                t.limit(bins);
+            if (scene != null) {
+                if (!scene.hasBackdropEffects() && (scene.fontDependencies().isEmpty() || !resources.colors().mayDrawOutsideRun()))
+                    t.limit(bins);
+                t.visit(scene.root());
+            } else {
+                var fragment = Objects.requireNonNull(list);
+                if (!fragment.hasUnboundedLens() && fragment.lensArea().isEmpty()
+                        && (fragment.fontDependencies().isEmpty() || !resources.colors().mayDrawOutsideRun()))
+                    t.limit(bins);
+                fragment.replayFlattened(t);
             }
-            if (scene != null) t.visit(scene.root());
-            else Objects.requireNonNull(list).replayFlattened(t);
             background.prepare(clear, t.gradients);
             bins.build(t, factor, damage);
             if (!lastDamageFull) {
