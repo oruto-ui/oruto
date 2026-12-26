@@ -902,6 +902,38 @@ final class TileCompositor {
         }
     }
 
+    /// Includes one neighboring tap per side of a clipped, horizontally oversampled glyph.
+    private void lcdGlyph(int i, int l, int a, int r, int b, float @Nullable [] mask) {
+        int stride = (r - l) * 3 + 2, length = stride * (b - a);
+        if (subpixels.length < length) subpixels = new float[Math.max(length, subpixels.length * 2)];
+        t.strips.copy(t.first[i], t.last[i], l * 3 - 1, a, stride, b - a, subpixels);
+        float[] ink = t.paint[i].samples, dst = layers[layer];
+        float strength = stemStrength(ink, 0, t.glyphSize[i]);
+        boolean rgb = t.order == SubpixelLayout.RGB_HORIZONTAL;
+        for (int y = a; y < b; y++) {
+            int p = (y - y0) * width + l - x0;
+            int s = (y - a) * stride + 1;
+            for (int x = l; x < r; x++, p++, s += 3) {
+                float clipCoverage = mask == null ? 1 : mask[p];
+                if (clipCoverage == 0) continue;
+                if (dst[p * 4 + 3] == 1) {
+                    for (int channel = 0; channel < 3; channel++) {
+                        int tap = s + (rgb ? channel : 2 - channel);
+                        float amount = SubpixelLayout.filter(subpixels, tap) * (clipCoverage / 255);
+                        int offset = p * 4 + channel;
+                        dst[offset] += (ink[channel] - dst[offset] * ink[3]) * amount;
+                    }
+                } else {
+                    // Earlier layers can erase an opaque background. Recover scalar coverage before blending.
+                    float cov = (subpixels[s] + subpixels[s + 1] + subpixels[s + 2]) / 3;
+                    if (cov == 0) continue;
+                    if (cov < 1) cov += strength * cov * (1 - cov);
+                    Blender.over(dst, p * 4, ink, 0, cov * clipCoverage);
+                }
+            }
+        }
+    }
+
     /// Evaluates one command only over its intersection with the active clip.
     private void draw(int i) {
         int tag = t.kind(i), k = clip*4;
@@ -929,8 +961,9 @@ final class TileCompositor {
             glyphs(i, l, a, r, b, mask);
             return;
         }
-        if (tag == VECTOR && !t.has(i, LCD)) {
-            if (t.glyphSize[i] > 0) grayscaleGlyph(i, l, a, r, b, mask);
+        if (tag == VECTOR) {
+            if (t.has(i, LCD)) lcdGlyph(i, l, a, r, b, mask);
+            else if (t.glyphSize[i] > 0) grayscaleGlyph(i, l, a, r, b, mask);
             else vector(i, l, a, r, b, mask);
             return;
         }
@@ -943,11 +976,7 @@ final class TileCompositor {
             boxRows(i, l, a, r, b, mask);
             return;
         }
-        if (t.has(i, LCD)) {
-            int stride = width * 3 + 2;
-            if (subpixels.length < stride * height) subpixels = new float[stride * height];
-            t.strips.copy(t.first[i], t.last[i], x0 * 3 - 1, y0, stride, height, subpixels);
-        } else if (vector) t.coverageSource(i).copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
+        if (vector) t.coverageSource(i).copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
         if (tag == IMAGE) {
             sampler.bind(t, i);
             if (!vector && mask == null && sampler.draw(t, i, l, a, r - l, b - a, layers[layer],
@@ -962,7 +991,6 @@ final class TileCompositor {
             shadow.prepare(t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
                     inner ? -spread : spread, t.effects[offset + 2] * 0.5, t.scale[i]);
         }
-        float strength = t.has(i, LCD) ? stemStrength(t.paint[i].samples, 0, t.glyphSize[i]) : 0;
         float[] dst = layers[layer];
         for (int y = a; y < b; y++) {
             int p = (y-y0)*width+l-x0;
@@ -972,25 +1000,7 @@ final class TileCompositor {
                 if (clipCoverage == 0) continue;
                 double lx = t.xx(i)*(x+0.5)+px, ly = t.yx(i)*(x+0.5)+py;
                 double u = lx-t.x[i], v = ly-t.y[i];
-                float cov;
-                if (t.has(i, LCD)) {
-                    int center = (y - y0) * (width * 3 + 2) + (x - x0) * 3 + 1;
-                    if (dst[p * 4 + 3] == 1) {
-                        var ink = t.paint[i].samples;
-                        for (int channel = 0; channel < 3; channel++) {
-                            int tap = center + (t.order == SubpixelLayout.RGB_HORIZONTAL ? channel : 2 - channel);
-                            float amount = SubpixelLayout.filter(subpixels, tap) * (clipCoverage / 255);
-                            int offset = p * 4 + channel;
-                            dst[offset] += (ink[channel] - dst[offset] * ink[3]) * amount;
-                        }
-                        continue;
-                    }
-                    // Earlier layers can erase an opaque background. Recover scalar coverage before blending.
-                    cov = (subpixels[center] + subpixels[center + 1] + subpixels[center + 2]) / 3;
-                    if (cov > 0 && cov < 1) cov += strength * cov * (1 - cov);
-                } else {
-                    cov = vector ? coverage[p] : box(i, u, v);
-                }
+                float cov = vector ? coverage[p] : box(i, u, v);
                 if (tag == SHADOW) cov = shadow(u, v, cov);
                 cov *= clipCoverage;
                 if (cov <= 0) continue;
