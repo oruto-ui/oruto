@@ -30,6 +30,9 @@ final class Win32TerminalTransport implements TerminalTransport {
     private static final int ENABLE_ECHO_INPUT = 0x0004;
     private static final int ENABLE_WINDOW_INPUT = 0x0008;
     private static final int ENABLE_VIRTUAL_TERMINAL_INPUT = 0x0200;
+    /// Windows requires processed output for VT interpretation.
+    private static final int ENABLE_PROCESSED_OUTPUT = 0x0001;
+    /// Enables VT escape processing.
     private static final int ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004;
     private static final int DISABLE_NEWLINE_AUTO_RETURN = 0x0008;
     /// Wait return codes.
@@ -37,7 +40,7 @@ final class Win32TerminalTransport implements TerminalTransport {
     private static final int WAIT_TIMEOUT = 258;
     private static final int INFINITE = -1;
     /// Invalid handle sentinel.
-    private static final long INVALID_HANDLE_VALUE = -1L;
+    private static final long INVALID_HANDLE_VALUE = ValueLayout.ADDRESS.byteSize() == 4 ? 0xFFFF_FFFFL : -1L;
 
     /// Downcall handles bound once against {@code kernel32.dll}.
     private static final Linker LINKER = Linker.nativeLinker();
@@ -125,10 +128,26 @@ final class Win32TerminalTransport implements TerminalTransport {
             MemorySegment hIn = (MemorySegment) GET_STD_HANDLE.invokeExact(STD_INPUT_HANDLE);
             MemorySegment hOut = (MemorySegment) GET_STD_HANDLE.invokeExact(STD_OUTPUT_HANDLE);
             if (isInvalid(hIn) || isInvalid(hOut)) return false;
-            return ((int) GET_CONSOLE_MODE.invokeExact(hIn, mode)) != 0
-                    && ((int) GET_CONSOLE_MODE.invokeExact(hOut, mode)) != 0;
+            if ((int) GET_CONSOLE_MODE.invokeExact(hIn, mode) == 0) return false;
+            int input = mode.get(ValueLayout.JAVA_INT, 0);
+            if ((int) GET_CONSOLE_MODE.invokeExact(hOut, mode) == 0) return false;
+            return supportsVt(hIn, input, hOut, mode.get(ValueLayout.JAVA_INT, 0));
         } catch (Throwable ex) {
             return false;
+        }
+    }
+
+    /// Probes both VT directions without leaving the console in raw mode.
+    private static boolean supportsVt(MemorySegment input, int inMode, MemorySegment output, int outMode)
+            throws Throwable {
+        int flags = outMode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+        if ((int) SET_CONSOLE_MODE.invokeExact(output, flags) == 0) return false;
+        try {
+            if ((int) SET_CONSOLE_MODE.invokeExact(input, inMode | ENABLE_VIRTUAL_TERMINAL_INPUT) == 0)
+                return false;
+            return (int) SET_CONSOLE_MODE.invokeExact(input, inMode) != 0;
+        } finally {
+            int ignored = (int) SET_CONSOLE_MODE.invokeExact(output, outMode);
         }
     }
 
@@ -149,6 +168,8 @@ final class Win32TerminalTransport implements TerminalTransport {
                 throw new IOException("GetConsoleMode(stdout) failed");
             }
             int outMode = mode.get(ValueLayout.JAVA_INT, 0);
+            if (!supportsVt(hIn, inMode, hOut, outMode))
+                throw new IOException("This Windows console does not support virtual terminal input and output");
             MemorySegment hWakeup = (MemorySegment) CREATE_EVENT_W.invokeExact(
                     MemorySegment.NULL, 1, 0, MemorySegment.NULL);
             if (hWakeup.address() == 0L) {
@@ -182,20 +203,18 @@ final class Win32TerminalTransport implements TerminalTransport {
         if (!rawMode.compareAndSet(false, true)) return;
         int nextIn = (originalInMode & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT))
                 | ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_WINDOW_INPUT;
-        int nextOut = originalOutMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | DISABLE_NEWLINE_AUTO_RETURN;
+        int nextOut = originalOutMode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
         try {
-            if (((int) SET_CONSOLE_MODE.invokeExact(hOut, nextOut)) == 0) {
-                throw new IOException("SetConsoleMode(stdout) failed");
-            }
-            if (((int) SET_CONSOLE_MODE.invokeExact(hIn, nextIn)) == 0) {
-                int ignored = (int) SET_CONSOLE_MODE.invokeExact(hOut, originalOutMode);
-                throw new IOException("SetConsoleMode(stdin) failed");
-            }
+            if ((int) SET_CONSOLE_MODE.invokeExact(hOut, nextOut | DISABLE_NEWLINE_AUTO_RETURN) == 0
+                    && (int) SET_CONSOLE_MODE.invokeExact(hOut, nextOut) == 0)
+                throw new IOException("This Windows console rejected virtual terminal output");
+            if ((int) SET_CONSOLE_MODE.invokeExact(hIn, nextIn) == 0)
+                throw new IOException("This Windows console rejected virtual terminal input");
         } catch (IOException ex) {
-            rawMode.set(false);
+            exitRawMode();
             throw ex;
         } catch (Throwable ex) {
-            rawMode.set(false);
+            exitRawMode();
             throw new IOException("Failed to enter Win32 raw mode", ex);
         }
     }
@@ -204,8 +223,11 @@ final class Win32TerminalTransport implements TerminalTransport {
     public void exitRawMode() {
         if (!rawMode.compareAndSet(true, false)) return;
         try {
-            int ignoredIn = (int) SET_CONSOLE_MODE.invokeExact(hIn, originalInMode);
-            int ignoredOut = (int) SET_CONSOLE_MODE.invokeExact(hOut, originalOutMode);
+            try {
+                int ignoredIn = (int) SET_CONSOLE_MODE.invokeExact(hIn, originalInMode);
+            } finally {
+                int ignoredOut = (int) SET_CONSOLE_MODE.invokeExact(hOut, originalOutMode);
+            }
         } catch (Throwable ignored) {
             // Best-effort console restore during teardown.
         }
