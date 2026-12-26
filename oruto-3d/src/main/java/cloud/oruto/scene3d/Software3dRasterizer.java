@@ -485,7 +485,7 @@ public final class Software3dRasterizer {
                     float ndotl = Math.max(0f, nx * lx + ny * ly + nz * lz);
                     float ndoth = Math.max(0f, nx * hx + ny * hy + nz * hz);
                     float spec = (ndoth > 0f && specStrength > 0f)
-                            ? (float) Math.pow(ndoth, shininess) * specStrength
+                            ? highlight(ndoth, shininess) * specStrength
                             : 0f;
 
                     outR = ar * (hr + lkr * ndotl) + lkr * spec;
@@ -497,6 +497,21 @@ public final class Software3dRasterizer {
                 writePixel(idx, outR * aa, outG * aa, outB * aa, aa, blend);
             }
         }
+    }
+
+    /// Evaluates common Blinn-Phong powers in double precision without changing the lighting model.
+    private static float highlight(double cosine, float exponent) {
+        if (exponent == 32 || exponent == 16 || exponent == 64 || exponent == 8) {
+            double square = cosine * cosine;
+            double fourth = square * square;
+            double eighth = fourth * fourth;
+            if (exponent == 8) return (float) eighth;
+            double sixteenth = eighth * eighth;
+            if (exponent == 16) return (float) sixteenth;
+            double power = sixteenth * sixteenth;
+            return (float) (exponent == 32 ? power : power * power);
+        }
+        return (float) Math.pow(cosine, exponent);
     }
 
     /// Tests fragment depth {@code z} against stored {@code dst} using {@code op}.
