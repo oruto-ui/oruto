@@ -50,9 +50,9 @@ class DevToolsDirtyFlashAndIdleQuiescenceTest {
         @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
             return damage != null && damage.size() == 2;
         }
-        /// Includes tiles added by filter propagation.
+        /// Includes tiles added by filter propagation and three-stage timings.
         @Override public PresentationMetrics lastPresentationMetrics() {
-            return new PresentationMetrics(2, 7, 1800, 2048);
+            return new PresentationMetrics(2, 7, 1800, 2048, 120_000L, 980_000L, 320_000L, 2);
         }
     }
 
@@ -76,6 +76,11 @@ class DevToolsDirtyFlashAndIdleQuiescenceTest {
             assertEquals(7, stats.tiles());
             assertEquals(2048, stats.syncedBytes());
             assertEquals("2.0 KiB", stats.syncLabel());
+            assertEquals(120, stats.acquireWaitMicros());
+            assertEquals(980, stats.rasterMicros());
+            assertEquals(320, stats.submitMicros());
+            assertEquals(2, stats.transferRegions());
+            assertEquals("W 0.12 / R 0.98 / S 0.32 ms", stats.stageSummary());
         }
     }
 
@@ -93,6 +98,8 @@ class DevToolsDirtyFlashAndIdleQuiescenceTest {
             assertEquals(2, stats.damageRects());
             assertEquals(1, stats.tiles());
             assertEquals(0, stats.syncedBytes());
+            assertEquals("", stats.stageSummary());
+            assertEquals(0, stats.transferRegions());
         }
     }
 

@@ -72,6 +72,52 @@ final class CpuSurfacePresenterDamageTest implements Surface, SoftwareFrame {
         assertEquals(7, count);
     }
 
+    /// Full-frame path separates acquireFrame wait, pure CPU rasterization, and presentExact latency.
+    @Test void fullFrameThreeStageTiming() {
+        var presenter = new CpuSurfacePresenter(RenderResources.EMPTY, 1);
+        var group = new GroupNode(1, List.of());
+        var scene = Scene.of(1, metrics().logicalSize(), 2, Color.WHITE, group);
+        Surface delayed = new Surface() {
+            private final SoftwareFrame frame = new SoftwareFrame() {
+                @Override public int width() { return 100; }
+                @Override public int height() { return 90; }
+                @Override public int strideBytes() { return 400; }
+                @Override public MemorySegment pixels() { return pixels; }
+                @Override public boolean bgraOrder() { return false; }
+                @Override public long frameId() { return 1; }
+                @Override public void present() {}
+                @Override public void presentExact(@Nullable IntDamageRegion exact) {
+                    long end = System.nanoTime() + 4_000_000L;
+                    while (System.nanoTime() < end) Thread.onSpinWait();
+                }
+                @Override public void close() {}
+            };
+            @Override public <C> @Nullable C queryCapability(Class<C> type) {
+                SoftwarePresentCapability cap = (w, h) -> {
+                    long end = System.nanoTime() + 4_000_000L;
+                    while (System.nanoTime() < end) Thread.onSpinWait();
+                    return frame;
+                };
+                return type == SoftwarePresentCapability.class ? type.cast(cap) : null;
+            }
+            @Override public long surfaceId() { return 1; }
+            @Override public long surfaceGeneration() { return 1; }
+            @Override public SurfaceLifecycleState lifecycleState() { return SurfaceLifecycleState.ACTIVE; }
+            @Override public SurfaceMetrics metrics() {
+                return new SurfaceMetrics(new Size(50, 45), new IntSize(100, 90), 2, Rect.EMPTY);
+            }
+            @Override public void setFramePacing(FramePacingConfig config) {}
+            @Override public void requestWakeup() {}
+            @Override public void close() {}
+        };
+        assertTrue(presenter.present(delayed, scene, (DamageRegion) null));
+        var stats = presenter.lastRenderStats();
+        assertEquals(1, stats.transferRegions());
+        assertTrue(stats.acquireWaitNanos() >= 3_500_000L, "acquireWaitNanos=" + stats.acquireWaitNanos());
+        assertTrue(stats.submitNanos() >= 3_500_000L, "submitNanos=" + stats.submitNanos());
+        assertTrue(stats.renderNanos() < 4_000_000L, "renderNanos must exclude waits: " + stats.renderNanos());
+    }
+
     /// Exposes a single retained lease.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         SoftwarePresentCapability capability = (w, h) -> {

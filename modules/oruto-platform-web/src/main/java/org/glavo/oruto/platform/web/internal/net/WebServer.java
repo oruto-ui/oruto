@@ -311,7 +311,7 @@ public final class WebServer implements AutoCloseable {
                 route = "/index.html";
                 type = "text/html";
             }
-            case "/app.js", "/webgpu.js", "/webgl2.js", "/mirror.js" -> type = "text/javascript";
+            case "/app.js", "/raster.js", "/webgpu.js", "/webgl2.js", "/mirror.js" -> type = "text/javascript";
             case "/style.css" -> type = "text/css";
             default -> { error(peer, "404 Not Found"); return; }
         }

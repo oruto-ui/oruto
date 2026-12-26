@@ -3,6 +3,7 @@ package org.glavo.oruto.render.cpu.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.scene.tree.GroupNode;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.*;
@@ -45,6 +46,69 @@ final class CpuSurfacePresenterRegionTest implements Surface, SoftwareRegionPres
         assertEquals(12, stats.totalTiles());
         assertEquals((1024 + 4 * 26) * 4, stats.syncedBytes());
         assertTrue(stats.renderNanos() > 0);
+        assertEquals(2, stats.transferRegions());
+    }
+
+    /// Busy-waits deterministically without depending on OS sleep timer resolution.
+    private static void waitNanos(long nanos) {
+        long end = System.nanoTime() + nanos;
+        while (System.nanoTime() < end) Thread.onSpinWait();
+    }
+
+    /// Separates acquireRegion wait, pure CPU rasterization, and region.present/commitFrame latency.
+    @Test void threeStageTiming() {
+        var presenter = new CpuSurfacePresenter(RenderResources.EMPTY, 1);
+        var damage = DamageRegion.of(new Rect(0, 0, 2, 2)).union(new Rect(49, 44, 1, 1));
+        var timed = new SoftwareRegionSession() {
+            private final RegionRecorder delegate = new RegionRecorder(100, 90, SoftwareRegionConstraints.rgba8(4096), false, false);
+            @Override public long frameId() { return delegate.frameId(); }
+            @Override public int width() { return delegate.width(); }
+            @Override public int height() { return delegate.height(); }
+            @Override public SoftwareRegionConstraints constraints() { return delegate.constraints(); }
+            @Override public long lastSyncedBytes() { return delegate.lastSyncedBytes(); }
+            @Override public @Nullable SoftwareRegion acquireRegion(IntRect rect) {
+                waitNanos(3_000_000L);
+                var r = delegate.acquireRegion(rect);
+                if (r == null) return null;
+                return new SoftwareRegion() {
+                    @Override public IntRect bounds() { return r.bounds(); }
+                    @Override public MemorySegment pixels() { return r.pixels(); }
+                    @Override public int strideBytes() { return r.strideBytes(); }
+                    @Override public SoftwarePixelLayout pixelLayout() { return r.pixelLayout(); }
+                    @Override public void present() {
+                        waitNanos(3_000_000L);
+                        r.present();
+                    }
+                    @Override public void close() { r.close(); }
+                };
+            }
+            @Override public void commitFrame(@Nullable IntDamageRegion d) {
+                waitNanos(2_000_000L);
+                delegate.commitFrame(d);
+            }
+            @Override public void close() { delegate.close(); }
+        };
+        Surface surface = new Surface() {
+            @Override public <C> @Nullable C queryCapability(Class<C> type) {
+                SoftwareRegionPresentCapability cap = (w, h) -> timed;
+                return type == SoftwareRegionPresentCapability.class ? type.cast(cap) : null;
+            }
+            @Override public long surfaceId() { return 2; }
+            @Override public long surfaceGeneration() { return 1; }
+            @Override public SurfaceLifecycleState lifecycleState() { return SurfaceLifecycleState.ACTIVE; }
+            @Override public SurfaceMetrics metrics() {
+                return new SurfaceMetrics(scene.viewportSize(), new IntSize(100, 90), 2, Rect.EMPTY);
+            }
+            @Override public void setFramePacing(FramePacingConfig config) {}
+            @Override public void requestWakeup() {}
+            @Override public void close() {}
+        };
+        assertTrue(presenter.present(surface, scene, damage));
+        var stats = presenter.lastRenderStats();
+        assertEquals(2, stats.transferRegions());
+        assertTrue(stats.acquireWaitNanos() >= 5_500_000L, "acquireWaitNanos=" + stats.acquireWaitNanos());
+        assertTrue(stats.submitNanos() >= 7_500_000L, "submitNanos=" + stats.submitNanos());
+        assertTrue(stats.renderNanos() < 5_000_000L, "renderNanos must exclude waits: " + stats.renderNanos());
     }
 
     /// A missing or explicitly disabled stream preserves legacy frame leases.

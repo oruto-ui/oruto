@@ -87,4 +87,78 @@ final class DamageRegionTest {
             assertEquals(mode == 2 ? 516 : 2, region.size());
         }
     }
+
+    /// Exact overhead threshold, transitive 3-rect absorption, hard limits, validation and fragmentation guard.
+    @Test void coalesceForTransfer() {
+        var left = new IntRect(0, 0, 32, 32);
+        var right = new IntRect(64, 0, 32, 32);
+        var twoTiles = IntDamageRegion.of(List.of(left, right));
+        assertEquals(List.of(new IntRect(0, 0, 96, 32)), twoTiles.coalesceForTransfer(1024, Integer.MAX_VALUE).rects());
+        assertEquals(List.of(left, right), twoTiles.coalesceForTransfer(1023, Integer.MAX_VALUE).rects());
+        assertEquals(List.of(new IntRect(0, 0, 96, 32)), twoTiles.coalesceForTransfer(0, 1).rects());
+
+        // Joining left and farRight transitively absorbs middle (k = 3, saving 2 transfers).
+        var middle = new IntRect(40, 20, 24, 24);
+        var farRight = new IntRect(72, 0, 32, 32);
+        var triple = IntDamageRegion.of(List.of(left, middle, farRight));
+        // (left, middle) and (middle, farRight) each waste 1216 px (k = 2).
+        // (left, farRight) absorbs middle into 104x44 = 4576 px, covered = 2624 px, waste = 1952 px (k = 3).
+        // At overhead 976: score(k=3) = 1952 - 2 * 976 = 0 (merges). At 975: all scores > 0 (stays 3).
+        assertEquals(List.of(new IntRect(0, 0, 104, 44)), triple.coalesceForTransfer(976, Integer.MAX_VALUE).rects());
+        assertEquals(3, triple.coalesceForTransfer(975, Integer.MAX_VALUE).size());
+
+        // Hard transfer limits prevent merging even when overhead or maxRegions would otherwise collapse.
+        assertEquals(2, twoTiles.coalesceForTransfer(100_000, 1, 64, 64, Long.MAX_VALUE).size());
+        assertEquals(2, twoTiles.coalesceForTransfer(100_000, 1, 128, 31, Long.MAX_VALUE).size());
+        assertEquals(2, twoTiles.coalesceForTransfer(100_000, 1, 128, 64, 3071).size());
+        assertEquals(1, twoTiles.coalesceForTransfer(100_000, 1, 96, 32, 3072).size());
+
+        // Signed-long overflow guard when overhead is near Long.MAX_VALUE.
+        assertEquals(1, triple.coalesceForTransfer(Long.MAX_VALUE, Integer.MAX_VALUE).size());
+
+        // Parameter validation.
+        assertThrows(IllegalArgumentException.class, () -> twoTiles.coalesceForTransfer(-1, 1));
+        assertThrows(IllegalArgumentException.class, () -> twoTiles.coalesceForTransfer(0, 0));
+        assertThrows(IllegalArgumentException.class, () -> twoTiles.coalesceForTransfer(0, 1, 0, 32, 1024));
+        assertThrows(IllegalArgumentException.class, () -> twoTiles.coalesceForTransfer(0, 1, 32, 0, 1024));
+        assertThrows(IllegalArgumentException.class, () -> twoTiles.coalesceForTransfer(0, 1, 32, 32, 0));
+
+        // Fragmentation guard on a 200-rect checkerboard keeps invariants intact.
+        var checker = new java.util.ArrayList<IntRect>();
+        for (int row = 0; row < 20; row++) {
+            for (int col = 0; col < 10; col++) {
+                checker.add(new IntRect((col * 2 + (row & 1)) * 16, row * 16, 16, 16));
+            }
+        }
+        var dense = IntDamageRegion.of(checker);
+        assertEquals(200, dense.size());
+        var coalesced = dense.coalesceForTransfer(256, 32);
+        assertTrue(coalesced.size() <= 32);
+        assertTrue(dense.subtract(coalesced).isEmpty());
+        verifyDisjointRowMajor(coalesced);
+
+        // Fragmentation guard with maxRegions >= 64 avoids collapsing to full bounds.
+        var bounded = dense.coalesceForTransfer(0, 80);
+        assertTrue(bounded.size() <= 80);
+        assertTrue(dense.subtract(bounded).isEmpty());
+        verifyDisjointRowMajor(bounded);
+    }
+
+    /// Asserts strict pairwise disjointness and row-major ordering.
+    private static void verifyDisjointRowMajor(IntDamageRegion region) {
+        var list = region.rects();
+        long sum = 0;
+        for (int i = 0; i < list.size(); i++) {
+            var a = list.get(i);
+            sum += (long) a.width() * a.height();
+            if (i > 0) {
+                var prev = list.get(i - 1);
+                assertTrue(prev.y() < a.y() || (prev.y() == a.y() && prev.x() < a.x()));
+            }
+            for (int j = i + 1; j < list.size(); j++) {
+                assertFalse(a.intersects(list.get(j)));
+            }
+        }
+        assertEquals(sum, region.totalPixels());
+    }
 }

@@ -151,4 +151,30 @@ final class WasmRegionPresentTest implements WasmPlatformHost.RegionSink {
             }
         }
     }
+
+    /// Two nearby 1-tile updates separated by a single clean tile merge into one upload.
+    @Test void coalescesNearbyTiles() {
+        try (var host = host()) {
+            var window = host.createWindow(new WindowDescriptor("", new Size(320, 128), true, false));
+            var presenter = new CpuSurfacePresenter(RenderResources.EMPTY, 1);
+            var first = nearbyScene(320, 128, Color.BLACK);
+            assertTrue(presenter.present(window, first, (DamageRegion) null));
+            verify(first);
+            var next = nearbyScene(320, 128, Color.srgb(0.2f, 0.4f, 0.9f));
+            var nearby = DamageRegion.of(new Rect(1, 1, 5, 5)).union(new Rect(65, 1, 5, 5));
+            assertTrue(presenter.present(window, next, nearby));
+            assertEquals(List.of(new IntRect(0, 0, 96, 32)), transfers);
+            assertEquals(96L * 32 * 4, presenter.lastRenderStats().syncedBytes());
+            verify(next);
+        }
+    }
+
+    /// Scene with two nearby rects separated by a single 32-pixel gap tile.
+    private static Scene nearbyScene(int width, int height, Color color) {
+        var list = DisplayList.record(c -> {
+            c.fillRect(new Rect(1, 1, 5, 5), Brush.solid(color));
+            c.fillRect(new Rect(65, 1, 5, 5), Brush.solid(color));
+        });
+        return Scene.of(1, new Size(width, height), 1, Color.WHITE, new DisplayListNode(1, Point.ZERO, list));
+    }
 }

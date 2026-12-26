@@ -27,6 +27,11 @@ final class RegionPartitioner {
                 && 32L * width * constraints.pixelLayout().bytesPerPixel() <= constraints.maxRegionBytes();
     }
 
+    /// Whether region selection may include tiles outside the initial dirty bitmap.
+    static boolean expandsDamage(int width, SoftwareRegionConstraints constraints) {
+        return bands(width, constraints) || constraints.mergeOverheadPixels() > 0 || constraints.maxRegions() > 0;
+    }
+
     /// Reuses the exact damage computed for the frame. Null denotes all tiles.
     static @Unmodifiable List<IntRect> partition(TileBins bins, int width, int height,
                                                 SoftwareRegionConstraints constraints, @Nullable IntDamageRegion damage) {
@@ -49,6 +54,10 @@ final class RegionPartitioner {
             }
         } else if (damage == null || bins.fullFrame) {
             split(result, new IntRect(0, 0, width, height), maxW, maxH, pixels);
+        } else if (constraints.mergeOverheadPixels() > 0 || constraints.maxRegions() > 0) {
+            int regionCap = constraints.maxRegions() == 0 ? Integer.MAX_VALUE : constraints.maxRegions();
+            var effective = damage.coalesceForTransfer(constraints.mergeOverheadPixels(), regionCap, maxW, maxH, pixels);
+            for (var rect : effective.rects()) split(result, rect, maxW, maxH, pixels);
         } else {
             for (var rect : damage.rects()) split(result, rect, maxW, maxH, pixels);
         }

@@ -1,5 +1,6 @@
 import {probeGpu, WebGpuRenderer} from "./webgpu.js";
 import {probeWebGl2, WebGl2Renderer} from "./webgl2.js";
+import {decodeRasterPacket} from "./raster.js";
 
 import {fit, logicalPoint, controllerDelta, nativeViewPlacement} from "./mirror.js";
 
@@ -465,34 +466,49 @@ function register(id, canvas) {
 // Decode in submission order per surface. A retired stream cannot acknowledge a new session.
 function tile(data) {
     const view = new DataView(data);
-    if (view.getUint8(0) === 2) return batch(view);
-    if (data.byteLength <= 42 || view.getUint8(0) !== 1) return socket.close(4001);
-    const id = Number(view.getBigUint64(1));
-    const frameId = Number(view.getBigUint64(9));
-    const [width, height, x, y, w, h] = [17, 21, 25, 29, 33, 37].map(i => view.getUint32(i));
+    if (data.byteLength >= 1 && view.getUint8(0) === 2) return batch(view);
+    const pkt = decodeRasterPacket(data);
+    if (!pkt) return socket.close(4001);
+    const {surfaceId: id, frameId, width, height, reset, rects} = pkt;
     const surface = surfaces.get(id);
     if (!surface || surface.renderer) return;
     const {canvas} = surface;
     const session = socket;
     surface.queue = surface.queue.then(async () => {
         if (surfaces.get(id) !== surface) return;
-        const bitmap = await createImageBitmap(new Blob([new Uint8Array(data, 42)], {type: "image/png"}));
+        const decoded = await Promise.allSettled(
+            rects.map(r => createImageBitmap(new Blob([r.png], {type: "image/png"})))
+        );
+        const bitmaps = [];
         try {
-            if (surfaces.get(id) !== surface) return;
-            if (bitmap.width !== w || bitmap.height !== h || x + w > width || y + h > height) {
-                throw new Error("Invalid frame region");
+            for (const result of decoded) {
+                if (result.status === "fulfilled") bitmaps.push(result.value);
             }
+            if (surfaces.get(id) !== surface) return;
+            for (let i = 0; i < rects.length; i++) {
+                const result = decoded[i];
+                if (result.status !== "fulfilled") throw result.reason;
+                const bitmap = result.value;
+                if (bitmap.width !== rects[i].w || bitmap.height !== rects[i].h) {
+                    throw new Error("Invalid frame region");
+                }
+            }
+            const ctx = canvas.getContext("2d");
             if (canvas.width !== width || canvas.height !== height) {
                 canvas.width = width;
                 canvas.height = height;
+            } else if (reset) {
+                ctx.clearRect(0, 0, width, height);
             }
-            const ctx = canvas.getContext("2d");
-            ctx.clearRect(x, y, w, h);
-            ctx.drawImage(bitmap, x, y);
+            for (let i = 0; i < rects.length; i++) {
+                const r = rects[i];
+                ctx.clearRect(r.x, r.y, r.w, r.h);
+                ctx.drawImage(decoded[i].value, r.x, r.y);
+            }
             send("frame_ack", {frameId}, id);
             if (id === primary) status.hidden = true;
         } finally {
-            bitmap.close();
+            for (const bitmap of bitmaps) bitmap.close();
         }
     }).catch(() => session.close(4002, "Frame decode failed"));
 }

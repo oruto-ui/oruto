@@ -54,9 +54,9 @@ public final class TilePipeline {
     /// Last partial submission, null for an unrestricted redraw.
     private @Nullable IntDamageRegion lastDamageRegion;
     /// Counts retained without allocating a record on the render path.
-    private int lastDamageRects, lastDirtyTiles, lastTotalTiles;
-    /// Elapsed rendering time before presentation.
-    private long lastRenderNanos;
+    private int lastDamageRects, lastDirtyTiles, lastTotalTiles, lastTransferRegions;
+    /// Three-stage timing counters retained without allocating on the render path.
+    private long lastRenderNanos, lastAcquireWaitNanos, lastSubmitNanos;
 
     /// Creates a pipeline with a fixed upper bound on concurrent compositors.
     public TilePipeline(int parallelism) {
@@ -75,7 +75,8 @@ public final class TilePipeline {
 
     /// Snapshots the most recent render counters.
     public CpuRenderStats lastRenderStats() {
-        return new CpuRenderStats(lastDamageRects, lastDirtyTiles, lastTotalTiles, lastRenderNanos, 0);
+        return new CpuRenderStats(lastDamageRects, lastDirtyTiles, lastTotalTiles, lastRenderNanos, 0,
+                lastAcquireWaitNanos, lastSubmitNanos, lastTransferRegions);
     }
 
     /// Renders a single logical rectangle.
@@ -96,7 +97,7 @@ public final class TilePipeline {
                        @Nullable DamageRegion damage) {
         long start = System.nanoTime();
         if (damage != null && damage.isEmpty()) {
-            empty(target.width(), target.height(), start);
+            empty(target.width(), target.height(), System.nanoTime() - start, 0);
             return;
         }
         bins.packed = !target.pixelFormat().hasAlpha();
@@ -109,7 +110,8 @@ public final class TilePipeline {
             boolean parallel = output.bind(target, bins, parallel(target, count));
             dispatch(0, count, parallel);
             if (parallel) output.present(target, bins);
-            completed(damage, output.damage, start);
+            int regions = output.damage == null ? 1 : output.damage.size();
+            completed(damage, output.damage, 0, System.nanoTime() - start, 0, regions);
         } finally {
             release();
         }
@@ -120,12 +122,16 @@ public final class TilePipeline {
                                  SoftwareRegionSession session, RenderResources resources, @Nullable EvaluatedPose pose,
                                  @Nullable DamageRegion damage) {
         long start = System.nanoTime();
+        long rasterNanos = 0, acquireNanos = 0, submitNanos = 0;
+        int regionCount = 0;
         int width = session.width(), height = session.height();
         var constraints = session.constraints();
         if (!constraints.retainsPixels()) damage = null;
         if (damage != null && damage.isEmpty()) {
+            long submitStart = System.nanoTime();
             session.commitFrame(IntDamageRegion.EMPTY);
-            empty(width, height, start);
+            submitNanos = System.nanoTime() - submitStart;
+            empty(width, height, Math.max(0L, submitStart - start), submitNanos);
             return true;
         }
         var format = switch (constraints.pixelLayout()) {
@@ -139,7 +145,7 @@ public final class TilePipeline {
         bins.packed = false;
         try {
             prepare(scene, list, clear, factor, width, height, ColorSpace.SRGB, resources, pose, damage,
-                    !RegionPartitioner.bands(width, constraints));
+                    !RegionPartitioner.expandsDamage(width, constraints));
             @Nullable var physical = damage == null ? null : physicalDamage();
             // Retain exact damage even if the transport requires padding it to whole bands.
             var regions = RegionPartitioner.partition(bins, width, height, constraints, physical);
@@ -149,11 +155,16 @@ public final class TilePipeline {
             }
             bins.assignRegions(regions, starts, ends);
             bins.build(t);
+            rasterNanos += System.nanoTime() - start;
             for (int k = 0; k < regions.size(); k++) {
                 if (starts[k] >= ends[k]) continue;
                 var rect = regions.get(k);
-                try (@Nullable var region = session.acquireRegion(rect)) {
-                    if (region == null) return false;
+                long acquireStart = System.nanoTime();
+                @Nullable var region = session.acquireRegion(rect);
+                acquireNanos += System.nanoTime() - acquireStart;
+                if (region == null) return false;
+                try (region) {
+                    long paintStart = System.nanoTime();
                     if (!rect.equals(region.bounds()) || region.pixelLayout() != constraints.pixelLayout()) {
                         throw new IllegalArgumentException("Unexpected region bounds or pixel layout");
                     }
@@ -162,13 +173,19 @@ public final class TilePipeline {
                     boolean parallel = output.bindRegion(target, rect, width, height, parallel(target, ends[k] - starts[k]));
                     dispatch(starts[k], ends[k], parallel);
                     output.presentRegion(target);
+                    rasterNanos += System.nanoTime() - paintStart;
+                    long submitStart = System.nanoTime();
                     region.present();
+                    submitNanos += System.nanoTime() - submitStart;
+                    regionCount++;
                 } finally {
                     output.release();
                 }
             }
+            long commitStart = System.nanoTime();
             session.commitFrame(physical);
-            completed(damage, physical, start);
+            submitNanos += System.nanoTime() - commitStart;
+            completed(damage, physical, acquireNanos, rasterNanos, submitNanos, regionCount);
             return true;
         } finally {
             release();
@@ -211,20 +228,26 @@ public final class TilePipeline {
     }
 
     /// Records a retained frame without raster work.
-    private void empty(int width, int height, long start) {
+    private void empty(int width, int height, long renderNanos, long submitNanos) {
         lastDamageRegion = IntDamageRegion.EMPTY;
-        lastDamageRects = lastDirtyTiles = 0;
+        lastDamageRects = lastDirtyTiles = lastTransferRegions = 0;
         lastTotalTiles = Math.multiplyExact(Math.ceilDiv(width, 32), Math.ceilDiv(height, 32));
-        lastRenderNanos = System.nanoTime() - start;
+        lastAcquireWaitNanos = 0;
+        lastRenderNanos = renderNanos;
+        lastSubmitNanos = submitNanos;
     }
 
     /// Publishes counters only for a completed frame.
-    private void completed(@Nullable DamageRegion damage, @Nullable IntDamageRegion physical, long start) {
+    private void completed(@Nullable DamageRegion damage, @Nullable IntDamageRegion physical,
+                           long acquireNanos, long renderNanos, long submitNanos, int transferRegions) {
         lastDamageRegion = physical;
         lastDamageRects = damage == null ? 1 : damage.size();
         lastDirtyTiles = bins.dirtyCount;
         lastTotalTiles = bins.pitch * bins.rows;
-        lastRenderNanos = System.nanoTime() - start;
+        lastAcquireWaitNanos = acquireNanos;
+        lastRenderNanos = renderNanos;
+        lastSubmitNanos = submitNanos;
+        lastTransferRegions = transferRegions;
     }
 
     /// Drops borrowed references after the final worker joins.

@@ -68,27 +68,39 @@ public final class CpuSurfacePresenter {
         if (width <= 0 || height <= 0) return false;
         @Nullable var regions = surface.queryCapability(SoftwareRegionPresentCapability.class);
         if (regions != null && regions.prefersRegionPresentation()) {
-            try (@Nullable var session = regions.beginFrame(width, height)) {
-                if (session == null || !renderer.renderRegions(scene, pose, session, resources, logicalDamage)) return false;
+            long beginStart = System.nanoTime();
+            @Nullable var session = regions.beginFrame(width, height);
+            long beginWait = System.nanoTime() - beginStart;
+            if (session == null) return false;
+            try (session) {
+                if (!renderer.renderRegions(scene, pose, session, resources, logicalDamage)) return false;
                 var stats = renderer.lastRenderStats();
                 lastStats = new CpuRenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
-                        stats.renderNanos(), session.lastSyncedBytes());
+                        stats.renderNanos(), session.lastSyncedBytes(),
+                        beginWait + stats.acquireWaitNanos(), stats.submitNanos(), stats.transferRegions());
                 return true;
             }
         }
         @Nullable var capability = surface.queryCapability(SoftwarePresentCapability.class);
         if (capability == null) return false;
-        try (var frame = capability.acquireFrame(width, height)) {
-            if (frame == null) return false;
+        long acquireStart = System.nanoTime();
+        @Nullable var frame = capability.acquireFrame(width, height);
+        long acquireWaitNanos = System.nanoTime() - acquireStart;
+        if (frame == null) return false;
+        try (frame) {
             var format = frame.bgraOrder() ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM;
             var target = CpuRenderTarget.of(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
                     format, scene.backgroundColor().alpha() == 1f ? CpuAlphaMode.OPAQUE : CpuAlphaMode.PREMULTIPLIED,
                     ColorSpace.SRGB);
             renderer.render(scene, pose, target, resources, logicalDamage);
-            frame.presentExact(renderer.lastRenderedPhysicalDamageRegion());
+            @Nullable var physical = renderer.lastRenderedPhysicalDamageRegion();
+            long submitStart = System.nanoTime();
+            frame.presentExact(physical);
+            long submitNanos = System.nanoTime() - submitStart;
             var stats = renderer.lastRenderStats();
+            int transferRegions = physical == null ? 1 : physical.size();
             lastStats = new CpuRenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
-                    stats.renderNanos(), frame.lastSyncedBytes());
+                    stats.renderNanos(), frame.lastSyncedBytes(), acquireWaitNanos, submitNanos, transferRegions);
             return true;
         }
     }

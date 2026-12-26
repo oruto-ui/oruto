@@ -18,8 +18,18 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Retained surface with one outstanding frame and one accumulated region per viewer.
 @NotNullByDefault
 final class WebFrames implements SoftwarePresentCapability {
-    /// Opcode + two 64-bit identities + six 32-bit dimensions + flags.
+    /// Opcode 1 header: opcode + two 64-bit identities + six 32-bit dimensions + flags.
     private static final int HEADER = 1 + 2 * Long.BYTES + 6 * Integer.BYTES + 1;
+    /// Opcode 3 batch header: opcode + two 64-bit identities + two 32-bit dimensions + flags + rect count.
+    private static final int BATCH_HEADER = 1 + 2 * Long.BYTES + 2 * Integer.BYTES + 1 + Short.BYTES;
+    /// Opcode 3 per-rectangle entry header: x, y, width, height, and PNG payload length.
+    private static final int ENTRY_HEADER = 5 * Integer.BYTES;
+    /// Gap-pixel budget traded to avoid redundant PNG entries in a batch.
+    private static final long MERGE_OVERHEAD_PIXELS = 4096L;
+    /// Maximum number of rectangles sent in one atomic Opcode 3 batch.
+    private static final int MAX_BATCH_RECTS = 8;
+    /// Minimum covered-to-bounds ratio that collapses a multi-rect batch to its bounding box.
+    private static final double BOUND_COLLAPSE_RATIO = 0.70;
     /// Reusable PNG codec registry.
     private static final ImageCodecRegistry CODECS = ImageCodecRegistry.withBuiltins();
     /// Active surface identity.
@@ -202,7 +212,8 @@ final class WebFrames implements SoftwarePresentCapability {
 
     /// The worker owns the packed rows until compression completes.
     @NotNullByDefault
-    private record Snapshot(Connection peer, Stream stream, long id, IntRect size, IntRect tile,
+    private record Snapshot(Connection peer, Stream stream, long id, IntRect size,
+                            IntRect @Unmodifiable [] rects, int @Unmodifiable [] offsets,
                             boolean reset, byte[] rows) {}
 
     /// Copies only damaged rows under the publication lock.
@@ -212,21 +223,40 @@ final class WebFrames implements SoftwarePresentCapability {
             var stream = entry.getValue();
             if (stream.outstanding != 0) continue;
             var pending = stream.pending;
-            var tile = stream.reset ? full : pending.bounds();
-            if (tile.isEmpty()) continue;
-            boolean split = !stream.reset && pending.size() > 1
-                    && pending.totalPixels() < 0.65 * tile.width() * tile.height();
-            if (split) tile = pending.rects().getFirst();
-            int stride = tile.width() * 4;
-            int length = stride * tile.height();
-            if (scratch.length < length) scratch = new byte[length];
-            for (int row = 0; row < tile.height(); row++) {
-                int at = ((row + tile.y()) * full.width() + tile.x()) * 4;
-                System.arraycopy(retained, at, scratch, row * stride, stride);
+            if (!stream.reset && pending.isEmpty()) continue;
+            IntRect[] rects;
+            if (stream.reset) {
+                rects = new IntRect[]{full};
+            } else {
+                var merged = pending.coalesceForTransfer(MERGE_OVERHEAD_PIXELS, MAX_BATCH_RECTS);
+                var bounds = merged.bounds();
+                if (merged.size() > 1 && merged.totalPixels() >= BOUND_COLLAPSE_RATIO * bounds.width() * bounds.height()) {
+                    rects = new IntRect[]{bounds};
+                } else {
+                    rects = merged.rects().toArray(IntRect[]::new);
+                }
+            }
+            int[] offsets = new int[rects.length];
+            int totalBytes = 0;
+            for (int i = 0; i < rects.length; i++) {
+                offsets[i] = totalBytes;
+                totalBytes = Math.addExact(totalBytes,
+                        Math.multiplyExact(Math.multiplyExact(rects[i].width(), rects[i].height()), 4));
+            }
+            if (scratch.length < totalBytes) scratch = new byte[totalBytes];
+            for (int i = 0; i < rects.length; i++) {
+                var r = rects[i];
+                int stride = r.width() * 4;
+                int base = offsets[i];
+                for (int row = 0; row < r.height(); row++) {
+                    int at = ((row + r.y()) * full.width() + r.x()) * 4;
+                    System.arraycopy(retained, at, scratch, base + row * stride, stride);
+                }
             }
             stream.lastPacket = Math.max(version, stream.lastPacket + 1);
-            var snapshot = new Snapshot(entry.getKey(), stream, stream.lastPacket, full, tile, stream.reset, scratch);
-            stream.pending = split ? pending.subtract(tile) : IntDamageRegion.EMPTY;
+            var snapshot = new Snapshot(entry.getKey(), stream, stream.lastPacket, full,
+                    rects, offsets, stream.reset, scratch);
+            stream.pending = IntDamageRegion.EMPTY;
             stream.reset = false;
             stream.outstanding = stream.lastPacket;
             return snapshot;
@@ -253,16 +283,44 @@ final class WebFrames implements SoftwarePresentCapability {
         }
     }
 
-    /// Encodes top-down rows after the fixed big-endian header.
+    /// Encodes top-down rows as Opcode 1 (single rectangle) or Opcode 3 (atomic multi-rectangle batch).
     private byte @Unmodifiable [] packet(Snapshot frame) {
-        var tile = frame.tile;
-        try (var pixels = PixelBuffer.wrapBorrowed(MemorySegment.ofArray(frame.rows), tile.width(), tile.height(),
-                tile.width() * 4, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
-            var png = CODECS.encodeToBytes(ImageFormat.PNG, pixels, options);
-            return ByteBuffer.allocate(HEADER + png.length).put((byte) 1).putLong(surfaceId).putLong(frame.id)
-                    .putInt(frame.size.width()).putInt(frame.size.height()).putInt(tile.x()).putInt(tile.y())
-                    .putInt(tile.width()).putInt(tile.height()).put((byte) (frame.reset ? 1 : 0)).put(png).array();
+        var base = MemorySegment.ofArray(frame.rows);
+        if (frame.rects.length == 1) {
+            var tile = frame.rects[0];
+            long byteLen = (long) tile.width() * tile.height() * 4;
+            try (var pixels = PixelBuffer.wrapBorrowed(base.asSlice(frame.offsets[0], byteLen),
+                    tile.width(), tile.height(), tile.width() * 4,
+                    PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
+                var png = CODECS.encodeToBytes(ImageFormat.PNG, pixels, options);
+                return ByteBuffer.allocate(HEADER + png.length).put((byte) 1).putLong(surfaceId).putLong(frame.id)
+                        .putInt(frame.size.width()).putInt(frame.size.height()).putInt(tile.x()).putInt(tile.y())
+                        .putInt(tile.width()).putInt(tile.height()).put((byte) (frame.reset ? 1 : 0)).put(png).array();
+            }
         }
+        int count = frame.rects.length;
+        byte[][] pngs = new byte[count][];
+        int totalSize = BATCH_HEADER;
+        for (int i = 0; i < count; i++) {
+            var r = frame.rects[i];
+            long byteLen = (long) r.width() * r.height() * 4;
+            try (var pixels = PixelBuffer.wrapBorrowed(base.asSlice(frame.offsets[i], byteLen),
+                    r.width(), r.height(), r.width() * 4,
+                    PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
+                pngs[i] = CODECS.encodeToBytes(ImageFormat.PNG, pixels, options);
+            }
+            totalSize = Math.addExact(totalSize, Math.addExact(ENTRY_HEADER, pngs[i].length));
+        }
+        var buffer = ByteBuffer.allocate(totalSize);
+        buffer.put((byte) 3).putLong(surfaceId).putLong(frame.id)
+                .putInt(frame.size.width()).putInt(frame.size.height())
+                .put((byte) (frame.reset ? 1 : 0)).putShort((short) count);
+        for (int i = 0; i < count; i++) {
+            var r = frame.rects[i];
+            buffer.putInt(r.x()).putInt(r.y()).putInt(r.width()).putInt(r.height())
+                    .putInt(pngs[i].length).put(pngs[i]);
+        }
+        return buffer.array();
     }
 
     /// Invalidates queued PNGs on either side of a device transition.

@@ -17,6 +17,8 @@ import java.lang.foreign.MemorySegment;
 final class RegionCanvasFrames {
     /// Maximum packed bytes per upload.
     static final int BUDGET = 256 * 1024;
+    /// Default gap-pixel budget (two 32x32 tiles) traded to cut redundant Canvas 2D transfers.
+    static final long MERGE_OVERHEAD_PIXELS = 2048L;
     /// Browser thread owner.
     private final WasmPlatformHost host;
     /// Consumes the borrowed bytes before returning.
@@ -61,7 +63,7 @@ final class RegionCanvasFrames {
         private final IntSize size;
         /// Retention is fixed at frame entry.
         private final SoftwareRegionConstraints limits = new SoftwareRegionConstraints(BUDGET, 0, 0,
-                SoftwarePixelLayout.RGBA8_UNORM, false, false, !needsFullRepaint);
+                SoftwarePixelLayout.RGBA8_UNORM, false, false, !needsFullRepaint, MERGE_OVERHEAD_PIXELS, 0);
         /// The single pending transfer.
         private @Nullable Lease lease;
         /// Number of payload bytes delivered to the sink.

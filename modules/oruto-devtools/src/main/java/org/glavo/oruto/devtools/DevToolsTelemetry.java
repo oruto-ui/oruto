@@ -17,10 +17,25 @@ public final class DevToolsTelemetry {
     /// Commit and presentation timings in microseconds. A negative present time denotes an unpresented commit.
     @NotNullByDefault
     public record Frame(long version, int dirtyMask, long commitMicros, long presentMicros,
-                        float damageRatio, int tiles, int damageRects, long syncedBytes, int nodes, int tickers) {
+                        float damageRatio, int tiles, int damageRects, long syncedBytes, int nodes, int tickers,
+                        long acquireWaitMicros, long rasterMicros, long submitMicros, int transferRegions) {
+        /// Creates a frame entry without three-stage presentation timings or transfer region count.
+        public Frame(long version, int dirtyMask, long commitMicros, long presentMicros,
+                     float damageRatio, int tiles, int damageRects, long syncedBytes, int nodes, int tickers) {
+            this(version, dirtyMask, commitMicros, presentMicros, damageRatio, tiles, damageRects, syncedBytes,
+                    nodes, tickers, 0L, 0L, 0L, 0);
+        }
+
         /// Compact transfer count for the HUD and the performance history.
         public String syncLabel() {
             return syncedBytes < 1024 ? syncedBytes + " B" : String.format(Locale.ROOT, "%.1f KiB", syncedBytes / 1024d);
+        }
+
+        /// Compact three-stage latency summary in milliseconds, or empty when stage timings are absent.
+        public String stageSummary() {
+            if (acquireWaitMicros == 0 && rasterMicros == 0 && submitMicros == 0) return "";
+            return String.format(Locale.ROOT, "W %.2f / R %.2f / S %.2f ms",
+                    acquireWaitMicros / 1000d, rasterMicros / 1000d, submitMicros / 1000d);
         }
     }
 
@@ -122,7 +137,11 @@ public final class DevToolsTelemetry {
         int tiles = measured ? metrics.dirtyTiles() : (int) touched.totalPixels();
         int rects = metrics != null ? metrics.damageRects() : damage == null ? 1 : damage.size();
         frames[index] = new Frame(version, frame.dirtyMask(), frame.commitMicros(), elapsed / 1000,
-                ratio, tiles, rects, metrics == null ? 0 : metrics.syncedBytes(), frame.nodes(), frame.tickers());
+                ratio, tiles, rects, metrics == null ? 0 : metrics.syncedBytes(), frame.nodes(), frame.tickers(),
+                metrics == null ? 0 : metrics.acquireWaitNanos() / 1000,
+                metrics == null ? 0 : metrics.rasterNanos() / 1000,
+                metrics == null ? 0 : metrics.submitNanos() / 1000,
+                metrics == null ? 0 : metrics.transferRegions());
     }
 
     /// Captures only scalar diagnostics.

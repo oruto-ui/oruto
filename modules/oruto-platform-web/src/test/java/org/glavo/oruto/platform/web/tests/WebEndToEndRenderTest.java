@@ -36,6 +36,47 @@ final class WebEndToEndRenderTest {
         }
     }
 
+    /// Decoded multi-rectangle Opcode 3 batch.
+    @NotNullByDefault
+    private record Batch(long surface, long frame, int width, int height, boolean reset, List<IntRect> rects) {
+        /// Releases the next pending update for this surface.
+        void ack(WebProbe tab) {
+            tab.send("""
+                    {"type":"frame_ack","surfaceId":%d,"frameId":%d}
+                    """.formatted(surface, frame));
+        }
+    }
+
+    /// Decodes an Opcode 3 batch and validates every embedded PNG against its rectangle and pixel value.
+    private static Batch readBatch(WebProbe tab) {
+        var packet = tab.tile();
+        var b = ByteBuffer.wrap(packet);
+        assertEquals(3, b.get());
+        long surface = b.getLong();
+        long frame = b.getLong();
+        int width = b.getInt();
+        int height = b.getInt();
+        boolean reset = (b.get() & 1) != 0;
+        int count = Short.toUnsignedInt(b.getShort());
+        assertEquals(28, b.position());
+        assertTrue(count >= 2);
+        var rects = new java.util.ArrayList<IntRect>(count);
+        var seg = MemorySegment.ofArray(packet);
+        for (int i = 0; i < count; i++) {
+            var rect = new IntRect(b.getInt(), b.getInt(), b.getInt(), b.getInt());
+            int len = b.getInt();
+            assertTrue(len > 0);
+            try (var pixels = ImageCodecRegistry.withBuiltins().decode(seg.asSlice(b.position(), len))) {
+                assertEquals(rect.width(), pixels.width());
+                assertEquals(rect.height(), pixels.height());
+            }
+            b.position(b.position() + len);
+            rects.add(rect);
+        }
+        assertEquals(packet.length, b.position());
+        return new Batch(surface, frame, width, height, reset, List.copyOf(rects));
+    }
+
     /// Decodes the next PNG and verifies its declared tile extent.
     private static Tile read(WebProbe tab) {
         var packet = tab.tile();
@@ -120,7 +161,7 @@ final class WebEndToEndRenderTest {
         }
     }
 
-    /// Sparse packets drain on ACK while dense bands share one PNG.
+    /// Sparse updates travel atomically in Opcode 3 while nearby updates coalesce into Opcode 1.
     @Test void sparseAndDenseDamage() {
         try (var host = new WebPlatformHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(100, 100), true, true))) {
@@ -137,25 +178,93 @@ final class WebEndToEndRenderTest {
                         frame.present(IntDamageRegion.of(a).union(b));
                         assertEquals(128, frame.lastSyncedBytes());
                     }
-                    var first = read(tab);
-                    assertEquals(a, first.rect);
-                    first.ack(tab);
-                    var second = read(tab);
-                    assertEquals(b, second.rect);
-                    assertTrue(second.frame > first.frame);
-                    second.ack(tab);
+                    var batch = readBatch(tab);
+                    assertFalse(batch.reset);
+                    assertEquals(List.of(a, b), batch.rects);
+                    batch.ack(tab);
                     try (var frame = Objects.requireNonNull(frames.acquireFrame(100, 100))) {
                         frame.present(IntDamageRegion.of(a).union(new IntRect(5, 0, 4, 4)));
                     }
                     var dense = read(tab);
                     assertEquals(new IntRect(0, 0, 9, 4), dense.rect);
-                    assertTrue(dense.frame > second.frame);
+                    assertTrue(dense.frame > batch.frame);
                 }
             });
         }
     }
 
-    /// Checks dirty rectangle union and independent catch-up for a late viewer.
+    /// Far-apart rects use one Opcode 3 packet; nearby rects coalesce into one Opcode 1 packet.
+    @Test void atomicMultiRectBatchAndCoalescing() {
+        try (var host = new WebPlatformHost();
+             var window = host.createWindow(new WindowDescriptor("Batch", new Size(640, 360), true, true))) {
+            var frames = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));
+            try (var frame = Objects.requireNonNull(frames.acquireFrame(640, 360))) {
+                frame.pixels().fill((byte) 0x20);
+                frame.pixels().set(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, 0, 0xff000000);
+                frame.present();
+            }
+            run(host, () -> {
+                try (var tab = new WebProbe(host)) {
+                    read(tab).ack(tab);
+                    var topLeft = new IntRect(0, 0, 32, 32);
+                    var bottomRight = new IntRect(608, 328, 32, 32);
+                    try (var frame = Objects.requireNonNull(frames.acquireFrame(640, 360))) {
+                        var mem = frame.pixels();
+                        for (int y = topLeft.y(); y < topLeft.bottom(); y++) {
+                            for (int x = topLeft.x(); x < topLeft.right(); x++) {
+                                mem.set(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, ((long) y * 640 + x) * 4, 0xff112233);
+                            }
+                        }
+                        for (int y = bottomRight.y(); y < bottomRight.bottom(); y++) {
+                            for (int x = bottomRight.x(); x < bottomRight.right(); x++) {
+                                mem.set(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, ((long) y * 640 + x) * 4, 0xff445566);
+                            }
+                        }
+                        frame.present(IntDamageRegion.of(topLeft).union(bottomRight));
+                    }
+                    var raw = tab.tile();
+                    var buf = ByteBuffer.wrap(raw);
+                    assertEquals(3, buf.get());
+                    long surfaceId = buf.getLong();
+                    long frameId = buf.getLong();
+                    assertEquals(640, buf.getInt());
+                    assertEquals(360, buf.getInt());
+                    assertEquals(0, buf.get());
+                    assertEquals(2, Short.toUnsignedInt(buf.getShort()));
+                    int[] expectedPixels = {0xff112233, 0xff445566};
+                    IntRect[] expectedRects = {topLeft, bottomRight};
+                    var seg = MemorySegment.ofArray(raw);
+                    for (int i = 0; i < 2; i++) {
+                        var r = new IntRect(buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt());
+                        assertEquals(expectedRects[i], r);
+                        int len = buf.getInt();
+                        try (var decoded = ImageCodecRegistry.withBuiltins().decode(seg.asSlice(buf.position(), len))) {
+                            assertEquals(32, decoded.width());
+                            assertEquals(32, decoded.height());
+                            assertEquals(expectedPixels[i],
+                                    decoded.segment().get(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, 0));
+                        }
+                        buf.position(buf.position() + len);
+                    }
+                    assertEquals(raw.length, buf.position());
+                    tab.send("""
+                            {"type":"frame_ack","surfaceId":%d,"frameId":%d}
+                            """.formatted(surfaceId, frameId));
+
+                    // Present a nearby pair (1024-px gap <= 4096) and verify a single Opcode 1 arrives (no lingering packet).
+                    try (var frame = Objects.requireNonNull(frames.acquireFrame(640, 360))) {
+                        frame.present(IntDamageRegion.of(new IntRect(0, 0, 32, 32)).union(new IntRect(64, 0, 32, 32)));
+                    }
+                    var merged = read(tab);
+                    assertEquals(new IntRect(0, 0, 96, 32), merged.rect);
+                    assertTrue(merged.frame > frameId);
+                    merged.ack(tab);
+                }
+            });
+        }
+    }
+
+    /// Checks dirty rectangle coalescing and independent catch-up for a late viewer.
     @Test void slowReaderAndLateJoin() {
         try (var host = new WebPlatformHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(100, 100), true, true))) {
@@ -177,13 +286,9 @@ final class WebEndToEndRenderTest {
                     }
                     first.ack(tab);
                     Tile update = read(tab);
-                    assertEquals(new IntRect(10, 10, 5, 10), update.rect);
+                    assertEquals(new IntRect(10, 10, 44, 33), update.rect);
                     assertEquals(4, update.frame);
                     update.ack(tab);
-                    Tile next = read(tab);
-                    assertEquals(new IntRect(50, 40, 4, 3), next.rect);
-                    assertTrue(next.frame > update.frame);
-                    next.ack(tab);
                 }
             });
         }
