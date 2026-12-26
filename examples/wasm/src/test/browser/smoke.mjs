@@ -42,11 +42,14 @@ const files = new Map([
     [`/${imageName}.js.wasm`, ["application/wasm", readFileSync(join(root, `${imageName}.js.wasm`))]],
 ]);
 
-// A second deployment contains the same application without its font.
-files.set("/missing-font/index.html", ["text/html; charset=utf-8", html]);
-for (const path of [`/${imageName}.js`, `/${imageName}.js.wasm`]) {
-    files.set("/missing-font" + path, files.get(path));
+// Serve the uninstrumented app with a missing font or an HTML fallback page.
+for (const prefix of ["/missing-font", "/invalid-font"]) {
+    files.set(prefix + "/index.html", ["text/html; charset=utf-8", html]);
+    for (const path of [`/${imageName}.js`, `/${imageName}.js.wasm`]) {
+        files.set(prefix + path, files.get(path));
+    }
 }
+files.set("/invalid-font/" + font, ["text/html; charset=utf-8", html]);
 
 const result = Promise.withResolvers();
 const server = createServer((request, response) => {

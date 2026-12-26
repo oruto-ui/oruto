@@ -89,12 +89,18 @@ async function probe(canvas, context, frame) {
     await frame();
     if (color() !== "blue") throw new Error("Closed canvas still accepts input.");
 
-    const missingFont = document.createElement("iframe");
-    missingFont.hidden = true;
-    missingFont.src = "/missing-font/index.html";
-    document.body.append(missingFont);
-    await waitFor("visible font diagnostic", () => {
-        const alert = missingFont.contentDocument?.querySelector('[role="alert"]');
-        return alert?.textContent.includes("NotoSansMongolian-Regular.ttf (HTTP 404)");
-    });
+    for (const [path, diagnostic] of [
+        ["missing-font", "NotoSansMongolian-Regular.ttf (HTTP 404)"],
+        ["invalid-font", "Invalid font data"]
+    ]) {
+        const app = document.createElement("iframe");
+        app.hidden = true;
+        app.src = `/${path}/index.html`;
+        document.body.append(app);
+        await waitFor(diagnostic, () => {
+            const alert = app.contentDocument?.querySelector('[role="alert"]');
+            return alert?.textContent.includes(diagnostic);
+        });
+        app.remove();
+    }
 }

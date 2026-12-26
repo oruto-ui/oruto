@@ -6,6 +6,7 @@ import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.scene.OutlineAdapter;
+import org.glavo.oruto.font.FontException;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
 import org.glavo.oruto.platform.wasm.WasmResources;
@@ -45,7 +46,13 @@ public final class WasmLauncher {
 
     /// Keeps the same face registered for layout and outline rendering.
     private static void open(byte[] bytes, BiConsumer<WindowHostSession, FontFallbackChain> mount) {
-        var face = FontFace.parse(MemorySegment.ofArray(bytes));
+        FontFace face;
+        try {
+            face = FontFace.parse(MemorySegment.ofArray(bytes));
+        } catch (FontException _) {
+            loadFailed("Invalid font data. Check the deployed font file.");
+            return;
+        }
         var id = new FontResourceId(1);
         var tracker = new ResourceLifecycleTracker();
         tracker.registerBorrowed(ResourceKey.of(id), () -> {});
