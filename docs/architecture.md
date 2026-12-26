@@ -52,7 +52,7 @@
 Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, and `:examples:chat`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, or `./gradlew :oruto-tui:runTuiDemo`.
 
 ```text
-Core & Linker-Free (28 modules guarded by :oruto-arch-checks):
+Core & Linker-Free (28 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
   base
   i18n             (standalone; build-time MF2/Fluent codegen + CLDR 48 plurals)
   spi              ──► base
@@ -75,8 +75,9 @@ Core & Linker-Free (28 modules guarded by :oruto-arch-checks):
   test             ──► core, render-cpu, image
   app              ──► base, spi, font, text, image, scene, core, widgets, svg, render-cpu, render-gpu
   tui              ──► base, spi, font, text, scene, core, widgets
-  platform-web     ──► spi, image, shader
-  platform-wasm    ──► spi (compile-only Web Image API)
+  gpu-web          ──► spi
+  platform-web     ──► spi, image, shader, gpu-web
+  platform-wasm    ──► spi, gpu-web (compile-only Web Image API)
   examples/common  ──► i18n, app
   examples/chat    ──► examples/common
   gallery (wasm)   ──► gallery classes, platform-wasm (compile-only Web Image API)
@@ -118,7 +119,7 @@ Planned Optional Modules:
 | **Linux/FreeBSD Console (`platform-kms`) & Terminals (`tui`)** | Java 25 JVM | DRM/KMS (`libdrm`/GBM/EGL) and ANSI/VT cell-diff (`tui-native`) | **Tier 1** |
 | **Standalone Native Binaries, BSD, Windows `ARM64`, macOS `x64`** | GraalVM 25 `native-image` / JVM | Zero-reflection FFM + `reachability-metadata.json` | **Tier 2** |
 | **32-Bit & Older Desktop Windows / macOS Fallbacks** | Java 25 JVM (`stdcall` FFM on Win32 x86) | `oruto-win32-abi` + classic OS API probes + `render-cpu` / OpenGL 3.3 WGL | **Tier 2** |
-| **Browser-local (`platform-wasm`)** | WasmGC and JavaScript | Single canvas, inline CPU rendering | **Tier 3** *(Experimental)* |
+| **Browser-local (`platform-wasm`)** | WasmGC and JavaScript | Single canvas, WebGPU with inline CPU fallback | **Tier 3** *(Experimental)* |
 | **Mobile (`Android`), Embedded (`SDL3`)** | ART / Embedded JVM | Pluggable SPI adapters | **Tier 3** *(Planned)* |
 
 ---
@@ -207,7 +208,7 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 
 ### 7.4 Browser Presentation, Mirroring, Semantics, and Tooling
 
-- **Browser-local execution (`platform-wasm`)**: `WasmCanvas.open(id)` binds one CSS-sized canvas to the browser's frame scheduler. Mount a `WindowHostSession` with inline presentation and `CpuSurfacePresenter(resources, 1)`, then return to the browser. `WasmResources.fetch` loads binary assets asynchronously. The [browser-local gallery](../examples/gallery/README.md) runs from static files built by `:examples:gallery:webDist`.
+- **Browser-local execution (`platform-wasm`)**: `WasmCanvas.open(id)` binds one CSS-sized canvas to the browser's frame scheduler. Call `requestWebGpu` before mounting the inline `WindowHostSession` to use `GpuRenderer` with a browser device. The shared `gpu-web` encoder feeds the same JavaScript renderer as the JVM browser client. The local path needs no network transport for commands. The gallery packages WGSL at build time and falls back to `CpuSurfacePresenter(resources, 1)` when WebGPU is unavailable or lost. `WasmResources.fetch` loads binary assets asynchronously. The [browser-local gallery](../examples/gallery/README.md) runs from static files built by `:examples:gallery:webDist`.
 - **Browser Presentation (`platform-web`) & Live Mirroring**: Pure-Java `ServerSocketChannel` (loopback TCP or Unix Domain Socket) HTTP/1.1 + WebSocket server with one-time tokens and `Origin` checks, using a **WebGPU** (WGSL) → **WebGL2** (ESSL 300) → **Dirty-Tile Raster PNG** ladder over a shared binary `gpu_batch` protocol. Any native window can attach opt-in **Live Web Mirroring** (`WebMirrorEndpoint` + `MirroringSurfacePresenter`) with zero GPU readback, zero idle cost when unobserved, independent `SlowConsumerChannel` leases, `OBSERVE_ONLY`/`INTERACTIVE` tokens, and `NativeViewHost` placeholders.
 - **Semantics, Testing, DevTools, & Localization**: A lazily activated semantic tree backs Win32 UIA, macOS `NSAccessibility`, Linux D-Bus `AT-SPI2`, and browser ARIA overlays, paired with deterministic headless testing (`oruto-test`). `oruto-devtools` adds an optional live inspector (`F12` / `Alt+Shift+D`) and reflection-free `HotReloadCoordinator` (JBR DCEVM-compatible). `oruto-app` (`OrutoApp`) handles standard app bootstrap, and `oruto-i18n` compiles localization bundles with CLDR 48 plurals at build time (see [oruto-i18n README](../modules/oruto-i18n/README.md)).
 

@@ -1,0 +1,186 @@
+// Capture the application's swap chain before the browser presents each submitted frame.
+probe.install = () => {
+    if (!navigator.gpu || !window.GPUCanvasContext) throw new Error("WebGPU is unavailable in this browser.");
+    const state = probe.gpu = {draws: 0, frames: 0, pending: new Set()};
+    let current;
+    probe.status = () => JSON.stringify({
+        stage: state.stage, renderer: document.getElementById("oruto")?.dataset.renderer,
+        draws: state.draws, frames: state.frames, pending: state.pending.size, latest: state.latest,
+        alert: document.querySelector('[role="alert"]')?.textContent
+    });
+    const configure = GPUCanvasContext.prototype.configure;
+    GPUCanvasContext.prototype.configure = function (config) {
+        if (this.canvas.id !== "oruto") return configure.call(this, config);
+        if (state.device !== config.device) {
+            state.device = config.device;
+            state.device.addEventListener("uncapturederror", e => state.error = e.error.message);
+            state.device.lost.then(info => {
+                if (!state.destroying) state.error = "Unexpected device loss: " + info.message;
+            });
+        }
+        return configure.call(this, config);
+    };
+    const getTexture = GPUCanvasContext.prototype.getCurrentTexture;
+    GPUCanvasContext.prototype.getCurrentTexture = function () {
+        const texture = getTexture.call(this);
+        if (this.canvas.id === "oruto") current = texture;
+        return texture;
+    };
+    for (const name of ["draw", "drawIndexed"]) {
+        const draw = GPURenderPassEncoder.prototype[name];
+        GPURenderPassEncoder.prototype[name] = function (...args) {
+            state.draws++;
+            return draw.apply(this, args);
+        };
+    }
+
+    const submit = GPUQueue.prototype.submit;
+    GPUQueue.prototype.submit = function (commands) {
+        submit.call(this, commands);
+        if (!current || state.destroying || this !== state.device?.queue) return;
+        const texture = current;
+        current = null;
+        const {width, height, format} = texture;
+        if (format !== "bgra8unorm" && format !== "rgba8unorm") throw new Error("Unexpected format: " + format);
+        const frame = ++state.frames;
+        const stride = Math.ceil(width * 4 / 256) * 256;
+        const buffer = state.device.createBuffer({
+            size: stride * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ
+        });
+        const encoder = state.device.createCommandEncoder();
+        encoder.copyTextureToBuffer({texture}, {buffer, bytesPerRow: stride}, [width, height]);
+        submit.call(this, [encoder.finish()]);
+        const pending = buffer.mapAsync(GPUMapMode.READ).then(() => {
+            if (frame <= state.latest?.frame) return;
+            const data = new Uint8Array(buffer.getMappedRange());
+            const scale = devicePixelRatio;
+            const offset = (x, y) => Math.floor(y * scale) * stride + Math.floor(x * scale) * 4;
+            const red = format === "bgra8unorm" ? 2 : 0;
+            const selected = y => {
+                const i = offset(13, y);
+                return data[i + 3] === 255 && data[i + 2 - red] > data[i + red] + 60;
+            };
+            const green = (x, y) => {
+                const i = offset(x, y);
+                return data[i + 1] > data[i + 2 - red] + 20 && data[i + 1] > data[i + red] + 60;
+            };
+            // Look inside the editable project name, away from the border and caret.
+            let ink = 0, hash = 0;
+            for (let y = 136; y < 155; y++) for (let x = 285; x < 405; x++) {
+                const i = offset(x, y);
+                if (data[i + 3] === 255 && data[i + red] < 120) ink++;
+            }
+            // Exclude the navigation rail so a changing selection alone cannot pass.
+            for (let y = 20; y < 500; y += 5) for (let x = 240; x < 940; x += 5) {
+                hash = Math.imul(hash, 31) + data[offset(x, y) + red] | 0;
+            }
+            const bottom = offset(90, height / scale - 60);
+            state.latest = {frame, width, height, ink, hash, controls: selected(88), collections: selected(132),
+                charts: selected(176), graphics: selected(220), overview: selected(264),
+                handle: green(292, 250), moved: green(320, 174),
+                tone: data[bottom + red], alpha: data[bottom + 3]};
+        }).catch(error => state.error = String(error)).finally(() => {
+            buffer.destroy();
+            state.pending.delete(pending);
+        });
+        state.pending.add(pending);
+    };
+};
+
+async function probe(canvas, _context, frame) {
+    const state = probe.gpu;
+    const scale = devicePixelRatio;
+    async function waitFor(stage, condition) {
+        state.stage = stage;
+        const deadline = performance.now() + 15000;
+        while (true) {
+            if (state.error) throw new Error(state.error);
+            if (!state.destroying && document.getElementById("oruto")?.dataset.renderer === "cpu") {
+                throw new Error("Gallery fell back to CPU before the device-loss test.");
+            }
+            if (condition()) return;
+            if (performance.now() >= deadline) throw new Error("Timed out waiting for " + stage);
+            await frame();
+        }
+    }
+
+    function pointer(target, type, x, y) {
+        const rect = target.getBoundingClientRect();
+        target.dispatchEvent(new PointerEvent(type, {
+            pointerType: "mouse", pointerId: 1, isPrimary: true, bubbles: true, cancelable: true,
+            button: type === "pointermove" ? -1 : 0, buttons: type === "pointerup" ? 0 : 1,
+            clientX: rect.left + x, clientY: rect.top + y
+        }));
+    }
+
+    function click(target, y, x = 90) {
+        pointer(target, "pointerdown", x, y);
+        pointer(target, "pointerup", x, y);
+    }
+
+    function ready() {
+        const image = state.latest;
+        return canvas.dataset.renderer === "webgpu" && image?.alpha === 255
+            && image.width === Math.round(canvas.clientWidth * scale)
+            && image.height === Math.round(canvas.clientHeight * scale);
+    }
+
+    canvas.style.width = "1100px";
+    canvas.style.height = "760px";
+    await waitFor("WebGPU Controls and glyphs", () => ready() && state.latest.controls
+        && state.latest.ink > 30 && state.latest.ink < 1000 && state.latest.tone > 200);
+    const first = state.latest;
+    for (const [name, y] of [["charts", 176], ["graphics", 220], ["overview", 264], ["collections", 132]]) {
+        const draws = state.draws;
+        const previous = state.latest.hash;
+        click(canvas, y);
+        await waitFor("WebGPU " + name, () => ready() && state.latest[name]
+            && state.latest.hash !== previous && state.draws > draws);
+        if (name === "graphics") {
+            if (!state.latest.handle) throw new Error("Missing WebGPU curve handle.");
+            pointer(canvas, "pointerdown", 292, 250);
+            pointer(canvas, "pointermove", 320, 174);
+            pointer(canvas, "pointerup", 320, 174);
+            await waitFor("updated WebGPU curve", () => state.latest.moved && !state.latest.handle);
+        }
+    }
+    click(canvas, 308);
+    await waitFor("WebGPU dark theme", () => ready() && state.latest.tone < 100);
+    canvas.style.width = "1000px";
+    canvas.style.height = "620px";
+    await waitFor("resized WebGPU frame", () => ready() && state.latest.width !== first.width
+        && state.latest.height !== first.height && state.latest.collections && state.latest.tone < 100);
+    click(canvas, 308);
+    await waitFor("WebGPU light theme", () => ready() && state.latest.tone > 200);
+    click(canvas, 88);
+    await waitFor("WebGPU return to Controls", () => ready() && state.latest.controls && state.latest.ink > 30);
+
+    click(canvas, 145, 320);
+    await waitFor("focused project name", () => document.activeElement instanceof HTMLInputElement);
+    const editor = document.activeElement;
+
+    // Stop taking new snapshots and drain outstanding mappings before terminating the real device.
+    state.destroying = true;
+    await waitFor("pending GPU readbacks", () => !state.pending.size);
+    state.device.destroy();
+    let replacement;
+    function cpuSelected(y) {
+        replacement = document.getElementById("oruto");
+        if (!replacement || replacement === canvas || replacement.dataset.renderer !== "cpu"
+            || replacement.width !== Math.round(replacement.clientWidth * scale)
+            || replacement.height !== Math.round(replacement.clientHeight * scale)) return false;
+        const context = replacement.getContext("2d");
+        const [r, , b, a] = context.getImageData(13 * scale, y * scale, 1, 1).data;
+        if (a !== 255 || b <= r + 60) return false;
+        if (y !== 88) return true;
+        const data = context.getImageData(285 * scale, 136 * scale, 120 * scale, 19 * scale).data;
+        let ink = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i + 3] === 255 && data[i] < 120) ink++;
+        return ink > 30;
+    }
+    await waitFor("CPU Controls and glyphs after device loss", () => cpuSelected(88));
+    if (document.activeElement !== editor) throw new Error("Lost active editor while changing renderers.");
+    click(replacement, 132);
+    await waitFor("CPU navigation after device loss", () => cpuSelected(132));
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+}

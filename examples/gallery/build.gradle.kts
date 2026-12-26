@@ -69,10 +69,18 @@ val buildWebImage = tasks.register<BuildWebImageTask>("buildWebImage") {
     outputDir.set(layout.buildDirectory.dir("web-image"))
 }
 
+val webGpuAssets = configurations.create("webGpuAssets") {
+    isCanBeConsumed = false
+}
+dependencies {
+    webGpuAssets(project(path = ":oruto-platform-web", configuration = "webGpuAssets"))
+}
+
 val webDist = tasks.register<Sync>("webDist") {
     group = "distribution"
     description = "Assemble the browser-local gallery in build/web."
     from(buildWebImage)
+    from(webGpuAssets)
     from("src/wasm/web")
     from("src/main/resources/org/glavo/oruto/example/gallery/fonts") {
         include("NotoSansMongolian-Regular.ttf", "OFL.txt")
@@ -89,8 +97,10 @@ fun browserCheck(name: String, probe: String, scale: String) = tasks.register<Ex
 }
 
 val browserLifecycleSmoke = browserCheck("browserLifecycleSmoke", "lifecycle.js", "1.5")
+val browserFallbackSmoke = browserCheck("browserFallbackSmoke", "no-adapter.js", "1")
+browserCheck("browserWebGpuSmoke", "gpu-probe.js", "1")
 browserCheck("browserSmoke", "probe.js", "1").configure {
-    dependsOn(browserLifecycleSmoke)
+    dependsOn(browserLifecycleSmoke, browserFallbackSmoke)
 }
 
 val galleryClass = "org.glavo.oruto.example.gallery.OrutoGalleryMain"

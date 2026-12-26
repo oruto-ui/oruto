@@ -1,27 +1,29 @@
 package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.resource.FontResourceId;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
-import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.scene.OutlineAdapter;
 import org.glavo.oruto.font.FontException;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
 import org.glavo.oruto.platform.wasm.WasmResources;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
 import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.text.FontEntry;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.graalvm.webimage.api.JS;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.foreign.MemorySegment;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /// Single-canvas bootstrap for the browser-local gallery.
 @NotNullByDefault
@@ -44,6 +46,11 @@ final class WasmLauncher {
             """)
     private static native void loadFailed(String message);
 
+    /// Allows explicit software rendering without requesting a GPU adapter.
+    @JS.Coerce
+    @JS("return new URLSearchParams(location.search).get('renderer') === 'cpu';")
+    private static native boolean softwareOnly();
+
     /// Keeps the same face registered for layout and outline rendering.
     private static void open(byte[] bytes, BiConsumer<WindowHostSession, FontFallbackChain> mount) {
         FontFace face;
@@ -59,14 +66,23 @@ final class WasmLauncher {
         var resources = new RenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) ->
                 id.equals(font) && face.emitOutline(glyph, size, true, new OutlineAdapter(sink)));
         var canvas = WasmCanvas.open("oruto");
-        try {
-            var presenter = SurfacePresenter.cpu(new CpuSurfacePresenter(resources, 1));
-            var session = new WindowHostSession(canvas.host(), canvas.window(), new UiRuntime(),
-                    presenter, tracker, RenderThreadingMode.INLINE);
-            mount.accept(session, FontFallbackChain.of(new FontEntry(id, face)));
-        } catch (RuntimeException | Error failure) {
-            canvas.close();
-            throw failure;
-        }
+        var ui = new UiRuntime();
+        Consumer<@Nullable GpuDevice> start = device -> {
+            try {
+                var presenter = new WasmPresenter(resources, tracker, device);
+                var session = new WindowHostSession(canvas.host(), canvas.window(), ui,
+                        presenter, tracker, RenderThreadingMode.INLINE);
+                session.addCloseListener(presenter::close);
+                mount.accept(session, FontFallbackChain.of(new FontEntry(id, face)));
+            } catch (RuntimeException | Error failure) {
+                canvas.close();
+                throw failure;
+            }
+        };
+        if (softwareOnly()) start.accept(null);
+        else canvas.requestWebGpu("./", start, () -> {
+            ui.requestCommit(DirtyDomain.PAINT);
+            canvas.window().requestWakeup();
+        });
     }
 }

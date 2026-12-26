@@ -97,7 +97,7 @@ async function probe(canvas, context, frame) {
     ]) {
         const app = document.createElement("iframe");
         app.hidden = true;
-        app.src = `/${path}/index.html`;
+        app.src = `/${path}/index.html?renderer=cpu`;
         document.body.append(app);
         await waitFor(diagnostic, () => {
             const alert = app.contentDocument?.querySelector('[role="alert"]');

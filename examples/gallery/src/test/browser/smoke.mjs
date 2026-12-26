@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 
 function findBrowser() {
     if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
@@ -28,6 +28,8 @@ function findBrowser() {
 
 const [root, probePath = "probe.js", scale = "1"] = process.argv.slice(2);
 if (!root) throw new Error("Usage: node smoke.mjs <web root> [probe file] [scale]");
+const query = basename(probePath) === "no-adapter.js" ? ""
+    : basename(probePath) === "gpu-probe.js" ? "?renderer=webgpu" : "?renderer=cpu";
 const imageName = "oruto-gallery";
 const executable = findBrowser();
 const runner = readFileSync(new URL("./runner.js", import.meta.url), "utf8");
@@ -39,6 +41,8 @@ let fontRequests = 0;
 const files = new Map([
     ["/" + font, ["font/ttf", readFileSync(join(root, font))]],
     ["/index.html", ["text/html; charset=utf-8", page]],
+    ["/webgpu.js", ["text/javascript", readFileSync(join(root, "webgpu.js"))]],
+    ["/oruto-shaders.json", ["application/json", readFileSync(join(root, "oruto-shaders.json"))]],
     [`/${imageName}.js`, ["text/javascript", readFileSync(join(root, `${imageName}.js`))]],
     [`/${imageName}.js.wasm`, ["application/wasm", readFileSync(join(root, `${imageName}.js.wasm`))]],
 ]);
@@ -46,7 +50,7 @@ const files = new Map([
 // Serve the uninstrumented app with a missing font or an HTML fallback page.
 for (const prefix of ["/missing-font", "/invalid-font"]) {
     files.set(prefix + "/index.html", ["text/html; charset=utf-8", html]);
-    for (const path of [`/${imageName}.js`, `/${imageName}.js.wasm`]) {
+    for (const path of [`/${imageName}.js`, `/${imageName}.js.wasm`, "/webgpu.js", "/oruto-shaders.json"]) {
         files.set(prefix + path, files.get(path));
     }
 }
@@ -63,25 +67,29 @@ const server = createServer((request, response) => {
         });
         return;
     }
-    const file = files.get(request.url);
+    const path = request.url.split("?")[0];
+    const file = files.get(path);
     if (request.method !== "GET" || !file) return response.writeHead(404).end();
-    if (request.url === "/" + font) fontRequests++;
+    if (path === "/" + font) fontRequests++;
     response.writeHead(200, { "Content-Type": file[0] }).end(file[1]);
 });
 
 const profile = mkdtempSync(join(tmpdir(), "oruto-wasm-"));
 let browser, timeout;
+let stderr = "";
 try {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     browser = spawn(executable, [
         "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
         "--disable-extensions", `--force-device-scale-factor=${scale}`, "--window-size=1100,900",
-        `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/index.html`
-    ], { windowsHide: true, stdio: "ignore" });
+        `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/index.html${query}`
+    ], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    browser.stderr.setEncoding("utf8").on("data", text => stderr = (stderr + text).slice(-2000));
     browser.once("error", result.reject);
-    browser.once("exit", code => result.reject(new Error(`Browser exited before reporting a result (${code}).`)));
-    timeout = setTimeout(() => result.reject(new Error("Timed out waiting for the browser.")), 60000);
+    const fail = message => result.reject(new Error(`${probePath}: ${message}\n${stderr}`));
+    browser.once("exit", code => fail(`Browser exited before reporting a result (${code}).`));
+    timeout = setTimeout(() => fail("Timed out waiting for the browser."), 60000);
     await result.promise;
     if (fontRequests !== 1) throw new Error("Expected one external font request, got " + fontRequests);
     console.log(`Oruto gallery ${probePath} passed at ${scale}x`);
