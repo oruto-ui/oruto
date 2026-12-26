@@ -21,14 +21,19 @@ final class Blender {
 
     /// Applies the layer result through the outer clip exactly once.
     static void layer(float[] dst, float[] src, int p, float opacity, BlendMode mode, float mask) {
+        layer(dst, p, src, p, opacity, mode, mask);
+    }
+
+    /// Composites a source pixel whose storage is independent of the destination.
+    static void layer(float[] dst, int p, float[] src, int q, float opacity, BlendMode mode, float mask) {
         if (mask == 0) return;
         if (mode == BlendMode.SRC_OVER) {
-            over(dst, p, src, p, opacity*mask);
+            over(dst, p, src, q, opacity*mask);
             return;
         }
-        float a = src[p+3]*opacity, b = dst[p+3];
+        float a = src[q+3]*opacity, b = dst[p+3];
         for (int i = p; i <= p+3; i++) {
-            float s = src[i]*opacity, d = dst[i];
+            float s = src[q + i - p]*opacity, d = dst[i];
             float value = switch (mode) {
                 case CLEAR -> d*(1-opacity);
                 case SRC -> s;

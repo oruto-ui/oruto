@@ -26,6 +26,26 @@ class TriangleMeshAndGlassSceneTest {
         for (int i = 3; i < pixels.length; i += 4) assertEquals(128, pixels[i]&255);
     }
 
+    /// Non-source-over operators sample the same small source buffer across tile boundaries.
+    @Test void coloredGrid() {
+        var mesh = TriangleMesh.of(new float[]{0, 0, 96, 0, 96, 96, 0, 96}, null,
+                new int[]{0xff0000ff, 0xff00ff00, 0xff00ff00, 0xff0000ff}, new int[]{0, 1, 2, 0, 2, 3},
+                null, ImageSampling.LINEAR, BlendMode.MULTIPLY, 1);
+        var pixels = RenderFixtures.render(DisplayList.record(c -> {
+            c.fillRect(new Rect(0, 0, 96, 96), Brush.solid(Color.WHITE));
+            c.withClip(new Rect(4, 4, 85, 85), v -> v.drawTriangleMesh(mesh));
+        }));
+        for (int y = 4; y < 89; y++) {
+            for (int x = 4; x < 89; x++) {
+                int p = (y * 96 + x) * 4;
+                assertEquals(Math.round(255 * (95.5 - x) / 96), pixels[p] & 255, 1);
+                assertEquals(Math.round(255 * (x + 0.5) / 96), pixels[p + 1] & 255, 1);
+                assertEquals(0, pixels[p + 2] & 255);
+                assertEquals(255, pixels[p + 3] & 255);
+            }
+        }
+    }
+
     /// Records the texture and all pixels needed by a displaced sample.
     @Test void dependencies() {
         var id = new ImageResourceId(42);

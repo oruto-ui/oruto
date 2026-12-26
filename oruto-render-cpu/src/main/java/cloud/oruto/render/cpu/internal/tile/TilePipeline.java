@@ -313,7 +313,7 @@ public final class TilePipeline {
     }
 
     /// Reusable per-pixel source for layer operators.
-    private float[] source = new float[0];
+    private final float[] source = new float[4];
 
     /// Oriented edge function in device coordinates.
     private static double edge(float[] v, int a, int b, double x, double y) {
@@ -337,20 +337,28 @@ public final class TilePipeline {
             b = tmp;
             area = -area;
         }
-        if (source.length < channels) source = new float[channels];
         boolean textured = t.image[i] != null;
         if (textured) sampler.bind(t, i);
-        for (int y = top; y < bottom; y++) for (int x = l; x < r; x++) {
-            int p = (y-y0)*width+x-x0;
-            if (mask != null && mask[p] == 0) continue;
-            double u = edge(v,b,c,x+0.5,y+0.5), w = edge(v,c,a,x+0.5,y+0.5);
-            if (!inside(v,b,c,u) || !inside(v,c,a,w) || !inside(v,a,b,edge(v,a,b,x+0.5,y+0.5))) continue;
-            float f = (float)(u/area), g = (float)(w/area), h = 1-f-g;
-            if (textured) sampler.sample((f*v[a+2]+g*v[b+2]+h*v[c+2])*t.sw[i],
-                    (f*v[a+3]+g*v[b+3]+h*v[c+3])*t.sh[i]);
-            for (int j = 0; j < 4; j++)
-                source[4*p+j] = (f*v[a+4+j]+g*v[b+4+j]+h*v[c+4+j])*(textured ? sampler.result[j] : 1);
-            Blender.layer(layers[layer], source, 4*p, t.opacity[i], t.mode[i], mask == null ? 1 : mask[p]);
+        double inverse = 1 / area;
+        double du = (double) v[b+1] - v[c+1], dw = (double) v[c+1] - v[a+1], dz = (double) v[a+1] - v[b+1];
+        for (int y = top; y < bottom; y++) {
+            double u = edge(v, b, c, l + 0.5, y + 0.5);
+            double w = edge(v, c, a, l + 0.5, y + 0.5);
+            double z = edge(v, a, b, l + 0.5, y + 0.5);
+            int p = (y - y0) * width + l - x0;
+            for (int x = l; x < r; x++, p++, u += du, w += dw, z += dz) {
+                if (!inside(v, b, c, u) || !inside(v, c, a, w) || !inside(v, a, b, z)) continue;
+                float coverage = mask == null ? 1 : mask[p];
+                if (coverage == 0) continue;
+                float f = (float) (u * inverse), g = (float) (w * inverse), h = 1 - f - g;
+                if (textured) sampler.sample((f*v[a+2]+g*v[b+2]+h*v[c+2])*t.sw[i],
+                        (f*v[a+3]+g*v[b+3]+h*v[c+3])*t.sh[i]);
+                for (int j = 0; j < 4; j++) {
+                    float color = f*v[a+4+j]+g*v[b+4+j]+h*v[c+4+j];
+                    source[j] = textured ? color * sampler.result[j] : color;
+                }
+                Blender.layer(layers[layer], p * 4, source, 0, t.opacity[i], t.mode[i], coverage);
+            }
         }
     }
 
