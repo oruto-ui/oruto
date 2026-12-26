@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.render.cpu.*;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
@@ -26,6 +28,36 @@ import java.util.concurrent.atomic.AtomicInteger;
 /// Exercises selection fragments, glyph projection and inline actions together.
 @NotNullByDefault
 final class RichTextWidgetAndFeaturesTest {
+    /// Inherited glyphs and underlines follow the live foreground without recoloring explicit overrides.
+    @Test void inheritedForegroundChanges() {
+        try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
+             var ui = new UiRuntime()) {
+            fonts.registerFace("Fixture", TestFonts.face());
+            var foreground = Signal.of(Color.BLACK);
+            var accent = Color.srgb(1, 0, 0);
+            var rich = RichTextWidget.of(TextSpan.builder("A").decoration(TextDecoration.UNDERLINE)
+                    .children(TextSpan.builder("B").foreground(Color.BLACK).build(),
+                            TextSpan.builder("A").decoration(TextDecoration.UNDERLINE.withColor(accent)).build())
+                    .build());
+            var root = Box.create().child(rich);
+            root.style(s -> s.fontFamily("Fixture").bind(StyleKey.FOREGROUND, foreground::get));
+            ui.configureViewport(new Size(100, 40), 1, Color.WHITE);
+            ui.mount(root, Environment.empty().with(Environment.FONT_MANAGER, fonts));
+            long frame = 0;
+            for (var ink : List.of(Color.BLACK, Color.WHITE, Color.BLACK)) {
+                foreground.set(ink);
+                ui.commitFrame(frame++);
+                var result = Objects.requireNonNull(rich.lastLayoutResult());
+                var runs = result.positionedGlyphRuns();
+                assertEquals(ink, runs.getFirst().color());
+                assertEquals(Color.BLACK, runs.get(1).color());
+                assertEquals(ink, runs.getLast().color());
+                assertEquals(ink, result.decorations().getFirst().color());
+                assertEquals(accent, result.decorations().getLast().color());
+            }
+        }
+    }
+
     /// Asynchronous family registration must invalidate the shaped runs of an unchanged paragraph.
     @Test void lateFaceRegistration() {
         try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));

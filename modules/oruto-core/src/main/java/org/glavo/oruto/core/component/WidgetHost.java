@@ -18,8 +18,10 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutEngine;
 import org.glavo.oruto.core.layout.LayoutGeometry;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
+import org.glavo.oruto.core.widgets.RichTextWidget;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -741,7 +743,13 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
                     () -> dirty(node, DirtyDomain.STYLE.mask()), defaults);
             node.store(Widget.RESOLVER, resolver);
         }
-        dirty(node, resolver.resolve(node.environment, node.pseudoStateMask(), frameTime, parent));
+        // Rich text stores resolved span and decoration colors in its measured paragraph.
+        @Nullable var ink = node instanceof RichTextWidget ? resolver.presented(StyleKey.FOREGROUND) : null;
+        int changes = resolver.resolve(node.environment, node.pseudoStateMask(), frameTime, parent);
+        if (ink != null && !ink.equals(resolver.presented(StyleKey.FOREGROUND))) {
+            changes |= DirtyDomain.LAYOUT.mask();
+        }
+        dirty(node, changes);
         styleActive |= resolver.isAnimating();
     }
 
