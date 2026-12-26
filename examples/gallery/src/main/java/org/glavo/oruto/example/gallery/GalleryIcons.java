@@ -32,6 +32,9 @@ final class GalleryIcons {
     /// Desktop icon shared by the main window, inspector and pinned captures.
     static TrayIconImage windowIcon() { return Desktop.ICON; }
 
+    /// Returns a fresh copy for the browser host or mirror.
+    static byte[] favicon() { return asset("favicon.ico"); }
+
     /// Keeps desktop resources off the Wasm startup path.
     @NotNullByDefault
     private static final class Desktop {

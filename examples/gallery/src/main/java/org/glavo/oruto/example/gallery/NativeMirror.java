@@ -42,6 +42,7 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
         this.fonts = fonts;
         this.images = images;
         endpoint = new WebMirrorEndpoint(config, host.eventLoop(), window.metrics(), "Oruto Gallery", this);
+        endpoint.setFavicon(GalleryIcons.favicon());
         add(window, endpoint.mirrorSurface());
         endpoint.setViewerListener(() -> {
             if (owner != null && controlling != (endpoint.controllerCount() > 0)) {

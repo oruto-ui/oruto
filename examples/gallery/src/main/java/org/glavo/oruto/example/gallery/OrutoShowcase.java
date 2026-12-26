@@ -33,6 +33,7 @@ import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.platform.web.WebMirrorConfig;
+import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.spi.dialog.FileDialogRequest;
 import org.glavo.oruto.spi.dialog.FileFilter;
@@ -161,7 +162,8 @@ public final class OrutoShowcase {
                                    @Nullable BiConsumer<UiRuntime, RenderResources> driver) throws IOException {
         var galleryDescriptor = new WindowDescriptor("Oruto Gallery", new Size(1240, 820), true, true);
         var window = host.createWindow(galleryDescriptor);
-        window.setWindowIcon(GalleryIcons.windowIcon());
+        if (host instanceof WebPlatformHost web) web.setFavicon(GalleryIcons.favicon());
+        else window.setWindowIcon(GalleryIcons.windowIcon());
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
         boolean headlessExport = preview != null || exportPdf != null;

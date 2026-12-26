@@ -1,6 +1,7 @@
 {
   "resources": [
     {"glob": "org/glavo/oruto/example/gallery/fonts/*.ttf"},
+    {"glob": "org/glavo/oruto/example/gallery/favicon.ico"},
     {"glob": "org/glavo/oruto/example/gallery/oruto-icon.rgba"},
     {"glob": "org/glavo/oruto/example/gallery/oruto-logomark*.svg"}
   ]
