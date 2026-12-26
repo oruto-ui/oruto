@@ -15,6 +15,7 @@ import cloud.oruto.scene.BlendMode;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.DisplayList;
 import cloud.oruto.scene.FillRule;
+import cloud.oruto.scene.GlyphBlueZones;
 import cloud.oruto.scene.GlyphHintingMode;
 import cloud.oruto.scene.ImageSampling;
 import cloud.oruto.scene.OpticalGlassSpec;
@@ -52,6 +53,11 @@ final class Commands extends CommandTable {
     private RenderResources resources = RenderResources.EMPTY;
     /// Flattening destination.
     private final LineBuffer lines = new LineBuffer();
+    /// The resolver observes the original baseline even when rendering in a local grid.
+    private float deviceBaseline, localBaseline;
+    /// Translates the resolver's adjustments into the local grid for vertical hinting.
+    private final GlyphBlueZones localZones = (baseline, xHeight, capHeight) ->
+            lines.beginHinting(localBaseline + (baseline - deviceBaseline), xHeight, capHeight);
     /// Shared analytic strips for all paths in this frame.
     final StripRasterizer strips = new StripRasterizer();
     /// Lazily retained immutable path coverage.
@@ -309,9 +315,9 @@ final class Commands extends CommandTable {
     /// Publishes a range and derives its work bounds from emitted strips.
     private void finish(int i, FillRule rule) {
         flat.finish();
-        if (glyphSize[i] > 0) lines.finishGlyph(has(i, LCD));
         first[i] = strips.size();
-        strips.append(lines, rule);
+        if (glyphSize[i] > 0) strips.appendGlyph(lines, has(i, LCD));
+        else strips.append(lines, rule);
         stripBounds(i);
     }
 
@@ -577,8 +583,8 @@ final class Commands extends CommandTable {
         boolean subpixel = upright && !run.verticalLayout() && order != SubpixelLayout.NONE && displayScale < 1.5f
                 && size <= 32 && isolation == 0 && brush instanceof SolidBrush;
         boolean hinted = upright && hinting.active(displayScale, size);
-        @Nullable GlyphMasks cache = cacheGlyphs && upright
-                && run.fontSize() * Math.max(matrix[m], matrix[m+4]) <= 64 ? glyphs : null;
+        boolean local = upright && run.fontSize() * Math.max(matrix[m], matrix[m+4]) <= 64;
+        @Nullable GlyphMasks cache = cacheGlyphs && local ? glyphs : null;
         int batch = -1;
         for (int j = 0; j < run.glyphCount(); j++) {
             double px = (double) x + run.xOffset(j), py = (double) y + run.yOffset(j);
@@ -635,8 +641,23 @@ final class Commands extends CommandTable {
             glyphSize[i] = size;
             pushGlyph(run, px, py);
             if (subpixel) mark(i, LCD);
-            start(i);
-            if (hinted) resources.glyphs().beginHinting(run.fontId(), size, (float) matrix[m+5], lines);
+            double gx = matrix[m+2], gy = matrix[m+5];
+            int origin = GlyphMasks.ORIGIN;
+            if (local && gx >= -origin && gx <= width + (double) origin
+                    && gy >= -origin && gy <= height + (double) origin && height <= Integer.MAX_VALUE - 2 * origin) {
+                // Match cached outlines down to the float rounding of fractional device coordinates.
+                int dx = (int) Math.floor(gx) - origin, dy = (int) Math.floor(gy) - origin;
+                lines.reset(-dx, -dy, width - dx, height - dy);
+                flat.begin(matrix[m], 0, gx - dx, 0, matrix[m+4], gy - dy, 0.003f, true, lines);
+                if (hinted) {
+                    deviceBaseline = (float) gy;
+                    localBaseline = (float) (gy - dy);
+                    resources.glyphs().beginHinting(run.fontId(), size, deviceBaseline, localZones);
+                }
+            } else {
+                start(i);
+                if (hinted) resources.glyphs().beginHinting(run.fontId(), size, (float) gy, lines);
+            }
             boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
             if (found) {

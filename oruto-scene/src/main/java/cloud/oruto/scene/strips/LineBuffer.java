@@ -59,6 +59,23 @@ public final class LineBuffer implements LineSegmentSink, cloud.oruto.scene.Glyp
         y1[size++] = by;
     }
 
+    /// Restores device coordinates when an oversized outline extends past the local grid origin.
+    void rebaseGlyph() {
+        right -= left;
+        bottom -= top;
+        minRow = bottom;
+        maxRow = 0;
+        for (int i = 0; i < size; i++) {
+            x0[i] -= left;
+            x1[i] -= left;
+            float a = y0[i] -= top;
+            float b = y1[i] -= top;
+            minRow = Math.min(minRow, (int) Math.max(0, Math.min(a, b)));
+            maxRow = Math.max(maxRow, Math.min(bottom, (int) Math.ceil(Math.max(a, b))));
+        }
+        left = top = 0;
+    }
+
     /// Pending stem and blue-zone constraints for the current glyph.
     private final VerticalAutoHinter hinter = new VerticalAutoHinter();
     /// Whether vertical grid fitting was requested for this batch.

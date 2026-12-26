@@ -145,9 +145,9 @@ class GlyphMaskTest {
         }
     }
 
-    /// Match uncached LCD filtering at the same device coordinates as the canonical mask.
+    /// A cache identity must not change the rounding of fractional device coordinates.
     @Test
-    void lcdCoverageRounding() {
+    void fractionalCoverageRounding() {
         var text = GlyphRun.of(FONT, 12, new int[]{1}, new float[]{0}, new float[]{0}, new Rect(0, -12, 5, 13));
         var renderer = new CpuRenderer();
         var provider = new Outlines();
@@ -156,16 +156,58 @@ class GlyphMaskTest {
         byte[] expected = new byte[192 * 192 * 4], actual = new byte[expected.length];
         var source = target(MemorySegment.ofArray(expected), 192, 192);
         var result = target(MemorySegment.ofArray(actual), 192, 192);
-        for (var layout : new SubpixelLayout[]{SubpixelLayout.RGB_HORIZONTAL, SubpixelLayout.BGR_HORIZONTAL}) {
+        for (var layout : SubpixelLayout.values()) {
             renderer.configureText(layout, GlyphHintingMode.NONE);
             for (int j = 0; j < 33; j++) {
-                float offset = 96 + j / 33f;
-                var list = DisplayList.record(c -> c.drawGlyphRun(text, offset, offset, WHITE));
+                float phase = j / 33f;
+                var list = DisplayList.record(c -> {
+                    c.drawGlyphRun(text, 15 + phase, 23 + phase, WHITE);
+                    c.drawGlyphRun(text, 96 + phase, 96 + phase, WHITE);
+                    c.drawGlyphRun(text, 159 + phase, 170 + phase, WHITE);
+                });
                 renderer.renderDisplayList(list, Color.BLACK, 1, source, direct);
                 renderer.renderDisplayList(list, Color.BLACK, 1, result, cached);
                 assertArrayEquals(expected, actual);
             }
         }
+    }
+
+    /// Oversized bearings remain visible and the provider observes the physical baseline once.
+    @Test
+    void negativeBearings() {
+        var text = GlyphRun.of(FONT, 12, new int[]{1}, new float[1], new float[1], new Rect(-114, -108, 8, 9));
+        var list = DisplayList.record(c -> c.drawGlyphRun(text, 147.25f, 138.75f, WHITE));
+        var renderer = new CpuRenderer();
+        renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.AUTO_VERTICAL);
+        int[] calls = new int[2];
+        /// The supplied outline exceeds the canonical glyph grid.
+        @NotNullByDefault
+        class OversizedGlyph implements GlyphOutlineResolver {
+            /// Receives the device-space baseline.
+            @Override public void beginHinting(FontResourceId id, float ppem, float baseline, GlyphBlueZones zones) {
+                calls[0]++;
+                assertEquals(138.75f, baseline);
+                zones.beginHinting(baseline, 0, 0);
+            }
+
+            /// Produces a box far above and to the left of the pen.
+            @Override public boolean emitOutline(FontResourceId id, int glyph, float size, PathSink sink) {
+                calls[1]++;
+                sink.moveTo(-113.25f, -107.75f);
+                sink.lineTo(-107.25f, -107.75f);
+                sink.lineTo(-107.25f, -99.75f);
+                sink.lineTo(-113.25f, -99.75f);
+                sink.closePath();
+                return true;
+            }
+        }
+        byte[] pixels = new byte[192 * 192 * 4];
+        renderer.renderDisplayList(list, Color.TRANSPARENT, 1, target(MemorySegment.ofArray(pixels), 192, 192),
+                new RenderResources(id -> null, new OversizedGlyph()));
+        assertArrayEquals(new int[]{1, 1}, calls);
+        assertEquals(255, pixels[(31 * 192 + 34) * 4 + 3] & 255);
+        assertEquals(0, pixels[(31 * 192 + 33) * 4 + 3] & 255);
+        assertEquals(0, pixels[(39 * 192 + 34) * 4 + 3] & 255);
     }
 
     /// A full cache must preserve the same fractional coverage as a retained glyph.

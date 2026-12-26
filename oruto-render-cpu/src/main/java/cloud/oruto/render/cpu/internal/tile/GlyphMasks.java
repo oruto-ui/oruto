@@ -20,7 +20,7 @@ final class GlyphMasks implements LineSegmentSink {
     /// At most 8 MiB of mask payload, allocated on demand.
     private static final int SLOTS = 2048, MAX_BYTES = 4096;
     /// Canonical pen location before adding fractional phase.
-    private static final int ORIGIN = 96;
+    static final int ORIGIN = 96;
 
     /// Device coverage relative to the integral part of the glyph's baseline origin.
     @NotNullByDefault

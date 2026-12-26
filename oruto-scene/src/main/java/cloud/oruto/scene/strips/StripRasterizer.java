@@ -92,6 +92,34 @@ public final class StripRasterizer {
     public void appendTranslated(StripRasterizer source, int dx, int dy) {
         int first = count;
         append(source, 0, source.size());
+        translate(first, dx, dy);
+    }
+
+    /// Bins a glyph in local coordinates and positions the resulting strips in the viewport.
+    /// The line buffer's clip origin is the device origin expressed in the same local grid.
+    public void appendGlyph(LineBuffer lines, boolean lcd) {
+        if (lines.size == 0) return;
+        lines.finishGlyph(lcd);
+        int dx = -lines.left, dy = -lines.top;
+        // The microtile grid has nonnegative indices. Only unusually large contours need rebasing.
+        if (dx > 0 || dy > 0) {
+            for (int i = 0; i < lines.size; i++) {
+                if (lines.x0[i] < 0 || lines.x1[i] < 0 || lines.y0[i] < 0 || lines.y1[i] < 0) {
+                    lines.rebaseGlyph();
+                    append(lines, FillRule.NON_ZERO);
+                    return;
+                }
+            }
+            lines.left = Math.max(0, lines.left);
+            lines.top = Math.max(0, lines.top);
+        }
+        int first = count;
+        append(lines, FillRule.NON_ZERO);
+        if (dx != 0 || dy != 0) translate(first, dx, dy);
+    }
+
+    /// Moves the last complete range without resampling its coverage.
+    private void translate(int first, int dx, int dy) {
         for (int i = first; i < count; i++) {
             x[i] += dx;
             end[i] += dx;
