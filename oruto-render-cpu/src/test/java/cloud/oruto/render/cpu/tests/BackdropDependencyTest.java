@@ -116,6 +116,37 @@ class BackdropDependencyTest {
             assertEquals(full[i] & 255, partial[i] & 255, 1);
     }
 
+    /// Many separated filters and row-sized updates must sample the same neighboring commands.
+    @Test
+    void disjointFilterRows() {
+        int w = 319, h = 253;
+        var list = DisplayList.record(c -> {
+            for (int x = 0; x < w; x += 64) {
+                c.fillRect(new Rect(x + 27, 0, 5, h), WHITE);
+                c.fillRect(new Rect(x + 46, 0, 3, h), WHITE);
+            }
+            for (int y = 34; y < h; y += 64) {
+                for (int x = 34; x < w; x += 64) {
+                    c.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, new Rect(x, y, 24, 21), 8), v -> {});
+                }
+            }
+        });
+        var scene = Scene.of(1, new Size(w, h), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, list));
+        var renderer = new CpuRenderer(4);
+        byte[] full = new byte[w * h * 4], rows = new byte[full.length];
+        var output = target(MemorySegment.ofArray(rows), w, h);
+        renderer.render(scene, target(MemorySegment.ofArray(full), w, h));
+        assertNotEquals(0, full[(40 * w + 34) * 4]);
+        for (int y = 0; y < h; y += 64) {
+            renderer.render(scene, output, RenderResources.EMPTY, new Rect(0, y, w, 64));
+        }
+        assertArrayEquals(full, rows);
+        renderer.renderDisplayList(DisplayList.EMPTY, Color.TRANSPARENT, 1, output, RenderResources.EMPTY);
+        assertArrayEquals(new byte[rows.length], rows);
+        renderer.render(scene, output);
+        assertArrayEquals(full, rows);
+    }
+
     /// A later lens or blur may read its predecessor outside the tile's output area.
     @Test
     void stackedFiltersPreserveSamplingMargins() {

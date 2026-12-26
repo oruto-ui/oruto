@@ -151,8 +151,20 @@ final class TileBins {
         }
     }
 
+    /// Prepends a command to one independent output region.
+    void prepend(int tile, int i) {
+        if (used == index.length) {
+            index = Arrays.copyOf(index, used * 2);
+            next = Arrays.copyOf(next, used * 2);
+        }
+        index[used] = i;
+        next[used] = head[tile];
+        head[tile] = used++;
+    }
+
     /// Inserts one command or triangle into the intersecting tile chains.
     private void add(Commands t, int i, int x0, int y0, int x1, int y1, int max, boolean opaque) {
+        if (backdrop.windowCount > 0) backdrop.insert(this, i, x0, y0, x1, y1);
         int l = Math.max(left, (int) (((long) x0 - max) >> 5));
         int r = Math.min(right, (int) (((long) x1 + max + 31) >> 5));
         int a = Math.max(top, (int) (((long) y0 - max) >> 5));
@@ -162,21 +174,17 @@ final class TileBins {
             for (int x = l; x < r; x++) {
                 int tile = y * pitch + x;
                 if (covered[tile]) continue;
-                if (max != 0) {
-                    long h = backdrop.margin(tile);
+                long h = backdrop.margin(tile);
+                if (max == 0) {
+                    if (h != 0) continue;
+                } else {
                     if (x * 32 - h >= x1 || x * 32 + h + 32 <= x0
                             || y * 32 - h >= y1 || y * 32 + h + 32 <= y0) continue;
                     tile = backdrop.owner(tile);
                     if (head[tile] >= 0 && index[head[tile]] == i) continue;
                 }
-                if (used == index.length) {
-                    index = Arrays.copyOf(index, used * 2);
-                    next = Arrays.copyOf(next, used * 2);
-                }
-                index[used] = i;
-                next[used] = head[tile];
-                head[tile] = used++;
-                if (opaque && backdrop.margin(tile) == 0 && t.interior(i, x * 32, y * 32,
+                prepend(tile, i);
+                if (opaque && h == 0 && t.interior(i, x * 32, y * 32,
                         Math.min(t.width, x * 32 + 32), Math.min(t.height, y * 32 + 32))) {
                     covered[tile] = true;
                 }

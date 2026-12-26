@@ -22,6 +22,12 @@ final class BackdropPlan {
     private int[] owner = new int[0];
     /// Width and height in tiles, packed into two nibbles at the rectangle origin.
     private byte[] extent = new byte[0];
+    /// A small set of filtered rectangles can be tested directly against each command.
+    private static final int MAX_WINDOWS = 16;
+    /// Left, top, right, bottom and output owner of each shared sampling window.
+    private final int[] windows = new int[5 * MAX_WINDOWS];
+    /// Number of directly indexed windows, zero for unfiltered or densely filtered frames.
+    int windowCount;
     /// Physical dimensions and maximum useful radius.
     private int width, height, limit;
     /// Initial or propagated damage in physical pixels before rounding to whole tiles.
@@ -29,7 +35,7 @@ final class BackdropPlan {
 
     /// Drops the preceding frame's effect list.
     void reset(int width, int height) {
-        count = 0;
+        count = windowCount = 0;
         enclosing = -1;
         this.width = width;
         this.height = height;
@@ -99,7 +105,7 @@ final class BackdropPlan {
         }
     }
 
-    /// Extends only tiles that sample the filter output, including through a later effect.
+    /// Extends only tiles that sample filter output. Returns the radius for a dense tile search.
     int prepare(TileBins bins) {
         if (count == 0) return 0;
         if (margin.length < bins.head.length) margin = new int[bins.head.length];
@@ -123,8 +129,21 @@ final class BackdropPlan {
                 }
             }
         }
-        if (max > 0) group(bins);
+        if (max == 0) return 0;
+        group(bins);
+        if (windowCount <= MAX_WINDOWS) return 0;
+        // A dense set is cheaper to search by neighboring output tiles.
+        windowCount = 0;
         return max;
+    }
+
+    /// Each owner composites the union of its members' input windows exactly once.
+    void insert(TileBins bins, int command, int l, int a, int r, int b) {
+        for (int k = 0; k < 5 * windowCount; k += 5) {
+            if (windows[k] < r && windows[k + 1] < b && windows[k + 2] > l && windows[k + 3] > a) {
+                bins.prepend(windows[k + 4], command);
+            }
+        }
     }
 
     /// Shares halo reads and filter passes only across contiguous outputs with equal reach.
@@ -151,6 +170,15 @@ final class BackdropPlan {
                     }
                     rows++;
                 }
+                if (windowCount < MAX_WINDOWS) {
+                    int k = windowCount * 5;
+                    windows[k] = x * 32 - h;
+                    windows[k + 1] = y * 32 - h;
+                    windows[k + 2] = (int) Math.min(width, (x + cols) * 32L + h);
+                    windows[k + 3] = (int) Math.min(height, (y + rows) * 32L + h);
+                    windows[k + 4] = tile;
+                }
+                windowCount++;
                 extent[tile] = (byte) (cols | (rows << 4));
                 for (int j = 0; j < rows; j++) {
                     int row = tile + j * pitch;
