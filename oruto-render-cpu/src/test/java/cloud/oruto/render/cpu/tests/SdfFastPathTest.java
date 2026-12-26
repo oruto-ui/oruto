@@ -64,6 +64,22 @@ class SdfFastPathTest {
         }
     }
 
+    /// Axis-aligned ramps reuse one row or one column without changing gradient coordinates.
+    @Test
+    void constantGradientAxes() {
+        var stops = List.of(new ColorStop(0, Color.BLACK), new ColorStop(1, Color.WHITE));
+        for (var spread : GradientSpread.values()) {
+            for (var end : List.of(Point.ZERO, new Point(24, 0), new Point(0, -17))) {
+                var paint = Gradient.linear(Point.ZERO, end, stops, spread, GradientInterpolation.OKLAB);
+                var rect = new Rect(3, 5, 89, 63);
+                var list = DisplayList.record(c -> c.fillRect(rect, paint));
+                var reference = DisplayList.record(c -> c.fillPath(Path.builder().addRect(rect).build(),
+                        FillRule.NON_ZERO, paint));
+                assertArrayEquals(render(reference), render(list));
+            }
+        }
+    }
+
     /// Thin borders retain their coverage when both edges fall inside one pixel.
     @Test
     void subpixelBorders() {

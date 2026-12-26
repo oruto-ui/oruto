@@ -74,6 +74,16 @@ public final class BrushEvaluator {
         return opaque;
     }
 
+    /// Whether every column samples the same color along a local row.
+    public boolean constantAcrossRow() {
+        return spread == null || (!radial && dx == 0);
+    }
+
+    /// Whether consecutive local rows sample identical ramps.
+    public boolean identicalRows() {
+        return spread == null || (!radial && dy == 0);
+    }
+
     /// Unit alpha at both ends of every interval guarantees an opaque ramp.
     private static boolean allOpaque(@Unmodifiable List<ColorStop> stops) {
         for (int i = 0; i < stops.size(); i++) if (stops.get(i).color().alpha() != 1) return false;

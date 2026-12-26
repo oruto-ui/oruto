@@ -103,7 +103,7 @@ final class TileCompositor {
         layer = clip = 0;
         ensure();
         fullMask();
-        if (!bins.covered[tile]) solid(layers[0], background.samples, x0, y0, x0 + width, y0 + height);
+        if (!bins.covered[tile]) solid(layers[0], background.samples, 0, x0, y0, x0 + width, y0 + height);
         for (int entry = bins.head[tile]; entry >= 0; entry = bins.next[entry]) {
             int i = bins.index[entry];
             if (i < 0) {
@@ -196,7 +196,7 @@ final class TileCompositor {
         float[] rgba = brush.samples;
         if (rgba.length == 4) {
             if (mask == null && rgba[3] == 1) {
-                solid(dst, rgba, l, a, r, b);
+                solid(dst, rgba, 0, l, a, r, b);
                 return;
             }
             for (int y = a; y < b; y++) {
@@ -207,7 +207,15 @@ final class TileCompositor {
             return;
         }
         if (mask == null && brush.opaque()) {
-            for (int y = a; y < b; y++) {
+            if (brush.constantAcrossRow()) {
+                for (int y = a; y < b; y++) {
+                    int q = brush.index(0, t.e[i] * (y + 0.5) + t.f[i]);
+                    solid(dst, rgba, q, l, y, r, y + 1);
+                }
+                return;
+            }
+            int rows = brush.identicalRows() ? a + 1 : b;
+            for (int y = a; y < rows; y++) {
                 int p = ((y - y0) * width + l - x0) * 4;
                 double ly = t.e[i] * (y + 0.5) + t.f[i];
                 for (int x = l; x < r; x++, p += 4) {
@@ -217,6 +225,11 @@ final class TileCompositor {
                     dst[p + 2] = rgba[q + 2];
                     dst[p + 3] = 1;
                 }
+            }
+            if (rows < b) {
+                int start = ((a - y0) * width + l - x0) * 4;
+                for (int y = rows; y < b; y++)
+                    System.arraycopy(dst, start, dst, start + (y - a) * width * 4, (r - l) * 4);
             }
             return;
         }
@@ -231,8 +244,8 @@ final class TileCompositor {
     }
 
     /// Overwrites a fully covered rectangle in an unmasked plane.
-    private void solid(float[] dst, float[] rgba, int l, int a, int r, int b) {
-        float red = rgba[0], green = rgba[1], blue = rgba[2], alpha = rgba[3];
+    private void solid(float[] dst, float[] rgba, int q, int l, int a, int r, int b) {
+        float red = rgba[q], green = rgba[q + 1], blue = rgba[q + 2], alpha = rgba[q + 3];
         for (int y = a; y < b; y++) {
             int start = ((y - y0) * width + l - x0) * 4;
             int end = start + (r - l) * 4;
@@ -611,7 +624,7 @@ final class TileCompositor {
                 int repeated = stride == 1 ? strips.alphaByte(s) : -1;
                 if (repeated == 0) continue;
                 if (repeated == 255 && constant && rgba[3] == 1 && mask == null) {
-                    solid(dst, rgba, start, y, end, y + 1);
+                    solid(dst, rgba, 0, start, y, end, y + 1);
                     continue;
                 }
                 double dx = t.b[i] * (y + 0.5) + t.c[i], dy = t.e[i] * (y + 0.5) + t.f[i];
