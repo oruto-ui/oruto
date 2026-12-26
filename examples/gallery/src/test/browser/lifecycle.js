@@ -94,18 +94,17 @@ async function probe(canvas, context, frame) {
     await frame();
     if (!selected(controls)) throw new Error("Closed canvas still accepts input.");
 
-    for (const [path, diagnostic] of [
-        ["missing-font", "NotoSansMongolian-Regular.ttf (HTTP 404)"],
-        ["invalid-font", "Invalid font data"]
-    ]) {
-        const app = document.createElement("iframe");
-        app.hidden = true;
-        app.src = `/${path}/index.html?renderer=cpu`;
-        document.body.append(app);
-        await waitFor(diagnostic, () => {
-            const alert = app.contentDocument?.querySelector('[role="alert"]');
-            return alert?.textContent.includes(diagnostic);
-        });
-        app.remove();
+    const app = document.createElement("iframe");
+    app.src = "/unsupported.html?renderer=cpu";
+    document.body.append(app);
+    await waitFor("missing Local Font Access API", () => {
+        const alert = app.contentDocument?.querySelector('#startup [role="alert"]');
+        return alert?.getClientRects().length && alert.textContent.trim();
+    });
+    const button = app.contentDocument.getElementById("font-access");
+    const blocked = app.contentDocument.getElementById("oruto");
+    if (button.getClientRects().length || blocked.dataset.renderer || blocked.width > 1) {
+        throw new Error("Unsupported browser offered a prompt or started rendering.");
     }
+    app.remove();
 }

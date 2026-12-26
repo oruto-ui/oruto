@@ -2,16 +2,13 @@ package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.platform.wasm.WasmLocalFonts;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.text.unicode.UnicodeProperties;
 import org.glavo.oruto.widgets.Modal;
-import org.glavo.oruto.widgets.theme.ControlSize;
-import org.glavo.oruto.widgets.theme.ControlVariant;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -44,36 +41,27 @@ final class WasmFontPicker {
     final Modal modal = Modal.of(() -> Objects.requireNonNull(content)).framed(false)
             .maxWidth(360).maxHeight(408);
 
-    /// Preferred normal face for each available local family.
-    private final Map<String, WasmLocalFonts.Face> faces = new HashMap<>();
-    /// Families already registered for the lifetime of this canvas.
-    private final Set<String> loaded = new HashSet<>();
-    /// Automatic matches are attempted once. Explicit selections can retry a failed read.
-    private final Set<String> attempted = new HashSet<>();
+    /// Reuses the initial font and the same authorized snapshot throughout the window's lifetime.
+    private final WasmFontCatalog catalog;
+    /// Coalesces missing characters into a single asynchronous request per script.
+    private final Set<String> requestedScripts = new HashSet<>();
     /// Concurrent requests for the same family share a single browser read.
     private final Map<String, List<Consumer<Boolean>>> pending = new HashMap<>();
     /// Last selection per role, guarding against out-of-order reads.
     private final Map<FontPicker.Mode, String> choices = new EnumMap<>(FontPicker.Mode.class);
-    /// Whether an explicit request is awaiting the browser's decision.
-    private boolean requesting;
-    /// Whether the catalog is ready for matching.
-    private final Signal<Boolean> available = Signal.of(false);
-    /// Whether the picker should offer a retry.
-    private final Signal<Boolean> retry = Signal.of(false);
 
     /// Binds the picker to the lifetime of this window.
-    WasmFontPicker(GalleryState state, WindowHostSession session, DemoFonts fonts) {
+    WasmFontPicker(GalleryState state, WindowHostSession session, DemoFonts fonts, WasmFontCatalog catalog) {
         this.state = state;
         this.session = session;
         this.fonts = fonts;
+        this.catalog = catalog;
+        fonts.manager().onMissingGlyph(this::missingGlyph);
     }
 
-    /// Checks existing permission without prompting and follows the active room's font preferences.
+    /// Follows the active room's font preferences.
     void observe(Widget root) {
-        if (!WasmLocalFonts.isSupported()) return;
-        query(false);
         root.mountScope().effect(() -> {
-            if (!available.get()) return;
             var locale = state.locale.get();
             prefer(DemoFonts.familyStack(state.uiFontFamily.get()), locale);
             switch (state.page.get()) {
@@ -85,48 +73,45 @@ final class WasmFontPicker {
         });
     }
 
-    /// Publishes metadata only. The permission request must start inside the button action.
-    private void query(boolean prompt) {
-        if (requesting || available.peek()) return;
-        requesting = prompt;
-        WasmLocalFonts.query(prompt, result -> {
-            if (session.runtime().isClosed() || available.peek() || requesting != prompt) return;
-            session.runtime().runEventBatch(() -> {
-                requesting = false;
-                if (result.isEmpty()) {
-                    if (prompt) retry.set(true);
-                    return;
-                }
-                for (var face : result) {
-                    faces.merge(DemoFonts.familyKey(face.family()), face,
-                            (a, b) -> rank(a) <= rank(b) ? a : b);
-                }
-                fonts.installLocalFamilies(result.stream().map(WasmLocalFonts.Face::family).toList());
-                state.fontCatalogRevision.inc();
-                available.set(true);
-            });
+    /// Posts fallback discovery outside the layout that encountered the missing character.
+    private void missingGlyph(int cp) {
+        String script = UnicodeProperties.isEmojiPresentation(cp)
+                ? "emoji" : UnicodeProperties.openTypeScriptTag(cp).toAscii();
+        if (!requestedScripts.add(script)) return;
+        session.platformHost().eventLoop().post(() -> {
+            if (session.runtime().isClosed()) return;
+            var locale = state.locale.peek();
+            var names = switch (script) {
+                case "hani" -> SystemFontCatalog.genericFamilies("system-ui",
+                        switch (locale.getLanguage()) {
+                            case "ja", "zh", "ko" -> locale;
+                            default -> Locale.SIMPLIFIED_CHINESE;
+                        });
+                case "kana" -> SystemFontCatalog.genericFamilies("system-ui", Locale.JAPANESE);
+                case "hang" -> SystemFontCatalog.genericFamilies("system-ui", Locale.KOREAN);
+                case "arab" -> List.of("Noto Sans Arabic", "Noto Naskh Arabic", "Tahoma", "Arial", "Geeza Pro");
+                case "mong" -> List.of("Mongolian Baiti", "Noto Sans Mongolian", "Mongolian White");
+                case "emoji" -> SystemFontCatalog.genericFamilies("emoji", locale);
+                default -> List.<String>of();
+            };
+            prefer(names, locale);
         });
     }
 
-    /// Prefers a regular upright face even when the browser lists bold or italic first.
-    private static int rank(WasmLocalFonts.Face face) {
-        return switch (face.style().strip().toLowerCase(Locale.ROOT)) {
-            case "regular", "normal", "roman" -> 0;
-            case "book", "medium", "standard" -> 1;
-            default -> face.postScriptName().toLowerCase(Locale.ROOT).endsWith("-regular") ? 0 : 2;
-        };
-    }
-
-    /// Reads at most one local match for a live text stack. Picker previews never request files.
+    /// Stops at the first usable family for a live text stack. Previews never request the listed files.
     private void prefer(@Unmodifiable List<String> stack, Locale locale) {
         for (String family : stack) {
             var names = SystemFontCatalog.genericFamilies(family, locale);
             for (String name : names.isEmpty() ? List.of(family) : names) {
                 if (fonts.isCustomFamily(name)) return;
                 String key = DemoFonts.familyKey(name);
-                @Nullable var face = faces.get(key);
+                @Nullable var face = catalog.face(key);
                 if (face == null) continue;
-                if (attempted.add(key)) read(key, face, _ -> {});
+                if (catalog.loaded.contains(key) || pending.containsKey(key)) return;
+                if (!catalog.attempted.add(key)) continue;
+                read(key, face, success -> {
+                    if (!success) prefer(stack, locale);
+                });
                 return;
             }
         }
@@ -136,7 +121,7 @@ final class WasmFontPicker {
     void open(Widget owner, FontPicker.Mode mode, ReadableSignal<String> selected, Consumer<String> onSelect) {
         var view = FontPicker.buildPopupContent(state, fonts, mode, selected,
                 name -> select(mode, selected, onSelect, name), () -> load(onSelect),
-                accessButton(), modal::close, () -> session.runtime().scheduleAfterCommit(() -> {
+                modal::close, () -> session.runtime().scheduleAfterCommit(() -> {
                     if (active.peek() == owner) {
                         active.set(null);
                         content = null;
@@ -147,20 +132,11 @@ final class WasmFontPicker {
         modal.title(state.messages().menuFont()).open();
     }
 
-    /// Offers local access only when the browser supports it and no catalog is available.
-    private @Nullable Widget accessButton() {
-        if (!WasmLocalFonts.isSupported() || available.peek()) return null;
-        return Switch.of(Signal.computed(() -> available.get() ? "" :
-                retry.get() ? state.messages().fontAccessRetry() : state.messages().fontAccess()), label ->
-                label.isEmpty() ? Box.create() : ActionButton.of(label, () -> query(true))
-                        .size(ControlSize.S).variant(ControlVariant.ACCENT));
-    }
-
     /// Changes an explicit family only after its face is usable.
     private void select(FontPicker.Mode mode, ReadableSignal<String> selected, Consumer<String> onSelect, String name) {
         choices.put(mode, name);
         String key = DemoFonts.familyKey(name);
-        @Nullable var face = faces.get(key);
+        @Nullable var face = catalog.face(key);
         if (face == null || fonts.isCustomFamily(name)) {
             onSelect.accept(name);
             return;
@@ -175,7 +151,7 @@ final class WasmFontPicker {
 
     /// Shares an in-flight read and retains only successfully registered faces.
     private void read(String key, WasmLocalFonts.Face face, Consumer<Boolean> done) {
-        if (loaded.contains(key)) {
+        if (catalog.loaded.contains(key)) {
             done.accept(true);
             return;
         }
@@ -186,7 +162,7 @@ final class WasmFontPicker {
         }
     }
 
-    /// Completes the read on the browser thread with the bundled fallbacks still available.
+    /// Retains the primary system face if the requested family cannot be read.
     private void finish(String key, WasmLocalFonts.Face face, byte @Nullable [] bytes) {
         if (session.runtime().isClosed()) return;
         session.runtime().runEventBatch(() -> {
@@ -195,7 +171,7 @@ final class WasmFontPicker {
             if (bytes != null && !success) {
                 try {
                     fonts.registerLocalFace(face.family().strip(), face.postScriptName(), bytes);
-                    loaded.add(key);
+                    catalog.loaded.add(key);
                     state.fontCatalogRevision.inc();
                     success = true;
                 } catch (RuntimeException _) {
@@ -206,7 +182,7 @@ final class WasmFontPicker {
         });
     }
 
-    /// Imports a font file independently of system font permission.
+    /// Imports an additional user-selected font file.
     void load(Consumer<String> onLoaded) {
         WasmFilePicker.open(".ttf,.otf,.ttc,.otc", (name, bytes) -> {
             if (session.runtime().isClosed()) return;

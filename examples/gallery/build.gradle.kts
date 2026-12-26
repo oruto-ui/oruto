@@ -58,6 +58,10 @@ configurations.consumable("wasmArchitectureClasses") {
 
 tasks.check { dependsOn(wasm.classesTaskName) }
 
+tasks.test {
+    inputs.dir("src/test/fixtures/fonts")
+}
+
 val buildWebImage = tasks.register<BuildWebImageTask>("buildWebImage") {
     group = "distribution"
     description = "Compile the browser-local gallery using GraalVM Web Image."
@@ -82,9 +86,6 @@ val webDist = tasks.register<Sync>("webDist") {
     from(buildWebImage)
     from(webGpuAssets)
     from("src/wasm/web")
-    from("src/main/resources/org/glavo/oruto/example/gallery/fonts") {
-        include("NotoSansMongolian-Regular.ttf", "OFL.txt")
-    }
     into(layout.buildDirectory.dir("web"))
 }
 

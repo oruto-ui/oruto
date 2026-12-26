@@ -77,9 +77,9 @@ public final class DemoFonts implements AutoCloseable {
         }
     }
 
-    /// Keeps bundled faces behind the locale's preferred families as local fonts become available.
+    /// Keeps the initial faces behind locale-specific matches as more fonts become available.
     @NotNullByDefault
-    private record BundledFonts(@Unmodifiable List<String> names) implements SystemFontProvider {
+    private record MemoryFonts(@Unmodifiable List<String> names) implements SystemFontProvider {
         /// Browser fonts have no filesystem descriptors.
         @Override public @Unmodifiable List<SystemFontDescriptor> availableFonts() { return List.of(); }
 
@@ -137,12 +137,21 @@ public final class DemoFonts implements AutoCloseable {
 
     /// Uses only in-memory faces on hosts without an installed font catalog.
     public DemoFonts(@Unmodifiable List<FontFace> faces, ResourceLifecycleTracker tracker) {
-        // Keep Latin text and digits on the primary face even when the emoji subset covers them.
-        var names = faces.stream().map(face -> Objects.requireNonNull(face.familyName())).toList();
-        provider = new BundledFonts(names);
+        this(faces.stream().map(face -> Objects.requireNonNull(face.familyName())).toList(), faces, tracker);
+    }
+
+    /// Keeps a browser-selected primary face under the family name used by the local catalog.
+    public DemoFonts(String family, FontFace face, ResourceLifecycleTracker tracker) {
+        this(List.of(family), List.of(face), tracker);
+    }
+
+    /// Registers initial faces in fallback order, independent of later asynchronous reads.
+    private DemoFonts(@Unmodifiable List<String> names, @Unmodifiable List<FontFace> faces,
+                      ResourceLifecycleTracker tracker) {
+        provider = new MemoryFonts(names);
         manager = new FontManager(provider, tracker);
         try {
-            for (var face : faces) manager.registerFace(face);
+            for (int i = 0; i < faces.size(); i++) manager.registerFace(names.get(i), faces.get(i));
             chain = manager.resolveChain(List.of("system-ui"), 400, FontSlant.NORMAL, FontSynthesis.ALL, Locale.ROOT);
         } catch (RuntimeException | Error failure) {
             manager.close();
@@ -217,22 +226,31 @@ public final class DemoFonts implements AutoCloseable {
         return customFamilies.containsKey(familyKey(name));
     }
 
-    /// Registers a local face under its browser family. The caller must leave the font bytes unchanged.
-    public synchronized void registerLocalFace(String family, String postScriptName, byte[] bytes) {
+    /// Selects the requested face from a browser file, which may contain an entire collection.
+    static FontFace localFace(String postScriptName, byte[] bytes) {
         var collection = FontCollection.parse(MemorySegment.ofArray(bytes).asReadOnly());
         for (int i = 0; i < collection.faceCount(); i++) {
             var face = collection.face(i);
-            if (collection.faceCount() > 1 && !postScriptName.equals(face.postScriptName())) continue;
-            manager.registerFace(family, face);
-            if (systemFamilies != null && (face.isVariable() || face.hasColorOutlines() || face.hasBitmapStrikes())) {
-                systemFamilies = systemFamilies.stream().map(entry -> entry.name().equalsIgnoreCase(family)
-                        ? new FontFamilyEntry(entry.id(), entry.name(), face.isVariable(),
-                                face.hasColorOutlines() || face.hasBitmapStrikes(), false, entry.faceCount())
-                        : entry).toList();
-            }
-            return;
+            if (collection.faceCount() == 1 || postScriptName.equals(face.postScriptName())) return face;
         }
         throw new IllegalArgumentException("Font collection does not contain the requested face");
+    }
+
+    /// Registers a local face under its browser family. The caller must leave the font bytes unchanged.
+    public synchronized void registerLocalFace(String family, String postScriptName, byte[] bytes) {
+        var face = localFace(postScriptName, bytes);
+        manager.registerFace(family, face);
+        updateLocalMetadata(family, face);
+    }
+
+    /// Adds capability flags that are unavailable until the file has been read.
+    synchronized void updateLocalMetadata(String family, FontFace face) {
+        boolean color = face.hasColorOutlines() || face.hasBitmapStrikes();
+        if (systemFamilies != null && (face.isVariable() || color)) {
+            systemFamilies = systemFamilies.stream().map(entry -> entry.name().equalsIgnoreCase(family)
+                    ? new FontFamilyEntry(entry.id(), entry.name(), face.isVariable(), color, false, entry.faceCount())
+                    : entry).toList();
+        }
     }
 
     /// Lazily enumerates installed system families and prepends runtime-loaded custom families.

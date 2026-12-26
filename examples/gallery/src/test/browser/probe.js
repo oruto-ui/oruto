@@ -1,20 +1,6 @@
-// Restore an existing grant. Only the default UI family should be read automatically.
+// Restore an existing grant with an additional script, inactive roles and an unused family.
 probe.install = () => {
-    probe.localReads = [];
-    probe.queries = 0;
-    const query = navigator.permissions.query.bind(navigator.permissions);
-    navigator.permissions.query = info => info.name === "local-fonts"
-        ? Promise.resolve({state: "granted"}) : query(info);
-    window.queryLocalFonts = async () => {
-        probe.queries++;
-        return ["Unused", "Segoe UI", "Inter Variable", "JetBrains Mono"].map(family => ({
-            family, style: "Regular", postscriptName: family,
-            async blob() {
-                probe.localReads.push(family);
-                return (await fetch("/local.ttf")).blob();
-            }
-        }));
-    };
+    probe.families = ["Unused", "Segoe UI", "Microsoft YaHei UI", "Noto Sans Arabic", "Inter Variable", "JetBrains Mono"];
 };
 
 // Exercises the compiled gallery at 1x scale, in CSS pixels.
@@ -179,14 +165,17 @@ async function probe(canvas, context, frame) {
     const pages = new Set([workspace()]);
     // The active language chip and the writing-mode action move with the localized shell.
     const accent = (x, y) => pixel(x, y)[2] > pixel(x, y)[0] + 60;
+    const initialFonts = ["Segoe UI", "Microsoft YaHei UI", "Noto Sans Arabic"];
+    await waitFor("multilingual fallback on Overview", () => initialFonts.every(family => probe.localReads.includes(family)));
     click(224, 347);
-    await waitFor("Chinese overview", () => accent(328, 226) && !accent(260, 226));
-    click(227, 277);
+    // The shorter Chinese heading moves the language chips up by one line.
+    await waitFor("Chinese overview", () => accent(320, 208) && !accent(260, 208));
+    click(208, 277);
     await waitFor("English overview", () => accent(260, 226) && !accent(328, 226));
     click(226, 1030);
     await waitFor("font picker", () => document.activeElement instanceof HTMLInputElement);
-    if (probe.queries !== 1 || probe.localReads.join() !== "Segoe UI") {
-        throw new Error("Expected the pre-authorized UI font only.");
+    if (probe.queries !== 1 || probe.localReads.length !== initialFonts.length) {
+        throw new Error("Expected only the visible scripts: " + probe.localReads);
     }
     press("Escape", "Escape", 27);
     await waitFor("dismissed font picker", () => document.activeElement === canvas);
@@ -224,7 +213,7 @@ async function probe(canvas, context, frame) {
         }
     }
     if (pages.size !== Object.keys(probe.rooms).length) throw new Error("Expected distinct gallery rooms.");
-    if (probe.localReads.join() !== "Segoe UI,Inter Variable,JetBrains Mono") {
+    if (probe.localReads.slice(initialFonts.length).join() !== "Inter Variable,JetBrains Mono") {
         throw new Error("Expected one local font read per active role: " + probe.localReads);
     }
     click(22, canvas.clientWidth - 58);

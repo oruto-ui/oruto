@@ -3,59 +3,86 @@ package org.glavo.oruto.example.gallery;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.font.FontException;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
-import org.glavo.oruto.platform.wasm.WasmResources;
+import org.glavo.oruto.platform.wasm.WasmLocalFonts;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.graalvm.webimage.api.JS;
 import org.jetbrains.annotations.NotNullByDefault;
 
-import java.lang.foreign.MemorySegment;
-import java.util.ArrayList;
-import java.util.List;
-import org.jetbrains.annotations.Unmodifiable;
-
-/// Single-canvas bootstrap for the browser-local gallery.
+/// Implements the gallery's SYSTEM_REQUIRED policy before creating a canvas or renderer.
 @NotNullByDefault
 final class WasmLauncher {
     /// No instances.
     private WasmLauncher() {}
 
-    /// Stable fallback order independent of response timing.
-    private static final @Unmodifiable List<String> FONTS = List.of("NotoSansMongolian-Regular.ttf",
-            "fonts/GallerySansCJK-Regular.ttf", "fonts/GallerySansArabic-Regular.ttf", "fonts/GalleryEmoji-Regular.ttf");
-
-    /// Loads application fonts before negotiating a renderer and mounting the gallery.
-    static void launch() {
-        loadNext(new ArrayList<>());
+    /// Checks an existing grant silently. Only the page's button can initiate a permission request.
+    static void launch(GalleryState state) {
+        var messages = state.messages();
+        if (!WasmLocalFonts.isSupported()) {
+            showPrompt(messages.locale().toLanguageTag(), messages.fontAccessUnsupported(), "", true, () -> {});
+            return;
+        }
+        query(state, false);
     }
 
-    /// Stops on the first missing or malformed asset.
-    private static void loadNext(List<FontFace> faces) {
-        String path = FONTS.get(faces.size());
-        WasmResources.fetch(path, bytes -> {
-            try {
-                faces.add(FontFace.parse(MemorySegment.ofArray(bytes)));
-            } catch (FontException _) {
-                loadFailed("Invalid font data. Check " + path + ".");
+    /// Keeps permission requests on the initiating browser event stack.
+    private static void query(GalleryState state, boolean prompt) {
+        WasmLocalFonts.query(prompt, entries -> {
+            if (entries.isEmpty()) {
+                requestAccess(state, prompt);
                 return;
             }
-            if (faces.size() < FONTS.size()) loadNext(faces);
-            else open(List.copyOf(faces));
-        }, WasmLauncher::loadFailed);
+            var catalog = new WasmFontCatalog(entries);
+            catalog.loadPrimary(state.locale.peek(),
+                    (family, face) -> open(state, catalog, family, face), () -> requestAccess(state, true));
+        });
     }
 
-    /// Displays a failed font request in place of the canvas.
+    /// Leaves the application unmounted until access and a readable primary face are both available.
+    private static void requestAccess(GalleryState state, boolean retry) {
+        var m = state.messages();
+        showPrompt(m.locale().toLanguageTag(), retry ? m.fontAccessFailed() : m.fontAccessRequired(),
+                retry ? m.fontAccessRetry() : m.fontAccess(), retry, () -> query(state, true));
+    }
+
+    /// Uses browser text for permission instructions before Oruto has any font data.
     @JS.Coerce
-    @JS(args = {"message"}, value = """
-            const error = document.createElement("p");
-            error.setAttribute("role", "alert");
-            error.textContent = "Could not load the application font. " + message;
-            document.getElementById("oruto").replaceWith(error);
+    @JS(args = {"language", "message", "action", "failed", "request"}, value = """
+            document.documentElement.lang = language;
+            const startup = document.getElementById("startup");
+            startup.dir = "auto";
+            const text = document.getElementById("startup-message");
+            text.dir = "auto";
+            text.setAttribute("role", failed ? "alert" : "status");
+            text.textContent = message;
+            const progress = startup.querySelector("progress");
+            progress.hidden = true;
+            const button = document.getElementById("font-access");
+            button.textContent = action;
+            button.hidden = !action;
+            button.disabled = !action;
+            button.onclick = () => {
+                button.disabled = true;
+                button.hidden = true;
+                text.removeAttribute("role");
+                text.textContent = "";
+                progress.hidden = false;
+                request();
+            };
+            if (action) button.focus();
             """)
-    private static native void loadFailed(String message);
+    private static native void showPrompt(String language, String message, String action, boolean failed, Runnable request);
+
+    /// Removes the startup controls and makes the canvas keyboard-accessible.
+    @JS("""
+            document.getElementById("startup").remove();
+            const canvas = document.getElementById("oruto");
+            canvas.inert = false;
+            canvas.tabIndex = 0;
+            """)
+    private static native void enableCanvas();
 
     /// Allows explicit software rendering without requesting a GPU adapter.
     @JS.Coerce
@@ -63,9 +90,12 @@ final class WasmLauncher {
     private static native boolean softwareOnly();
 
     /// Shares the font manager between shaping, painting and export.
-    private static void open(@Unmodifiable List<FontFace> faces) {
+    private static void open(GalleryState state, WasmFontCatalog catalog, String family, FontFace face) {
         var tracker = new ResourceLifecycleTracker();
-        var fonts = new DemoFonts(faces, tracker);
+        var fonts = new DemoFonts(family, face, tracker);
+        fonts.installLocalFamilies(catalog.families);
+        fonts.updateLocalMetadata(family, face);
+        enableCanvas();
         var resources = fonts.resources(ImageResourceResolver.EMPTY);
         var canvas = WasmCanvas.open("oruto");
         var ui = new UiRuntime();
@@ -76,7 +106,7 @@ final class WasmLauncher {
                         presenter, tracker, RenderThreadingMode.INLINE);
                 presenter.attach(session);
                 session.addCloseListener(fonts::close);
-                WasmGallery.mount(session, canvas.window(), fonts, presenter, tracker);
+                WasmGallery.mount(state, session, canvas.window(), fonts, catalog, presenter, tracker);
             } catch (RuntimeException | Error failure) {
                 canvas.close();
                 throw failure;

@@ -22,7 +22,9 @@ public final class WasmGallery {
 
     /// Leaves input and paint scheduling to the browser.
     public static void main(String[] args) {
-        WasmLauncher.launch();
+        var state = new GalleryState();
+        state.displayLocale(() -> Locale.forLanguageTag(language()));
+        WasmLauncher.launch(state);
     }
 
     /// Resolves Automatic using the browser's preferred language.
@@ -31,10 +33,8 @@ public final class WasmGallery {
     private static native String language();
 
     /// Adopts the canvas as the primary window and mounts the same rooms as the desktop application.
-    static void mount(WindowHostSession session, WindowSurface window, DemoFonts fonts,
-                      WasmPresenter presenter, ResourceLifecycleTracker tracker) {
-        var state = new GalleryState();
-        state.displayLocale(() -> Locale.forLanguageTag(language()));
+    static void mount(GalleryState state, WindowHostSession session, WindowSurface window, DemoFonts fonts,
+                      WasmFontCatalog catalog, WasmPresenter presenter, ResourceLifecycleTracker tracker) {
         state.refreshText = () -> presenter.configureText(state.lcd.peek(), state.hinting.peek());
         var host = session.platformHost();
         var manager = new WindowManager(host, tracker, surface -> {
@@ -47,7 +47,7 @@ public final class WasmGallery {
         var utility = new CaptureUtility(host, window, fonts, tracker, false, state);
         utility.attach(session, Runnable::run, () -> state.page.set(GalleryState.PAGE_DESKTOP));
         session.addCloseListener(utility::close);
-        var picker = new WasmFontPicker(state, session, fonts);
+        var picker = new WasmFontPicker(state, session, fonts, catalog);
         var choices = List.of(BackendOption.of("webgpu"), BackendOption.of("cpu"));
         var renderers = new GalleryShell.Renderers(id -> choices, option -> {
             if (!option.gpu()) {

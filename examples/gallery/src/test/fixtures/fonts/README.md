@@ -1,4 +1,6 @@
-# Gallery fallback fonts
+# Gallery font fixtures
+
+The JVM and browser tests use these fonts without accessing the host font catalog. They are excluded from the WebAssembly distribution.
 
 These static 400-weight TrueType subsets come from [Google Fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl).
 Distribute each subset with its SIL Open Font License 1.1 file.
@@ -27,7 +29,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 root = Path("examples/gallery/src")
-out = root / "wasm/web/fonts"
+out = root / "test/fixtures/fonts"
 revision = "d50d12f162efc7bde4ce60f64b03949c56c9f317"
 files = [*root.glob("main/i18n/*.ftl"), *root.glob("main/java/**/*.java"), *root.glob("wasm/java/**/*.java")]
 text = "\n".join(f.read_text(encoding="utf-8") for f in files)

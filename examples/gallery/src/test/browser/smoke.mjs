@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
@@ -36,31 +36,26 @@ const runner = readFileSync(new URL("./runner.js", import.meta.url), "utf8");
 const probe = readFileSync(new URL(probePath, import.meta.url), "utf8");
 const html = readFileSync(join(root, "index.html"), "utf8");
 const page = html.replace(/<script\b/i, tag => `<script data-probe="${basename(probePath)}">${probe}\n${runner}</script>${tag}`);
-const font = "NotoSansMongolian-Regular.ttf";
-const fonts = [font, "fonts/GallerySansCJK-Regular.ttf", "fonts/GallerySansArabic-Regular.ttf",
-    "fonts/GalleryEmoji-Regular.ttf"];
-const fontRequests = new Set();
+const fontFile = /\.(?:ttf|otf|ttc|otc|woff2?)$/i;
+for (const path of readdirSync(root, {recursive: true})) {
+    if (fontFile.test(path)) throw new Error("Unexpected font in web distribution: " + path);
+}
+// Only the test server exposes fixtures. The unsupported iframe must never reach the host API.
+const unsupported = html.replace(/<script\b/i, tag =>
+    `<script>Object.defineProperty(window, "queryLocalFonts", {value: undefined});</script>${tag}`);
 const files = new Map([
-    ...fonts.map(path => ["/" + path, ["font/ttf", readFileSync(join(root, path))]]),
     ["/index.html", ["text/html; charset=utf-8", page]],
+    ["/unsupported.html", ["text/html; charset=utf-8", unsupported]],
+    ["/fixture/ui", ["font/ttf", readFileSync(new URL(
+        "../../main/resources/org/glavo/oruto/example/gallery/fonts/NotoSansMongolian-Regular.ttf", import.meta.url))]],
+    ["/fixture/cjk", ["font/ttf", readFileSync(new URL("../fixtures/fonts/GallerySansCJK-Regular.ttf", import.meta.url))]],
+    ["/fixture/arabic", ["font/ttf", readFileSync(new URL("../fixtures/fonts/GallerySansArabic-Regular.ttf", import.meta.url))]],
+    ["/fixture/emoji", ["font/ttf", readFileSync(new URL("../fixtures/fonts/GalleryEmoji-Regular.ttf", import.meta.url))]],
     ["/webgpu.js", ["text/javascript", readFileSync(join(root, "webgpu.js"))]],
     ["/oruto-shaders.json", ["application/json", readFileSync(join(root, "oruto-shaders.json"))]],
     [`/${imageName}.js`, ["text/javascript", readFileSync(join(root, `${imageName}.js`))]],
     [`/${imageName}.js.wasm`, ["application/wasm", readFileSync(join(root, `${imageName}.js.wasm`))]],
 ]);
-
-// Local FontData fixtures, independent of the four bootstrap requests.
-files.set("/local.ttf", files.get("/" + font));
-files.set("/local-cjk.ttf", files.get("/fonts/GallerySansCJK-Regular.ttf"));
-
-// Serve the uninstrumented app with a missing font or an HTML fallback page.
-for (const prefix of ["/missing-font", "/invalid-font"]) {
-    files.set(prefix + "/index.html", ["text/html; charset=utf-8", html]);
-    for (const path of [`/${imageName}.js`, `/${imageName}.js.wasm`, "/webgpu.js", "/oruto-shaders.json"]) {
-        files.set(prefix + path, files.get(path));
-    }
-}
-files.set("/invalid-font/" + font, ["text/html; charset=utf-8", html]);
 
 const result = Promise.withResolvers();
 const server = createServer((request, response) => {
@@ -74,12 +69,11 @@ const server = createServer((request, response) => {
         return;
     }
     const path = request.url.split("?")[0];
+    if (fontFile.test(path) || request.headers["sec-fetch-dest"] === "font") {
+        result.reject(new Error("Unexpected network font request: " + path));
+    }
     const file = files.get(path);
     if (request.method !== "GET" || !file) return response.writeHead(404).end();
-    if (fonts.includes(path.slice(1))) {
-        if (fontRequests.has(path)) result.reject(new Error("Duplicate font request: " + path));
-        fontRequests.add(path);
-    }
     response.writeHead(200, { "Content-Type": file[0] }).end(file[1]);
 });
 
@@ -100,7 +94,6 @@ try {
     browser.once("exit", code => fail(`Browser exited before reporting a result (${code}).`));
     timeout = setTimeout(() => fail("Timed out waiting for the browser."), 60000);
     await result.promise;
-    if (fontRequests.size !== fonts.length) throw new Error("Missing gallery font request.");
     console.log(`Oruto gallery ${probePath} passed at ${scale}x`);
 } finally {
     clearTimeout(timeout);

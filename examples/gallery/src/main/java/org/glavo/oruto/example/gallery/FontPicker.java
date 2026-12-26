@@ -146,8 +146,7 @@ final class FontPicker {
     /// Builds the floating popup content containing instant search, filters, WYSIWYG rows, and footer actions.
     static PopupView buildPopupContent(GalleryState state, DemoFonts fonts, Mode mode,
                                        ReadableSignal<String> selected, Consumer<String> onSelect,
-                                       Runnable onLoadFontFile, @Nullable Widget catalogAction,
-                                       Runnable dismiss, Runnable onUnmountCallback) {
+                                       Runnable onLoadFontFile, Runnable dismiss, Runnable onUnmountCallback) {
         var m = state.messages();
         var query = Signal.of("");
         var filter = Signal.of("all");
@@ -206,10 +205,9 @@ final class FontPicker {
                     dismiss.run();
                 }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
 
-        var controls = Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        if (catalogAction == null) controls.children(search, filters);
-        else controls.children(search, filters, catalogAction);
-        var header = Box.create().style(s -> s.paddingInline(12f).paddingBlock(10f)).child(controls);
+        var header = Box.create().style(s -> s.paddingInline(12f).paddingBlock(10f)).child(
+                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(search, filters));
         var footerWrap = Box.create().style(s -> s.paddingInline(10f).paddingBlock(8f)).child(footer);
 
         var card = Box.create().clipContent(true).child(

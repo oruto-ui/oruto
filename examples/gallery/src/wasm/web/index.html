@@ -5,18 +5,38 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Oruto Gallery · WebAssembly</title>
     <style>
-        body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; color: #142045; background: #f7f8fb; }
+        body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; color: #142045; background: #f3f5fa; }
         canvas { display: block; width: 100%; height: 100dvh; min-width: 980px; min-height: 600px; touch-action: none; }
+        canvas[inert] { display: none; }
         canvas:focus { outline: none; }
-        output { position: fixed; inset: 0; display: none; place-content: center; gap: 12px; text-align: center; }
-        output strong { font-size: 1.75rem; letter-spacing: -.04em; }
-        output progress { width: 100%; accent-color: #3259d5; }
-        canvas[width="1"] + output { display: grid; }
+        #startup { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: 1rem; }
+        section { width: min(28rem, 100%); text-align: center; }
+        svg { display: block; margin: auto; }
+        h1 { font-size: 1.75rem; letter-spacing: -.04em; margin: .75rem 0; }
+        p { color: #45516b; text-wrap: balance; margin: 0 0 1.5rem; }
+        p[role="alert"] { color: #993022; }
+        progress { accent-color: #225bcc; }
+        button { font: inherit; font-weight: 600; border: 0; border-radius: .6rem; padding: .72rem 1.3rem;
+            background: #225bcc; color: white; cursor: pointer; }
+        button:hover { background: #164aa9; }
+        button:focus-visible { outline: 2px solid #225bcc; outline-offset: 3px; }
     </style>
 </head>
 <body>
-<canvas id="oruto" tabindex="0" width="1" height="1" role="application" aria-label="Oruto Gallery"></canvas>
-<output><strong>Oruto Gallery</strong><progress aria-label="Loading gallery"></progress></output>
+<canvas id="oruto" width="1" height="1" role="application" aria-label="Oruto Gallery" inert></canvas>
+<main id="startup">
+    <section aria-labelledby="title">
+        <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
+            <rect width="48" height="48" rx="13" fill="#494aea"/>
+            <circle cx="23" cy="25" r="11" stroke="white" stroke-width="6" fill="none"/>
+            <circle cx="35" cy="13" r="5" stroke="#494aea" stroke-width="3" fill="white"/>
+        </svg>
+        <h1 id="title">Oruto Gallery</h1>
+        <p id="startup-message" aria-live="polite"></p>
+        <button id="font-access" type="button" hidden disabled></button>
+        <progress aria-labelledby="title"></progress>
+    </section>
+</main>
 <script src="oruto-gallery.js"></script>
 </body>
 </html>
