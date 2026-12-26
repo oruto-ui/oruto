@@ -103,6 +103,10 @@ public class CpuWorkloadBenchmark {
                     v.drawImage(new ImageResourceId(2), new Rect(0, 0, 512, 512))));
     /// The same ramp is reused by many commands, alternating between two palettes.
     private final DisplayList light = gradients(Color.WHITE), dark = gradients(Color.BLACK);
+    /// Eight constant translucent paints over an otherwise uniform destination.
+    private final DisplayList solidStack = overlays(false);
+    /// The same paints cover a background that varies by column.
+    private final DisplayList tinted = overlays(true);
     /// A final opaque panel hides a translucent, clipped stack of documents.
     private final DisplayList covered = DisplayList.record(c -> {
         for (int j = 0; j < 4; j++) {
@@ -215,6 +219,16 @@ public class CpuWorkloadBenchmark {
         });
     }
 
+    /// Covers full and partial tiles with differently colored overlays.
+    private static DisplayList overlays(boolean patterned) {
+        var bounds = new Rect(0, 0, 1280, 720);
+        return DisplayList.record(c -> {
+            if (patterned) c.fillRect(bounds, Gradient.linear(0, 0, 1280, 0, Color.WHITE, Color.BLACK));
+            for (int i = 0; i < 8; i++)
+                c.fillRect(bounds, Brush.solid(Color.srgb(0.16f, i * 0.12f, 0.5f, 0.25f)));
+        });
+    }
+
     /// Records 48 patches sharing a linear-light ramp.
     private static DisplayList gradients(Color color) {
         var paint = Gradient.linear(Point.ZERO, new Point(160, 120),
@@ -250,6 +264,20 @@ public class CpuWorkloadBenchmark {
     public void setup() {
         if (parallelism != 0) renderer = new CpuRenderer(parallelism);
         renderer.render(before, retained, resources);
+    }
+
+    /// Composites a stack whose output is constant across each tile.
+    @Benchmark
+    public CpuRenderTarget uniformOverlays() {
+        renderer.renderDisplayList(solidStack, Color.WHITE, 1, page, resources);
+        return page;
+    }
+
+    /// Composites the same stack over a nonuniform destination.
+    @Benchmark
+    public CpuRenderTarget gradientOverlays() {
+        renderer.renderDisplayList(tinted, Color.WHITE, 1, page, resources);
+        return page;
     }
 
     /// Paints a mostly occluded stack.
