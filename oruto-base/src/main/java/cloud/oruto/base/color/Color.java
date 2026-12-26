@@ -98,10 +98,40 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         return of(ColorSpace.LINEAR_SRGB, r, g, b, a);
     }
 
+    /// Centers and scale factors for the power curve in 256 equal bins.
+    @NotNullByDefault
+    private static final class Decoding {
+        /// Reciprocal shifted center followed by its linear intensity.
+        static final double @Unmodifiable [] TERMS = new double[512];
+
+        static {
+            for (int i = 0; i < 256; i++) {
+                double center = (i + 0.5) / 256 + 0.055;
+                TERMS[2 * i] = 1 / center;
+                TERMS[2 * i + 1] = Math.pow(center / 1.055, 2.4);
+            }
+        }
+
+        /// No instances.
+        private Decoding() {}
+    }
+
     /// Decodes a signed IEC 61966-2-1 channel.
     public static float srgbToLinear(float c) {
         double x = Math.abs(c);
-        return (float) Math.copySign(x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4), c);
+        if (x <= 0.04045) return (float) (c / 12.92);
+        if (x == 1) return c;
+        if (x < 1) {
+            int index = 2 * (int) (x * 256);
+            double u = (x - (index + 1) / 512.0) * Decoding.TERMS[index];
+            // Expand (1 + u)^2.4 about the bin center. |u| < 0.021 bounds the
+            // remainder below 0.001 float ulp. Resolve ambiguous rounding with pow.
+            double scale = 1 + u * (2.4 + u * (1.68 + u * (0.224 - 0.0336 * u)));
+            double linear = Decoding.TERMS[index + 1] * scale;
+            float rounded = (float) linear;
+            if (Math.abs(linear - rounded) < 0.498 * Math.ulp(rounded)) return Math.copySign(rounded, c);
+        }
+        return (float) Math.copySign(Math.pow((x + 0.055) / 1.055, 2.4), c);
     }
 
     /// Encodes a signed linear channel without clipping.

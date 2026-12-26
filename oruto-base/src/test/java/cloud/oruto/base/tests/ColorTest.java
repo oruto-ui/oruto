@@ -8,6 +8,26 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Transfer curves, color matrices and packing.
 @NotNullByDefault
 class ColorTest {
+    /// The fast power curve must round identically to the signed analytic transfer.
+    @Test
+    void signedDecoding() {
+        for (int i = -65536; i <= 65536; i++) {
+            float c = i / 65536f;
+            assertEquals(analytic(c), Color.srgbToLinear(c));
+            assertEquals(analytic(Math.nextUp(c)), Color.srgbToLinear(Math.nextUp(c)));
+            assertEquals(analytic(Math.nextDown(c)), Color.srgbToLinear(Math.nextDown(c)));
+        }
+        for (float c : new float[]{-0f, 0.04045f, Math.nextUp(0.04045f), -2f, 6f, Float.MAX_VALUE}) {
+            assertEquals(analytic(c), Color.srgbToLinear(c));
+        }
+    }
+
+    /// Signed reference curve, including extended channels.
+    private static float analytic(float c) {
+        double x = Math.abs(c);
+        return (float) Math.copySign(x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4), c);
+    }
+
     /// Every byte pair has the same result as unassociating before decoding.
     @Test
     void decodeAssociatedBytes() {
