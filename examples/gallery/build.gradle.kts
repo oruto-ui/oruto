@@ -140,6 +140,7 @@ fun browserCheck(name: String, probe: String, scale: String, policy: String = "S
         commandLine("node", file("src/test/browser/smoke.mjs"), ".", probe, scale)
     }
 
+browserCheck("browserStartup", "startup.js", "1", "BUNDLED_ONLY")
 val browserLocalFontsSmoke = browserCheck("browserLocalFontsSmoke", "local-fonts.js", "1")
 val browserPreferredFontsSmoke = browserCheck("browserPreferredFontsSmoke", "preferred-fonts.js", "1", "SYSTEM_PREFERRED")
 val browserBundledFontsSmoke = browserCheck("browserBundledFontsSmoke", "bundled-fonts.js", "1", "BUNDLED_ONLY")

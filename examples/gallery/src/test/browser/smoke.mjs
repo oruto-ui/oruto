@@ -40,7 +40,7 @@ const picker = probePath.endsWith("-fonts.js") ? readFileSync(new URL("./font-pi
 const page = html.replace(/<script\b/i, tag =>
     `<script data-probe="${basename(probePath)}">${probe}\n${picker}\n${runner}</script>${tag}`);
 const policy = basename(probePath) === "preferred-fonts.js" ? "SYSTEM_PREFERRED"
-    : basename(probePath) === "bundled-fonts.js" ? "BUNDLED_ONLY" : "SYSTEM_REQUIRED";
+    : ["bundled-fonts.js", "startup.js"].includes(basename(probePath)) ? "BUNDLED_ONLY" : "SYSTEM_REQUIRED";
 if (!html.includes(`data-font-policy="${policy}"`)) throw new Error("Expected gallery policy " + policy);
 const fontFile = /\.(?:ttf|otf|ttc|otc|woff2?)$/i;
 // Only the test server exposes fixtures. The unsupported iframe must never reach the host API.
@@ -86,6 +86,14 @@ for (const path of assets) {
 
 const result = Promise.withResolvers();
 const server = createServer((request, response) => {
+    if (request.method === "POST" && request.url === "/startup" && basename(probePath) === "startup.js") {
+        let body = "";
+        request.setEncoding("utf8").on("data", chunk => body += chunk).on("end", () => {
+            console.log("Oruto startup " + body);
+            response.writeHead(204).end();
+        });
+        return;
+    }
     if (request.method === "POST" && request.url === "/result") {
         let message = "";
         request.setEncoding("utf8").on("data", chunk => message += chunk).on("end", () => {
@@ -112,6 +120,7 @@ try {
     await once(server, "listening");
     browser = spawn(executable, [
         "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+        ...(basename(probePath) === "startup.js" ? ["--enable-precise-memory-info"] : []),
         "--disable-extensions", `--force-device-scale-factor=${scale}`, "--window-size=1100,900",
         `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/index.html${query}`
     ], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
