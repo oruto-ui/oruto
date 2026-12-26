@@ -23,7 +23,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     /// Persistent view and popup identities.
     private final ExternalSurfaceId view = new ExternalSurfaceId(IDS.incrementAndGet()),
             popup = new ExternalSurfaceId(IDS.incrementAndGet());
-    /// Mutable storage is never exposed to readers.
+    /// Owner of native staging rows, absent for array-backed storage.
     private @Nullable Arena arena;
     /// Tight staging rows.
     private MemorySegment staging = MemorySegment.NULL;
@@ -79,16 +79,17 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
         @Nullable Runnable release;
         synchronized (this) {
             check();
-            boolean resize = arena == null || w != width || h != height || type != format;
+            boolean resize = w != width || h != height || type != format;
             boolean all = resize || shared != null || frame3d != null || alpha != premultiplied || dirty.isEmpty();
             if (resize) {
                 int newStride = w * type.bytesPerPixel();
-                var nextArena = Arena.ofShared();
+                long size = (long) newStride * h;
+                @Nullable var nextArena = requiresNativeStorage(source, size) ? Arena.ofShared() : null;
                 MemorySegment nextStaging;
                 try {
-                    nextStaging = nextArena.allocate((long) newStride * h, 8);
+                    nextStaging = nextArena == null ? heapStorage(source, size) : nextArena.allocate(size, 8);
                 } catch (RuntimeException | Error ex) {
-                    nextArena.close();
+                    if (nextArena != null) nextArena.close();
                     throw ex;
                 }
                 if (arena != null) arena.close();
@@ -124,6 +125,27 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
         return result;
     }
 
+    /// Keeps native buffers and spans too large for a byte array off the heap.
+    private static boolean requiresNativeStorage(MemorySegment source, long size) {
+        return source.isNative() || size > Integer.MAX_VALUE - 8L;
+    }
+
+    /// Matches packed integer pixels to avoid converting between primitive arrays during bulk copies.
+    private static MemorySegment heapStorage(MemorySegment source, long size) {
+        if (size % Integer.BYTES == 0 && source.heapBase().orElse(null) instanceof int[]) {
+            return MemorySegment.ofArray(new int[(int) size / Integer.BYTES]);
+        }
+        return MemorySegment.ofArray(new byte[(int) size]);
+    }
+
+    /// Copies rows into an independently owned snapshot with the source's storage kind.
+    private static MemorySegment snapshot(MemorySegment source) {
+        long size = source.byteSize();
+        var copy = requiresNativeStorage(source, size)
+                ? Arena.ofAuto().allocate(size, 8) : heapStorage(source, size);
+        return copy.copyFrom(source);
+    }
+
     /// Copies only the requested row span.
     private void copy(MemorySegment source, int pitch, int x, int y, int bytes, int rows) {
         if (bytes == stride && stride == pitch) {
@@ -143,9 +165,9 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
                 lazySupplier = fallback3d;
                 lazyRevision = revision;
             } else {
-                if (arena == null) return null;
-                var snapshot = Arena.ofAuto().allocate(staging.byteSize(), 8).copyFrom(staging);
-                pixels = new ExternalPixelFrame(revision, width, height, stride, format, premultiplied, snapshot, pending);
+                if (width == 0) return null;
+                pixels = new ExternalPixelFrame(revision, width, height, stride, format, premultiplied,
+                        snapshot(staging), pending);
                 pending.clear();
                 full = false;
                 return pixels;
@@ -231,7 +253,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
         synchronized (this) {
             check();
             long size = (h - 1L) * pitch + (long) w * type.bytesPerPixel();
-            var data = Arena.ofAuto().allocate(size, 8).copyFrom(source.asSlice(0, size));
+            var data = snapshot(source.asSlice(0, size));
             overlay = new ExternalPopupFrame(++popupRevision, bounds, w, h, pitch, type, alpha, data);
             result = popupRevision;
         }
@@ -260,6 +282,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
             overlay = null;
             release = discard();
             pending.clear();
+            staging = MemorySegment.NULL;
             if (arena != null) arena.close();
         }
         if (release != null) release.run();

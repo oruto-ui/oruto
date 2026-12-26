@@ -28,6 +28,7 @@ class ExternalAndNativeViewSpiTest {
             channel.submitPixels(4, 4, 16, format, true, data.fill((byte) 1), List.of());
             var old = channel.pixelFrame();
             assertTrue(old.pixels().isReadOnly());
+            assertTrue(old.pixels().isNative());
             Thread.startVirtualThread(() -> {
                 channel.submitPixels(4, 4, 16, format, true, data.fill((byte) 2), List.of(a));
                 channel.submitPixels(4, 4, 16, format, true, data.fill((byte) 3), List.of(b));
@@ -42,6 +43,7 @@ class ExternalAndNativeViewSpiTest {
             assertEquals(1, old.pixels().get(ValueLayout.JAVA_BYTE, 20));
             channel.submitPopupPixels(new Rect(0,0,2,2), 2,2,8,format,true,data);
             assertTrue(channel.popupFrame().pixels().isReadOnly());
+            assertTrue(channel.popupFrame().pixels().isNative());
             channel.clearPopup();
             assertNull(channel.popupFrame());
             assertEquals(6, changes.get());
@@ -49,6 +51,45 @@ class ExternalAndNativeViewSpiTest {
             assertThrows(IllegalArgumentException.class, () -> channel.submitPopupPixels(Rect.EMPTY,4,4,15,format,true,data));
             assertThrows(IllegalArgumentException.class, () -> new NativeViewPlacement(a,b,Float.NaN,true,false));
         }
+    }
+
+    /// Padded heap rows remain isolated from producer writes, later damage and channel teardown.
+    @Test void heapSnapshots() {
+        var format = GpuTextureFormat.BGRA8_UNORM;
+        var dirty = new IntRect(1, 1, 1, 1);
+        int[] rows = {1, 2, 0, 3, 4};
+        var source = MemorySegment.ofArray(rows);
+        ExternalPixelFrame original;
+        ExternalPopupFrame popup;
+        try (var channel = new ExternalSurfaceChannel()) {
+            assertNull(channel.pixelFrame());
+            channel.submitPixels(2, 2, 12, format, true, source, List.of());
+            channel.submitPopupPixels(new Rect(0, 0, 2, 2), 2, 2, 12, format, true, source);
+            Arrays.fill(rows, 5);
+            original = channel.pixelFrame();
+            assertSame(original, channel.pixelFrame());
+            assertFalse(original.pixels().isNative());
+            assertTrue(original.pixels().isReadOnly());
+            assertEquals(8, original.strideBytes());
+            popup = channel.popupFrame();
+            assertFalse(popup.pixels().isNative());
+            assertTrue(popup.pixels().isReadOnly());
+            assertEquals(12, popup.strideBytes());
+            channel.submitPixels(2, 2, 12, format, true, source.asReadOnly(), List.of(dirty));
+            var updated = channel.pixelFrame();
+            assertEquals(List.of(dirty), updated.dirtyRects());
+            assertArrayEquals(new int[]{1, 2, 3, 5}, updated.pixels().toArray(ValueLayout.JAVA_INT_UNALIGNED));
+            var nativeRows = MemorySegment.ofBuffer(ByteBuffer.allocateDirect(4));
+            channel.submitPixels(1, 1, 4, format, true, nativeRows, List.of());
+            assertTrue(channel.pixelFrame().pixels().isNative());
+            var bytes = MemorySegment.ofArray(new byte[]{6, 7, 8}).asReadOnly();
+            channel.submitPixels(3, 1, 3, GpuTextureFormat.R8_UNORM, false, bytes, List.of());
+            var gray = channel.pixelFrame();
+            assertFalse(gray.pixels().isNative());
+            assertArrayEquals(new byte[]{6, 7, 8}, gray.pixels().toArray(ValueLayout.JAVA_BYTE));
+        }
+        assertArrayEquals(new int[]{1, 2, 3, 4}, original.pixels().toArray(ValueLayout.JAVA_INT_UNALIGNED));
+        assertArrayEquals(new int[]{1, 2, 0, 3, 4}, popup.pixels().toArray(ValueLayout.JAVA_INT_UNALIGNED));
     }
 
     /// Superseded and never-imported GPU frames release exactly once.
