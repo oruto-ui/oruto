@@ -512,6 +512,9 @@ public final class CartesianPlotModel {
     /// Mutable fluent builder producing immutable {@link CartesianPlotModel} instances.
     @NotNullByDefault
     public static final class Builder {
+        /// Starts with the default chart settings and no data.
+        public Builder() {}
+
         /// Title string.
         private String title = "";
         /// Subtitle string.

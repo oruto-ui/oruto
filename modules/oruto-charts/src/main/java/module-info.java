@@ -1,6 +1,6 @@
 /// Interactive Plotly-style scientific and business charts with primitive data columns and vector scene output.
 module org.glavo.oruto.charts {
-    requires static org.jetbrains.annotations;
+    requires static transitive org.jetbrains.annotations;
     requires transitive org.glavo.oruto.base;
     requires transitive org.glavo.oruto.scene;
     requires transitive org.glavo.oruto.text;

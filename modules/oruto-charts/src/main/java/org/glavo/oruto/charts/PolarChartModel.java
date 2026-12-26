@@ -60,6 +60,9 @@ public final class PolarChartModel {
     /// Fluent immutable builder for {@link PolarChartModel}.
     @NotNullByDefault
     public static final class Builder {
+        /// Starts with the default chart settings and no data.
+        public Builder() {}
+
         private String title = "";
         private String subtitle = "";
         private @Nullable CategoryColumn categories;

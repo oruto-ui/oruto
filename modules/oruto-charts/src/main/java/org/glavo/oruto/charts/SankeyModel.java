@@ -59,6 +59,9 @@ public final class SankeyModel {
     /// Fluent builder for {@link SankeyModel}.
     @NotNullByDefault
     public static final class Builder {
+        /// Starts with the default chart settings and no data.
+        public Builder() {}
+
         private String title = "";
         private String subtitle = "";
         private final List<SankeyNode> nodes = new ArrayList<>();

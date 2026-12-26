@@ -71,6 +71,9 @@ public final class PieChartModel {
     /// Fluent immutable builder for {@link PieChartModel}.
     @NotNullByDefault
     public static final class Builder {
+        /// Starts with the default chart settings and no data.
+        public Builder() {}
+
         private String title = "";
         private String subtitle = "";
         private final List<PieSlice> slices = new ArrayList<>();
