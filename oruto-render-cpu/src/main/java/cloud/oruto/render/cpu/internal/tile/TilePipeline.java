@@ -7,7 +7,6 @@ import cloud.oruto.base.color.Color;
 import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.base.geometry.IntRect;
 import cloud.oruto.base.geometry.Rect;
-import cloud.oruto.render.cpu.CpuAlphaMode;
 import cloud.oruto.render.cpu.CpuPixelFormat;
 import cloud.oruto.render.cpu.CpuRenderTarget;
 import cloud.oruto.render.cpu.RenderResources;
@@ -21,7 +20,6 @@ import java.util.Arrays;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.Unmodifiable;
 import static cloud.oruto.render.cpu.internal.tile.CommandTable.*;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 
@@ -628,60 +626,78 @@ public final class TilePipeline {
         }
     }
 
-    /// Rounded sRGB bytes with a direct lookup for each 16-bit linear input.
-    private static final byte @Unmodifiable [] ENCODE = new byte[65536];
-
-    static {
-        for (int i = 0; i < ENCODE.length; i++) ENCODE[i] = (byte) Color.linearToSrgb8(i / 65535f);
+    /// Encodes additive excess separately from the associated contribution.
+    private static byte encodePremul(float premul, float alpha) {
+        if (alpha == 1 || alpha == 0) return (byte) Color.linearToSrgb8(premul);
+        if (premul <= alpha) return (byte) Color.linearToPremultipliedSrgb8(premul / alpha, alpha);
+        return (byte) Math.round(Math.min(1f, alpha + Color.linearToSrgb(premul - alpha)) * 255);
     }
 
-    /// Converts a straight channel and applies output alpha in the encoded space.
-    private static byte encode(float value, float alpha, boolean srgb) {
-        float v = Math.clamp(value, 0f, 1f);
-        if (!srgb) return (byte) Math.round(v*alpha*255);
-        if (alpha != 1) return (byte) Math.round(Color.linearToSrgb(v)*alpha*255);
-        return ENCODE[Math.round(v*65535)];
+    /// Quantizes a linear channel, saturating out-of-gamut output.
+    private static byte linear(float v) {
+        return (byte) Math.round(Math.clamp(v, 0f, 1f) * 255);
     }
 
-    /// Encodes a linear premultiplied channel while continuously preserving additive emissive excess above alpha.
-    private static byte encodePremul(float premul, float alpha, boolean srgb) {
-        if (!srgb) return encode(premul, 1, false);
-        if (alpha > 0 && premul <= alpha) return encode(premul / alpha, alpha, true);
-        float encoded = Math.clamp(alpha + Color.linearToSrgb(Math.max(0f, premul - alpha)), 0f, 1f);
-        return (byte) Math.round(encoded * 255);
+    /// Encodes one opaque row without consulting the alpha plane.
+    private void opaqueRow(float[] data, int p, int bytes, int red, boolean srgb) {
+        int blue = 2 - red;
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            row[i] = srgb ? (byte) Color.linearToSrgb8(data[p + red]) : linear(data[p + red]);
+            row[i + 1] = srgb ? (byte) Color.linearToSrgb8(data[p + 1]) : linear(data[p + 1]);
+            row[i + 2] = srgb ? (byte) Color.linearToSrgb8(data[p + blue]) : linear(data[p + blue]);
+            row[i + 3] = (byte) 255;
+        }
+    }
+
+    /// Preserves premultiplication in the target transfer space.
+    private void associatedRow(float[] data, int p, int bytes, int red, boolean srgb) {
+        int blue = 2 - red;
+        if (!srgb) {
+            for (int i = 0; i < bytes; i += 4, p += 4) {
+                row[i] = linear(data[p + red]);
+                row[i + 1] = linear(data[p + 1]);
+                row[i + 2] = linear(data[p + blue]);
+                row[i + 3] = linear(data[p + 3]);
+            }
+            return;
+        }
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            float alpha = Math.clamp(data[p + 3], 0f, 1f);
+            row[i] = encodePremul(data[p + red], alpha);
+            row[i + 1] = encodePremul(data[p + 1], alpha);
+            row[i + 2] = encodePremul(data[p + blue], alpha);
+            row[i + 3] = (byte) Math.round(alpha * 255);
+        }
+    }
+
+    /// Removes linear premultiplication before converting to the output color space.
+    private void straightRow(float[] data, int p, int bytes, int red, boolean srgb) {
+        int blue = 2 - red;
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            float alpha = Math.clamp(data[p + 3], 0f, 1f);
+            float k = alpha == 0 ? 0 : 1 / alpha;
+            float r = data[p + red] * k, g = data[p + 1] * k, b = data[p + blue] * k;
+            row[i] = srgb ? (byte) Color.linearToSrgb8(r) : linear(r);
+            row[i + 1] = srgb ? (byte) Color.linearToSrgb8(g) : linear(g);
+            row[i + 2] = srgb ? (byte) Color.linearToSrgb8(b) : linear(b);
+            row[i + 3] = (byte) Math.round(alpha * 255);
+        }
     }
 
     /// Copies only the central 32x32 result to the borrowed strided target.
     private void write(CpuRenderTarget target, int x, int y) {
         int red = target.pixelFormat() == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
         boolean srgb = target.colorSpace() == ColorSpace.SRGB;
-        boolean premultiply = target.alphaMode() == CpuAlphaMode.PREMULTIPLIED;
-        boolean opaque = target.alphaMode() == CpuAlphaMode.OPAQUE;
-        int n = Math.min(32, target.width()-x);
+        int bytes = Math.min(32, target.width() - x) * 4;
         var data = layers[0];
-        for (int j = y; j < Math.min(y+32, target.height()); j++) {
-            int p = 4*((j-y0)*width+x-x0);
-            for (int i = 0; i < n*4; i += 4, p += 4) {
-                float alpha = Math.clamp(data[p+3], 0f, 1f);
-                if (opaque) {
-                    row[i+red] = encode(data[p], 1, srgb);
-                    row[i+1] = encode(data[p+1], 1, srgb);
-                    row[i+2-red] = encode(data[p+2], 1, srgb);
-                    row[i+3] = (byte) 255;
-                } else if (premultiply) {
-                    row[i+red] = encodePremul(data[p], alpha, srgb);
-                    row[i+1] = encodePremul(data[p+1], alpha, srgb);
-                    row[i+2-red] = encodePremul(data[p+2], alpha, srgb);
-                    row[i+3] = (byte) Math.round(alpha*255);
-                } else {
-                    float factor = alpha == 0 ? 0 : 1/alpha;
-                    row[i+red] = encode(data[p]*factor, 1, srgb);
-                    row[i+1] = encode(data[p+1]*factor, 1, srgb);
-                    row[i+2-red] = encode(data[p+2]*factor, 1, srgb);
-                    row[i+3] = (byte) Math.round(alpha*255);
-                }
+        for (int j = y; j < Math.min(y + 32, target.height()); j++) {
+            int p = 4 * ((j - y0) * width + x - x0);
+            switch (target.alphaMode()) {
+                case OPAQUE -> opaqueRow(data, p, bytes, red, srgb);
+                case PREMULTIPLIED -> associatedRow(data, p, bytes, red, srgb);
+                case STRAIGHT -> straightRow(data, p, bytes, red, srgb);
             }
-            MemorySegment.copy(row, 0, target.segment(), JAVA_BYTE,(long) j*target.strideBytes()+x*4L, n*4);
+            MemorySegment.copy(row, 0, target.segment(), JAVA_BYTE, (long) j * target.strideBytes() + x * 4L, bytes);
         }
     }
 

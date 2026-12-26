@@ -18,6 +18,44 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Checks source filtering, byte order and borrowed memory layout.
 @NotNullByDefault
 class ImageSamplingTest {
+    /// All output modes honor the requested transfer, association, channel order and stride.
+    @Test
+    void outputRows() {
+        var renderer = new CpuRenderer();
+        int stride = 39 * 4;
+        var data = new byte[2 * stride];
+        for (var order : CpuPixelFormat.values()) {
+            int red = order == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
+            for (var mode : CpuAlphaMode.values()) {
+                for (var space : new ColorSpace[]{ColorSpace.LINEAR_SRGB, ColorSpace.SRGB}) {
+                    var out = CpuRenderTarget.of(MemorySegment.ofArray(data), 37, 2, stride, order, mode, space);
+                    for (float a : new float[]{0, 0.001f, 0.325f, 0.86f, 1}) {
+                        var clear = Color.linearSrgb(0.003135f, 0.72f, 0.2409f, a);
+                        renderer.renderDisplayList(DisplayList.EMPTY, clear, 1, out, RenderResources.EMPTY);
+                        for (int p : new int[]{0, 32 * 4, stride + 36 * 4}) {
+                            assertEquals(expected(clear.c0(), a, mode, space), data[p + red] & 255);
+                            assertEquals(expected(clear.c1(), a, mode, space), data[p + 1] & 255);
+                            assertEquals(expected(clear.c2(), a, mode, space), data[p + 2 - red] & 255);
+                            assertEquals(mode == CpuAlphaMode.OPAQUE ? 255 : Math.round(a * 255), data[p + 3] & 255);
+                        }
+                        assertEquals(0, data[stride - 1]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Direct reference transfer for a valid linear premultiplied channel.
+    private static int expected(float c, float a, CpuAlphaMode mode, ColorSpace space) {
+        float v = c * a;
+        if (mode == CpuAlphaMode.STRAIGHT && a != 0) v *= 1 / a;
+        if (space == ColorSpace.SRGB) {
+            v = mode == CpuAlphaMode.PREMULTIPLIED && a != 0
+                    ? Color.linearToSrgb(v / a) * a : Color.linearToSrgb(v);
+        }
+        return Math.round(v * 255);
+    }
+
     /// Exhausts byte pairs, including noncanonical channels above alpha and the zero-alpha row.
     @Test
     void premultipliedDecoding() {
