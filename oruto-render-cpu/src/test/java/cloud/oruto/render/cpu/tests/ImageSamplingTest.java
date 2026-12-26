@@ -154,6 +154,32 @@ class ImageSamplingTest {
         }
     }
 
+    /// A narrow source column contributes by area even if no destination center lands on it.
+    @Test
+    void cubicMinification() {
+        var data = new byte[17 * 9 * 4];
+        var input = new ImageView(MemorySegment.ofArray(data), 17, 9, 68,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+        var resources = new RenderResources(id -> input, GlyphOutlineResolver.EMPTY);
+        var renderer = new CpuRenderer();
+        var output = new byte[2 * 4];
+        var dst = CpuRenderTarget.of(MemorySegment.ofArray(output), 2, 1, 8, CpuPixelFormat.RGBA8_UNORM,
+                CpuAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
+        var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, 2, 1),
+                new Rect(1, 0, 15, 9), ImageSampling.BICUBIC, 1));
+        for (int x : new int[]{0, 1, 8, 15, 16}) {
+            java.util.Arrays.fill(data, (byte) 0);
+            for (int y = 0; y < 9; y++) {
+                int p = (y * 17 + x) * 4;
+                data[p] = data[p + 3] = (byte) 255;
+            }
+            renderer.renderDisplayList(list, Color.TRANSPARENT, 1, dst, resources);
+            int left = x == 1 ? 34 : x == 8 ? 17 : 0;
+            int right = x == 15 ? 34 : x == 8 ? 17 : 0;
+            assertArrayEquals(new byte[]{(byte) left, 0, 0, (byte) left, (byte) right, 0, 0, (byte) right}, output);
+        }
+    }
+
     /// A rotated subregion crosses tile boundaries and visits padded source rows in reverse order.
     @Test
     void rotatedSubregion() {

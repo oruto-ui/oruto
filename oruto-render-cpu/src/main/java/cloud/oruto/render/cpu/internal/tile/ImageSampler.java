@@ -22,6 +22,14 @@ final class ImageSampler {
     private @Nullable ImageView view;
     /// Source limits.
     private int left, top, right, bottom;
+    /// Pixel footprint of an optional box prefilter and its reduced grid limits.
+    private double stepX, stepY;
+    /// Final samples in the reduced grid, relative to the original crop origin.
+    private int gridRight, gridBottom;
+    /// Cached box samples for the current tile, allocated only on substantial minification.
+    private int[] boxX = new int[0], boxY = new int[0];
+    /// Four rows of up to 64 linear premultiplied samples.
+    private float[] boxes = new float[0];
     /// Layout and transfer flags.
     private boolean linear, premultiplied, opaque, nearest, cubic;
     /// Red channel bit offset.
@@ -45,6 +53,27 @@ final class ImageSampler {
         top = Math.clamp((int)Math.floor(t.sy[i]), 0, source.height()-1);
         right = Math.clamp((int)Math.ceil(t.sx[i]+t.sw[i])-1, left, source.width()-1);
         bottom = Math.clamp((int)Math.ceil(t.sy[i]+t.sh[i])-1, top, source.height()-1);
+        if (cubic) {
+            gridRight = right;
+            gridBottom = bottom;
+            int w = right - left + 1, h = bottom - top + 1;
+            if (t.kind[i] == CommandTable.IMAGE) {
+                double dx = Math.hypot(t.a[i], t.b[i]) * t.sw[i] / t.w[i];
+                double dy = Math.hypot(t.d[i], t.e[i]) * t.sh[i] / t.h[i];
+                if (dx >= 2) gridRight = left + Math.max(1, (int) Math.round(w / dx)) - 1;
+                if (dy >= 2) gridBottom = top + Math.max(1, (int) Math.round(h / dy)) - 1;
+            }
+            stepX = (double) w / (gridRight - left + 1);
+            stepY = (double) h / (gridBottom - top + 1);
+            if (stepX > 1 || stepY > 1) {
+                if (boxes.length == 0) {
+                    boxes = new float[256 * 4];
+                    boxX = new int[256];
+                    boxY = new int[256];
+                }
+                Arrays.fill(boxX, -1);
+            }
+        }
     }
 
     /// Releases borrowed memory between frames.
@@ -98,13 +127,58 @@ final class ImageSampler {
         result[3] += k;
     }
 
+    /// A reduced texel averages its full source area, including fractional boundary pixels.
+    private void reduce(int x, int y, int offset) {
+        double x0 = left + (x - left) * stepX, y0 = top + (y - top) * stepY;
+        double x1 = Math.min(right + 1, left + (x - left + 1) * stepX);
+        double y1 = Math.min(bottom + 1, top + (y - top + 1) * stepY);
+        double r = 0, g = 0, b = 0, alpha = 0;
+        var source = Objects.requireNonNull(view);
+        for (int j = (int) y0; j < y1; j++) {
+            double height = Math.min(y1, j + 1) - Math.max(y0, j);
+            long row = (long) j * source.strideBytes();
+            for (int i = (int) x0; i < x1; i++) {
+                int pixel = source.segment().get(PIXEL, row + 4L * i);
+                int a = opaque ? 255 : pixel >>> 24;
+                if (a == 0) continue;
+                double k = height * (Math.min(x1, i + 1) - Math.max(x0, i)) * a;
+                r += k * channel(pixel >>> redShift & 255, a);
+                g += k * channel(pixel >>> 8 & 255, a);
+                b += k * channel(pixel >>> (16 - redShift) & 255, a);
+                alpha += k;
+            }
+        }
+        double scale = 1 / (255 * (x1 - x0) * (y1 - y0));
+        boxes[offset] = (float) (r * scale);
+        boxes[offset + 1] = (float) (g * scale);
+        boxes[offset + 2] = (float) (b * scale);
+        boxes[offset + 3] = (float) (alpha * scale);
+    }
+
+    /// Reuses overlapping footprints without retaining borrowed image pixels across draws.
+    private void filteredTap(int x, int y, float weight) {
+        if (weight == 0) return;
+        if (stepX == 1 && stepY == 1) {
+            tap(x, y, weight);
+            return;
+        }
+        int slot = (x & 63) + (y & 3) * 64;
+        int p = slot * 4;
+        if (boxX[slot] != x || boxY[slot] != y) {
+            reduce(x, y, p);
+            boxX[slot] = x;
+            boxY[slot] = y;
+        }
+        for (int k = 0; k < 4; k++) result[k] += boxes[p + k] * weight;
+    }
+
     /// Contributes one row of a separable Catmull-Rom footprint, replicating crop edges.
     private void cubicRow(int x, int y, float weight, float a, float b, float c, float d) {
         if (weight == 0) return;
-        tap(Math.max(left, x - 1), y, weight * a);
-        tap(x, y, weight * b);
-        tap(Math.min(right, x + 1), y, weight * c);
-        tap(Math.min(right, x + 2), y, weight * d);
+        filteredTap(Math.max(left, x - 1), y, weight * a);
+        filteredTap(x, y, weight * b);
+        filteredTap(Math.min(gridRight, x + 1), y, weight * c);
+        filteredTap(Math.min(gridRight, x + 2), y, weight * d);
     }
 
     /// Reconstructs four premultiplied channels and limits negative-lobe overshoot.
@@ -114,8 +188,8 @@ final class ImageSampler {
         float c = 1 + s * s * (1.5f * s - 2.5f), d = -0.5f * s * u * u;
         cubicRow(x, Math.max(top, y - 1), -0.5f * v * t * t, a, b, c, d);
         cubicRow(x, y, 1 + v * v * (1.5f * v - 2.5f), a, b, c, d);
-        cubicRow(x, Math.min(bottom, y + 1), 1 + t * t * (1.5f * t - 2.5f), a, b, c, d);
-        cubicRow(x, Math.min(bottom, y + 2), -0.5f * t * v * v, a, b, c, d);
+        cubicRow(x, Math.min(gridBottom, y + 1), 1 + t * t * (1.5f * t - 2.5f), a, b, c, d);
+        cubicRow(x, Math.min(gridBottom, y + 2), -0.5f * t * v * v, a, b, c, d);
         float alpha = result[3] = opaque ? 1 : Math.clamp(result[3], 0, 1);
         for (int i = 0; i < 3; i++) result[i] = Math.clamp(result[i], 0, alpha);
     }
@@ -127,15 +201,17 @@ final class ImageSampler {
             tap(Math.clamp((int)x, left, right), Math.clamp((int)y, top, bottom), 1);
             return;
         }
+        if (cubic) {
+            double u = Math.clamp(left + (x - left) / stepX - 0.5, left, gridRight);
+            double v = Math.clamp(top + (y - top) / stepY - 0.5, top, gridBottom);
+            cubic((int) u, (int) v, (float) (u - (int) u), (float) (v - (int) v));
+            return;
+        }
         x = Math.clamp(x-0.5, left, right);
         y = Math.clamp(y-0.5, top, bottom);
         int l = (int)x, r = Math.min(right, l+1);
         float fx = (float)(x-l), fy = (float)(y-(int)y);
         int a = (int)y, b = Math.min(bottom, a+1);
-        if (cubic) {
-            cubic(l, a, fx, fy);
-            return;
-        }
         tap(l, a, (1-fx)*(1-fy));
         tap(r, a, fx*(1-fy));
         tap(l, b, (1-fx)*fy);

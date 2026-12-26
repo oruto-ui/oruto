@@ -13,6 +13,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Reusable single-threaded CPU renderer with linear-light image reconstruction.
+/// Bicubic image draws use an area prefilter on axes reduced by at least a factor of two.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class CpuRenderer {
