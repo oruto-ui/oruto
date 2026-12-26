@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.wasm;
 
 import org.glavo.oruto.gpu.web.WebGpuDevice;
 import org.glavo.oruto.gpu.web.WebGpuTransport;
+import org.glavo.oruto.spi.gpu.GpuBackendKind;
 import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
 import org.glavo.oruto.spi.gpu.GpuTextureFormat;
@@ -15,9 +16,9 @@ import org.jetbrains.annotations.Unmodifiable;
 
 import java.util.function.Consumer;
 
-/// One browser-local WebGPU generation, owned by the canvas and its presentation thread.
+/// One browser-local WebGPU or WebGL2 generation, owned by the canvas.
 @NotNullByDefault
-final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
+final class WasmBrowserGpu implements WebGpuTransport, AutoCloseable {
     /// Canvas accepting the swapchain.
     private final WasmWindowSurface window;
     /// Browser renderer, including any pending device request.
@@ -38,12 +39,12 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
     private boolean closed;
 
     /// Begins negotiation without blocking the browser event loop.
-    WasmWebGpu(WasmWindowSurface window, JSObject canvas, String baseUrl,
-               Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
+    WasmBrowserGpu(WasmWindowSurface window, JSObject canvas, String baseUrl, String api,
+                   Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
         this.window = window;
         this.pending = ready;
         this.redraw = redraw;
-        binding = connect(canvas, JSString.of(baseUrl), this::connected, this::failed);
+        binding = connect(canvas, JSString.of(baseUrl), JSString.of(api), this::connected, this::failed);
     }
 
     /// Publishes the browser's negotiated device limits and presentation format.
@@ -53,7 +54,9 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
         pending = null;
         var format = options.get("bgra", Boolean.class)
                 ? GpuTextureFormat.BGRA8_UNORM : GpuTextureFormat.RGBA8_UNORM;
-        device = new WebGpuDevice(this, options.get("limit", Integer.class), format, 0);
+        boolean gl = options.get("api", String.class).equals("webgl2");
+        device = new WebGpuDevice(this, options.get("limit", Integer.class), format, 0,
+                gl ? GpuBackendKind.GLES3 : GpuBackendKind.WEBGPU, gl ? "Browser WebGL2" : "Browser WebGPU");
         callback.accept(device);
     }
 
@@ -97,7 +100,7 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
         }
         if (!submit(binding, words, packet.length, () -> completed(device, fence))) {
             device.markLost();
-            throw new GpuDeviceLostException("WebGPU submission failed");
+            throw new GpuDeviceLostException("Browser GPU submission failed");
         }
     }
 
@@ -113,6 +116,9 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
 
     /// A retired generation may be replaced by another request.
     boolean isClosed() { return closed; }
+
+    /// Whether a device request is still outstanding.
+    boolean isPending() { return pending != null; }
 
     /// The device and transport share a single lifetime.
     @Override public void release(WebGpuDevice device) {
@@ -133,26 +139,39 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
         }
     }
 
-    /// Loads the same WGSL and command interpreter used by the streamed browser client.
-    @JS(args = {"canvas", "root", "ready", "failed"}, value = """
+    /// Loads only the selected interpreter and shaders, shared with the streamed browser client.
+    @JS(args = {"canvas", "root", "api", "ready", "failed"}, value = """
             const controller = new AbortController();
             const state = {controller, device: null, renderer: null, staging: null};
             const fail = error => {
                 if (controller.signal.aborted) return;
-                console.warn("WebGPU unavailable", error);
+                console.warn(api + " unavailable", error);
                 failed();
             };
             const open = async () => {
-                if (!navigator.gpu) throw new Error("No WebGPU adapter API");
+                const gl2 = api === "webgl2";
+                if (!gl2 && !navigator.gpu) throw new Error("No WebGPU adapter API");
+                if (gl2 && !window.WebGL2RenderingContext) throw new Error("No WebGL2 context API");
                 const base = new URL(root, document.baseURI);
                 const [module, shaders] = await Promise.all([
-                    import(new URL("webgpu.js", base).href),
-                    fetch(new URL("oruto-shaders.json", base), {signal: controller.signal}).then(response => {
+                    import(new URL(api + ".js", base).href),
+                    fetch(new URL(gl2 ? "oruto-webgl2-shaders.json" : "oruto-shaders.json", base),
+                            {signal: controller.signal}).then(response => {
                         if (!response.ok) throw new Error("Shader bundle HTTP " + response.status);
                         return response.json();
                     })
                 ]);
                 if (controller.signal.aborted) return;
+                if (gl2) {
+                    canvas.addEventListener("webglcontextlost", event => {
+                        event.preventDefault();
+                        fail(new Error("WebGL2 context lost"));
+                    }, {signal: controller.signal});
+                    const renderer = state.renderer = new module.WebGl2Renderer(canvas, shaders);
+                    const gl = renderer.gl;
+                    if (gl.isContextLost()) throw new Error("WebGL2 initialization failed");
+                    return {api, limit: gl.getParameter(gl.MAX_TEXTURE_SIZE), bgra: false};
+                }
                 const gpu = await module.probeGpu();
                 if (!gpu) throw new Error("No WebGPU adapter");
                 const {device, preferredFormat} = gpu;
@@ -169,19 +188,22 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
                 const error = await device.popErrorScope();
                 if (error) throw new Error(error.message);
                 if (controller.signal.aborted) return;
-                canvas.dataset.renderer = "webgpu";
-                return {limit: device.limits.maxTextureDimension2D, bgra: preferredFormat === "bgra8unorm"};
+                return {api, limit: device.limits.maxTextureDimension2D, bgra: preferredFormat === "bgra8unorm"};
             };
             state.fail = fail;
-            const timeout = setTimeout(() => fail(new Error("WebGPU startup timed out")), 10000);
+            const timeout = setTimeout(() => fail(new Error(api + " startup timed out")), 10000);
             controller.signal.addEventListener("abort", () => clearTimeout(timeout), {once: true});
             open().then(options => {
                 clearTimeout(timeout);
-                if (options && !controller.signal.aborted) ready(options);
+                if (options && !controller.signal.aborted) {
+                    canvas.dataset.renderer = api;
+                    ready(options);
+                }
             }, fail);
             return state;
             """)
-    private static native JSObject connect(JSObject canvas, JSString root, Consumer<JSObject> ready, Runnable failed);
+    private static native JSObject connect(JSObject canvas, JSString root, JSString api,
+                                           Consumer<JSObject> ready, Runnable failed);
 
     /// Submits a binary command batch without round-tripping rendered pixels through the CPU.
     @JS.Coerce
@@ -203,7 +225,7 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
                 state.renderer.batch(view).then(() => completed(), state.fail);
                 return true;
             } catch (error) {
-                console.warn("WebGPU batch failed", error);
+                console.warn("Browser GPU batch failed", error);
                 return false;
             }
             """)

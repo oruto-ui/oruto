@@ -37,7 +37,7 @@ public final class WasmCanvas implements AutoCloseable {
     /// Canvas-local drawing context and reusable ImageData.
     private @Nullable JSObject output;
     /// Last requested GPU generation, including pending negotiation.
-    private @Nullable WasmWebGpu gpu;
+    private @Nullable WasmBrowserGpu gpu;
     /// Single-threaded platform owning this canvas.
     private final WasmPlatformHost host;
     /// Window receiving DOM input.
@@ -82,16 +82,27 @@ public final class WasmCanvas implements AutoCloseable {
     /// Software presentation remains available while retrying. Changing context types replaces the
     /// DOM canvas, preserving its attributes and Oruto input. Failed retries leave the canvas intact.
     public void requestWebGpu(String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
+        requestGpu("webgpu", baseUrl, ready, redraw);
+    }
+
+    /// Requests WebGL2 with the same lifetime and callbacks as [#requestWebGpu].
+    /// The asset directory must contain webgl2.js and oruto-webgl2-shaders.json.
+    public void requestWebGl2(String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
+        requestGpu("webgl2", baseUrl, ready, redraw);
+    }
+
+    /// Negotiates one device generation without disturbing a live software frame.
+    private void requestGpu(String api, String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
         host.checkThread();
         if (closed || window.lifecycleState() == SurfaceLifecycleState.CLOSED
                 || (gpu != null && !gpu.isClosed())) {
-            throw new IllegalStateException("Canvas closed or WebGPU already requested");
+            throw new IllegalStateException("Canvas closed or GPU already requested");
         }
         Objects.requireNonNull(ready);
         // Validate the next device offscreen so the current canvas stays interactive on failure.
         boolean replace = output != null || gpu != null;
         var target = replace ? cloneCanvas(element) : element;
-        gpu = new WasmWebGpu(window, target, Objects.requireNonNull(baseUrl), device -> {
+        gpu = new WasmBrowserGpu(window, target, Objects.requireNonNull(baseUrl), api, device -> {
             if (device != null && replace) {
                 replaceCanvas(target);
                 output = null;
@@ -143,8 +154,8 @@ public final class WasmCanvas implements AutoCloseable {
                          MemorySegment pixels, @Nullable IntRect damage) {
         if (output == null) {
             if (gpu != null) {
-                gpu.close();
-                // A DOM canvas cannot switch from a WebGPU context to a 2D context.
+                // A replacement GPU may already be negotiating on a detached canvas.
+                if (!gpu.isPending()) gpu.close();
                 if (!supportsSoftware(element)) {
                     replaceCanvas(cloneCanvas(element));
                 }

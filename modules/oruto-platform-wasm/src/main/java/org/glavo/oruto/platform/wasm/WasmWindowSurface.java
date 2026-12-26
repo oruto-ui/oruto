@@ -32,7 +32,7 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     /// DOM slots exist only for windows opened through WasmCanvas.
     private @Nullable WasmNativeViewHost nativeViews;
     /// Pending or active browser graphics device.
-    private @Nullable WasmWebGpu gpu;
+    private @Nullable WasmBrowserGpu gpu;
     /// Whether the page allows presentation.
     private boolean visible = true;
     /// Presentation availability, including zero-sized canvases.
@@ -80,7 +80,7 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     }
 
     /// Keeps the GPU generation scoped to this surface, including pending requests.
-    void bindGpu(WasmWebGpu gpu) { this.gpu = gpu; }
+    void bindGpu(WasmBrowserGpu gpu) { this.gpu = gpu; }
 
     /// Retained CPU damage and outstanding leases cannot cross a context change.
     void releaseSoftwareFrames() { frames.release(); }
