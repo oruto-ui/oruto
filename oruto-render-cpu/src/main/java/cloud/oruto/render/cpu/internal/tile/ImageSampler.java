@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Reads individual texels and interpolates linear premultiplied colors.
 @NotNullByDefault
@@ -51,20 +52,38 @@ final class ImageSampler {
         view = null;
     }
 
+    /// Lazily decodes premultiplied sRGB input using its two original byte codes.
+    @NotNullByDefault
+    private static final class Premultiplied {
+        /// Unassociated linear values for valid (alpha, color) pairs.
+        static final float @Unmodifiable [] LINEAR = new float[255 * 256 / 2];
+
+        static {
+            for (int a = 1; a < 255; a++) {
+                for (int c = 0; c <= a; c++) {
+                    LINEAR[a * (a + 1) / 2 + c] = Color.srgbToLinear((float) c / a);
+                }
+            }
+        }
+
+        /// No instances.
+        private Premultiplied() {}
+    }
+
     /// Converts an encoded channel to unassociated linear light.
-    private float channel(int value, float alpha) {
-        if (!premultiplied) return linear ? value / 255f : Color.srgb8ToLinear(value);
-        float c = Math.min(1, value / (255*alpha));
-        return linear ? c : Color.srgbToLinear(c);
+    private float channel(int value, int alpha) {
+        if (!premultiplied || alpha == 255) return linear ? value / 255f : Color.srgb8ToLinear(value);
+        int code = Math.min(value, alpha);
+        return linear ? (float) code / alpha : Premultiplied.LINEAR[alpha * (alpha + 1) / 2 + code];
     }
 
     /// Adds one weighted texel.
     private void tap(int x, int y, float weight) {
         if (weight == 0) return;
         int pixel = view.segment().get(PIXEL, (long) y * view.strideBytes() + 4L * x);
-        float a = opaque ? 1 : (pixel >>> 24) / 255f;
+        int a = opaque ? 255 : pixel >>> 24;
         if (a == 0) return;
-        float k = weight*a;
+        float k = weight * (a / 255f);
         result[0] += channel((pixel >>> redShift) & 255, a)*k;
         result[1] += channel((pixel >>> 8) & 255, a)*k;
         result[2] += channel((pixel >>> (16 - redShift)) & 255, a)*k;

@@ -18,6 +18,37 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Checks source filtering, byte order and borrowed memory layout.
 @NotNullByDefault
 class ImageSamplingTest {
+    /// Exhausts byte pairs, including noncanonical channels above alpha and the zero-alpha row.
+    @Test
+    void premultipliedDecoding() {
+        var input = new byte[256 * 256 * 4];
+        for (int i = 0; i < 65536; i++) {
+            input[4 * i] = (byte) i;
+            input[4 * i + 3] = (byte) (i >>> 8);
+        }
+        var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, 256, 256)));
+        var renderer = new CpuRenderer();
+        var result = new byte[input.length];
+        var dest = CpuRenderTarget.of(MemorySegment.ofArray(result), 256, 256, 1024,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
+        for (var space : new ColorSpace[]{ColorSpace.SRGB, ColorSpace.LINEAR_SRGB}) {
+            var image = new ImageView(MemorySegment.ofArray(input), 256, 256, 1024,
+                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, space);
+            renderer.renderDisplayList(list, Color.TRANSPARENT, 1, dest,
+                    new RenderResources(id -> image, GlyphOutlineResolver.EMPTY));
+            for (int a = 0; a <= 255; a++) {
+                for (int c = 0; c <= 255; c++) {
+                    float alpha = a / 255f;
+                    float value = a == 0 ? 0 : Math.min(1, c / (255 * alpha));
+                    if (space == ColorSpace.SRGB) value = Color.srgbToLinear(value);
+                    int p = 4 * (a * 256 + c);
+                    assertEquals(Math.round(value * alpha * 255), result[p] & 255);
+                    assertEquals(a, result[p + 3] & 255);
+                }
+            }
+        }
+    }
+
     /// A rotated subregion crosses tile boundaries and visits padded source rows in reverse order.
     @Test
     void rotatedSubregion() {
