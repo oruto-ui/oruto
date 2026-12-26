@@ -29,9 +29,9 @@ abstract class CommandTable extends SceneTraversal {
     int[] bottom = new int[64];
     /// First coverage descriptor, or -1 for analytic boxes.
     int[] first = new int[64];
-    /// End of coverage descriptors.
+    /// End of coverage descriptors or index of the matching layer end.
     int[] last = new int[64];
-    /// Physical radius for one backdrop box pass.
+    /// Physical radius for one backdrop box pass or total lens reach.
     int[] radius = new int[64];
     /// Inverse transform first horizontal coefficient.
     double[] a = new double[64];

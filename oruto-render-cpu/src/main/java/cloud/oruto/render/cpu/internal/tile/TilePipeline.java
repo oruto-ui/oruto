@@ -89,7 +89,7 @@ public final class TilePipeline {
                 fragment.replayFlattened(t);
             }
             background.prepare(clear, t.gradients);
-            bins.build(t, factor, damage);
+            bins.build(t, damage != null);
             if (!lastDamageFull) {
                 lastDamageLeft = Math.min(target.width(), bins.left * 32);
                 lastDamageTop = Math.min(target.height(), bins.top * 32);
@@ -98,7 +98,8 @@ public final class TilePipeline {
             }
             for (int y = bins.top; y < bins.bottom; y++) {
                 for (int x = bins.left; x < bins.right; x++) {
-                    renderTile(x*32, y*32, bins.head[y*bins.pitch+x]);
+                    int tile = y * bins.pitch + x;
+                    renderTile(x * 32, y * 32, bins.head[tile], bins.backdrop.margin(tile));
                     write(target, x*32, y*32);
                 }
             }
@@ -130,11 +131,11 @@ public final class TilePipeline {
     }
 
     /// Renders an independent tile, including all neighboring samples needed for the central output.
-    private void renderTile(int x, int y, int first) {
-        x0 = Math.max(0, x-t.halo);
-        y0 = Math.max(0, y-t.halo);
-        width = Math.min(t.width, x+32+t.halo)-x0;
-        height = Math.min(t.height, y+32+t.halo)-y0;
+    private void renderTile(int x, int y, int first, int halo) {
+        x0 = Math.max(0, x - halo);
+        y0 = Math.max(0, y - halo);
+        width = (int) Math.min(t.width, (long) x + 32 + halo) - x0;
+        height = (int) Math.min(t.height, (long) y + 32 + halo) - y0;
         pixels = Math.multiplyExact(width, height);
         channels = Math.multiplyExact(pixels, 4);
         if (coverage.length < pixels) coverage = new float[pixels];

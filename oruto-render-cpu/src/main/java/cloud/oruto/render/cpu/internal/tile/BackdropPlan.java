@@ -1,0 +1,114 @@
+package cloud.oruto.render.cpu.internal.tile;
+
+import java.util.Arrays;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Propagates changes forward in paint order and sample requirements in reverse.
+@NotNullByDefault
+final class BackdropPlan {
+    /// Device bounds and sample radius of each effect in paint order.
+    private int[] left = new int[8], top = new int[8], right = new int[8], bottom = new int[8], reach = new int[8];
+    /// Index of the matching end for each backdrop layer.
+    private int[] end = new int[8];
+    /// Chain of enclosing backdrop layers, independent of ordinary layers and clips.
+    private int[] parent = new int[8];
+    /// Innermost backdrop layer of the preceding effect.
+    private int enclosing;
+    /// Active effect count.
+    private int count;
+    /// Expansion around each dirty tile.
+    private int[] margin = new int[0];
+    /// Physical dimensions and maximum useful radius.
+    private int width, height, limit;
+    /// Initial or propagated damage in physical pixels before rounding to whole tiles.
+    double x0, y0, x1, y1;
+
+    /// Drops the preceding frame's effect list.
+    void reset(int width, int height) {
+        count = 0;
+        enclosing = -1;
+        this.width = width;
+        this.height = height;
+        limit = Math.max(width, height);
+    }
+
+    /// Registers a lens or the blurred backdrop at the beginning of an isolated layer.
+    void add(Commands t, int i, int l, int a, int r, int b) {
+        if (count == left.length) {
+            int n = count * 2;
+            left = Arrays.copyOf(left, n);
+            top = Arrays.copyOf(top, n);
+            right = Arrays.copyOf(right, n);
+            bottom = Arrays.copyOf(bottom, n);
+            reach = Arrays.copyOf(reach, n);
+            end = Arrays.copyOf(end, n);
+            parent = Arrays.copyOf(parent, n);
+        }
+        boolean layer = t.kind[i] == CommandTable.LAYER;
+        int h = layer ? (int) Math.min(limit, 3L * t.radius[i]) : t.radius[i];
+        while (enclosing >= 0 && end[enclosing] <= i) enclosing = parent[enclosing];
+        // A descendant filter may sample the isolated backdrop outside its enclosing mask.
+        for (int j = enclosing; j >= 0; j = parent[j]) {
+            left[j] = Math.max(0, left[j] - h);
+            top[j] = Math.max(0, top[j] - h);
+            right[j] = (int) Math.min(width, (long) right[j] + h);
+            bottom[j] = (int) Math.min(height, (long) bottom[j] + h);
+        }
+        left[count] = Math.max(0, l);
+        top[count] = Math.max(0, a);
+        right[count] = Math.min(width, r);
+        bottom[count] = Math.min(height, b);
+        if (layer) {
+            end[count] = t.last[i];
+            parent[count] = enclosing;
+            enclosing = count;
+        }
+        reach[count++] = h;
+    }
+
+    /// Adds only changed samples that can reach the output of each successive filter.
+    void propagate() {
+        for (int i = 0; i < count; i++) {
+            int h = reach[i];
+            double l = Math.max(left[i], x0 - h), r = Math.min(right[i], x1 + h);
+            double a = Math.max(top[i], y0 - h), b = Math.min(bottom[i], y1 + h);
+            if (l >= r || a >= b) continue;
+            x0 = Math.min(x0, l);
+            x1 = Math.max(x1, r);
+            y0 = Math.min(y0, a);
+            y1 = Math.max(y1, b);
+        }
+    }
+
+    /// Extends only tiles that sample the filter output, including through a later effect.
+    int prepare(TileBins bins) {
+        if (count == 0) return 0;
+        if (margin.length < bins.head.length) margin = new int[bins.head.length];
+        for (int y = bins.top; y < bins.bottom; y++) {
+            Arrays.fill(margin, y * bins.pitch + bins.left, y * bins.pitch + bins.right, 0);
+        }
+        int max = 0;
+        for (int i = count - 1; i >= 0; i--) {
+            int l = Math.max(bins.left, (int) (((long) left[i] - max) >> 5));
+            int r = Math.min(bins.right, (int) (((long) right[i] + max + 31) >> 5));
+            int a = Math.max(bins.top, (int) (((long) top[i] - max) >> 5));
+            int b = Math.min(bins.bottom, (int) (((long) bottom[i] + max + 31) >> 5));
+            for (int y = a; y < b; y++) {
+                for (int x = l; x < r; x++) {
+                    int tile = y * bins.pitch + x;
+                    long h = margin[tile];
+                    if (x * 32 - h >= right[i] || x * 32 + h + 32 <= left[i]
+                            || y * 32 - h >= bottom[i] || y * 32 + h + 32 <= top[i]) continue;
+                    margin[tile] = (int) Math.min(limit, h + reach[i]);
+                    max = Math.max(max, margin[tile]);
+                }
+            }
+        }
+        return max;
+    }
+
+    /// Returns zero on frames without filters, even after reuse of the workspace.
+    int margin(int tile) {
+        return count == 0 ? 0 : margin[tile];
+    }
+}

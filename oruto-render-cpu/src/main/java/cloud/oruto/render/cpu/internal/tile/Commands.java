@@ -28,8 +28,8 @@ import org.jetbrains.annotations.Nullable;
 /// Flattens a scene into ordered device-space commands and shared strip ranges.
 @NotNullByDefault
 final class Commands extends CommandTable {
-    /// Device target dimensions and maximum backdrop dependency.
-    int width, height, halo;
+    /// Device target dimensions.
+    int width, height;
     /// Physical pixels that may contribute to the output, including complete dirty tiles.
     private int workL, workT, workR, workB;
     /// Custom glyph artwork may affect pixels beyond recorded run or fragment bounds.
@@ -114,8 +114,13 @@ final class Commands extends CommandTable {
         oy[i] = spec.dispersion()*scale[i];
         opacity[i] = spec.rimHighlight();
         spread[i] = Math.max(6, Math.min(w[i], h[i])*0.30f)*scale[i];
-        halo = Math.min(Math.max(width, height), Math.addExact(halo,
-                (int)Math.min(Math.max(width, height), Math.ceil(spec.halo()*stretch())+2)));
+        // Each fractional pass can reach one whole texel beyond its truncated radius.
+        double reach = Math.ceil((double) ox[i] + oy[i]);
+        if (blur[i] > 0.05f) {
+            for (float weight : cloud.oruto.scene.OpticalGlassSpec.glassBlurSchedule(blur[i]))
+                reach += Math.ceil(blur[i] * weight);
+        }
+        radius[i] = (int) Math.min(Math.max(width, height), reach);
     }
 
     /// Starts a frame with the root scale.
@@ -129,7 +134,7 @@ final class Commands extends CommandTable {
         workB = height;
         localGlyphs = !resources.colors().mayDrawOutsideRun();
         workDepth = -1;
-        count = halo = vertexCount = layerDepth = 0;
+        count = vertexCount = layerDepth = 0;
         strips.reset();
         gradients.begin();
         displayScale = factor;
@@ -336,7 +341,6 @@ final class Commands extends CommandTable {
         int r = (int) Math.ceil(backdropBlurRadius * stretch() / (3 * Math.sqrt(2)));
         int limit = Math.max(width, height);
         radius[i] = Math.clamp(r, 0, limit);
-        halo = (int) Math.min(limit, (long) halo + radius[i] * 3L);
         if (layerDepth == layerStack.length) layerStack = Arrays.copyOf(layerStack, layerDepth * 2);
         layerStack[layerDepth++] = i;
     }
@@ -349,6 +353,7 @@ final class Commands extends CommandTable {
         int i = add(END);
         int j = layerStack[--layerDepth];
         first[i] = j;
+        last[j] = i;
         if (inset[j]) popClip();
     }
 
