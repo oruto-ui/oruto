@@ -78,9 +78,9 @@ abstract class BuildNativeImageTask : DefaultTask() {
             "--no-fallback",
             "--enable-native-access=ALL-UNNAMED",
             "--gc=${gcMode.get()}",
-            "-H:Name=${imageName.get()}",
-            "-H:Path=${dir.absolutePath}",
-            "-jar", jarFile.get().asFile.absolutePath
+            // Font catalogs and virtual output surfaces close shared arenas at runtime.
+            "-H:+UnlockExperimentalVMOptions", "-H:+SharedArenaSupport", "-H:-UnlockExperimentalVMOptions",
+            "-o", File(dir, imageName.get()).absolutePath
         )
         if (quickBuild.get()) {
             cmdArgs.add("-Ob")
@@ -92,6 +92,7 @@ abstract class BuildNativeImageTask : DefaultTask() {
         execOperations.exec {
             executable(binary.absolutePath)
             args(cmdArgs)
+            args("-jar", jarFile.get().asFile.absolutePath)
         }
     }
 }

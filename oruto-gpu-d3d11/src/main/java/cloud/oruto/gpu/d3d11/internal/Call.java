@@ -572,7 +572,7 @@ public enum Call {
         if (layout.equals(JAVA_INT)) return "int";
         if (layout.equals(JAVA_LONG)) return "long long";
         if (layout.equals(JAVA_FLOAT)) return "float";
-        if (layout.equals(JAVA_BYTE)) return "byte";
+        if (layout.equals(JAVA_BYTE)) return "char";
         throw new IllegalArgumentException(layout.toString());
     }
 }

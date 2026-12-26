@@ -36,7 +36,7 @@ class AotMetadataGuardrailsTest {
 
     /// Canonical C ABI type tokens permitted in foreign downcall/upcall descriptors.
     private static final @Unmodifiable Set<String> VALID_ABI_TYPES = Set.of(
-            "void", "byte", "char", "short", "int", "long", "long long", "float", "double", "void*");
+            "void", "char", "short", "int", "long", "long long", "float", "double", "void*");
 
     /// Resource lookup method names scanned in bytecode.
     private static final @Unmodifiable Set<String> RESOURCE_LOOKUPS = Set.of(
@@ -45,6 +45,14 @@ class AotMetadataGuardrailsTest {
     /// Root repository directory supplied by Gradle.
     private static Path repoRoot() {
         return Path.of(System.getProperty("oruto.root", "."));
+    }
+
+    /// GraalVM 25 expects the C layout for a single byte, including inside structures.
+    @Test
+    void usesCharForByteLayouts() {
+        assertTrue(isValidAbiType("char"));
+        assertFalse(isValidAbiType("byte"));
+        assertFalse(isValidAbiType("struct(int,byte)"));
     }
 
     /// Validates JSON syntax, canonical paths, ABI tokens, and duplicate-free foreign descriptors across all modules.

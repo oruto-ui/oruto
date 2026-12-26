@@ -5,6 +5,7 @@ import cloud.oruto.base.geometry.*;
 import cloud.oruto.spi.host.*;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import static java.lang.foreign.MemorySegment.NULL;
@@ -38,7 +39,9 @@ final class Win32Displays implements DisplayTopologyCapability {
         pending.clear();
         failure = null;
         try (var arena = Arena.ofConfined()) {
-            var callback = MethodHandles.lookup().findVirtual(Win32Displays.class, "monitor", MONITOR.toMethodType());
+            // Keep the callback signature constant so Native Image can resolve the target at build time.
+            var callback = MethodHandles.lookup().findVirtual(Win32Displays.class, "monitor",
+                    MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class, long.class));
             var stub = Linker.nativeLinker().upcallStub(callback.bindTo(this), MONITOR, arena);
             if (EnumDisplayMonitors.number(NULL, NULL, stub, 0L) == 0)
                 throw new IllegalStateException("Monitor enumeration failed", failure);

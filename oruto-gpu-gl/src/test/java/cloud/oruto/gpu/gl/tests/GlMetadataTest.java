@@ -26,7 +26,9 @@ class GlMetadataTest {
             // Verify key 37A 3D depth downcall signatures are declared.
             assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"int\", \"int\", \"int\", \"void*\"]}"));
             assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"int\", \"int\", \"long long\", \"long long\", \"long long\"]}"));
-            assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"byte\"]}"));
+            assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"char\"]}"));
+            assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"char\", \"char\", \"char\", \"char\"]}"));
+            assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"int\", \"int\", \"int\", \"char\", \"int\", \"void*\"]}"));
             assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"double\"]}"));
             assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"float\"]}"));
         }
