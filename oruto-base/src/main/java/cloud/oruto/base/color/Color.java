@@ -246,8 +246,19 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
 
     /// Returns OKLab coordinates independent of alpha.
     public Oklab toOklab() {
+        if (space == ColorSpace.SRGB) {
+            float r = srgbToLinear(c0), g = srgbToLinear(c1), b = srgbToLinear(c2);
+            if (!Float.isFinite(r) || !Float.isFinite(g) || !Float.isFinite(b)) {
+                throw new IllegalArgumentException("Invalid color components");
+            }
+            return linearToOklab(r, g, b);
+        }
         Color rgb = toLinearSrgb();
-        double r = rgb.c0, g = rgb.c1, b = rgb.c2;
+        return linearToOklab(rgb.c0, rgb.c1, rgb.c2);
+    }
+
+    /// Converts finite linear components without constructing a temporary RGB color.
+    private static Oklab linearToOklab(double r, double g, double b) {
         double l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
         double m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
         double s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);

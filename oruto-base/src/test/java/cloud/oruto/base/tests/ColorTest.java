@@ -102,6 +102,16 @@ class ColorTest {
         assertTrue(hue >= 0f && hue < 360f, "Expected hue in [0, 360), got " + hue);
     }
 
+    /// Direct sRGB conversion preserves the intermediate float precision and range checks.
+    @Test
+    void directOklab() {
+        for (int i = -128; i <= 384; i++) {
+            var color = Color.srgb(i / 255f, (255 - i) / 255f, i / 257f, 0.6f);
+            assertEquals(color.toLinearSrgb().toOklab(), color.toOklab());
+        }
+        assertThrows(IllegalArgumentException.class, () -> Color.srgb(Float.MAX_VALUE, 0, 0).toOklab());
+    }
+
     /// Conversion leaves out-of-gamut values unclipped until packing.
     @Test
     void spacesAndPacking() {
