@@ -80,20 +80,18 @@ abstract class CommandTable extends SceneTraversal {
     float[] scale = new float[64];
     /// Device ppem, zero for non-glyph commands.
     float[] glyphSize = new float[64];
-    /// Source left.
-    float[] sx = new float[64];
-    /// Source top.
-    float[] sy = new float[64];
-    /// Source width.
-    float[] sw = new float[64];
-    /// Source height.
-    float[] sh = new float[64];
+    /// Index into the operation-specific data, or -1 for an untextured mesh.
+    int[] payload = new int[64];
     /// Layer compositing operators.
     @Nullable BlendMode[] mode = new BlendMode[64];
-    /// Resolved image for this frame.
-    @Nullable ImageView[] image = new ImageView[64];
-    /// Sampling operands.
-    @Nullable ImageSampling[] sampling = new ImageSampling[64];
+    /// Number of borrowed images and mesh textures in this frame.
+    int imageCount;
+    /// Resolved views, densely stored for alias checks and release.
+    @Nullable ImageView[] image = new ImageView[8];
+    /// Filter per borrowed view.
+    @Nullable ImageSampling[] sampling = new ImageSampling[8];
+    /// Source rectangle per borrowed view, in x, y, width, height order.
+    float[] crop = new float[8 * 4];
     /// Reusable paint slots.
     @Nullable BrushEvaluator[] paint = new BrushEvaluator[64];
     /// Linear ramps shared between all commands in a frame.
@@ -148,19 +146,32 @@ abstract class CommandTable extends SceneTraversal {
             opacity = Arrays.copyOf(opacity, capacity);
             scale = Arrays.copyOf(scale, capacity);
             glyphSize = Arrays.copyOf(glyphSize, capacity);
-            sx = Arrays.copyOf(sx, capacity);
-            sy = Arrays.copyOf(sy, capacity);
-            sw = Arrays.copyOf(sw, capacity);
-            sh = Arrays.copyOf(sh, capacity);
+            payload = Arrays.copyOf(payload, capacity);
             mode = Arrays.copyOf(mode, capacity);
-            image = Arrays.copyOf(image, capacity);
-            sampling = Arrays.copyOf(sampling, capacity);
             paint = Arrays.copyOf(paint, capacity);
         }
         header[count] = (byte) tag;
         first[count] = -1;
         border[count] = 0;
         return count++;
+    }
+
+    /// Associates one resolved image and its sampling window with a draw.
+    final void texture(int i, ImageView view, ImageSampling filter, float x, float y, float w, float h) {
+        if (imageCount == image.length) {
+            int capacity = imageCount * 2;
+            image = Arrays.copyOf(image, capacity);
+            sampling = Arrays.copyOf(sampling, capacity);
+            crop = Arrays.copyOf(crop, capacity * 4);
+        }
+        int slot = payload[i] = imageCount++;
+        image[slot] = view;
+        sampling[slot] = filter;
+        int k = slot * 4;
+        crop[k] = x;
+        crop[k + 1] = y;
+        crop[k + 2] = w;
+        crop[k + 3] = h;
     }
 
     /// Reuses prepared ramps while immutable paint identities are stable.

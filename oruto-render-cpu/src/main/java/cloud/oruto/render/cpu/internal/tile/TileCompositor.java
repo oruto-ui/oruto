@@ -334,7 +334,7 @@ final class TileCompositor {
             b = tmp;
             area = -area;
         }
-        boolean textured = t.image[i] != null;
+        boolean textured = t.payload[i] >= 0;
         if (textured) sampler.bind(t, i);
         double inverse = 1 / area;
         double du = (double) v[b+1] - v[c+1], dw = (double) v[c+1] - v[a+1], dz = (double) v[a+1] - v[b+1];
@@ -348,8 +348,7 @@ final class TileCompositor {
                 float coverage = mask == null ? 1 : mask[p];
                 if (coverage == 0) continue;
                 float f = (float) (u * inverse), g = (float) (w * inverse), h = 1 - f - g;
-                if (textured) sampler.sample((f*v[a+2]+g*v[b+2]+h*v[c+2])*t.sw[i],
-                        (f*v[a+3]+g*v[b+3]+h*v[c+3])*t.sh[i]);
+                if (textured) sampler.texture(f*v[a+2]+g*v[b+2]+h*v[c+2], f*v[a+3]+g*v[b+3]+h*v[c+3]);
                 for (int j = 0; j < 4; j++) {
                     float color = f*v[a+4+j]+g*v[b+4+j]+h*v[c+4+j];
                     source[j] = textured ? color * sampler.result[j] : color;
@@ -842,7 +841,7 @@ final class TileCompositor {
                 if (clipping) {
                     masks[clip][p] = cov;
                 } else if (tag == IMAGE) {
-                    sampler.sample(t.sx[i]+u*t.sw[i]/t.w[i], t.sy[i]+v*t.sh[i]/t.h[i]);
+                    sampler.image(u, v, t.w[i], t.h[i]);
                     Blender.over(dst, p*4, sampler.result, 0, cov*t.opacity[i]);
                 } else {
                     var brush = t.paint[i];

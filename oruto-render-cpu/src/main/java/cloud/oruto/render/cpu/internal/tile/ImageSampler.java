@@ -20,6 +20,8 @@ final class ImageSampler {
     private static final ValueLayout.OfInt PIXEL = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
     /// Current image.
     private @Nullable ImageView view;
+    /// Fractional source rectangle of the current image or mesh texture.
+    private float sourceX, sourceY, sourceWidth, sourceHeight;
     /// Source limits.
     private int left, top, right, bottom;
     /// Pixel footprint of an optional box prefilter and its reduced grid limits.
@@ -39,7 +41,12 @@ final class ImageSampler {
 
     /// Restricts filtering to the selected source rectangle.
     void bind(Commands t, int i) {
-        var source = Objects.requireNonNull(t.image[i]);
+        int slot = t.payload[i], k = slot * 4;
+        var source = Objects.requireNonNull(t.image[slot]);
+        sourceX = t.crop[k];
+        sourceY = t.crop[k + 1];
+        sourceWidth = t.crop[k + 2];
+        sourceHeight = t.crop[k + 3];
         if (view != source) {
             view = source;
             linear = source.colorSpace() == ColorSpace.LINEAR_SRGB;
@@ -47,19 +54,19 @@ final class ImageSampler {
             premultiplied = source.alphaMode() == CpuAlphaMode.PREMULTIPLIED;
             redShift = source.pixelFormat() == CpuPixelFormat.RGBA8_UNORM ? 0 : 16;
         }
-        nearest = t.sampling[i] == ImageSampling.NEAREST;
-        cubic = t.sampling[i] == ImageSampling.BICUBIC;
-        left = Math.clamp((int)Math.floor(t.sx[i]), 0, source.width()-1);
-        top = Math.clamp((int)Math.floor(t.sy[i]), 0, source.height()-1);
-        right = Math.clamp((int)Math.ceil(t.sx[i]+t.sw[i])-1, left, source.width()-1);
-        bottom = Math.clamp((int)Math.ceil(t.sy[i]+t.sh[i])-1, top, source.height()-1);
+        nearest = t.sampling[slot] == ImageSampling.NEAREST;
+        cubic = t.sampling[slot] == ImageSampling.BICUBIC;
+        left = Math.clamp((int)Math.floor(sourceX), 0, source.width()-1);
+        top = Math.clamp((int)Math.floor(sourceY), 0, source.height()-1);
+        right = Math.clamp((int)Math.ceil(sourceX+sourceWidth)-1, left, source.width()-1);
+        bottom = Math.clamp((int)Math.ceil(sourceY+sourceHeight)-1, top, source.height()-1);
         if (cubic) {
             gridRight = right;
             gridBottom = bottom;
             int w = right - left + 1, h = bottom - top + 1;
             if (t.kind(i) == CommandTable.IMAGE) {
-                double dx = Math.hypot(t.a[i], t.b[i]) * t.sw[i] / t.w[i];
-                double dy = Math.hypot(t.d[i], t.e[i]) * t.sh[i] / t.h[i];
+                double dx = Math.hypot(t.a[i], t.b[i]) * sourceWidth / t.w[i];
+                double dy = Math.hypot(t.d[i], t.e[i]) * sourceHeight / t.h[i];
                 if (dx >= 2) gridRight = left + Math.max(1, (int) Math.round(w / dx)) - 1;
                 if (dy >= 2) gridBottom = top + Math.max(1, (int) Math.round(h / dy)) - 1;
             }
@@ -90,10 +97,10 @@ final class ImageSampler {
     /// Copies an aligned, fully opaque region directly to a premultiplied linear plane.
     boolean blit(Commands t, int i, int x, int y, int w, int h, float[] dst, int offset, int stride) {
         if (!opaque || t.opacity[i] != 1 || t.a[i] != 1 || t.e[i] != 1 || t.b[i] != 0 || t.d[i] != 0
-                || t.sw[i] != t.w[i] || t.sh[i] != t.h[i]) return false;
+                || sourceWidth != t.w[i] || sourceHeight != t.h[i]) return false;
         double dx = t.x[i] - t.c[i], dy = t.y[i] - t.f[i];
-        if (dx != (int) dx || dy != (int) dy || t.sx[i] != left || t.sy[i] != top
-                || t.sw[i] != right - left + 1 || t.sh[i] != bottom - top + 1) return false;
+        if (dx != (int) dx || dy != (int) dy || sourceX != left || sourceY != top
+                || sourceWidth != right - left + 1 || sourceHeight != bottom - top + 1) return false;
         int u = x - (int) dx + left, v = y - (int) dy + top;
         if (u < left || v < top || u > right - w + 1 || v > bottom - h + 1) return false;
         var source = Objects.requireNonNull(view);
@@ -194,8 +201,18 @@ final class ImageSampler {
         for (int i = 0; i < 3; i++) result[i] = Math.clamp(result[i], 0, alpha);
     }
 
+    /// Maps normalized mesh texture coordinates to the full image.
+    void texture(float u, float v) {
+        sample(u * sourceWidth, v * sourceHeight);
+    }
+
+    /// Maps local destination coordinates into the source crop.
+    void image(double u, double v, float w, float h) {
+        sample(sourceX + u * sourceWidth / w, sourceY + v * sourceHeight / h);
+    }
+
     /// Clamps the filter footprint to the selected source rectangle.
-    void sample(double x, double y) {
+    private void sample(double x, double y) {
         Arrays.fill(result, 0);
         if (nearest) {
             tap(Math.clamp((int)x, left, right), Math.clamp((int)y, top, bottom), 1);

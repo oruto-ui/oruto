@@ -105,11 +105,8 @@ final class Commands extends CommandTable {
         int i = command(MESH);
         first[i] = faceSize;
         last[i] = end;
-        image[i] = source;
-        sampling[i] = mesh.sampling();
-        sx[i] = sy[i] = 0;
-        sw[i] = source == null ? 0 : source.width();
-        sh[i] = source == null ? 0 : source.height();
+        if (source == null) payload[i] = -1;
+        else texture(i, source, mesh.sampling(), 0, 0, source.width(), source.height());
         opacity[i] = mesh.opacity();
         mode[i] = mesh.blendMode();
         left[i] = width;
@@ -237,7 +234,8 @@ final class Commands extends CommandTable {
     /// Drops borrowed frame resources.
     void release() {
         resources = RenderResources.EMPTY;
-        Arrays.fill(image, 0, count, null);
+        Arrays.fill(image, 0, imageCount, null);
+        imageCount = 0;
     }
 
     /// Stores the inverse local mapping for paint and image sampling.
@@ -516,12 +514,8 @@ final class Commands extends CommandTable {
                        ImageSampling sampling, float opacity) {
         if (view == null || dstW <= 0 || dstH <= 0 || (hasSourceRect && (srcW <= 0 || srcH <= 0))) return;
         int i = box(IMAGE, dstX, dstY, dstW, dstH, 0, 0, 0, 0, 0, 0);
-        image[i] = view;
-        sx[i] = hasSourceRect ? srcX : 0;
-        sy[i] = hasSourceRect ? srcY : 0;
-        sw[i] = hasSourceRect ? srcW : view.width();
-        sh[i] = hasSourceRect ? srcH : view.height();
-        this.sampling[i] = sampling;
+        if (hasSourceRect) texture(i, view, sampling, srcX, srcY, srcW, srcH);
+        else texture(i, view, sampling, 0, 0, view.width(), view.height());
         this.opacity[i] = opacity;
     }
 

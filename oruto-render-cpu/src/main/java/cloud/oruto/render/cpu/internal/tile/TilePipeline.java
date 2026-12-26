@@ -113,7 +113,7 @@ public final class TilePipeline {
     /// Confined sources require the calling thread, aliased sources require serial visit order.
     private boolean independent(CpuRenderTarget target) {
         @Nullable ImageView previous = null;
-        for (int i = 0; i < t.count; i++) {
+        for (int i = 0; i < t.imageCount; i++) {
             @Nullable var image = t.image[i];
             if (image == null || image == previous) continue;
             if (!TileOutput.shared(image.segment())

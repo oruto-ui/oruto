@@ -18,6 +18,37 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Checks source filtering, byte order and borrowed memory layout.
 @NotNullByDefault
 class ImageSamplingTest {
+    /// Crops follow their draws across payload growth and changes in command order.
+    @Test
+    void interleavedImageDraws() {
+        int width = 96;
+        var pixels = new byte[width * 4];
+        for (int x = 0; x < width; x++) pixels[x * 4] = (byte) (x + 1);
+        var image = new ImageView(MemorySegment.ofArray(pixels), width, 1, width * 4,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
+        var resources = new RenderResources(id -> image, GlyphOutlineResolver.EMPTY);
+        var result = new byte[width * 4];
+        var target = CpuRenderTarget.of(MemorySegment.ofArray(result), width, 1, width * 4,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
+        var renderer = new CpuRenderer();
+        for (int step : new int[]{2, 5, 1, 3}) {
+            var list = DisplayList.record(c -> {
+                for (int x = 0; x < width; x++) {
+                    var dst = new Rect(x, 0, 1, 1);
+                    if (x % step == 0) {
+                        c.drawImage(IMAGE, dst, new Rect(width - x - 1, 0, 1, 1), ImageSampling.LINEAR, 1);
+                    } else {
+                        c.fillRect(dst, WHITE);
+                    }
+                }
+            });
+            renderer.renderDisplayList(list, Color.TRANSPARENT, 1, target, resources);
+            for (int x = 0; x < width; x++) {
+                assertEquals(x % step == 0 ? width - x : 255, result[x * 4] & 255);
+            }
+        }
+    }
+
     /// All output modes honor the requested transfer, association, channel order and stride.
     @Test
     void outputRows() {
