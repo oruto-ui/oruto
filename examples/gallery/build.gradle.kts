@@ -221,6 +221,7 @@ browserCheck("browserStartup", "startup.js", "1", "BUNDLED_ONLY")
 val browserLocalFontsSmoke = browserCheck("browserLocalFontsSmoke", "local-fonts.js", "1")
 val browserPreferredFontsSmoke = browserCheck("browserPreferredFontsSmoke", "preferred-fonts.js", "1", "SYSTEM_PREFERRED")
 val browserBundledFontsSmoke = browserCheck("browserBundledFontsSmoke", "bundled-fonts.js", "1", "BUNDLED_ONLY")
+val browserThemeSmoke = browserCheck("browserThemeSmoke", "theme.js", "1")
 val browserAccessibilitySmoke = browserCheck("browserAccessibilitySmoke", "accessibility.js", "1")
 val browserLifecycleSmoke = browserCheck("browserLifecycleSmoke", "lifecycle.js", "1.5")
 val browserFallbackSmoke = browserCheck("browserFallbackSmoke", "no-adapter.js", "1")
@@ -234,7 +235,7 @@ browserCheck("browserWebGpuSmoke", "gpu-probe.js", "1").configure {
     dependsOn(browserWebGpuHiDpiSmoke)
 }
 browserCheck("browserSmoke", "probe.js", "1").configure {
-    dependsOn(browserAccessibilitySmoke, browserLifecycleSmoke, browserFallbackSmoke, browserLocalFontsSmoke,
+    dependsOn(browserThemeSmoke, browserAccessibilitySmoke, browserLifecycleSmoke, browserFallbackSmoke, browserLocalFontsSmoke,
         browserPreferredFontsSmoke, browserBundledFontsSmoke)
 }
 
