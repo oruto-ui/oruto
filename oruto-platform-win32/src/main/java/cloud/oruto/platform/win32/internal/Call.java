@@ -283,8 +283,8 @@ enum Call {
     DestroyMenu(JAVA_INT, ADDRESS),
     /// Finds the topmost window under a Windows POINT.
     WindowFromPoint(ADDRESS, POINT_LAYOUT),
-    /// Reads a registry value with type constraints.
-    RegGetValueW(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// Queries the type and bytes of a registry value.
+    RegQueryValueExW(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// Opens the system font link registry key for enumeration.
     RegOpenKeyExW(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
     /// Enumerates font link source families.

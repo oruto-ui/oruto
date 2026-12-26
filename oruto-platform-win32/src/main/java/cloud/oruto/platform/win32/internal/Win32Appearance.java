@@ -4,15 +4,12 @@ import cloud.oruto.spi.host.ColorScheme;
 import cloud.oruto.spi.host.SystemAppearance;
 import cloud.oruto.spi.host.SystemAppearanceCapability;
 import java.lang.foreign.Arena;
-import java.lang.foreign.MemorySegment;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 import static cloud.oruto.platform.win32.internal.Call.*;
-import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.nio.charset.StandardCharsets.UTF_16LE;
 
 /// Application theme and accessibility settings of the current Windows user.
 @NotNullByDefault
@@ -24,12 +21,10 @@ final class Win32Appearance implements SystemAppearanceCapability {
 
     /// Falls back to light colors and normal motion when settings are inaccessible.
     private static SystemAppearance read() {
-        try (var arena = Arena.ofConfined()) {
-            var key = arena.allocateFrom("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", UTF_16LE);
+        try (var arena = Arena.ofConfined();
+             @Nullable var key = Win32Registry.open(0x80000001, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", arena)) {
+            boolean dark = key != null && key.number("AppsUseLightTheme", 1, arena) == 0;
             var value = arena.allocate(JAVA_INT);
-            boolean dark = RegGetValueW.number(MemorySegment.ofAddress(0x80000001), key,
-                    arena.allocateFrom("AppsUseLightTheme", UTF_16LE), 0x10, NULL, value,
-                    arena.allocateFrom(JAVA_INT, 4)) == 0 && value.get(JAVA_INT, 0) == 0;
             var contrast = arena.allocate(Win32Abi.CURRENT.contrast);
             int size = (int) contrast.byteSize();
             contrast.set(JAVA_INT, 0, size);

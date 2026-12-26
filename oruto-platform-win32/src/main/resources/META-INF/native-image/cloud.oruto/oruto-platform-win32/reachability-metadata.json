@@ -58,7 +58,7 @@
       {"returnType": "int", "parameterTypes": ["void*", "int", "long long", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "int", "int", "int", "void*", "void*"]},
       {"returnType": "void*", "parameterTypes": ["struct(int, int)"]},
-      {"returnType": "int", "parameterTypes": ["void*", "void*", "void*", "int", "void*", "void*", "void*"]},
+      {"returnType": "int", "parameterTypes": ["void*", "void*", "void*", "void*", "void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "int", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "int", "void*", "void*", "void*", "void*", "void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["int", "int", "void*", "int"]},
