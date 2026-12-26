@@ -307,56 +307,63 @@ public final class TilePipeline {
         return (data[p]*(1-fx)+data[p+dx]*fx)*(1-fy)+(data[p+dy]*(1-fx)+data[p+dy+dx]*fx)*fy;
     }
 
-    /// Multi-pass separable [1, 2, 1] / 4 snapshot matching the GPU 9-tap Gaussian tent schedule.
+    /// Clamped horizontal sample addresses per column.
+    private int[] glassColumns = new int[0];
+    /// Fractional parts of the two horizontal offsets.
+    private float[] glassWeights = new float[0];
+
+    /// Multi-pass separable [1, 2, 1] / 4 snapshot matching the GPU tent schedule.
     private void snapshot(float radius) {
         if (scratch.length < channels) scratch = new float[channels];
-        System.arraycopy(layers[layer], 0, scratch, 0, channels);
-        if (radius <= 0.05f) return;
+        float[] source = layers[layer];
+        if (radius <= 0.05f) {
+            System.arraycopy(source, 0, scratch, 0, channels);
+            return;
+        }
         if (scratch2.length < channels) scratch2 = new float[channels];
+        int stride = width * 4;
+        if (glassColumns.length < stride) {
+            glassColumns = new int[stride];
+            glassWeights = new float[2 * width];
+        }
         for (float weight : OpticalGlassSpec.glassBlurSchedule(radius)) {
             float r = radius * weight;
-            // Horizontal pass: scratch -> scratch2.
-            for (int y = 0; y < height; y++) {
-                int rowOff = y * width;
-                for (int x = 0; x < width; x++) {
-                    float xm = Math.clamp(x - r, 0f, width - 1f);
-                    float xp = Math.clamp(x + r, 0f, width - 1f);
-                    int x0m = (int) xm, x1m = x0m == width - 1 ? x0m : x0m + 1;
-                    float fxm = xm - x0m;
-                    int x0p = (int) xp, x1p = x0p == width - 1 ? x0p : x0p + 1;
-                    float fxp = xp - x0p;
-                    int pc = (rowOff + x) * 4;
-                    int pm0 = (rowOff + x0m) * 4, pm1 = (rowOff + x1m) * 4;
-                    int pp0 = (rowOff + x0p) * 4, pp1 = (rowOff + x1p) * 4;
+            for (int x = 0; x < width; x++) {
+                float xm = Math.clamp(x - r, 0f, width - 1f);
+                float xp = Math.clamp(x + r, 0f, width - 1f);
+                glassColumns[4 * x] = (int) xm * 4;
+                glassColumns[4 * x + 1] = Math.min((int) xm + 1, width - 1) * 4;
+                glassColumns[4 * x + 2] = (int) xp * 4;
+                glassColumns[4 * x + 3] = Math.min((int) xp + 1, width - 1) * 4;
+                glassWeights[2 * x] = xm - (int) xm;
+                glassWeights[2 * x + 1] = xp - (int) xp;
+            }
+            for (int row = 0; row < channels; row += stride) {
+                for (int x = 0; x < stride; x += 4) {
+                    int pm0 = row + glassColumns[x], pm1 = row + glassColumns[x + 1];
+                    int pp0 = row + glassColumns[x + 2], pp1 = row + glassColumns[x + 3];
+                    float fxm = glassWeights[x / 2], fxp = glassWeights[x / 2 + 1];
                     for (int k = 0; k < 4; k++) {
-                        float left = scratch[pm0 + k] * (1f - fxm) + scratch[pm1 + k] * fxm;
-                        float right = scratch[pp0 + k] * (1f - fxp) + scratch[pp1 + k] * fxp;
-                        scratch2[pc + k] = (scratch[pc + k] * 2f + left + right) * 0.25f;
+                        float left = source[pm0 + k] * (1f - fxm) + source[pm1 + k] * fxm;
+                        float right = source[pp0 + k] * (1f - fxp) + source[pp1 + k] * fxp;
+                        scratch2[row + x + k] = (source[row + x + k] * 2f + left + right) * 0.25f;
                     }
                 }
             }
-            // Vertical pass: scratch2 -> scratch.
             for (int y = 0; y < height; y++) {
                 float ym = Math.clamp(y - r, 0f, height - 1f);
                 float yp = Math.clamp(y + r, 0f, height - 1f);
-                int y0m = (int) ym, y1m = y0m == height - 1 ? y0m : y0m + 1;
-                float fym = ym - y0m;
-                int y0p = (int) yp, y1p = y0p == height - 1 ? y0p : y0p + 1;
-                float fyp = yp - y0p;
-                int rowC = y * width;
-                int rowM0 = y0m * width, rowM1 = y1m * width;
-                int rowP0 = y0p * width, rowP1 = y1p * width;
-                for (int x = 0; x < width; x++) {
-                    int pc = (rowC + x) * 4;
-                    int pm0 = (rowM0 + x) * 4, pm1 = (rowM1 + x) * 4;
-                    int pp0 = (rowP0 + x) * 4, pp1 = (rowP1 + x) * 4;
-                    for (int k = 0; k < 4; k++) {
-                        float up = scratch2[pm0 + k] * (1f - fym) + scratch2[pm1 + k] * fym;
-                        float down = scratch2[pp0 + k] * (1f - fyp) + scratch2[pp1 + k] * fyp;
-                        scratch[pc + k] = (scratch2[pc + k] * 2f + up + down) * 0.25f;
-                    }
+                float fym = ym - (int) ym, fyp = yp - (int) yp;
+                int pm0 = (int) ym * stride, pm1 = Math.min((int) ym + 1, height - 1) * stride;
+                int pp0 = (int) yp * stride, pp1 = Math.min((int) yp + 1, height - 1) * stride;
+                int row = y * stride;
+                for (int k = 0; k < stride; k++) {
+                    float up = scratch2[pm0 + k] * (1f - fym) + scratch2[pm1 + k] * fym;
+                    float down = scratch2[pp0 + k] * (1f - fyp) + scratch2[pp1 + k] * fyp;
+                    scratch[row + k] = (scratch2[row + k] * 2f + up + down) * 0.25f;
                 }
             }
+            source = scratch;
         }
     }
 
