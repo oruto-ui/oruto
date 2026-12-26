@@ -121,6 +121,10 @@ public enum Call {
     ClearState(110, null, ADDRESS),
     /// COM slot 111.
     Flush(111, null, ADDRESS),
+    /// IDXGIFactory::CreateSwapChain.
+    CreateSwapChain(10, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
+    /// IDXGISwapChain::Present.
+    Present(8, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT),
     /// COM slot 15.
     CreateSwapChainForHwnd(15, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 9.
@@ -525,9 +529,6 @@ public enum Call {
         }
     }
 
-    /// Validates the returned HRESULT.
-    int check(MemorySegment a0, MemorySegment a1, MemorySegment a2, MemorySegment a3, MemorySegment a4, MemorySegment a5, MemorySegment a6) { return checked(result(a0, a1, a2, a3, a4, a5, a6)); }
-
     /// Typed dispatch for GetBuffer.
     int result(MemorySegment a0, int a1, MemorySegment a2, MemorySegment a3) {
         try {
@@ -552,6 +553,17 @@ public enum Call {
     /// Validates the returned HRESULT.
     int check(MemorySegment a0, int a1, int a2, int a3, int a4, int a5) { return checked(result(a0, a1, a2, a3, a4, a5)); }
 
+    /// Presents an original DXGI swapchain.
+    int check(MemorySegment chain, int interval, int flags) {
+        int hr;
+        try {
+            hr = (int) Native.handles[ordinal()].invokeExact(fn(chain), chain, interval, flags);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+        return checked(hr);
+    }
+
     /// Typed dispatch for Present1.
     int result(MemorySegment a0, int a1, int a2, MemorySegment a3) {
         try {
@@ -564,14 +576,18 @@ public enum Call {
     /// Validates the returned HRESULT.
     int check(MemorySegment a0, int a1, int a2, MemorySegment a3) { return checked(result(a0, a1, a2, a3)); }
 
-    /// Distinguishes device removal from programming errors.
-    private int checked(int hr) {
-        if (hr >= 0) return hr;
-        String message = name() + " failed: 0x" + Integer.toHexString(hr);
+    /// Allows unsupported swap effects to be retried while propagating device loss.
+    boolean accepted(int hr) {
         if (hr == 0x887a0005 || hr == 0x887a0006 || hr == 0x887a0007 || hr == 0x887a0020) {
-            throw new GpuDeviceLostException(message);
+            throw new GpuDeviceLostException(name() + " failed: 0x" + Integer.toHexString(hr));
         }
-        throw new IllegalStateException(message);
+        return hr >= 0;
+    }
+
+    /// Requires a successful HRESULT for non-optional operations.
+    private int checked(int hr) {
+        if (accepted(hr)) return hr;
+        throw new IllegalStateException(name() + " failed: 0x" + Integer.toHexString(hr));
     }
 
     /// Borrows a blob's storage while its COM reference remains live.

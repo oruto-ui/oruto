@@ -59,15 +59,6 @@ final class Com implements AutoCloseable {
     }
 
     /// Takes ownership of a returned interface.
-    static Com create(Call call, MemorySegment a0, MemorySegment a1, MemorySegment a2, MemorySegment a3, MemorySegment a4, MemorySegment a5) {
-        try (var arena = Arena.ofConfined()) {
-            var output = arena.allocate(ADDRESS);
-            call.check(a0, a1, a2, a3, a4, a5, output);
-            return new Com(output.get(ADDRESS, 0));
-        }
-    }
-
-    /// Takes ownership of a returned interface.
     static Com create(Call call, MemorySegment a0, MemorySegment a1, int a2, MemorySegment a3, long a4) {
         try (var arena = Arena.ofConfined()) {
             var output = arena.allocate(ADDRESS);

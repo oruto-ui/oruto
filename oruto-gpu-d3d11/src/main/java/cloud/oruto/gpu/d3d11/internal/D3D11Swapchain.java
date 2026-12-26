@@ -8,10 +8,11 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static cloud.oruto.gpu.d3d11.internal.Call.*;
 import static cloud.oruto.gpu.d3d11.internal.Com.*;
+import static cloud.oruto.gpu.d3d11.internal.D3D11SwapchainDesc.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
-/// Two-buffer flip-discard swapchain for a borrowed HWND.
+/// Adaptive DXGI swapchain for a borrowed HWND.
 @SuppressWarnings("exports")
 @NotNullByDefault
 final class D3D11Swapchain implements GpuSwapchain {
@@ -20,7 +21,7 @@ final class D3D11Swapchain implements GpuSwapchain {
     /// Reused empty dirty-rectangle descriptor.
     private final MemorySegment parameters = Arena.ofAuto().allocate(32, 8);
 
-    /// The dedicated sampled attachment survives flip-discard.
+    /// The dedicated sampled attachment survives presentation.
     @Override public boolean retainsPreviousFrame() { return retained; }
 
     /// Borrowed device.
@@ -29,11 +30,13 @@ final class D3D11Swapchain implements GpuSwapchain {
     private final Surface surface;
     /// DXGI queue.
     private final Com chain;
+    /// Controls the resize count and compatible presentation method.
+    private final D3D11SwapchainDesc mode;
     /// VSync interval.
     private final int interval;
     /// Backbuffer view between resizes.
     private @Nullable D3D11Texture back;
-    /// Flip buffer when the driver requires a separate sampleable sRGB attachment.
+    /// DXGI output buffer for the retained sRGB attachment.
     private @Nullable Com output;
     /// Acquisition state.
     private boolean acquired;
@@ -44,23 +47,21 @@ final class D3D11Swapchain implements GpuSwapchain {
         this.surface = surface;
         interval = pacing.mode() == FramePacingMode.UNCAPPED ? 0 : 1;
         @Nullable NativeHandleCapability handle = surface.queryCapability(NativeHandleCapability.class);
-        if (handle == null || handle.nativeHandle() == 0) throw new IllegalArgumentException("Missing HWND");
+        long hwnd = handle == null ? 0 : handle.nativeHandle();
+        if (hwnd == 0) throw new IllegalArgumentException("Missing HWND");
         validate(width, height);
-        try (var arena = Arena.ofConfined();
-             var factory = create(CreateDXGIFactory1, ints(arena, 0x50c83a1c, 0x4c48e072, 0x3036b087, 0xd0a636fa))) {
-            // DXGI_USAGE_SHADER_INPUT | DXGI_USAGE_RENDER_TARGET_OUTPUT permits direct backdrop reads.
-            // Prefer DXGI_SCALING_NONE (1) to avoid stretching old frames during resize.
-            var desc = ints(arena, width, height, 87, 0, 1, 0, 0x30, 2, 1, 4, 3, 0);
-            Com created;
-            try {
-                created = create(CreateSwapChainForHwnd, factory.ptr(), device.ptr(),
-                        MemorySegment.ofAddress(handle.nativeHandle()), desc, NULL, NULL);
-            } catch (RuntimeException unavailable) {
-                desc.set(JAVA_INT, 8 * 4, 0);
-                created = create(CreateSwapChainForHwnd, factory.ptr(), device.ptr(),
-                        MemorySegment.ofAddress(handle.nativeHandle()), desc, NULL, NULL);
+        try (var arena = Arena.ofConfined()) {
+            @Nullable var flip = createFlip(arena, device.ptr(), hwnd, width, height);
+            if (flip != null) {
+                chain = flip.chain();
+                mode = flip.mode();
+            } else {
+                mode = DISCARD;
+                try (var factory = create(CreateDXGIFactory1, mode.factoryId(arena))) {
+                    chain = create(CreateSwapChain, factory.ptr(), device.ptr(),
+                            mode.build(arena, width, height, hwnd, false));
+                }
             }
-            chain = created;
         }
         try {
             buffer(width, height);
@@ -69,6 +70,28 @@ final class D3D11Swapchain implements GpuSwapchain {
             chain.close();
             throw failure;
         }
+    }
+
+    /// Owns the first accepted flip chain and its resize policy.
+    @NotNullByDefault
+    private record Flip(Com chain, D3D11SwapchainDesc mode) {}
+
+    /// Tries native sizing before stretch for each flip effect.
+    private static @Nullable Flip createFlip(Arena arena, MemorySegment device, long hwnd, int width, int height) {
+        var out = arena.allocate(ADDRESS);
+        if (!CreateDXGIFactory1.accepted(CreateDXGIFactory1.result(FLIP_DISCARD.factoryId(arena), out))) return null;
+        try (var factory = new Com(out.get(ADDRESS, 0))) {
+            var window = MemorySegment.ofAddress(hwnd);
+            for (var mode : java.util.List.of(FLIP_DISCARD, FLIP_SEQUENTIAL)) {
+                for (int attempt = 0; attempt < 2; attempt++) {
+                    var desc = mode.build(arena, width, height, hwnd, attempt != 0);
+                    out.set(ADDRESS, 0, NULL);
+                    int hr = CreateSwapChainForHwnd.result(factory.ptr(), device, window, desc, NULL, NULL, out);
+                    if (CreateSwapChainForHwnd.accepted(hr)) return new Flip(new Com(out.get(ADDRESS, 0)), mode);
+                }
+            }
+        }
+        return null;
     }
 
     /// Rejects invalid dimensions before detaching the current buffer.
@@ -108,7 +131,7 @@ final class D3D11Swapchain implements GpuSwapchain {
         if (back != null && width == width() && height == height()) return;
         detach();
         try {
-            ResizeBuffers.check(chain.ptr(), 2, width, height, 87, 0);
+            ResizeBuffers.check(chain.ptr(), mode.bufferCount, width, height, 87, 0);
             buffer(width, height);
         } catch (GpuDeviceLostException lost) {
             device.removed();
@@ -116,7 +139,7 @@ final class D3D11Swapchain implements GpuSwapchain {
         }
     }
 
-    /// Borrows buffer zero until Present1.
+    /// Borrows buffer zero until presentation.
     @Override public @Nullable GpuTexture acquireNextBackbuffer() {
         if (acquired) throw new IllegalStateException("Backbuffer already acquired");
         acquired = back != null;
@@ -129,7 +152,8 @@ final class D3D11Swapchain implements GpuSwapchain {
         acquired = false;
         try {
             if (output != null) CopyResource.run(device.context(), output.ptr(), Objects.requireNonNull(back).handle.ptr());
-            Present1.check(chain.ptr(), interval, 0, parameters);
+            if (mode == DISCARD) Present.check(chain.ptr(), interval, 0);
+            else Present1.check(chain.ptr(), interval, 0, parameters);
             retained = true;
             return new PresentationFeedback(surface.surfaceGeneration(), commitVersion, System.nanoTime(), 0, 0);
         } catch (GpuDeviceLostException lost) {
