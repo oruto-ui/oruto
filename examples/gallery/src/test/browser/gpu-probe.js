@@ -95,7 +95,7 @@ probe.install = () => {
                 const i = offset(x, y);
                 return [data[i + red], data[i + 1], data[i + 2 - red]];
             });
-            state.latest = {artwork, frame, width, height, ink, hash, colored, indexed, surface: selected(157, 1000),
+            state.latest = {heading: probe.headingPixels(data, offset), artwork, frame, width, height, ink, hash, colored, indexed, surface: selected(157, 1000),
                 ...Object.fromEntries(Object.entries(probe.rooms).map(([name, y]) => [name, selected(y)])),
                 handle: green(295, 312), moved: green(320, 264), gpu3d: selected(575, 618),
                 tone: data[rail + red], alpha: data[rail + 3]};
@@ -154,6 +154,9 @@ async function probe(canvas, _context, frame) {
     await waitFor("WebGPU Controls and glyphs", () => ready() && state.latest.controls
         && state.latest.ink > 30 && state.latest.ink < 1000 && state.latest.tone > 200);
     const first = state.latest;
+    click(canvas, probe.rooms.typography);
+    await waitFor("WebGPU typography", () => ready() && state.latest.typography);
+    await probe.checkHinting(state, (y, x) => click(canvas, y, x), waitFor);
     for (const [name, y] of [["charts", charts], ["graphics", graphics], ["webview", webview],
         ["overview", overview], ["collections", collections]]) {
         const draws = state.draws;

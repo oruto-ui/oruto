@@ -22,6 +22,22 @@
     // Logical centers in the standard-density shared gallery shell.
     probe.rooms = {overview: 102, controls: 166, typography: 202, collections: 266, editor: 302,
         graphics: 366, webview: 402, desktop: 438, charts: 474};
+    // Hash only static letters, away from the rasterizer switches and the editable specimen.
+    probe.headingPixels = (data, offset) => {
+        let hash = 0;
+        for (let y = 63; y < 100; y++) for (let x = 247; x < 560; x++) {
+            hash = Math.imul(hash, 31) + data[offset(x, y) + 1] | 0;
+        }
+        return hash;
+    };
+    probe.checkHinting = async (state, click, waitFor) => {
+        if (devicePixelRatio >= 1.5) return;
+        const initial = state.latest.heading;
+        click(432, 518);
+        await waitFor("hinted heading", () => state.latest.heading !== initial);
+        click(432, 518);
+        await waitFor("unhinted heading", () => state.latest.heading === initial);
+    };
     // Sample the sun and the wave independently to catch flipped textures and channel swaps.
     probe.artwork = pixel => {
         const [r, g, b] = pixel(905, 515);

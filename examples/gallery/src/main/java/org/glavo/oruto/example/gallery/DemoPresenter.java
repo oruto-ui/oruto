@@ -8,9 +8,6 @@ import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
 import java.util.function.Consumer;
-import org.glavo.oruto.base.resource.FontResourceId;
-import org.glavo.oruto.base.resource.VariationCoordinates;
-import org.glavo.oruto.scene.PathSink;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.base.geometry.Rect;
@@ -83,7 +80,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             cpus.add(presenter);
             return presenter;
         });
-        resources = new GpuRenderResources(DemoImageStore.gpuImages(data.images()), new GpuOutlines(data.glyphs()),
+        resources = new GpuRenderResources(DemoImageStore.gpuImages(data.images()), new GalleryGpuOutlines(data.glyphs()),
                 data.colors(), this::externalTexture);
         fallback = hal != null ? new FallbackSurfacePresenter(this::gpu, this::recover) : null;
     }
@@ -361,26 +358,6 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             for (var presenter : cpus) presenter.hibernate();
             cpus.clear();
             cpu.remove();
-        }
-    }
-
-    /// Keeps the normalized variation instance identical on the CPU and GPU.
-    @NotNullByDefault
-    private record GpuOutlines(GlyphOutlineResolver source) implements GpuGlyphOutlineResolver {
-        @Override public void beginHinting(FontResourceId id, float ppem, float baseline,
-                                           org.glavo.oruto.scene.GlyphBlueZones lines) {
-            source.beginHinting(id, ppem, baseline, lines);
-        }
-
-        /// Emits a default design.
-        @Override public boolean emitOutline(FontResourceId id, int glyph, float size, PathSink sink) {
-            return source.emitOutline(id, glyph, size, sink);
-        }
-
-        /// Emits the design selected during shaping.
-        @Override public boolean emitOutline(FontResourceId id, int glyph, float size,
-                                             VariationCoordinates coordinates, PathSink sink) {
-            return source.emitOutline(id, glyph, size, coordinates, sink);
         }
     }
 

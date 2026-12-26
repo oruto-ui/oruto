@@ -39,7 +39,7 @@ probe.install = () => {
         }
         state.frames++;
         const artwork = probe.artwork((x, y) => data.subarray(offset(x, y), offset(x, y) + 3));
-        state.latest = {artwork, width, height, ink, colored, tone: data[offset(90, 540)], surface: selected(157, 1000),
+        state.latest = {heading: probe.headingPixels(data, offset), artwork, width, height, ink, colored, tone: data[offset(90, 540)], surface: selected(157, 1000),
             ...Object.fromEntries(Object.entries(probe.rooms).map(([name, y]) => [name, selected(y)]))};
     };
 };
@@ -79,6 +79,7 @@ async function probe(original, _context, frame) {
         click(y);
         await waitFor(name, () => ready() && state.latest[name]);
         if (name === "controls" && state.latest.ink < 30) throw new Error("Missing WebGL2 text");
+        if (name === "typography") await probe.checkHinting(state, click, waitFor);
         if (name === "graphics") {
             probe.scrollGraphics(canvas());
             await waitFor("WebGL2 image", () => state.latest.artwork);

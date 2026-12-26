@@ -76,8 +76,8 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         this.tracker = tracker;
         cpu = new CpuSurfacePresenter(new RenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
                 id -> GallerySurfaces.image(session, id)), 1);
-        resources = new GpuRenderResources(DemoImageStore.gpuImages(fonts.images()), fonts.glyphs()::emitOutline, fonts.colors(),
-                id -> GallerySurfaces.texture(session, id, true));
+        resources = new GpuRenderResources(DemoImageStore.gpuImages(fonts.images()),
+                new GalleryGpuOutlines(fonts.glyphs()), fonts.colors(), id -> GallerySurfaces.texture(session, id, true));
     }
 
     /// Current backend or pending negotiation.
