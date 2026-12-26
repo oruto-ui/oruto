@@ -21,7 +21,9 @@ public final class WebIframeWebViewEngineProvider implements WebViewEngineProvid
     /// Built-in priority.
     @Override public int priority() { return 100; }
     /// Browser hosts only.
-    @Override public boolean isAvailable(PlatformHost host) { return host.name().equals("web"); }
+    @Override public boolean isAvailable(PlatformHost host) {
+        return host.name().equals("web") || host.name().equals("wasm");
+    }
     /// Allocates an unattached adapter.
     @Override public WebViewEngine create(WebViewConfig config, PlatformHost host, WebViewHostCallbacks callbacks) {
         return new Engine(callbacks);

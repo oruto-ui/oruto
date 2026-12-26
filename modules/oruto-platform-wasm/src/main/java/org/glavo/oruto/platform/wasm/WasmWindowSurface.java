@@ -4,6 +4,7 @@ import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.nativeview.NativeViewHostCapability;
 import org.glavo.oruto.spi.output.RawFrameSink;
 import org.glavo.oruto.spi.surface.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -28,6 +29,8 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     private @Nullable SurfaceEventListener listener;
     /// Browser editing is available only on a DOM-backed surface.
     private @Nullable WasmIme ime;
+    /// DOM slots exist only for windows opened through WasmCanvas.
+    private @Nullable WasmNativeViewHost nativeViews;
     /// Pending or active browser graphics device.
     private @Nullable WasmWebGpu gpu;
     /// Whether the page allows presentation.
@@ -70,8 +73,11 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     /// Whether the canvas accepts input and paint.
     @Override public SurfaceLifecycleState lifecycleState() { return state; }
 
-    /// Attaches the browser editor before the first session is mounted.
-    void bindIme(WasmIme ime) { this.ime = ime; }
+    /// Attaches the browser editor and child containers before mounting a session.
+    void bindDom(WasmIme ime, WasmNativeViewHost nativeViews) {
+        this.ime = ime;
+        this.nativeViews = nativeViews;
+    }
 
     /// Keeps the GPU generation scoped to this surface, including pending requests.
     void bindGpu(WasmWebGpu gpu) { this.gpu = gpu; }
@@ -79,9 +85,10 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     /// Retained CPU damage and outstanding leases cannot cross a context change.
     void releaseSoftwareFrames() { frames.release(); }
 
-    /// Exposes software presentation and optional browser editing.
+    /// Exposes software presentation and optional DOM capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == ImeInputCapability.class && ime != null) return type.cast(ime);
+        if (type == NativeViewHostCapability.class && nativeViews != null) return type.cast(nativeViews);
         return type == SoftwarePresentCapability.class ? type.cast(this) : null;
     }
 
@@ -205,6 +212,10 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         host.checkThread();
         if (state == SurfaceLifecycleState.CLOSED) return;
         state = SurfaceLifecycleState.CLOSED;
+        if (nativeViews != null) {
+            nativeViews.close();
+            nativeViews = null;
+        }
         if (gpu != null) {
             gpu.close();
             gpu = null;

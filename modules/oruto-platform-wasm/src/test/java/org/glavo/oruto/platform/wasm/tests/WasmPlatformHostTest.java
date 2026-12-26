@@ -8,6 +8,7 @@ import org.glavo.oruto.platform.wasm.WasmPlatformHost;
 import org.glavo.oruto.platform.wasm.WasmWindowSurface;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.nativeview.NativeViewHostCapability;
 import org.glavo.oruto.spi.surface.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -41,6 +42,11 @@ class WasmPlatformHostTest implements SurfaceEventListener {
 
     /// Registers one receiver for the lifetime of the test.
     WasmPlatformHostTest() { window.setEventListener(this); }
+
+    /// A raw frame sink has no DOM on which to mount an iframe.
+    @Test void rawWindowHasNoNativeViews() {
+        assertNull(window.queryCapability(NativeViewHostCapability.class));
+    }
 
     /// Records repaint ordering and optionally requests another frame.
     @Override public void onPaintRequested() {

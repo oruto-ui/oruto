@@ -44,6 +44,8 @@ public final class WasmCanvas implements AutoCloseable {
     private final WasmWindowSurface window;
     /// Keyboard and editor binding for this canvas.
     private final WasmIme ime;
+    /// Embedded documents survive a change of canvas graphics context.
+    private final WasmNativeViewHost nativeViews;
     /// Removes the DOM listeners and observers.
     private JSObject detach;
     /// Prevents callbacks during teardown.
@@ -61,7 +63,8 @@ public final class WasmCanvas implements AutoCloseable {
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
         ime = new WasmIme(element, this::dispatch);
-        window.bindIme(ime);
+        nativeViews = new WasmNativeViewHost(element);
+        window.bindDom(ime, nativeViews);
         detach = listen(element, ime.binding, this::dispatch);
     }
 
@@ -213,6 +216,7 @@ public final class WasmCanvas implements AutoCloseable {
     private void replaceCanvas(JSObject next) {
         detach.invoke();
         WasmIme.replaceCanvas(ime.binding, next);
+        nativeViews.replaceCanvas(next);
         element = next;
         detach = listen(element, ime.binding, this::dispatch);
     }
