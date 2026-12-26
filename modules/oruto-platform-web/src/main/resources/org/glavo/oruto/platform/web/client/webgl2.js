@@ -1,4 +1,4 @@
-// WebGL2 remote GPU renderer consuming the shared GPU_BATCH binary stream and Slice 33A ESSL 300 shaders.
+// Shared WebGL2 decoder for streamed and browser-local GPU_BATCH commands.
 const texelBytes = [4, 4, 1, 8, 4];
 
 // Mirrors WebGPU/Oruto GpuBlendState ordinals 0..15.
@@ -117,6 +117,7 @@ export class WebGl2Renderer {
         });
         if (!gl) throw new Error("WebGL2 canvas unavailable");
         this.gl = gl;
+        this.pending = new Map();
         this.canvas = canvas;
         this.entries = init.entryNames;
         this.essl = init.essl;
@@ -563,11 +564,40 @@ export class WebGl2Renderer {
             }
         }
         if (reader.at !== end) throw new Error("Invalid GPU packet length");
-        return Promise.resolve();
+        return this.submitted();
+    }
+
+    // Let the browser flush the queue without blocking the UI thread on a GPU wait.
+    submitted() {
+        const gl = this.gl;
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (!sync) return Promise.reject(new Error("WebGL2 fence creation failed"));
+        gl.flush();
+        return new Promise((resolve, reject) => {
+            const poll = () => {
+                const status = gl.clientWaitSync(sync, 0, 0);
+                if (status === gl.TIMEOUT_EXPIRED) {
+                    frame = requestAnimationFrame(poll);
+                    return;
+                }
+                this.pending.delete(sync);
+                gl.deleteSync(sync);
+                if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED) resolve();
+                else reject(new Error("WebGL2 fence wait failed"));
+            };
+            let frame = requestAnimationFrame(poll);
+            this.pending.set(sync, () => {
+                cancelAnimationFrame(frame);
+                gl.deleteSync(sync);
+                reject(new Error("WebGL2 renderer closed"));
+            });
+        });
     }
 
     close() {
         const gl = this.gl;
+        for (const cancel of this.pending.values()) cancel();
+        this.pending.clear();
         for (const {buffer} of this.buffers.values()) gl.deleteBuffer(buffer);
         for (const entry of this.textures.values()) {
             if (entry.fbo) gl.deleteFramebuffer(entry.fbo);
