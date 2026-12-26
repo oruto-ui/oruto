@@ -28,7 +28,7 @@ function findBrowser() {
 
 const [root, probePath = "probe.js", scale = "1"] = process.argv.slice(2);
 if (!root) throw new Error("Usage: node smoke.mjs <web root> [probe file] [scale]");
-const query = basename(probePath) === "no-adapter.js" ? ""
+const query = ["no-adapter.js", "gpu-switch.js"].includes(basename(probePath)) ? ""
     : basename(probePath) === "gl-probe.js" ? (scale === "1" ? "?renderer=webgl2" : "?renderer=auto")
     : basename(probePath) === "gpu-probe.js" ? "?renderer=webgpu" : "?renderer=cpu";
 const imageName = "oruto-gallery";

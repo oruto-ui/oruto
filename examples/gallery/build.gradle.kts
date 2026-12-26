@@ -145,6 +145,7 @@ val browserPreferredFontsSmoke = browserCheck("browserPreferredFontsSmoke", "pre
 val browserBundledFontsSmoke = browserCheck("browserBundledFontsSmoke", "bundled-fonts.js", "1", "BUNDLED_ONLY")
 val browserLifecycleSmoke = browserCheck("browserLifecycleSmoke", "lifecycle.js", "1.5")
 val browserFallbackSmoke = browserCheck("browserFallbackSmoke", "no-adapter.js", "1")
+browserCheck("browserGpuSwitchSmoke", "gpu-switch.js", "1")
 val browserWebGl2HiDpiSmoke = browserCheck("browserWebGl2HiDpiSmoke", "gl-probe.js", "1.5")
 browserCheck("browserWebGl2Smoke", "gl-probe.js", "1").configure {
     dependsOn(browserWebGl2HiDpiSmoke)
