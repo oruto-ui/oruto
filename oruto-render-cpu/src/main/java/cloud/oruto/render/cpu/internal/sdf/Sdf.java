@@ -63,7 +63,7 @@ public final class Sdf {
     }
 
     /// Horizontal inset of a circular corner at a given scanline.
-    private static double inset(double r, double y) {
+    public static double inset(double r, double y) {
         return y >= r ? 0 : r - Math.sqrt(Math.max(0, y*(2*r-y)));
     }
 

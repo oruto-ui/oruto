@@ -44,6 +44,26 @@ class SdfFastPathTest {
         for (int x = 8; x < 16; x++) assertEquals(x >= 10 && x < 14 ? 255 : 0, alpha(edge, x, 30));
     }
 
+    /// Compare analytic row spans with narrow clips that force boundary evaluation.
+    @Test
+    void partialTileSpans() {
+        var box = new RoundedRect(new Rect(6.25f, 5.5f, 83.25f, 68.75f),
+                new CornerRadii(48, 7.5f, 15.25f, 13));
+        var paint = Gradient.linearOklab(4, 2, 92, 80, Color.BLACK, Color.WHITE);
+        for (float scale : new float[]{1, 0.85f, -1}) {
+            var list = DisplayList.record(c -> c.withTransform(
+                    new Affine(scale, 0, scale < 0 ? 96 : 0, 0, Math.abs(scale), 2), v -> {
+                        v.fillRoundedRect(box, paint);
+                        v.strokeRoundedRect(box, 2.75f, WHITE);
+                    }));
+            var clipped = DisplayList.record(c -> {
+                for (int x = 0; x < 96; x += 6)
+                    c.withClip(new Rect(x, 0, 6, 96), v -> v.drawDisplayList(list));
+            });
+            assertArrayEquals(render(clipped), render(list));
+        }
+    }
+
     /// Thin borders retain their coverage when both edges fall inside one pixel.
     @Test
     void subpixelBorders() {

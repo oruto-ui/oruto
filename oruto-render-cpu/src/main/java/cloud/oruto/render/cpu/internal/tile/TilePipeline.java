@@ -269,6 +269,49 @@ public final class TilePipeline {
         }
     }
 
+    /// Splits a partially covered box into two analytic edges and a fully interior span per row.
+    private void boxRows(int i, int l, int a, int r, int b, float @Nullable [] mask) {
+        double sx = t.a[i], sy = t.e[i];
+        double w = t.w[i], h = t.h[i];
+        double pad = t.border[i] == 0 ? 0 : t.border[i] * 0.5 + 0.5 / t.scale[i];
+        double dx = t.x[i] - t.c[i];
+        for (int y = a; y < b; y++) {
+            double ly = sy * (y + 0.5) + t.f[i], v = ly - t.y[i];
+            double top = v - 0.5 * Math.abs(sy) - pad;
+            double bottom = h - v - 0.5 * Math.abs(sy) - pad;
+            if (top >= 0 && bottom >= 0) {
+                // The furthest inset within the pixel row occurs at one of its endpoints.
+                double x1 = pad + Math.max(Sdf.inset(t.tl[i] - pad, top), Sdf.inset(t.bl[i] - pad, bottom));
+                double x2 = w - pad - Math.max(Sdf.inset(t.tr[i] - pad, top), Sdf.inset(t.br[i] - pad, bottom));
+                if (x2 > x1) {
+                    double u = (x1 + dx) / sx, z = (x2 + dx) / sx;
+                    int start = Math.max(l, (int) Math.ceil(Math.min(u, z)));
+                    int end = Math.min(r, (int) Math.floor(Math.max(u, z)));
+                    if (start < end) {
+                        if (t.border[i] == 0) fill(i, start, y, end, y + 1, mask);
+                        if (l < start) boxEdge(i, l, start, y, ly, mask);
+                        if (end < r) boxEdge(i, end, r, y, ly, mask);
+                        continue;
+                    }
+                }
+            }
+            boxEdge(i, l, r, y, ly, mask);
+        }
+    }
+
+    /// Evaluates only the columns that can intersect an analytic boundary.
+    private void boxEdge(int i, int l, int r, int y, double ly, float @Nullable [] mask) {
+        var paint = t.paint[i];
+        float[] dst = layers[layer];
+        int p = (y - y0) * width + l - x0;
+        for (int x = l; x < r; x++, p++) {
+            double lx = t.a[i] * (x + 0.5) + t.c[i];
+            float cov = box(i, lx - t.x[i], ly - t.y[i]);
+            if (mask != null) cov *= mask[p];
+            if (cov > 0) Blender.over(dst, p * 4, paint.samples, paint.index(lx, ly), cov);
+        }
+    }
+
     /// Reusable per-pixel source for layer operators.
     private float[] source = new float[0];
 
@@ -599,6 +642,10 @@ public final class TilePipeline {
         boolean vector = t.first[i] >= 0;
         if (!vector && (tag == BOX || tag == SHADOW && !t.inset[i]) && t.interior(i, l, a, r, b)) {
             if (tag == BOX && t.border[i] == 0) fill(i, l, a, r, b, mask);
+            return;
+        }
+        if (tag == BOX && !vector && r - l >= 8) {
+            boxRows(i, l, a, r, b, mask);
             return;
         }
         if (t.lcd[i]) {
