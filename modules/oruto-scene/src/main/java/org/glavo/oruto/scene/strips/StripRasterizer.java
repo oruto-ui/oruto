@@ -6,6 +6,7 @@ import java.lang.foreign.ValueLayout;
 import java.util.Arrays;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Frame-local sparse four-row strips with repeated interiors and explicit boundary alpha.
 @NotNullByDefault
@@ -20,6 +21,9 @@ public final class StripRasterizer {
     private byte[] alphas = new byte[1024];
     /// Live descriptors and sample count.
     private int count, used;
+
+    /// Scratch strips ordered by device column, allocated only for dense horizontal strokes.
+    private @Nullable StripRasterizer columns;
 
     /// Creates reusable strip storage.
     public StripRasterizer() {}
@@ -172,7 +176,20 @@ public final class StripRasterizer {
 
     /// Appends coverage for one filled path.
     public void append(LineBuffer edges, FillRule rule) {
+        edges.prepare();
         if (edges.size == 0) return;
+        if (edges.transposed) {
+            if (columns == null) columns = new StripRasterizer();
+            columns.reset();
+            columns.integrate(edges, rule);
+            transpose(columns, edges.clipTop, edges.bottom);
+        } else {
+            integrate(edges, rule);
+        }
+    }
+
+    /// Integrates four-row bands in the selected coordinate system.
+    private void integrate(LineBuffer edges, FillRule rule) {
         bins.bin(edges, rule);
         int item = 0;
         for (int top = edges.minRow & ~3; top < edges.maxRow; top += 4) {
@@ -220,6 +237,43 @@ public final class StripRasterizer {
         }
     }
 
+    /// Restores row-major strip order without materializing a rectangular coverage mask.
+    private void transpose(StripRasterizer source, int clipTop, int clipRight) {
+        // Each source strip spans four device columns and one or more four-row bands.
+        // Reuse the consumed bin keys. A stable sort preserves left-to-right order.
+        long[] keys = source.bins.keys;
+        int n = 0;
+        for (int i = 0; i < source.count; i++) {
+            for (int top = source.x[i]; top < source.end[i]; top += 4) {
+                if (n == keys.length) keys = Arrays.copyOf(keys, n * 2);
+                keys[n++] = ((long) top << 32) | i;
+            }
+        }
+        source.bins.keys = keys;
+        source.bins.order.sort(keys, n);
+        for (int k = 0; k < n; k++) {
+            int i = (int) keys[k], top = (int) (keys[k] >>> 32);
+            int first = source.y[i], last = Math.min(first + 4, clipRight);
+            int stride = source.pitch[i], base = source.offset[i];
+            if (used + 16 > alphas.length) alphas = Arrays.copyOf(alphas, alphas.length * 2);
+            int any = 0;
+            for (int row = 0; row < 4; row++) {
+                int pos = used + 4 * row;
+                if (top + row < clipTop || top + row >= source.end[i]) {
+                    Arrays.fill(alphas, pos, pos + 4, (byte) 0);
+                    continue;
+                }
+                int p = base + (stride == 1 ? 0 : row);
+                for (int col = 0; col < 4; col++) {
+                    byte value = source.alphas[p + col * stride];
+                    alphas[pos + col] = value;
+                    any |= value;
+                }
+            }
+            if (any != 0) commit(first, top, last, 4);
+        }
+    }
+
     /// Stores one repeated interior column or a complete boundary microtile.
     private void emit(int left, int top, int right, int stride, double[] values) {
         int n = 4 * stride;
@@ -230,14 +284,18 @@ public final class StripRasterizer {
             alphas[used + i] = (byte) alpha;
             any |= alpha;
         }
-        if (any == 0) return;
+        if (any != 0) commit(left, top, right, stride);
+    }
+
+    /// Publishes a nonempty microtile or repeated span.
+    private void commit(int left, int top, int right, int stride) {
         if (count == x.length) grow(count * 2);
         x[count] = left;
         y[count] = top;
         end[count] = right;
         offset[count] = used;
         pitch[count++] = stride;
-        used += n;
+        used += 4 * stride;
     }
 
     /// Returns the first descriptor in the range intersecting a half-open pixel rectangle, or last.

@@ -71,7 +71,9 @@ public class ChartStrokeBenchmark {
             lines.reset(0, 0, 1860, 1230);
             flat.begin(1.5, 0, 400, 0, 1.5, 320, 0.003f, true, lines);
         }
-        StrokeExpander.expand(path.build(), Stroke.width(1.5f).capRound().joinRound(), 0.05f / 1.5f, flat);
+        var curve = path.build();
+        lines.enableAdaptiveSweep(curve.verbCount());
+        StrokeExpander.expand(curve, Stroke.width(1.5f).capRound().joinRound(), 0.05f / 1.5f, flat);
         flat.finish();
     }
 

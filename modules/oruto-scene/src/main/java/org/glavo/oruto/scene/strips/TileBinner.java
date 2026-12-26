@@ -17,7 +17,7 @@ final class TileBinner {
     int size, pitch;
 
     /// Stable ordering for fragments that share a microtile.
-    private final KeySort order = new KeySort();
+    final KeySort order = new KeySort();
 
     /// Active boundaries of the requested fill.
     private final WindingSweep sweep = new WindingSweep();

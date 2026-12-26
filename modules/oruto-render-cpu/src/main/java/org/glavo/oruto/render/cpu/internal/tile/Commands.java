@@ -352,7 +352,10 @@ final class Commands extends CommandTable {
         if (paths.restore(path, stroke, rule, matrix, m, l, t, r, b, this, i)) return;
         start(i);
         if (stroke == null) path.forEach(flat);
-        else expander.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
+        else {
+            lines.enableAdaptiveSweep(path.verbCount());
+            expander.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
+        }
         finish(i, rule);
         paths.store(path, stroke, rule, matrix, m, l, t, r, b, this, i);
     }
