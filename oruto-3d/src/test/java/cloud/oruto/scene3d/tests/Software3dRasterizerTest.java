@@ -220,6 +220,26 @@ class Software3dRasterizerTest {
         }
     }
 
+    /// Thin diagonal triangles cross many bins along their bounds, in both windings.
+    @Test
+    void diagonalTileBounds() {
+        var serial = new Software3dRasterizer(1);
+        var parallel = new Software3dRasterizer(4);
+        var ink = material(Color.srgb(0.7f, 0.4f, 0.5f, 0.6f), true);
+        for (int sign : new int[]{-1, 1}) {
+            for (float shift : new float[]{0, 1f / 512, 0.0625f, 0.4f}) {
+                var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+                b.vertex(new Vec3(-1, sign, 0), Vec3.UNIT_Z, 0, 0, Color.WHITE);
+                b.vertex(new Vec3(1, -sign, 0), Vec3.UNIT_Z, 1, 0, Color.WHITE);
+                b.vertex(new Vec3(1, -sign * (0.985f - shift), 0), Vec3.UNIT_Z, 1, 1, Color.WHITE);
+                b.triangle(0, 1, 2);
+                var node = Node3d.of("stripe", b.build(), ink, Mat4.IDENTITY);
+                var scene = new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));
+                assertArrayEquals(serial.render(scene, 577, 577), parallel.render(scene, 577, 577));
+            }
+        }
+    }
+
     /// Perspective depth sorting preserves ties and respects intervening depth-disabled draws.
     @Test
     void perspectiveSlabs() {

@@ -43,6 +43,16 @@ final class SoftwareTriangleBins {
         return Math.min(limit, (int) Math.floor(Math.max(a, Math.max(b, c)) - 0.5));
     }
 
+    /// Rejects a tile entirely outside one edge, including a one-step allowance for rounding.
+    private static boolean outside(float ax, float ay, float bx, float by, int sign,
+                                   int left, int top, int right, int bottom) {
+        double dx = ((double) by - ay) * sign, dy = ((double) ax - bx) * sign;
+        double c = ((double) bx * ay - (double) ax * by) * sign + dx * (left + 0.5);
+        // Use the same row origin as rasterization and bound at most SIZE - 1 additions.
+        double start = c + dy * ((dy > 0 ? bottom : top) + 0.5);
+        return start < -Math.max(0, dx) * (right - left + 1);
+    }
+
     /// Bins projected faces in reverse order. False requests the streaming fallback.
     boolean build(Mesh3d mesh, float[] vertices, int stride, GpuCullMode cull, int w, int h) {
         width = w;
@@ -60,12 +70,22 @@ final class SoftwareTriangleBins {
             int a = mesh.indexAt(i) * stride, b = mesh.indexAt(i + 1) * stride, c = mesh.indexAt(i + 2) * stride;
             float x0 = vertices[a], x1 = vertices[b], x2 = vertices[c];
             float y0 = vertices[a + 1], y1 = vertices[b + 1], y2 = vertices[c + 1];
-            if (visibleArea(x0, y0, x1, y1, x2, y2, cull) == 0) continue;
+            double area = visibleArea(x0, y0, x1, y1, x2, y2, cull);
+            if (area == 0) continue;
             int l = first(x0, x1, x2, 0), r = last(x0, x1, x2, w - 1);
             int t = first(y0, y1, y2, 0), btm = last(y0, y1, y2, h - 1);
             if (l > r || t > btm) continue;
+            boolean large = r - l >= SIZE && btm - t >= SIZE;
             for (int y = t / SIZE; y <= btm / SIZE; y++) {
                 for (int x = l / SIZE; x <= r / SIZE; x++) {
+                    if (large) {
+                        int sign = area < 0 ? -1 : 1;
+                        int left = Math.max(l, x * SIZE), right = Math.min(r, x * SIZE + SIZE - 1);
+                        int top = Math.max(t, y * SIZE), bottom = Math.min(btm, y * SIZE + SIZE - 1);
+                        if (outside(x0, y0, x1, y1, sign, left, top, right, bottom)
+                                || outside(x1, y1, x2, y2, sign, left, top, right, bottom)
+                                || outside(x2, y2, x0, y0, sign, left, top, right, bottom)) continue;
+                    }
                     if (used == face.length) {
                         if (used == LIMIT) return false;
                         face = Arrays.copyOf(face, used * 2);
