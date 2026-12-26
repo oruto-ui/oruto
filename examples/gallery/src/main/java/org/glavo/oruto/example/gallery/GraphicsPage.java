@@ -85,6 +85,8 @@ import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.print.PdfDocument;
+import org.glavo.oruto.print.PdfExportOptions;
+import org.glavo.oruto.print.PdfMetadata;
 import org.glavo.oruto.print.PdfResources;
 import org.glavo.oruto.svg.SvgAspectFit;
 import org.glavo.oruto.svg.SvgDocument;
@@ -97,12 +99,13 @@ import org.glavo.oruto.widgets.theme.Theme;
 import java.util.List;
 import java.util.Optional;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Graphics, optical glass, interactive Bezier vectors, stress benchmark, springs, and image codecs page.
 @NotNullByDefault
 final class GraphicsPage {
-    /// Logical height of the vector canvas and its adjacent motion preview.
+    /// Logical height of the vector canvas.
     private static final float VECTOR_HEIGHT = 180f;
 
     /// Utility container only.
@@ -116,33 +119,30 @@ final class GraphicsPage {
                 .trailing(GalleryComponents.boundText(() -> format.apply(value.get()), 12, 600, true));
     }
 
-    /// Builds the Graphics & Motion exhibition page.
+    /// Adds the desktop image codec demo.
     static Widget build(GalleryState state, DemoImageStore imageStore) {
-        var m = state.messages();
-        var header = GalleryComponents.pageHeader(m.grTitle(), null, null);
+        return build(state, PdfExportOptions.DEFAULT, imageCodecCard(state, imageStore));
+    }
 
-        var meshCard = opticalGlassCard(state);
-        var scene3dCard = viewport3dCard(state);
-        var svgCard = svgStudioCard(state);
+    /// Uses the canvas renderer's 3D fallback and exports SVG without native zlib.
+    static Widget browser(GalleryState state) {
+        return build(state, new PdfExportOptions(false, true, false), null);
+    }
+
+    /// Keeps the same card order on hosts with and without a gallery image store.
+    private static Widget build(GalleryState state, PdfExportOptions pdfOptions,
+                                @Nullable Widget codecCard) {
         var midRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
                 FlexItem.grow(1).applyTo(vectorLabCard(state)),
                 FlexItem.grow(1).applyTo(benchmarkCard(state)));
-        var botRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
-                FlexItem.grow(1).applyTo(motionCard(state, 92f)),
-                FlexItem.grow(1).applyTo(imageCodecCard(state, imageStore)));
-
-        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, meshCard, scene3dCard, svgCard, midRow, botRow);
-    }
-
-    /// Interactive graphics and animation examples that need only the browser's CPU canvas.
-    static Widget browser(GalleryState state) {
-        var previews = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(FlexItem.grow(1).applyTo(vectorLabCard(state)),
-                        FlexItem.grow(1).applyTo(motionCard(state, VECTOR_HEIGHT)));
+        var motion = motionCard(state);
+        var bottom = codecCard == null ? motion :
+                Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
+                        FlexItem.grow(1).applyTo(motion), FlexItem.grow(1).applyTo(codecCard));
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(GalleryComponents.pageHeader(state.messages().grTitle(), null, null),
-                        previews, opticalGlassCard(state));
+                        opticalGlassCard(state), viewport3dCard(state),
+                        svgStudioCard(state, pdfOptions), midRow, bottom);
     }
 
     /// Card featuring an interactive hardware/software Z-buffered 3D viewport with intersecting geometry and picking.
@@ -443,7 +443,7 @@ final class GraphicsPage {
     }
 
     /// Card demonstrating interruptible SpringSpec and TweenTransition style animations.
-    private static Widget motionCard(GalleryState state, float stageHeight) {
+    private static Widget motionCard(GalleryState state) {
         var m = state.messages();
         var caption = TextWidget.bind(() -> switch (state.motionPreset.get()) {
             case 1 -> m.grMotSmoothDesc();
@@ -452,7 +452,7 @@ final class GraphicsPage {
             default -> m.grMotBouncyDesc();
         }).maxLines(1);
 
-        var stage = Box.create().height(stageHeight).child(Stack.create().alignment(Alignment.CENTER).children(caption));
+        var stage = Box.create().height(92f).child(Stack.create().alignment(Alignment.CENTER).children(caption));
         stage.style(s -> s
                 .transition(StyleKey.BACKGROUND, new SpringTransition(SpringSpec.BOUNCY))
                 .transition(StyleKey.CORNER_RADII, new SpringTransition(SpringSpec.BOUNCY))
@@ -1454,7 +1454,7 @@ final class GraphicsPage {
             """;
 
     /// Builds the interactive Pure-Java SVG Vector Studio card.
-    private static Widget svgStudioCard(GalleryState state) {
+    private static Widget svgStudioCard(GalleryState state, PdfExportOptions pdfOptions) {
         var m = state.messages();
         var preset = Signal.of("emblem");
         var zoom = Signal.of(1.0f);
@@ -1511,7 +1511,8 @@ final class GraphicsPage {
             var doc = docSignal.peek();
             var scene = doc.toScene(doc.intrinsicSize(), Color.WHITE,
                     SvgRenderOptions.DEFAULT.withCurrentColor(tint.peek()).withFit(SvgAspectFit.CONTAIN));
-            byte[] pdfBytes = PdfDocument.create().addPage(scene).toByteArray(PdfResources.EMPTY);
+            byte[] pdfBytes = PdfDocument.create(PdfMetadata.EMPTY, pdfOptions).addPage(scene)
+                    .toByteArray(PdfResources.EMPTY);
             statusText.set(m.grSvgExportDone(Integer.toString(pdfBytes.length)));
         }).variant(ControlVariant.ACCENT).size(ControlSize.S);
 

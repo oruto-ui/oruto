@@ -22,6 +22,11 @@
     // Logical centers in the standard-density shared gallery shell.
     probe.rooms = {overview: 102, controls: 166, typography: 202, collections: 266, editor: 302,
         graphics: 366, webview: 402, desktop: 438, charts: 474};
+    probe.scrollGraphics = canvas => {
+        const rect = canvas.getBoundingClientRect();
+        canvas.dispatchEvent(new WheelEvent("wheel", {clientX: rect.left + 254, clientY: rect.top + 400,
+            deltaY: 3400, bubbles: true, cancelable: true}));
+    };
     // Require the selected 3D tab as well as a filled plot, since the previous tab also has colored lines.
     probe.hasSoftwareSurface = context => {
         const scale = devicePixelRatio;

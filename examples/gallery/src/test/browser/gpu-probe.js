@@ -93,7 +93,7 @@ probe.install = () => {
             const rail = offset(90, 540);
             state.latest = {frame, width, height, ink, hash, colored, indexed, surface: selected(157, 1000),
                 ...Object.fromEntries(Object.entries(probe.rooms).map(([name, y]) => [name, selected(y)])),
-                handle: green(295, 296), moved: green(320, 230),
+                handle: green(295, 411), moved: green(320, 340), gpu3d: selected(575, 618),
                 tone: data[rail + red], alpha: data[rail + 3]};
         }).catch(error => state.error = String(error)).finally(() => {
             buffer.destroy();
@@ -153,6 +153,7 @@ async function probe(canvas, _context, frame) {
     for (const [name, y] of [["charts", charts], ["graphics", graphics], ["webview", webview],
         ["overview", overview], ["collections", collections]]) {
         const draws = state.draws;
+        const indexed = state.indexed;
         const previous = state.latest.hash;
         click(canvas, y);
         await waitFor("WebGPU " + name, () => ready() && state.latest[name]
@@ -164,10 +165,17 @@ async function probe(canvas, _context, frame) {
                 && state.latest.indexed > before && state.latest.colored > 100);
         }
         if (name === "graphics") {
+            await waitFor("hardware viewport", () => state.latest.gpu3d && state.latest.indexed > indexed);
+            click(canvas, 575, 628);
+            await waitFor("software viewport on WebGPU", () => !state.latest.gpu3d && state.latest.graphics);
+            const before = state.indexed;
+            click(canvas, 575, 628);
+            await waitFor("restored hardware viewport", () => state.latest.gpu3d && state.latest.indexed > before);
+            probe.scrollGraphics(canvas);
             await waitFor("WebGPU curve handle", () => state.latest.handle);
-            pointer(canvas, "pointerdown", 295, 296);
-            pointer(canvas, "pointermove", 320, 230);
-            pointer(canvas, "pointerup", 320, 230);
+            pointer(canvas, "pointerdown", 295, 411);
+            pointer(canvas, "pointermove", 320, 340);
+            pointer(canvas, "pointerup", 320, 340);
             await waitFor("updated WebGPU curve", () => state.latest.moved && !state.latest.handle);
         }
     }

@@ -20,7 +20,7 @@ Desktop and Wasm start on Overview and share the same nine rooms, menus, command
 The browser uses one canvas. The font picker opens inside it and can load local TrueType and OpenType files. The [bundled subsets](src/wasm/web/fonts/README.md) cover the translated gallery text and built-in samples. Chinese and Japanese share a face, emoji are monochrome and arbitrary input can require an additional font.
 
 - **Code Editor** opens a user-selected UTF-8 file and saves a snapshot as a download. File drops require the desktop application.
-- **Graphics & Motion** includes vector controls, motion presets and optical glass.
+- **Graphics & Motion** includes optical glass, the interactive 3D viewport, SVG Studio, vector controls, rendering benchmarks and motion presets. The image codec demo requires the desktop application.
 - **WebView & Hybrid** uses the offscreen demo surface. Native WebViews, separate inspector windows and OS integration such as screen capture and system tray actions require desktop support.
 - **Charts** supports depth-tested 3D rendering and a single-page PDF download with embedded font subsets. Browser exports skip stream compression to avoid native zlib.
 
