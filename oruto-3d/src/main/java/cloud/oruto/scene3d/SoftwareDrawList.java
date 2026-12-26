@@ -19,6 +19,12 @@ final class SoftwareDrawList {
     private @Nullable WeakReference<Scene3d> prepared;
     /// Camera projection aspect used by the cached matrices.
     private float preparedAspect;
+    /// Only immutable camera and lighting values survive a scene change.
+    private @Nullable Camera3d preparedCamera;
+    /// Light rig for the cached shading constants.
+    private @Nullable LightRig3d preparedLights;
+    /// Combined projection and view for the cached camera and aspect.
+    private Mat4 viewProjection = Mat4.IDENTITY;
     /// Changes when a new immutable scene or camera projection is prepared.
     long revision;
     /// Number of visible node indices.
@@ -47,7 +53,8 @@ final class SoftwareDrawList {
         revision++;
         clear = scene.backgroundColor().toPremultipliedRgba8();
         Camera3d camera = scene.camera();
-        Mat4 vp = camera.viewProjectionMatrix(aspect);
+        boolean sameCamera = camera == preparedCamera;
+        Mat4 vp = sameCamera && preparedAspect == aspect ? viewProjection : camera.viewProjectionMatrix(aspect);
         Vec3 camPos = camera.position();
 
         @Unmodifiable List<Node3d> nodes = scene.nodes();
@@ -91,7 +98,15 @@ final class SoftwareDrawList {
         System.arraycopy(order, translucent, order, opaque, nodes.size() - translucent);
         count = opaque + nodes.size() - translucent;
 
-        LightRig3d lights = scene.lights();
+        if (!sameCamera || preparedLights != scene.lights()) prepareLighting(camera, scene.lights());
+        viewProjection = vp;
+        preparedCamera = camera;
+        preparedAspect = aspect;
+        prepared = new WeakReference<>(scene);
+    }
+
+    /// The lighting half vector depends on the view direction, independently of viewport aspect.
+    private void prepareLighting(Camera3d camera, LightRig3d lights) {
         Color key = lights.keyColor().toLinearSrgb();
         keyR = key.c0() * lights.keyIntensity();
         keyG = key.c1() * lights.keyIntensity();
@@ -103,8 +118,7 @@ final class SoftwareDrawList {
         Vec3 vdRaw = camera.position().sub(camera.target()).normalized();
         view = vdRaw.lengthSquared() < 0.5f ? Vec3.UNIT_Z : vdRaw;
         half = light.add(view).normalized();
-        preparedAspect = aspect;
-        prepared = new WeakReference<>(scene);
+        preparedLights = lights;
     }
 
     /// Bounds a clip-space coordinate over an axis-aligned mesh box.

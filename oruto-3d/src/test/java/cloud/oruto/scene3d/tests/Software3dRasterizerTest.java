@@ -192,6 +192,25 @@ class Software3dRasterizerTest {
         assertArrayEquals(square, renderer.render(scene, 8, 8));
     }
 
+    /// New snapshots can change the camera and the rig independently at a fixed aspect.
+    @Test
+    void cameraAndLights() {
+        var side = new OrthographicCamera(new Vec3(2, 0, 3), Vec3.ZERO, Vec3.UNIT_Y, 1, 0.1f, 10);
+        var rig = new LightRig3d(Vec3.UNIT_Z, Color.WHITE, 0.7f, Color.BLACK, Color.WHITE, 0.2f);
+        var node = Node3d.of("lit", Primitives3d.uvSphere(0.75f, 12, 8), Material3d.DEFAULT_LIT, Mat4.IDENTITY);
+        var moved = node.withTransform(Mat4.translation(0.25f, 0, 0));
+        var renderer = new Software3dRasterizer(1);
+        for (var camera : List.of(CAMERA, side, CAMERA)) {
+            for (var light : List.of(rig, LightRig3d.STUDIO_DEFAULT, rig)) {
+                for (var next : List.of(node, moved)) {
+                    var scene = new Scene3d(camera, light, Color.BLACK, List.of(next));
+                    int[] expected = new Software3dRasterizer(1).render(scene, 48, 48);
+                    assertArrayEquals(expected, renderer.render(scene, 48, 48));
+                }
+            }
+        }
+    }
+
     /// The last projected range can outlive one frame but cannot cross resizes or a change of scene.
     @Test
     void projectedGeometryLifetime() {
