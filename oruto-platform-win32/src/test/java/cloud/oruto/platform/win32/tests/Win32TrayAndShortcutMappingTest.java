@@ -19,15 +19,19 @@ class Win32TrayAndShortcutMappingTest {
             var icon=a.allocate(8);
             var owner=a.allocate(8);
             var data=Win32TrayLayout.pack(a,owner,7,0x8019,icon,"x".repeat(150));
-            assertEquals(976,data.byteSize());
-            assertEquals(976,data.get(JAVA_INT,0));
-            assertEquals(owner.address(),data.get(ADDRESS,8).address());
-            assertEquals(7,data.get(JAVA_INT,16));
-            assertEquals(7,data.get(JAVA_INT,20));
-            assertEquals(0x8019,data.get(JAVA_INT,24));
-            assertEquals(icon.address(),data.get(ADDRESS,32).address());
-            assertEquals("x".repeat(127),data.getString(40,StandardCharsets.UTF_16LE));
-            assertEquals(0,data.get(JAVA_SHORT,294));
+            boolean wide = ADDRESS.byteSize() == 8;
+            assertEquals(wide ? 976 : 956, data.byteSize());
+            assertEquals(data.byteSize(), data.get(JAVA_INT, 0));
+            assertEquals(owner.address(), data.get(ADDRESS, wide ? 8 : 4).address());
+            assertEquals(7, data.get(JAVA_INT, wide ? 16 : 8));
+            assertEquals(7, data.get(JAVA_INT, wide ? 20 : 12));
+            assertEquals(0x8019, data.get(JAVA_INT, wide ? 24 : 16));
+            assertEquals(icon.address(), data.get(ADDRESS, wide ? 32 : 20).address());
+            assertEquals("x".repeat(127), data.getString(wide ? 40 : 24, StandardCharsets.UTF_16LE));
+            assertEquals(0, data.get(JAVA_SHORT, wide ? 294 : 278));
+            var xp = Win32TrayLayout.pack(a, owner, 7, 0x8019, icon, "XP", false);
+            assertEquals(wide ? 968 : 952, xp.get(JAVA_INT, 0));
+            assertEquals("XP", xp.getString(wide ? 40 : 24, StandardCharsets.UTF_16LE));
         }
     }
 

@@ -33,10 +33,10 @@ final class Win32XInput {
     static @Nullable Win32XInput load() {
         @Nullable String root = System.getenv("SystemRoot");
         if (root == null) return null;
-        for (String dll : List.of("xinput1_4.dll", "xinput9_1_0.dll")) {
+        for (String dll : List.of("xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll")) {
             try {
                 return new Win32XInput(SymbolLookup.libraryLookup(Path.of(root, "System32", dll), Arena.global()));
-            } catch (IllegalArgumentException | java.util.NoSuchElementException ignored) {
+            } catch (IllegalArgumentException | java.util.NoSuchElementException | UnsatisfiedLinkError ignored) {
                 // Try the next system runtime.
             }
         }

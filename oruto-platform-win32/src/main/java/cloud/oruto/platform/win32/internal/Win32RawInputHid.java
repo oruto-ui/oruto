@@ -14,6 +14,12 @@ import static cloud.oruto.platform.win32.internal.Call.*;
 final class Win32RawInputHid {
     /// HID parser success status.
     private static final int OK = 0x110000;
+    /// Entry size passed to RegisterRawInputDevices.
+    private static final int DEVICE = (int) Win32Abi.CURRENT.rawDevice.byteSize();
+    /// Entry size passed to GetRawInputDeviceList.
+    private static final int ENTRY = (int) Win32Abi.CURRENT.rawList.byteSize();
+    /// Prefix before RAWHID report dimensions.
+    private static final int HEADER = (int) Win32Abi.CURRENT.rawHeader.byteSize();
     /// Device handle to retained descriptor.
     private final Map<Long, Pad> pads = new LinkedHashMap<>();
     /// Active subscription.
@@ -32,15 +38,20 @@ final class Win32RawInputHid {
     /// Installs or removes the process's two game controller usage registrations.
     private boolean register(MemorySegment target) {
         try (var arena = Arena.ofConfined()) {
-            var entries = arena.allocate(32, 8);
+            var entries = arena.allocate(Win32Abi.CURRENT.rawDevice, 2);
             for (int i = 0; i < 2; i++) {
-                int p = i * 16;
+                int p = i * DEVICE;
                 entries.set(JAVA_SHORT, p, (short) 1);
                 entries.set(JAVA_SHORT, p + 2, (short) (4 + i));
                 entries.set(JAVA_INT, p + 4, target.address() == 0 ? 1 : 0x2100);
                 entries.set(ADDRESS, p + 8, target);
             }
-            return RegisterRawInputDevices.number(entries, 2, 16) != 0;
+            if (RegisterRawInputDevices.number(entries, 2, DEVICE) != 0) return true;
+            if (target.address() == 0) return false;
+            // XP accepts INPUTSINK but predates DEVNOTIFY.
+            entries.set(JAVA_INT, 4, 0x100);
+            entries.set(JAVA_INT, DEVICE + 4, 0x100);
+            return RegisterRawInputDevices.number(entries, 2, DEVICE) != 0;
         }
     }
 
@@ -52,11 +63,11 @@ final class Win32RawInputHid {
         listener = next;
         try (var a = Arena.ofConfined()) {
             var count = a.allocate(JAVA_INT);
-            if (GetRawInputDeviceList.number(NULL, count, 16) < 0 || count.get(JAVA_INT, 0) <= 0) return;
-            var list = a.allocate(16L * count.get(JAVA_INT, 0), 8);
-            int size = GetRawInputDeviceList.number(list, count, 16);
+            if (GetRawInputDeviceList.number(NULL, count, ENTRY) < 0 || count.get(JAVA_INT, 0) <= 0) return;
+            var list = a.allocate(Win32Abi.CURRENT.rawList, count.get(JAVA_INT, 0));
+            int size = GetRawInputDeviceList.number(list, count, ENTRY);
             for (int i = 0; i < size && listener == next; i++)
-                if (list.get(JAVA_INT, i * 16L + 8) == 2) attach(list.get(ADDRESS, i * 16L));
+                if (list.get(JAVA_INT, i * (long) ENTRY + Win32Abi.CURRENT.ptrSize) == 2) attach(list.get(ADDRESS, i * (long) ENTRY));
         }
     }
 
@@ -121,16 +132,16 @@ final class Win32RawInputHid {
         try (var a = Arena.ofConfined()) {
             var size = a.allocate(JAVA_INT);
             var input = MemorySegment.ofAddress(value);
-            if (GetRawInputData.number(input, 0x10000003, NULL, size, 24) < 0) return;
+            if (GetRawInputData.number(input, 0x10000003, NULL, size, HEADER) < 0) return;
             int bytes = size.get(JAVA_INT, 0);
-            if (bytes < 32 || bytes > 1 << 24) return;
+            if (bytes < HEADER + 8 || bytes > 1 << 24) return;
             var raw = a.allocate(bytes, 8);
-            if (GetRawInputData.number(input, 0x10000003, raw, size, 24) != bytes || raw.get(JAVA_INT, 0) != 2) return;
-            @Nullable var pad = pads.get(raw.get(JAVA_LONG, 8));
-            int stride = raw.get(JAVA_INT, 24), count = raw.get(JAVA_INT, 28);
-            if (pad == null || stride <= 0 || count > (bytes - 32) / stride) return;
+            if (GetRawInputData.number(input, 0x10000003, raw, size, HEADER) != bytes || raw.get(JAVA_INT, 0) != 2) return;
+            @Nullable var pad = pads.get(raw.get(ADDRESS, 8).address());
+            int stride = raw.get(JAVA_INT, HEADER), count = raw.get(JAVA_INT, HEADER + 4);
+            if (pad == null || stride <= 0 || count <= 0 || count > (bytes - HEADER - 8) / stride) return;
             for (int i = 0; i < count && listener != null && pad.arena.scope().isAlive(); i++)
-                pad.read(raw.asSlice(32L + i * stride, stride), stride, listener);
+                pad.read(raw.asSlice(HEADER + 8L + i * stride, stride), stride, listener);
         }
     }
 
@@ -178,7 +189,7 @@ final class Win32RawInputHid {
                 if (mapping.axes().get(axis) instanceof GameControllerDb.AxisBinding b) axes[b.index()] = -1;
         }
 
-        /// Each capability occupies 72 bytes on Win64.
+        /// Each capability occupies 72 bytes on both ABIs.
         MemorySegment caps(MemorySegment caps, int offset, Call call) {
             int n = Short.toUnsignedInt(caps.get(JAVA_SHORT, offset));
             if (n == 0) return NULL;

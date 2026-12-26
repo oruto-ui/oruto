@@ -49,10 +49,11 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
                     bits.set(JAVA_BYTE,i+3,(byte)alpha);
                 }
                 mask = CreateBitmap.handle(w,h,1,1,a.allocate(((w+15L)/16)*2*h));
-                var spec = a.allocate(32,8);
+                var layout = Win32Abi.CURRENT.icon;
+                var spec = a.allocate(layout);
                 spec.set(JAVA_INT,0,1);
-                spec.set(ADDRESS,16,mask);
-                spec.set(ADDRESS,24,bitmap);
+                spec.set(ADDRESS, Win32Abi.offset(layout, "hbmMask"), mask);
+                spec.set(ADDRESS, Win32Abi.offset(layout, "hbmColor"), bitmap);
                 return CreateIconIndirect.handle(spec);
             } finally {
                 if (mask.address()!=0) DeleteObject.number(mask);
@@ -124,6 +125,8 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
         MemorySegment handle;
         /// Shell acceptance.
         boolean installed;
+        /// Keep the record size accepted at installation for modifications and removal.
+        private boolean fullSize = true;
 
         /// Adds the initial image.
         Icon(int id, TrayIconSpec spec) {
@@ -139,7 +142,12 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
         /// Publishes one state change.
         private boolean notifyShell(int op, MemorySegment image, String text) {
             try (var a = Arena.ofConfined()) {
-                return Shell_NotifyIconW.number(op,Win32TrayLayout.pack(a,mailbox,id,MESSAGE,image,text)) != 0;
+                var data = Win32TrayLayout.pack(a, mailbox, id, MESSAGE, image, text, fullSize);
+                if (Shell_NotifyIconW.number(op, data) != 0) return true;
+                if (op != 0 || !fullSize) return false;
+                fullSize = false;
+                data.set(JAVA_INT, 0, Win32Abi.CURRENT.traySize(false));
+                return Shell_NotifyIconW.number(op, data) != 0;
             }
         }
 
