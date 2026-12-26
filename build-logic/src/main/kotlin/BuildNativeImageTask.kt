@@ -1,9 +1,11 @@
 import java.io.File
 import javax.inject.Inject
+import org.apache.tools.ant.types.Commandline
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
@@ -34,8 +36,17 @@ abstract class BuildNativeImageTask : DefaultTask() {
     @get:Input
     abstract val windowsConsole: Property<Boolean>
 
+    /** Additional native-image options after the task defaults and before the input JAR. */
+    @get:Input
+    abstract val extraArgs: ListProperty<String>
+
     init {
         windowsConsole.convention(true)
+        extraArgs.convention(
+            project.providers.gradleProperty("oruto.native.args")
+                .map { Commandline.translateCommandline(it).toList() }
+                .orElse(emptyList())
+        )
     }
 
     @get:Input
@@ -107,6 +118,7 @@ abstract class BuildNativeImageTask : DefaultTask() {
         execOperations.exec {
             executable(binary.absolutePath)
             args(cmdArgs)
+            args(extraArgs.get())
             args("-jar", jarFile.get().asFile.absolutePath)
         }
     }
