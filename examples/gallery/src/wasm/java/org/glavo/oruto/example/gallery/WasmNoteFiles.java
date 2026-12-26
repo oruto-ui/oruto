@@ -3,7 +3,9 @@ package org.glavo.oruto.example.gallery;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.platform.wasm.WasmResources;
+import org.graalvm.webimage.api.JSObject;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -35,16 +37,23 @@ final class WasmNoteFiles implements EditorPage.FileActions {
 
     /// Downloads a snapshot or replaces the unchanged document as one undoable edit.
     @Override public void choose(boolean save) {
-        int current = ++request;
-        var snapshot = state.document.snapshot();
         if (save) {
+            request++;
+            var snapshot = state.document.snapshot();
             WasmResources.download("oruto-studio.json", "application/json",
                     snapshot.fullText().getBytes(StandardCharsets.UTF_8));
             status.set(StudioMessages::dkDownload);
-            return;
+        } else {
+            open(null);
         }
+    }
+
+    /// Applies the same stale-document check to the picker and file drops.
+    void open(@Nullable JSObject file) {
+        int current = ++request;
+        var snapshot = state.document.snapshot();
         status.set(StudioMessages::dkOpening);
-        WasmFilePicker.open(".json,.txt,.java,.md", (name, bytes) -> complete(current, () -> {
+        WasmFilePicker.open(".json,.txt,.java,.md", file, Integer.MAX_VALUE, (name, bytes) -> complete(current, () -> {
             if (state.document.snapshot() != snapshot) {
                 status.set(StudioMessages::dkChanged);
                 return;

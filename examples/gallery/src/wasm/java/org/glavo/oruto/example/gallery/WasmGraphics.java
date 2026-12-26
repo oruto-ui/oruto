@@ -6,6 +6,7 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.platform.wasm.WasmImages;
 import org.glavo.oruto.widgets.ToastRequest;
+import org.graalvm.webimage.api.JSObject;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -57,8 +58,13 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
 
     /// Opens a local image without uploading its contents.
     @Override public void open() {
+        open(null);
+    }
+
+    /// Decodes a dropped or pasted file with the same limits as an explicit selection.
+    void open(@Nullable JSObject file) {
         int current = ++request;
-        WasmFilePicker.open("image/png,image/jpeg,image/webp", 8 * 1024 * 1024, (name, bytes) -> {
+        WasmFilePicker.open("image/png,image/jpeg,image/webp", file, 8 * 1024 * 1024, (name, bytes) -> {
             if (!active(current)) return;
             @Nullable var format = format(bytes);
             if (format == null) {

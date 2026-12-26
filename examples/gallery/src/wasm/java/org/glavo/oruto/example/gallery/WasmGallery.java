@@ -57,7 +57,9 @@ public final class WasmGallery {
         state.backendId.set(backendId(presenter));
         var pdf = new WasmPdfExport(state, fonts, images);
         var graphics = new WasmGraphics(state, session, images, pdf);
-        var shell = new GalleryShell(state, session, window, fonts, utility, new WasmNoteFiles(state, session),
+        var notes = new WasmNoteFiles(state, session);
+        WasmFilePicker.bind(session, state, notes, graphics);
+        var shell = new GalleryShell(state, session, window, fonts, utility, notes,
                 new GalleryShell.FontActions(picker.active, picker::open, picker::load), renderers, null,
                 graphics::build, pdf::chart);
         var root = Stack.create().children(shell.view(), picker.modal);

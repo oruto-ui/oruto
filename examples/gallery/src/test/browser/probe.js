@@ -119,6 +119,19 @@ async function probe(canvas, context, frame) {
         }
     }
 
+    function transfer(file, paste = false) {
+        const data = new DataTransfer();
+        data.items.add(file);
+        if (paste) {
+            canvas.dispatchEvent(new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}));
+        } else {
+            for (const type of ["dragover", "drop"]) {
+                const event = new DragEvent(type, {dataTransfer: data, bubbles: true, cancelable: true});
+                if (canvas.dispatchEvent(event)) throw new Error("File navigation not suppressed on " + type);
+            }
+        }
+    }
+
     async function editorFiles() {
         const text = JSON.stringify({title: "Oruto \u4e2d\u6587 \u00e9"});
         await pickFile(new File([text], "example.json", {type: "application/json"}), 117, 274);
@@ -131,6 +144,14 @@ async function probe(canvas, context, frame) {
         if (name !== "oruto-studio.json" || await blob.text() !== text) {
             throw new Error("The browser editor did not preserve UTF-8 content.");
         }
+        const dropped = ("Dropped UTF-8: \u4e2d\u6587 \u00e9\n").repeat(8);
+        transfer(new File([dropped], "dropped.txt", {type: "text/plain"}));
+        await waitFor("dropped text", () => {
+            const pixels = context.getImageData(310, 175, 330, 110).data;
+            return pixels.some((value, i) => i % 4 === 0 && value < 150);
+        });
+        const saved = await captureDownload(117, 339);
+        if (await saved.blob.text() !== dropped) throw new Error("Failed to round-trip a dropped file");
     }
 
     // Verify that the rasterizer repaints existing glyphs away from the switches.
@@ -173,6 +194,16 @@ async function probe(canvas, context, frame) {
         if (name !== "oruto-image.pdf" || blob.type !== "application/pdf" || !pdf.includes("/Subtype /Image")
                 || !pdf.includes("/Width 24") || !pdf.includes("/Height 12") || !pdf.includes("%%EOF")) {
             throw new Error("Missing full-resolution image in PDF");
+        }
+        for (const paste of [false, true]) {
+            ctx.fillStyle = paste ? "#11dddd" : "#dd11dd";
+            ctx.fillRect(0, 0, source.width, source.height);
+            const png = await new Promise(resolve => source.toBlob(resolve));
+            transfer(new File([png], "transfer.png", {type: png.type}), paste);
+            await waitFor(paste ? "pasted image" : "dropped image", () => {
+                const [r, g, b] = pixel(870, 540);
+                return b > 200 && (paste ? r < 40 && g > 200 : g < 40 && r > 200);
+            });
         }
         click(638, 709);
         await waitFor("sample after import", () => probe.artwork(pixel));
