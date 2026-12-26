@@ -6,6 +6,7 @@ import cloud.oruto.scene3d.math.Mat4;
 import cloud.oruto.scene3d.math.Vec3;
 import cloud.oruto.scene3d.mesh.Mesh3d;
 import cloud.oruto.spi.gpu.GpuCullMode;
+import cloud.oruto.spi.gpu.GpuDepthState;
 import cloud.oruto.spi.gpu.GpuTopology;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -125,5 +126,22 @@ class Software3dRasterizerTest {
         for (int pixel : frame(Color.TRANSPARENT, wide)) assertEquals(0xffffffff, pixel);
         var pixels = frame(Color.TRANSPARENT, part);
         for (int i = 0; i < pixels.length; i++) assertEquals(i % 8 < 6 ? 0 : 0xffffffff, pixels[i]);
+    }
+
+    /// Equal depths and custom depth operations preserve submission order.
+    @Test
+    void opaqueOrder() {
+        var mesh = quad(false);
+        var red = Node3d.of("red", mesh, material(Color.srgb(1, 0, 0), false), Mat4.IDENTITY);
+        var blue = Node3d.of("blue", mesh, material(Color.srgb(0, 0, 1), false), Mat4.IDENTITY);
+        assertEquals(0xff0000ff, frame(Color.BLACK, red, blue)[0]);
+        assertEquals(0x0000ffff, frame(Color.BLACK, blue, red)[0]);
+        var near = red.withTransform(Mat4.translation(0, 0, 0.5f));
+        assertArrayEquals(frame(Color.BLACK, near), frame(Color.BLACK, blue, near));
+        var overlay = Material3d.builder().lit(false).cullMode(GpuCullMode.NONE)
+                .depthState(GpuDepthState.DISABLED).build();
+        var white = blue.withMaterial(overlay);
+        assertEquals(0xffffffff, frame(Color.BLACK, near, white)[0]);
+        assertEquals(0xff0000ff, frame(Color.BLACK, blue, white, near)[0]);
     }
 }

@@ -44,6 +44,8 @@ public final class Software3dRasterizer {
     private long[] order = new long[16];
     /// Clip transforms indexed by scene node, including the current viewport aspect.
     private @Nullable Mat4[] transforms = new Mat4[16];
+    /// Conservative normalized depth intervals for reorderable opaque nodes.
+    private float[] near = new float[16], far = new float[16];
     /// Reusable normal matrix vec4 rows buffer (12 floats = 48 bytes).
     private final float[] nrmBuf = new float[12];
     /// Segment view over {@link #nrmBuf} for zero-allocation {@link Mat4#writeNormalRows}.
@@ -101,19 +103,34 @@ public final class Software3dRasterizer {
         if (order.length < nodes.size()) {
             order = new long[nodes.size()];
             transforms = new Mat4[nodes.size()];
+            near = new float[nodes.size()];
+            far = new float[nodes.size()];
         }
         for (int i = 0; i < nodes.size(); i++) {
             Node3d node = nodes.get(i);
             if (!node.visible() || node.mesh().indexCount() == 0) continue;
             var mvp = vp.multiply(node.transform());
-            if (outside(node.mesh().bounds(), mvp)) continue;
+            if (outside(node.mesh().bounds(), mvp, i)) continue;
             transforms[i] = mvp;
             if (node.material().transparent()) {
                 float distance = node.worldBounds().center().sub(camPos).lengthSquared();
                 // Nonnegative float bits sort by distance. The original index breaks ties stably.
                 order[--translucent] = ((long) ~Float.floatToIntBits(distance) << 32) | i;
             } else {
-                order[opaque++] = i;
+                int at = opaque;
+                if (GpuDepthState.READ_WRITE_LESS.equals(node.material().depthState())) {
+                    // A bounded insertion window avoids quadratic sorting on large node lists.
+                    int start = Math.max(0, opaque - 64);
+                    while (at > start && far[i] + 1e-5f < near[(int) order[at - 1]]) {
+                        order[at] = order[at - 1];
+                        at--;
+                    }
+                } else {
+                    // Disabled testing, overlays and custom comparisons are ordering barriers.
+                    near[i] = Float.NEGATIVE_INFINITY;
+                }
+                order[at] = i;
+                opaque++;
             }
         }
         Arrays.sort(order, translucent, nodes.size());
@@ -150,17 +167,22 @@ public final class Software3dRasterizer {
     }
 
     /// Rejects boxes wholly outside the canonical clip volume, including nodes behind the eye.
-    private static boolean outside(Aabb box, Mat4 m) {
+    private boolean outside(Aabb box, Mat4 m, int i) {
         float w = bound(box, m.m30, m.m31, m.m32, m.m33, true);
         if (w <= 1e-5f) return true;
         // Leave contacts and rounding-sensitive cases to per-primitive clipping.
         float limit = w + 8 * Math.ulp(w);
-        return bound(box, m.m20, m.m21, m.m22, m.m23, true) < 0
-                || bound(box, m.m20, m.m21, m.m22, m.m23, false) > limit
+        float maxZ = bound(box, m.m20, m.m21, m.m22, m.m23, true);
+        float minZ = bound(box, m.m20, m.m21, m.m22, m.m23, false);
+        if (maxZ < 0 || minZ > limit
                 || bound(box, m.m00, m.m01, m.m02, m.m03, true) < -limit
                 || bound(box, m.m00, m.m01, m.m02, m.m03, false) > limit
                 || bound(box, m.m10, m.m11, m.m12, m.m13, true) < -limit
-                || bound(box, m.m10, m.m11, m.m12, m.m13, false) > limit;
+                || bound(box, m.m10, m.m11, m.m12, m.m13, false) > limit) return true;
+        float minW = bound(box, m.m30, m.m31, m.m32, m.m33, false);
+        near[i] = minZ <= 0 ? 0 : minZ / w;
+        far[i] = minW <= 1e-5f ? 1 : Math.min(1, maxZ / minW);
+        return false;
     }
 
     /// Transforms and rasterizes one scene node.
