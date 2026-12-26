@@ -29,6 +29,7 @@ function findBrowser() {
 const [root, probePath = "probe.js", scale = "1"] = process.argv.slice(2);
 if (!root) throw new Error("Usage: node smoke.mjs <web root> [probe file] [scale]");
 const query = basename(probePath) === "no-adapter.js" ? ""
+    : basename(probePath) === "gl-probe.js" ? (scale === "1" ? "?renderer=webgl2" : "?renderer=auto")
     : basename(probePath) === "gpu-probe.js" ? "?renderer=webgpu" : "?renderer=cpu";
 const imageName = "oruto-gallery";
 const executable = findBrowser();
@@ -56,6 +57,8 @@ const files = new Map([
     ["/fixture/arabic", ["font/ttf", readFileSync(new URL("../../wasm/fonts/GallerySansArabic-Regular.ttf", import.meta.url))]],
     ["/fixture/emoji", ["font/ttf", readFileSync(new URL("../../wasm/fonts/GalleryEmoji-Regular.ttf", import.meta.url))]],
     ["/webgpu.js", ["text/javascript", readFileSync(join(root, "webgpu.js"))]],
+    ["/webgl2.js", ["text/javascript", readFileSync(join(root, "webgl2.js"))]],
+    ["/oruto-webgl2-shaders.json", ["application/json", readFileSync(join(root, "oruto-webgl2-shaders.json"))]],
     ["/oruto-shaders.json", ["application/json", readFileSync(join(root, "oruto-shaders.json"))]],
     [`/${imageName}.js`, ["text/javascript", readFileSync(join(root, `${imageName}.js`))]],
     [`/${imageName}.js.wasm`, ["application/wasm", readFileSync(join(root, `${imageName}.js.wasm`))]],

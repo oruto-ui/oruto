@@ -48,17 +48,10 @@ public final class WasmGallery {
         utility.attach(session, Runnable::run, () -> state.page.set(GalleryState.PAGE_DESKTOP));
         session.addCloseListener(utility::close);
         var picker = new WasmFontPicker(state, session, fonts, catalog);
-        var choices = List.of(BackendOption.of("webgpu"), BackendOption.of("cpu"));
+        var choices = List.of(BackendOption.of("webgpu"), BackendOption.of("webgl2"), BackendOption.of("cpu"));
         var renderers = new GalleryShell.Renderers(id -> choices, option -> {
-            if (!option.gpu()) {
-                presenter.useCpu();
-            } else {
-                presenter.requestWebGpu(() -> {
-                    if (presenter.backend() == WasmPresenter.Backend.CPU) {
-                        state.toasts.show(ToastRequest.warning(state.messages().switchFailed(option.label())));
-                    }
-                });
-            }
+            presenter.select(option.id(), () ->
+                    state.toasts.show(ToastRequest.warning(state.messages().switchFailed(option.label()))));
         });
         state.backendId.set(backendId(presenter));
         var shell = new GalleryShell(state, session, window, fonts, utility, new WasmNoteFiles(state, session),
@@ -79,6 +72,10 @@ public final class WasmGallery {
 
     /// The software presenter remains active during an adapter request.
     private static String backendId(WasmPresenter presenter) {
-        return presenter.backend() == WasmPresenter.Backend.WEBGPU ? "webgpu" : "cpu";
+        return switch (presenter.backend()) {
+            case WEBGPU -> "webgpu";
+            case WEBGL2 -> "webgl2";
+            case CPU, REQUESTING -> "cpu";
+        };
     }
 }

@@ -24,6 +24,8 @@ import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.function.Consumer;
+
 /// Inline presentation with a full repaint after each renderer change.
 @NotNullByDefault
 final class WasmPresenter implements SurfacePresenter, AutoCloseable {
@@ -34,8 +36,10 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         CPU,
         /// An outstanding request keeps the current software frame interactive.
         REQUESTING,
-        /// Hardware presentation for the current device generation.
-        WEBGPU
+        /// WebGPU canvas presentation.
+        WEBGPU,
+        /// WebGL2 canvas presentation.
+        WEBGL2
     }
 
     /// Owns the current DOM canvas and browser event loop.
@@ -44,6 +48,8 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private final ResourceLifecycleTracker tracker;
     /// Renderer state displayed by the gallery.
     private final Signal<Backend> backend = Signal.of(Backend.CPU);
+    /// Automatic selection can try WebGL2 after a WebGPU failure.
+    private boolean automatic;
     /// The first software frame on a new canvas has no retained pixels.
     private boolean repaint = true;
     /// Text rasterization settings persist across device replacement.
@@ -86,27 +92,61 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         redraw();
     }
 
-    /// Requests a new device at startup or while the software renderer remains available.
-    void requestWebGpu(Runnable ready) {
-        if (backend.peek() != Backend.CPU) return;
+    /// Mounts once after negotiation. Explicit GPU choices fall back directly to software.
+    void start(String mode, Runnable ready) {
+        switch (mode) {
+            case "cpu" -> ready.run();
+            case "webgl2" -> request(Backend.WEBGL2, ready);
+            case "webgpu" -> request(Backend.WEBGPU, ready);
+            default -> {
+                automatic = true;
+                request(Backend.WEBGPU, ready);
+            }
+        }
+    }
+
+    /// Hands off through software without remounting the session.
+    void select(String id, Runnable failed) {
+        if (backend.peek() == Backend.REQUESTING) return;
+        automatic = false;
+        var target = switch (id) {
+            case "webgpu" -> Backend.WEBGPU;
+            case "webgl2" -> Backend.WEBGL2;
+            default -> Backend.CPU;
+        };
+        if (target == backend.peek()) return;
+        useCpu();
+        if (target != Backend.CPU) request(target, () -> {
+            if (backend.peek() == Backend.CPU) failed.run();
+        });
+    }
+
+    /// Keeps the software renderer available during a device request.
+    private void request(Backend target, Runnable ready) {
         backend.set(Backend.REQUESTING);
-        canvas.requestWebGpu("./", adapter -> {
+        Consumer<@Nullable GpuDevice> connected = adapter -> {
             if (adapter == null) {
+                if (automatic && target == Backend.WEBGPU) {
+                    request(Backend.WEBGL2, ready);
+                    return;
+                }
                 backend.set(Backend.CPU);
             } else {
                 cpu.hibernate();
                 device = adapter;
                 renderer = new GpuRenderer(adapter, tracker);
                 renderer.configureText(order, hinting);
-                backend.set(Backend.WEBGPU);
+                backend.set(target);
             }
             ready.run();
             redraw();
-        }, this::redraw);
+        };
+        if (target == Backend.WEBGL2) canvas.requestWebGl2("./", connected, this::redraw);
+        else canvas.requestWebGpu("./", connected, this::redraw);
     }
 
     /// Retires the current GPU generation and schedules a full software frame.
-    void useCpu() {
+    private void useCpu() {
         if (device == null) return;
         closeGpu();
         repaint = true;
@@ -132,7 +172,7 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         return present(surface, scene, damage == null ? null : DamageRegion.of(damage));
     }
 
-    /// WebGPU canvas textures are transient. The software backend retains disjoint dirty regions.
+    /// Browser GPU frames are transient. The software backend retains disjoint dirty regions.
     @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
         if (device == null || renderer == null) return presentCpu(surface, scene, damage);
         try {
@@ -148,7 +188,9 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             }
             return renderer.renderToSwapchain(scene, chain, resources, null) != null;
         } catch (GpuDeviceLostException lost) {
+            boolean tryGl = automatic && backend.peek() == Backend.WEBGPU;
             useCpu();
+            if (tryGl) request(Backend.WEBGL2, () -> {});
             return presentCpu(surface, scene, damage);
         }
     }

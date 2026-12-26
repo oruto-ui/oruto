@@ -245,7 +245,7 @@ async function probe(canvas, _context, frame) {
     click(replacement, replacement.clientHeight - 57);
     await frame();
     await frame();
-    click(replacement, replacement.clientHeight - 130);
+    click(replacement, replacement.clientHeight - 162);
     await waitFor("3D surface on a fresh WebGPU device", () => ready() && state.device !== originalDevice
         && state.latest.frame > previousFrame && state.latest.indexed > previousIndexed
         && state.latest.charts && state.latest.surface && state.latest.colored > 100);
@@ -256,7 +256,7 @@ async function probe(canvas, _context, frame) {
     click(recovered, 21, 305);
     await frame();
     await frame();
-    click(recovered, 83, 305);
+    click(recovered, 115, 305);
     await waitFor("manual CPU handoff", () => cpuReady(recovered));
     const context = replacement.getContext("2d");
     if (!cpuSelected(charts, recovered) || !probe.hasSoftwareSurface(context)) {

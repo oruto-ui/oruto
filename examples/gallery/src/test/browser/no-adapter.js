@@ -1,6 +1,7 @@
 // Exercise automatic renderer selection without requiring a physical GPU.
 probe.install = () => {
     probe.requests = 0;
+    Object.defineProperty(window, "WebGL2RenderingContext", {value: undefined});
     const gpu = navigator.gpu ?? {};
     if (!navigator.gpu) Object.defineProperty(navigator, "gpu", {value: gpu});
     Object.defineProperty(gpu, "requestAdapter", {value: () => {
@@ -59,13 +60,13 @@ async function probe(_canvas, _context, frame) {
     click(original.clientHeight - 57);
     await frame();
     await frame();
-    click(original.clientHeight - 130);
+    click(original.clientHeight - 162);
     await waitFor("manual adapter request", () => probe.retry !== undefined);
     // A second selection must not start another negotiation.
     click(original.clientHeight - 57);
     await frame();
     await frame();
-    click(original.clientHeight - 130);
+    click(original.clientHeight - 162);
     click(collections);
     await waitFor("CPU navigation during negotiation", canvas => selected(canvas, collections));
 

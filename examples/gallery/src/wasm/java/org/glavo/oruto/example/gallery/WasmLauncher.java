@@ -107,10 +107,10 @@ final class WasmLauncher {
             """)
     private static native void enableCanvas();
 
-    /// Allows explicit software rendering without requesting a GPU adapter.
+    /// Chooses the initial renderer independently of the font policy.
     @JS.Coerce
-    @JS("return new URLSearchParams(location.search).get('renderer') === 'cpu';")
-    private static native boolean softwareOnly();
+    @JS("return new URLSearchParams(location.search).get('renderer') || 'auto';")
+    private static native String renderer();
 
     /// Shares the font manager between shaping, painting and export.
     private static void open(GalleryState state, WasmFontCatalog catalog, String family, FontFace face) {
@@ -135,7 +135,6 @@ final class WasmLauncher {
                 throw failure;
             }
         };
-        if (softwareOnly()) start.run();
-        else presenter.requestWebGpu(start);
+        presenter.start(renderer(), start);
     }
 }
