@@ -45,7 +45,7 @@ test("canvas taps do not open the soft keyboard without an editor transition", a
         constructor() { socket = this; }
         send(text) { sent.push(JSON.parse(text)); }
     };
-    await import("../../main/resources/cloud/oruto/platform/web/client/app.js");
+    await import("../../main/resources/org/glavo/oruto/platform/web/client/app.js");
     const receive = (type, surfaceId, fields = {}) =>
         socket.onmessage({data: JSON.stringify({type, surfaceId, ...fields})});
     const main = elements.get("#oruto-main"), ime = elements.get("#oruto-ime");

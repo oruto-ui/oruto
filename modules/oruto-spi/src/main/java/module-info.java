@@ -1,25 +1,25 @@
-module cloud.oruto.spi {
+module org.glavo.oruto.spi {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
+    requires transitive org.glavo.oruto.base;
 
-    exports cloud.oruto.spi;
-    exports cloud.oruto.spi.a11y;
-    exports cloud.oruto.spi.capture;
-    exports cloud.oruto.spi.tray;
-    exports cloud.oruto.spi.shortcut;
-    exports cloud.oruto.spi.clipboard;
-    exports cloud.oruto.spi.dialog;
-    exports cloud.oruto.spi.ime;
-    exports cloud.oruto.spi.font;
-    exports cloud.oruto.spi.gpu;
-    exports cloud.oruto.spi.controller;
-    exports cloud.oruto.spi.host;
-    exports cloud.oruto.spi.output;
-    exports cloud.oruto.spi.surface;
-    exports cloud.oruto.spi.resource;
-    exports cloud.oruto.spi.session;
+    exports org.glavo.oruto.spi;
+    exports org.glavo.oruto.spi.a11y;
+    exports org.glavo.oruto.spi.capture;
+    exports org.glavo.oruto.spi.tray;
+    exports org.glavo.oruto.spi.shortcut;
+    exports org.glavo.oruto.spi.clipboard;
+    exports org.glavo.oruto.spi.dialog;
+    exports org.glavo.oruto.spi.ime;
+    exports org.glavo.oruto.spi.font;
+    exports org.glavo.oruto.spi.gpu;
+    exports org.glavo.oruto.spi.controller;
+    exports org.glavo.oruto.spi.host;
+    exports org.glavo.oruto.spi.output;
+    exports org.glavo.oruto.spi.surface;
+    exports org.glavo.oruto.spi.resource;
+    exports org.glavo.oruto.spi.session;
 
-    exports cloud.oruto.spi.nativeview;
+    exports org.glavo.oruto.spi.nativeview;
 
-    exports cloud.oruto.spi.external;
+    exports org.glavo.oruto.spi.external;
 }

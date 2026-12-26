@@ -18,7 +18,7 @@ sourceSets.test {
     java.srcDir(rootProject.file("modules/oruto-render-gpu/src/parity/java"))
 }
 
-val metadataTests = "cloud.oruto.gpu.metal/cloud.oruto.gpu.metal.internal=cloud.oruto.gpu.metal.tests"
+val metadataTests = "org.glavo.oruto.gpu.metal/org.glavo.oruto.gpu.metal.internal=org.glavo.oruto.gpu.metal.tests"
 tasks.compileTestJava {
     options.compilerArgs.addAll(listOf("--add-exports", metadataTests))
 }
@@ -26,5 +26,5 @@ tasks.compileTestJava {
 tasks.test {
     // Load classes and native metadata from the same named module.
     classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
-    jvmArgs("--add-exports", metadataTests, "--enable-native-access=cloud.oruto.gpu.metal")
+    jvmArgs("--add-exports", metadataTests, "--enable-native-access=org.glavo.oruto.gpu.metal")
 }

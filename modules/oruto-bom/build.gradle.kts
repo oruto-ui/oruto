@@ -2,7 +2,7 @@ plugins {
     `java-platform`
 }
 
-group = "cloud.oruto"
+group = "org.glavo.oruto"
 version = "0.1.0-SNAPSHOT"
 
 dependencies {

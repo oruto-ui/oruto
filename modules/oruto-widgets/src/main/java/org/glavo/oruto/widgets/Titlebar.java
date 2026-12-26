@@ -1,0 +1,212 @@
+package org.glavo.oruto.widgets;
+
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.component.BuildContext;
+import org.glavo.oruto.core.component.Component;
+import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.CrossAxisAlignment;
+import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.spi.surface.NonClientHitRegion;
+import org.glavo.oruto.spi.surface.TitlebarCapability;
+import org.glavo.oruto.spi.surface.TitlebarMode;
+import org.glavo.oruto.widgets.icon.StandardIcon;
+import org.glavo.oruto.widgets.theme.ControlStyle;
+import org.glavo.oruto.widgets.theme.PlatformEtiquette;
+import org.glavo.oruto.widgets.theme.Theme;
+import java.util.ArrayList;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Merged window caption with optional client-owned slots. Configure before mounting.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class Titlebar extends Component {
+    /// Window title.
+    private final String title;
+    /// Native frame adapter.
+    private @Nullable TitlebarCapability capability;
+    /// Prefix content.
+    private @Nullable Widget leading;
+    /// Suffix content.
+    private @Nullable Widget trailing;
+    /// Minimize action for keyboard and semantic activation.
+    private Runnable minimize = () -> {};
+    /// Maximize or restore action.
+    private Runnable maximize = () -> {};
+    /// Window close request.
+    private Runnable close = () -> {};
+    /// Whether the maximize command should show its restore glyph.
+    private final Signal<Boolean> maximized = Signal.of(false);
+    /// Interactive minimize bounds.
+    private @Nullable Widget minimizeButton;
+    /// Interactive maximize bounds.
+    private @Nullable Widget maximizeButton;
+    /// Interactive close bounds.
+    private @Nullable Widget closeButton;
+
+    /// Creates an unbound caption.
+    private Titlebar(String title) {
+        this.title = title;
+    }
+
+    /// Creates a caption with native button placement selected by the environment.
+    public static Titlebar of(String title) {
+        return new Titlebar(title);
+    }
+
+    /// Enables merging while mounted if supported by the surface.
+    public Titlebar bind(@Nullable TitlebarCapability capability) {
+        this.capability = capability;
+        return this;
+    }
+
+    /// Sets an interactive prefix.
+    public Titlebar leading(Widget widget) {
+        leading = widget;
+        return this;
+    }
+
+    /// Sets an interactive suffix.
+    public Titlebar trailing(Widget widget) {
+        trailing = widget;
+        return this;
+    }
+
+    /// Chooses the restore glyph when maximized.
+    public Titlebar maximized(boolean value) {
+        checkMutation();
+        maximized.set(value);
+        return this;
+    }
+
+    /// Registers the minimize command.
+    public Titlebar onMinimize(Runnable action) {
+        minimize = action;
+        return this;
+    }
+
+    /// Registers the maximize or restore command.
+    public Titlebar onMaximize(Runnable action) {
+        maximize = action;
+        return this;
+    }
+
+    /// Registers the close command.
+    public Titlebar onClose(Runnable action) {
+        close = action;
+        return this;
+    }
+
+    /// Uses published hit geometry so failed or pending layouts never alter native hit regions.
+    private boolean contains(@Nullable Widget widget, float x, float y, boolean allowBlocked) {
+        if (widget == null || !isMounted()) return false;
+        @Nullable var hits = runtime().lastHitTestSnapshot();
+        @Nullable var entry = hits == null ? null : hits.entry(widget, null);
+        return entry != null && entry.worldBounds().contains(x, y) && entry.clipBounds().contains(x, y)
+                && (allowBlocked || !hits.isBlocked(widget, null));
+    }
+
+    /// Maps window client coordinates to native caption semantics, deferring to overlays above the bar.
+    public NonClientHitRegion hitTest(float logicalX, float logicalY) {
+        if (!contains(this, logicalX, logicalY, false) || contains(leading, logicalX, logicalY, true)
+                || contains(trailing, logicalX, logicalY, true)) return NonClientHitRegion.CLIENT;
+        @Nullable var hits = runtime().lastHitTestSnapshot();
+        if (hits != null) {
+            @Nullable var top = hits.hitTest(logicalX, logicalY, PointerKind.MOUSE);
+            if (top != null) {
+                for (var overlay : hits.overlays()) {
+                    for (@Nullable Widget w = top.widget(); w != null; w = w.parent()) {
+                        if (w == overlay) return NonClientHitRegion.CLIENT;
+                    }
+                }
+            }
+        }
+        if (contains(minimizeButton, logicalX, logicalY, false)) return NonClientHitRegion.MINIMIZE_BUTTON;
+        if (contains(maximizeButton, logicalX, logicalY, false)) return NonClientHitRegion.MAXIMIZE_BUTTON;
+        if (contains(closeButton, logicalX, logicalY, false)) return NonClientHitRegion.CLOSE_BUTTON;
+        return NonClientHitRegion.DRAG_AREA;
+    }
+
+    /// Makes the native button independently keyboard accessible with neutral theme ink.
+    private static Widget button(StandardIcon icon, String name, Runnable action, float width, float height) {
+        return ActionButton.of("", action).leadingIcon(icon)
+                .variant(org.glavo.oruto.widgets.theme.ControlVariant.PRIMARY)
+                .controlStyle(ControlStyle.QUIET)
+                .size(org.glavo.oruto.widgets.theme.ControlSize.S)
+                .semanticName(name).fixedSize(width, height);
+    }
+
+    /// Binds only after the initial geometry is committed.
+    @Override
+    protected Widget build(BuildContext cx) {
+        var env = cx.environment();
+        @Nullable var adapter = capability;
+        var reserved = adapter == null ? Rect.EMPTY : adapter.captionControlsInset();
+        if (adapter != null) {
+            var guard = cx.mountGuard();
+            cx.runtime().scheduleAfterCommit(() -> {
+                if (!guard.isAlive()) return;
+                adapter.setHitTestHandler(this::hitTest);
+                adapter.setTitlebarMode(TitlebarMode.MERGED);
+                cx.scope().onDispose(() -> {
+                    try {
+                        adapter.setHitTestHandler(null);
+                        adapter.setTitlebarMode(TitlebarMode.SYSTEM);
+                    } catch (IllegalStateException retired) {
+                        // A native close can retire the surface before the UI tree.
+                    }
+                });
+            });
+        }
+        var activeTheme = Theme.from(env);
+        float w = Math.max(44, reserved.width() / 3);
+        float h = Math.max(40, Math.max(reserved.height(),
+                activeTheme.height(org.glavo.oruto.widgets.theme.ControlSize.M) + 8));
+        minimizeButton = button(StandardIcon.WINDOW_MINIMIZE, "Minimize", () -> minimize.run(), w, h);
+        var maximizeSlot = Switch.of(maximized, isMax -> {
+            var current = button(isMax ? StandardIcon.WINDOW_RESTORE : StandardIcon.WINDOW_MAXIMIZE,
+                    isMax ? "Restore" : "Maximize", () -> maximize.run(), w, h);
+            maximizeButton = current;
+            return current;
+        });
+        closeButton = button(StandardIcon.WINDOW_CLOSE, "Close", () -> close.run(), w, h);
+        boolean right = env.get(PlatformEtiquette.KEY).windowControlsOnRight();
+        var buttons = right ? Row.create().children(minimizeButton, maximizeSlot, closeButton)
+                : Row.create().children(closeButton, minimizeButton, maximizeSlot);
+        var content = new ArrayList<Widget>();
+        if (!right) content.add(buttons);
+        if (leading != null) content.add(Box.create().style(s -> s.paddingInline(4).paddingBlock(4))
+                .child(new ContentSlot(leading)));
+        var caption = Box.create().clipContent(true).style(s -> s.paddingInline(14));
+        if (env.containsLocal(TextWidget.FONTS)) {
+            var label = TextWidget.of(title).maxLines(1);
+            label.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(label.environment()).palette().textPrimary()));
+            caption.child(label);
+        }
+        content.add(FlexItem.grow(1).applyTo(caption));
+        if (trailing != null) content.add(Box.create().style(s -> s.paddingInline(8).paddingBlock(4))
+                .child(new ContentSlot(trailing)));
+        if (right) content.add(buttons);
+        var divider = Box.create().height(1);
+        divider.style(s -> s.bind(StyleKey.BACKGROUND, () -> {
+            var current = Theme.from(divider.environment());
+            return Brush.solid(current.appearance() == org.glavo.oruto.widgets.theme.ThemeAppearance.HIGH_CONTRAST
+                    ? current.palette().border() : current.palette().borderSubtle());
+        }));
+        var bar = Row.create().gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(content.toArray(Widget[]::new));
+        var root = Box.create().child(org.glavo.oruto.core.widgets.Column.create()
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(bar, divider));
+        root.style(s -> s.bind(StyleKey.BACKGROUND,
+                () -> Brush.solid(Theme.from(root.environment()).palette().surface())));
+        return root;
+    }
+}

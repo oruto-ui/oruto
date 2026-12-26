@@ -1,15 +1,15 @@
 /// Interactive Plotly-style scientific and business charts with primitive data columns and vector scene output.
-module cloud.oruto.charts {
+module org.glavo.oruto.charts {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
-    requires transitive cloud.oruto.scene;
-    requires transitive cloud.oruto.text;
-    requires transitive cloud.oruto.core;
-    requires transitive cloud.oruto.widgets;
-    requires transitive cloud.oruto.scene3d;
+    requires transitive org.glavo.oruto.base;
+    requires transitive org.glavo.oruto.scene;
+    requires transitive org.glavo.oruto.text;
+    requires transitive org.glavo.oruto.core;
+    requires transitive org.glavo.oruto.widgets;
+    requires transitive org.glavo.oruto.scene3d;
 
-    exports cloud.oruto.charts;
-    exports cloud.oruto.charts.data;
-    exports cloud.oruto.charts.scale;
-    exports cloud.oruto.charts.trace;
+    exports org.glavo.oruto.charts;
+    exports org.glavo.oruto.charts.data;
+    exports org.glavo.oruto.charts.scale;
+    exports org.glavo.oruto.charts.trace;
 }

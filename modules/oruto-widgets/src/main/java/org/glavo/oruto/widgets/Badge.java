@@ -1,0 +1,133 @@
+package org.glavo.oruto.widgets;
+
+import org.glavo.oruto.base.geometry.*;
+import org.glavo.oruto.core.control.*;
+import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.core.layout.*;
+import org.glavo.oruto.core.semantics.*;
+import org.glavo.oruto.scene.*;
+import org.glavo.oruto.text.*;
+import org.glavo.oruto.widgets.icon.*;
+import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.base.reactive.ReadableIntSignal;
+import java.util.function.*;
+import org.jetbrains.annotations.*;
+
+/// Non-interactive status pill, count or dot.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class Badge extends FormControl<Badge> {
+    private final Supplier<String> source;
+    private final Tone tone;
+    private BadgeVariant variant = BadgeVariant.SOFT;
+    private ControlSize size = ControlSize.S;
+    private @Nullable StandardIcon icon;
+    private boolean showZero, dot;
+    private String text = "";
+
+    private Badge(Supplier<String> source, Tone tone) {
+        super(new Skin());
+        this.source = source;
+        this.tone = tone;
+        focusable(false);
+        hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+    }
+
+    public static Badge of(String text) { return of(text, Tone.NEUTRAL); }
+    public static Badge of(String text, Tone tone) { return bind(() -> text, tone); }
+    public static Badge bind(Supplier<String> text, Tone tone) { return new Badge(text, tone); }
+    public static Badge count(int count) { return counter(() -> count, 99); }
+    public static Badge count(ReadableIntSignal count, int max) { return counter(count::get, max); }
+
+    private static Badge counter(IntSupplier count, int max) {
+        if (max < 1) throw new IllegalArgumentException("Expected positive cap");
+        return bind(() -> {
+            int n = count.getAsInt();
+            return n <= 0 ? "" : n > max ? max + "+" : Integer.toString(n);
+        }, Tone.ACCENT);
+    }
+
+    public static Badge dot(Tone tone) {
+        var badge = of("", tone);
+        badge.dot = true;
+        return badge;
+    }
+
+    public Badge variant(BadgeVariant value) { variant = value; return this; }
+    public Badge icon(@Nullable StandardIcon value) { icon = value; return this; }
+    public Badge size(ControlSize value) { size = value; return this; }
+    public Badge showZero(boolean value) { showZero = value; return this; }
+
+    /// Displayed label after count formatting and zero suppression.
+    public String label() { return isMounted() ? text : readLabel(); }
+
+    /// Semantic color family.
+    public Tone tone() { return tone; }
+
+    /// Surface treatment.
+    public BadgeVariant variant() { return variant; }
+
+    /// Requested badge size.
+    public ControlSize size() { return size; }
+
+    /// Optional leading icon.
+    public @Nullable StandardIcon icon() { return icon; }
+
+    /// Whether the badge displays only a dot.
+    public boolean isDot() { return dot; }
+
+    @Override void activate(@Nullable PartId part) {}
+    @Override public @Nullable SemanticRole semanticRole() { return hidden() ? null : SemanticRole.STATUS; }
+    @Override public String semanticName() { return text; }
+    private boolean hidden() { return !dot && text.isEmpty() && icon == null; }
+
+    /// Applies the empty-count presentation to the latest source value.
+    private String readLabel() {
+        String value = source.get();
+        return showZero && value.isEmpty() ? "0" : value;
+    }
+
+    @Override protected void onMount() {
+        super.onMount();
+        watchLayout(() -> text = readLabel());
+    }
+
+    @NotNullByDefault
+    private static final class Skin implements ControlSkin<Badge> {
+        private @Nullable TextLayoutResult label;
+        private float span;
+
+        @Override public LayoutMetrics measure(Badge c, LayoutContext cx, BoxConstraints limits) {
+            if (c.hidden()) return c.preferred(limits, 0, 0);
+            if (c.dot) return c.preferred(limits, 8, 8);
+            label = c.shape(c.text, 0, cx.writingMode(), c.theme().fontSize(c.size), Float.POSITIVE_INFINITY, 600);
+            span = (label == null ? 7f * c.text.length() : c.advance(label)) + (c.icon == null ? 0 : 16);
+            float block = c.theme().height(c.size) - 4;
+            return c.preferred(limits, Math.max(block, span + 14), block);
+        }
+
+        @Override public void paint(Badge c, Canvas canvas, Rect box, float scale) {
+            if (c.hidden() || box.isEmpty()) return;
+            var p = c.theme().palette();
+            var accent = ToneColors.accentColor(c.tone, p);
+            if (c.dot) {
+                canvas.fillCircle(box.centerX(), box.centerY(), 4, Brush.solid(accent));
+                return;
+            }
+            var pill = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 999);
+            boolean solid = c.variant == BadgeVariant.SOLID;
+            if (solid) canvas.fillRoundedRect(pill, Brush.solid(accent));
+            else {
+                if (c.variant == BadgeVariant.SOFT) canvas.fillRoundedRect(pill, Brush.solid(ToneColors.softFill(c.tone, c.theme())));
+                canvas.strokeRoundedRect(pill, 1, Brush.solid(c.variant == BadgeVariant.OUTLINE ? accent
+                        : ToneColors.softBorder(c.tone, c.theme())));
+            }
+            var ink = solid ? ToneColors.onSolidColor(c.tone, p) : accent;
+            float start = (c.length(box) - span) / 2;
+            canvas.withClip(box, clip -> {
+                if (c.icon != null) VectorIcons.paint(clip, c.icon, c.slot(box, start, 12, 12), ink, 1.5f);
+                c.text(clip, box, start + (c.icon == null ? 0 : 16), label, ink);
+            });
+        }
+    }
+}

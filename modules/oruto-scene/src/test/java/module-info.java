@@ -1,5 +1,5 @@
-open module cloud.oruto.scene.tests {
+open module org.glavo.oruto.scene.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
-    requires cloud.oruto.scene;
+    requires org.glavo.oruto.scene;
 }

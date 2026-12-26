@@ -1,10 +1,10 @@
 /// Metal device provider using system frameworks.
 @SuppressWarnings("module")
-module cloud.oruto.gpu.metal {
+module org.glavo.oruto.gpu.metal {
     requires static org.jetbrains.annotations;
-    requires cloud.oruto.shader;
-    requires transitive cloud.oruto.spi;
+    requires org.glavo.oruto.shader;
+    requires transitive org.glavo.oruto.spi;
 
-    exports cloud.oruto.gpu.metal;
-    provides cloud.oruto.spi.gpu.GpuHalProvider with cloud.oruto.gpu.metal.MetalGpuHalProvider;
+    exports org.glavo.oruto.gpu.metal;
+    provides org.glavo.oruto.spi.gpu.GpuHalProvider with org.glavo.oruto.gpu.metal.MetalGpuHalProvider;
 }

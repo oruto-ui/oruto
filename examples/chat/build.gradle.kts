@@ -3,8 +3,8 @@ plugins {
 }
 
 exampleApp {
-    mainModule.set("cloud.oruto.example.chat")
-    mainClass.set("cloud.oruto.example.chat.ChatAppMain")
+    mainModule.set("org.glavo.oruto.example.chat")
+    mainClass.set("org.glavo.oruto.example.chat.ChatAppMain")
     i18nClass.set("ChatMessages")
 }
 

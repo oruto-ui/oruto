@@ -1,6 +1,6 @@
-open module cloud.oruto.tui.tests {
+open module org.glavo.oruto.tui.tests {
     requires static org.jetbrains.annotations;
-    requires cloud.oruto.tui;
-    requires cloud.oruto.charts;
+    requires org.glavo.oruto.tui;
+    requires org.glavo.oruto.charts;
     requires org.junit.jupiter.api;
 }

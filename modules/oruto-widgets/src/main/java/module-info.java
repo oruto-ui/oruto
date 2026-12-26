@@ -1,12 +1,12 @@
 /// Lookless desktop controls and typed theme tokens.
-module cloud.oruto.widgets {
+module org.glavo.oruto.widgets {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.core;
-    requires transitive cloud.oruto.svg;
+    requires transitive org.glavo.oruto.core;
+    requires transitive org.glavo.oruto.svg;
 
-    exports cloud.oruto.widgets;
-    exports cloud.oruto.widgets.theme;
-    exports cloud.oruto.widgets.icon;
-    exports cloud.oruto.widgets.collection;
-    exports cloud.oruto.widgets.editor;
+    exports org.glavo.oruto.widgets;
+    exports org.glavo.oruto.widgets.theme;
+    exports org.glavo.oruto.widgets.icon;
+    exports org.glavo.oruto.widgets.collection;
+    exports org.glavo.oruto.widgets.editor;
 }

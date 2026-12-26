@@ -21,15 +21,15 @@ dependencies {
     testImplementation(project(":oruto-charts"))
 }
 
-val demoClass = "cloud.oruto.tui.demo.TuiShowcaseMain"
+val demoClass = "org.glavo.oruto.tui.demo.TuiShowcaseMain"
 
 tasks.register<JavaExec>("runTuiDemo") {
     group = "application"
     description = "Run the interactive Oruto terminal UI showcase."
     classpath(tasks.jar, configurations.runtimeClasspath, demoNative)
-    mainModule.set("cloud.oruto.tui")
+    mainModule.set("org.glavo.oruto.tui")
     mainClass.set(demoClass)
-    jvmArgs("--illegal-native-access=deny", "--enable-native-access=cloud.oruto.tui.nativeio")
+    jvmArgs("--illegal-native-access=deny", "--enable-native-access=org.glavo.oruto.tui.nativeio")
     standardInput = System.`in`
 }
 

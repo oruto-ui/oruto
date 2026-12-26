@@ -1,6 +1,6 @@
 # Oruto Architecture
 
-**Oruto** (`cloud.oruto`, https://oruto.cloud) is a pure-Java, cross-platform, high-performance, low-footprint UI framework built on **Java 25** and **JPMS**.
+**Oruto** (`org.glavo.oruto`) is a pure-Java, cross-platform, high-performance, low-footprint UI framework built on **Java 25** and **JPMS**.
 
 ---
 
@@ -56,38 +56,47 @@
 
 ### 2.2 Acyclic Module Graph
 
+Published projects live under `modules/` and internal tools under `internal/`.
+Both use flat Gradle paths such as `:oruto-core` and `:oruto-arch-checks`.
+The example projects use `:examples:common`, `:examples:gallery` and `:examples:chat`.
+Run the gallery with `./gradlew :examples:gallery:runGallery` or launch the chat with `./gradlew :examples:chat:run`.
+
 ```text
-Implemented — Core & Linker-Free (22 modules guarded by :oruto-arch-checks):
+Implemented — Core & Linker-Free (26 modules guarded by :oruto-arch-checks):
   spi             ──► base
   i18n            ──► base                 (build-time MF2/Fluent codegen)
   font / image    ──► base, spi
   text            ──► base, font, spi
   scene           ──► base, spi
+  svg             ──► base, scene
   shader          ──► base
   print           ──► base, font, scene, spi (widget-free pure-Java vector PDF)
   render-cpu      ──► scene, spi
   render-gpu      ──► scene, spi
   core            ──► base, font, text, image, scene, spi
   widgets         ──► core
+  theme-spectrum2 ──► widgets
   charts          ──► base, scene, text, core, widgets
   3d              ──► base, spi, scene, core (math, meshes, picking, SW/GPU Z-buffer, Viewport3D)
   devtools        ──► core, scene
   webview         ──► core, spi
   test            ──► core, render-cpu
+  app             ──► core, widgets, svg, render-cpu, render-gpu, base, spi, font, text, image, scene
+  tui             ──► base, spi, font, text, scene, core, widgets
   platform-web    ──► spi, scene, render-cpu, image
-  demo            ──► core, i18n, widgets, charts, 3d, print, devtools, webview, render-cpu, render-gpu, platform-web
-  example-common  ──► core, widgets, i18n, font, text, image
-  example-chat    ──► example-common
+  examples/gallery ──► core, i18n, widgets, charts, 3d, print, devtools, webview, render-cpu, render-gpu, platform-web
+  examples/common  ──► core, widgets, i18n, font, text, image
+  examples/chat    ──► examples/common
 
-Implemented — Native FFM Backends (9 modules guarded by :oruto-arch-checks):
+Implemented — Native FFM Backends (11 modules guarded by :oruto-arch-checks):
   platform-{win32,macos,xdg,kms} ──► spi  (image where clipboard/tray needs PNG)
   gpu-{d3d11,vulkan,metal,gl}    ──► spi, shader
+  tui-native                     ──► tui, win32-abi
   output-spout                   ──► spi
   webview-system                 ──► webview
 
 Planned Optional Modules:
   webview-jcef    ──► webview              (JVM-only JBR/jcefmaven OSR bridge; isolated outside AOT/desktop-free set)
-  tui             ──► core, widgets        (ANSI/VT terminal skins & cell-diff renderer)
   remote-codec    ──► scene, spi           (portable SceneDelta wire codec)
 ```
 
@@ -188,7 +197,7 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for CP
 
 ### 7.1 Multi-Modal Input & Unified Controller Stack
 - **Pointers, Touch, Stylus, & Keyboards**: Unified `PointerEvent` (mouse, touch, pen tip/eraser, scroll/momentum, coalesced history, borrow-only `RoutedEventContext` cursor, versioned hit-testing against committed `HitTestSnapshot` to reject stale speculative clicks) and `KeyEvent` (`PhysicalKey` scancodes, multi-stroke `KeyChordMatcher`).
-- **Controllers (`cloud.oruto.spi.controller` + `ControllerRouter`)**:
+- **Controllers (`org.glavo.oruto.spi.controller` + `ControllerRouter`)**:
   - Positional `GamepadButton` (`SOUTH`/`EAST`/`WEST`/`NORTH` avoiding Nintendo/Xbox label inversion), normalized `GamepadAxis` (`+Y` down), `ControllerGlyphStyle` (`XBOX`/`PLAYSTATION`/`NINTENDO`/`STEAM_DECK`/`GENERIC`), configurable `ConfirmButtonPolicy`, built-in SDL **`GameControllerDb`** (`gamecontrollerdb.txt` parser), **`RadialDeadzone`**, **`StickNavigationRepeater`**, and semantic **`UiNavigationAction`** (`UP`/`DOWN`/`LEFT`/`RIGHT`/`CONFIRM`/`CANCEL`/`PAGE_PREV`/`PAGE_NEXT`/etc.).
   - Zero-bundle native drivers with zero idle polling: **Win32** (`XInput` + `RawInput/HID` with `IG_` & Steam virtual-gamepad dedup + opportunistic `GameInput` probe), **macOS** (`GameController.framework` `GCController`), **Linux/BSD** (`evdev` + `inotify` + `EVIOCSFF` rumble inside `XdgEventLoop`), and **Web** (`navigator.getGamepads()` + `dual-rumble`).
   - Reactive **`Environment.INPUT_MODALITY`** (`MOUSE_KEYBOARD`/`TOUCH`/`GAMEPAD`) drives console-grade focus rings and dynamic glyph hint bars; `ServiceLoader`-discovered **`ControllerProvider`** (with `suppressesOsDrivers()`) enables optional external plugins such as native Steamworks `ISteamInput` Action Sets without bundling proprietary SDKs.
@@ -247,10 +256,10 @@ Embedded content exposes one `Linker`-free, `java.desktop`-free **`oruto-webview
 | Browser-presented JVM (`WebGPU -> WebGL2 -> Raster PNG` ladder) & opt-in Native Web Mirroring | **Implemented** | `platform-web` |
 | Headless virtual outputs, GPU shared texture export/import, zero-`Spout.dll` Spout2 | **Implemented** | `spi`, `core`, `gpu-*`, `output-spout` |
 | Hybrid composition (`NativeViewHost` & `ExternalSurface` OSR) + zero-bundle system WebViews | **Implemented** | `webview`, `webview-system` |
-| DevTools, headless test harness, architecture & AOT metadata guardrails, 3-OS CI, opt-in GraalVM 25 `native-image.yml`, unified demo & examples | **Implemented** | `devtools`, `test`, `arch-checks`, `demo`, `example-*` |
+| DevTools, headless test harness, architecture & AOT metadata guardrails, 3-OS CI, opt-in GraalVM 25 `native-image.yml`, gallery and chat examples | **Implemented** | `devtools`, `test`, `arch-checks`, `examples/gallery`, `examples/chat` |
 | Optional JCEF / JBR OSR bridge (`:oruto-webview-jcef`) | **Planned (Next)** | `webview-jcef` |
 | Browser-grade typography (Section 5: `FontManager`/`mmap`, `GSUB 5–8`/`GPOS 3–8`, Indic/USE, `WOFF2`, `CBDT`/`sbix`, hinting) | **Phases 1–3, web fonts and static subsetting** | `font`, `text`, `core`, `render-*`, `platform-*` |
-| Build-time localization, CLDR plurals and live locale changes | **Implemented** | `i18n`, `demo`, `example-chat` |
+| Build-time localization, CLDR plurals and live locale changes | **Implemented** | `i18n`, `examples/gallery`, `examples/chat` |
 | Terminal UI (`oruto-tui`), HDR / `EXACT_BYPASS` / YUV underlays, `Syphon`/`PipeWire`, `MediaSessionHost`, Tier-3 targets | **Planned / Exploratory** | Optional SPI extensions |
 
 ### 10.2 Engineering Budgets
@@ -259,16 +268,16 @@ Embedded content exposes one `Linker`-free, `java.desktop`-free **`oruto-webview
 - **Explicit Memory Accounting**: Separately budgeted across Java heap, `mmap` font slices, bounded LRU atlases, and swapchain surfaces (`16 KiB` L1 CPU tile vs. explicit framebuffer size).
 
 ### 10.3 Tier-2 AOT & Minimal Runtime Packaging
-- **Always-On Static Guardrails (`:oruto-arch-checks`)**: `AotMetadataGuardrailsTest` validates every `META-INF/native-image/cloud.oruto/<module>/reachability-metadata.json` schema/ABI signature/uniqueness, confirms all 9 native FFM backends declare foreign metadata, verifies classpath resources are covered by `resources` globs, and ensures `ServiceLoader` calls use constant `Class` literals with public zero-arg providers in `< 1s` on standard OpenJDK 25.
+- **Always-On Static Guardrails (`:oruto-arch-checks`)**: `AotMetadataGuardrailsTest` validates every `META-INF/native-image/org.glavo.oruto/<module>/reachability-metadata.json` schema/ABI signature/uniqueness, confirms all 11 native FFM backends declare foreign metadata, verifies classpath resources are covered by `resources` globs, and ensures `ServiceLoader` calls use constant `Class` literals with public zero-arg providers in `< 1s` on standard OpenJDK 25.
 - **Regular `./gradlew check` stays fast**: Neither `./gradlew check` nor `.github/workflows/ci.yml` invokes `native-image`.
-- **Opt-In GraalVM 25 Native Binary**: Run `./gradlew :oruto-demo:buildNativeImage -Poruto.native.quick=true -Poruto.native.threads=4` (or `:examples:example-chat:buildNativeImage`) with `GRAALVM_HOME` set, or trigger `.github/workflows/native-image.yml` manually / via `v*` release tags.
-  On Windows, `oruto-demo.exe` launches without a console by default. Add `-Poruto.native.console=true` when building to see `--help` and diagnostics directly in a terminal.
-  Both native image tasks accept extra options after the defaults and before `-jar`, for example `./gradlew :oruto-demo:buildNativeImage "-Poruto.native.args=-O3 -march=native"`.
-  Separate options with spaces and use single or double quotes around values containing spaces, as in `"-Poruto.native.args=-Dapp.name='Oruto Demo' -O2"`. Changing these options invalidates the task's up-to-date check.
-- **Fast Local `jlink` Bundle (OpenJDK 25)**: Run `./gradlew :oruto-demo:buildJlinkImage` to build a `java.desktop`-free custom runtime (`java.base,java.net.http,jdk.management`) in seconds with launcher scripts using Oruto's compact G1 heap flags.
+- **Opt-In GraalVM 25 Native Binary**: Run `./gradlew :examples:gallery:buildNativeImage -Poruto.native.quick=true -Poruto.native.threads=4` (or `:examples:chat:buildNativeImage`) with `GRAALVM_HOME` set, or trigger `.github/workflows/native-image.yml` manually / via `v*` release tags.
+  The gallery binary is written to `examples/gallery/build/native/`. On Windows, `oruto-gallery.exe` launches without a console by default. Add `-Poruto.native.console=true` when building to see `--help` and diagnostics directly in a terminal.
+  Both native image tasks accept extra options after the defaults and before `-jar`, for example `./gradlew :examples:gallery:buildNativeImage "-Poruto.native.args=-O3 -march=native"`.
+  Separate options with spaces and use single or double quotes around values containing spaces, as in `"-Poruto.native.args=-Dapp.name='Oruto Gallery' -O2"`. Changing these options invalidates the task's up-to-date check.
+- **Fast Local `jlink` Bundle (OpenJDK 25)**: Run `./gradlew :examples:gallery:buildJlinkImage` to build a `java.desktop`-free custom runtime (`java.base,java.net.http,jdk.management`) in seconds with launcher scripts using Oruto's compact G1 heap flags. Launch `run-oruto-gallery.bat` or `run-oruto-gallery.sh` in `examples/gallery/build/jlink/oruto-gallery/`.
 
 ### Compact desktop JVM settings
 
-For interactive desktop launches with G1, the demo uses
+For interactive desktop launches with G1, the gallery uses
 `-XX:InitialHeapSize=16m -XX:MinHeapFreeRatio=15 -XX:MaxHeapFreeRatio=35 -XX:G1PeriodicGCInterval=15000`.
 These settings favor returning unused heap during idle periods while leaving the maximum heap elastic.

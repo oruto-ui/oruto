@@ -1,7 +1,7 @@
-module cloud.oruto.render.gpu {
+module org.glavo.oruto.render.gpu {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.scene;
-    requires transitive cloud.oruto.spi;
+    requires transitive org.glavo.oruto.scene;
+    requires transitive org.glavo.oruto.spi;
 
-    exports cloud.oruto.render.gpu;
+    exports org.glavo.oruto.render.gpu;
 }

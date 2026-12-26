@@ -1,10 +1,10 @@
 /// Structured UI shaders, offline bundles and portable target code.
-module cloud.oruto.shader {
+module org.glavo.oruto.shader {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
+    requires transitive org.glavo.oruto.base;
 
-    exports cloud.oruto.shader.ir;
-    exports cloud.oruto.shader.emit;
-    exports cloud.oruto.shader.bundle;
-    exports cloud.oruto.shader.ui;
+    exports org.glavo.oruto.shader.ir;
+    exports org.glavo.oruto.shader.emit;
+    exports org.glavo.oruto.shader.bundle;
+    exports org.glavo.oruto.shader.ui;
 }

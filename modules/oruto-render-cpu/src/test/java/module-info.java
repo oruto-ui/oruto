@@ -1,8 +1,8 @@
-open module cloud.oruto.render.cpu.tests {
+open module org.glavo.oruto.render.cpu.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
-    requires cloud.oruto.render.cpu;
-    requires cloud.oruto.image;
-    requires cloud.oruto.core;
+    requires org.glavo.oruto.render.cpu;
+    requires org.glavo.oruto.image;
+    requires org.glavo.oruto.core;
     requires jdk.management;
 }

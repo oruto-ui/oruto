@@ -1,0 +1,2 @@
+org.glavo.oruto.gpu.gl.GlGpuHalProvider
+org.glavo.oruto.gpu.gl.GlesGpuHalProvider

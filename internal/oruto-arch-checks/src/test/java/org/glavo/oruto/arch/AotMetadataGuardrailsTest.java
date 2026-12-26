@@ -1,0 +1,554 @@
+package org.glavo.oruto.arch;
+
+import java.io.File;
+import java.io.IOException;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.CodeElement;
+import java.lang.classfile.Instruction;
+import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.module.ModuleDescriptor;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Fast, zero-dependency static guardrails ensuring GraalVM 25 AOT readiness on standard OpenJDK 25.
+@NotNullByDefault
+class AotMetadataGuardrailsTest {
+    /// Allowed GraalVM 25 unified reachability metadata top-level schema keys.
+    private static final @Unmodifiable Set<String> VALID_TOP_KEYS = Set.of(
+            "foreign", "resources", "reflection", "jni", "bundles", "serialization", "proxies");
+
+    /// Canonical C ABI type tokens permitted in foreign downcall/upcall descriptors.
+    private static final @Unmodifiable Set<String> VALID_ABI_TYPES = Set.of(
+            "void", "char", "short", "int", "long", "long long", "float", "double", "void*");
+
+    /// Resource lookup method names scanned in bytecode.
+    private static final @Unmodifiable Set<String> RESOURCE_LOOKUPS = Set.of(
+            "getResource", "getResourceAsStream");
+
+    /// Root repository directory supplied by Gradle.
+    private static Path repoRoot() {
+        return Path.of(System.getProperty("oruto.root", "."));
+    }
+
+    /// GraalVM 25 expects the C layout for a single byte, including inside structures.
+    @Test
+    void usesCharForByteLayouts() {
+        assertTrue(isValidAbiType("char"));
+        assertFalse(isValidAbiType("byte"));
+        assertFalse(isValidAbiType("struct(int,byte)"));
+    }
+
+    /// Validates JSON syntax, canonical paths, ABI tokens, and duplicate-free foreign descriptors across all modules.
+    @Test
+    void validatesAllReachabilityMetadataFiles() throws IOException {
+        Path root = repoRoot();
+        var metadataFiles = findMetadataFiles(root);
+        assertFalse(metadataFiles.isEmpty(), "Expected reachability-metadata.json files in repository");
+
+        for (Path file : metadataFiles) {
+            Path rel = root.relativize(file);
+            String norm = rel.toString().replace('\\', '/');
+            String moduleName = moduleDirNameFromRelative(norm);
+            assertNotNull(moduleName, "Unexpected metadata path: " + norm);
+            String expectedSuffix = "/src/main/resources/META-INF/native-image/org.glavo.oruto/"
+                    + moduleName + "/reachability-metadata.json";
+            assertTrue(norm.endsWith(expectedSuffix), "Non-canonical metadata path: " + norm);
+
+            String text = Files.readString(file, StandardCharsets.UTF_8);
+            Object parsed = new JsonParser(text).parseRoot();
+            assertInstanceOf(Map.class, parsed, "Root must be a JSON object: " + norm);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> obj = (Map<String, Object>) parsed;
+
+            for (String key : obj.keySet()) {
+                assertTrue(VALID_TOP_KEYS.contains(key), "Invalid top-level key '" + key + "' in " + norm);
+            }
+            if (obj.containsKey("foreign")) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> foreign = (Map<String, Object>) obj.get("foreign");
+                validateForeignList(norm, foreign, "downcalls");
+                validateForeignList(norm, foreign, "upcalls");
+            }
+            if (obj.containsKey("resources")) {
+                assertInstanceOf(List.class, obj.get("resources"), "'resources' must be an array in " + norm);
+                @SuppressWarnings("unchecked")
+                List<Object> resources = (List<Object>) obj.get("resources");
+                for (Object item : resources) {
+                    assertInstanceOf(Map.class, item, "Each resource entry must be an object in " + norm);
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> entry = (Map<String, Object>) item;
+                    assertInstanceOf(String.class, entry.get("glob"), "Resource entry missing string 'glob' in " + norm);
+                }
+            }
+        }
+    }
+
+    /// Every native FFM backend module must provide a valid metadata file with non-empty foreign downcalls.
+    @Test
+    void everyNativeBackendDeclaresForeignMetadata() throws IOException {
+        Path root = repoRoot();
+        String[] dirs = System.getProperty("oruto.backends").split(File.pathSeparator);
+        assertEquals(11, dirs.length, "Expected 11 native backend modules");
+        for (String dir : dirs) {
+            Path classesDir = Path.of(dir);
+            String moduleName = readModuleName(classesDir);
+            String moduleRel = moduleDirForJpms(moduleName);
+            String leafName = Path.of(moduleRel).getFileName().toString();
+            Path meta = root.resolve(moduleRel)
+                    .resolve("src/main/resources/META-INF/native-image/org.glavo.oruto")
+                    .resolve(leafName)
+                    .resolve("reachability-metadata.json");
+            assertTrue(Files.isRegularFile(meta), "Missing reachability-metadata.json for " + moduleName + " at " + meta);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> obj = (Map<String, Object>) new JsonParser(Files.readString(meta, StandardCharsets.UTF_8)).parseRoot();
+            assertTrue(obj.containsKey("foreign"), "Missing 'foreign' section in " + meta);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> foreign = (Map<String, Object>) obj.get("foreign");
+            @SuppressWarnings("unchecked")
+            List<Object> downcalls = (List<Object>) foreign.get("downcalls");
+            assertNotNull(downcalls, "Missing 'downcalls' in " + meta);
+            assertFalse(downcalls.isEmpty(), "Empty 'downcalls' in " + meta);
+        }
+    }
+
+    /// Modules invoking getResource/getResourceAsStream must declare resource globs covering every runtime asset.
+    @Test
+    void classpathResourcesAreCoveredByMetadata() throws IOException {
+        Path root = repoRoot();
+        var allDirs = new ArrayList<String>();
+        allDirs.addAll(List.of(System.getProperty("oruto.classes").split(File.pathSeparator)));
+        allDirs.addAll(List.of(System.getProperty("oruto.backends").split(File.pathSeparator)));
+
+        for (String dir : allDirs) {
+            Path classesDir = Path.of(dir);
+            if (!usesResourceLookup(classesDir)) continue;
+            String moduleName = readModuleName(classesDir);
+            String moduleRel = moduleDirForJpms(moduleName);
+            String moduleLeaf = Path.of(moduleRel).getFileName().toString();
+            Path resRoot = root.resolve(moduleRel).resolve("src/main/resources");
+            if (!Files.isDirectory(resRoot)) continue;
+
+            var runtimeFiles = new ArrayList<String>();
+            try (var stream = Files.walk(resRoot)) {
+                for (Path p : stream.filter(Files::isRegularFile).toList()) {
+                    String rel = resRoot.relativize(p).toString().replace('\\', '/');
+                    if (rel.startsWith("META-INF/")) continue;
+                    if (rel.endsWith("OFL.txt") || rel.endsWith("LICENSE.txt") || rel.contains("LICENSE-")) continue;
+                    runtimeFiles.add(rel);
+                }
+            }
+            if (runtimeFiles.isEmpty()) continue;
+
+            Path meta = resRoot.resolve("META-INF/native-image/org.glavo.oruto")
+                    .resolve(moduleLeaf)
+                    .resolve("reachability-metadata.json");
+            assertTrue(Files.isRegularFile(meta),
+                    "Module " + moduleName + " loads resources " + runtimeFiles + " but lacks " + meta);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> obj = (Map<String, Object>) new JsonParser(Files.readString(meta, StandardCharsets.UTF_8)).parseRoot();
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> entries = (List<Map<String, Object>>) obj.get("resources");
+            assertNotNull(entries, "Missing 'resources' section in " + meta);
+
+            var patterns = entries.stream()
+                    .map(e -> globToPattern((String) e.get("glob")))
+                    .toList();
+            for (String rf : runtimeFiles) {
+                boolean matched = patterns.stream().anyMatch(p -> p.matcher(rf).matches());
+                assertTrue(matched, "Runtime resource '" + rf + "' in " + moduleName + " is not covered by " + meta);
+            }
+        }
+    }
+
+    /// Verifies ServiceLoader.load uses constant Class literals and every service provider has a public no-arg constructor.
+    @Test
+    void serviceLoaderCallsAndProvidersAreAotSafe() throws IOException {
+        Path root = repoRoot();
+        var classBytesByName = new HashMap<String, byte[]>();
+        var violations = new TreeSet<String>();
+        var allDirs = new ArrayList<String>();
+        allDirs.addAll(List.of(System.getProperty("oruto.classes").split(File.pathSeparator)));
+        allDirs.addAll(List.of(System.getProperty("oruto.backends").split(File.pathSeparator)));
+
+        for (String dir : allDirs) {
+            Path classesDir = Path.of(dir);
+            try (var files = Files.walk(classesDir)) {
+                for (Path p : files.filter(f -> f.toString().endsWith(".class")).toList()) {
+                    byte[] bytes = Files.readAllBytes(p);
+                    var model = ClassFile.of().parse(bytes);
+                    String binaryName = model.thisClass().asInternalName().replace('/', '.');
+                    classBytesByName.put(binaryName, bytes);
+                    for (var method : model.methods()) {
+                        method.code().ifPresent(code -> {
+                            @Nullable CodeElement prev = null;
+                            for (CodeElement el : code) {
+                                if (el instanceof InvokeInstruction inv
+                                        && inv.owner().asInternalName().equals("java/util/ServiceLoader")
+                                        && inv.name().equalsString("load")) {
+                                    boolean literal = prev instanceof ConstantInstruction.LoadConstantInstruction ldc
+                                            && ldc.constantValue() instanceof java.lang.constant.ClassDesc;
+                                    if (!literal) {
+                                        violations.add(binaryName + "." + method.methodName().stringValue()
+                                                + " calls ServiceLoader.load without a constant Class literal");
+                                    }
+                                }
+                                if (el instanceof Instruction) prev = el;
+                            }
+                        });
+                    }
+                }
+            }
+        }
+
+        for (Path svcFile : findServiceFiles(root)) {
+            for (String raw : Files.readAllLines(svcFile, StandardCharsets.UTF_8)) {
+                int comment = raw.indexOf('#');
+                String provider = (comment >= 0 ? raw.substring(0, comment) : raw).trim();
+                if (provider.isEmpty()) continue;
+                byte[] bytes = classBytesByName.get(provider);
+                if (bytes == null) {
+                    violations.add("Service provider not found in compiled classes: " + provider + " (" + svcFile + ")");
+                    continue;
+                }
+                var model = ClassFile.of().parse(bytes);
+                boolean hasPublicNoArg = model.methods().stream().anyMatch(m ->
+                        m.methodName().equalsString("<init>")
+                                && m.methodType().equalsString("()V")
+                                && (m.flags().flagsMask() & ClassFile.ACC_PUBLIC) != 0);
+                if (!hasPublicNoArg) {
+                    violations.add("Service provider lacks public no-arg constructor: " + provider);
+                }
+            }
+        }
+        assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
+    }
+
+    /// Validates a downcalls or upcalls list for ABI tokens and uniqueness.
+    @SuppressWarnings("unchecked")
+    private static void validateForeignList(String file, Map<String, Object> foreign, String listName) {
+        if (!foreign.containsKey(listName)) return;
+        assertInstanceOf(List.class, foreign.get(listName), listName + " must be an array in " + file);
+        var seen = new HashSet<String>();
+        for (Object item : (List<Object>) foreign.get(listName)) {
+            assertInstanceOf(Map.class, item, "Foreign entry must be an object in " + file);
+            var entry = (Map<String, Object>) item;
+            Object retObj = entry.get("returnType");
+            Object paramsObj = entry.get("parameterTypes");
+            assertInstanceOf(String.class, retObj, "Missing returnType in " + file);
+            assertInstanceOf(List.class, paramsObj, "Missing parameterTypes in " + file);
+            String ret = (String) retObj;
+            assertTrue(isValidAbiType(ret), "Invalid returnType '" + ret + "' in " + file);
+            var params = new ArrayList<String>();
+            for (Object p : (List<Object>) paramsObj) {
+                assertInstanceOf(String.class, p, "Parameter type must be string in " + file);
+                String pt = (String) p;
+                assertTrue(isValidAbiType(pt), "Invalid parameterType '" + pt + "' in " + file);
+                params.add(pt);
+            }
+            String optionsKey = entry.containsKey("options") ? String.valueOf(entry.get("options")) : "";
+            String sig = ret + "(" + String.join(",", params) + ")" + optionsKey;
+            assertTrue(seen.add(sig), "Duplicate " + listName + " signature '" + sig + "' in " + file);
+        }
+    }
+
+    /// Accepts canonical C ABI scalars, pointers, and GraalVM 25 by-value {@code struct(...)} descriptors.
+    private static boolean isValidAbiType(String type) {
+        if (VALID_ABI_TYPES.contains(type)) return true;
+        if (type.startsWith("struct(") && type.endsWith(")")) {
+            String inner = type.substring("struct(".length(), type.length() - 1).trim();
+            if (inner.isEmpty()) return false;
+            int depth = 0;
+            int start = 0;
+            for (int i = 0; i <= inner.length(); i++) {
+                char c = i < inner.length() ? inner.charAt(i) : ',';
+                if (c == '(') depth++;
+                else if (c == ')') depth--;
+                else if (c == ',' && depth == 0) {
+                    if (!isValidAbiType(inner.substring(start, i).trim())) return false;
+                    start = i + 1;
+                }
+            }
+            return depth == 0;
+        }
+        return false;
+    }
+
+    /// Checks whether any class inside {@code classesDir} invokes {@code getResource} or {@code getResourceAsStream}.
+    private static boolean usesResourceLookup(Path classesDir) throws IOException {
+        try (var files = Files.walk(classesDir)) {
+            for (Path p : files.filter(f -> f.toString().endsWith(".class")).toList()) {
+                var model = ClassFile.of().parse(Files.readAllBytes(p));
+                for (var method : model.methods()) {
+                    var codeOpt = method.code();
+                    if (codeOpt.isEmpty()) continue;
+                    for (CodeElement el : codeOpt.get()) {
+                        if (el instanceof InvokeInstruction inv && RESOURCE_LOOKUPS.contains(inv.name().stringValue())) {
+                            String owner = inv.owner().asInternalName();
+                            if (owner.equals("java/lang/Class") || owner.equals("java/lang/ClassLoader")
+                                    || owner.equals("java/lang/Module")) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /// Reads the JPMS module name from a compiled classes directory.
+    private static String readModuleName(Path classesDir) throws IOException {
+        try (var in = Files.newInputStream(classesDir.resolve("module-info.class"))) {
+            return ModuleDescriptor.read(in).name();
+        }
+    }
+
+    /// Maps a JPMS module name to its repository-relative directory.
+    private static String moduleDirForJpms(String jpms) {
+        if (jpms.startsWith("org.glavo.oruto.example.")) {
+            return "examples/" + jpms.substring("org.glavo.oruto.example.".length());
+        }
+        if (jpms.equals("org.glavo.oruto.scene3d")) {
+            return "modules/oruto-3d";
+        }
+        if (jpms.equals("org.glavo.oruto.tui.nativeio")) {
+            return "modules/oruto-tui-native";
+        }
+        return "modules/oruto-" + jpms.substring("org.glavo.oruto.".length()).replace('.', '-');
+    }
+
+    /// Extracts module directory leaf name from a normalized relative metadata path.
+    private static @Nullable String moduleDirNameFromRelative(String norm) {
+        int idx = norm.indexOf("/src/main/resources/");
+        if (idx <= 0) return null;
+        return Path.of(norm.substring(0, idx)).getFileName().toString();
+    }
+
+    /// Finds all main reachability-metadata.json files across repository modules.
+    private static List<Path> findMetadataFiles(Path root) throws IOException {
+        var result = new ArrayList<Path>();
+        for (Path base : moduleResourceRoots(root)) {
+            Path metaRoot = base.resolve("META-INF/native-image");
+            if (!Files.isDirectory(metaRoot)) continue;
+            try (var stream = Files.walk(metaRoot)) {
+                stream.filter(p -> p.getFileName().toString().equals("reachability-metadata.json"))
+                        .forEach(result::add);
+            }
+        }
+        return result;
+    }
+
+    /// Finds all main META-INF/services files across repository modules.
+    private static List<Path> findServiceFiles(Path root) throws IOException {
+        var result = new ArrayList<Path>();
+        for (Path base : moduleResourceRoots(root)) {
+            Path svcRoot = base.resolve("META-INF/services");
+            if (!Files.isDirectory(svcRoot)) continue;
+            try (var stream = Files.list(svcRoot)) {
+                stream.filter(Files::isRegularFile).forEach(result::add);
+            }
+        }
+        return result;
+    }
+
+    /// Lists resource roots for published modules and examples.
+    private static List<Path> moduleResourceRoots(Path root) throws IOException {
+        var roots = new ArrayList<Path>();
+        for (String group : List.of("modules", "examples")) {
+            try (var children = Files.list(root.resolve(group))) {
+                children.filter(Files::isDirectory)
+                        .filter(p -> group.equals("examples") || p.getFileName().toString().startsWith("oruto-"))
+                        .map(p -> p.resolve("src/main/resources"))
+                        .filter(Files::isDirectory)
+                        .forEach(roots::add);
+            }
+        }
+        return roots;
+    }
+
+    /// Converts a GraalVM resource glob (`*`, `**`) into a regex pattern.
+    private static Pattern globToPattern(String glob) {
+        var sb = new StringBuilder("^");
+        for (int i = 0; i < glob.length(); i++) {
+            char c = glob.charAt(i);
+            if (c == '*') {
+                if (i + 1 < glob.length() && glob.charAt(i + 1) == '*') {
+                    sb.append(".*");
+                    i++;
+                } else {
+                    sb.append("[^/]*");
+                }
+            } else if ("\\.^$|?+()[]{}".indexOf(c) >= 0) {
+                sb.append('\\').append(c);
+            } else {
+                sb.append(c);
+            }
+        }
+        sb.append('$');
+        return Pattern.compile(sb.toString());
+    }
+
+    /// Minimal strict recursive-descent JSON parser for zero-dependency guardrail checks.
+    @NotNullByDefault
+    private static final class JsonParser {
+        /// Source JSON text.
+        private final String src;
+        /// Current cursor offset.
+        private int pos;
+
+        /// Constructs a parser over {@code src}.
+        JsonParser(String src) {
+            this.src = src;
+        }
+
+        /// Parses one JSON value and rejects trailing non-whitespace tokens.
+        Object parseRoot() {
+            skipWs();
+            Object v = parseValue();
+            skipWs();
+            if (pos != src.length()) throw new IllegalArgumentException("Trailing JSON content at " + pos);
+            return v;
+        }
+
+        /// Parses an object, array, string, boolean, null, or number value.
+        private Object parseValue() {
+            skipWs();
+            if (pos >= src.length()) throw new IllegalArgumentException("Unexpected end of JSON");
+            char c = src.charAt(pos);
+            return switch (c) {
+                case '{' -> parseObject();
+                case '[' -> parseArray();
+                case '"' -> parseString();
+                case 't' -> expectLiteral("true", Boolean.TRUE);
+                case 'f' -> expectLiteral("false", Boolean.FALSE);
+                case 'n' -> expectLiteral("null", "");
+                default -> {
+                    if (c == '-' || (c >= '0' && c <= '9')) yield parseNumber();
+                    throw new IllegalArgumentException("Unexpected JSON char '" + c + "' at " + pos);
+                }
+            };
+        }
+
+        /// Parses a JSON number token.
+        private Number parseNumber() {
+            int start = pos;
+            if (peek('-')) pos++;
+            while (pos < src.length() && Character.isDigit(src.charAt(pos))) pos++;
+            boolean isFloat = false;
+            if (peek('.')) {
+                isFloat = true;
+                pos++;
+                while (pos < src.length() && Character.isDigit(src.charAt(pos))) pos++;
+            }
+            if (peek('e') || peek('E')) {
+                isFloat = true;
+                pos++;
+                if (peek('+') || peek('-')) pos++;
+                while (pos < src.length() && Character.isDigit(src.charAt(pos))) pos++;
+            }
+            String token = src.substring(start, pos);
+            return isFloat ? Double.parseDouble(token) : Long.parseLong(token);
+        }
+
+        /// Parses a JSON object into insertion-ordered map.
+        private Map<String, Object> parseObject() {
+            pos++;
+            var map = new LinkedHashMap<String, Object>();
+            skipWs();
+            if (peek('}')) { pos++; return map; }
+            while (true) {
+                skipWs();
+                String key = parseString();
+                skipWs();
+                expect(':');
+                Object val = parseValue();
+                if (map.put(key, val) != null) {
+                    throw new IllegalArgumentException("Duplicate JSON key '" + key + "'");
+                }
+                skipWs();
+                if (peek(',')) { pos++; continue; }
+                expect('}');
+                return map;
+            }
+        }
+
+        /// Parses a JSON array.
+        private List<Object> parseArray() {
+            pos++;
+            var list = new ArrayList<Object>();
+            skipWs();
+            if (peek(']')) { pos++; return list; }
+            while (true) {
+                list.add(parseValue());
+                skipWs();
+                if (peek(',')) { pos++; continue; }
+                expect(']');
+                return list;
+            }
+        }
+
+        /// Parses a JSON double-quoted string.
+        private String parseString() {
+            expect('"');
+            var sb = new StringBuilder();
+            while (pos < src.length()) {
+                char c = src.charAt(pos++);
+                if (c == '"') return sb.toString();
+                if (c == '\\') {
+                    if (pos >= src.length()) throw new IllegalArgumentException("Unterminated escape");
+                    char esc = src.charAt(pos++);
+                    switch (esc) {
+                        case '"', '\\', '/' -> sb.append(esc);
+                        case 'n' -> sb.append('\n');
+                        case 'r' -> sb.append('\r');
+                        case 't' -> sb.append('\t');
+                        default -> throw new IllegalArgumentException("Unsupported escape \\" + esc);
+                    }
+                } else {
+                    sb.append(c);
+                }
+            }
+            throw new IllegalArgumentException("Unterminated JSON string");
+        }
+
+        /// Matches a literal keyword.
+        private Object expectLiteral(String lit, Object value) {
+            if (!src.startsWith(lit, pos)) throw new IllegalArgumentException("Expected " + lit + " at " + pos);
+            pos += lit.length();
+            return value;
+        }
+
+        /// Checks next character without consuming.
+        private boolean peek(char c) {
+            return pos < src.length() && src.charAt(pos) == c;
+        }
+
+        /// Consumes expected character or throws.
+        private void expect(char c) {
+            if (!peek(c)) throw new IllegalArgumentException("Expected '" + c + "' at " + pos);
+            pos++;
+        }
+
+        /// Advances past whitespace.
+        private void skipWs() {
+            while (pos < src.length() && Character.isWhitespace(src.charAt(pos))) pos++;
+        }
+    }
+}

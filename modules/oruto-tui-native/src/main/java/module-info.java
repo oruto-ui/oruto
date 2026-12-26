@@ -1,10 +1,10 @@
-module cloud.oruto.tui.nativeio {
+module org.glavo.oruto.tui.nativeio {
     requires static org.jetbrains.annotations;
-    requires cloud.oruto.win32.abi;
-    requires transitive cloud.oruto.tui;
+    requires org.glavo.oruto.win32.abi;
+    requires transitive org.glavo.oruto.tui;
 
-    provides cloud.oruto.tui.spi.TerminalTransportProvider
-            with cloud.oruto.tui.nativeio.NativeTerminalTransportProvider;
+    provides org.glavo.oruto.tui.spi.TerminalTransportProvider
+            with org.glavo.oruto.tui.nativeio.NativeTerminalTransportProvider;
 
-    exports cloud.oruto.tui.nativeio;
+    exports org.glavo.oruto.tui.nativeio;
 }

@@ -1,20 +1,20 @@
-module cloud.oruto.tui {
+module org.glavo.oruto.tui {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
-    requires transitive cloud.oruto.spi;
-    requires transitive cloud.oruto.font;
-    requires transitive cloud.oruto.text;
-    requires transitive cloud.oruto.scene;
-    requires transitive cloud.oruto.core;
-    requires transitive cloud.oruto.widgets;
+    requires transitive org.glavo.oruto.base;
+    requires transitive org.glavo.oruto.spi;
+    requires transitive org.glavo.oruto.font;
+    requires transitive org.glavo.oruto.text;
+    requires transitive org.glavo.oruto.scene;
+    requires transitive org.glavo.oruto.core;
+    requires transitive org.glavo.oruto.widgets;
 
-    uses cloud.oruto.tui.spi.TerminalTransportProvider;
+    uses org.glavo.oruto.tui.spi.TerminalTransportProvider;
 
-    provides cloud.oruto.spi.host.PlatformHostProvider
-            with cloud.oruto.tui.TuiPlatformHostProvider;
+    provides org.glavo.oruto.spi.host.PlatformHostProvider
+            with org.glavo.oruto.tui.TuiPlatformHostProvider;
 
-    exports cloud.oruto.tui;
-    exports cloud.oruto.tui.spi;
-    exports cloud.oruto.tui.theme;
-    exports cloud.oruto.tui.demo;
+    exports org.glavo.oruto.tui;
+    exports org.glavo.oruto.tui.spi;
+    exports org.glavo.oruto.tui.theme;
+    exports org.glavo.oruto.tui.demo;
 }

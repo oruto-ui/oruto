@@ -1,9 +1,9 @@
 /// Protocol and cross-device tests.
-open module cloud.oruto.output.spout.tests {
+open module org.glavo.oruto.output.spout.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
-    requires cloud.oruto.output.spout;
-    requires cloud.oruto.gpu.d3d11;
-    requires cloud.oruto.render.gpu;
-    uses cloud.oruto.spi.output.SharedTextureOutputProvider;
+    requires org.glavo.oruto.output.spout;
+    requires org.glavo.oruto.gpu.d3d11;
+    requires org.glavo.oruto.render.gpu;
+    uses org.glavo.oruto.spi.output.SharedTextureOutputProvider;
 }

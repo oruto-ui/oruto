@@ -1,0 +1,285 @@
+package org.glavo.oruto.gpu.metal.internal;
+
+import org.glavo.oruto.spi.external.*;
+import org.glavo.oruto.spi.output.SharedTextureDescriptor;
+import org.glavo.oruto.spi.output.*;
+import org.glavo.oruto.spi.gpu.*;
+import org.glavo.oruto.spi.resource.QueueKey;
+import org.glavo.oruto.spi.surface.FramePacingConfig;
+import org.glavo.oruto.spi.surface.Surface;
+import java.lang.foreign.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
+import org.jetbrains.annotations.*;
+import static org.glavo.oruto.gpu.metal.internal.MetalObjc.*;
+import static java.lang.foreign.MemorySegment.NULL;
+
+/// Single ordered Metal queue. Retained command buffers are the queue's completion fences.
+@NotNullByDefault
+@SuppressWarnings("try")
+public final class MetalDevice implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
+    /// Reports support for the current adapter.
+    @Override public boolean supportsSharedExport() { return !isLost(); }
+
+    /// Native handle namespace.
+    @Override public SharedTextureHandleKind handleKind() { return SharedTextureHandleKind.MACOS_IOSURFACE_ID; }
+
+    /// Allocates the render and export images together.
+    @Override public SharedRenderTarget createSharedRenderTarget(int width, int height, GpuTextureFormat format, String label) {
+        var desc = SharedTextureExportCapability.renderDescriptor(width, height, format, label);
+        if (!supportsSharedExport()) throw new UnsupportedOperationException("Shared texture export unavailable");
+        return new MetalSharedRenderTarget(this, desc);
+    }
+
+    /// Device generation allocator.
+    private static final AtomicLong NEXT = new AtomicLong();
+    /// Primary queue identity.
+    private final QueueKey key = new QueueKey(NEXT.incrementAndGet(), 0);
+    /// Device and queue owned for this generation.
+    final MemorySegment device, queue;
+    /// Shared textures are supported on unified-memory devices.
+    final boolean unified;
+    /// Immutable adapter capabilities.
+    private final GpuCapabilities caps;
+    /// Device-local pipeline states.
+    final MetalPipelines pipelines;
+    /// Transparent fallback for absent texture arguments.
+    final MetalTexture dummy;
+    /// External handles still owned by clients.
+    final Set<AutoCloseable> live = new LinkedHashSet<>();
+    /// Submitted staging resources in primary queue order.
+    private final ArrayDeque<MetalFrameSlot> pending = new ArrayDeque<>();
+    /// Last submitted and retired fences.
+    private long submitted, completed;
+    /// Exclusive recording context.
+    private @Nullable MetalEncoder active;
+    /// Permanent generation state.
+    private boolean lost, closed;
+
+    /// Rejects unsupported systems before resolving any Objective-C entry point.
+    public MetalDevice(@Nullable Path archiveFile) {
+        if (!MetalObjc.isAvailable()) throw new UnsupportedOperationException("No system Metal device");
+        try (var scope = pool()) {
+            device = defaultDevice();
+            if (device.address() == 0) throw new UnsupportedOperationException("No system Metal device");
+            MemorySegment created = NULL;
+            @Nullable MetalPipelines states = null;
+            try {
+                queue = created = ptr(device, "newCommandQueue");
+                if (queue.address() == 0) throw new IllegalStateException("Unable to create Metal command queue");
+                unified = responds(device, "hasUnifiedMemory") && bool(device, "hasUnifiedMemory");
+                String name = text(ptr(device, "name"));
+                var version = osVersion();
+                var language = MetalLanguageSupport.forVersion(version.major(), version.minor());
+                pipelines = states = new MetalPipelines(device, archiveFile != null ? archiveFile : archivePath(name, version),
+                        language);
+                caps = new GpuCapabilities(GpuBackendKind.METAL, 16384, pipelines.dualSource, true, name, true);
+                dummy = new MetalTexture(this, new GpuTextureDescriptor(1, 1, GpuTextureFormat.RGBA8_UNORM,
+                        GpuTextureUsage.COPY_DST.mask() | GpuTextureUsage.SAMPLED.mask(), "Transparent"));
+                dummy.uploadRegion(0, 0, 1, 1, MemorySegment.ofArray(new byte[4]), 4);
+                live.remove(dummy);
+            } catch (RuntimeException | Error failure) {
+                for (var handle : List.copyOf(live)) dispose(handle);
+                if (states != null) states.close();
+                release(created);
+                release(device);
+                throw failure;
+            }
+        }
+    }
+
+    /// The OS build and registry ID isolate driver-specific pipeline archives.
+    private @Nullable Path archivePath(String name, SystemVersion version) {
+        if (!Boolean.getBoolean("oruto.metal.binaryArchive")) return null;
+        try {
+            long id = responds(device, "registryID") ? number(device, "registryID") : 0;
+            String file = name.replaceAll("[^A-Za-z0-9_-]", "_") + "-" + Long.toHexString(id)
+                    + "-" + version + ".metallib";
+            return Path.of(System.getProperty("user.home"), "Library", "Caches", "org.glavo.oruto", file);
+        } catch (InvalidPathException | SecurityException ignored) {
+            return null;
+        }
+    }
+
+    /// Exposes synchronous texture transfer.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class
+                || type == SharedTextureImportCapability.class ? type.cast(this) : null;
+    }
+
+    /// Whether the pipeline cache was restored from an existing file.
+    public boolean loadedBinaryArchive() { return pipelines.loaded; }
+
+    /// Number of open caller-visible resources.
+    public int liveHandleCount() { return live.size(); }
+    /// Unique adapter lifetime.
+    @Override public long deviceGeneration() { return key.deviceGeneration(); }
+    /// Primary graphics queue.
+    @Override public QueueKey primaryQueue() { return key; }
+    /// Adapter properties.
+    @Override public GpuCapabilities capabilities() { return caps; }
+    /// Permanent loss after any command buffer error.
+    @Override public boolean isLost() { return lost || closed; }
+
+    /// Rejects use after shutdown or device loss.
+    void checkLive() {
+        if (isLost()) throw new GpuDeviceLostException("Metal device unavailable");
+    }
+
+    /// Records permanent device loss and returns the exception to throw.
+    GpuDeviceLostException markLost(String message) {
+        lost = true;
+        return new GpuDeviceLostException(message);
+    }
+
+    /// Validates ownership before native access.
+    MetalTexture texture(GpuTexture source) {
+        if (!(source instanceof MetalTexture t) || t.device != this || t.closed)
+            throw new IllegalArgumentException("Invalid Metal texture");
+        return t;
+    }
+
+    /// Reads encoded pixels after pending rendering completes.
+    @Override public void readback(GpuTexture source, MemorySegment destination, int rowStrideBytes) {
+        checkLive();
+        texture(source).read(destination, rowStrideBytes);
+    }
+
+    /// Creates a CPU shadow for instance data.
+    @Override public GpuBuffer createBuffer(GpuBufferDescriptor descriptor) {
+        checkLive();
+        return new MetalBuffer(this, descriptor);
+    }
+
+    /// Creates a device-local texture and its transfer storage.
+    @Override public GpuTexture createTexture(GpuTextureDescriptor descriptor) {
+        checkLive();
+        return new MetalTexture(this, descriptor);
+    }
+
+    /// Binds a borrowed CAMetalLayer.
+    @Override public GpuSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
+        checkLive();
+        return new MetalSwapchain(this, surface, width, height, pacing);
+    }
+
+    /// Bounds in-flight memory even for producers that never poll fences.
+    @Override public GpuCommandEncoder beginFrame() {
+        checkLive();
+        if (active != null) throw new IllegalStateException("Frame already open");
+        if (pending.size() >= 3) retire(true);
+        return active = new MetalEncoder(this);
+    }
+
+    /// Releases the recording reservation on close.
+    void finish(MetalEncoder encoder) {
+        if (active == encoder) active = null;
+    }
+
+    /// Transfers the command buffer and all referenced slices to the retirement queue.
+    @Override public long submit(GpuCommandEncoder encoder) {
+        checkLive();
+        if (active == null || encoder != active) throw new IllegalArgumentException("Invalid encoder");
+        pending.addLast(active.submit());
+        return ++submitted;
+    }
+
+    /// Reaps a single completion. A failed submission permanently invalidates this generation.
+    private boolean retire(boolean wait) {
+        var slot = pending.getFirst();
+        if (wait) send(slot.command, "waitUntilCompleted");
+        long status = number(slot.command, "status");
+        if (status < 4) return false;
+        pending.removeFirst();
+        try (slot) {
+            if (status != 4) {
+                lost = true;
+                try (var scope = pool()) {
+                    var error = ptr(slot.command, "error");
+                    throw new GpuDeviceLostException("Metal submission failed: " + text(ptr(error, "localizedDescription")));
+                }
+            }
+            completed++;
+            return true;
+        }
+    }
+
+    /// Polls without blocking the submitting thread.
+    @Override public long completedFence() {
+        checkLive();
+        while (!pending.isEmpty() && retire(false)) {
+            // Retire the entire completed prefix.
+        }
+        return completed;
+    }
+
+    /// Establishes CPU visibility before texture access.
+    void drain() {
+        while (!pending.isEmpty()) retire(true);
+    }
+
+    /// Driver handles never throw checked exceptions.
+    private static void dispose(AutoCloseable handle) {
+        try { handle.close(); }
+        catch (Exception failure) { throw new IllegalStateException("Metal cleanup failed", failure); }
+    }
+
+    /// Waits for outstanding GPU work before releasing persistent state.
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        if (active != null) active.close();
+        try (var scope = pool()) {
+            while (!pending.isEmpty()) {
+                try { retire(true); }
+                catch (GpuDeviceLostException ignored) {
+                    // Continue releasing later submissions on a lost device.
+                }
+            }
+            try {
+                for (var handle : List.copyOf(live)) dispose(handle);
+            } finally {
+                dummy.close();
+                pipelines.close();
+                release(queue);
+                release(device);
+            }
+        }
+    }
+
+    /// Import and export share a native protocol on this adapter.
+    @Override public boolean supportsSharedImport() { return supportsSharedExport(); }
+
+    /// The new Metal texture retains its backing IOSurface.
+    @Override public ImportedTexture importSharedTexture(SharedTextureDescriptor source) {
+        validateImport(source);
+        var layout = MetalIoSurfaceSpec.of(source.width(), source.format());
+        if (source.handleValue() <= 0 || source.handleValue() > 0xffffffffL
+                || source.nativeFormatCode() != layout.pixelFormatFourCC()
+                || source.width() > 16384 || source.height() > 16384)
+            throw new IllegalArgumentException("Invalid IOSurface descriptor");
+        var desc = new GpuTextureDescriptor(source.width(), source.height(), source.format(),
+                GpuTextureUsage.SAMPLED.mask(), "IOSurface import");
+        try (var scope = pool()) {
+            var surface = ioSurfaceLookup((int) source.handleValue());
+            if (surface.address() == 0) throw new IllegalArgumentException("Unknown IOSurface");
+            try {
+                if (source.rowStrideBytes() != ioSurfaceGetBytesPerRow(surface))
+                    throw new IllegalArgumentException("IOSurface pitch mismatch");
+                var spec = ptr(cls("MTLTextureDescriptor"), "new");
+                try {
+                    send(spec, "setTextureType:", 2L);
+                    send(spec, "setWidth:", (long) source.width());
+                    send(spec, "setHeight:", (long) source.height());
+                    send(spec, "setPixelFormat:", layout.metalExportPixelFormat());
+                    send(spec, "setStorageMode:", unified ? 0L : 1L);
+                    send(spec, "setUsage:", 1L);
+                    var image = ptr(device, "newTextureWithDescriptor:iosurface:plane:", spec, surface, 0L);
+                    if (image.address() == 0) throw new UnsupportedOperationException("Unsupported IOSurface");
+                    return ImportedTexture.of(source, new MetalTexture(this, desc, image, false));
+                } finally { release(spec); }
+            } finally { cfRelease(surface); }
+        }
+    }
+}

@@ -1,12 +1,12 @@
 /// Pure-Java 3D math, procedural meshes, scene graph, ray picking, hardware/software Z-buffer renderers, and Viewport3D widget.
-module cloud.oruto.scene3d {
+module org.glavo.oruto.scene3d {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
-    requires transitive cloud.oruto.spi;
-    requires transitive cloud.oruto.scene;
-    requires transitive cloud.oruto.core;
+    requires transitive org.glavo.oruto.base;
+    requires transitive org.glavo.oruto.spi;
+    requires transitive org.glavo.oruto.scene;
+    requires transitive org.glavo.oruto.core;
 
-    exports cloud.oruto.scene3d;
-    exports cloud.oruto.scene3d.math;
-    exports cloud.oruto.scene3d.mesh;
+    exports org.glavo.oruto.scene3d;
+    exports org.glavo.oruto.scene3d.math;
+    exports org.glavo.oruto.scene3d.mesh;
 }

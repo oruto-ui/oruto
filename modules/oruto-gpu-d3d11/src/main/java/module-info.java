@@ -1,10 +1,10 @@
 /// Direct3D 11 device provider for Windows.
 @SuppressWarnings("module")
-module cloud.oruto.gpu.d3d11 {
+module org.glavo.oruto.gpu.d3d11 {
     requires static org.jetbrains.annotations;
-    requires cloud.oruto.shader;
-    requires transitive cloud.oruto.spi;
+    requires org.glavo.oruto.shader;
+    requires transitive org.glavo.oruto.spi;
 
-    exports cloud.oruto.gpu.d3d11;
-    provides cloud.oruto.spi.gpu.GpuHalProvider with cloud.oruto.gpu.d3d11.D3D11GpuHalProvider;
+    exports org.glavo.oruto.gpu.d3d11;
+    provides org.glavo.oruto.spi.gpu.GpuHalProvider with org.glavo.oruto.gpu.d3d11.D3D11GpuHalProvider;
 }

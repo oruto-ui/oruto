@@ -1,6 +1,6 @@
-module cloud.oruto.render.cpu {
+module org.glavo.oruto.render.cpu {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.scene;
+    requires transitive org.glavo.oruto.scene;
 
-    exports cloud.oruto.render.cpu;
+    exports org.glavo.oruto.render.cpu;
 }

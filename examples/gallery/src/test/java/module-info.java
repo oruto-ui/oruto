@@ -1,13 +1,13 @@
 /// Public discovery contracts.
-open module cloud.oruto.demo.tests {
+open module org.glavo.oruto.example.gallery.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
-    requires cloud.oruto.base;
-    requires cloud.oruto.spi;
-    requires cloud.oruto.render.cpu;
-    requires cloud.oruto.core;
-    requires cloud.oruto.demo;
+    requires org.glavo.oruto.base;
+    requires org.glavo.oruto.spi;
+    requires org.glavo.oruto.render.cpu;
+    requires org.glavo.oruto.core;
+    requires org.glavo.oruto.example.gallery;
 
-    uses cloud.oruto.spi.host.PlatformHostProvider;
-    uses cloud.oruto.spi.gpu.GpuHalProvider;
+    uses org.glavo.oruto.spi.host.PlatformHostProvider;
+    uses org.glavo.oruto.spi.gpu.GpuHalProvider;
 }

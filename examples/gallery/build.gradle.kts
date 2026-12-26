@@ -14,7 +14,7 @@ val generateI18n = tasks.register<GenerateI18nTask>("generateI18n") {
     destination.set(layout.buildDirectory.dir("generated/sources/i18n/main"))
     compiler.from(i18nCompiler)
     launcher.set(javaToolchains.launcherFor(java.toolchain))
-    packageName.set("cloud.oruto.demo")
+    packageName.set("org.glavo.oruto.example.gallery")
     className.set("StudioMessages")
     baseLocale.set("en")
     strict.set(true)
@@ -36,7 +36,7 @@ dependencies {
     }
 }
 
-val galleryClass = "cloud.oruto.demo.OrutoDemoMain"
+val galleryClass = "org.glavo.oruto.example.gallery.OrutoGalleryMain"
 val galleryPath = files(tasks.jar, configurations.runtimeClasspath)
 val shadowJar = tasks.register<ShadowJar>("shadowJar") {
     group = "distribution"
@@ -83,10 +83,10 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
             classpath = files(shadowJar)
         } else {
             classpath = galleryPath
-            mainModule.set("cloud.oruto.demo")
+            mainModule.set("org.glavo.oruto.example.gallery")
             mainClass.set(galleryClass)
             if (platform != "web" && platform != "headless") {
-                jvmArgs("--enable-native-access=cloud.oruto.platform.macos,cloud.oruto.platform.xdg,cloud.oruto.platform.kms,cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan,cloud.oruto.gpu.metal,cloud.oruto.gpu.gl,cloud.oruto.output.spout,cloud.oruto.webview.system")
+                jvmArgs("--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg,org.glavo.oruto.platform.kms,org.glavo.oruto.platform.win32,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl,org.glavo.oruto.output.spout,org.glavo.oruto.webview.system")
             }
         }
         args("--platform=$platform", "--backend=$backend")

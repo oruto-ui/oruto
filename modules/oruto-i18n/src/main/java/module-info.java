@@ -1,6 +1,6 @@
 /// Static localization bundles and their build-time compiler.
-module cloud.oruto.i18n {
+module org.glavo.oruto.i18n {
     requires static org.jetbrains.annotations;
-    exports cloud.oruto.i18n;
-    exports cloud.oruto.i18n.compiler;
+    exports org.glavo.oruto.i18n;
+    exports org.glavo.oruto.i18n.compiler;
 }

@@ -1,10 +1,10 @@
 /// Optional live inspection and application remount support.
-module cloud.oruto.devtools {
+module org.glavo.oruto.devtools {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.core;
-    requires cloud.oruto.widgets;
+    requires transitive org.glavo.oruto.core;
+    requires org.glavo.oruto.widgets;
 
-    exports cloud.oruto.devtools;
-    exports cloud.oruto.devtools.ui;
-    exports cloud.oruto.devtools.reload;
+    exports org.glavo.oruto.devtools;
+    exports org.glavo.oruto.devtools.ui;
+    exports org.glavo.oruto.devtools.reload;
 }

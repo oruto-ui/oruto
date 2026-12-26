@@ -1,18 +1,18 @@
 /// High-level application bootstrap, asset management, and presentation layer for Oruto.
-module cloud.oruto.app {
+module org.glavo.oruto.app {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
-    requires transitive cloud.oruto.spi;
-    requires transitive cloud.oruto.font;
-    requires transitive cloud.oruto.text;
-    requires transitive cloud.oruto.image;
-    requires transitive cloud.oruto.scene;
-    requires transitive cloud.oruto.core;
-    requires transitive cloud.oruto.widgets;
-    requires transitive cloud.oruto.svg;
-    requires transitive cloud.oruto.render.cpu;
-    requires transitive cloud.oruto.render.gpu;
-    uses cloud.oruto.spi.host.PlatformHostProvider;
-    uses cloud.oruto.spi.gpu.GpuHalProvider;
-    exports cloud.oruto.app;
+    requires transitive org.glavo.oruto.base;
+    requires transitive org.glavo.oruto.spi;
+    requires transitive org.glavo.oruto.font;
+    requires transitive org.glavo.oruto.text;
+    requires transitive org.glavo.oruto.image;
+    requires transitive org.glavo.oruto.scene;
+    requires transitive org.glavo.oruto.core;
+    requires transitive org.glavo.oruto.widgets;
+    requires transitive org.glavo.oruto.svg;
+    requires transitive org.glavo.oruto.render.cpu;
+    requires transitive org.glavo.oruto.render.gpu;
+    uses org.glavo.oruto.spi.host.PlatformHostProvider;
+    uses org.glavo.oruto.spi.gpu.GpuHalProvider;
+    exports org.glavo.oruto.app;
 }

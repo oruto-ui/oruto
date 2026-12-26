@@ -1,15 +1,15 @@
 /// Metal and native presentation tests.
 @SuppressWarnings("module")
-open module cloud.oruto.gpu.metal.tests {
-    uses cloud.oruto.spi.gpu.GpuHalProvider;
+open module org.glavo.oruto.gpu.metal.tests {
+    uses org.glavo.oruto.spi.gpu.GpuHalProvider;
     requires static org.jetbrains.annotations;
-    requires cloud.oruto.shader;
+    requires org.glavo.oruto.shader;
     requires org.junit.jupiter.api;
-    requires cloud.oruto.gpu.metal;
-    requires cloud.oruto.render.gpu;
-    requires cloud.oruto.render.cpu;
-    requires cloud.oruto.core;
-    requires cloud.oruto.image;
-    requires cloud.oruto.font;
-    requires cloud.oruto.text;
+    requires org.glavo.oruto.gpu.metal;
+    requires org.glavo.oruto.render.gpu;
+    requires org.glavo.oruto.render.cpu;
+    requires org.glavo.oruto.core;
+    requires org.glavo.oruto.image;
+    requires org.glavo.oruto.font;
+    requires org.glavo.oruto.text;
 }

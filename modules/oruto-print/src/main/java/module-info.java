@@ -1,9 +1,9 @@
 /// Pure-Java vector PDF 1.7 export backend over immutable Oruto scenes.
-module cloud.oruto.print {
+module org.glavo.oruto.print {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
-    requires transitive cloud.oruto.font;
-    requires transitive cloud.oruto.scene;
+    requires transitive org.glavo.oruto.base;
+    requires transitive org.glavo.oruto.font;
+    requires transitive org.glavo.oruto.scene;
 
-    exports cloud.oruto.print;
+    exports org.glavo.oruto.print;
 }

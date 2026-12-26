@@ -1,0 +1,477 @@
+package org.glavo.oruto.platform.win32.internal;
+
+import org.glavo.oruto.base.geometry.IntSize;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.spi.a11y.AccessibilityCapability;
+import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.surface.*;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import static org.glavo.oruto.platform.win32.internal.Call.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static java.lang.foreign.ValueLayout.*;
+
+/// Common HWND lifecycle and input dispatch for primary windows and owned popups.
+@NotNullByDefault
+abstract class Win32Surface implements Surface, NativeHandleCapability, HibernationCapability {
+    /// Current client cursor and shell drop registration.
+    private final WindowDesktop desktop = new WindowDesktop(this);
+    /// Stable identity independent of HWND reuse.
+    private static final AtomicLong IDS = new AtomicLong();
+    /// Globally unique instance number.
+    private final long id = IDS.incrementAndGet();
+    /// Owning message pump.
+    final Win32EventLoop loop;
+    /// Native handle for the life of this surface.
+    final MemorySegment hwnd;
+    /// Sole owner of GDI resources.
+    final DibPresenter presenter = new DibPresenter(this);
+    /// Coalesces wakeups posted concurrently.
+    private final AtomicBoolean wakeup = new AtomicBoolean();
+    /// Input tracking state, including in-flight character pairs.
+    final WindowInput input = new WindowInput(this);
+    /// Custom caption and overlay policy.
+    private final WindowFrame frame = new WindowFrame(this);
+    /// Native composition state.
+    private final Win32Ime ime = new Win32Ime(this);
+    /// Accessibility callbacks are activated by WM_GETOBJECT.
+    private final @Nullable Win32Uia uia;
+    /// Current client extent and DPI.
+    private volatile SurfaceMetrics metrics;
+    /// Published availability for the optional worker thread.
+    private volatile SurfaceLifecycleState state = SurfaceLifecycleState.ACTIVE;
+    /// Protects owner teardown against reentry from a popup's close callback.
+    private boolean closing;
+    /// Platform-thread listener.
+    private @Nullable SurfaceEventListener listener;
+    /// Preferred presentation pacing.
+    private FramePacingConfig pacing = FramePacingConfig.DEFAULT;
+    /// Earliest time for the next capped wakeup.
+    private long nextFrameNanos = System.nanoTime();
+    /// Whether the per-window wakeup timer is armed.
+    private boolean timerPending;
+    /// Non-client caption button hit region currently pressed (8/9/20), or 0.
+    private int pressedNcButton;
+    /// Whether non-client leave tracking is armed.
+    private boolean ncTracking;
+    /// Private HWND-local timer identifier.
+    private static final long TIMER = 0x4F52;
+
+    /// Attaches after CreateWindowExW has finished synchronous initialization.
+    Win32Surface(Win32EventLoop loop, MemorySegment hwnd) {
+        this.loop = loop;
+        this.hwnd = hwnd;
+        try {
+            metrics = readMetrics();
+            uia = UiaReturnRawElementProvider.available() ? new Win32Uia(this) : null;
+            loop.attach(this);
+        } catch (Throwable failure) {
+            DestroyWindow.check(hwnd);
+            throw failure;
+        }
+    }
+
+    /// Retrieves the real client dimensions even when WM_SIZE truncates to WORDs.
+    private SurfaceMetrics readMetrics() {
+        try (var temp = Arena.ofConfined()) {
+            var rect = temp.allocate(16, 4);
+            GetClientRect.exactCheck(hwnd, rect);
+            int w = rect.get(JAVA_INT, 8);
+            int h = rect.get(JAVA_INT, 12);
+            float scale = Win32Dpi.window(hwnd) / 96f;
+            return new SurfaceMetrics(new Size(w / scale, h / scale), new IntSize(w, h), scale, Rect.EMPTY);
+        }
+    }
+
+    /// Publishes changed metrics synchronously to support modal resize loops.
+    private void refreshMetrics() {
+        var next = readMetrics();
+        if (!next.equals(metrics)) {
+            metrics = next;
+            if (listener != null) listener.onMetricsChanged(next);
+        }
+    }
+
+    /// Adopts the system-suggested physical RECT exactly once per DPI transition.
+    @SuppressWarnings("restricted")
+    private void resizeForDpi(long suggested) {
+        var rect = MemorySegment.ofAddress(suggested).reinterpret(16);
+        int x = rect.get(JAVA_INT, 0);
+        int y = rect.get(JAVA_INT, 4);
+        SetWindowPos.check(hwnd, NULL, x, y, rect.get(JAVA_INT, 8) - x, rect.get(JAVA_INT, 12) - y, 0x14);
+        refreshMetrics();
+    }
+
+    /// Routes messages with an explicit LRESULT before ordinary event dispatch.
+    final long intercept(int message, long wParam, long lParam) {
+        if (closing) return Long.MIN_VALUE;
+        return switch (message) {
+            case 0x0020 -> desktop.setCursorMessage(lParam);
+            case 0x003D -> uia != null && (int) lParam == -25 ? uia.getObject(wParam, lParam) : Long.MIN_VALUE;
+            case 0x0083 -> wParam != 0 ? frame.calculate(lParam) : Long.MIN_VALUE;
+            case 0x0084 -> frame.hit(lParam);
+            default -> Long.MIN_VALUE;
+        };
+    }
+
+    /// Handles native messages that need no additional DefWindowProcW processing.
+    final boolean dispatch(int message, long wParam, long lParam) {
+        if (state == SurfaceLifecycleState.CLOSED) return false;
+        switch (message) {
+            case 0x0003 -> { // WM_MOVE
+                onMoved();
+                return false;
+            }
+            case 0x0005 -> { // WM_SIZE
+                if (wParam == 1) {
+                    if (state != SurfaceLifecycleState.HIBERNATED) transition(SurfaceLifecycleState.OCCLUDED);
+                } else {
+                    boolean wasOccluded = state == SurfaceLifecycleState.OCCLUDED;
+                    refreshMetrics();
+                    if (this instanceof Win32WindowSurface window) {
+                        window.resizeChild();
+                        if (wasOccluded) window.notifySlots();
+                    }
+                    if (state != SurfaceLifecycleState.HIBERNATED) {
+                        transition(SurfaceLifecycleState.ACTIVE);
+                        if (listener != null) listener.onPaintRequested();
+                    }
+                }
+            }
+            case 0x001A, 0x031A -> {
+                loop.refreshAppearance();
+                frame.refreshAppearance();
+                return false;
+            }
+            case 0x0233 -> desktop.drop(MemorySegment.ofAddress(wParam), input.modifiers());
+            case 0x02E0 -> resizeForDpi(lParam);
+            case 0x000F -> paint(hwnd);
+            case 0x0113 -> { // WM_TIMER
+                if (wParam != TIMER) return false;
+                if (timerPending) {
+                    cancelTimer();
+                    deliverWakeup();
+                }
+            }
+            case 0x0010 -> {
+                if (listener == null) close();
+                else listener.onCloseRequested();
+            }
+            case 0x00A0, 0x00A1, 0x00A2, 0x00A3, 0x02A2 -> {
+                return frame.titlebarMode() == TitlebarMode.MERGED && nonClientPointer(message, wParam, lParam);
+            }
+            case 0x001F -> { // WM_CANCELMODE
+                input.cancel(listener);
+                cancelNcButton();
+                return false;
+            }
+            case 0x0007, 0x0008 -> {
+                if (message == 8) {
+                    input.cancel(listener);
+                    cancelNcButton();
+                }
+                if (listener != null) listener.onFocusChanged(message == 7);
+            }
+            default -> {
+                if (message == 0x0215) cancelNcButton();
+                if (ime.dispatch(message, lParam)) return true;
+                return listener != null && input.dispatch(message, wParam, lParam, listener);
+            }
+        }
+        return true;
+    }
+
+    /// Hook invoked when the native window moves on screen.
+    void onMoved() {}
+
+    /// Releases any active merged-titlebar caption button press without invoking its window command.
+    private void cancelNcButton() {
+        if (pressedNcButton == 0) return;
+        pressedNcButton = 0;
+        if (listener != null) {
+            listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.CANCEL,
+                    0, 0, 0, 0, 0, 0, input.modifiers(), System.nanoTime()));
+        }
+    }
+
+    /// Forwards merged-titlebar caption button pointer transitions and executes standard window commands.
+    private boolean nonClientPointer(int message, long wParam, long lParam) {
+        if (message == 0x02A2) { // WM_NCMOUSELEAVE
+            if (!ncTracking && pressedNcButton == 0) return false;
+            ncTracking = false;
+            cancelNcButton();
+            if (listener != null) {
+                listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.LEAVE,
+                        0, 0, 0, 0, 0, 0, input.modifiers(), System.nanoTime()));
+            }
+            return true;
+        }
+        int hit = (int) wParam;
+        if (message == 0x00A2) { // WM_NCLBUTTONUP
+            int down = pressedNcButton;
+            cancelNcButton();
+            if (hit != 8 && hit != 9 && hit != 20) return false;
+            if (down == hit && state != SurfaceLifecycleState.CLOSED) {
+                if (hit == 8) ShowWindow.number(hwnd, 6);
+                else if (hit == 9 && (GetWindowLongW.number(hwnd, -16) & 0x10000) != 0) {
+                    ShowWindow.number(hwnd, IsZoomed.number(hwnd) != 0 ? 9 : 3);
+                } else if (hit == 20) PostMessageW.exactCheck(hwnd, 0x0010, 0, 0);
+            }
+            return true;
+        }
+        if (hit != 8 && hit != 9 && hit != 20) return false;
+        int px = (short) lParam;
+        int py = (short) (lParam >>> 16);
+        try (var temp = Arena.ofConfined()) {
+            var point = temp.allocate(8, 4);
+            point.set(JAVA_INT, 0, px);
+            point.set(JAVA_INT, 4, py);
+            ScreenToClient.exactCheck(hwnd, point);
+            px = point.get(JAVA_INT, 0);
+            py = point.get(JAVA_INT, 4);
+        }
+        float scale = metrics.scaleFactor();
+        float lx = px / scale, ly = py / scale;
+        int mods = input.modifiers();
+        long now = System.nanoTime();
+        switch (message) {
+            case 0x00A0 -> { // WM_NCMOUSEMOVE
+                if (!ncTracking) {
+                    try (var temp = Arena.ofConfined()) {
+                        var req = temp.allocate(Win32Abi.CURRENT.track);
+                        req.set(JAVA_INT, 0, (int) req.byteSize());
+                        req.set(JAVA_INT, 4, 0x12); // TME_NONCLIENT | TME_LEAVE
+                        req.set(ADDRESS, 8, hwnd);
+                        ncTracking = TrackMouseEvent.number(req) != 0;
+                    }
+                }
+                if (listener != null) listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE,
+                        HostPointerAction.MOVE, lx, ly, 0, 0, 0, pressedNcButton != 0 ? 1 : 0, mods, now));
+            }
+            case 0x00A1, 0x00A3 -> { // WM_NCLBUTTONDOWN / WM_NCLBUTTONDBLCLK
+                pressedNcButton = hit;
+                if (listener != null) listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE,
+                        HostPointerAction.DOWN, lx, ly, 0, 0, 1, 1, mods, now));
+            }
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    /// Validates the update region even if a client callback fails.
+    final void paint(MemorySegment target) {
+        try (var temp = Arena.ofConfined()) {
+            var paint = temp.allocate(Win32Abi.CURRENT.paint);
+            var dc = BeginPaint.handle(target, paint);
+            try {
+                if (target.address() != presentationHandle().address()) return;
+                long before = presenter.sequence();
+                if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onPaintRequested();
+                if (presenter.sequence() == before || !presenter.lastPresentFull()) presenter.repaint(dc);
+            } finally {
+                EndPaint.number(target, paint);
+            }
+        }
+    }
+
+    /// Checks native thread and window lifetime.
+    final void requireLive() {
+        loop.checkOwner();
+        if (closing || state == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Closed surface");
+    }
+
+    /// Notifies once per lifecycle change.
+    final void transition(SurfaceLifecycleState next) {
+        if (state != next && state != SurfaceLifecycleState.CLOSED) {
+            state = next;
+            if (next != SurfaceLifecycleState.ACTIVE) {
+                if (timerPending) {
+                    cancelTimer();
+                    wakeup.set(false);
+                }
+                input.cancel(listener);
+            }
+            if (listener != null) listener.onLifecycleChanged(next);
+        }
+    }
+
+    /// Suspends presentation without destroying the HWND or outstanding leases.
+    @Override
+    public final void hibernate() {
+        requireLive();
+        try {
+            transition(SurfaceLifecycleState.HIBERNATED);
+        } finally {
+            presenter.hibernate();
+        }
+    }
+
+    /// Resumes presentation with fresh storage.
+    @Override
+    public final void resume() {
+        requireLive();
+        if (state == SurfaceLifecycleState.HIBERNATED) {
+            transition(SurfaceLifecycleState.ACTIVE);
+            requestWakeup();
+        }
+    }
+
+    /// Configures the platform-thread event recipient.
+    @Override
+    public final void setEventListener(@Nullable SurfaceEventListener listener) {
+        requireLive();
+        if (this.listener != listener) input.cancel(this.listener);
+        this.listener = listener;
+    }
+
+    /// Stable platform identity.
+    @Override
+    public final long surfaceId() {
+        return id;
+    }
+
+    /// Each object represents one HWND incarnation.
+    @Override
+    public final long surfaceGeneration() {
+        return 1;
+    }
+
+    /// Identifies both top-level and popup windows as HWNDs.
+    @Override
+    public final NativeSurfaceKind nativeSurfaceKind() {
+        return NativeSurfaceKind.WIN32_HWND;
+    }
+
+    /// Win32 HWND, or zero after close.
+    @Override
+    public final long nativeHandle() {
+        return state == SurfaceLifecycleState.CLOSED ? 0 : presentationHandle().address();
+    }
+
+    /// Current availability.
+    @Override
+    public final SurfaceLifecycleState lifecycleState() {
+        return state;
+    }
+
+    /// Last published extent.
+    @Override
+    public final SurfaceMetrics metrics() {
+        return metrics;
+    }
+
+    /// Records the caller's preference for explicit wakeups.
+    @Override
+    public final void setFramePacing(FramePacingConfig config) {
+        requireLive();
+        pacing = Objects.requireNonNull(config);
+        nextFrameNanos = System.nanoTime();
+        if (timerPending) {
+            cancelTimer();
+            loop.requestFrame(this);
+        }
+    }
+
+    /// Cancels the active capped request before rearming or retiring a surface.
+    private void cancelTimer() {
+        KillTimer.exactInt(hwnd, TIMER);
+        timerPending = false;
+    }
+
+    /// Only an explicitly requested frame can arm a timer. Native exposure stays synchronous.
+    void deliverWakeup() {
+        if (state == SurfaceLifecycleState.ACTIVE && pacing.mode() == FramePacingMode.CAPPED) {
+            long now = System.nanoTime();
+            long remaining = nextFrameNanos - now;
+            if (remaining > 0) {
+                int delay = (int) ((remaining + 999_999) / 1_000_000);
+                if (SetTimer.exactLong(hwnd, TIMER, delay, NULL) != 0) {
+                    timerPending = true;
+                    return;
+                }
+            }
+            nextFrameNanos = now + 1_000_000_000L / pacing.maxFps();
+        }
+        wakeup.set(false);
+        if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onPaintRequested();
+    }
+
+    /// Coalesces explicit requests; idle windows have no timer.
+    @Override
+    public final void requestWakeup() {
+        if (state == SurfaceLifecycleState.ACTIVE && wakeup.compareAndSet(false, true)) {
+            loop.requestFrame(this);
+        }
+    }
+
+    /// Exposes optional services independently of the core surface contract.
+    @Override
+    public final <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (capabilityType == WindowPlacementCapability.class && this instanceof WindowSurface) {
+            loop.displays();
+            return capabilityType.cast(this);
+        }
+        if (capabilityType == HibernationCapability.class) return capabilityType.cast(this);
+        if (capabilityType == DropTargetCapability.class || capabilityType == CursorCapability.class) {
+            return capabilityType.cast(desktop);
+        }
+        if (capabilityType == ImeInputCapability.class) return capabilityType.cast(ime);
+        if (capabilityType == AccessibilityCapability.class) return capabilityType.cast(uia);
+        if (capabilityType == WindowBackdropCapability.class && this instanceof WindowSurface
+                || capabilityType == OverlayCapability.class
+                || (capabilityType == TitlebarCapability.class && this instanceof WindowSurface)) {
+            return capabilityType.cast(frame);
+        }
+        if (capabilityType == org.glavo.oruto.spi.nativeview.NativeViewHostCapability.class && this instanceof WindowSurface)
+            return capabilityType.cast(this);
+        if (capabilityType == PresentationSurfaceResetCapability.class && this instanceof Win32WindowSurface)
+            return capabilityType.cast(this);
+        if (capabilityType == NativeHandleCapability.class) return capabilityType.cast(this);
+        if (capabilityType == SoftwarePresentCapability.class) return capabilityType.cast(presenter);
+        return null;
+    }
+
+    /// Releases owned popups or removes this popup from its owner.
+    abstract void detachOwned();
+
+    /// Retires dependents, presentation and the HWND before reporting closure.
+    @Override
+    public final void close() {
+        loop.checkOwner();
+        if (closing || state == SurfaceLifecycleState.CLOSED) return;
+        closing = true;
+        input.cancel(listener);
+        if (timerPending) cancelTimer();
+        detachOwned();
+        try {
+            if (uia != null) uia.close();
+        } catch (Throwable failure) {
+            loop.report(failure);
+        }
+        desktop.detach();
+        presenter.close();
+        loop.detach(this);
+        state = SurfaceLifecycleState.CLOSED;
+        DestroyWindow.check(hwnd);
+        @Nullable SurfaceEventListener previous = listener;
+        listener = null;
+        if (previous != null) {
+            try {
+                previous.onLifecycleChanged(state);
+            } catch (Throwable failure) {
+                // A retiring listener cannot prevent teardown of sibling windows or the callback arena.
+                loop.report(failure);
+            }
+        }
+    }
+
+    /// Destination for both swapchains and software blits.
+    MemorySegment presentationHandle() { return hwnd; }
+}

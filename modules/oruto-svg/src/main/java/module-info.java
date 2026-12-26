@@ -1,8 +1,8 @@
 /// Pure-Java, zero-dependency SVG parser and vector renderer built on `oruto-scene`.
-module cloud.oruto.svg {
+module org.glavo.oruto.svg {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
-    requires transitive cloud.oruto.scene;
+    requires transitive org.glavo.oruto.base;
+    requires transitive org.glavo.oruto.scene;
 
-    exports cloud.oruto.svg;
+    exports org.glavo.oruto.svg;
 }

@@ -1,0 +1,279 @@
+package org.glavo.oruto.core.widgets;
+
+
+import org.jetbrains.annotations.*;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.font.FontManager;
+import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.core.layout.*;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.spi.surface.CursorShape;
+import org.glavo.oruto.text.*;
+import java.util.*;
+import java.util.function.Supplier;
+
+/// A selectable styled paragraph with inline links and shared line metrics.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class RichTextWidget extends TextBlock {
+    /// One inline background rectangle in local coordinates.
+    @NotNullByDefault
+    public record Highlight(Rect bounds, Color color) {}
+
+    /// Hit target tied to an exact visual fragment of a link.
+    @NotNullByDefault
+    private record Link(Rect bounds, int start, int end, Runnable action) {}
+
+    /// Resolved style inputs shared by each leaf.
+    @NotNullByDefault
+    private record Key(float width, WritingMode mode, TextDirection direction, Locale locale,
+                       @Nullable FontManager manager, @Nullable FontFallbackChain fallback,
+                       FontSynthesis synthesis, boolean optical, Hyphens hyphens, TextSpan root,
+                       TextOrientation orientation, int digits) {}
+
+    /// Cached immutable paragraph and its inline targets.
+    @NotNullByDefault
+    private record Layout(Key key, TextLayoutResult result, @Unmodifiable List<Highlight> highlights,
+                          @Unmodifiable List<Link> links) {}
+
+    /// Optional reactive source.
+    private final @Nullable Supplier<? extends List<TextSpan>> binding;
+    /// Flattened source text.
+    private String plain = "";
+    /// Immutable source tree.
+    private @Unmodifiable List<TextSpan> spans = List.of();
+    /// Most recent final measurement.
+    private @Nullable Layout layout;
+    /// Logical alignment.
+    private TextAlign align = TextAlign.START;
+    /// Line height in ems.
+    private float height = 1.2f;
+    /// Visible line limit.
+    private int limit = Integer.MAX_VALUE;
+    /// Last line overflow behavior.
+    private TextOverflow overflow = TextOverflow.CLIP;
+    /// Participation in ancestor selections.
+    private boolean selectable = true;
+    /// Last pressed link.
+    private @Nullable Runnable pressed;
+    /// Pointer that began the current press.
+    private int pointer = -1;
+    /// Whether the pointer currently covers a link.
+    private boolean hovering;
+    /// Content and layout revision.
+    private long revision;
+
+    /// Installs local link routing.
+    private RichTextWidget(List<TextSpan> values, @Nullable Supplier<? extends List<TextSpan>> binding) {
+        this.binding = binding;
+        update(values);
+        onPointer(EventPhase.AT_TARGET, this::pointer);
+    }
+
+    /// Creates a constant span tree.
+    public static RichTextWidget of(List<TextSpan> spans) { return new RichTextWidget(spans, null); }
+
+    /// Creates a constant span tree.
+    public static RichTextWidget of(TextSpan... spans) { return of(List.of(spans)); }
+
+    /// Observes span changes while mounted.
+    public static RichTextWidget bind(Supplier<? extends @Unmodifiable List<TextSpan>> supplier) {
+        return new RichTextWidget(List.of(), Objects.requireNonNull(supplier));
+    }
+
+    @Override protected void onMount() {
+        if (binding != null) watchLayoutChange(() -> update(binding.get()));
+    }
+
+    @Override protected void onUnmount() {
+        layout = null;
+        pressed = null;
+        hovering = false;
+        pointer = -1;
+    }
+
+    /// Rebuilds accessible content only on a distinct source change.
+    private boolean update(List<TextSpan> values) {
+        if (spans.equals(values)) return false;
+        pressed = null;
+        hovering = false;
+        spans = List.copyOf(values);
+        var text = new StringBuilder();
+        for (var span : spans) appendText(text, span);
+        plain = text.toString();
+        layout = null;
+        revision++;
+        return true;
+    }
+
+    /// Mirrors paragraph builder offsets exactly.
+    private static void appendText(StringBuilder text, TextSpan span) {
+        text.append(span.text());
+        if (span.embed() != null) text.append('￼');
+        for (var child : span.children()) appendText(text, child);
+    }
+
+    @Override public String text() { return plain; }
+    @Override public String semanticName() { return Objects.requireNonNullElse(super.semanticName(), plain); }
+    @Override public boolean isSelectable() { return selectable; }
+    @Override public @Nullable TextLayoutResult lastLayoutResult() { return layout == null ? null : layout.result; }
+    @Override public boolean exportsDynamicBaseline() { return true; }
+
+    /// Returns the measured local highlight fragments.
+    public @Unmodifiable List<Highlight> highlights() { return layout == null ? List.of() : layout.highlights; }
+
+    /// Changes the alignment of all lines.
+    public RichTextWidget textAlign(TextAlign value) { checkMutation(); align = Objects.requireNonNull(value); return dirty(); }
+
+    /// Controls spacing around the shared baseline.
+    public RichTextWidget lineHeightMultiplier(float value) {
+        checkMutation();
+        if (!(value > 0 && Float.isFinite(value))) throw new IllegalArgumentException("Invalid line height");
+        height = value;
+        return dirty();
+    }
+
+    /// Limits the number of visible lines.
+    public RichTextWidget maxLines(int value) {
+        checkMutation();
+        if (value < 1) throw new IllegalArgumentException("Invalid line count");
+        limit = value;
+        return dirty();
+    }
+
+    /// Sets last-line truncation behavior.
+    public RichTextWidget overflow(TextOverflow value) { checkMutation(); overflow = Objects.requireNonNull(value); return dirty(); }
+
+    /// Enables cross-paragraph selection.
+    public RichTextWidget selectable(boolean value) { checkMutation(); selectable = value; return this; }
+
+    /// Invalidates cached shaping after a local configuration change.
+    private RichTextWidget dirty() {
+        layout = null;
+        revision++;
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Resolves nested overrides once per leaf.
+    private void append(TextParagraph.Builder out, TextSpan span, TextSpan parent, Key key, List<TextSpan> leaves) {
+        var s = span.inherit(parent);
+        if (!s.text().isEmpty() || s.embed() != null) {
+            int tag = leaves.size();
+            leaves.add(s);
+            if (!s.text().isEmpty()) {
+                var chain = key.manager == null ? Objects.requireNonNull(key.fallback)
+                        : key.manager.resolveChain(s.fontFamily(), s.fontWeight(), s.fontSlant(), key.synthesis,
+                                key.locale, s.fontStretch(), s.fontSize(), key.optical);
+                var mark = Objects.requireNonNull(s.decoration());
+                if (mark.color() == null) mark = mark.withColor(s.foreground());
+                var style = TextStyle.builder(chain, s.fontSize()).language(TextWidget.language(key.locale))
+                        .textOrientation(key.orientation).combineDigits(key.digits)
+                        .color(s.foreground()).decoration(mark).features(s.fontFeatures()).styleTag(tag).combineUpright(s.combineUpright())
+                        .letterSpacing(s.letterSpacing()).lineHeightMultiplier(height).build();
+                var resolved = key.manager == null ? style.withWeight(s.fontWeight()) : style;
+                if (s.ruby() == null) out.append(s.text(), resolved);
+                else out.appendRuby(s.text(), resolved, s.ruby());
+            }
+            if (s.embed() != null) out.appendEmbed(s.embed());
+        }
+        for (var child : s.children()) append(out, child, s, key, leaves);
+    }
+
+    /// Resolves all leaves into a single bidi and wrapping context.
+    private Layout shape(float width) {
+        var env = environment();
+        var root = TextSpan.builder().fontFamily(presented(StyleKey.FONT_FAMILY)).fontSize(presented(StyleKey.FONT_SIZE))
+                .fontWeight(presented(StyleKey.FONT_WEIGHT)).fontSlant(presented(StyleKey.FONT_SLANT))
+                .fontStretch(presented(StyleKey.FONT_STRETCH)).fontFeatures(presented(StyleKey.FONT_FEATURES))
+                .foreground(presented(StyleKey.FOREGROUND)).decoration(presented(StyleKey.TEXT_DECORATION))
+                .letterSpacing(0).build();
+        @Nullable var manager = env.get(Environment.FONT_MANAGER);
+        var key = new Key(width, env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
+                env.get(Environment.LOCALE), manager, manager == null ? env.get(TextWidget.FONTS) : null,
+                presented(StyleKey.FONT_SYNTHESIS), presented(StyleKey.FONT_OPTICAL_SIZING), hyphens == null ? presented(StyleKey.HYPHENS) : hyphens, root,
+                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS));
+        if (layout != null && layout.key.equals(key)) return layout;
+        var out = TextParagraph.builder();
+        var leaves = new ArrayList<TextSpan>();
+        for (var span : spans) append(out, span, root, key, leaves);
+        var result = runtime().textLayoutEngine().layout(out.build(), new TextLayoutConstraints(width, key.mode, key.direction, align,
+                revision, 64, limit, overflow, key.hyphens, null, key.locale));
+        var highlights = new ArrayList<Highlight>();
+        var links = new ArrayList<Link>();
+        int start = 0;
+        int end = result.lines().isEmpty() ? 0 : result.lines().getLast().endUtf16();
+        for (var leaf : leaves) {
+            int next = start + leaf.text().length() + (leaf.embed() == null ? 0 : 1);
+            if (start < end && (leaf.background() != null || leaf.onClick() != null)) {
+                for (var rect : result.selectionRects(start, Math.min(end, next))) {
+                    if (leaf.background() != null) highlights.add(new Highlight(rect, leaf.background()));
+                    if (leaf.onClick() != null) links.add(new Link(rect, start, next, leaf.onClick()));
+                }
+            }
+            start = next;
+        }
+        return new Layout(key, result, List.copyOf(highlights), List.copyOf(links));
+    }
+
+    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
+        layout = shape(constraints.maxInline(cx.writingMode()));
+        var size = constraints.constrain(layout.result.extent());
+        float baseline = layout.result.firstBaseline();
+        boolean vertical = cx.writingMode().isVertical();
+        return new LayoutMetrics(size.width(), size.height(), vertical ? Float.NaN : baseline, vertical ? baseline : Float.NaN);
+    }
+
+    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+        var size = shape(inline ? kind == IntrinsicKind.MIN_INLINE ? 0 : Float.POSITIVE_INFINITY : crossExtent).result.extent();
+        return inline != cx.writingMode().isVertical() ? size.width() : size.height();
+    }
+
+    @Override protected CursorShape pointerCursor(CursorShape fallback) {
+        return hovering ? CursorShape.POINTER : fallback;
+    }
+
+    /// Uses exact visual fragments so blank space after a line cannot activate its last link.
+    private void pointer(RoutedEventContext<PointerEvent> cx) {
+        var e = cx.event();
+        @Nullable Runnable hit = null;
+        if (layout != null && !layout.links.isEmpty() && e.action() != PointerAction.LEAVE && e.action() != PointerAction.CANCEL) {
+            @Nullable var snapshot = runtime().lastHitTestSnapshot();
+            @Nullable var entry = snapshot == null ? null : snapshot.entry(this, null);
+            if (entry == null) return;
+            var origin = entry.worldBounds();
+            float x = e.x() - origin.x(), y = e.y() - origin.y();
+            for (var link : layout.links) {
+                if (!link.bounds.contains(x, y)) continue;
+                int caret = layout.result.hitTest(x, y).utf16Offset();
+                if (caret >= link.start && caret <= link.end) hit = link.action;
+                break;
+            }
+        }
+        hovering = hit != null;
+        if (e.action() == PointerAction.DOWN && e.button() <= 1) {
+            pointer = e.pointerId();
+            pressed = hit;
+            if (hit != null) cx.preventDefault();
+        } else if (e.action() == PointerAction.UP && pointer == e.pointerId()) {
+            @Nullable Runnable previous = pressed;
+            pressed = null;
+            if (hit != null && previous == hit && e.button() <= 1) {
+                cx.preventDefault();
+                hit.run();
+            }
+        } else if (!hovering) pressed = null;
+    }
+    /// Overrides inherited hyphenation.
+    public RichTextWidget hyphens(Hyphens value) {
+        checkMutation();
+        hyphens = Objects.requireNonNull(value);
+        return dirty();
+    }
+
+    private @Nullable Hyphens hyphens;
+}

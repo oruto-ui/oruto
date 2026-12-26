@@ -1,0 +1,1015 @@
+package org.glavo.oruto.core.control;
+
+import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.spi.ime.ImeInputMode;
+import org.glavo.oruto.spi.ime.ImeInputOptions;
+import org.glavo.oruto.core.style.StyleSheet;
+import org.glavo.oruto.core.style.StyleBuilder;
+import org.glavo.oruto.spi.surface.CursorShape;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.CommitPhase;
+import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.input.KeyAction;
+import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.PhysicalKey;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.IntrinsicKind;
+import org.glavo.oruto.core.layout.LayoutContext;
+import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.semantics.SemanticAction;
+import org.glavo.oruto.core.semantics.SemanticFlag;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.style.PseudoState;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.spi.host.ColorScheme;
+import org.glavo.oruto.spi.ime.ImeAnchor;
+import org.glavo.oruto.spi.ime.ImeEvent;
+import org.glavo.oruto.spi.ime.ImeEventKind;
+import org.glavo.oruto.spi.ime.ImeTextOrientation;
+import org.glavo.oruto.text.CaretAffinity;
+import org.glavo.oruto.text.TextLayoutResult;
+import org.glavo.oruto.text.TextPosition;
+import org.glavo.oruto.text.unicode.GraphemeBreaker;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Single-line editor with a committed UTF-16 selection and a separate preedit overlay.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class TextInput extends Control<TextInput, ControlBehavior<TextInput>> implements TextInputClient {
+    /// Opt-in selection on sequential or directional entry.
+    private boolean selectOnEntry;
+    private String placeholder = "";
+    private boolean readOnly;
+    private boolean chromeless;
+    private @Nullable TextLayoutResult hint;
+
+    /// Sets visual guidance for an empty, composition-free field.
+    public TextInput placeholder(String text) {
+        checkMutation();
+        placeholder = Objects.requireNonNull(text);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    public String placeholder() { return placeholder; }
+
+    /// Keeps selection and navigation available while blocking edits.
+    public TextInput readOnly(boolean enabled) {
+        checkMutation();
+        if (enabled && !readOnly) focusLost();
+        readOnly = enabled;
+        markDirty(DirtyDomain.SEMANTICS);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    public boolean isReadOnly() { return readOnly; }
+
+    /// Delegates the background and border to an enclosing field.
+    public TextInput chromeless(boolean enabled) {
+        checkMutation();
+        chromeless = enabled;
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    public boolean isChromeless() { return chromeless; }
+
+    @Override public int semanticFlags(@Nullable PartId part) {
+        return super.semanticFlags(part) | (readOnly ? SemanticFlag.READ_ONLY.mask() : 0);
+    }
+
+    /// Requests a committed replacement through the normal edit listener.
+    public void requestText(String next) {
+        checkMutation();
+        if (editable()) replace(0, document.length(), next);
+    }
+
+    private boolean editable() {
+        if (readOnly) return false;
+        for (@Nullable Widget node = this; node != null; node = node.parent()) {
+            if (node.isDisabled()) return false;
+        }
+        return true;
+    }
+
+
+    /// Leaves pointer caret placement unaffected.
+    public TextInput selectAllOnKeyboardFocus(boolean enabled) {
+        checkMutation();
+        selectOnEntry = enabled;
+        return this;
+    }
+
+    /// Default pointer feedback for this control.
+    private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.TEXT).build();
+    /// Shared stateless interaction handler.
+    private static final ControlBehavior<TextInput> BEHAVIOR = new Behavior();
+    /// Shared stateless default skin.
+    private static final ControlSkin<TextInput> SKIN = new Skin();
+
+    /// Preserves cursor feedback when the application customizes other properties.
+    @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
+
+    /// Authoritative text supplied by a host or a local signal.
+    private final ReadableSignal<String> source;
+    /// Owned source in uncontrolled mode.
+    private final @Nullable Signal<String> local;
+    /// Latest committed text, never including transient composition.
+    private String document;
+    /// User change request. Synchronizing an external value never calls this listener.
+    private Consumer<String> change;
+    /// Enter action outside composition.
+    private Runnable submit = () -> {};
+    /// Session token and sequence window.
+    private final TextInputSession session = new TextInputSession(this, this::apply);
+    /// Monotonically increasing edit identity.
+    private long revision;
+    /// Selection in committed text (`start <= end`).
+    private int start, end;
+    /// Fixed endpoint while dragging or extending selection with Shift.
+    private int selectionAnchor;
+    /// Inline viewport scroll offset in logical units.
+    private float inlineScroll;
+    /// Active drag pointer ID, or -1 when idle.
+    private int dragPointer = -1;
+    /// Timestamp and click count for double/triple-click selection.
+    private long lastClickNanos;
+    /// Consecutive rapid click count at the same position.
+    private int clickCount;
+    /// Last click X in logical coordinates for multi-click coalescing.
+    private float lastClickX;
+    /// Insertion offset of transient composition.
+    private int anchor;
+    /// Uncommitted text provided by the IME.
+    private String preedit = "";
+    /// Local composition cursor and selected clause, in UTF-16 units.
+    private int cursor, clauseStart, clauseEnd;
+    /// Last committed offset hidden by the candidate.
+    private int overlayEnd;
+    /// Whether rendering and semantic projection suppress the original text.
+    private boolean password;
+    /// Layout of visible text only.
+    private @Nullable TextLayoutResult layout;
+
+    /// Creates a local editor with the caret at the end.
+    public TextInput(String initial) {
+        this(initial, null, value -> {});
+    }
+
+    /// Initializes one editing model.
+    private TextInput(String initial, @Nullable ReadableSignal<String> external, Consumer<String> listener) {
+        super(BEHAVIOR, SKIN);
+        document = Objects.requireNonNull(initial);
+        start = end = selectionAnchor = initial.length();
+        local = external == null ? Signal.of(initial) : null;
+        source = external == null ? Objects.requireNonNull(local) : external;
+        change = Objects.requireNonNull(listener);
+        onFocus(event -> {
+            if (selectOnEntry && (event.origin() == FocusOrigin.KEYBOARD || event.origin() == FocusOrigin.GAMEPAD))
+                select(0, document.length());
+        });
+    }
+
+    /// Creates an uncontrolled editor.
+    public static TextInput of(String initial) {
+        return new TextInput(initial);
+    }
+
+    /// Creates an empty editor.
+    public static TextInput create() {
+        return of("");
+    }
+
+    /// Only the supplied source decides whether to accept or normalize each requested edit.
+    public static TextInput controlled(ReadableSignal<String> source, Consumer<String> listener) {
+        return new TextInput(source.peek(), source, listener);
+    }
+
+    /// Installs a listener for user and semantic edits.
+    public TextInput onChange(Consumer<String> listener) {
+        checkMutation();
+        change = Objects.requireNonNull(listener);
+        return this;
+    }
+
+    /// Installs the action for Enter outside composition.
+    public TextInput onSubmit(Runnable action) {
+        checkMutation();
+        submit = Objects.requireNonNull(action);
+        return this;
+    }
+
+    /// Suppresses disclosure through glyphs and accessible values.
+    public TextInput passwordMode(boolean enabled) {
+        return inputMode(enabled ? ImeInputMode.PASSWORD : ImeInputMode.TEXT);
+    }
+
+    /// Current keyboard configuration.
+    private ImeInputOptions options = ImeInputOptions.of(ImeInputMode.TEXT);
+
+    /// Changes input purpose and resets editing hints to that purpose's defaults.
+    public TextInput inputMode(ImeInputMode mode) {
+        setOptions(ImeInputOptions.of(mode));
+        boolean enabled = mode == ImeInputMode.PASSWORD;
+        if (password != enabled) {
+            password = enabled;
+            if (enabled && hasPreedit()) {
+                preedit = "";
+                revision++;
+            }
+            layout = null;
+            markDirty(DirtyDomain.LAYOUT);
+            markDirty(DirtyDomain.SEMANTICS);
+        }
+        return this;
+    }
+
+    /// Whether this editor contains a password.
+    public boolean passwordMode() {
+        return password;
+    }
+
+    /// Whether platform learning and copying must be disabled.
+    public boolean isPassword() {
+        return password;
+    }
+
+    /// Applies a platform event without committing a provisional selection replacement.
+    public void applyImeEvent(ImeEvent event) {
+        if (!editable() || password || event.kind() == ImeEventKind.START_COMPOSITION) return;
+        boolean cancel = event.kind() == ImeEventKind.CANCEL;
+        if (cancel && !hasPreedit()) return;
+        boolean commit = event.kind() == ImeEventKind.COMMIT;
+        int first = event.replaceStartUtf16() < 0 ? start : event.replaceStartUtf16();
+        int last = event.replaceEndUtf16() < 0 ? end : event.replaceEndUtf16();
+        if (cancel) {
+            first = start;
+            last = end;
+        }
+        if (last > document.length() || !GraphemeBreaker.isBoundary(document, first)
+                || !GraphemeBreaker.isBoundary(document, last)) return;
+        String rawText = event.text();
+        String cleanText = singleLine(rawText);
+        int selStart = commit ? mapCollapsedOffset(rawText, event.selectionStartUtf16(), cleanText.length()) : 0;
+        int selEnd = commit ? mapCollapsedOffset(rawText, event.selectionEndUtf16(), cleanText.length()) : 0;
+        var tx = new TextEditTransaction(sessionId(), revision, session.nextSequence(), first,
+                commit ? last : first, commit ? cleanText : "", commit || cancel ? "" : cleanText,
+                commit ? first + selStart : first,
+                commit ? first + selEnd : last);
+        if (applyTextEdit(tx) == EditApplyResult.APPLIED && hasPreedit()) {
+            overlayEnd = last;
+            int maxPre = preedit.length();
+            cursor = Math.clamp(mapCollapsedOffset(rawText, event.selectionEndUtf16(), maxPre), 0, maxPre);
+            clauseStart = clauseEnd = cursor;
+            for (var clause : event.clauses()) {
+                if (clause.targetClause()) {
+                    int cs = Math.clamp(mapCollapsedOffset(rawText, clause.startUtf16(), maxPre), 0, maxPre);
+                    int ce = Math.clamp(mapCollapsedOffset(rawText, clause.endUtf16(), maxPre), cs, maxPre);
+                    clauseStart = cs;
+                    clauseEnd = ce;
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Window coordinates of the visible insertion point and active conversion clause.
+    public ImeAnchor imeAnchor() {
+        var box = hitEntry().worldBounds();
+        var mode = environment().get(Environment.WRITING_MODE);
+        var orientation = mode.isVertical() ? ImeTextOrientation.valueOf(mode.name()) : ImeTextOrientation.HORIZONTAL;
+        if (layout == null) {
+            var caret = mode.isVertical() ? new Rect(box.x(), box.y(), box.width(), 1)
+                    : new Rect(box.x() + Skin.INSET, box.y(), 1, box.height());
+            return new ImeAnchor(caret, caret, orientation);
+        }
+        float x = mode.isVertical() ? box.centerX() - layout.extent().width() / 2 : box.x() + Skin.INSET - inlineScroll;
+        float y = mode.isVertical() ? box.y() + Skin.INSET - inlineScroll : box.centerY() - layout.extent().height() / 2;
+        var caret = caretRect(layout, x, y, Math.max(1f, 1 / environment().get(Environment.RENDER_SCALE)));
+        Rect target = Rect.EMPTY;
+        if (hasPreedit() && !password && clauseStart < clauseEnd) {
+            for (var rect : clampedSelectionRects(layout, anchor + clauseStart, anchor + clauseEnd)) {
+                target = target.union(new Rect(x + rect.x(), y + rect.y(), rect.width(), rect.height()));
+            }
+        }
+        return new ImeAnchor(target.isEmpty() ? caret : target, caret, orientation);
+    }
+
+    /// Active caret endpoint in committed text (follows the moving edge during reversed selections).
+    private int activeCaret() {
+        return selectionAnchor == start ? end : start;
+    }
+
+    /// Shared projection for native candidate placement and local drawing.
+    private Rect caretRect(TextLayoutResult result, float x, float y, float thickness) {
+        int caret = hasPreedit() ? anchor + cursor : activeCaret();
+        if (password) caret = clusters(composedText(), caret);
+        int maxOffset = result.lines().isEmpty() ? 0 : result.lines().getLast().endUtf16();
+        var metrics = result.caretFor(new TextPosition(Math.clamp(caret, 0, maxOffset), CaretAffinity.DOWNSTREAM));
+        return new Rect(x + metrics.start().x(), y + metrics.start().y(),
+                Math.max(thickness, metrics.end().x() - metrics.start().x()),
+                Math.max(thickness, metrics.end().y() - metrics.start().y()));
+    }
+
+    /// Supplies the committed selection only for ordinary text.
+    @Override public void supplySurroundingText(org.glavo.oruto.spi.ime.ImeInputCapability ime) {
+        if (!password) ime.updateSurroundingText(document, 0, start, end);
+    }
+
+    /// Committed value, without preedit.
+    public String text() {
+        return document;
+    }
+
+    /// Current document revision.
+    public long editRevision() {
+        return revision;
+    }
+
+    /// Current input connection.
+    public TextInputSession session() {
+        return session;
+    }
+
+    /// Current input connection identity.
+    public long sessionId() {
+        return session.sessionId();
+    }
+
+    /// Inclusive selection start.
+    public int selectionStartUtf16() {
+        return start;
+    }
+
+    /// Exclusive selection end.
+    public int selectionEndUtf16() {
+        return end;
+    }
+
+    /// Whether candidate selection currently owns Enter, Space and Escape.
+    public boolean hasPreedit() {
+        return !preedit.isEmpty();
+    }
+
+    /// Layout used for drawing and pointer hit testing.
+    public @Nullable TextLayoutResult lastLayoutResult() {
+        return layout;
+    }
+
+    /// Assigns a selection only at complete grapheme boundaries.
+    public void select(int first, int last) {
+        checkMutation();
+        if (first < 0 || first > last || last > document.length()
+                || !GraphemeBreaker.isBoundary(document, first) || !GraphemeBreaker.isBoundary(document, last)) {
+            throw new IllegalArgumentException("Invalid grapheme range");
+        }
+        start = first;
+        end = last;
+        selectionAnchor = first;
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Assigns a directional selection from a fixed anchor to a moving focus offset.
+    private void selectDirectional(int anchorOffset, int focusOffset) {
+        checkMutation();
+        selectionAnchor = boundary(Math.max(0, anchorOffset));
+        int next = boundary(Math.max(0, focusOffset));
+        start = Math.min(selectionAnchor, next);
+        end = Math.max(selectionAnchor, next);
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Collapses line breaks so single-line inputs never expand vertically on multi-line paste.
+    private static String singleLine(String value) {
+        if (value.indexOf('\n') < 0 && value.indexOf('\r') < 0) return value;
+        return value.replace("\r\n", " ").replace('\r', ' ').replace('\n', ' ');
+    }
+
+    /// Maps a UTF-16 offset in raw text into the normalized single-line text after CRLF collapses.
+    private static int mapCollapsedOffset(String raw, int offset, int maxLength) {
+        int clamped = Math.clamp(offset, 0, raw.length());
+        int mapped = clamped;
+        for (int i = 0; i + 1 < clamped; i++) {
+            if (raw.charAt(i) == '\r' && raw.charAt(i + 1) == '\n') {
+                mapped--;
+                i++;
+            }
+        }
+        return Math.clamp(mapped, 0, maxLength);
+    }
+
+    /// Returns selection rectangles safely clamped to the active layout's UTF-16 span.
+    private static List<Rect> clampedSelectionRects(TextLayoutResult layout, int lo, int hi) {
+        int maxOffset = layout.lines().isEmpty() ? 0 : layout.lines().getLast().endUtf16();
+        int a = Math.clamp(lo, 0, maxOffset);
+        int b = Math.clamp(hi, 0, maxOffset);
+        return a < b ? layout.selectionRects(a, b) : List.of();
+    }
+
+    /// Removes ISO control characters other than CR/LF line breaks normalized separately by singleLine.
+    private static String stripControls(String value) {
+        boolean clean = true;
+        for (int i = 0; i < value.length();) {
+            int cp = value.codePointAt(i);
+            if (cp != '\r' && cp != '\n' && Character.isISOControl(cp)) {
+                clean = false;
+                break;
+            }
+            i += Character.charCount(cp);
+        }
+        if (clean) return value;
+        var out = new StringBuilder(value.length());
+        for (int i = 0; i < value.length();) {
+            int cp = value.codePointAt(i);
+            if (cp == '\r' || cp == '\n' || !Character.isISOControl(cp)) out.appendCodePoint(cp);
+            i += Character.charCount(cp);
+        }
+        return out.toString();
+    }
+
+    /// Classifies code points for contiguous double-click word selection.
+    private static int wordClass(int cp) {
+        if (Character.isWhitespace(cp)) return 0;
+        if (Character.isLetterOrDigit(cp) || cp == '_') return 1;
+        return 2;
+    }
+
+    /// Selects the contiguous same-class token at the caret without crossing whitespace boundaries.
+    private void selectWordAt(int caret) {
+        int len = document.length();
+        if (len == 0) {
+            select(0, 0);
+            return;
+        }
+        int probe = caret >= len ? GraphemeBreaker.previousBoundary(document, len) : caret;
+        int cls = wordClass(document.codePointAt(probe));
+        int a = probe;
+        while (a > 0) {
+            int prev = GraphemeBreaker.previousBoundary(document, a);
+            if (wordClass(document.codePointAt(prev)) != cls) break;
+            a = prev;
+        }
+        int b = GraphemeBreaker.nextBoundary(document, probe);
+        while (b < len) {
+            if (wordClass(document.codePointAt(b)) != cls) break;
+            b = GraphemeBreaker.nextBoundary(document, b);
+        }
+        select(a, b);
+    }
+
+    /// Finds the preceding word boundary offset in committed text.
+    private int wordLeft(int offset) {
+        if (password) return 0;
+        int p = offset;
+        while (p > 0) {
+            int prev = GraphemeBreaker.previousBoundary(document, p);
+            if (!Character.isWhitespace(document.codePointAt(prev))) break;
+            p = prev;
+        }
+        while (p > 0) {
+            int prev = GraphemeBreaker.previousBoundary(document, p);
+            int cp = document.codePointAt(prev);
+            if (Character.isWhitespace(cp) || !Character.isLetterOrDigit(cp)) {
+                if (p == offset) return prev;
+                break;
+            }
+            p = prev;
+        }
+        return p;
+    }
+
+    /// Finds the following word boundary offset in committed text.
+    private int wordRight(int offset) {
+        if (password) return document.length();
+        int p = offset, len = document.length();
+        while (p < len) {
+            int cp = document.codePointAt(p);
+            if (Character.isWhitespace(cp) || !Character.isLetterOrDigit(cp)) {
+                if (p == offset) p = GraphemeBreaker.nextBoundary(document, p);
+                break;
+            }
+            p = GraphemeBreaker.nextBoundary(document, p);
+        }
+        while (p < len && Character.isWhitespace(document.codePointAt(p))) {
+            p = GraphemeBreaker.nextBoundary(document, p);
+        }
+        return p;
+    }
+
+    /// Keeps the active caret within the visible inline viewport.
+    private void ensureCaretVisible(float boxExtent) {
+        @Nullable TextLayoutResult current = layout;
+        if (current == null || boxExtent <= 2 * Skin.INSET) {
+            inlineScroll = 0;
+            return;
+        }
+        float visible = boxExtent - 2 * Skin.INSET;
+        boolean vertical = current.writingMode().isVertical();
+        float textExtent = vertical ? current.extent().height() : current.extent().width();
+        int caret = hasPreedit() ? anchor + cursor : activeCaret();
+        if (password) caret = clusters(composedText(), caret);
+        int maxOffset = current.lines().isEmpty() ? 0 : current.lines().getLast().endUtf16();
+        var point = current.caretFor(new TextPosition(Math.clamp(caret, 0, maxOffset),
+                CaretAffinity.DOWNSTREAM)).start();
+        float caretInline = vertical ? point.y() : point.x();
+        if (caretInline < inlineScroll) inlineScroll = caretInline;
+        else if (caretInline > inlineScroll + visible - 2) inlineScroll = caretInline - visible + 2;
+        inlineScroll = Math.clamp(inlineScroll, 0f, Math.max(0f, textExtent - visible + 2));
+    }
+
+    /// Snaps a projected selection to a complete cluster after normalization or replacement.
+    private int boundary(int offset) {
+        int p = Math.min(offset, document.length());
+        return GraphemeBreaker.isBoundary(document, p) ? p : GraphemeBreaker.nextBoundary(document, p);
+    }
+
+    /// Keeps controlled values synchronized without a validation feedback loop.
+    @Override
+    protected void onMount() {
+        watchLayoutChange(() -> {
+            String value = source.get();
+            if (value.equals(document)) return false;
+            document = value;
+            start = boundary(start);
+            end = Math.max(start, boundary(end));
+            selectionAnchor = boundary(selectionAnchor);
+            preedit = "";
+            revision++;
+            return true;
+        });
+    }
+
+    /// Invalidates a captured IME session upon detachment.
+    @Override
+    protected void onUnmount() {
+        super.onUnmount();
+        session.restart();
+        dragPointer = -1;
+        preedit = "";
+        layout = null;
+        hint = null;
+    }
+
+    /// Retires the current connection and cancels any unconfirmed composition.
+    public void focusLost() {
+        session.restart();
+        if (hasPreedit()) {
+            preedit = "";
+            revision++;
+            if (isMounted()) {
+                var phase = runtime().currentPhase();
+                if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
+                        || phase == CommitPhase.POST_COMMIT_EFFECTS) {
+                    markDirty(DirtyDomain.LAYOUT);
+                }
+            }
+        }
+    }
+
+    /// Sends a complete replacement and composition transaction to the session.
+    public EditApplyResult applyTextEdit(TextEditTransaction tx) {
+        return session.apply(tx);
+    }
+
+    /// Requires a live, enabled field.
+    @Override
+    public boolean acceptsEdits() { return isMounted() && editable(); }
+
+    /// Checks that an external validation result has not superseded the displayed revision.
+    @Override
+    public boolean isSynchronized() {
+        return document.equals(source.peek());
+    }
+
+    /// Applies offsets in the committed document. An IME caret inside preedit maps to its anchor.
+    void apply(TextEditTransaction tx) {
+        checkMutation();
+        int first = tx.replaceStartUtf16(), last = tx.replaceEndUtf16();
+        if (last > document.length() || !GraphemeBreaker.isBoundary(document, first)
+                || !GraphemeBreaker.isBoundary(document, last)) {
+            throw new IllegalArgumentException("Invalid grapheme replacement");
+        }
+        String committed = singleLine(tx.commitText());
+        String overlay = singleLine(tx.preeditText());
+        var value = document.substring(0, first) + committed + document.substring(last);
+        if ((long) tx.newSelectionEnd() > (long) value.length() + overlay.length()) {
+            throw new IllegalArgumentException("Invalid post-edit selection");
+        }
+        commit(value, Math.min(tx.newSelectionStart(), value.length()), Math.min(tx.newSelectionEnd(), value.length()),
+                first + committed.length(), overlay);
+    }
+
+    /// Publishes one coherent value, committed selection and preedit.
+    private void commit(String requested, int first, int last, int insertion, String overlay) {
+        boolean changed = !document.equals(requested);
+        String previous = document;
+        if (changed && local == null) change.accept(requested);
+        document = local == null ? source.peek() : requested;
+        boolean rejected = changed && local == null && document.equals(previous);
+        anchor = boundary(rejected ? start : insertion);
+        preedit = overlay;
+        overlayEnd = anchor;
+        cursor = clauseEnd = overlay.length();
+        clauseStart = 0;
+        if (rejected) {
+            start = boundary(start);
+            end = Math.max(start, boundary(end));
+        } else {
+            start = boundary(first);
+            end = Math.max(start, boundary(last));
+        }
+        selectionAnchor = start;
+        revision++;
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.SEMANTICS);
+        if (changed && local != null) {
+            local.set(document);
+            change.accept(document);
+        }
+    }
+
+    /// Replaces a logical selection with committed text and collapses the caret.
+    private void replace(int first, int last, String value) {
+        if (readOnly) return;
+        String clean = singleLine(value);
+        int next = first + clean.length();
+        commit(document.substring(0, first) + clean + document.substring(last), next, next, next, "");
+    }
+
+    /// Applies the overlay before grapheme segmentation so combining candidates share their base.
+    private String composedText() {
+        return hasPreedit() ? document.substring(0, anchor) + preedit + document.substring(overlayEnd) : document;
+    }
+
+    /// Projection of the transient text or its password mask.
+    public String displayText() {
+        String value = composedText();
+        return password ? "\u2022".repeat(clusters(value, value.length())) : value;
+    }
+
+    /// Counts whole graphemes in the given prefix.
+    private static int clusters(String value, int limit) {
+        int count = 0;
+        for (int i = 0; i < limit; i = GraphemeBreaker.nextBoundary(value, i)) count++;
+        return count;
+    }
+
+    /// Maps an offset in the displayed mask to its source.
+    private int unmask(int offset) {
+        if (!password) return boundary(offset);
+        int p = 0;
+        for (int i = 0; i < offset && p < document.length(); i++) p = GraphemeBreaker.nextBoundary(document, p);
+        return p;
+    }
+
+    /// The input exports its changing text baseline.
+    @Override
+    public boolean exportsDynamicBaseline() {
+        return true;
+    }
+
+    /// Single-line text inputs expose no moving hit-test subparts.
+    @Override
+    public boolean hasDynamicHitGeometry() {
+        return false;
+    }
+
+    /// Keyboard, pointer and accessibility operations.
+    @NotNullByDefault
+    private static final class Behavior implements ControlBehavior<TextInput> {
+        /// Projects a window pointer sample onto a committed grapheme offset.
+        private static int hitOffset(TextInput c, PointerEvent event) {
+            var box = c.hitEntry().worldBounds();
+            var layout = Objects.requireNonNull(c.layout);
+            boolean vertical = layout.writingMode().isVertical();
+            int hit = layout.hitTest(vertical ? event.x() - box.centerX() + layout.extent().width() / 2 : event.x() - box.x() - Skin.INSET + c.inlineScroll,
+                    vertical ? event.y() - box.y() - Skin.INSET + c.inlineScroll : event.y() - box.centerY() + layout.extent().height() / 2).utf16Offset();
+            return c.unmask(hit);
+        }
+
+        /// Maps local hit coordinates through the exact painted paragraph with drag and multi-click selection.
+        @Override
+        public void pointer(TextInput c, RoutedEventContext<PointerEvent> cx) {
+            var event = cx.event();
+            var action = event.action();
+            if (event.button() > 1 && (action == PointerAction.DOWN || action == PointerAction.UP)) return;
+            var dispatcher = c.runtime().inputDispatcher();
+            if (action == PointerAction.DOWN) {
+                c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
+                if (c.layout == null || c.hasPreedit()) return;
+                int caret = hitOffset(c, event);
+                long now = event.timestampNanos();
+                boolean rapid = now - c.lastClickNanos <= 450_000_000L && now >= c.lastClickNanos
+                        && Math.abs(event.x() - c.lastClickX) <= 6f;
+                c.clickCount = rapid ? (c.clickCount % 3) + 1 : 1;
+                c.lastClickNanos = now;
+                c.lastClickX = event.x();
+                if (c.clickCount == 3) {
+                    c.select(0, c.document.length());
+                } else if (c.clickCount == 2 && !c.password) {
+                    c.selectWordAt(caret);
+                } else if ((event.modifiersMask() & KeyEvent.SHIFT) != 0) {
+                    c.selectDirectional(c.selectionAnchor, caret);
+                } else {
+                    c.select(caret, caret);
+                }
+                c.dragPointer = event.pointerId();
+                dispatcher.setPointerCapture(c.dragPointer, c, null);
+                c.ensureCaretVisible(c.inlineExtent(c.hitEntry().worldBounds()));
+            } else if (c.dragPointer == event.pointerId()) {
+                if (action == PointerAction.MOVE || action == PointerAction.UP) {
+                    if (c.layout != null && !c.hasPreedit() && c.clickCount == 1) {
+                        c.selectDirectional(c.selectionAnchor, hitOffset(c, event));
+                        c.ensureCaretVisible(c.inlineExtent(c.hitEntry().worldBounds()));
+                    }
+                }
+                if (action == PointerAction.UP || action == PointerAction.CANCEL) {
+                    dispatcher.releasePointerCapture(c.dragPointer);
+                    c.dragPointer = -1;
+                }
+            }
+        }
+
+        /// Handles composition keys before the enclosing submit command.
+        @Override
+        public void key(TextInput c, RoutedEventContext<KeyEvent> cx) {
+            var event = cx.event();
+            if (event.action() == KeyAction.UP) return;
+            var key = event.physicalKey();
+            if (c.environment().get(Environment.WRITING_MODE).isVertical()) {
+                key = switch (key) {
+                    case DOWN -> PhysicalKey.RIGHT;
+                    case UP -> PhysicalKey.LEFT;
+                    case LEFT, RIGHT -> PhysicalKey.UP;
+                    default -> key;
+                };
+            }
+            if (c.hasPreedit()) {
+                if (key == PhysicalKey.SPACE || key == PhysicalKey.ENTER || key == PhysicalKey.ESCAPE) {
+                    cx.preventDefault();
+                    cx.stopPropagation();
+                    if (key == PhysicalKey.ESCAPE) c.commit(c.document, c.start, c.end, c.anchor, "");
+                    else c.replace(c.anchor, c.overlayEnd, c.preedit);
+                }
+                return;
+            }
+            int mods = event.modifiersMask();
+            boolean shift = (mods & KeyEvent.SHIFT) != 0;
+            boolean alt = (mods & KeyEvent.ALT) != 0;
+            boolean primary = (mods & (KeyEvent.CTRL | KeyEvent.META)) != 0;
+            if (alt && !primary) return;
+            if (primary && !alt) {
+                int a = c.start, b = c.end;
+                switch (key) {
+                    case A -> c.select(0, c.document.length());
+                    case HOME, END -> {
+                        int target = key == PhysicalKey.HOME ? 0 : c.document.length();
+                        c.selectDirectional(shift ? c.selectionAnchor : target, target);
+                    }
+                    case LEFT -> {
+                        int focus = c.selectionAnchor == a ? b : a;
+                        int next = c.wordLeft(focus);
+                        if (shift) c.selectDirectional(c.selectionAnchor, next);
+                        else c.select(next, next);
+                    }
+                    case RIGHT -> {
+                        int focus = c.selectionAnchor == a ? b : a;
+                        int next = c.wordRight(focus);
+                        if (shift) c.selectDirectional(c.selectionAnchor, next);
+                        else c.select(next, next);
+                    }
+                    case BACKSPACE -> {
+                        if (a < b) c.replace(a, b, "");
+                        else if (a > 0) c.replace(c.wordLeft(a), a, "");
+                    }
+                    case DELETE -> {
+                        if (a < b) c.replace(a, b, "");
+                        else if (b < c.document.length()) c.replace(b, c.wordRight(b), "");
+                    }
+                    default -> { return; }
+                }
+                cx.preventDefault();
+                return;
+            }
+            if (primary && alt) return;
+            int a = c.start, b = c.end;
+            int focus = c.selectionAnchor == a ? b : a;
+            switch (key) {
+                case ENTER -> {
+                    if (event.action() == KeyAction.DOWN) c.submit.run();
+                }
+                case HOME -> {
+                    if (shift) c.selectDirectional(c.selectionAnchor, 0);
+                    else c.select(0, 0);
+                }
+                case END -> {
+                    if (shift) c.selectDirectional(c.selectionAnchor, c.document.length());
+                    else c.select(c.document.length(), c.document.length());
+                }
+                case LEFT -> {
+                    if (shift) c.selectDirectional(c.selectionAnchor, GraphemeBreaker.previousBoundary(c.document, focus));
+                    else {
+                        int p = a < b ? a : GraphemeBreaker.previousBoundary(c.document, a);
+                        c.select(p, p);
+                    }
+                }
+                case RIGHT -> {
+                    if (shift) c.selectDirectional(c.selectionAnchor, GraphemeBreaker.nextBoundary(c.document, focus));
+                    else {
+                        int p = a < b ? b : GraphemeBreaker.nextBoundary(c.document, b);
+                        c.select(p, p);
+                    }
+                }
+                case BACKSPACE -> {
+                    if (a < b || a > 0) c.replace(a < b ? a : GraphemeBreaker.previousBoundary(c.document, a), b, "");
+                }
+                case DELETE -> {
+                    if (a < b || b < c.document.length()) {
+                        c.replace(a, a < b ? b : GraphemeBreaker.nextBoundary(c.document, b), "");
+                    }
+                }
+                case TAB, ESCAPE -> { return; }
+                default -> {
+                    @Nullable String text = event.text();
+                    if (text == null && key == PhysicalKey.SPACE) text = " ";
+                    if (text == null || text.isEmpty()) return;
+                    text = stripControls(text);
+                    if (text.isEmpty()) return;
+                    c.replace(a, b, text);
+                }
+            }
+            cx.preventDefault();
+        }
+
+        /// Replaces the entire committed document via the ordinary validation path.
+        @Override
+        public boolean perform(TextInput c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
+            if (!c.editable() || action != SemanticAction.SET_TEXT || !(arg instanceof String value) || part != null) return false;
+            c.replace(0, c.document.length(), value);
+            return true;
+        }
+    }
+
+    /// Minimal field with clipped text, inline scroll, selection highlight, IME styling and focus border.
+    @NotNullByDefault
+    private static final class Skin implements ControlSkin<TextInput> {
+        /// Horizontal padding shared by hit testing and drawing.
+        private static final float INSET = 8;
+
+        /// Natural dimensions so shrinkable flex layouts preserve the text field.
+        @Override
+        public float intrinsic(TextInput c, IntrinsicKind kind, float crossExtent) {
+            boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+            return inline != c.environment().get(Environment.WRITING_MODE).isVertical() ? (c.chromeless ? 48 : 180) : (c.chromeless ? 20 : 32);
+        }
+
+        /// Shapes only display text, never raw password content.
+        @Override
+        public LayoutMetrics measure(TextInput c, LayoutContext cx, BoxConstraints limits) {
+            var mode = c.environment().get(Environment.WRITING_MODE);
+            c.layout = c.shape(c.displayText(), c.revision, mode);
+            c.hint = c.document.isEmpty() && !c.hasPreedit() && !c.placeholder.isEmpty()
+                    ? c.shape(c.placeholder, 0, mode) : null;
+            if (c.environment().get(Environment.WRITING_MODE).isVertical()) {
+                float line = c.layout == null ? c.presented(StyleKey.FONT_SIZE) : c.layout.extent().width();
+                var size = limits.constrain(new Size(c.chromeless ? line + 4 : Math.max(32, line + 12), 180));
+                c.ensureCaretVisible(size.height());
+                return LayoutMetrics.of(size.width(), size.height());
+            }
+            float line = c.layout == null ? c.presented(StyleKey.FONT_SIZE) : c.layout.extent().height();
+            var size = limits.constrain(new Size(180, c.chromeless ? line + 4 : Math.max(32, line + 12)));
+            c.ensureCaretVisible(size.width());
+            float base = c.layout == null ? Float.NaN : c.layout.firstBaseline() + (size.height() - line) / 2;
+            return new LayoutMetrics(size.width(), size.height(), base, Float.NaN);
+        }
+
+        /// Draws the same projection used for caret placement.
+        @Override
+        public void paint(TextInput c, Canvas canvas, Rect box, float scale) {
+            if (box.isEmpty()) return;
+            var radii = c.presented(StyleKey.CORNER_RADII);
+            float radius = radii.isZero() ? 5f : radii.topLeft();
+            var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
+            int mask = c.pseudoStateMask();
+            boolean disabled = (mask & PseudoState.DISABLED.mask()) != 0;
+            boolean focus = (mask & PseudoState.FOCUSED.mask()) != 0;
+            boolean hovered = (mask & PseudoState.HOVERED.mask()) != 0;
+            boolean hc = c.environment().get(Environment.HIGH_CONTRAST);
+            boolean dark = c.environment().get(Environment.SYSTEM_APPEARANCE).colorScheme() == ColorScheme.DARK;
+            var background = c.presented(StyleKey.BACKGROUND);
+            var defaultBg = hc ? Color.BLACK : dark ? Color.srgb(0.14f, 0.15f, 0.18f) : Color.WHITE;
+            if (!c.chromeless) canvas.fillRoundedRect(shape, background.equals(StyleKey.BACKGROUND.defaultValue())
+                    ? Brush.solid(defaultBg) : background);
+            var configuredBorder = c.presented(StyleKey.BORDER_COLOR);
+            var fg = c.presented(StyleKey.FOREGROUND);
+            var accent = hc ? (configuredBorder.alpha() > 0f ? configuredBorder : fg)
+                    : Color.srgb(0.14f, 0.44f, 0.90f);
+            @Nullable TextLayoutResult layout = c.layout;
+            if (layout != null) {
+                boolean vertical = layout.writingMode().isVertical();
+                c.ensureCaretVisible(c.inlineExtent(box));
+                float top = vertical ? INSET - c.inlineScroll : (box.height() - layout.extent().height()) / 2;
+                float textX = vertical ? (box.width() - layout.extent().width()) / 2 : INSET - c.inlineScroll;
+                var ink = Brush.solid(disabled ? Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f) : fg);
+                var inner = vertical ? new Rect(box.x() + 2, box.y() + INSET,
+                        Math.max(0, box.width() - 4), Math.max(0, box.height() - 2 * INSET))
+                        : new Rect(box.x() + INSET, box.y() + 2,
+                        Math.max(0, box.width() - 2 * INSET), Math.max(0, box.height() - 4));
+                canvas.withClip(inner, clip -> {
+                    if (!c.hasPreedit() && c.start < c.end) {
+                        int visA = c.password ? clusters(c.document, c.start) : c.start;
+                        int visB = c.password ? clusters(c.document, c.end) : c.end;
+                        var selColor = hc ? Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), 0.35f)
+                                : Color.srgb(0.18f, 0.45f, 0.92f, 0.28f);
+                        var selBrush = Brush.solid(selColor);
+                        for (var r : clampedSelectionRects(layout, visA, visB)) {
+                            clip.fillRect(new Rect(textX + r.x(), top + r.y(), r.width(), r.height()), selBrush);
+                        }
+                    }
+                    if (c.hint != null) {
+                        var extent = c.hint.extent();
+                        clip.drawGlyphRuns(c.hint.glyphRuns(), vertical ? (box.width() - extent.width()) / 2 : INSET,
+                                vertical ? INSET : (box.height() - extent.height()) / 2,
+                                Brush.solid(Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f)));
+                    } else clip.drawGlyphRuns(layout.glyphRuns(), textX, top, ink);
+                    if (c.hasPreedit() && !c.password) {
+                        var preBrush = Brush.solid(Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.7f));
+                        for (var r : clampedSelectionRects(layout, c.anchor, c.anchor + c.preedit.length())) {
+                            clip.fillRect(underline(layout, r, textX, top, 1), preBrush);
+                        }
+                        if (c.clauseStart < c.clauseEnd) {
+                            var clauseBrush = Brush.solid(accent);
+                            for (var r : clampedSelectionRects(layout, c.anchor + c.clauseStart, c.anchor + c.clauseEnd)) {
+                                clip.fillRect(underline(layout, r, textX, top, 2), clauseBrush);
+                            }
+                        }
+                    }
+                    if (focus && !disabled) {
+                        clip.fillRect(c.caretRect(layout, textX, top, Math.max(1.5f, 1 / scale)), ink);
+                    }
+                });
+            }
+            if (c.chromeless) return;
+            float strokeWidth = focus && !disabled ? 2f : 1f;
+            Color borderColor = focus && !disabled ? accent
+                    : disabled ? Color.srgb(0.55f, 0.55f, 0.55f, 0.45f)
+                    : configuredBorder.alpha() > 0 ? configuredBorder
+                    : hovered ? Color.srgb(0.32f, 0.36f, 0.44f) : Color.srgb(0.5f, 0.5f, 0.5f);
+            var inset = box.inset(strokeWidth / 2, strokeWidth / 2);
+            var borderShape = RoundedRect.of(inset, org.glavo.oruto.base.geometry.CornerRadii.all(
+                    Math.max(0f, radius - strokeWidth / 2)));
+            canvas.strokeRoundedRect(borderShape, strokeWidth, Brush.solid(borderColor));
+        }
+    }
+
+    /// Updates the active platform connection on the next commit.
+    private TextInput setOptions(ImeInputOptions next) {
+        checkMutation();
+        if (!options.equals(next)) {
+            options = next;
+            markDirty(DirtyDomain.SEMANTICS);
+        }
+        return this;
+    }
+
+    /// Requests spelling correction for ordinary input.
+    public TextInput autocorrect(boolean enabled) { return setOptions(options.withAutocorrect(enabled)); }
+
+    /// Requests automatic capitalization for ordinary input.
+    public TextInput autocapitalize(boolean enabled) { return setOptions(options.withAutocapitalize(enabled)); }
+
+    /// Current editing hints.
+    @Override public ImeInputOptions imeInputOptions() { return options; }
+
+    /// Returns the visible length along the caret's movement axis.
+    private float inlineExtent(Rect box) {
+        return environment().get(Environment.WRITING_MODE).isVertical() ? box.height() : box.width();
+    }
+
+    /// Places composition feedback on the line-under edge.
+    private static Rect underline(TextLayoutResult layout, Rect r, float x, float y, float thickness) {
+        return switch (layout.writingMode()) {
+            case VERTICAL_LR -> new Rect(x + r.maxX() - thickness, y + r.y(), thickness, r.height());
+            case VERTICAL_RL -> new Rect(x + r.x(), y + r.y(), thickness, r.height());
+            case HORIZONTAL_TB -> new Rect(x + r.x(), y + r.maxY() - thickness, r.width(), thickness);
+        };
+    }
+
+}

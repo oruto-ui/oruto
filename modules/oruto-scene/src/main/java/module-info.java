@@ -1,14 +1,14 @@
 // The downstream renderers are absent from the scene compilation path.
 @SuppressWarnings("module")
-module cloud.oruto.scene {
+module org.glavo.oruto.scene {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
-    requires transitive cloud.oruto.spi;
+    requires transitive org.glavo.oruto.base;
+    requires transitive org.glavo.oruto.spi;
 
-    exports cloud.oruto.scene;
-    exports cloud.oruto.scene.geometry;
-    exports cloud.oruto.scene.tree;
-    exports cloud.oruto.scene.sync;
-    exports cloud.oruto.scene.raster to cloud.oruto.render.cpu, cloud.oruto.scene3d;
-    exports cloud.oruto.scene.strips to cloud.oruto.render.cpu, cloud.oruto.render.gpu;
+    exports org.glavo.oruto.scene;
+    exports org.glavo.oruto.scene.geometry;
+    exports org.glavo.oruto.scene.tree;
+    exports org.glavo.oruto.scene.sync;
+    exports org.glavo.oruto.scene.raster to org.glavo.oruto.render.cpu, org.glavo.oruto.scene3d;
+    exports org.glavo.oruto.scene.strips to org.glavo.oruto.render.cpu, org.glavo.oruto.render.gpu;
 }

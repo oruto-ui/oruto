@@ -1,8 +1,8 @@
 /// Native XDG desktop services.
-module cloud.oruto.platform.xdg {
+module org.glavo.oruto.platform.xdg {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.spi;
-    requires cloud.oruto.image;
-    exports cloud.oruto.platform.xdg;
-    provides cloud.oruto.spi.host.PlatformHostProvider with cloud.oruto.platform.xdg.XdgPlatformHostProvider;
+    requires transitive org.glavo.oruto.spi;
+    requires org.glavo.oruto.image;
+    exports org.glavo.oruto.platform.xdg;
+    provides org.glavo.oruto.spi.host.PlatformHostProvider with org.glavo.oruto.platform.xdg.XdgPlatformHostProvider;
 }

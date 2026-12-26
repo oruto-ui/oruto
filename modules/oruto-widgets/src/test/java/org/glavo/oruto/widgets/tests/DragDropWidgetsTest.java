@@ -1,0 +1,124 @@
+package org.glavo.oruto.widgets.tests;
+
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.component.EnvironmentProvider;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.dnd.DragDataKey;
+import org.glavo.oruto.core.dnd.DragPreview;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.input.StylusTool;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.FlexDirection;
+import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.test.HeadlessTestPlatform;
+import org.glavo.oruto.text.TextDirection;
+import org.glavo.oruto.widgets.Draggable;
+import org.glavo.oruto.widgets.DropIndicator;
+import org.glavo.oruto.widgets.DropZone;
+import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.widgets.theme.Themes;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+import static java.util.Objects.requireNonNull;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Headless widget tests for {@link Draggable}, {@link DropZone}, and composite widget remount safety.
+@NotNullByDefault
+final class DragDropWidgetsTest {
+    /// Typed card payload key.
+    private static final DragDataKey<String> CARD = DragDataKey.of("card");
+
+    /// Sends a mouse sample against the active headless platform.
+    private static void pointer(HeadlessTestPlatform app, PointerAction action, float x, float y) {
+        var ui = app.runtime();
+        int button = action == PointerAction.DOWN || action == PointerAction.UP ? 1 : 0;
+        int buttons = action == PointerAction.DOWN || action == PointerAction.MOVE ? 1 : 0;
+        ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, action,
+                x, y, buttons, 0f, 0f, false, button, buttons, 0,
+                0L, ui.surfaceGeneration(), ui.commitVersion()));
+    }
+
+    /// Returns committed world bounds for a widget.
+    private static Rect bounds(HeadlessTestPlatform app, Widget widget) {
+        return requireNonNull(requireNonNull(app.runtime().lastHitTestSnapshot()).entry(widget, null)).worldBounds();
+    }
+
+    /// Verifies Draggable dimming, DropZone hover highlight, insertion indicator, and typed drop callback.
+    @Test void draggableDimAndDropZoneHighlight() {
+        for (Theme theme : new Theme[]{Themes.light(), Themes.dark()}) {
+            for (TextDirection dir : new TextDirection[]{TextDirection.LTR, TextDirection.RTL}) {
+                try (var app = HeadlessTestPlatform.create(new Size(480, 240), 1f, Color.WHITE)) {
+                    var dropped = new AtomicReference<@Nullable String>();
+                    var draggable = Draggable.of(Box.create().fixedSize(80, 48), CARD, "Task 1")
+                            .preview(DragPreview.label("Task 1"));
+                    var zone = DropZone.of(Box.create().fixedSize(120, 64), CARD)
+                            .orientation(FlexDirection.BLOCK)
+                            .indicator(DropIndicator.AFTER)
+                            .onDrop((value, event) -> dropped.set(value));
+
+                    var root = new EnvironmentProvider(
+                            Environment.empty()
+                                    .with(Theme.KEY, theme)
+                                    .with(Environment.TEXT_DIRECTION, dir),
+                            Row.create().gap(16).children(draggable, zone));
+                    app.mount(root);
+
+                    Widget host = draggable.children().getFirst();
+                    Rect s = bounds(app, host);
+                    Rect z = bounds(app, zone);
+
+                    pointer(app, PointerAction.DOWN, s.centerX(), s.centerY());
+                    pointer(app, PointerAction.MOVE, z.centerX(), z.centerY());
+                    app.commit();
+
+                    assertTrue(zone.isDragOver().peek());
+                    assertEquals(Draggable.DRAGGING_OPACITY, host.presented(StyleKey.OPACITY), 0.01f);
+                    assertNotNull(app.runtime().lastScene());
+
+                    pointer(app, PointerAction.UP, z.centerX(), z.centerY());
+                    app.commit();
+
+                    assertEquals("Task 1", dropped.get());
+                    assertFalse(zone.isDragOver().peek());
+                    assertEquals(1f, host.presented(StyleKey.OPACITY), 0.01f);
+                    assertEquals(0, app.runtime().activeTickers());
+                }
+            }
+        }
+    }
+
+    /// Composite widgets holding caller-supplied children survive mount -> unmount -> remount cycles.
+    @Test void compositeWidgetsRemountCleanly() {
+        var widgets = java.util.List.<Widget>of(
+                Draggable.of(Box.create().fixedSize(40, 24), CARD, "d"),
+                DropZone.of(Box.create().fixedSize(40, 24), CARD),
+                org.glavo.oruto.widgets.TextField.of("hello").clearable(true),
+                org.glavo.oruto.widgets.FormField.of("Name", Box.create().fixedSize(40, 20)),
+                org.glavo.oruto.widgets.Disclosure.of("More", Box.create().fixedSize(40, 20)),
+                org.glavo.oruto.widgets.Accordion.of(java.util.List.of(
+                        org.glavo.oruto.widgets.AccordionItem.of("a", "One", Box.create().fixedSize(40, 20)))),
+                org.glavo.oruto.widgets.EmptyState.of("Empty", "None")
+                        .primaryAction(org.glavo.oruto.widgets.ActionButton.of("Retry")),
+                org.glavo.oruto.widgets.InlineAlert.of(org.glavo.oruto.widgets.Tone.INFORMATIVE, "Notice")
+                        .action("Fix", () -> {}));
+        for (var widget : widgets) {
+            for (int i = 0; i < 2; i++) {
+                try (var app = HeadlessTestPlatform.create(new Size(320, 240), 1f, Color.WHITE)) {
+                    app.mount(widget);
+                    assertTrue(widget.isMounted());
+                    assertNull(app.runtime().lastFailure());
+                }
+                assertFalse(widget.isMounted());
+            }
+        }
+    }
+}

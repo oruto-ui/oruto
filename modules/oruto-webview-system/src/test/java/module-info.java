@@ -1,11 +1,11 @@
 /// System browser integration contracts.
-open module cloud.oruto.webview.system.tests {
+open module org.glavo.oruto.webview.system.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
-    requires cloud.oruto.webview.system;
-    requires cloud.oruto.platform.win32;
-    requires cloud.oruto.platform.macos;
-    requires cloud.oruto.platform.xdg;
-    requires cloud.oruto.render.cpu;
-    uses cloud.oruto.webview.spi.WebViewEngineProvider;
+    requires org.glavo.oruto.webview.system;
+    requires org.glavo.oruto.platform.win32;
+    requires org.glavo.oruto.platform.macos;
+    requires org.glavo.oruto.platform.xdg;
+    requires org.glavo.oruto.render.cpu;
+    uses org.glavo.oruto.webview.spi.WebViewEngineProvider;
 }

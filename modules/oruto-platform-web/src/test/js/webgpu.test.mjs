@@ -1,7 +1,7 @@
 // Run with node --test modules/oruto-platform-web/src/test/js/webgpu.test.mjs.
 import assert from "node:assert/strict";
 import test from "node:test";
-import {WebGpuRenderer} from "../../main/resources/cloud/oruto/platform/web/client/webgpu.js";
+import {WebGpuRenderer} from "../../main/resources/org/glavo/oruto/platform/web/client/webgpu.js";
 
 globalThis.GPUTextureUsage = {RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2, COPY_SRC: 4, COPY_DST: 8};
 globalThis.GPUBufferUsage = {VERTEX: 1, UNIFORM: 2, COPY_DST: 4};

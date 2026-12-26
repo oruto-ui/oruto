@@ -1,0 +1,55 @@
+package org.glavo.oruto.platform.web.tests;
+
+import org.jetbrains.annotations.*;
+import org.glavo.oruto.base.geometry.*;
+import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.host.*;
+import org.glavo.oruto.platform.web.WebPlatformHost;
+import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.nativeview.*;
+import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
+import org.glavo.oruto.webview.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.Test;
+import static org.glavo.oruto.platform.web.tests.WebProbe.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Service discovery and real loopback frame routing.
+@NotNullByDefault
+class WebNativeViewTest {
+    /// Verifies placement, document replay, messages and removal.
+    @Test void frame() {
+        var controller = new WebViewController(WebViewConfig.builder().initialHtml("hello").build());
+        try (var host = new WebPlatformHost();
+             var window = host.createWindow(new WindowDescriptor("Test", new Size(240,160),false,true));
+             var session = new WindowHostSession(host, window, new UiRuntime(), (s,scene,r) -> true,
+                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+            var factory = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class));
+            assertEquals(NativeViewContainerKind.WEB_DOM, factory.containerKind());
+            var result = new CompletableFuture<String>();
+            controller.onMessage("echo", result::complete);
+            session.mount(new WebViewWidget(controller));
+            assertEquals("web-iframe", controller.activeEngineId());
+            run(host, () -> {
+                try (var tab = new WebProbe(host)) {
+                    tab.await("hello");
+                    var geometry = (Map<?,?>) JsonCodec.parse(tab.await("native_view_update"));
+                    assertEquals(240, ((Number) geometry.get("w")).intValue());
+                    assertEquals("hello", ((Map<?,?>) JsonCodec.parse(tab.await("native_view_iframe"))).get("html"));
+                    tab.send(JsonCodec.stringify(Map.of("type","native_view_message","id",geometry.get("id"),
+                            "channel","echo","payload","received")));
+                    assertEquals("received", result.orTimeout(5,TimeUnit.SECONDS).join());
+                    host.eventLoop().post(() -> {
+                        var slot = factory.createNativeViewSlot(new NativeViewSlotConfig("Second",false));
+                        slot.close();
+                    });
+                    tab.await("native_view_remove");
+                }
+            });
+        }
+        assertEquals("", controller.activeEngineId());
+        controller.close();
+    }
+}

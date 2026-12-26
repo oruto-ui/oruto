@@ -74,8 +74,8 @@ if (i18nDir.asFile.isDirectory) {
 
 val appClasspath = files(tasks.jar, configurations.runtimeClasspath)
 val isMacOs = System.getProperty("os.name").lowercase().contains("mac")
-val nativeAccessArg = "--enable-native-access=cloud.oruto.platform.macos,cloud.oruto.platform.xdg," +
-    "cloud.oruto.platform.win32,cloud.oruto.gpu.d3d11,cloud.oruto.gpu.vulkan,cloud.oruto.gpu.metal,cloud.oruto.gpu.gl"
+val nativeAccessArg = "--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg," +
+    "org.glavo.oruto.platform.win32,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl"
 
 val shadowJar = tasks.register<ShadowJar>("shadowJar") {
     group = "distribution"

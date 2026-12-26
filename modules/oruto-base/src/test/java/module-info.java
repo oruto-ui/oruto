@@ -1,5 +1,5 @@
-open module cloud.oruto.base.tests {
+open module org.glavo.oruto.base.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
-    requires cloud.oruto.base;
+    requires org.glavo.oruto.base;
 }

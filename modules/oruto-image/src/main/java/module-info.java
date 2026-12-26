@@ -1,9 +1,9 @@
-module cloud.oruto.image {
+module org.glavo.oruto.image {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
+    requires transitive org.glavo.oruto.base;
 
-    exports cloud.oruto.image;
-    exports cloud.oruto.image.spi;
+    exports org.glavo.oruto.image;
+    exports org.glavo.oruto.image.spi;
 
-    uses cloud.oruto.image.spi.ImageCodecProvider;
+    uses org.glavo.oruto.image.spi.ImageCodecProvider;
 }

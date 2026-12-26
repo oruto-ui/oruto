@@ -1,7 +1,7 @@
 /// AppKit desktop platform.
-module cloud.oruto.platform.macos {
+module org.glavo.oruto.platform.macos {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.spi;
-    exports cloud.oruto.platform.macos;
-    provides cloud.oruto.spi.host.PlatformHostProvider with cloud.oruto.platform.macos.MacosPlatformHostProvider;
+    requires transitive org.glavo.oruto.spi;
+    exports org.glavo.oruto.platform.macos;
+    provides org.glavo.oruto.spi.host.PlatformHostProvider with org.glavo.oruto.platform.macos.MacosPlatformHostProvider;
 }

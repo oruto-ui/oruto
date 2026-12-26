@@ -7,7 +7,7 @@ Missing messages use the base pattern unless strict mode is enabled.
 
 The cacheable `GenerateI18nTask` in `build-logic` supplies the compiler
 classpath, Java toolchain, input directory and generated source directory.
-See `oruto-demo/build.gradle.kts` for a consumer. Run `:oruto-demo:generateI18n`
+See `examples/gallery/build.gradle.kts` for a consumer. Run `:examples:gallery:generateI18n`
 to inspect the generated `StudioMessages.java`. Studio follows the JVM display
 locale at startup and checks it again when the window regains focus. An
 unsupported language falls back to English. Choose **View → Language** to
@@ -19,9 +19,9 @@ progressing left to right. Use the mouse wheel to scroll across Clip Studio.
 The notes editor follows the vertical flow. Tables keep horizontal rows. Switching languages
 preserves the current document. Sample notes use the startup language.
 
-The demo loads [Noto Sans Mongolian](https://github.com/google/fonts/tree/main/ofl/notosansmongolian)
+The gallery loads [Noto Sans Mongolian](https://github.com/google/fonts/tree/main/ofl/notosansmongolian)
 on demand for missing Mongolian glyphs. The unmodified font and its SIL Open
-Font License are packaged together in `cloud/oruto/demo/fonts/`.
+Font License are packaged together in `org/glavo/oruto/example/gallery/fonts/`.
 
 The compiler also accepts positional arguments:
 

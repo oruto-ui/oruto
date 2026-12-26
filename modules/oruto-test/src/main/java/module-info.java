@@ -1,9 +1,9 @@
 /// Headless test drivers with a virtual clock and software rendering.
-module cloud.oruto.test {
+module org.glavo.oruto.test {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.core;
-    requires transitive cloud.oruto.render.cpu;
-    requires transitive cloud.oruto.image;
+    requires transitive org.glavo.oruto.core;
+    requires transitive org.glavo.oruto.render.cpu;
+    requires transitive org.glavo.oruto.image;
 
-    exports cloud.oruto.test;
+    exports org.glavo.oruto.test;
 }

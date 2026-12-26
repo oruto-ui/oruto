@@ -1,0 +1,186 @@
+package org.glavo.oruto.core.widgets;
+
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.layout.BorderWidth;
+import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.IntrinsicContext;
+import org.glavo.oruto.core.layout.IntrinsicKind;
+import org.glavo.oruto.core.layout.LayoutContext;
+import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.style.StyleBuilder;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.style.StyleSheet;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// A single-child decoration. Explicit dimensions include padding and border.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class Box extends ContainerWidget {
+    /// Explicit lens override, independent of the local style sheet.
+    private @Nullable org.glavo.oruto.scene.OpticalGlassSpec glass;
+
+    /// Sets a backdrop lens or returns to the styled value.
+    public Box opticalGlass(@Nullable org.glavo.oruto.scene.OpticalGlassSpec spec) {
+        checkMutation();
+        glass = spec;
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Effective backdrop lens.
+    public @Nullable org.glavo.oruto.scene.OpticalGlassSpec opticalGlass() {
+        return glass != null ? glass : presented(StyleKey.OPTICAL_GLASS).orElse(null);
+    }
+
+    /// Preferred logical width or NaN for content sizing.
+    private float width = Float.NaN;
+    /// Preferred logical height or NaN for content sizing.
+    private float height = Float.NaN;
+    /// Optional override of the styled logical border.
+    private @Nullable BorderWidth border;
+    /// Whether the child is clipped to this box's rounded outline.
+    private boolean clip;
+
+    /// Creates an empty content-sized box.
+    public Box() {}
+
+    /// Creates an empty content-sized box.
+    public static Box create() {
+        return new Box();
+    }
+
+    /// Rejects invalid explicit extents.
+    private static float extent(float value) {
+        if (!Float.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid box extent");
+        return value;
+    }
+
+    /// Sets the preferred outer width.
+    public Box width(float value) {
+        checkMutation();
+        width = extent(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Sets the preferred outer height.
+    public Box height(float value) {
+        checkMutation();
+        height = extent(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Sets both preferred outer extents.
+    public Box size(float width, float height) {
+        extent(height);
+        return width(width).height(height);
+    }
+
+    /// Overrides the styled border with a logical or physical width.
+    public Box borderWidth(BorderWidth width) {
+        checkMutation();
+        border = Objects.requireNonNull(width);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Resolves the explicit override before the presented style.
+    public BorderWidth borderWidth() {
+        return border != null ? border : BorderWidth.dp(presented(StyleKey.BORDER_WIDTH));
+    }
+
+    /// Enables clipping of the child without clipping the exterior shadow.
+    public Box clipContent(boolean value) {
+        checkMutation();
+        if (clip != value) {
+            clip = value;
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Whether the child is clipped.
+    public boolean clipContent() {
+        return clip;
+    }
+
+    /// Replaces the sole child.
+    public Box child(Widget widget) {
+        return children(widget);
+    }
+
+    /// Replaces direct children in document order.
+    @Override
+    public Box children(Widget... widgets) {
+        if (widgets.length > 1) throw new IllegalArgumentException("A box accepts only one child");
+        super.children(widgets);
+        return this;
+    }
+
+    /// Installs local declarations.
+    @Override
+    public Box style(Consumer<StyleBuilder> configurer) {
+        super.style(configurer);
+        return this;
+    }
+
+    /// Installs a reusable sheet.
+    @Override
+    public Box style(StyleSheet sheet) {
+        super.style(sheet);
+        return this;
+    }
+
+    /// Tightens only explicitly sized dimensions within the parent's range.
+    private BoxConstraints outer(BoxConstraints limits) {
+        float w = Math.clamp(width, limits.minWidth(), limits.maxWidth());
+        float h = Math.clamp(height, limits.minHeight(), limits.maxHeight());
+        return new BoxConstraints(Float.isNaN(w) ? limits.minWidth() : w, Float.isNaN(w) ? limits.maxWidth() : w,
+                Float.isNaN(h) ? limits.minHeight() : h, Float.isNaN(h) ? limits.maxHeight() : h);
+    }
+
+    /// One side of the logical padding, including the entire stroke.
+    private float inset(boolean inline, float scale) {
+        return borderWidth().toLogical(scale) + presented(inline ? StyleKey.PADDING_INLINE : StyleKey.PADDING_BLOCK);
+    }
+
+    /// Measures content once and translates both baselines through the decoration.
+    @Override
+    public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
+        var limits = outer(constraints);
+        boolean vertical = cx.writingMode().isVertical();
+        float x = inset(!vertical, cx.scaleFactor());
+        float y = inset(vertical, cx.scaleFactor());
+        var childMetrics = LayoutMetrics.of(0, 0);
+        if (!children().isEmpty()) {
+            var child = children().getFirst();
+            childMetrics = cx.layout(child, limits.deflate(2 * x, 2 * y), cx.parentUsesBaseline());
+            cx.place(child, x, y);
+        }
+        var size = limits.constrain(new Size(childMetrics.width() + 2 * x, childMetrics.height() + 2 * y));
+        return new LayoutMetrics(size.width(), size.height(),
+                y + childMetrics.alphabeticBaseline(), x + childMetrics.centralBaseline());
+    }
+
+    /// Explicit outer dimensions take precedence over the child's contribution.
+    @Override
+    public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+        float requested = inline != cx.writingMode().isVertical() ? width : height;
+        if (!Float.isNaN(requested)) return requested;
+        return 2 * inset(inline, cx.scaleFactor()) + (children().isEmpty() ? 0 : cx.intrinsic(children().getFirst()));
+    }
+
+    /// A present child can shift its baseline inside a fixed outer extent.
+    @Override
+    public boolean exportsDynamicBaseline() {
+        return !children().isEmpty();
+    }
+}

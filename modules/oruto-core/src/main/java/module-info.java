@@ -1,27 +1,27 @@
 /// Single-writer UI commits and retained component lifetimes.
-module cloud.oruto.core {
+module org.glavo.oruto.core {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
-    requires transitive cloud.oruto.font;
-    requires transitive cloud.oruto.text;
-    requires transitive cloud.oruto.image;
-    requires transitive cloud.oruto.scene;
-    requires transitive cloud.oruto.render.cpu;
+    requires transitive org.glavo.oruto.base;
+    requires transitive org.glavo.oruto.font;
+    requires transitive org.glavo.oruto.text;
+    requires transitive org.glavo.oruto.image;
+    requires transitive org.glavo.oruto.scene;
+    requires transitive org.glavo.oruto.render.cpu;
 
-    uses cloud.oruto.spi.controller.ControllerProvider;
-    exports cloud.oruto.core;
-    exports cloud.oruto.core.host;
-    exports cloud.oruto.core.component;
-    exports cloud.oruto.core.environment;
-    exports cloud.oruto.core.style;
-    exports cloud.oruto.core.animation;
-    exports cloud.oruto.core.layout;
-    exports cloud.oruto.core.widgets;
-    exports cloud.oruto.core.scene;
-    exports cloud.oruto.core.input;
-    exports cloud.oruto.core.dnd;
-    exports cloud.oruto.core.focus;
-    exports cloud.oruto.core.font;
-    exports cloud.oruto.core.control;
-    exports cloud.oruto.core.semantics;
+    uses org.glavo.oruto.spi.controller.ControllerProvider;
+    exports org.glavo.oruto.core;
+    exports org.glavo.oruto.core.host;
+    exports org.glavo.oruto.core.component;
+    exports org.glavo.oruto.core.environment;
+    exports org.glavo.oruto.core.style;
+    exports org.glavo.oruto.core.animation;
+    exports org.glavo.oruto.core.layout;
+    exports org.glavo.oruto.core.widgets;
+    exports org.glavo.oruto.core.scene;
+    exports org.glavo.oruto.core.input;
+    exports org.glavo.oruto.core.dnd;
+    exports org.glavo.oruto.core.focus;
+    exports org.glavo.oruto.core.font;
+    exports org.glavo.oruto.core.control;
+    exports org.glavo.oruto.core.semantics;
 }

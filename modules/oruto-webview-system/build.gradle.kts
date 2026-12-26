@@ -10,7 +10,7 @@ dependencies {
 }
 
 val exportsForTests = listOf("webview.system", "platform.win32").flatMap {
-    listOf("--add-exports", "cloud.oruto.$it/cloud.oruto.$it.internal=cloud.oruto.webview.system.tests")
+    listOf("--add-exports", "org.glavo.oruto.$it/org.glavo.oruto.$it.internal=org.glavo.oruto.webview.system.tests")
 }
 tasks.compileTestJava {
     options.compilerArgs.addAll(exportsForTests)
@@ -18,17 +18,17 @@ tasks.compileTestJava {
 tasks.test {
     classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
     jvmArgs(exportsForTests)
-    jvmArgs("--enable-native-access=cloud.oruto.webview.system,cloud.oruto.platform.win32,cloud.oruto.platform.macos,cloud.oruto.platform.xdg")
+    jvmArgs("--enable-native-access=org.glavo.oruto.webview.system,org.glavo.oruto.platform.win32,org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg")
 }
 
 val livePath = files(tasks.jar, sourceSets.test.get().output, configurations.testRuntimeClasspath)
 val wkWebViewLiveTest by tasks.registering(JavaExec::class) {
     onlyIf("Requires AppKit") { System.getProperty("os.name").startsWith("Mac") }
     classpath = livePath
-    mainModule.set("cloud.oruto.webview.system.tests")
-    mainClass.set("cloud.oruto.webview.system.tests.WkWebViewLiveTest")
+    mainModule.set("org.glavo.oruto.webview.system.tests")
+    mainClass.set("org.glavo.oruto.webview.system.tests.WkWebViewLiveTest")
     jvmArgs(exportsForTests)
     jvmArgs("-XstartOnFirstThread", "--illegal-native-access=deny",
-        "--enable-native-access=cloud.oruto.webview.system,cloud.oruto.platform.macos")
+        "--enable-native-access=org.glavo.oruto.webview.system,org.glavo.oruto.platform.macos")
 }
 tasks.check { dependsOn(wkWebViewLiveTest) }

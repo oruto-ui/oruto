@@ -1,0 +1,196 @@
+package org.glavo.oruto.webview.tests;
+
+import org.jetbrains.annotations.*;
+import org.glavo.oruto.base.geometry.*;
+import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.host.*;
+import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.core.widgets.*;
+import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
+import org.glavo.oruto.spi.ime.*;
+import org.glavo.oruto.spi.nativeview.*;
+import org.glavo.oruto.spi.surface.*;
+import org.glavo.oruto.webview.*;
+import org.glavo.oruto.webview.spi.*;
+import org.glavo.oruto.widgets.Dialog;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Headless browser contract tests.
+@NotNullByDefault
+class WebViewCoreTest {
+    /// Creates a host with an inline renderer.
+    private WindowHostSession session(VirtualOutputHost host, VirtualOutputSurface window) {
+        return new WindowHostSession(host, window, new UiRuntime(), new CpuSurfacePresenter()::present,
+                new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+    }
+
+    /// Navigation, messages, pointer, keyboard and IME.
+    @Test void offscreen() {
+        var provider = new MockOsrWebViewEngine.Provider();
+        var config = WebViewConfig.builder().initialUrl("oruto://app/hello").build();
+        try (var host = new VirtualOutputHost(); var controller = new WebViewController(config, provider);
+             var session = session(host, host.createWindow(new WindowDescriptor("Test", new Size(320,180), true,true)))) {
+            controller.registerSchemeHandler("ORUTO", request -> WebResourceResponse.html("Welcome"));
+            assertThrows(IllegalArgumentException.class, () -> controller.registerSchemeHandler("HTTPS", request -> null));
+            var view = new WebViewWidget(controller);
+            session.mount(view);
+            var engine = provider.engine();
+            var channel = engine.channel();
+            assertEquals("mock-osr", controller.activeEngineId());
+            assertEquals("Welcome", controller.evaluateJs("document.body.innerHTML").join());
+            assertEquals(320, session.resolveExternalPixelFrame(channel.viewId()).width());
+            controller.loadHtml("Inline", null);
+            assertTrue(controller.state().get().canGoBack());
+            controller.goBack();
+            assertEquals("oruto://app/hello", controller.state().get().url());
+            var received = new ArrayList<String>();
+            var unsubscribe = controller.onMessage("test", received::add);
+            controller.postMessage("test", "first");
+            unsubscribe.run();
+            controller.postMessage("test", "second");
+            assertEquals(List.of("first"), received);
+            host.drainPending();
+            session.commit();
+            session.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.DOWN,
+                    20, 20, 0, 0, 1, 1, 0, 1));
+            session.commit();
+            assertNotNull(engine.lastPointer());
+            assertNotNull(session.resolveExternalPixelFrame(channel.popupId()));
+            var osr = (OsrWebViewHost) view.children().getFirst();
+            assertEquals(CursorShape.TEXT, osr.cursorShape(false, false));
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 0, "a", 0, 2));
+            assertNotNull(engine.lastKey());
+            for (var kind : List.of(ImeEventKind.UPDATE_PREEDIT, ImeEventKind.COMMIT)) {
+                var event = new ImeEvent(kind,"abc",-1,-1,List.of(),3,3);
+                osr.applyImeEvent(event);
+                assertSame(event, engine.lastIme());
+                assertEquals(kind == ImeEventKind.UPDATE_PREEDIT, osr.hasPreedit());
+            }
+            assertEquals(36, osr.imeAnchor().caretLogical().x());
+            channel.clearPopup();
+            assertNull(session.resolveExternalPixelFrame(channel.popupId()));
+        }
+    }
+
+    /// Mock native slot with committed placement.
+    @NotNullByDefault
+    private static final class Slot implements NativeViewHostCapability, NativeViewHandle {
+        /// Last placement.
+        @Nullable NativeViewPlacement placement;
+        /// Disposal counter.
+        int closes;
+        /// Headless container.
+        @Override public NativeViewContainerKind containerKind() { return NativeViewContainerKind.HEADLESS; }
+        /// No OS handle.
+        @Override public long parentNativeHandle() { return 0; }
+        /// Returns this single slot.
+        @Override public NativeViewHandle createNativeViewSlot(NativeViewSlotConfig config) { return this; }
+        /// No optional transport.
+        @Override public <C> @Nullable C queryCapability(Class<C> type) { return null; }
+        /// Test identity.
+        @Override public long viewId() { return 1; }
+        /// Records placement.
+        @Override public void updatePlacement(NativeViewPlacement p) { placement = p; }
+        /// No native focus.
+        @Override public void requestFocus() {}
+        /// No accelerators.
+        @Override public void setAcceleratorPreemptor(@Nullable Predicate<HostKeyEvent> filter) {}
+        /// Records teardown.
+        @Override public void close() { closes++; }
+    }
+
+    /// Modal barriers hide embedded children.
+    @Test void placement() {
+        var slot = new Slot();
+        try (var host = new VirtualOutputHost(System::nanoTime, 2)) {
+            var surface = host.createWindow(new WindowDescriptor("Test", new Size(320,180), true,true));
+            surface.setNativeViewHost(slot);
+            try (var session = session(host, surface)) {
+                var dialog = Dialog.of("Modal", Box.create());
+                var view = new NativeViewWidget(new NativeViewSlotConfig("Slot", false));
+                session.mount(org.glavo.oruto.core.widgets.Stack.create().children(view, dialog));
+                assertEquals(new IntRect(0,0,640,360), slot.placement.physicalBounds());
+                assertEquals(slot.placement.physicalBounds(), slot.placement.physicalClip());
+                assertFalse(slot.placement.occludedByModal());
+                session.runtime().runEventBatch(dialog::open);
+                session.commit();
+                assertTrue(slot.placement.occludedByModal());
+            }
+            assertEquals(1, slot.closes);
+        }
+    }
+
+    /// Verifies OsrWebViewHost releases pointer capture on unmount, ignores off-thread cursor updates after unmount,
+    /// and WebViewWidget closes internally created controllers on disposal.
+    @Test void unmountCaptureAndCursorSafetyAndIframeBase() {
+        var provider = new MockOsrWebViewEngine.Provider();
+        var config = WebViewConfig.builder().initialHtml("<html><head></head><body>Hi</body></html>").build();
+        try (var host = new VirtualOutputHost();
+             var session = session(host, host.createWindow(new WindowDescriptor("Test", new Size(320, 180), true, true)))) {
+            var widget = new WebViewWidget(config, provider);
+            var controller = widget.controller();
+            var unsub = controller.onMessage("chan", msg -> {});
+            unsub.run();
+            assertDoesNotThrow(() -> controller.onMessageFromJs("chan", "ignored"));
+
+            session.mount(widget);
+            var osr = (OsrWebViewHost) widget.children().getFirst();
+            session.onPointerEvent(new HostPointerEvent(7, HostPointerKind.MOUSE, HostPointerAction.DOWN,
+                    10, 10, 0, 0, 1, 1, 0, 1));
+            session.commit();
+            session.mount(Box.create());
+            // Post-unmount worker-thread cursor change must be ignored safely.
+            var workerError = new java.util.concurrent.atomic.AtomicReference<@Nullable Throwable>();
+            var t = Thread.ofPlatform().start(() -> {
+                try { osr.cursorShape(CursorShape.POINTER); }
+                catch (Throwable ex) { workerError.set(ex); }
+            });
+            assertDoesNotThrow(() -> t.join(2000));
+            assertNull(workerError.get());
+            // Owned controller was closed on unmount so reopening rejects new loads.
+            assertThrows(IllegalStateException.class, () -> controller.loadUrl("about:blank"));
+        }
+
+        // Exercise WebIframeWebViewEngineProvider base-tag insertion.
+        var htmlOut = new java.util.concurrent.atomic.AtomicReference<String>();
+        var iframeSlot = new org.glavo.oruto.spi.nativeview.WebIframeSlotCapability() {
+            @Override public void setUrl(String url) {}
+            @Override public void setHtml(String html) { htmlOut.set(html); }
+            @Override public void postMessage(String channel, String payload) {}
+            @Override public void setMessageListener(@Nullable java.util.function.BiConsumer<String, String> listener) {}
+        };
+        var iframeHandle = new NativeViewHandle() {
+            @Override public long viewId() { return 2; }
+            @Override public void updatePlacement(NativeViewPlacement p) {}
+            @Override public void requestFocus() {}
+            @Override public void setAcceleratorPreemptor(@Nullable Predicate<HostKeyEvent> filter) {}
+            @Override public void close() {}
+            @Override public <C> @Nullable C queryCapability(Class<C> type) {
+                return type == org.glavo.oruto.spi.nativeview.WebIframeSlotCapability.class ? type.cast(iframeSlot) : null;
+            }
+        };
+        var webHost = new org.glavo.oruto.spi.host.PlatformHost() {
+            @Override public String name() { return "web"; }
+            @Override public org.glavo.oruto.spi.host.HostEventLoop eventLoop() { throw new UnsupportedOperationException(); }
+            @Override public org.glavo.oruto.spi.surface.WindowSurface createWindow(WindowDescriptor d) { throw new UnsupportedOperationException(); }
+            @Override public long nanoTime() { return System.nanoTime(); }
+            @Override public <C> @Nullable C queryCapability(Class<C> type) { return null; }
+            @Override public void close() {}
+        };
+        var iframeProvider = new WebIframeWebViewEngineProvider();
+        assertTrue(iframeProvider.isAvailable(webHost));
+        try (var ctrl = new WebViewController(WebViewConfig.builder().build())) {
+            var eng = (NativeHostWebViewEngine) iframeProvider.create(WebViewConfig.builder().build(), webHost, ctrl);
+            eng.attach(iframeHandle);
+            eng.loadHtml("<!DOCTYPE html><html><head><title>T</title></head><body>x</body></html>", "https://example.com/a/");
+            assertTrue(htmlOut.get() != null && htmlOut.get().contains("<head><base href='https://example.com/a/'>"));
+            eng.close();
+        }
+    }
+}

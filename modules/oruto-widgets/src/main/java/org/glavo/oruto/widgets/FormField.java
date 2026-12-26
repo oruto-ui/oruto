@@ -1,0 +1,87 @@
+package org.glavo.oruto.widgets;
+
+import org.glavo.oruto.base.reactive.*;
+import org.glavo.oruto.core.component.*;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.widgets.*;
+import org.glavo.oruto.widgets.icon.*;
+import org.glavo.oruto.widgets.theme.Theme;
+import org.jetbrains.annotations.*;
+
+import java.util.function.Supplier;
+
+/// Label and accessory row with a single validation or description slot.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class FormField extends Component {
+    private final String label;
+    private final Widget control;
+    private boolean required;
+    private @Nullable Widget trailing;
+    private @Nullable Supplier<String> description;
+    private ReadableSignal<@Nullable String> error = Signal.of(null);
+
+    private FormField(String label, Widget control) {
+        this.label = label;
+        this.control = control;
+        Widget target = control instanceof TextField field ? field.input() : control instanceof TextArea area ? area.editor() : control;
+        if (target.semanticName() == null) target.semanticName(label);
+    }
+
+    public static FormField of(String label, Widget control) { return new FormField(label, control); }
+    public FormField required(boolean value) { required = value; return this; }
+    public FormField trailing(@Nullable Widget accessory) { trailing = accessory; return this; }
+    public FormField description(@Nullable String text) { description = text == null ? null : () -> text; return this; }
+    public FormField description(Supplier<String> text) { description = text; return this; }
+    public FormField error(@Nullable String message) { return error(Signal.of(message)); }
+    public FormField error(ReadableSignal<@Nullable String> message) { error = message; return this; }
+
+    /// Keeps form labels accessible on hosts without installed fonts.
+    static Widget caption(Environment env, Supplier<String> text) {
+        if (env.containsLocal(TextWidget.FONTS) || env.get(Environment.FONT_MANAGER) != null)
+            return TextWidget.bind(text);
+        return new AccessibleCaption(text);
+    }
+
+    @NotNullByDefault
+    private static final class AccessibleCaption extends Widget {
+        private final Supplier<String> text;
+
+        AccessibleCaption(Supplier<String> text) { this.text = text; }
+        @Override protected void onMount() { watchLayout(text::get); }
+        @Override public SemanticRole semanticRole() { return SemanticRole.TEXT; }
+        @Override public String semanticName() { return text.get(); }
+    }
+
+    private Widget note(Supplier<String> text, boolean negative) {
+        var note = caption(environment(), text);
+        note.style(s -> s.fontSize(11.5f).bind(StyleKey.FOREGROUND, () -> {
+            var palette = Theme.from(environment()).palette();
+            return negative ? palette.negative() : palette.textSecondary();
+        }));
+        return note;
+    }
+
+    private Widget feedback(@Nullable String message) {
+        var help = description;
+        if (message == null || message.isBlank()) return help == null ? Box.create() : note(help, false);
+        var icon = IconWidget.of(StandardIcon.ERROR).size(12);
+        icon.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().negative()));
+        return Flex.create(FlexDirection.INLINE).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(icon, FlexItem.grow(1).applyTo(note(() -> message, true)));
+    }
+
+    @Override protected Widget build(BuildContext cx) {
+        var title = caption(environment(), () -> label);
+        title.style(s -> s.fontSize(12).fontWeight(600)
+                .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()));
+        var row = Flex.create(FlexDirection.INLINE).gap(3).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(title, required ? note(() -> "*", true) : Box.create(),
+                        FlexItem.grow(1).applyTo(Box.create()),
+                        trailing == null ? Box.create() : new ContentSlot(trailing));
+        return Flex.create(FlexDirection.BLOCK).gap(5).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(row, new ContentSlot(control), Switch.of(error, this::feedback));
+    }
+}

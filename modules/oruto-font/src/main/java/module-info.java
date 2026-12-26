@@ -1,8 +1,8 @@
-module cloud.oruto.font {
+module org.glavo.oruto.font {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
+    requires transitive org.glavo.oruto.base;
 
-    exports cloud.oruto.font;
-    exports cloud.oruto.font.color;
-    exports cloud.oruto.font.table;
+    exports org.glavo.oruto.font;
+    exports org.glavo.oruto.font.color;
+    exports org.glavo.oruto.font.table;
 }

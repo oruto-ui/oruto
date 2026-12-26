@@ -15,19 +15,19 @@ dependencies {
 tasks.register<JavaExec>("compileUcd") {
     description = "Regenerate Unicode property blocks from an extracted UCD release."
     classpath = sourceSets.test.get().runtimeClasspath
-    mainClass.set("cloud.oruto.text.tests.UcdRangeCompiler")
+    mainClass.set("org.glavo.oruto.text.tests.UcdRangeCompiler")
     jvmArgs("--illegal-native-access=deny")
 }
 
 tasks.register<JavaExec>("checkUcd") {
     description = "Verify bidi, grapheme and tailored line break vectors from an extracted UCD release."
     classpath = sourceSets.test.get().runtimeClasspath
-    mainClass.set("cloud.oruto.text.tests.UnicodeConformance")
+    mainClass.set("org.glavo.oruto.text.tests.UnicodeConformance")
     jvmArgs("--illegal-native-access=deny")
 }
 
 tasks.test {
     jvmArgumentProviders.add(MongolianFontArgumentProvider(rootProject.layout.projectDirectory.file(
-        "examples/gallery/src/main/resources/cloud/oruto/demo/fonts/NotoSansMongolian-Regular.ttf"
+        "examples/gallery/src/main/resources/org/glavo/oruto/example/gallery/fonts/NotoSansMongolian-Regular.ttf"
     )))
 }

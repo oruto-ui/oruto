@@ -7,7 +7,7 @@ dependencies {
     api(project(":oruto-spi"))
 }
 
-val rasterTests = "cloud.oruto.scene/cloud.oruto.scene.raster=cloud.oruto.scene.tests"
+val rasterTests = "org.glavo.oruto.scene/org.glavo.oruto.scene.raster=org.glavo.oruto.scene.tests"
 
 tasks.compileTestJava {
     options.compilerArgs.addAll(listOf("--add-exports", rasterTests))

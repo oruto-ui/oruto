@@ -1,0 +1,153 @@
+package org.glavo.oruto.core.environment;
+import org.glavo.oruto.spi.host.AppMenuCapability;
+
+import org.glavo.oruto.scene.SubpixelLayout;
+import org.glavo.oruto.scene.GlyphHintingMode;
+
+import org.glavo.oruto.core.font.FontManager;
+import org.glavo.oruto.core.input.InputModality;
+import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
+import org.glavo.oruto.spi.host.DesktopLaunchCapability;
+import org.glavo.oruto.spi.host.SystemPowerState;
+import org.glavo.oruto.spi.clipboard.ClipboardCapability;
+import org.glavo.oruto.spi.dialog.FileDialogCapability;
+import org.glavo.oruto.spi.host.SystemAppearance;
+import java.util.concurrent.Executor;
+import org.glavo.oruto.text.TextDirection;
+import org.glavo.oruto.text.WritingMode;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Persistent identity-keyed environment. Values should themselves be immutable.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class Environment {
+    /// Most recent input family.
+    public static final EnvironmentKey<InputModality> INPUT_MODALITY = EnvironmentKey.of(() -> InputModality.MOUSE_KEYBOARD);
+    /// Prompt family for the most recent controller.
+    public static final EnvironmentKey<ControllerGlyphStyle> CONTROLLER_GLYPH_STYLE = EnvironmentKey.of(() -> ControllerGlyphStyle.GENERIC);
+
+    /// Host shell actions, if available.
+    public static final EnvironmentKey<@Nullable DesktopLaunchCapability> DESKTOP_LAUNCH = EnvironmentKey.of(() -> null);
+    /// Native activation state of the owning window.
+    public static final EnvironmentKey<Boolean> WINDOW_FOCUSED = EnvironmentKey.of(() -> true);
+
+    /// Current system energy preferences.
+    public static final EnvironmentKey<SystemPowerState> SYSTEM_POWER = EnvironmentKey.of(() -> SystemPowerState.UNKNOWN);
+
+    /// Optional asynchronous file picker.
+    public static final EnvironmentKey<@Nullable FileDialogCapability> FILE_DIALOG = EnvironmentKey.of(() -> null);
+    /// Current host preferences before application overrides.
+    public static final EnvironmentKey<SystemAppearance> SYSTEM_APPEARANCE =
+            EnvironmentKey.of(() -> SystemAppearance.DEFAULT);
+    /// Host clipboard when explicitly installed by a window or test environment.
+    public static final EnvironmentKey<ClipboardCapability> CLIPBOARD = EnvironmentKey.of(() -> {
+        throw new IllegalStateException("No host clipboard");
+    });
+    /// Marshals background completions onto the UI thread. Headless inline callbacks must run on that thread.
+    public static final EnvironmentKey<Executor> UI_EXECUTOR = EnvironmentKey.of(() -> Runnable::run);
+    /// Resolves inherited family and style preferences for text widgets.
+    public static final EnvironmentKey<@Nullable FontManager> FONT_MANAGER = EnvironmentKey.of(() -> null);
+
+    /// Language and regional formatting.
+    public static final EnvironmentKey<Locale> LOCALE = EnvironmentKey.of(() -> Locale.ROOT);
+    /// Physical writing axes.
+    public static final EnvironmentKey<WritingMode> WRITING_MODE = EnvironmentKey.of(() -> WritingMode.HORIZONTAL_TB);
+    /// Logical inline direction.
+    public static final EnvironmentKey<TextDirection> TEXT_DIRECTION = EnvironmentKey.of(() -> TextDirection.AUTO);
+    /// Suppresses motion where requested.
+    public static final EnvironmentKey<Boolean> REDUCED_MOTION = EnvironmentKey.of(() -> false);
+    /// Enables forced color overrides.
+    public static final EnvironmentKey<Boolean> HIGH_CONTRAST = EnvironmentKey.of(() -> false);
+    /// Device pixels per logical unit on the actual host.
+    public static final EnvironmentKey<Float> RENDER_SCALE = EnvironmentKey.of(() -> 1f);
+    /// Empty snapshot shared across roots.
+    private static final Environment EMPTY = new Environment(Map.of());
+    /// Distinguishes an explicit null override from an absent binding in immutable maps.
+    private static final Object NULL_SENTINEL = new Object();
+    /// Distinct immutable bindings.
+    private final @Unmodifiable Map<EnvironmentKey<?>, Object> values;
+
+    /// Accepts a frozen map.
+    private Environment(@Unmodifiable Map<EnvironmentKey<?>, Object> values) {
+        this.values = values;
+    }
+
+    /// Returns the snapshot with no explicit bindings.
+    public static Environment empty() {
+        return EMPTY;
+    }
+
+    /// Replaces one binding without changing the source.
+    public <T> Environment with(EnvironmentKey<T> key, T value) {
+        if (key == RENDER_SCALE && (!(value instanceof Float scale) || !(scale > 0) || !Float.isFinite(scale))) {
+            throw new IllegalArgumentException("Invalid render scale");
+        }
+        Object stored = value == null ? NULL_SENTINEL : value;
+        if (stored.equals(values.get(key))) return this;
+        var copy = new HashMap<>(values);
+        copy.put(key, stored);
+        return new Environment(Map.copyOf(copy));
+    }
+
+    /// Reads a retained value or the key's default.
+    @SuppressWarnings("unchecked")
+    public <T> T get(EnvironmentKey<T> key) {
+        @Nullable Object value = values.get(key);
+        if (value == null) return key.defaultValue();
+        return value == NULL_SENTINEL ? (T) null : (T) value;
+    }
+
+    /// Whether the snapshot explicitly contains this key.
+    public boolean containsLocal(EnvironmentKey<?> key) {
+        return values.containsKey(key);
+    }
+
+    /// Overlays all explicit provider bindings.
+    public Environment overlay(Environment overrides) {
+        if (overrides.values.isEmpty()) return this;
+        if (values.isEmpty()) return overrides;
+        boolean changed = false;
+        for (var entry : overrides.values.entrySet()) {
+            if (!Objects.equals(values.get(entry.getKey()), entry.getValue())) {
+                changed = true;
+                break;
+            }
+        }
+        if (!changed) return this;
+        var copy = new HashMap<>(values);
+        copy.putAll(overrides.values);
+        return new Environment(Map.copyOf(copy));
+    }
+
+    /// Compares explicit bindings, including explicit null overrides.
+    @Override
+    public boolean equals(@Nullable Object other) {
+        return this == other || other instanceof Environment env && values.equals(env.values);
+    }
+
+    /// Hashes explicit bindings.
+    @Override
+    public int hashCode() {
+        return values.hashCode();
+    }
+
+    /// A popup inherits its logical owner's context and its host's physical scale.
+    public static Environment mergeSurfaceOverrides(Environment logicalOwnerEnv, Environment hostSurfaceEnv) {
+        return logicalOwnerEnv.with(RENDER_SCALE, hostSurfaceEnv.get(RENDER_SCALE));
+    }
+
+    /// Preferred physical pixel order for opaque presentation.
+    public static final EnvironmentKey<SubpixelLayout> SUBPIXEL_LAYOUT = EnvironmentKey.of(() -> SubpixelLayout.NONE);
+    /// Low-resolution text grid fitting.
+    public static final EnvironmentKey<GlyphHintingMode> GLYPH_HINTING = EnvironmentKey.of(() -> GlyphHintingMode.NONE);
+
+    /// Optional system-wide application menu on the platform thread.
+    public static final EnvironmentKey<@Nullable AppMenuCapability> APP_MENU =
+            EnvironmentKey.of(() -> null);
+}

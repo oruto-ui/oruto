@@ -1,0 +1,199 @@
+package org.glavo.oruto.core.widgets;
+
+import org.jetbrains.annotations.*;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.*;
+import org.glavo.oruto.core.*;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.scene.*;
+import org.glavo.oruto.spi.host.ColorScheme;
+import org.glavo.oruto.text.TextDirection;
+import java.util.function.Supplier;
+
+/// Viewport-local chrome shared by ordinary and virtual scroll hosts.
+@NotNullByDefault
+final class OverlayBars {
+    /// Prebuilt paints for resting, hot and high-contrast thumbs.
+    private static final Brush LIGHT = Brush.solid(Color.argb8(0x461a2438)),
+            LIGHT_HOT = Brush.solid(Color.argb8(0x881a2438)),
+            DARK = Brush.solid(Color.argb8(0x52e6eefc)), DARK_HOT = Brush.solid(Color.argb8(0x96e6eefc)),
+            WHITE = Brush.solid(Color.WHITE), BLACK = Brush.solid(Color.argb8(0xff000000));
+    /// Pointer capture owner.
+    private final Widget owner;
+    /// Runtime is available only while mounted.
+    private final Supplier<UiRuntime> ui;
+    /// Physical tracks.
+    private final Track vertical = new Track(), horizontal = new Track();
+    /// Visibility applies to all supported axes.
+    ScrollBarPolicy policy = ScrollBarPolicy.AUTO;
+    /// Active pointer and grab distance from the thumb start.
+    private int pointer = -1;
+    /// Local grab offset.
+    private float grab;
+    /// Hover and capture are independent.
+    private @Nullable Track hover, drag;
+
+    /// Binds a single scroll host.
+    OverlayBars(Widget owner, Supplier<UiRuntime> ui) {
+        this.owner = owner;
+        this.ui = ui;
+    }
+
+    /// Clears transient interaction state.
+    void reset() { pointer = -1; hover = drag = null; }
+
+    /// Whether direct dirty-state mutations are allowed in the current commit phase.
+    private boolean interactivePhase() {
+        var phase = ui.get().currentPhase();
+        return phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
+                || phase == CommitPhase.POST_COMMIT_EFFECTS;
+    }
+
+    /// Boundary transitions can arrive without a local MOVE.
+    void leave() {
+        if (hover == null) return;
+        hover = null;
+        if (drag == null && interactivePhase()) {
+            owner.markDirty(DirtyDomain.PAINT);
+        }
+    }
+
+    /// A hidden scrollbar cannot keep capture.
+    void policy(ScrollBarPolicy next) {
+        policy = java.util.Objects.requireNonNull(next);
+        if (pointer >= 0) ui.get().inputDispatcher().releasePointerCapture(pointer);
+        reset();
+        owner.markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Mutable geometry reused by hit testing and painting.
+    @NotNullByDefault
+    private static final class Track {
+        /// Track origin, thumb position, size and available travel.
+        float start, pos, size, travel;
+        /// Maximum scroll offset.
+        double max;
+        /// Whether the track participates in the current layout.
+        boolean visible;
+        /// Last painted geometry for unchanged frames.
+        RoundedRect pill = RoundedRect.of(0, 0, 0, 0, 0);
+
+        /// Resolves fractional scroll offsets without rounding the content length.
+        void layout(float viewport, double content, double offset, boolean corner, boolean reverseCorner) {
+            max = Math.max(0, content - viewport);
+            start = reverseCorner ? 12 : 2;
+            float span = Math.max(1, viewport - 4 - (corner ? 10 : 0));
+            size = Math.clamp((float) (span * (viewport / Math.max(content, viewport))), Math.min(24, span), span);
+            travel = span - size;
+            pos = start + (max == 0 ? 0 : (float) Math.clamp(offset / max, 0, 1) * travel);
+        }
+
+        /// Retains the immutable shape between paints.
+        void paint(Canvas canvas, float x, float y, float w, float h, Brush ink, boolean contrast) {
+            var r = pill.bounds();
+            if (x != r.x() || y != r.y() || w != r.width() || h != r.height())
+                pill = RoundedRect.of(x, y, w, h, Math.min(w, h) / 2);
+            canvas.fillRoundedRect(pill, ink);
+            if (contrast) canvas.strokeRoundedRect(pill, 1, BLACK);
+        }
+    }
+
+    /// Resolves the physical side of the vertical strip.
+    private boolean left() {
+        var env = owner.environment();
+        return !env.get(Environment.WRITING_MODE).isVertical() && env.get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+    }
+
+    /// Accounts for the shared corner when both axes overflow.
+    private void layout(Rect b) {
+        boolean always = policy == ScrollBarPolicy.ALWAYS;
+        float h = b.height(), w = b.width();
+        horizontal.visible = false;
+        if (owner instanceof ScrollView v) {
+            vertical.visible = always || v.contentHeight() > h + .5f;
+            horizontal.visible = always || v.contentWidth() > w + .5f;
+            if (vertical.visible) vertical.layout(h, v.contentHeight(), v.scrollY(), horizontal.visible, false);
+            if (horizontal.visible) horizontal.layout(w, v.contentWidth(), v.scrollX(), vertical.visible, vertical.visible && left());
+        } else {
+            var list = (VirtualList<?>) owner;
+            vertical.visible = always || list.contentExtent() > h + .5;
+            if (vertical.visible) vertical.layout(h, list.contentExtent(), list.scrollOffset(), false, false);
+        }
+    }
+
+    /// Paints only visible tracks.
+    void paint(Canvas canvas, Rect b) {
+        if (policy == ScrollBarPolicy.NEVER || b.isEmpty()) return;
+        layout(b);
+        if (vertical.visible) paint(canvas, b, vertical);
+        if (horizontal.visible) paint(canvas, b, horizontal);
+    }
+
+    /// Selects cached colors for the host appearance.
+    private void paint(Canvas canvas, Rect b, Track t) {
+        var appearance = owner.environment().get(Environment.SYSTEM_APPEARANCE);
+        boolean hc = appearance.highContrast() || owner.environment().get(Environment.HIGH_CONTRAST);
+        boolean hot = t == drag || t == hover;
+        var ink = hc ? WHITE : appearance.colorScheme() == ColorScheme.DARK ? hot ? DARK_HOT : DARK : hot ? LIGHT_HOT : LIGHT;
+        float width = hot ? 6 : 4;
+        if (t == vertical) t.paint(canvas, left() ? 2 : b.width() - width - 2, t.pos, width, t.size, ink, hc);
+        else t.paint(canvas, t.pos, b.height() - width - 2, t.size, width, ink, hc);
+    }
+
+    /// Captures the thumb before children handle the press. Track presses center it immediately.
+    void pointer(RoutedEventContext<PointerEvent> cx) {
+        var e = cx.event();
+        if (e.action() == PointerAction.CANCEL && !interactivePhase()) {
+            reset();
+            return;
+        }
+        if (policy == ScrollBarPolicy.NEVER || e.action() == PointerAction.SCROLL
+                || drag != null && pointer != e.pointerId()) return;
+        @Nullable var hits = ui.get().lastHitTestSnapshot();
+        @Nullable var entry = hits == null ? null : hits.entry(owner, null);
+        if (entry == null) return;
+        var b = entry.worldBounds();
+        layout(b);
+        float x = e.x() - b.x(), y = e.y() - b.y();
+        boolean edge = left() ? x < 10 : x >= b.width() - 10;
+        boolean bottom = y >= b.height() - 10;
+        @Nullable Track hit = vertical.visible && edge && !(horizontal.visible && bottom) ? vertical
+                : horizontal.visible && bottom && !(vertical.visible && edge) ? horizontal : null;
+        if (e.action() == PointerAction.LEAVE || x < 0 || y < 0 || x >= b.width() || y >= b.height()) hit = null;
+        if (drag == null && hover != hit) {
+            hover = hit;
+            owner.markDirty(DirtyDomain.PAINT);
+        }
+        var dispatcher = ui.get().inputDispatcher();
+        if (drag == null) {
+            if (hit == null || hit.max == 0 || e.action() != PointerAction.DOWN || e.button() > 1) return;
+            pointer = e.pointerId();
+            dispatcher.setPointerCapture(pointer, owner, null);
+            drag = hit;
+            grab = (hit == vertical ? y : x) - hit.pos;
+            owner.markDirty(DirtyDomain.PAINT);
+            if (grab >= 0 && grab <= hit.size) {
+                cx.preventDefault();
+                cx.stopPropagation();
+                return;
+            }
+            grab = hit.size / 2;
+        } else if (e.action() == PointerAction.UP || e.action() == PointerAction.CANCEL) {
+            dispatcher.releasePointerCapture(pointer);
+            reset();
+            hover = hit;
+            owner.markDirty(DirtyDomain.PAINT);
+        } else if (e.action() != PointerAction.MOVE) return;
+        if (drag != null && drag.visible && drag.travel > 0) {
+            float coord = drag == vertical ? y : x;
+            double value = drag.max * Math.clamp((coord - drag.start - grab) / drag.travel, 0, 1);
+            if (owner instanceof ScrollView v)
+                v.scrollTo(drag == horizontal ? value : v.scrollX(), drag == vertical ? value : v.scrollY());
+            else ((VirtualList<?>) owner).scrollTo(value);
+        }
+        cx.preventDefault();
+        cx.stopPropagation();
+    }
+}

@@ -1,0 +1,17 @@
+package org.glavo.oruto.charts;
+
+import org.glavo.oruto.base.color.Color;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Readout produced by hovering or ray-picking a trace inside {@link Chart3D}.
+@NotNullByDefault
+public record Hover3dInfo(String traceId, String traceName, double x, double y, double z,
+                          @Nullable Integer pointIndex, @Nullable String pointLabel, @Nullable Color color) {
+    /// Validates non-null identifiers.
+    public Hover3dInfo {
+        Objects.requireNonNull(traceId, "traceId");
+        Objects.requireNonNull(traceName, "traceName");
+    }
+}

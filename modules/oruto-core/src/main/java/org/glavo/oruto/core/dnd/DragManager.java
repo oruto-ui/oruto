@@ -1,0 +1,818 @@
+package org.glavo.oruto.core.dnd;
+
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Affine;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
+import org.glavo.oruto.base.reactive.BooleanSignal;
+import org.glavo.oruto.base.reactive.EffectScope;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.CommitPhase;
+import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.FrameTicker;
+import org.glavo.oruto.core.MountId;
+import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.font.FontManager;
+import org.glavo.oruto.core.input.HitTestEntry;
+import org.glavo.oruto.core.input.HitTestPolicy;
+import org.glavo.oruto.core.input.HitTestSnapshot;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.Path;
+import org.glavo.oruto.scene.Shadow;
+import org.glavo.oruto.scene.Stroke;
+import org.glavo.oruto.spi.host.ColorScheme;
+import org.glavo.oruto.text.FontFallbackChain;
+import org.glavo.oruto.text.FontSlant;
+import org.glavo.oruto.text.FontSynthesis;
+import org.glavo.oruto.text.TextAlign;
+import org.glavo.oruto.text.TextDirection;
+import org.glavo.oruto.text.TextLayoutConstraints;
+import org.glavo.oruto.text.TextLayoutResult;
+import org.glavo.oruto.text.TextParagraph;
+import org.glavo.oruto.text.TextStyle;
+import org.glavo.oruto.text.WritingMode;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Single-writer coordinator for typed in-app drag and drop, preview painting, and edge auto-scrolling.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class DragManager {
+    /// Default drag activation distance for mouse and pen pointers.
+    public static final float DEFAULT_MOUSE_THRESHOLD_DP = 5f;
+    /// Default drag activation distance for direct touch pointers.
+    public static final float DEFAULT_TOUCH_THRESHOLD_DP = 8f;
+    /// Logical width of the scrollable edge hot-zone used during active drags.
+    private static final float EDGE_ZONE_DP = 28f;
+    /// Peak auto-scroll speed at the very edge of a scrollable viewport.
+    private static final float MAX_SCROLL_DP_PER_SEC = 420f;
+    /// Maximum time step clamped per auto-scroll frame tick.
+    private static final float MAX_TICK_DT_SEC = 0.05f;
+    /// Nanoseconds per second.
+    private static final float NANOS_PER_SEC = 1_000_000_000f;
+
+    /// Pending press waiting to exceed its drag activation threshold.
+    @NotNullByDefault
+    private static final class Armed {
+        /// Pointer stream owning this pending press.
+        final int pointerId;
+        /// Candidate source widget carrying a {@link DragSourceHandler}.
+        final Widget source;
+        /// Mount identity guarding against unmount/reattach races.
+        final MountId mountId;
+        /// Initial press sample passed to {@link DragSourceHandler#onDragStart}.
+        final PointerEvent startEvent;
+        /// Activation distance in logical units.
+        final float thresholdDp;
+
+        /// Captures the pending drag press.
+        Armed(int pointerId, Widget source, MountId mountId, PointerEvent startEvent, float thresholdDp) {
+            this.pointerId = pointerId;
+            this.source = source;
+            this.mountId = mountId;
+            this.startEvent = startEvent;
+            this.thresholdDp = thresholdDp;
+        }
+    }
+
+    /// Live state for an active drag operation.
+    @NotNullByDefault
+    private static final class Active {
+        /// Pointer stream driving this drag.
+        final int pointerId;
+        /// Mounted drag source widget.
+        final Widget source;
+        /// Mount identity of {@link #source}.
+        final MountId sourceMount;
+        /// Source lifecycle callbacks.
+        final DragSourceHandler sourceHandler;
+        /// Payload, allowed effects, and preview descriptor.
+        final DragStartRequest request;
+        /// Last device kind.
+        PointerKind pointerKind;
+        /// Latest logical window X coordinate.
+        float x;
+        /// Latest logical window Y coordinate.
+        float y;
+        /// Latest keyboard modifier mask.
+        int modifiers;
+        /// Currently hovered accepting drop target, if any.
+        @Nullable Widget target;
+        /// Mount identity of {@link #target}.
+        @Nullable MountId targetMount;
+        /// Drop handler of {@link #target}.
+        @Nullable WidgetDropHandler targetHandler;
+        /// Effect returned by the latest enter/over call on {@link #target}.
+        DragEffect effect = DragEffect.NONE;
+
+        /// Initializes an active drag session.
+        Active(int pointerId, Widget source, MountId sourceMount, DragSourceHandler sourceHandler,
+               DragStartRequest request, PointerKind pointerKind, float x, float y, int modifiers) {
+            this.pointerId = pointerId;
+            this.source = source;
+            this.sourceMount = sourceMount;
+            this.sourceHandler = sourceHandler;
+            this.request = request;
+            this.pointerKind = pointerKind;
+            this.x = x;
+            this.y = y;
+            this.modifiers = modifiers;
+        }
+    }
+
+    /// Owning single-writer UI runtime.
+    private final UiRuntime runtime;
+    /// Reactive dragging state flag.
+    private final BooleanSignal dragging = Signal.ofBoolean(false);
+    /// Reactive currently dragged source widget.
+    private final Signal<@Nullable Widget> activeSourceSignal = Signal.of(null);
+    /// Reactive currently hovered accepting drop target.
+    private final Signal<@Nullable Widget> activeTargetSignal = Signal.of(null);
+    /// Reactive negotiated transfer effect.
+    private final Signal<DragEffect> activeEffectSignal = Signal.of(DragEffect.NONE);
+    /// Pending press not yet exceeding threshold.
+    private @Nullable Armed armed;
+    /// Active drag operation, or {@code null} when idle.
+    private @Nullable Active active;
+    /// Currently tracked scrollable container for edge auto-scrolling.
+    private @Nullable Widget autoScrollTarget;
+    /// Mount identity of {@link #autoScrollTarget}.
+    private @Nullable MountId autoScrollMount;
+    /// Horizontal auto-scroll velocity in logical dp per second.
+    private float autoScrollVx;
+    /// Vertical auto-scroll velocity in logical dp per second.
+    private float autoScrollVy;
+    /// Previous frame timestamp for auto-scroll delta integration.
+    private long lastScrollNanos;
+    /// Child scope holding the auto-scroll ticker strictly while edge-scrolling.
+    private @Nullable EffectScope autoScrollScope;
+    /// Cached label layout for {@link DragPreview.Kind#LABEL} previews.
+    private @Nullable String cachedLabelText;
+    /// Cached font chain used for {@link #cachedLabelLayout}.
+    private @Nullable FontFallbackChain cachedLabelFonts;
+    /// Cached shaped text layout for the active pill preview.
+    private @Nullable TextLayoutResult cachedLabelLayout;
+    /// Reusable overlay painter avoiding per-frame lambda allocations when dragging.
+    private final Consumer<Canvas> overlayPainter = this::paintOverlay;
+    /// Reused auto-scroll ticker attached only while inside a scrollable edge hot-zone.
+    private final FrameTicker autoScrollTicker = new FrameTicker() {
+        /// Active strictly while velocity is non-zero during a live drag.
+        @Override
+        public boolean isActive() {
+            return active != null && autoScrollTarget != null && (autoScrollVx != 0f || autoScrollVy != 0f);
+        }
+
+        /// Advances the hovered scroll container and re-evaluates drop target geometry after commit.
+        @Override
+        public void tick(long nanos) {
+            stepAutoScroll(nanos);
+        }
+    };
+
+    /// Creates a drag manager bound to the given UI runtime.
+    public DragManager(UiRuntime runtime) {
+        this.runtime = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    /// Whether an in-app drag operation is currently active.
+    public ReadableBooleanSignal isDragging() {
+        return dragging;
+    }
+
+    /// Reactive reference to the active drag source widget, or {@code null} when idle.
+    public ReadableSignal<@Nullable Widget> activeSourceSignal() {
+        return activeSourceSignal;
+    }
+
+    /// Reactive reference to the currently hovered drop target, or {@code null} when none accepts.
+    public ReadableSignal<@Nullable Widget> activeTargetSignal() {
+        return activeTargetSignal;
+    }
+
+    /// Reactive reference to the current negotiated transfer effect.
+    public ReadableSignal<DragEffect> activeEffectSignal() {
+        return activeEffectSignal;
+    }
+
+    /// Returns the active payload, or {@code null} when no drag is active.
+    public @Nullable DragPayload activePayload() {
+        runtime.checkThread();
+        return active == null ? null : active.request.payload();
+    }
+
+    /// Returns the active drag source widget, or {@code null} when no drag is active.
+    public @Nullable Widget activeSource() {
+        runtime.checkThread();
+        return active == null ? null : active.source;
+    }
+
+    /// Returns the currently hovered accepting drop target, or {@code null} if none.
+    public @Nullable Widget activeTarget() {
+        runtime.checkThread();
+        return active == null ? null : active.target;
+    }
+
+    /// Returns the current negotiated transfer effect, or {@link DragEffect#NONE} when idle.
+    public DragEffect activeEffect() {
+        runtime.checkThread();
+        return active == null ? DragEffect.NONE : active.effect;
+    }
+
+    /// Returns whether the given pointer stream currently has an armed drag candidate or active drag.
+    public boolean isArmed(int pointerId) {
+        return armed != null && armed.pointerId == pointerId;
+    }
+
+    /// Returns whether the given pointer stream owns the active drag session.
+    public boolean isDraggingPointer(int pointerId) {
+        return active != null && active.pointerId == pointerId;
+    }
+
+    /// Returns the non-hit-testable top overlay painter while a drag is active, or {@code null} when idle.
+    public @Nullable Consumer<Canvas> overlayPainter() {
+        return active != null && active.request.preview() != null ? overlayPainter : null;
+    }
+
+    /// Cancels any active drag operation and notifies both target and source handlers cleanly.
+    public void cancel() {
+        runtime.checkThread();
+        armed = null;
+        if (active != null) {
+            finishCancelled(true);
+        }
+    }
+
+    /// Arms a drag candidate on primary {@link PointerAction#DOWN} without consuming the press.
+    public void armPointerDown(HitTestSnapshot frame, HitTestEntry entry, PointerEvent event) {
+        if (event.action() != PointerAction.DOWN || event.button() > 1) return;
+        @Nullable Widget candidate = findDragSource(frame, entry.widget());
+        if (candidate == null) {
+            if (armed != null && armed.pointerId == event.pointerId()) armed = null;
+            return;
+        }
+        float custom = candidate.dragThresholdDp();
+        float threshold = custom >= 0f ? custom
+                : event.kind() == PointerKind.TOUCH ? DEFAULT_TOUCH_THRESHOLD_DP : DEFAULT_MOUSE_THRESHOLD_DP;
+        armed = new Armed(event.pointerId(), candidate, candidate.mountId(), event.snapshot(), threshold);
+    }
+
+    /// Attempts to promote an armed press to an active drag once the pointer crosses its distance threshold.
+    /// When promoted, {@code releaseExistingCapture} is invoked so controls disarm their pressed state.
+    public boolean tryPromoteOnMove(HitTestSnapshot frame, PointerEvent event, Runnable releaseExistingCapture) {
+        if (active != null || armed == null || armed.pointerId != event.pointerId()) return false;
+        if (event.action() != PointerAction.MOVE) return false;
+        Armed pending = armed;
+        float dx = event.x() - pending.startEvent.x();
+        float dy = event.y() - pending.startEvent.y();
+        if (Math.hypot(dx, dy) < pending.thresholdDp) return false;
+        armed = null;
+        if (!pending.source.isMounted() || !pending.mountId.equals(pending.source.mountId())
+                || frame.isBlocked(pending.source, null)) {
+            return false;
+        }
+        @Nullable DragSourceHandler handler = pending.source.dragSource();
+        if (handler == null) return false;
+        @Nullable DragStartRequest request = handler.onDragStart(pending.source, pending.startEvent);
+        if (request == null) return false;
+        releaseExistingCapture.run();
+        active = new Active(event.pointerId(), pending.source, pending.mountId, handler,
+                request, event.kind(), event.x(), event.y(), event.modifiersMask());
+        clearCachedLabel();
+        publishSignals(true, pending.source, null, DragEffect.NONE);
+        updateHoverTarget(frame, event.x(), event.y(), event.kind(), event.modifiersMask());
+        updateAutoScroll(frame, event.x(), event.y(), event.kind());
+        runtime.requestCommit(DirtyDomain.PAINT);
+        return true;
+    }
+
+    /// Routes {@link PointerAction#MOVE}, {@link PointerAction#UP}, and {@link PointerAction#CANCEL}
+    /// for the active drag pointer stream.
+    public boolean handleActivePointer(HitTestSnapshot frame, PointerEvent event) {
+        if (armed != null && armed.pointerId == event.pointerId()
+                && (event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL)) {
+            armed = null;
+            return false;
+        }
+        @Nullable Active session = active;
+        if (session == null || session.pointerId != event.pointerId()) return false;
+        return switch (event.action()) {
+            case MOVE -> {
+                session.pointerKind = event.kind();
+                session.x = event.x();
+                session.y = event.y();
+                session.modifiers = event.modifiersMask();
+                updateHoverTarget(frame, event.x(), event.y(), event.kind(), event.modifiersMask());
+                updateAutoScroll(frame, event.x(), event.y(), event.kind());
+                runtime.requestCommit(DirtyDomain.PAINT);
+                yield true;
+            }
+            case UP -> {
+                session.pointerKind = event.kind();
+                session.x = event.x();
+                session.y = event.y();
+                session.modifiers = event.modifiersMask();
+                updateHoverTarget(frame, event.x(), event.y(), event.kind(), event.modifiersMask());
+                completeDrop(frame, session);
+                yield true;
+            }
+            case CANCEL -> {
+                finishCancelled(true);
+                yield true;
+            }
+            default -> false;
+        };
+    }
+
+    /// Handles Escape cancellation during an active drag. Returns {@code true} if an active drag was cancelled.
+    public boolean cancelOnEscape() {
+        if (active == null) return false;
+        finishCancelled(true);
+        return true;
+    }
+
+    /// Cleans up drag state when a participating widget unmounts, preventing dangling references and callbacks.
+    public void onUnmount(Widget widget) {
+        runtime.checkThread();
+        if (armed != null && armed.source == widget) {
+            armed = null;
+        }
+        if (autoScrollTarget == widget) {
+            stopAutoScroll();
+        }
+        @Nullable Active session = active;
+        if (session == null) return;
+        if (session.target == widget) {
+            session.target = null;
+            session.targetMount = null;
+            session.targetHandler = null;
+            session.effect = DragEffect.NONE;
+            syncSignal(() -> {
+                activeTargetSignal.set(null);
+                activeEffectSignal.set(DragEffect.NONE);
+            });
+            if (interactivePhase()) {
+                runtime.requestCommit(DirtyDomain.PAINT);
+            }
+        }
+        if (session.source == widget) {
+            finishCancelled(true);
+        }
+    }
+
+    /// Executes the final drop or rejection and notifies the source once state is cleared.
+    private void completeDrop(HitTestSnapshot frame, Active session) {
+        @Nullable Widget target = session.target;
+        @Nullable WidgetDropHandler targetHandler = session.targetHandler;
+        @Nullable MountId targetMount = session.targetMount;
+        DragEffect negotiated = session.effect;
+        DragResult result = DragResult.REJECTED;
+        boolean canDrop = target != null && targetHandler != null && targetMount != null
+                && negotiated != DragEffect.NONE && target.isMounted()
+                && targetMount.equals(target.mountId()) && !frame.isBlocked(target, null);
+        if (canDrop) {
+            DragEvent dropEvent = createDragEvent(frame, session, target);
+            DragEffect finalEffect = targetHandler.onDrop(dropEvent);
+            result = finalEffect != DragEffect.NONE
+                    ? new DragResult(true, finalEffect)
+                    : DragResult.REJECTED;
+        } else if (target != null && targetHandler != null && target.isMounted()
+                && targetMount != null && targetMount.equals(target.mountId())) {
+            targetHandler.onDragLeave(session.request.payload(), session.source);
+        }
+        clearSession(session.sourceHandler, session.source, result);
+    }
+
+    /// Aborts the current drag session and optionally notifies the active target that the pointer left.
+    private void finishCancelled(boolean notifyTarget) {
+        @Nullable Active session = active;
+        if (session == null) return;
+        if (notifyTarget && session.target != null && session.targetHandler != null
+                && session.targetMount != null && session.target.isMounted()
+                && session.targetMount.equals(session.target.mountId())) {
+            session.targetHandler.onDragLeave(session.request.payload(), session.source);
+        }
+        clearSession(session.sourceHandler, session.source, DragResult.CANCELLED);
+    }
+
+    /// Clears all live state, detaches auto-scrolling, updates signals, and notifies the source handler.
+    private void clearSession(DragSourceHandler sourceHandler, Widget source, DragResult result) {
+        active = null;
+        clearCachedLabel();
+        stopAutoScroll();
+        publishSignals(false, null, null, DragEffect.NONE);
+        if (interactivePhase()) {
+            runtime.requestCommit(DirtyDomain.PAINT);
+        }
+        sourceHandler.onDragEnd(source, result);
+    }
+
+    /// Whether direct signal and commit-request mutations are permitted in the current phase.
+    private boolean interactivePhase() {
+        var phase = runtime.currentPhase();
+        return phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
+                || phase == CommitPhase.POST_COMMIT_EFFECTS;
+    }
+
+    /// Updates reactive drag state safely across interactive and commit phases.
+    private void publishSignals(boolean isDragging, @Nullable Widget source, @Nullable Widget target,
+                                DragEffect effect) {
+        syncSignal(() -> {
+            dragging.set(isDragging);
+            activeSourceSignal.set(source);
+            activeTargetSignal.set(target);
+            activeEffectSignal.set(effect);
+        });
+    }
+
+    /// Runs a signal mutation immediately when permitted, or defers it after commit during guarded phases.
+    private void syncSignal(Runnable mutation) {
+        if (interactivePhase()) {
+            Signal.batch(mutation);
+        } else {
+            runtime.scheduleAfterCommit(mutation);
+        }
+    }
+
+    /// Re-evaluates the topmost accepting drop target under {@code (x, y)} and fires enter/leave/over events.
+    private void updateHoverTarget(HitTestSnapshot frame, float x, float y, PointerKind kind, int modifiers) {
+        @Nullable Active session = active;
+        if (session == null) return;
+        session.x = x;
+        session.y = y;
+        session.modifiers = modifiers;
+        @Nullable Widget next = findDropTarget(frame, x, y, kind, session.request.payload());
+        @Nullable WidgetDropHandler nextHandler = next == null ? null : next.dropTarget();
+        @Nullable Widget previous = session.target;
+        @Nullable WidgetDropHandler previousHandler = session.targetHandler;
+        @Nullable MountId previousMount = session.targetMount;
+        if (next != previous) {
+            if (previous != null && previousHandler != null && previousMount != null
+                    && previous.isMounted() && previousMount.equals(previous.mountId())) {
+                previousHandler.onDragLeave(session.request.payload(), session.source);
+            }
+            session.target = next;
+            session.targetMount = next == null ? null : next.mountId();
+            session.targetHandler = nextHandler;
+            DragEffect effect = DragEffect.NONE;
+            if (next != null && nextHandler != null) {
+                effect = sanitizeEffect(session.request, nextHandler.onDragEnter(createDragEvent(frame, session, next)));
+            }
+            session.effect = effect;
+            publishSignals(true, session.source, next, effect);
+            return;
+        }
+        DragEffect nextEffect = DragEffect.NONE;
+        if (next != null && nextHandler != null) {
+            nextEffect = sanitizeEffect(session.request, nextHandler.onDragOver(createDragEvent(frame, session, next)));
+        }
+        if (nextEffect != session.effect) {
+            session.effect = nextEffect;
+            DragEffect updated = nextEffect;
+            syncSignal(() -> activeEffectSignal.set(updated));
+        }
+    }
+
+    /// Ensures a target cannot report an effect disallowed by the source request.
+    private static DragEffect sanitizeEffect(DragStartRequest request, DragEffect effect) {
+        return effect == DragEffect.NONE || request.allowedEffects().contains(effect) ? effect : DragEffect.NONE;
+    }
+
+    /// Builds a target-local drag event snapshot from committed geometry.
+    private static DragEvent createDragEvent(HitTestSnapshot frame, Active session, Widget target) {
+        @Nullable HitTestEntry entry = frame.entry(target, null);
+        Rect bounds = entry == null ? new Rect(0, 0, 0, 0) : entry.worldBounds();
+        return new DragEvent(session.request.payload(), session.source,
+                session.x, session.y, session.x - bounds.x(), session.y - bounds.y(),
+                bounds, session.request.allowedEffects(), session.modifiers);
+    }
+
+    /// Walks up from the hit target to find the nearest enabled drag source without crossing modal barriers.
+    private static @Nullable Widget findDragSource(HitTestSnapshot frame, Widget start) {
+        for (@Nullable Widget w = start; w != null; w = w.parent()) {
+            if (w.isDisabled()) return null;
+            if (w.dragSource() != null && w.isMounted() && !frame.isBlocked(w, null)) {
+                return w;
+            }
+            if (w.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) break;
+        }
+        return null;
+    }
+
+    /// Searches through translucent hit layers to find the nearest accepting drop target.
+    private static @Nullable Widget findDropTarget(HitTestSnapshot frame, float x, float y,
+                                                   PointerKind kind, DragPayload payload) {
+        int index = frame.entries().size();
+        while ((index = frame.hitIndex(x, y, kind, index)) >= 0) {
+            var entry = frame.entries().get(index);
+            for (@Nullable Widget w = entry.widget(); w != null; w = w.parent()) {
+                if (w.isMounted() && !isAncestorDisabled(w) && !frame.isBlocked(w, null)) {
+                    @Nullable WidgetDropHandler handler = w.dropTarget();
+                    if (handler != null && handler.canAccept(payload)) {
+                        return w;
+                    }
+                }
+                if (w.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) return null;
+            }
+            if (entry.policy() != HitTestPolicy.TRANSLUCENT) break;
+        }
+        return null;
+    }
+
+    /// Returns whether the widget or any ancestor is currently disabled.
+    private static boolean isAncestorDisabled(Widget widget) {
+        for (@Nullable Widget w = widget; w != null; w = w.parent()) {
+            if (w.isDisabled()) return true;
+        }
+        return false;
+    }
+
+    /// Computes edge hot-zone scroll velocity for the nearest enclosing scrollable container.
+    private void updateAutoScroll(HitTestSnapshot frame, float x, float y, PointerKind kind) {
+        @Nullable Active session = active;
+        if (session == null) {
+            stopAutoScroll();
+            return;
+        }
+        int index = frame.hitIndex(x, y, kind, frame.entries().size());
+        @Nullable Widget start = index < 0 ? null : frame.entries().get(index).widget();
+        @Nullable Widget found = null;
+        float vx = 0f, vy = 0f;
+        for (@Nullable Widget w = start; w != null; w = w.parent()) {
+            if (w instanceof ScrollView scroll) {
+                @Nullable HitTestEntry entry = frame.entry(scroll, null);
+                if (entry != null && entry.worldBounds().contains(x, y)) {
+                    Rect b = entry.worldBounds();
+                    double maxX = Math.max(0d, scroll.contentWidth() - scroll.viewportWidth());
+                    double maxY = Math.max(0d, scroll.contentHeight() - scroll.viewportHeight());
+                    float cx = edgeVelocity(x - b.x(), b.width(), scroll.scrollX(), maxX);
+                    float cy = edgeVelocity(y - b.y(), b.height(), scroll.scrollY(), maxY);
+                    if (cx != 0f || cy != 0f) {
+                        found = scroll;
+                        vx = cx;
+                        vy = cy;
+                        break;
+                    }
+                }
+            } else if (w instanceof org.glavo.oruto.core.widgets.VirtualList<?> list) {
+                @Nullable HitTestEntry entry = frame.entry(list, null);
+                if (entry != null && entry.worldBounds().contains(x, y)) {
+                    Rect b = entry.worldBounds();
+                    double maxY = Math.max(0d, list.contentExtent() - list.viewportHeight());
+                    float cy = edgeVelocity(y - b.y(), b.height(), list.scrollOffset(), maxY);
+                    if (cy != 0f) {
+                        found = list;
+                        vy = cy;
+                        break;
+                    }
+                }
+            }
+            if (w.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) break;
+        }
+        if (found == null) {
+            stopAutoScroll();
+            return;
+        }
+        autoScrollTarget = found;
+        autoScrollMount = found.mountId();
+        autoScrollVx = vx;
+        autoScrollVy = vy;
+        if (autoScrollScope == null) {
+            lastScrollNanos = 0L;
+            autoScrollScope = new EffectScope();
+            runtime.addTicker(autoScrollScope, autoScrollTicker);
+        }
+    }
+
+    /// Returns signed velocity in dp/sec when {@code offset} lies inside the start or end edge hot-zone.
+    private static float edgeVelocity(float offset, float extent, double current, double max) {
+        if (max <= 0.5d || extent <= 0f) return 0f;
+        float zone = Math.min(EDGE_ZONE_DP, extent * 0.25f);
+        if (zone <= 0f) return 0f;
+        if (offset < zone && current > 0d) {
+            float factor = 1f - Math.clamp(offset / zone, 0f, 1f);
+            return -factor * MAX_SCROLL_DP_PER_SEC;
+        }
+        float fromEnd = extent - offset;
+        if (fromEnd < zone && current < max) {
+            float factor = 1f - Math.clamp(fromEnd / zone, 0f, 1f);
+            return factor * MAX_SCROLL_DP_PER_SEC;
+        }
+        return 0f;
+    }
+
+    /// Advances the active scroll container for one frame tick and refreshes drop-target geometry after commit.
+    private void stepAutoScroll(long nanos) {
+        @Nullable Active session = active;
+        @Nullable Widget target = autoScrollTarget;
+        @Nullable MountId mount = autoScrollMount;
+        if (session == null || target == null || mount == null
+                || !target.isMounted() || !mount.equals(target.mountId())) {
+            stopAutoScroll();
+            return;
+        }
+        if (lastScrollNanos == 0L) {
+            lastScrollNanos = nanos;
+            return;
+        }
+        float dt = Math.clamp((nanos - lastScrollNanos) / NANOS_PER_SEC, 0f, MAX_TICK_DT_SEC);
+        lastScrollNanos = nanos;
+        if (dt <= 0f) return;
+        float vx = autoScrollVx;
+        float vy = autoScrollVy;
+        runtime.scheduleAfterCommit(() -> {
+            @Nullable Active live = active;
+            if (live == null || target != autoScrollTarget || !target.isMounted() || !mount.equals(target.mountId())) {
+                return;
+            }
+            boolean moved = false;
+            boolean canContinue = false;
+            if (target instanceof ScrollView scroll) {
+                double maxX = Math.max(0d, scroll.contentWidth() - scroll.viewportWidth());
+                double maxY = Math.max(0d, scroll.contentHeight() - scroll.viewportHeight());
+                double nextX = Math.clamp(scroll.scrollX() + vx * dt, 0d, maxX);
+                double nextY = Math.clamp(scroll.scrollY() + vy * dt, 0d, maxY);
+                if (nextX != scroll.scrollX() || nextY != scroll.scrollY()) {
+                    scroll.scrollTo(nextX, nextY);
+                    moved = true;
+                }
+                canContinue = (vx < 0f && nextX > 0d) || (vx > 0f && nextX < maxX)
+                        || (vy < 0f && nextY > 0d) || (vy > 0f && nextY < maxY);
+            } else if (target instanceof org.glavo.oruto.core.widgets.VirtualList<?> list) {
+                double maxY = Math.max(0d, list.contentExtent() - list.viewportHeight());
+                double nextY = Math.clamp(list.scrollOffset() + vy * dt, 0d, maxY);
+                if (nextY != list.scrollOffset()) {
+                    list.scrollTo(nextY);
+                    moved = true;
+                }
+                canContinue = (vy < 0f && nextY > 0d) || (vy > 0f && nextY < maxY);
+            }
+            if (!canContinue) {
+                stopAutoScroll();
+            }
+            if (moved) {
+                runtime.scheduleAfterCommit(() -> {
+                    @Nullable Active current = active;
+                    @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
+                    if (current != null && frame != null) {
+                        updateHoverTarget(frame, current.x, current.y, current.pointerKind, current.modifiers);
+                        updateAutoScroll(frame, current.x, current.y, current.pointerKind);
+                    }
+                });
+            }
+        });
+    }
+
+    /// Detaches the auto-scroll ticker scope immediately so zero idle wakeups remain.
+    private void stopAutoScroll() {
+        autoScrollTarget = null;
+        autoScrollMount = null;
+        autoScrollVx = 0f;
+        autoScrollVy = 0f;
+        lastScrollNanos = 0L;
+        if (autoScrollScope != null) {
+            EffectScope scope = autoScrollScope;
+            autoScrollScope = null;
+            scope.close();
+        }
+    }
+
+    /// Discards cached label shaping state.
+    private void clearCachedLabel() {
+        cachedLabelText = null;
+        cachedLabelFonts = null;
+        cachedLabelLayout = null;
+    }
+
+    /// Renders the floating preview and effect badge above every widget, overlay, and modal barrier.
+    private void paintOverlay(Canvas canvas) {
+        @Nullable Active session = active;
+        if (session == null) return;
+        @Nullable DragPreview preview = session.request.preview();
+        if (preview == null) return;
+        float ox = session.x - preview.hotspot().x();
+        float oy = session.y - preview.hotspot().y();
+        boolean dark = isDarkTheme();
+        switch (preview.kind()) {
+            case CUSTOM -> {
+                var size = preview.size();
+                var painter = Objects.requireNonNull(preview.painter());
+                canvas.withOpacity(0.92f, c -> c.withTransform(Affine.translate(ox, oy), t -> {
+                    painter.accept(t, new Rect(0, 0, size.width(), size.height()));
+                    paintEffectBadge(t, size.width(), 0f, session.effect);
+                }));
+            }
+            case LABEL, WIDGET -> {
+                String text = preview.labelText() == null ? "Item" : preview.labelText();
+                @Nullable TextLayoutResult layout = shapePreviewLabel(text);
+                float padX = 12f, padY = 6f;
+                float textW = layout == null ? Math.max(48f, Math.min(200f, text.length() * 7.5f)) : layout.extent().width();
+                float textH = layout == null ? 16f : Math.max(16f, layout.extent().height());
+                float w = textW + padX * 2f;
+                float h = textH + padY * 2f;
+                var pill = RoundedRect.of(0, 0, w, h, 8f);
+                Color bg = dark ? Color.argb8(0xEB222733) : Color.argb8(0xEBFFFFFF);
+                Color border = dark ? Color.argb8(0x55FFFFFF) : Color.argb8(0x28101828);
+                Color fg = dark ? Color.argb8(0xFFF3F6FC) : Color.argb8(0xFF182030);
+                var shadow = new Shadow(0f, 6f, 16f, 0f, Color.argb8(dark ? 0x66000000 : 0x260F172A), false);
+                canvas.withOpacity(0.92f, c -> c.withTransform(Affine.translate(ox, oy), t -> {
+                    t.drawShadow(pill, shadow);
+                    t.fillRoundedRect(pill, Brush.solid(bg));
+                    t.strokeRoundedRect(pill, 1f, Brush.solid(border));
+                    if (layout != null) {
+                        var brush = Brush.solid(fg);
+                        for (var span : layout.positionedGlyphRuns()) {
+                            t.drawGlyphRun(span.glyphRun(), padX, padY, brush);
+                        }
+                    }
+                    paintEffectBadge(t, w, 0f, session.effect);
+                }));
+            }
+        }
+    }
+
+    /// Draws a pure-vector transfer effect indicator at the top-right corner of the preview.
+    private static void paintEffectBadge(Canvas canvas, float rightX, float topY, DragEffect effect) {
+        if (effect == DragEffect.MOVE) return;
+        float r = 7f;
+        float cx = rightX - 2f;
+        float cy = topY + 2f;
+        Color fill = switch (effect) {
+            case COPY -> Color.argb8(0xFF16A34A);
+            case LINK -> Color.argb8(0xFF2563EB);
+            case NONE -> Color.argb8(0xFFDC2626);
+            case MOVE -> Color.TRANSPARENT;
+        };
+        canvas.fillCircle(cx, cy, r, Brush.solid(fill));
+        canvas.strokeCircle(cx, cy, r, 1f, Brush.solid(Color.WHITE));
+        var p = Path.builder();
+        switch (effect) {
+            case COPY -> {
+                p.moveTo(cx - 3f, cy);
+                p.lineTo(cx + 3f, cy);
+                p.moveTo(cx, cy - 3f);
+                p.lineTo(cx, cy + 3f);
+            }
+            case NONE -> {
+                p.moveTo(cx - 2.8f, cy - 2.8f);
+                p.lineTo(cx + 2.8f, cy + 2.8f);
+            }
+            case LINK -> {
+                p.moveTo(cx - 2.5f, cy + 2.5f);
+                p.lineTo(cx + 2.5f, cy - 2.5f);
+                p.moveTo(cx - 0.5f, cy - 2.5f);
+                p.lineTo(cx + 2.5f, cy - 2.5f);
+                p.lineTo(cx + 2.5f, cy + 0.5f);
+            }
+            case MOVE -> {}
+        }
+        canvas.strokePath(p.build(), Stroke.width(1.4f), Brush.solid(Color.WHITE));
+    }
+
+    /// Detects dark appearance from the root environment without requiring widget theme dependencies.
+    private boolean isDarkTheme() {
+        @Nullable Widget root = runtime.root();
+        return root != null && root.environment().get(Environment.SYSTEM_APPEARANCE).colorScheme() == ColorScheme.DARK;
+    }
+
+    /// Shapes the label text using the root environment's font chain when available.
+    private @Nullable TextLayoutResult shapePreviewLabel(String text) {
+        @Nullable Widget root = runtime.root();
+        if (root == null) return null;
+        var env = root.environment();
+        @Nullable FontFallbackChain chain = null;
+        if (env.containsLocal(TextWidget.FONTS)) {
+            chain = env.get(TextWidget.FONTS);
+        } else {
+            @Nullable FontManager fm = env.get(Environment.FONT_MANAGER);
+            if (fm != null) {
+                chain = fm.resolveChain(List.of("system-ui"), 500f, FontSlant.NORMAL,
+                        FontSynthesis.ALL, env.get(Environment.LOCALE));
+            }
+        }
+        if (chain == null) return null;
+        if (text.equals(cachedLabelText) && chain == cachedLabelFonts && cachedLabelLayout != null) {
+            return cachedLabelLayout;
+        }
+        var style = TextStyle.builder(chain, 12.5f).build();
+        var limits = new TextLayoutConstraints(280f, WritingMode.HORIZONTAL_TB,
+                TextDirection.AUTO, TextAlign.START, 1L, 1);
+        var result = runtime.textLayoutEngine().layout(TextParagraph.of(text, style), limits);
+        cachedLabelText = text;
+        cachedLabelFonts = chain;
+        cachedLabelLayout = result;
+        return result;
+    }
+}

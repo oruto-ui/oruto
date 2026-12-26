@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {fit, logicalPoint, controllerDelta, nativeViewPlacement} from "../../main/resources/cloud/oruto/platform/web/client/mirror.js";
+import {fit, logicalPoint, controllerDelta, nativeViewPlacement} from "../../main/resources/org/glavo/oruto/platform/web/client/mirror.js";
 
 test("letterboxed main and popup pointers share the inverse transform", () => {
     for (const [width, height] of [[400, 800], [1600, 200], [2000, 1000]]) {

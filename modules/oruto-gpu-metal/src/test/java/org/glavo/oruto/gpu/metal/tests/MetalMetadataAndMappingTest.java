@@ -1,0 +1,65 @@
+package org.glavo.oruto.gpu.metal.tests;
+
+import org.glavo.oruto.gpu.metal.*;
+import org.glavo.oruto.gpu.metal.internal.*;
+import org.glavo.oruto.spi.gpu.*;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.foreign.*;
+import java.nio.charset.StandardCharsets;
+import java.util.ServiceLoader;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+import static org.glavo.oruto.gpu.metal.internal.MetalStructs.*;
+import static java.lang.foreign.MemoryLayout.PathElement.groupElement;
+import static java.lang.foreign.ValueLayout.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Verifies the portable ABI contracts without linking a single system symbol.
+@NotNullByDefault
+class MetalMetadataAndMappingTest {
+    /// Every downcall must match the checked-in AOT manifest.
+    @Test void metadata() throws IOException {
+        String path = "META-INF/native-image/org.glavo.oruto/oruto-gpu-metal/reachability-metadata.json";
+        try (@Nullable InputStream stream = MetalGpuHal.class.getModule().getResourceAsStream(path)) {
+            assertNotNull(stream, path);
+            var json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            assertEquals(MetalObjc.metadata(), json);
+            assertFalse(json.contains("reflection"));
+        }
+    }
+
+    /// Discovery and HAL construction are safe even on hosts with no Metal framework.
+    @Test void provider() {
+        var provider = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
+                .filter(p -> p.id().equals("metal")).findFirst().orElseThrow();
+        assertEquals(GpuBackendKind.METAL, provider.kind());
+        assertEquals(100, provider.priority());
+        assertInstanceOf(MetalGpuHal.class, provider.create());
+        assertTrue(MetalGpuHalProvider.isAvailable("Mac OS X", 8));
+        assertTrue(MetalGpuHalProvider.isAvailable("macOS", 8));
+        assertFalse(MetalGpuHalProvider.isAvailable("Mac OS X", 4));
+        assertFalse(MetalGpuHalProvider.isAvailable("Linux", 8));
+        assertFalse(MetalGpuHalProvider.isAvailable("Windows 11", 8));
+        if (!MetalGpuHalProvider.isAvailable(System.getProperty("os.name"), ADDRESS.byteSize()))
+            assertFalse(provider.isAvailable());
+        assertEquals(MetalObjc.isAvailable(), provider.isAvailable());
+        if (!provider.isAvailable()) assertThrows(UnsupportedOperationException.class, MetalGpuHal::createDefault);
+    }
+
+    /// Verifies native argument packing for Metal structs across 64-bit ABIs.
+    @Test void layouts() {
+        try (var arena = Arena.ofConfined()) {
+            assertArrayEquals(new long[]{0, 0, 0}, origin(arena).toArray(JAVA_LONG));
+            assertArrayEquals(new long[]{5, 9, 1}, size(arena, 5, 9).toArray(JAVA_LONG));
+            assertArrayEquals(new long[]{1, 2, 0, 3, 4, 1}, region(arena, 1, 2, 3, 4).toArray(JAVA_LONG));
+            assertArrayEquals(new long[]{5, 6, 7, 8}, scissor(arena, 5, 6, 7, 8).toArray(JAVA_LONG));
+            assertArrayEquals(new double[]{1, 2, 3, 4, 0, 1},
+                    viewport(arena, new GpuViewport(1, 2, 3, 4)).toArray(JAVA_DOUBLE));
+            assertArrayEquals(new double[]{.1, .2, .3, .4}, clearColor(arena, .1, .2, .3, .4).toArray(JAVA_DOUBLE));
+            assertArrayEquals(new double[]{125, 240}, drawableSize(arena, 125, 240).toArray(JAVA_DOUBLE));
+        }
+    }
+}

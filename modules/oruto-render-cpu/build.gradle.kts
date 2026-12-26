@@ -10,7 +10,7 @@ dependencies {
 
 sourceSets.test { java.srcDir("src/parity/java") }
 
-val stripTests = "cloud.oruto.scene/cloud.oruto.scene.strips=cloud.oruto.render.cpu.tests"
+val stripTests = "org.glavo.oruto.scene/org.glavo.oruto.scene.strips=org.glavo.oruto.render.cpu.tests"
 
 tasks.compileTestJava {
     options.compilerArgs.addAll(listOf("--add-exports", stripTests))

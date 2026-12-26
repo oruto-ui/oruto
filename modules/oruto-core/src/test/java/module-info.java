@@ -1,8 +1,8 @@
 /// Headless black-box component and commit tests.
-open module cloud.oruto.core.tests {
+open module org.glavo.oruto.core.tests {
     requires static org.jetbrains.annotations;
     requires jdk.management;
-    requires cloud.oruto.core;
-    requires cloud.oruto.render.cpu;
+    requires org.glavo.oruto.core;
+    requires org.glavo.oruto.render.cpu;
     requires org.junit.jupiter.api;
 }

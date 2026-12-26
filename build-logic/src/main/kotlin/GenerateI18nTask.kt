@@ -28,7 +28,7 @@ abstract class GenerateI18nTask : DefaultTask() {
         exec.javaexec {
             executable = launcher.get().executablePath.asFile.absolutePath
             classpath(compiler)
-            mainClass.set("cloud.oruto.i18n.compiler.I18nCompilerMain")
+            mainClass.set("org.glavo.oruto.i18n.compiler.I18nCompilerMain")
             args(catalogs.get().asFile, output, baseLocale.get(), packageName.get(), className.get(), strict.get())
         }
         val generated = output.resolve(packageName.get().replace('.', '/')).resolve(className.get() + ".java")

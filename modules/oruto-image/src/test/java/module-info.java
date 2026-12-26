@@ -1,7 +1,7 @@
-open module cloud.oruto.image.tests {
+open module org.glavo.oruto.image.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
-    requires cloud.oruto.image;
+    requires org.glavo.oruto.image;
 
-    provides cloud.oruto.image.spi.ImageCodecProvider with cloud.oruto.image.tests.TestCodecProvider;
+    provides org.glavo.oruto.image.spi.ImageCodecProvider with org.glavo.oruto.image.tests.TestCodecProvider;
 }

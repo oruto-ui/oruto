@@ -1,0 +1,238 @@
+package org.glavo.oruto.core.style;
+
+import org.glavo.oruto.text.TextOrientation;
+import org.glavo.oruto.text.Hyphens;
+
+import org.glavo.oruto.text.FontFeature;
+import org.glavo.oruto.text.FontSlant;
+import org.glavo.oruto.text.FontSynthesis;
+import org.glavo.oruto.text.TextDecoration;
+import org.glavo.oruto.spi.surface.CursorShape;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.core.style.StyleSheet.Layer;
+import org.glavo.oruto.core.style.StyleSheet.Rule;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Shadow;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Builds declarations from low-priority defaults through explicit inline values.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class StyleBuilder {
+    /// Current rule layer.
+    private final Layer layer;
+    /// Combined conditions of enclosing pseudo-state blocks.
+    private final int required;
+    /// Rules in declaration order.
+    private final List<Rule<?>> rules = new ArrayList<>();
+    /// Per-property motion independent of the winning declaration.
+    private final Map<StyleKey<?>, TransitionSpec> transitions = new HashMap<>();
+
+    /// Direct setters on the root builder are inline overrides.
+    public StyleBuilder() {
+        this(Layer.INLINE, 0);
+    }
+
+    /// Collects declarations with a common condition.
+    private StyleBuilder(Layer layer, int required) {
+        this.layer = layer;
+        this.required = required;
+    }
+
+    /// Declares a constant style value.
+    public <T> StyleBuilder set(StyleKey<T> key, T value) {
+        Objects.requireNonNull(value);
+        rules.add(new Rule<>(Objects.requireNonNull(key), layer, required, () -> value, false));
+        return this;
+    }
+
+    /// Tracks only the binding that wins the cascade during style resolution.
+    public <T> StyleBuilder bind(StyleKey<T> key, Supplier<? extends T> value) {
+        rules.add(new Rule<>(Objects.requireNonNull(key), layer, required, Objects.requireNonNull(value), true));
+        return this;
+    }
+
+    /// Supplies defaults below variants.
+    public StyleBuilder theme(Consumer<StyleBuilder> body) {
+        return block(Layer.THEME, required, body);
+    }
+
+    /// Sets values below pseudo-state and inline rules.
+    public StyleBuilder variant(Consumer<StyleBuilder> body) {
+        return block(Layer.VARIANT, required, body);
+    }
+
+    /// Requires this state in addition to conditions from enclosing blocks.
+    public StyleBuilder pseudo(PseudoState state, Consumer<StyleBuilder> body) {
+        return pseudo(state.mask(), body);
+    }
+
+    /// Matches every bit in the mask. More specific combinations win within the same layer.
+    public StyleBuilder pseudo(int mask, Consumer<StyleBuilder> body) {
+        if (mask == 0) throw new IllegalArgumentException("Empty pseudo-state condition");
+        return block(layer == Layer.FORCED ? layer : Layer.PSEUDO, required | mask, body);
+    }
+
+    /// Forces values over inline overrides when high contrast is enabled.
+    public StyleBuilder forcedColors(Consumer<StyleBuilder> body) {
+        return block(Layer.FORCED, required, body);
+    }
+
+    /// Appends a successful declaration block atomically.
+    private StyleBuilder block(Layer layer, int mask, Consumer<StyleBuilder> body) {
+        var nested = new StyleBuilder(layer, mask);
+        body.accept(nested);
+        rules.addAll(nested.rules);
+        transitions.putAll(nested.transitions);
+        return this;
+    }
+
+    /// Applies a transition to changes from any layer of this sheet.
+    public StyleBuilder transition(StyleKey<?> key, TransitionSpec spec) {
+        transitions.put(Objects.requireNonNull(key), Objects.requireNonNull(spec));
+        return this;
+    }
+
+    /// Sets the background brush.
+    public StyleBuilder bg(Brush brush) {
+        return set(StyleKey.BACKGROUND, brush);
+    }
+
+    /// Sets a solid background.
+    public StyleBuilder bg(Color color) {
+        return bg(Brush.solid(color));
+    }
+
+    /// Sets the inherited cursor without requesting new geometry or pixels.
+    public StyleBuilder cursor(CursorShape shape) {
+        return set(StyleKey.CURSOR, shape);
+    }
+
+    /// Sets the foreground ink.
+    public StyleBuilder foreground(Color color) {
+        return set(StyleKey.FOREGROUND, color);
+    }
+
+    /// Sets the paint opacity.
+    public StyleBuilder opacity(float opacity) {
+        if (!(opacity >= 0 && opacity <= 1)) throw new IllegalArgumentException("Invalid opacity");
+        return set(StyleKey.OPACITY, opacity);
+    }
+
+    /// Binds opacity to a reactive expression.
+    public StyleBuilder opacity(Supplier<Float> opacity) {
+        return bind(StyleKey.OPACITY, opacity);
+    }
+
+    /// Sets uniform corner radii.
+    public StyleBuilder rounded(float radius) {
+        return set(StyleKey.CORNER_RADII, CornerRadii.all(radius));
+    }
+
+    /// Sets the border thickness.
+    public StyleBuilder borderWidth(float width) {
+        return set(StyleKey.BORDER_WIDTH, width);
+    }
+
+    /// Sets the border ink.
+    public StyleBuilder borderColor(Color color) {
+        return set(StyleKey.BORDER_COLOR, color);
+    }
+
+    /// Sets the shadow.
+    public StyleBuilder shadow(Shadow shadow) {
+        return set(StyleKey.SHADOW, shadow);
+    }
+
+    /// Sets inline-axis padding.
+    public StyleBuilder paddingInline(float value) {
+        return set(StyleKey.PADDING_INLINE, value);
+    }
+
+    /// Sets block-axis padding.
+    public StyleBuilder paddingBlock(float value) {
+        return set(StyleKey.PADDING_BLOCK, value);
+    }
+
+    /// Sets component spacing.
+    public StyleBuilder gap(float value) {
+        return set(StyleKey.GAP, value);
+    }
+
+    /// Selects inherited family preferences in descending priority.
+    public StyleBuilder fontFamily(String... names) {
+        return set(StyleKey.FONT_FAMILY, java.util.List.of(names));
+    }
+
+    /// Sets the inherited font slant.
+    public StyleBuilder fontSlant(FontSlant value) { return set(StyleKey.FONT_SLANT, value); }
+
+    /// Sets the inherited synthetic face policy.
+    public StyleBuilder fontSynthesis(FontSynthesis value) { return set(StyleKey.FONT_SYNTHESIS, value); }
+
+    /// Decorates this widget's text.
+    public StyleBuilder textDecoration(TextDecoration value) { return set(StyleKey.TEXT_DECORATION, value); }
+
+    /// Sets an inherited weight, clamped to the typographic range.
+    public StyleBuilder fontWeight(float value) {
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid weight");
+        return set(StyleKey.FONT_WEIGHT, Math.clamp(value, 1f, 1000f));
+    }
+
+    /// Sets the font size.
+    public StyleBuilder fontSize(float value) {
+        return set(StyleKey.FONT_SIZE, value);
+    }
+
+    /// Takes an immutable snapshot.
+    public StyleSheet build() {
+        return rules.isEmpty() && transitions.isEmpty() ? StyleSheet.EMPTY : new StyleSheet(rules, transitions);
+    }
+
+    /// Replaces the local OpenType switches.
+    public StyleBuilder fontFeatures(List<FontFeature> values) {
+        featureList = List.copyOf(values);
+        return set(StyleKey.FONT_FEATURES, featureList);
+    }
+
+    /// Sets explicit OpenType switches.
+    public StyleBuilder fontFeatures(FontFeature... values) { return fontFeatures(List.of(values)); }
+
+    /// Adds one feature, overriding earlier switches for the same tag.
+    public StyleBuilder fontFeature(String tag, int value) {
+        var list = new java.util.ArrayList<FontFeature>();
+        list.addAll(featureList);
+        list.add(new FontFeature(org.glavo.oruto.font.TableTag.of(tag), value));
+        return fontFeatures(list);
+    }
+
+    /// Local feature accumulation for chained setters.
+    private @org.jetbrains.annotations.Unmodifiable List<FontFeature> featureList = List.of();
+
+    /// Sets the requested design width in percent.
+    public StyleBuilder fontStretch(float percent) {
+        if (!(percent >= 50 && percent <= 200)) throw new IllegalArgumentException("Invalid stretch");
+        return set(StyleKey.FONT_STRETCH, percent);
+    }
+
+    /// Enables automatic optical size.
+    public StyleBuilder fontOpticalSizing(boolean value) { return set(StyleKey.FONT_OPTICAL_SIZING, value); }
+    /// Controls discretionary line breaks.
+    public StyleBuilder textOrientation(TextOrientation value) { return set(StyleKey.TEXT_ORIENTATION, value); }
+
+    /// Zero disables automatic digit grouping in vertical text.
+    public StyleBuilder combineDigits(int value) {
+        if (value != 0 && (value < 2 || value > 4)) throw new IllegalArgumentException("Expected 0 or 2..4");
+        return set(StyleKey.COMBINE_DIGITS, value);
+    }
+
+    public StyleBuilder hyphens(Hyphens value) { return set(StyleKey.HYPHENS, value); }
+}

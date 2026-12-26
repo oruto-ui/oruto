@@ -1,0 +1,3 @@
+org.glavo.oruto.webview.system.WebView2EngineProvider
+org.glavo.oruto.webview.system.WkWebViewEngineProvider
+org.glavo.oruto.webview.system.WebKitGtkEngineProvider

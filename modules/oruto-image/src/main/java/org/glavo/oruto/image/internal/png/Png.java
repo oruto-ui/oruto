@@ -1,0 +1,78 @@
+package org.glavo.oruto.image.internal.png;
+
+import org.glavo.oruto.base.CancellationToken;
+import org.glavo.oruto.image.*;
+import java.lang.foreign.ValueLayout;
+import java.nio.ByteOrder;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// PNG wire values and shared sample arithmetic.
+@NotNullByDefault
+final class Png {
+    /// Eight-byte file signature.
+    static final long SIGNATURE = 0x89504e470d0a1a0aL;
+    /// Unsigned wire fields read as big-endian integers.
+    static final ValueLayout.OfInt INT = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
+    /// Wire layout for the signature.
+    static final ValueLayout.OfLong LONG = ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
+    /// Byte offset of the high byte of a native short.
+    static final int HIGH = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN ? 0 : 1;
+
+    /// Image header.
+    static final int IHDR = 0x49484452;
+    /// Palette.
+    static final int PLTE = 0x504c5445;
+    /// Transparency.
+    static final int TRNS = 0x74524e53;
+    /// Compressed image data.
+    static final int IDAT = 0x49444154;
+    /// Stream terminator.
+    static final int IEND = 0x49454e44;
+    /// Coding-independent color points.
+    static final int CICP = 0x63494350;
+    /// Compressed profile.
+    static final int ICCP = 0x69434350;
+    /// Standard RGB intent.
+    static final int SRGB = 0x73524742;
+    /// Image gamma.
+    static final int GAMA = 0x67414d41;
+    /// Chromaticities.
+    static final int CHRM = 0x6348524d;
+    /// Exif payload.
+    static final int EXIF = 0x65584966;
+
+    /// No instances.
+    private Png() {
+    }
+
+    /// Rejects malformed wire data.
+    static void require(boolean valid, String message) {
+        if (!valid) {
+            throw new CorruptImageException(message);
+        }
+    }
+
+    /// Stops at chunk and scanline boundaries.
+    static void check(CancellationToken token) {
+        if (token.isCancelled()) {
+            throw new ImageDecodeCancelledException("PNG operation cancelled");
+        }
+    }
+
+    /// Predicts a byte from its left, upper and upper-left neighbors.
+    static int predict(int filter, int left, int up, int corner) {
+        return switch (filter) {
+            case 0 -> 0;
+            case 1 -> left;
+            case 2 -> up;
+            case 3 -> (left + up) >>> 1;
+            case 4 -> {
+                int a = Math.abs(up - corner);
+                int b = Math.abs(left - corner);
+                int c = Math.abs(left + up - 2 * corner);
+                yield a <= b && a <= c ? left : b <= c ? up : corner;
+            }
+            default -> throw new CorruptImageException("Invalid PNG filter");
+        };
+    }
+}

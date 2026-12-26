@@ -1,9 +1,9 @@
 /// Headless integration tests.
-open module cloud.oruto.devtools.tests {
+open module org.glavo.oruto.devtools.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
-    requires cloud.oruto.devtools;
-    requires cloud.oruto.widgets;
-    requires cloud.oruto.test;
-    requires cloud.oruto.render.cpu;
+    requires org.glavo.oruto.devtools;
+    requires org.glavo.oruto.widgets;
+    requires org.glavo.oruto.test;
+    requires org.glavo.oruto.render.cpu;
 }

@@ -1,10 +1,10 @@
 /// Browser-presented raster surfaces on a JVM host.
-module cloud.oruto.platform.web {
+module org.glavo.oruto.platform.web {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.spi;
-    requires cloud.oruto.image;
-    requires cloud.oruto.shader;
+    requires transitive org.glavo.oruto.spi;
+    requires org.glavo.oruto.image;
+    requires org.glavo.oruto.shader;
 
-    exports cloud.oruto.platform.web;
-    provides cloud.oruto.spi.host.PlatformHostProvider with cloud.oruto.platform.web.WebPlatformHostProvider;
+    exports org.glavo.oruto.platform.web;
+    provides org.glavo.oruto.spi.host.PlatformHostProvider with org.glavo.oruto.platform.web.WebPlatformHostProvider;
 }

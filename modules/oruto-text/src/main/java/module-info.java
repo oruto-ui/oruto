@@ -1,9 +1,9 @@
 /// Unicode analysis, OpenType shaping and paragraph geometry.
-module cloud.oruto.text {
+module org.glavo.oruto.text {
     requires static org.jetbrains.annotations;
-    requires transitive cloud.oruto.base;
-    requires transitive cloud.oruto.font;
+    requires transitive org.glavo.oruto.base;
+    requires transitive org.glavo.oruto.font;
 
-    exports cloud.oruto.text;
-    exports cloud.oruto.text.unicode;
+    exports org.glavo.oruto.text;
+    exports org.glavo.oruto.text.unicode;
 }

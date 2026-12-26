@@ -50,14 +50,14 @@ dependencies {
     add(demo.implementationConfigurationName, project(":oruto-gpu-d3d11"))
 }
 
-val nativeAccess = "--enable-native-access=cloud.oruto.platform.win32"
-val demoNativeAccess = "$nativeAccess,cloud.oruto.gpu.d3d11"
-val demoModule = "cloud.oruto.demo.win32"
-val demoClass = "cloud.oruto.demo.win32.Win32SmokeDemo"
+val nativeAccess = "--enable-native-access=org.glavo.oruto.platform.win32"
+val demoNativeAccess = "$nativeAccess,org.glavo.oruto.gpu.d3d11"
+val demoModule = "org.glavo.oruto.platform.win32.demo"
+val demoClass = "org.glavo.oruto.platform.win32.demo.Win32SmokeDemo"
 val demoRuntime = configurations.named(demo.runtimeClasspathConfigurationName)
 val demoPath = files(demoJar, demoRuntime)
 
-val internalAccess = "cloud.oruto.platform.win32/cloud.oruto.platform.win32.internal=cloud.oruto.platform.win32.tests"
+val internalAccess = "org.glavo.oruto.platform.win32/org.glavo.oruto.platform.win32.internal=org.glavo.oruto.platform.win32.tests"
 tasks.compileTestJava {
     options.compilerArgs.addAll(listOf("--add-exports", internalAccess))
 }

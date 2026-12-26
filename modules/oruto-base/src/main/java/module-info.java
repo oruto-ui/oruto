@@ -1,9 +1,9 @@
-module cloud.oruto.base {
+module org.glavo.oruto.base {
     requires static org.jetbrains.annotations;
 
-    exports cloud.oruto.base;
-    exports cloud.oruto.base.geometry;
-    exports cloud.oruto.base.color;
-    exports cloud.oruto.base.resource;
-    exports cloud.oruto.base.reactive;
+    exports org.glavo.oruto.base;
+    exports org.glavo.oruto.base.geometry;
+    exports org.glavo.oruto.base.color;
+    exports org.glavo.oruto.base.resource;
+    exports org.glavo.oruto.base.reactive;
 }

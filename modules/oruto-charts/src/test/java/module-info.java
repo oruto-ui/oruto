@@ -1,9 +1,9 @@
 /// Unit, decimation, interaction, multi-chart sync, and PDF round-trip tests for Oruto Charts.
-open module cloud.oruto.charts.tests {
+open module org.glavo.oruto.charts.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
-    requires cloud.oruto.charts;
-    requires cloud.oruto.print;
-    requires cloud.oruto.test;
-    requires cloud.oruto.font;
+    requires org.glavo.oruto.charts;
+    requires org.glavo.oruto.print;
+    requires org.glavo.oruto.test;
+    requires org.glavo.oruto.font;
 }

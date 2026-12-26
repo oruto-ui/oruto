@@ -1,14 +1,14 @@
 /// Standalone desktop and native-image smoke entry point.
 @SuppressWarnings("module")
-module cloud.oruto.demo.win32 {
+module org.glavo.oruto.platform.win32.demo {
     requires static org.jetbrains.annotations;
-    requires cloud.oruto.platform.win32;
-    requires cloud.oruto.core;
-    requires cloud.oruto.demo;
-    requires cloud.oruto.widgets;
-    requires cloud.oruto.render.cpu;
-    requires cloud.oruto.render.gpu;
-    requires cloud.oruto.gpu.d3d11;
+    requires org.glavo.oruto.platform.win32;
+    requires org.glavo.oruto.core;
+    requires org.glavo.oruto.example.gallery;
+    requires org.glavo.oruto.widgets;
+    requires org.glavo.oruto.render.cpu;
+    requires org.glavo.oruto.render.gpu;
+    requires org.glavo.oruto.gpu.d3d11;
 
-    exports cloud.oruto.demo.win32;
+    exports org.glavo.oruto.platform.win32.demo;
 }

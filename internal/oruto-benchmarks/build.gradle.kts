@@ -5,7 +5,7 @@ plugins {
     java
 }
 
-group = "cloud.oruto"
+group = "org.glavo.oruto"
 version = "0.1.0-SNAPSHOT"
 
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
