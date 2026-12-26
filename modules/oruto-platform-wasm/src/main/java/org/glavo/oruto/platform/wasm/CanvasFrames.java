@@ -43,10 +43,13 @@ final class CanvasFrames {
         return current = new Lease(size);
     }
 
+    /// Whether an exclusive writer still owns the canvas.
+    boolean leased() { return current != null; }
+
     /// Invalidates outstanding work and releases both buffers.
     void release() {
         current = null;
-        retained = staging = new byte[0];
+        if (staging.length != 0) retained = staging = new byte[0];
     }
 
     /// Candidate frame for one canvas extent.

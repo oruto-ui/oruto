@@ -1,13 +1,15 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
-import org.glavo.oruto.base.geometry.IntRect;
-import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.DamageRegion;
+import org.glavo.oruto.base.geometry.IntDamageRegion;
+import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.SubpixelLayout;
 import java.util.Arrays;
+import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.render.cpu.internal.tile.CommandTable.*;
 
 /// Reverse insertion yields paint-ordered index chains for each dirty tile.
@@ -27,8 +29,14 @@ final class TileBins {
     int rows;
     /// Row-major membership for partial updates.
     long[] dirtyBits = new long[4];
-    /// Append-only during filter propagation, sorted before rendering.
+    /// Selected tiles in row-major or transfer order after filter propagation.
     int[] dirtyTiles = new int[64];
+    /// Region identities needed only for shared backdrop windows.
+    private int[] tileRegion = new int[0];
+    /// Whether grouping must stop at a transfer boundary.
+    private boolean hasRegionPartition;
+    /// Whether a dense frame is being visited in region order.
+    boolean regionOrder;
     /// Number of selected outputs.
     int dirtyCount;
     /// All tiles can be visited without consulting membership.
@@ -87,6 +95,7 @@ final class TileBins {
 
     /// Selects dirty outputs including horizontal LCD fringes.
     void select(Commands t, float scale, @Nullable DamageRegion damage) {
+        hasRegionPartition = regionOrder = false;
         pitch = Math.ceilDiv(t.width, 32);
         rows = Math.ceilDiv(t.height, 32);
         int size = Math.multiplyExact(rows, pitch);
@@ -198,10 +207,58 @@ final class TileBins {
         backdrop.inputs(left, top, right, bottom);
     }
 
-    /// Adds each command only where it contributes to the output or to a needed backdrop.
-    void build(Commands t, boolean partial) {
+    /// Finalizes dirty tile membership before partitioning or building command chains.
+    void propagate(Commands t, boolean partial) {
         bounds(t);
         if (partial) backdrop.propagate(this);
+    }
+
+    /// Whether a single compositor may write both tiles.
+    boolean sameRegion(int a, int b) {
+        return !hasRegionPartition || tileRegion[a] == tileRegion[b];
+    }
+
+    /// Disjoint tile-aligned transfers directly define consecutive slices of the work list.
+    /// Full-width transfers must initialize even the unchanged pixels between dirty tiles.
+    void assignRegions(@Unmodifiable List<IntRect> regions, int[] starts, int[] ends) {
+        if (regions.isEmpty()) return;
+        if (fullFrame && regions.size() == 1) {
+            starts[0] = 0;
+            ends[0] = dirtyCount;
+            return;
+        }
+        regionOrder = true;
+        hasRegionPartition = regions.size() > 1 && backdrop.hasEffects();
+        if (hasRegionPartition) {
+            if (tileRegion.length < pitch * rows) tileRegion = new int[pitch * rows];
+            Arrays.fill(tileRegion, 0, pitch * rows, -1);
+        }
+        int count = 0;
+        for (int k = 0; k < regions.size(); k++) {
+            var rect = regions.get(k);
+            int l = rect.x() / 32, r = Math.ceilDiv(rect.right(), 32);
+            int a = rect.y() / 32, b = Math.ceilDiv(rect.bottom(), 32);
+            if (!fullFrame) markTileRect(l, a, r, b);
+            starts[k] = count;
+            count += (r - l) * (b - a);
+            ends[k] = count;
+        }
+        if (dirtyTiles.length < count) dirtyTiles = new int[count];
+        for (int k = 0; k < regions.size(); k++) {
+            var rect = regions.get(k);
+            int index = starts[k];
+            for (int y = rect.y() / 32; y < Math.ceilDiv(rect.bottom(), 32); y++) {
+                for (int x = rect.x() / 32; x < Math.ceilDiv(rect.right(), 32); x++) {
+                    int tile = y * pitch + x;
+                    dirtyTiles[index++] = tile;
+                    if (hasRegionPartition) tileRegion[tile] = k;
+                }
+            }
+        }
+    }
+
+    /// Adds each command only where it contributes to the output or to a needed backdrop.
+    void build(Commands t) {
         int max = backdrop.prepare(this);
         if (fullFrame) {
             Arrays.fill(head, 0, dirtyCount, -1);

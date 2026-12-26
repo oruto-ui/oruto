@@ -1,7 +1,7 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
-import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
@@ -25,6 +25,7 @@ import org.glavo.oruto.scene.SolidBrush;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.TriangleMesh;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.geometry.LineSegmentSink;
 import org.glavo.oruto.scene.geometry.PathFlattener;
 import org.glavo.oruto.scene.geometry.StrokeExpander;
@@ -192,10 +193,15 @@ final class Commands extends CommandTable {
 
     /// Starts a frame and returns whether all glyph artwork is bounded by its recorded runs.
     boolean begin(CpuRenderTarget target, float factor, RenderResources resources, boolean hasText) {
+        return begin(target.width(), target.height(), target.colorSpace(), factor, resources, hasText);
+    }
+
+    /// Starts a logical frame without borrowing destination storage. Encoding happens at tile output.
+    boolean begin(int width, int height, ColorSpace colorSpace, float factor, RenderResources resources, boolean hasText) {
         if (!(factor > 0) || !Float.isFinite(factor)) throw new IllegalArgumentException("Invalid scale");
         this.resources = resources;
-        width = target.width();
-        height = target.height();
+        this.width = width;
+        this.height = height;
         workL = workT = 0;
         workR = width;
         workB = height;

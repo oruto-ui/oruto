@@ -1,7 +1,8 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
-import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.base.geometry.IntDamageRegion;
+import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.render.cpu.CpuAlphaMode;
 import org.glavo.oruto.render.cpu.CpuPixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
@@ -45,18 +46,23 @@ final class TileOutput {
         return segment.isAccessibleBy(PROBE);
     }
 
-    /// Selects direct writes or compact staging. Returns whether helpers may paint the frame.
-    boolean bind(CpuRenderTarget target, TileBins bins, boolean parallel) {
-        width = target.width();
-        height = target.height();
+    /// Borrows the target encoding and row layout independently of the frame extent.
+    private void borrow(CpuRenderTarget target) {
         format = target.pixelFormat();
         dither = target.dither();
-        int bpp = format.bytesPerPixel();
         red = format == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
         srgb = target.colorSpace() == ColorSpace.SRGB;
         alpha = target.alphaMode();
         storage = target.segment();
         stride = target.strideBytes();
+    }
+
+    /// Selects direct writes or compact staging. Returns whether helpers may paint the frame.
+    boolean bind(CpuRenderTarget target, TileBins bins, boolean parallel) {
+        borrow(target);
+        width = target.width();
+        height = target.height();
+        int bpp = format.bytesPerPixel();
         offset = 0;
         left = bins.left * 32;
         right = (int) Math.min(width, bins.right * 32L);
@@ -95,7 +101,11 @@ final class TileOutput {
             }
             return;
         }
-        long dst = (long) top * target.strideBytes() + leftBytes;
+        copyRows(target, (long) top * target.strideBytes() + leftBytes);
+    }
+
+    /// Copies a contiguous rectangle while preserving destination row padding.
+    private void copyRows(CpuRenderTarget target, long dst) {
         if (target.strideBytes() == stride) {
             MemorySegment.copy(staging, 0, target.segment(), dst, (long) stride * (bottom - top));
             return;
@@ -103,6 +113,32 @@ final class TileOutput {
         for (int y = top; y < bottom; y++, dst += target.strideBytes()) {
             MemorySegment.copy(staging, (long) (y - top) * stride, target.segment(), dst, stride);
         }
+    }
+
+    /// Uses global coordinates for filtering and dithering while addressing local storage.
+    boolean bindRegion(CpuRenderTarget target, IntRect bounds, int fullWidth, int fullHeight, boolean parallel) {
+        borrow(target);
+        width = fullWidth;
+        height = fullHeight;
+        damage = null;
+        left = bounds.x();
+        right = bounds.right();
+        top = bounds.y();
+        bottom = bounds.bottom();
+        int bpp = format.bytesPerPixel();
+        if (parallel && !shared(storage)) {
+            stride = bounds.width() * bpp;
+            int size = Math.multiplyExact(stride, bounds.height());
+            if (staging.byteSize() < size) staging = MemorySegment.ofArray(new byte[size]);
+            storage = staging;
+        }
+        offset = -(long) top * stride - (long) left * bpp;
+        return parallel;
+    }
+
+    /// Copies packed staging rows back on the region's owning thread, preserving padding.
+    void presentRegion(CpuRenderTarget target) {
+        if (storage == staging) copyRows(target, 0);
     }
 
     /// Releases borrowed output storage when every lane has returned.

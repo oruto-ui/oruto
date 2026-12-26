@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.wasm;
 
+import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.PlatformHost;
@@ -8,6 +9,7 @@ import org.glavo.oruto.spi.output.RawFrameSink;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.foreign.MemorySegment;
 import java.util.ArrayDeque;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -18,6 +20,16 @@ import java.util.function.LongSupplier;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
+    /// Synchronous receiver of packed premultiplied RGBA subrectangles.
+    @NotNullByDefault
+    @FunctionalInterface
+    public interface RegionSink {
+        /// Pixel storage starts at the region origin and is borrowed only during this call.
+        void onRegion(long frameId, int fullWidth, int fullHeight, IntRect bounds, int stride, MemorySegment pixels);
+    }
+
+    /// Optional receiver for canvases that preserve pixels outside each upload.
+    private final @Nullable RegionSink regionSink;
     /// The browser's UI thread.
     private final Thread owner = Thread.currentThread();
     /// Monotonic source shared with input events and rendering.
@@ -44,6 +56,13 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     /// Uses a monotonic nanosecond clock and an asynchronous, one-shot scheduler.
     /// The scheduler must invoke each submitted callback exactly once on the owning thread.
     public WasmPlatformHost(LongSupplier clockNanos, Consumer<Runnable> requestAnimationFrame, RawFrameSink sink) {
+        this(clockNanos, requestAnimationFrame, sink, null);
+    }
+
+    /// Enables region streaming when an independent region receiver is available.
+    public WasmPlatformHost(LongSupplier clockNanos, Consumer<Runnable> requestAnimationFrame, RawFrameSink sink,
+                            @Nullable RegionSink regionSink) {
+        this.regionSink = regionSink;
         this.clock = Objects.requireNonNull(clockNanos);
         this.requestAnimationFrame = Objects.requireNonNull(requestAnimationFrame);
         this.sink = Objects.requireNonNull(sink);
@@ -81,7 +100,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         checkThread();
         if (closed) throw new IllegalStateException("Browser host closed");
         if (window != null) throw new IllegalStateException("Canvas already in use");
-        return window = new WasmWindowSurface(this, ++sequence, descriptor.initialLogicalSize(), sink);
+        return window = new WasmWindowSurface(this, ++sequence, descriptor.initialLogicalSize(), sink, regionSink);
     }
 
     /// Releases the canvas for another window.

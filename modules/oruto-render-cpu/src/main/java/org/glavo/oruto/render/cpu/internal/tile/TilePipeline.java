@@ -1,12 +1,14 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
-import org.glavo.oruto.scene.composition.EvaluatedPose;
-import org.glavo.oruto.render.cpu.CpuRenderStats;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
-import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.render.cpu.CpuAlphaMode;
+import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.render.cpu.CpuRenderStats;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.ImageView;
 import org.glavo.oruto.render.cpu.RenderResources;
@@ -14,8 +16,10 @@ import org.glavo.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SubpixelLayout;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.raster.RasterWorkers;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.surface.SoftwareRegionSession;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -34,10 +38,14 @@ public final class TilePipeline {
     private final @Nullable TileCompositor[] compositors;
     /// Shared helper dispatcher.
     private final RasterWorkers workers;
-    /// First dirty tile not yet claimed in row-major order.
+    /// First unclaimed tile in the current dispatch.
     private final AtomicInteger next = new AtomicInteger();
     /// Number of consecutive tiles claimed per iteration of a parallel draw.
     private int chunk;
+    /// Upper bound on work claimed by helpers in this dispatch.
+    private int sliceEnd;
+    /// Reusable half-open tile ranges per transfer.
+    private int[] starts = new int[0], ends = new int[0];
     /// Direct or caller-staged output for the selected tiles.
     private final TileOutput output = new TileOutput();
     /// Requested LCD configuration for opaque destinations.
@@ -88,67 +96,164 @@ public final class TilePipeline {
                        @Nullable DamageRegion damage) {
         long start = System.nanoTime();
         if (damage != null && damage.isEmpty()) {
-            lastDamageRegion = IntDamageRegion.EMPTY;
-            lastDamageRects = lastDirtyTiles = 0;
-            lastTotalTiles = Math.multiplyExact(Math.ceilDiv(target.width(), 32), Math.ceilDiv(target.height(), 32));
-            lastRenderNanos = System.nanoTime() - start;
+            empty(target.width(), target.height(), start);
             return;
         }
         bins.packed = !target.pixelFormat().hasAlpha();
+        try {
+            prepare(scene, list, clear, factor, target.width(), target.height(), target.colorSpace(),
+                    resources, pose, damage, true);
+            bins.build(t);
+            output.damage = damage == null ? null : bins.packed ? bins.packedDamage : physicalDamage();
+            int count = bins.dirtyCount;
+            boolean parallel = output.bind(target, bins, parallel(target, count));
+            dispatch(0, count, parallel);
+            if (parallel) output.present(target, bins);
+            completed(damage, output.damage, start);
+        } finally {
+            release();
+        }
+    }
+
+    /// Streams one flattened scene into bounded transfer leases. The caller owns the session.
+    public boolean renderRegions(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
+                                 SoftwareRegionSession session, RenderResources resources, @Nullable EvaluatedPose pose,
+                                 @Nullable DamageRegion damage) {
+        long start = System.nanoTime();
+        int width = session.width(), height = session.height();
+        var constraints = session.constraints();
+        if (!constraints.retainsPixels()) damage = null;
+        if (damage != null && damage.isEmpty()) {
+            session.commitFrame(IntDamageRegion.EMPTY);
+            empty(width, height, start);
+            return true;
+        }
+        var format = switch (constraints.pixelLayout()) {
+            case RGBA8_UNORM -> CpuPixelFormat.RGBA8_UNORM;
+            case BGRA8_UNORM -> CpuPixelFormat.BGRA8_UNORM;
+            case RGB565 -> CpuPixelFormat.RGB565;
+            case L8_UNORM -> CpuPixelFormat.L8_UNORM;
+        };
+        var alpha = !format.hasAlpha() || clear.alpha() == 1f ? CpuAlphaMode.OPAQUE : CpuAlphaMode.PREMULTIPLIED;
+        // Every leased pixel must be initialized, even for reduced-precision displays.
+        bins.packed = false;
+        try {
+            prepare(scene, list, clear, factor, width, height, ColorSpace.SRGB, resources, pose, damage,
+                    !RegionPartitioner.bands(width, constraints));
+            @Nullable var physical = damage == null ? null : physicalDamage();
+            // Retain exact damage even if the transport requires padding it to whole bands.
+            var regions = RegionPartitioner.partition(bins, width, height, constraints, physical);
+            if (starts.length < regions.size()) {
+                starts = new int[regions.size()];
+                ends = new int[regions.size()];
+            }
+            bins.assignRegions(regions, starts, ends);
+            bins.build(t);
+            for (int k = 0; k < regions.size(); k++) {
+                if (starts[k] >= ends[k]) continue;
+                var rect = regions.get(k);
+                try (@Nullable var region = session.acquireRegion(rect)) {
+                    if (region == null) return false;
+                    if (!rect.equals(region.bounds()) || region.pixelLayout() != constraints.pixelLayout()) {
+                        throw new IllegalArgumentException("Unexpected region bounds or pixel layout");
+                    }
+                    var target = CpuRenderTarget.of(region.pixels(), rect.width(), rect.height(), region.strideBytes(),
+                            format, alpha, ColorSpace.SRGB, constraints.dither());
+                    boolean parallel = output.bindRegion(target, rect, width, height, parallel(target, ends[k] - starts[k]));
+                    dispatch(starts[k], ends[k], parallel);
+                    output.presentRegion(target);
+                    region.present();
+                } finally {
+                    output.release();
+                }
+            }
+            session.commitFrame(physical);
+            completed(damage, physical, start);
+            return true;
+        } finally {
+            release();
+        }
+    }
+
+    /// Flattens once in full-frame coordinates. Wide bands may need commands outside initial damage.
+    private void prepare(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
+                         int width, int height, ColorSpace colorSpace, RenderResources resources,
+                         @Nullable EvaluatedPose pose, @Nullable DamageRegion damage, boolean limit) {
         t.usePose(pose);
         t.order = clear.alpha() == 1 ? order : SubpixelLayout.NONE;
-        try {
-            boolean hasText = scene != null ? !scene.fontDependencies().isEmpty()
-                    : !Objects.requireNonNull(list).fontDependencies().isEmpty();
-            boolean bounded = t.begin(target, factor, resources, hasText);
-            bins.select(t, factor, damage);
-            if (scene != null) {
-                if (bounded) {
-                    if (!scene.hasBackdropEffects()) {
-                        t.limit(bins);
-                    } else if (damage != null && bins.partial()) {
-                        t.limitBackdrop(scene.root(), bins);
-                        bins.select(t, factor, damage);
-                    }
+        boolean hasText = scene != null ? !scene.fontDependencies().isEmpty()
+                : !Objects.requireNonNull(list).fontDependencies().isEmpty();
+        boolean bounded = t.begin(width, height, colorSpace, factor, resources, hasText) && limit;
+        bins.select(t, factor, damage);
+        if (scene != null) {
+            if (bounded) {
+                if (!scene.hasBackdropEffects()) {
+                    t.limit(bins);
+                } else if (damage != null && bins.partial()) {
+                    t.limitBackdrop(scene.root(), bins);
+                    bins.select(t, factor, damage);
                 }
-                t.visit(scene.root());
-            } else {
-                var fragment = Objects.requireNonNull(list);
-                if (bounded && !fragment.hasUnboundedLens() && fragment.lensArea().isEmpty()) t.limit(bins);
-                fragment.replayFlattened(t);
             }
-            background.prepare(clear, t.gradients);
-            bins.build(t, damage != null);
-            int count = bins.dirtyCount;
-            output.damage = damage == null ? null : bins.packed ? bins.packedDamage
-                    : count == 0 ? IntDamageRegion.EMPTY
-                    : IntDamageRegion.fromTileBitmap(bins.dirtyBits, bins.pitch, bins.rows, target.width(), target.height());
-            // A thumbnail can read millions of samples in just a few output tiles.
-            boolean small = count < 128 && t.largeReduction;
-            boolean parallel = workers.parallelism() > 1 && count >= (small ? 2 : 64) && independent(target);
-            boolean useWorkers = output.bind(target, bins, parallel);
-            if (useWorkers) {
-                next.set(0);
-                chunk = small ? 1 : 8;
-                workers.run(small ? count : Math.ceilDiv(count, 32));
-                output.present(target, bins);
-            } else {
-                var compositor = Objects.requireNonNull(compositors[0]);
-                paintRange(compositor, 0, count);
-            }
-            lastDamageRegion = output.damage;
-            lastDamageRects = damage == null ? 1 : damage.size();
-            lastDirtyTiles = count;
-            lastTotalTiles = bins.pitch * bins.rows;
-            lastRenderNanos = System.nanoTime() - start;
-        } finally {
-            t.usePose(null);
-            output.release();
-            t.release();
-            for (@Nullable var compositor : compositors) {
-                if (compositor != null) compositor.release();
-            }
+            t.visit(scene.root());
+        } else {
+            var fragment = Objects.requireNonNull(list);
+            if (bounded && !fragment.hasUnboundedLens() && fragment.lensArea().isEmpty()) t.limit(bins);
+            fragment.replayFlattened(t);
         }
+        background.prepare(clear, t.gradients);
+        bins.propagate(t, damage != null);
+    }
+
+    /// Materializes disjoint physical tile runs for a partial request.
+    private IntDamageRegion physicalDamage() {
+        return bins.dirtyCount == 0 ? IntDamageRegion.EMPTY
+                : IntDamageRegion.fromTileBitmap(bins.dirtyBits, bins.pitch, bins.rows, t.width, t.height);
+    }
+
+    /// Records a retained frame without raster work.
+    private void empty(int width, int height, long start) {
+        lastDamageRegion = IntDamageRegion.EMPTY;
+        lastDamageRects = lastDirtyTiles = 0;
+        lastTotalTiles = Math.multiplyExact(Math.ceilDiv(width, 32), Math.ceilDiv(height, 32));
+        lastRenderNanos = System.nanoTime() - start;
+    }
+
+    /// Publishes counters only for a completed frame.
+    private void completed(@Nullable DamageRegion damage, @Nullable IntDamageRegion physical, long start) {
+        lastDamageRegion = physical;
+        lastDamageRects = damage == null ? 1 : damage.size();
+        lastDirtyTiles = bins.dirtyCount;
+        lastTotalTiles = bins.pitch * bins.rows;
+        lastRenderNanos = System.nanoTime() - start;
+    }
+
+    /// Drops borrowed references after the final worker joins.
+    private void release() {
+        t.usePose(null);
+        output.release();
+        t.release();
+        for (@Nullable var compositor : compositors) {
+            if (compositor != null) compositor.release();
+        }
+    }
+
+    /// A thumbnail can read millions of samples in just a few output tiles.
+    private boolean parallel(CpuRenderTarget target, int count) {
+        return workers.parallelism() > 1 && count >= (t.largeReduction ? 2 : 64) && independent(target);
+    }
+
+    /// Dispatches only the current output slice and waits before the lease can be reused.
+    private void dispatch(int first, int end, boolean parallel) {
+        if (!parallel) {
+            paintRange(Objects.requireNonNull(compositors[0]), first, end);
+            return;
+        }
+        int count = end - first;
+        boolean small = count < 128 && t.largeReduction;
+        next.set(first);
+        sliceEnd = end;
+        chunk = small ? 1 : 8;
+        workers.run(small ? count : Math.ceilDiv(count, 32));
     }
 
     /// Confined sources require the calling thread, aliased sources require serial visit order.
@@ -168,14 +273,14 @@ public final class TilePipeline {
     private void paint(int lane) {
         @Nullable var compositor = compositors[lane];
         if (compositor == null) compositors[lane] = compositor = new TileCompositor(t, bins, background);
-        int count = bins.dirtyCount;
+        int count = sliceEnd;
         for (int first; (first = next.getAndAdd(chunk)) < count;)
             paintRange(compositor, first, Math.min(first + chunk, count));
     }
 
     /// Uses a dense walk for full frames and packed work indices for sparse frames.
     private void paintRange(TileCompositor compositor, int first, int end) {
-        if (!bins.fullFrame) {
+        if (!bins.fullFrame || bins.regionOrder) {
             for (int i = first; i < end; i++) {
                 int tile = bins.dirtyTiles[i];
                 compositor.render(output, tile % bins.pitch, tile / bins.pitch);

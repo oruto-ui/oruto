@@ -26,6 +26,7 @@ import java.util.function.Consumer;
 /// Binds a browser canvas to one window in a GraalVM Web Image.
 /// Give the canvas explicit CSS dimensions independent of its backing store.
 /// Close this binding before replacing the canvas or unmounting the application.
+@SuppressWarnings("exports")
 @NotNullByDefault
 public final class WasmCanvas implements AutoCloseable {
     /// Packed words have red in the low byte and alpha in the high byte.
@@ -63,7 +64,7 @@ public final class WasmCanvas implements AutoCloseable {
     /// Installs listeners after applying the initial device scale.
     private WasmCanvas(JSObject element) {
         this.element = element;
-        host = new WasmPlatformHost(() -> (long) (now() * 1_000_000), WasmCanvas::schedule, this::present);
+        host = new WasmPlatformHost(() -> (long) (now() * 1_000_000), WasmCanvas::schedule, this::present, this::presentRegion);
         host.bindClipboard(clipboard);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
@@ -136,8 +137,10 @@ public final class WasmCanvas implements AutoCloseable {
 
     /// Updates the logical viewport and the device pixel ratio together.
     private void resize() {
+        var before = window.metrics();
         window.resize(size(), scale());
         window.setVisible(visible());
+        if (before != window.metrics() || window.lifecycleState() != SurfaceLifecycleState.ACTIVE) packed = null;
     }
 
     /// Routes normalized browser events synchronously on the UI writer.
@@ -166,9 +169,8 @@ public final class WasmCanvas implements AutoCloseable {
         }
     }
 
-    /// Sends only damaged pixels. Bands span the canvas width whenever a row fits.
-    private void present(long id, int width, int height, int stride, boolean bgra,
-                         MemorySegment pixels, @Nullable IntRect damage) {
+    /// Obtains the canvas context and bounded word buffer on first software use.
+    private int[] transferBuffer() {
         if (output == null) {
             if (gpu != null) {
                 // A replacement GPU may already be negotiating on a detached canvas.
@@ -178,9 +180,25 @@ public final class WasmCanvas implements AutoCloseable {
                 }
             }
             output = createOutput(element);
-            packed = new int[32 * 1024];
         }
-        int[] band = Objects.requireNonNull(packed);
+        if (packed == null) packed = new int[RegionCanvasFrames.BUDGET / 4];
+        return packed;
+    }
+
+    /// Sends region-local rows to their absolute location in the retaining canvas.
+    private void presentRegion(long id, int fullWidth, int fullHeight, IntRect region, int stride, MemorySegment pixels) {
+        int[] band = transferBuffer();
+        int w = region.width(), h = region.height();
+        for (int row = 0; row < h; row++) {
+            MemorySegment.copy(pixels, RGBA, (long) row * stride, band, row * w, w);
+        }
+        put(Objects.requireNonNull(output), fullWidth, fullHeight, w, h, region.x(), region.y(), w, h, band);
+    }
+
+    /// Sends only damaged pixels from a legacy full-frame lease.
+    private void present(long id, int width, int height, int stride, boolean bgra,
+                         MemorySegment pixels, @Nullable IntRect damage) {
+        int[] band = transferBuffer();
         int bandWidth = Math.min(width, band.length);
         int bandHeight = Math.min(height, band.length / bandWidth);
         int left = damage == null ? 0 : damage.x();
@@ -195,7 +213,7 @@ public final class WasmCanvas implements AutoCloseable {
                     long offset = (long) (y + row) * stride + x * 4L;
                     MemorySegment.copy(pixels, RGBA, offset, band, row * w, w);
                 }
-                put(output, width, height, bandWidth, bandHeight, x, y, w, h, band);
+                put(Objects.requireNonNull(output), width, height, bandWidth, bandHeight, x, y, w, h, band);
             }
         }
     }

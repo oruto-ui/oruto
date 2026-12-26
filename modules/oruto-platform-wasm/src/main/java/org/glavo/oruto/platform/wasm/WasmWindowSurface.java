@@ -17,13 +17,15 @@ import java.util.Objects;
 /// The embedding page owns the title, pointer capture and event subscriptions.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCapability {
+public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCapability, SoftwareRegionPresentCapability {
     /// Owning browser and frame scheduler.
     private final WasmPlatformHost host;
     /// Unique identity for this window on the canvas.
     private final long id;
     /// Device-pixel backing store.
     private final CanvasFrames frames;
+    /// Small transfer storage for region-aware browser sinks.
+    private final @Nullable RegionCanvasFrames regionFrames;
     /// Logical and physical canvas dimensions.
     private SurfaceMetrics metrics;
     /// Client callbacks on the browser thread.
@@ -50,10 +52,12 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     private long lastPaint;
 
     /// Starts at one physical pixel per CSS pixel.
-    WasmWindowSurface(WasmPlatformHost host, long id, Size size, RawFrameSink sink) {
+    WasmWindowSurface(WasmPlatformHost host, long id, Size size, RawFrameSink sink,
+                      @Nullable WasmPlatformHost.RegionSink regionSink) {
         this.host = host;
         this.id = id;
         frames = new CanvasFrames(host, sink);
+        regionFrames = regionSink == null ? null : new RegionCanvasFrames(host, regionSink);
         metrics = dimensions(size, 1);
         state = availability();
     }
@@ -87,13 +91,17 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     void bindGpu(WasmBrowserGpu gpu) { this.gpu = gpu; }
 
     /// Retained CPU damage and outstanding leases cannot cross a context change.
-    void releaseSoftwareFrames() { frames.release(); }
+    void releaseSoftwareFrames() {
+        frames.release();
+        if (regionFrames != null) regionFrames.release();
+    }
 
     /// Exposes software presentation and optional DOM capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == AccessibilityCapability.class && accessibility != null) return type.cast(accessibility);
         if (type == ImeInputCapability.class && ime != null) return type.cast(ime);
         if (type == NativeViewHostCapability.class && nativeViews != null) return type.cast(nativeViews);
+        if (type == SoftwareRegionPresentCapability.class && regionFrames != null) return type.cast(this);
         return type == SoftwarePresentCapability.class ? type.cast(this) : null;
     }
 
@@ -129,7 +137,7 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         var next = dimensions(size, scaleFactor);
         if (next.equals(metrics)) return;
         metrics = next;
-        frames.release();
+        releaseSoftwareFrames();
         updateAvailability();
         if (listener != null) listener.onMetricsChanged(metrics);
         requestWakeup();
@@ -155,7 +163,7 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         state = next;
         painted = dirty = false;
         if (next == SurfaceLifecycleState.OCCLUDED) {
-            frames.release();
+            releaseSoftwareFrames();
             if (ime != null) ime.cancelComposition();
         }
         if (listener != null) listener.onLifecycleChanged(next);
@@ -204,11 +212,26 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         if (listener != null) listener.onPaintRequested();
     }
 
+    /// Begins one exclusive region stream for the current canvas extent.
+    @Override public @Nullable SoftwareRegionSession beginFrame(int width, int height) {
+        host.checkThread();
+        var size = metrics.physicalSize();
+        if (regionFrames == null || state != SurfaceLifecycleState.ACTIVE
+                || width != size.width() || height != size.height()) return null;
+        if (frames.leased()) throw new IllegalStateException("Canvas frame already leased");
+        frames.release();
+        return regionFrames.begin(size);
+    }
+
     /// Leases the current canvas extent only. Resize, suspension and close invalidate outstanding writes.
     @Override public @Nullable SoftwareFrame acquireFrame(int width, int height) {
         host.checkThread();
         var size = metrics.physicalSize();
         if (state != SurfaceLifecycleState.ACTIVE || width != size.width() || height != size.height()) return null;
+        if (regionFrames != null) {
+            if (regionFrames.leased()) throw new IllegalStateException("Canvas frame already leased");
+            regionFrames.release();
+        }
         return frames.acquire(size);
     }
 
@@ -233,7 +256,7 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
             ime.close();
             ime = null;
         }
-        frames.release();
+        releaseSoftwareFrames();
         host.releaseWindow();
         @Nullable var receiver = listener;
         listener = null;

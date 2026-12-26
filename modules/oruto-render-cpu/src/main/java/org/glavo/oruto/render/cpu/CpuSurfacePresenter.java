@@ -1,12 +1,13 @@
 package org.glavo.oruto.render.cpu;
 
-import org.glavo.oruto.scene.composition.EvaluatedPose;
-import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.raster.RasterWorkers;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
+import org.glavo.oruto.spi.surface.SoftwareRegionPresentCapability;
 import org.glavo.oruto.spi.surface.Surface;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -62,11 +63,21 @@ public final class CpuSurfacePresenter {
     /// Presents a borrowed sample to the software frame.
     public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                            @Nullable DamageRegion logicalDamage) {
-        var capability = surface.queryCapability(SoftwarePresentCapability.class);
-        if (capability == null) return false;
         int width = Math.round(scene.viewportSize().width() * scene.scaleFactor());
         int height = Math.round(scene.viewportSize().height() * scene.scaleFactor());
         if (width <= 0 || height <= 0) return false;
+        @Nullable var regions = surface.queryCapability(SoftwareRegionPresentCapability.class);
+        if (regions != null && regions.prefersRegionPresentation()) {
+            try (@Nullable var session = regions.beginFrame(width, height)) {
+                if (session == null || !renderer.renderRegions(scene, pose, session, resources, logicalDamage)) return false;
+                var stats = renderer.lastRenderStats();
+                lastStats = new CpuRenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
+                        stats.renderNanos(), session.lastSyncedBytes());
+                return true;
+            }
+        }
+        @Nullable var capability = surface.queryCapability(SoftwarePresentCapability.class);
+        if (capability == null) return false;
         try (var frame = capability.acquireFrame(width, height)) {
             if (frame == null) return false;
             var format = frame.bgraOrder() ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM;

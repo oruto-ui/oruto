@@ -33,6 +33,9 @@ final class BackdropPlan {
     /// Initial or propagated damage in physical pixels before rounding to whole tiles.
     double x0, y0, x1, y1;
 
+    /// Whether command bounds identified any backdrop reads.
+    boolean hasEffects() { return count != 0; }
+
     /// Drops the preceding frame's effect list.
     void reset(int width, int height) {
         count = windowCount = 0;
@@ -185,12 +188,12 @@ final class BackdropPlan {
                 int limit = h < 16 ? 2 : h < 64 ? 4 : 8;
                 int cols = 1, rows = 1;
                 while (cols < limit && x + cols < bins.right && bins.isDirty(tile + cols)
-                        && owner[tile + cols] < 0 && margin[tile + cols] == h)
+                        && bins.sameRegion(tile, tile + cols) && owner[tile + cols] < 0 && margin[tile + cols] == h)
                     cols++;
                 outer: while (rows < limit && y + rows < bins.bottom) {
                     int row = tile + rows * pitch;
                     for (int i = row; i < row + cols; i++) {
-                        if (!bins.isDirty(i) || owner[i] >= 0 || margin[i] != h) break outer;
+                        if (!bins.isDirty(i) || !bins.sameRegion(tile, i) || owner[i] >= 0 || margin[i] != h) break outer;
                     }
                     rows++;
                 }

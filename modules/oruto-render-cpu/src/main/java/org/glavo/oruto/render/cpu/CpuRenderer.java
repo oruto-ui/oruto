@@ -1,17 +1,18 @@
 package org.glavo.oruto.render.cpu;
 
-import org.glavo.oruto.scene.composition.EvaluatedPose;
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
-import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.render.cpu.internal.tile.TilePipeline;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SubpixelLayout;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.raster.RasterWorkers;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.surface.SoftwareRegionSession;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -67,6 +68,19 @@ public final class CpuRenderer {
     public void render(Scene scene, @Nullable EvaluatedPose pose, CpuRenderTarget target, RenderResources resources,
                        @Nullable DamageRegion logicalDamage) {
         pipeline.render(scene, null, scene.backgroundColor(), scene.scaleFactor(), target, resources, pose, logicalDamage);
+    }
+
+    /// Streams and commits a frame. The caller closes the session even on failure.
+    public boolean renderRegions(Scene scene, SoftwareRegionSession session, RenderResources resources,
+                                 @Nullable DamageRegion logicalDamage) {
+        return renderRegions(scene, null, session, resources, logicalDamage);
+    }
+
+    /// Streams sampled decorators and returns false if a region lease becomes unavailable.
+    public boolean renderRegions(Scene scene, @Nullable EvaluatedPose pose, SoftwareRegionSession session,
+                                 RenderResources resources, @Nullable DamageRegion logicalDamage) {
+        return pipeline.renderRegions(scene, null, scene.backgroundColor(), scene.scaleFactor(), session, resources,
+                pose, logicalDamage);
     }
 
     /// Exact pixels written by the last partial update, or null after a full repaint.
