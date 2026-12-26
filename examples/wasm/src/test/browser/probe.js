@@ -24,8 +24,8 @@
         const context = canvas.getContext("2d");
 
         // Sample away from the button label in physical pixels.
-        function color() {
-            const [r, g, b, a] = context.getImageData(canvas.width / 4, canvas.height / 2, 1, 1).data;
+        function color(row = canvas.height / 2) {
+            const [r, g, b, a] = context.getImageData(canvas.width / 4, row, 1, 1).data;
             if (a === 255 && b > g && b > r + 60) return "blue";
             if (a === 255 && r > g && g > b && r > b + 60) return "orange";
             return `rgba(${r}, ${g}, ${b}, ${a})`;
@@ -63,6 +63,8 @@
         if (canvas.width !== expectedWidth || canvas.height !== expectedHeight) {
             throw new Error("Canvas resolution does not match the device scale.");
         }
+        // The bottom of the button falls in the final, partially filled transfer band.
+        if (color(canvas.height * 0.8) !== "blue") throw new Error("Missing lower button pixels.");
         const label = context.getImageData(canvas.width / 4, canvas.height / 4,
             canvas.width / 2, canvas.height / 2).data;
         let ink = 0;
@@ -87,6 +89,7 @@
         pointer("pointerdown");
         pointer("pointerup");
         await waitFor("orange after click", () => color() === "orange");
+        if (color(canvas.height * 0.8) !== "orange") throw new Error("Stale pixels after click.");
         const { width, height } = canvas;
         const rect = canvas.getBoundingClientRect();
         canvas.style.width = `${rect.width * 0.8}px`;

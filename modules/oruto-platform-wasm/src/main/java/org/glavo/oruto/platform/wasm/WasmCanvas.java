@@ -15,7 +15,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.foreign.MemorySegment;
-import java.nio.charset.StandardCharsets;
+import java.lang.foreign.ValueLayout;
+import java.nio.ByteOrder;
 import java.util.function.Consumer;
 
 /// Binds a browser canvas to one window in a GraalVM Web Image.
@@ -23,8 +24,14 @@ import java.util.function.Consumer;
 /// Close this binding before replacing the canvas or unmounting the application.
 @NotNullByDefault
 public final class WasmCanvas implements AutoCloseable {
+    /// Packed words have red in the low byte and alpha in the high byte.
+    private static final ValueLayout.OfInt RGBA = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
+    /// One bounded transfer band, reused synchronously across frames.
+    private final int[] packed = new int[32 * 1024];
     /// DOM canvas retained while the application is mounted.
     private final JSObject element;
+    /// Canvas-local drawing context and reusable ImageData.
+    private final JSObject output;
     /// Single-threaded platform owning this canvas.
     private final WasmPlatformHost host;
     /// Window receiving DOM input.
@@ -42,6 +49,7 @@ public final class WasmCanvas implements AutoCloseable {
     /// Installs listeners after applying the initial device scale.
     private WasmCanvas(JSObject element) {
         this.element = element;
+        output = createOutput(element);
         host = new WasmPlatformHost(() -> (long) (now() * 1_000_000), WasmCanvas::schedule, this::present);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
@@ -84,18 +92,26 @@ public final class WasmCanvas implements AutoCloseable {
         }
     }
 
-    /// Transfers the damaged rows in a single interop call, preserving every byte as a code unit.
+    /// Sends only damaged pixels. Bands span the canvas width whenever a row fits.
     private void present(long id, int width, int height, int stride, boolean bgra,
                          MemorySegment pixels, @Nullable IntRect damage) {
-        var area = damage == null ? new IntRect(0, 0, width, height) : damage;
-        int rowBytes = area.width() * 4;
-        var packed = new byte[rowBytes * area.height()];
-        var dest = MemorySegment.ofArray(packed);
-        for (int y = 0; y < area.height(); y++) {
-            MemorySegment.copy(pixels, (long) (area.y() + y) * stride + area.x() * 4L, dest, (long) y * rowBytes, rowBytes);
+        int bandWidth = Math.min(width, packed.length);
+        int bandHeight = Math.min(height, packed.length / bandWidth);
+        int left = damage == null ? 0 : damage.x();
+        int top = damage == null ? 0 : damage.y();
+        int right = damage == null ? width : damage.right();
+        int bottom = damage == null ? height : damage.bottom();
+        for (int y = top; y < bottom; y += bandHeight) {
+            int h = Math.min(bandHeight, bottom - y);
+            for (int x = left; x < right; x += bandWidth) {
+                int w = Math.min(bandWidth, right - x);
+                for (int row = 0; row < h; row++) {
+                    long offset = (long) (y + row) * stride + x * 4L;
+                    MemorySegment.copy(pixels, RGBA, offset, packed, row * w, w);
+                }
+                put(output, width, height, bandWidth, bandHeight, x, y, w, h, packed);
+            }
         }
-        put(element, width, height, area.x(), area.y(), area.width(), area.height(),
-                new String(packed, StandardCharsets.ISO_8859_1));
     }
 
     /// Unsubscribes from browser events and closes the window and host once.
@@ -137,24 +153,41 @@ public final class WasmCanvas implements AutoCloseable {
     @JS(args = {"tick"}, value = "requestAnimationFrame(() => tick());")
     private static native void schedule(Runnable tick);
 
-    /// Converts premultiplied sRGB to the straight RGBA required by ImageData.
+    /// Keeps the reusable transfer image private to the binding.
+    @JS(args = {"canvas"}, value = "return {context: canvas.getContext('2d'), image: null};")
+    private static native JSObject createOutput(JSObject canvas);
+
+    /// Converts one premultiplied sRGB band to straight RGBA, clipping unused edge pixels.
     @JS.Coerce
-    @JS(args = {"canvas", "width", "height", "x", "y", "w", "h", "data"}, value = """
+    @JS(args = {"output", "width", "height", "bandWidth", "bandHeight", "x", "y", "w", "h", "data"}, value = """
+            const canvas = output.context.canvas;
             if (canvas.width !== width) canvas.width = width;
             if (canvas.height !== height) canvas.height = height;
-            const image = new ImageData(w, h);
-            const bytes = image.data;
-            for (let i = 0; i < bytes.length; i += 4) {
-                const a = data.charCodeAt(i + 3);
-                const multiplier = a && a !== 255 ? 255 / a : 1;
-                bytes[i] = data.charCodeAt(i) * multiplier;
-                bytes[i + 1] = data.charCodeAt(i + 1) * multiplier;
-                bytes[i + 2] = data.charCodeAt(i + 2) * multiplier;
-                bytes[i + 3] = a;
+            if (!output.image || output.image.width !== bandWidth || output.image.height !== bandHeight) {
+                output.image = new ImageData(bandWidth, bandHeight);
             }
-            canvas.getContext("2d").putImageData(image, x, y);
+            const bytes = output.image.data;
+            const padding = (bandWidth - w) * 4;
+            const end = bandWidth * h * 4;
+            let i = 0, column = 0;
+            // Iteration avoids a proxy property lookup for each numeric array index.
+            for (const pixel of data) {
+                const a = pixel >>> 24;
+                const multiplier = a === 255 ? 1 : a ? 255 / a : 0;
+                bytes[i++] = (pixel & 255) * multiplier;
+                bytes[i++] = ((pixel >>> 8) & 255) * multiplier;
+                bytes[i++] = ((pixel >>> 16) & 255) * multiplier;
+                bytes[i++] = a;
+                if (++column === w) {
+                    column = 0;
+                    i += padding;
+                    if (i === end) break;
+                }
+            }
+            output.context.putImageData(output.image, x, y, 0, 0, w, h);
             """)
-    private static native void put(JSObject canvas, int width, int height, int x, int y, int w, int h, String data);
+    private static native void put(JSObject output, int width, int height, int bandWidth, int bandHeight,
+                                   int x, int y, int w, int h, int[] data);
 
     /// Observes device scale, visibility, focus, pointer capture, wheels and physical keys.
     @JS(args = {"canvas", "dispatch"}, value = """
