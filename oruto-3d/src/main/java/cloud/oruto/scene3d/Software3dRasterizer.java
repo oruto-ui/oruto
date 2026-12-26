@@ -40,6 +40,8 @@ public final class Software3dRasterizer {
     private float[] polyA = new float[CLIP_STRIDE * 6];
     /// Secondary clip polygon buffer.
     private float[] polyB = new float[CLIP_STRIDE * 6];
+    /// Transformed attributes shared by indexed triangles in one draw.
+    private float[] vertices = new float[0];
     /// Opaque indices at the front and depth-sorted translucent indices at the back.
     private long[] order = new long[16];
     /// Clip transforms indexed by scene node, including the current viewport aspect.
@@ -219,14 +221,31 @@ public final class Software3dRasterizer {
         GpuDepthState depth = mat.depthState();
         boolean blend = mat.transparent();
 
+        int count = mesh.vertexCount();
+        // Bound persistent storage and keep sparse or unshared meshes on the streaming path.
+        boolean indexed = count <= 262144 && idxCount >= count * 2;
+        if (indexed) {
+            if (vertices.length < count * CLIP_STRIDE) vertices = new float[count * CLIP_STRIDE];
+            for (int i = 0; i < count; i++)
+                loadVertex(mesh, i, mvp, tr, tg, tb, ta, vertices, i * CLIP_STRIDE);
+        }
+        float[] data = indexed ? vertices : polyA;
         for (int i = 0; i < idxCount; i += 3) {
-            loadVertex(mesh, mesh.indexAt(i), mvp, tr, tg, tb, ta, polyA, 0);
-            loadVertex(mesh, mesh.indexAt(i + 1), mvp, tr, tg, tb, ta, polyA, CLIP_STRIDE);
-            loadVertex(mesh, mesh.indexAt(i + 2), mvp, tr, tg, tb, ta, polyA, CLIP_STRIDE * 2);
+            int i0 = mesh.indexAt(i), i1 = mesh.indexAt(i + 1), i2 = mesh.indexAt(i + 2);
+            int o0 = 0, o1 = CLIP_STRIDE, o2 = CLIP_STRIDE * 2;
+            if (indexed) {
+                o0 = i0 * CLIP_STRIDE;
+                o1 = i1 * CLIP_STRIDE;
+                o2 = i2 * CLIP_STRIDE;
+            } else {
+                loadVertex(mesh, i0, mvp, tr, tg, tb, ta, data, o0);
+                loadVertex(mesh, i1, mvp, tr, tg, tb, ta, data, o1);
+                loadVertex(mesh, i2, mvp, tr, tg, tb, ta, data, o2);
+            }
 
-            boolean a = inFront(polyA, 0), b = inFront(polyA, CLIP_STRIDE), c = inFront(polyA, 2 * CLIP_STRIDE);
+            boolean a = inFront(data, o0), b = inFront(data, o1), c = inFront(data, o2);
             if (a && b && c) {
-                rasterTriangle(polyA, 0, CLIP_STRIDE, 2 * CLIP_STRIDE,
+                rasterTriangle(data, o0, o1, o2,
                         width, height, cull, depth, blend, lit,
                         viewDir, lightDir, halfDir, keyLin, keyIntensity,
                         skyLin, gndLin, ambIntensity,
@@ -234,6 +253,11 @@ public final class Software3dRasterizer {
                 continue;
             }
             if (!a && !b && !c) continue;
+            if (indexed) {
+                System.arraycopy(data, o0, polyA, 0, CLIP_STRIDE);
+                System.arraycopy(data, o1, polyA, CLIP_STRIDE, CLIP_STRIDE);
+                System.arraycopy(data, o2, polyA, 2 * CLIP_STRIDE, CLIP_STRIDE);
+            }
             int clipped = clipNearPlane(3, polyA, polyB);
             if (clipped < 3) continue;
             for (int t = 1; t + 1 < clipped; t++) {
