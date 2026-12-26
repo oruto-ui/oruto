@@ -223,6 +223,12 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
     @Override public long nanoTime() { return System.nanoTime(); }
     /// TCP port, or -1 on Unix sockets.
     public int port() { return server.port(); }
+    /// Publishes a public favicon.ico for subsequent page loads. The server copies the supplied ICO bytes.
+    public void setFavicon(byte[] ico) {
+        check();
+        server.setFavicon(ico);
+    }
+
     /// Public base address without credentials.
     public @Nullable URI baseUri() { return server.baseUri(); }
     /// Initial browser navigation URL, including credentials when required.

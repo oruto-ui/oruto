@@ -61,6 +61,9 @@ public final class WebMirrorEndpoint implements AutoCloseable {
     public @Nullable Path unixSocketPath() { return host.unixSocketPath(); }
     /// Bound TCP port or -1 on Unix sockets.
     public int port() { return host.port(); }
+    /// Publishes a public favicon.ico for subsequent mirror page loads.
+    public void setFavicon(byte[] ico) { host.setFavicon(ico); }
+
     /// Target for independent raster or GPU presentation.
     public Surface mirrorSurface() { return window; }
     /// Total attached peers.

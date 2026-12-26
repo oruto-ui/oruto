@@ -51,6 +51,26 @@ final class WebServerSecurityTest {
         }
     }
 
+    /// The public icon uses its own binary content type and is absent unless the host supplies one.
+    @Test void favicon() throws Exception {
+        try (var host = new WebPlatformHost(); var client = HttpClient.newHttpClient()) {
+            var uri = Objects.requireNonNull(host.baseUri());
+            var request = HttpRequest.newBuilder(uri.resolve("/favicon.ico")).build();
+            var bytes = HttpResponse.BodyHandlers.ofByteArray();
+            assertEquals(404, client.send(request, bytes).statusCode());
+            byte[] icon = {0, 0, 1, 0, -1, -2};
+            host.setFavicon(icon);
+            icon[4] = 0;
+            var response = client.send(request, bytes);
+            assertEquals(200, response.statusCode());
+            assertEquals("image/x-icon", response.headers().firstValue("Content-Type").orElseThrow());
+            assertArrayEquals(new byte[]{0, 0, 1, 0, -1, -2}, response.body());
+            var page = client.send(HttpRequest.newBuilder(host.authenticatedUri()).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertTrue(page.body().contains("href='/favicon.ico'"));
+        }
+    }
+
     /// Requests an upgrade and disconnects immediately after checking the headers.
     private static String status(InetSocketAddress address, String origin, String cookie) throws IOException {
         try (var peer = new ProtocolPeer(address)) {

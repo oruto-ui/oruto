@@ -18,11 +18,21 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 import static java.nio.charset.StandardCharsets.*;
 
 /// One HTTP request per connection, optionally upgraded to a full-duplex WebSocket.
 @NotNullByDefault
 public final class WebServer implements AutoCloseable {
+    /// Optional public ICO asset shared by the browser shell and its tabs.
+    private volatile byte @Nullable @Unmodifiable [] favicon;
+
+    /// Copies the icon before publishing it to HTTP readers.
+    public void setFavicon(byte[] ico) {
+        if (ico.length == 0) throw new IllegalArgumentException("Empty favicon");
+        favicon = ico.clone();
+    }
+
     /// Credentials and limits.
     private final WebServerConfig config;
     /// Listener owned by this endpoint.
@@ -278,6 +288,14 @@ public final class WebServer implements AutoCloseable {
             peer.write(body, 0, body.length);
             return;
         }
+        if (route.equals("/favicon.ico")) {
+            byte @Nullable @Unmodifiable [] icon = favicon;
+            if (icon == null) { error(peer, "404 Not Found"); return; }
+            send(peer, "HTTP/1.1 200 OK\r\nContent-Length: " + icon.length + "\r\nContent-Type: image/x-icon\r\n"
+                    + "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
+            peer.write(icon, 0, icon.length);
+            return;
+        }
         String cookie = "";
         String type;
         switch (route) {
@@ -300,9 +318,16 @@ public final class WebServer implements AutoCloseable {
         try (var resource = WebServer.class.getResourceAsStream("/org/glavo/oruto/platform/web/client" + route)) {
             if (resource == null) { error(peer, "404 Not Found"); return; }
             var body = resource.readAllBytes();
-            if (mirror != null && route.equals("/index.html")) {
-                String mode = role == WebMirrorRole.INTERACTIVE ? "control" : "observe";
-                body = new String(body, UTF_8).replace("<body>", "<body data-role='" + mode + "'>").getBytes(UTF_8);
+            if (route.equals("/index.html") && (mirror != null || favicon != null)) {
+                String page = new String(body, UTF_8);
+                if (mirror != null) {
+                    String mode = role == WebMirrorRole.INTERACTIVE ? "control" : "observe";
+                    page = page.replace("<body>", "<body data-role='" + mode + "'>");
+                }
+                if (favicon != null) {
+                    page = page.replace("</head>", "<link rel='icon' type='image/x-icon' href='/favicon.ico'></head>");
+                }
+                body = page.getBytes(UTF_8);
             }
             send(peer, "HTTP/1.1 200 OK\r\nContent-Length: " + body.length + "\r\nContent-Type: " + type
                     + "; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
