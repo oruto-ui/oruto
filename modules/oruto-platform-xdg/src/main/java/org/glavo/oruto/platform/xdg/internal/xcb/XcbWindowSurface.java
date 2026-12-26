@@ -6,6 +6,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.host.WindowInitialPlacement;
 import org.glavo.oruto.spi.surface.*;
+import org.glavo.oruto.spi.tray.TrayIconImage;
 import org.jetbrains.annotations.NotNullByDefault;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -97,6 +98,20 @@ final class XcbWindowSurface extends XcbSurface implements WindowSurface, Window
             api.words(id, "WM_NORMAL_HINTS", 41, flags, x, y, size.width(), size.height(),
                     minW, minH, minW, minH, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         }
+    }
+
+    /// Publishes one EWMH icon in top-down, unpremultiplied ARGB order.
+    @Override public void setWindowIcon(TrayIconImage image) {
+        var rgba = image.rgba8Pixels();
+        var words = new int[2 + rgba.length / 4];
+        words[0] = image.width();
+        words[1] = image.height();
+        for (int i = 0; i < rgba.length; i += 4) {
+            words[2 + i / 4] = (rgba[i + 3] << 24) | ((rgba[i] & 255) << 16)
+                    | ((rgba[i + 1] & 255) << 8) | (rgba[i + 2] & 255);
+        }
+        api.words(id, "_NET_WM_ICON", 6, words);
+        api.request("flush");
     }
 
     /// Publishes the UTF-8 title.
