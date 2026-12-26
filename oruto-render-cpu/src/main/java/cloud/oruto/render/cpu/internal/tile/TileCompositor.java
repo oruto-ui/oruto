@@ -5,6 +5,7 @@ import cloud.oruto.scene.SubpixelLayout;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import cloud.oruto.render.cpu.internal.sdf.Sdf;
+import cloud.oruto.scene.BlendMode;
 import cloud.oruto.scene.OpticalGlassSpec;
 import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
@@ -158,34 +159,7 @@ final class TileCompositor {
                         Arrays.fill(layers[layer], 0, channels, 0);
                     }
                 }
-                case END -> {
-                    int j = t.first[i];
-                    clip--;
-                    int cp = clip * 4;
-                    if (bounds[cp] < bounds[cp + 2] && bounds[cp + 1] < bounds[cp + 3]) {
-                        float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
-                        if (t.radius[j] > 0 && t.mode[j] == cloud.oruto.scene.BlendMode.SRC_OVER) {
-                            // A backdrop-blurred layer already holds the blurred backdrop; interpolate instead of double-blending.
-                            float[] below = layers[layer - 1], src = layers[layer];
-                            float op = t.opacity[j];
-                            for (int p = 0; p < pixels; p++) {
-                                float k = mask == null ? op : op * mask[p];
-                                if (k == 0) continue;
-                                int o = p * 4;
-                                below[o] += k * (src[o] - below[o]);
-                                below[o + 1] += k * (src[o + 1] - below[o + 1]);
-                                below[o + 2] += k * (src[o + 2] - below[o + 2]);
-                                below[o + 3] += k * (src[o + 3] - below[o + 3]);
-                            }
-                        } else {
-                            for (int p = 0; p < pixels; p++) {
-                                Blender.layer(layers[layer-1], layers[layer], p*4, t.opacity[j], t.mode[j],
-                                        mask == null ? 1 : mask[p]);
-                            }
-                        }
-                    }
-                    layer--;
-                }
+                case END -> endLayer(t.first[i]);
                 case GLASS -> glass(i, entry, x, y, w, h);
                 case BOX -> {
                     int last = bins.next[entry] < 0 || pixels != 1024 || !unmasked[clip] || t.paint[i].opaque()
@@ -195,6 +169,43 @@ final class TileCompositor {
                 }
                 default -> draw(i);
             }
+        }
+    }
+
+    /// Composites an isolated plane through its parent clip.
+    private void endLayer(int i) {
+        int cp = --clip * 4;
+        float[] src = layers[layer--];
+        if (bounds[cp] >= bounds[cp + 2] || bounds[cp + 1] >= bounds[cp + 3]) return;
+        float[] dst = layers[layer];
+        float op = t.opacity[i];
+        float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
+        if (t.mode[i] == BlendMode.SRC_OVER) {
+            if (t.radius[i] > 0) {
+                // The source already includes the blurred backdrop. Interpolate it exactly once.
+                if (mask == null) {
+                    if (op == 0) return;
+                    for (int c = 0; c < channels; c++) dst[c] += op * (src[c] - dst[c]);
+                } else {
+                    for (int p = 0; p < pixels; p++) {
+                        float k = op * mask[p];
+                        if (k == 0) continue;
+                        int o = p * 4;
+                        dst[o] += k * (src[o] - dst[o]);
+                        dst[o + 1] += k * (src[o + 1] - dst[o + 1]);
+                        dst[o + 2] += k * (src[o + 2] - dst[o + 2]);
+                        dst[o + 3] += k * (src[o + 3] - dst[o + 3]);
+                    }
+                }
+                return;
+            }
+            if (mask == null) {
+                for (int p = 0; p < channels; p += 4) Blender.over(dst, p, src, p, op);
+                return;
+            }
+        }
+        for (int p = 0; p < pixels; p++) {
+            Blender.layer(dst, src, p * 4, op, t.mode[i], mask == null ? 1 : mask[p]);
         }
     }
 

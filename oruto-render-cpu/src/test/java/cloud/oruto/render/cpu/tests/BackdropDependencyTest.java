@@ -17,6 +17,24 @@ class BackdropDependencyTest {
     /// Non-aligned dimensions exercise the short final column and row.
     private static final int WIDTH = 141, HEIGHT = 77;
 
+    /// Unmasked source-over agrees with an explicit full-coverage mask, including blurred alpha.
+    @Test
+    void fullCoverageLayers() {
+        var rect = new Rect(0, 0, 96, 96);
+        var mask = Path.builder().addRect(rect).build();
+        for (float radius : new float[]{0, 8}) {
+            for (float opacity : new float[]{0, 0.375f, 1}) {
+                var list = DisplayList.record(c -> {
+                    c.fillRect(rect, Gradient.linear(0, 0, 96, 96, Color.WHITE, Color.TRANSPARENT));
+                    c.withLayer(new LayerSpec(opacity, BlendMode.SRC_OVER, null, radius), v ->
+                            v.withOpacity(0.75f, b -> b.fillRect(new Rect(11, 14, 72, 67), Brush.solid(Color.BLACK))));
+                });
+                var masked = DisplayList.record(c -> c.withClip(mask, FillRule.NON_ZERO, v -> v.drawDisplayList(list)));
+                assertArrayEquals(render(masked), render(list));
+            }
+        }
+    }
+
     /// A background change reaches an overlapping pair of lenses through an isolated blur.
     private static Scene scene(boolean mark, boolean reference) {
         var list = DisplayList.record(c -> {
