@@ -1,0 +1,40 @@
+package cloud.oruto.theme.spectrum2;
+
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.core.control.ControlSkin;
+import cloud.oruto.core.layout.*;
+import cloud.oruto.core.semantics.SemanticFlag;
+import cloud.oruto.scene.Canvas;
+import cloud.oruto.text.TextLayoutResult;
+import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.icon.StandardIcon;
+import cloud.oruto.widgets.theme.ControlStyle;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import static cloud.oruto.theme.spectrum2.S2Drawing.*;
+
+/// Pill command with compact rounded corners for quiet actions.
+@NotNullByDefault
+final class S2ActionButtonSkin implements ControlSkin<ActionButton> {
+    /// Retained text for the current label and density.
+    private @Nullable TextLayoutResult caption;
+
+    /// Reserves equal end padding including space for both icons.
+    @Override public LayoutMetrics measure(ActionButton c, LayoutContext cx, BoxConstraints limits) {
+        caption = label(c, c.label(), c.size(), 600);
+        float height = c.theme().height(c.size());
+        float width = span(advance(c, caption, c.label()), c.leadingIcon(), c.trailingIcon(), c.theme().fontSize(c.size()) + 2);
+        return measureBox(c, limits, Math.max(height, width + 2 * c.theme().padding(c.size())), height);
+    }
+
+    /// Keeps a disclosure arrow synchronized with the expanded state.
+    @Override public void paint(ActionButton c, Canvas canvas, Rect box, float scale) {
+        if (box.isEmpty()) return;
+        float radius = c.controlStyle() == ControlStyle.QUIET ? 8 : thickness(c, box) / 2;
+        var ink = command(c, canvas, box, radius, c.variant(), c.controlStyle(), false);
+        @Nullable var leading = (c.semanticFlags(null) & SemanticFlag.EXPANDED.mask()) != 0
+                ? StandardIcon.CHEVRON_DOWN : c.leadingIcon();
+        content(c, canvas, box, caption, leading, c.trailingIcon(), c.theme().fontSize(c.size()) + 2, ink);
+        focus(c, canvas, box, box, radius, null);
+    }
+}

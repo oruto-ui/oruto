@@ -1,9 +1,11 @@
 package cloud.oruto.demo;
 
 import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.control.TextInput;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.host.WindowHostSession;
 import cloud.oruto.core.input.KeyEvent;
+import cloud.oruto.core.semantics.SemanticAction;
 import cloud.oruto.core.widgets.ScrollView;
 import cloud.oruto.core.widgets.TextWidget;
 import cloud.oruto.devtools.DevToolsSession;
@@ -23,8 +25,13 @@ import cloud.oruto.text.FontSlant;
 import cloud.oruto.text.FontSynthesis;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.WritingMode;
+import cloud.oruto.theme.spectrum2.Spectrum2Accent;
+import cloud.oruto.theme.spectrum2.Spectrum2Appearance;
+import cloud.oruto.theme.spectrum2.Spectrum2Theme;
 import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.SegmentedControl;
 import cloud.oruto.widgets.theme.Density;
+import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.Themes;
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
@@ -69,7 +76,10 @@ final class DemoSmokeHarness {
             session.commit();
             if (tools.reload().reloadCount() != 1) throw new IllegalStateException("Remount failed");
         }
-        session.runtime().runEventBatch(() -> state.theme.set(Themes.dark().withDensity(Density.COMPACT)));
+        session.runtime().runEventBatch(() -> {
+            state.appearance.set(Spectrum2Appearance.DARK);
+            state.density.set(Density.COMPACT);
+        });
         session.commit();
         utility.checkPreview();
         for (int page : List.of(1, 2, 3, 4, 5, 6, 7, 8, 0)) {
@@ -185,6 +195,55 @@ final class DemoSmokeHarness {
                 throw new AssertionError("Page handoff failed: " + result, ui.lastFailure());
             }
         }
+        checkThemePacks(session, state);
+    }
+
+    /// Round-trips an edited field between skin families without remounting it.
+    private static void checkThemePacks(WindowHostSession session, GalleryState state) {
+        var ui = session.runtime();
+        ui.runEventBatch(() -> {
+            state.page.set(GalleryState.PAGE_CONTROLS);
+            state.density.set(Density.COMPACT);
+            state.selectAppearance(Spectrum2Appearance.DARK);
+        });
+        session.commit();
+        var root = Objects.requireNonNull(ui.root());
+        var input = (TextInput) Objects.requireNonNull(tagged(root, "gallery.projectName"));
+        var packs = (SegmentedControl<?>) Objects.requireNonNull(tagged(root, "gallery.themePack"));
+        var mount = input.mountId();
+        ui.runEventBatch(() -> {
+            input.requestText("Edited project");
+            state.selectAccent(Spectrum2Accent.PURPLE);
+            state.selectAppearance(Spectrum2Appearance.DARKEST);
+        });
+        session.commit();
+        for (var pack : GalleryState.ThemePack.values()) {
+            ui.runEventBatch(() -> {
+                if (!packs.performAction(packs.part(pack.ordinal()), SemanticAction.CLICK, null)
+                        || state.themePack.peek() != pack) {
+                    throw new AssertionError("Cannot select theme pack " + pack);
+                }
+            });
+            session.commit();
+            var expected = pack == GalleryState.ThemePack.ORUTO
+                    ? Themes.dark() : Spectrum2Theme.darkest(Spectrum2Accent.PURPLE);
+            var current = Theme.from(input.environment());
+            if (!input.isMounted() || !mount.equals(input.mountId()) || !"Edited project".equals(input.text())
+                    || current.density() != Density.COMPACT || current.skins() != expected.skins()
+                    || !current.palette().equals(expected.palette()) || ui.lastFailure() != null) {
+                throw new AssertionError("Theme pack switch failed: " + pack, ui.lastFailure());
+            }
+        }
+    }
+
+    /// Finds a mounted control even when it is outside the current scroll viewport.
+    private static @Nullable Widget tagged(Widget widget, String tag) {
+        if (tag.equals(widget.testTag())) return widget;
+        for (var child : widget.children()) {
+            @Nullable var match = tagged(child, tag);
+            if (match != null) return match;
+        }
+        return null;
     }
 
     /// Samples steady-state allocation and live heap usage during Overview hero animation.
@@ -293,6 +352,7 @@ final class DemoSmokeHarness {
                     session.commit();
                     if (ui.lastFailure() != null) throw new AssertionError("Chinese page " + i, ui.lastFailure());
                 }
+                checkLocalizedSpectrum(session, state);
                 ui.runEventBatch(() -> {
                     state.page.set(page);
                     state.setChineseVertical(false);
@@ -341,6 +401,7 @@ final class DemoSmokeHarness {
                 ui.runEventBatch(() -> state.page.set(page));
                 session.commit();
             }
+            checkLocalizedSpectrum(session, state);
             System.out.println("Verified language " + tag + " " + direction);
         }
         try {
@@ -422,6 +483,25 @@ final class DemoSmokeHarness {
         session.commit();
         session.onFocusChanged(true);
         session.commit();
+        session.commit();
+    }
+
+    /// Exercises the localized Spectrum selectors with the host's real font chain and writing mode.
+    private static void checkLocalizedSpectrum(WindowHostSession session, GalleryState state) {
+        var ui = session.runtime();
+        int page = state.page.peek();
+        var pack = state.themePack.peek();
+        ui.runEventBatch(() -> {
+            state.page.set(GalleryState.PAGE_CONTROLS);
+            state.themePack.set(GalleryState.ThemePack.SPECTRUM2);
+        });
+        session.commit();
+        if (ui.lastFailure() != null) throw new AssertionError("Localized Spectrum controls", ui.lastFailure());
+        if (state.locale.peek().toLanguageTag().equals("mn-Mong")) checkMongolianLabels(session);
+        ui.runEventBatch(() -> {
+            state.themePack.set(pack);
+            state.page.set(page);
+        });
         session.commit();
     }
 

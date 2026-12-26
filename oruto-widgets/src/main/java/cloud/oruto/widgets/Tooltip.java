@@ -9,7 +9,9 @@ import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.input.*;
 import cloud.oruto.core.layout.*;
 import cloud.oruto.core.semantics.*;
+import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.*;
+import cloud.oruto.scene.Brush;
 import cloud.oruto.widgets.theme.*;
 import java.util.Objects;
 import java.util.function.*;
@@ -56,13 +58,16 @@ public final class Tooltip extends ContainerWidget implements FrameTicker, Hover
         overlay = Show.when(open::get, () -> {
             if (!environment().containsLocal(TextWidget.FONTS) && environment().get(Environment.FONT_MANAGER) == null)
                 return Box.create().size(text.get().length() * 8 + 20, 28);
-            var colors = Theme.from(environment()).palette();
             var row = Flex.create(FlexDirection.INLINE).gap(12);
             var label = TextWidget.bind(text);
             if (shortcut == null) row.children(label);
-            else row.children(label, TextWidget.of(shortcut).style(s -> s.foreground(colors.borderStrong())));
-            return Box.create().child(row).style(s -> s.bg(colors.textPrimary()).foreground(colors.canvas())
-                    .paddingInline(10).paddingBlock(6).rounded(6).shadow(Theme.from(environment()).metrics().elevationMd()));
+            else row.children(label, TextWidget.of(shortcut).style(s -> s.bind(StyleKey.FOREGROUND,
+                    () -> Theme.from(environment()).palette().borderStrong())));
+            return Box.create().child(row).style(s -> s.paddingInline(10).paddingBlock(6)
+                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().textPrimary()))
+                    .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().canvas())
+                    .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(environment()).metrics().fieldRadius()))
+                    .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationMd()));
         });
         children(target, overlay);
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);

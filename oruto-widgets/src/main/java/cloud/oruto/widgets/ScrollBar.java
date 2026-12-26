@@ -75,6 +75,21 @@ public final class ScrollBar extends SpectrumControl<ScrollBar> {
 
     /// Forgets a cancelled gesture.
     @Override protected void onUnmount() { pointer = -1; super.onUnmount(); }
+    /// Whether scrolling is along the physical vertical axis.
+    public boolean isVertical() { return vertical; }
+
+    /// Total scrollable content length.
+    public double contentExtent() { return content.peek(); }
+
+    /// Visible length of the scrollable content.
+    public double viewportExtent() { return viewport.peek(); }
+
+    /// Current position in content units.
+    public double scrollOffset() { return offset.peek(); }
+
+    /// Whether a pointer is dragging the thumb.
+    public boolean isDragging() { return pointer >= 0; }
+
     /// Exposes an adjustable range.
     @Override public SemanticRole semanticRole() { return SemanticRole.SLIDER; }
     /// Start of the scroll range.

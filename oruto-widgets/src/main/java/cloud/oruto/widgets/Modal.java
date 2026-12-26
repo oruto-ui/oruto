@@ -1,6 +1,7 @@
 package cloud.oruto.widgets;
 
 import org.jetbrains.annotations.*;
+import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.core.focus.FocusOrigin;
 import cloud.oruto.base.reactive.ReadableBooleanSignal;
 import cloud.oruto.base.reactive.Signal;
@@ -199,7 +200,7 @@ public final class Modal extends Component {
         var card = Box.create().child(new ContentSlot(content.get()));
         card.hitTestPolicy(HitTestPolicy.OPAQUE);
         if (framed) card.style(s -> s.paddingInline(20).paddingBlock(20).borderWidth(1)
-                .rounded(Theme.from(environment()).metrics().radiusLg())
+                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(environment()).metrics().radiusLg()))
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(environment()).palette().borderSubtle())
                 .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg()));

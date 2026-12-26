@@ -2,6 +2,7 @@ package cloud.oruto.widgets.tests;
 
 import static org.junit.jupiter.api.Assertions.*;
 import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.reactive.Signal;
@@ -9,12 +10,15 @@ import cloud.oruto.core.component.EnvironmentProvider;
 import cloud.oruto.core.control.ControlSkin;
 import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.layout.*;
+import cloud.oruto.core.style.StyleKey;
 import cloud.oruto.core.widgets.Column;
 import cloud.oruto.render.cpu.RenderResources;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
 import cloud.oruto.test.HeadlessTestPlatform;
 import cloud.oruto.widgets.ActionButton;
+import cloud.oruto.widgets.TextArea;
+import cloud.oruto.widgets.TextField;
 import cloud.oruto.widgets.theme.*;
 import java.util.Arrays;
 import java.util.List;
@@ -71,6 +75,52 @@ final class ThemeAndContrastTest {
         }
         assertEquals(ThemeAppearance.HIGH_CONTRAST,
                 Theme.from(Environment.empty().with(Environment.HIGH_CONTRAST, true)).appearance());
+    }
+
+    /// Host accessibility overrides and snapshot copies retain a custom palette family.
+    @Test void customPaletteFamily() {
+        var skins = SkinRegistry.EMPTY.with(ActionButton.class, Block::new);
+        var custom = Themes.light().withPaletteResolver(appearance -> switch (appearance) {
+            case LIGHT -> Themes.dark().palette();
+            case DARK -> Themes.highContrast().palette();
+            case HIGH_CONTRAST -> Themes.light().palette();
+        }).withDensity(Density.TOUCH).withSkins(skins).withPalette(Themes.dark().palette());
+        var env = Environment.empty().with(Theme.KEY, Theme.dynamic(Signal.of(custom)))
+                .with(Environment.HIGH_CONTRAST, true).with(Environment.REDUCED_MOTION, true);
+        var forced = Theme.from(env);
+        assertSame(forced, Theme.from(env));
+        assertEquals(ThemeAppearance.HIGH_CONTRAST, forced.appearance());
+        assertSame(Themes.light().palette(), forced.palette());
+        var dark = forced.withAppearance(ThemeAppearance.DARK);
+        assertSame(Themes.highContrast().palette(), dark.palette());
+        assertSame(ThemeMotion.REDUCED, dark.motion());
+        assertSame(skins, dark.skins());
+        assertEquals(Density.TOUCH, dark.density());
+        assertSame(custom.metrics(), dark.metrics());
+        assertSame(Themes.light().palette(), dark.withPaletteResolver(null).withAppearance(ThemeAppearance.LIGHT).palette());
+    }
+
+    /// Editor corners follow a live metric change while retaining the default six-unit radius.
+    @Test void editorChromeTracksThemeMetrics() {
+        var base = Themes.light();
+        var theme = Signal.of(base);
+        var m = base.metrics();
+        var custom = new ThemeMetrics(m.spacing(), 8, 10, 16, m.radiusFull(), m.hairline(), m.stroke(),
+                m.focusRingWidth(), m.focusRingOffset(), m.elevationSm(), m.elevationMd(), m.elevationLg(),
+                m.fontSm(), m.fontMd(), m.fontLg(), m.fontXl());
+        var next = new Theme(base.appearance(), base.palette(), base.density(), custom, base.motion(), base.skins());
+        var field = TextField.of("Draft");
+        var area = TextArea.create();
+        try (var app = HeadlessTestPlatform.create(new Size(300, 180), 1, Color.WHITE)) {
+            app.mount(Column.create().children(field, area), Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
+            assertEquals(CornerRadii.all(6), field.presented(StyleKey.CORNER_RADII));
+            assertEquals(CornerRadii.all(6), area.presented(StyleKey.CORNER_RADII));
+            app.runtime().runEventBatch(() -> theme.set(next));
+            app.commit();
+            assertEquals(CornerRadii.all(8), field.presented(StyleKey.CORNER_RADII));
+            assertEquals(CornerRadii.all(8), area.presented(StyleKey.CORNER_RADII));
+            assertEquals("Draft", field.text());
+        }
     }
 
     /// A local presentation switch changes pixels and dimensions without rebuilding its control.

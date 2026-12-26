@@ -58,17 +58,38 @@ public final class Badge extends FormControl<Badge> {
     public Badge size(ControlSize value) { size = value; return this; }
     public Badge showZero(boolean value) { showZero = value; return this; }
 
+    /// Displayed label after count formatting and zero suppression.
+    public String label() { return isMounted() ? text : readLabel(); }
+
+    /// Semantic color family.
+    public Tone tone() { return tone; }
+
+    /// Surface treatment.
+    public BadgeVariant variant() { return variant; }
+
+    /// Requested badge size.
+    public ControlSize size() { return size; }
+
+    /// Optional leading icon.
+    public @Nullable StandardIcon icon() { return icon; }
+
+    /// Whether the badge displays only a dot.
+    public boolean isDot() { return dot; }
+
     @Override void activate(@Nullable PartId part) {}
     @Override public @Nullable SemanticRole semanticRole() { return hidden() ? null : SemanticRole.STATUS; }
     @Override public String semanticName() { return text; }
     private boolean hidden() { return !dot && text.isEmpty() && icon == null; }
 
+    /// Applies the empty-count presentation to the latest source value.
+    private String readLabel() {
+        String value = source.get();
+        return showZero && value.isEmpty() ? "0" : value;
+    }
+
     @Override protected void onMount() {
         super.onMount();
-        watchLayout(() -> {
-            text = source.get();
-            if (showZero && text.isEmpty()) text = "0";
-        });
+        watchLayout(() -> text = readLabel());
     }
 
     @NotNullByDefault

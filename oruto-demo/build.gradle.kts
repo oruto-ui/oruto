@@ -26,6 +26,7 @@ dependencies {
     i18nCompiler(project(":oruto-i18n"))
     implementation(project(":oruto-i18n"))
     implementation(project(":oruto-devtools"))
+    implementation(project(":oruto-theme-spectrum2"))
     implementation(project(":oruto-webview"))
     for (module in listOf("platform-web", "core", "widgets", "charts", "3d", "render-cpu", "render-gpu", "font", "text", "image", "print", "spi")) {
         implementation(project(":oruto-$module"))

@@ -34,12 +34,12 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
 
     /// Whether this control is currently laid out along the vertical inline axis.
     final boolean vertical() {
-        return environment().get(Environment.WRITING_MODE).isVertical();
+        return isVerticalWriting();
     }
 
     /// Shapes a label with the inherited font chain and density-specific type scale.
     final @Nullable TextLayoutResult labelLayout(String text, ControlSize size) {
-        return shape(text, 0, environment().get(Environment.WRITING_MODE), theme().fontSize(size));
+        return shapeText(text, theme().fontSize(size));
     }
 
     /// Converts label and accessory extents to physical layout axes.
@@ -82,7 +82,7 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
 
     /// Tests one of the control's own transient states.
     final boolean state(PseudoState state) {
-        return (pseudoStateMask() & state.mask()) != 0;
+        return hasPseudoState(state);
     }
 
     /// Reset the captured press when a description is remounted.

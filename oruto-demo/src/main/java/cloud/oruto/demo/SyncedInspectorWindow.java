@@ -115,7 +115,7 @@ final class SyncedInspectorWindow {
                 SegmentOption.of(ThemeAppearance.HIGH_CONTRAST, m.highContrast())),
                 appearance, next -> {
                     state.followSystem.set(false);
-                    state.theme.set(state.theme.peek().withAppearance(next));
+                    state.setAppearance(next);
                 }).fullWidth(true);
         var picker = ColorPicker.controlled(state.accentPreview, state.accentPreview::set);
         return GalleryComponents.surfaceCard(

@@ -99,7 +99,8 @@ public final class Popover extends ContainerWidget {
         card.focusScope(FocusScopeConfig.DEFAULT.withRememberLastFocus(true));
         card.hitTestPolicy(HitTestPolicy.OPAQUE);
         card.style(s -> {
-            s.rounded(10).paddingInline(inline).paddingBlock(block).borderWidth(1)
+            s.paddingInline(inline).paddingBlock(block).borderWidth(1)
+                    .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(environment()).metrics().popoverRadius()))
                     .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationMd())
                     .bind(StyleKey.BORDER_COLOR, () -> {
                         var t = Theme.from(environment());

@@ -66,6 +66,26 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     /// Current trigger text.
     abstract String caption();
 
+    /// Current label of the trigger, excluding the disclosure icon.
+    public final String displayLabel() { return caption(); }
+
+    /// Text shown without a selection. The standard trigger leaves this empty.
+    public final String placeholder() { return ""; }
+
+    /// Whether the popup is open.
+    public final boolean isOpen() { return isExpanded(); }
+
+    /// Menu bar triggers use a smaller target than standalone triggers.
+    public final ControlSize size() { return isMenuBarItem() ? ControlSize.S : ControlSize.M; }
+
+    /// Trigger color family.
+    public final ControlVariant variant() { return ControlVariant.SECONDARY; }
+
+    /// Menu bar triggers use a quiet surface without a permanent outline.
+    public final ControlStyle controlStyle() {
+        return isMenuBarItem() ? ControlStyle.QUIET : ControlStyle.OUTLINE;
+    }
+
     /// Applies one validated user intent.
     abstract void choose(int index);
 
@@ -299,7 +319,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
     }
 
     /// Reports whether the trigger belongs to a menu bar.
-    boolean isMenuBarItem() { return false; }
+    public boolean isMenuBarItem() { return false; }
 
     /// Bar titles and their commands use the same desktop font size.
     final float menuFontSize() {
@@ -654,9 +674,12 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
         canvas.withClip(area, c -> c.drawGlyphRuns(text.glyphRuns(), tx, ty, Brush.solid(ink)));
     }
 
-    /// Shared geometry of command and selection lists.
+    /// Shared geometry and overlay for command and selection lists. Override `trigger` to restyle the anchor.
     @NotNullByDefault
-    private static final class Skin<C extends PopupChoice<C>> implements ControlSkin<C> {
+    public static class Skin<C extends PopupChoice<C>> implements ControlSkin<C> {
+        /// Creates a skin with standard menu navigation geometry.
+        public Skin() {}
+
         /// Only standalone triggers reserve space for the longest command.
         @Override public LayoutMetrics measure(C c, LayoutContext cx, BoxConstraints limits) {
             if (c.isMenuBarItem()) {
@@ -705,8 +728,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
             return List.copyOf(result);
         }
 
-        /// Draws the trigger and any active candidate list in a common coordinate system.
-        private void trigger(C c, Canvas canvas, Rect b) {
+        /// Draws the visible trigger before any open panels.
+        protected void trigger(C c, Canvas canvas, Rect b) {
             var p = c.theme().palette();
             boolean disabled = c.isEffectivelyDisabled();
             int mask = c.pseudoStateMask();
@@ -762,7 +785,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Spect
                 var rows = level.rows();
                 int parent = rows.isEmpty() ? -1 : c.parentIndex(rows.getFirst().index());
                 float lead = c.hasLeadingIndicator(parent) ? 28f : 12f;
-                var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 8);
+                var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), c.theme().metrics().radiusMd());
                 canvas.drawShadow(shape, c.theme().metrics().elevationMd());
                 canvas.fillRoundedRect(shape, Brush.solid(p.surfaceElevated()));
                 canvas.withClip(shape, clip -> {

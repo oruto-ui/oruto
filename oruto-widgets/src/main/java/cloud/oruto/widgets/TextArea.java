@@ -1,6 +1,7 @@
 package cloud.oruto.widgets;
 
 import org.jetbrains.annotations.*;
+import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.reactive.*;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.*;
@@ -52,7 +53,8 @@ public final class TextArea extends Component {
         document = new PieceTableDocument(initial);
         editor = new TextEditor(document).chromeless(true).showLineNumbers(false);
         editor.style(s -> s.bind(StyleKey.FONT_SIZE, () -> theme().fontSize(size)));
-        style(s -> s.rounded(6).borderWidth(1)
+        style(s -> s.borderWidth(1)
+                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().fieldRadius()))
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(locked.get() || isDisabled()
                         ? palette().surfaceSubtle() : palette().surface()))
                 .bind(StyleKey.FOREGROUND, () -> isDisabled() ? palette().textDisabled() : palette().textPrimary())
@@ -70,6 +72,9 @@ public final class TextArea extends Component {
             }
         });
     }
+
+    /// Paints the themed field surface without changing the editor's layout or focus target.
+    @Override public boolean paintsDecoration() { return theme().metrics().framedFields(); }
 
     /// Current inherited theme.
     private Theme theme() { return Theme.from(environment()); }

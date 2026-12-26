@@ -36,6 +36,10 @@ public abstract class Component extends Widget {
     /// Called exactly once for each attempted mount.
     protected abstract Widget build(BuildContext cx);
 
+    /// Whether to paint the component's styled background, shadow and border behind its child.
+    /// Decoration does not affect measurement. The component reserves its own content insets.
+    public boolean paintsDecoration() { return false; }
+
     /// Builds only within the local initialization barrier.
     @Override
     final void attach() {

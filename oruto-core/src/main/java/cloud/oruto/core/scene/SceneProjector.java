@@ -15,6 +15,7 @@ import cloud.oruto.base.geometry.Size;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.internal.PaintOrder;
+import cloud.oruto.core.component.Component;
 import cloud.oruto.core.component.Widget;
 import cloud.oruto.core.control.Control;
 import cloud.oruto.core.widgets.Box;
@@ -243,6 +244,10 @@ public final class SceneProjector {
         var area = new Rect(0, 0, bounds.width(), bounds.height());
         return switch (widget) {
             case Control<?, ?> control -> new SkinDrawing(control, area, scale);
+            case Component component when component.paintsDecoration() ->
+                    new Decoration(RoundedRect.of(area, component.presented(CORNER_RADII)), null,
+                            component.presented(SHADOW), component.presented(BACKGROUND),
+                            component.presented(BORDER_WIDTH), component.presented(BORDER_COLOR), true);
             case Box box -> new Decoration(RoundedRect.of(area, box.presented(CORNER_RADII)),
                     box.opticalGlass(), box.presented(SHADOW), box.presented(BACKGROUND),
                     box.children().isEmpty() ? box.borderWidth().toLogical(scale) : 0f,

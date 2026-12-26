@@ -14,6 +14,8 @@ import cloud.oruto.core.widgets.FlexDirection;
 import cloud.oruto.core.widgets.FlexItem;
 import cloud.oruto.core.widgets.Row;
 import cloud.oruto.scene.Brush;
+import cloud.oruto.theme.spectrum2.Spectrum2Accent;
+import cloud.oruto.theme.spectrum2.Spectrum2Appearance;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.TextArea;
 import cloud.oruto.widgets.Autocomplete;
@@ -122,6 +124,7 @@ final class ControlsPage {
         var shortKey = Signal.computed(() -> !state.accessKey.get().isEmpty() && state.accessKey.get().length() < 8);
         var projectInput = TextField.controlled(state.projectName, state.projectName::set)
                 .clearable(true).invalid(blank).onSubmit(openApplyDialog);
+        projectInput.input().testTag("gallery.projectName");
         var keyInput = PasswordField.controlled(state.accessKey, state.accessKey::set).invalid(shortKey);
         var keyStrength = ProgressBar.controlled(Signal.computedFloat(() -> {
             int len = state.accessKey.get().length();
@@ -349,7 +352,7 @@ final class ControlsPage {
                         toasts));
     }
 
-    /// Displays the live OKLCH Spectrum 2 semantic palette tokens reacting to theme switches.
+    /// Groups status indicators and feedback controls.
     private static Widget feedbackCard(GalleryState state) {
         var m = state.messages();
         var path = Breadcrumb.of(
@@ -385,8 +388,27 @@ final class ControlsPage {
                 .children(path, notice, badges, Divider.auto().inset(4), sections));
     }
 
+    /// Shows the active palette and switches skin families without replacing the form.
     private static Widget paletteTokensCard(GalleryState state) {
         var m = state.messages();
+        var packs = SegmentedControl.controlled(List.of(
+                        SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
+                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum())),
+                state.themePack, state.themePack::set).size(ControlSize.S);
+        packs.testTag("gallery.themePack");
+        packs.semanticName(m.menuTheme());
+        var presets = Switch.of(state.themePack, pack -> {
+            if (pack == GalleryState.ThemePack.ORUTO) return Box.create();
+            var appearance = ComboBox.controlled(List.of(Spectrum2Appearance.values()),
+                    value -> GalleryState.appearanceLabel(value, m), state.appearance, state::selectAppearance);
+            var accent = ComboBox.controlled(List.of(Spectrum2Accent.values()),
+                    value -> GalleryState.accentLabel(value, m), state.s2Accent, state::selectAccent);
+            appearance.semanticName(m.menuTheme());
+            accent.semanticName(m.ctColorPicker());
+            return Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(GalleryComponents.fieldLabel(m.menuTheme()), appearance,
+                            GalleryComponents.fieldLabel(m.ctColorPicker()), accent);
+        });
         var row = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 swatch(m.ctTokAccent(), ThemePalette::accent),
                 swatch(m.ctTokInfo(), ThemePalette::informative),
@@ -398,7 +420,8 @@ final class ControlsPage {
                 swatch(m.ctTokCanvas(), ThemePalette::canvas));
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.ctPaletteTitle(), null, null),
+                        GalleryComponents.sectionHeader(m.ctPaletteTitle(), null, packs),
+                        presets,
                         row));
     }
 

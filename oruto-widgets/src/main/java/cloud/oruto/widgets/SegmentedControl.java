@@ -99,6 +99,12 @@ public final class SegmentedControl<T> extends FormControl<SegmentedControl<T>> 
         return source.peek();
     }
 
+    /// Requested segment size.
+    public ControlSize size() { return size; }
+
+    /// Whether the group fills the inline axis.
+    public boolean isFullWidth() { return expand; }
+
     /// Tracks the source only while mounted.
     @Override protected void onMount() {
         super.onMount();

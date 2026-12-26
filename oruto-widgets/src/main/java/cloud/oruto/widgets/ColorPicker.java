@@ -651,7 +651,7 @@ public final class ColorPicker extends Component {
         }
 
         /// Shapes trigger readout text.
-        @Nullable TextLayoutResult shapeText(String text, float fontSize) {
+        @Nullable TextLayoutResult shapeReadout(String text, float fontSize) {
             return shape(text, 0L, WritingMode.HORIZONTAL_TB, fontSize);
         }
     }
@@ -700,7 +700,7 @@ public final class ColorPicker extends Component {
             var picker = c.owner;
             String text = formatColor(picker.value(), picker.format.peek(), picker.showAlpha);
             boolean vertical = cx.writingMode().isVertical();
-            label = c.shapeText(text, c.theme().fontSize(picker.size));
+            label = c.shapeReadout(text, c.theme().fontSize(picker.size));
             float textW = label == null ? text.length() * 7.5f : label.extent().width();
             float height = c.theme().height(picker.size);
             float width = Math.max(132f, 10f + 18f + 8f + textW + 28f);

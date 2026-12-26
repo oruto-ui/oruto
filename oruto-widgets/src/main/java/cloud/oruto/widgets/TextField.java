@@ -1,5 +1,6 @@
 package cloud.oruto.widgets;
 
+import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.reactive.*;
 import cloud.oruto.core.DirtyDomain;
 import cloud.oruto.core.component.*;
@@ -48,7 +49,8 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
         }).chromeless(true);
         clearAction = () -> input.requestText("");
         input.style(s -> s.bind(StyleKey.FONT_SIZE, () -> theme().fontSize(size)));
-        style(s -> s.rounded(6).borderWidth(1)
+        style(s -> s.borderWidth(1)
+                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().fieldRadius()))
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(locked.get() || isDisabled()
                         ? palette().surfaceSubtle() : palette().surface()))
                 .bind(StyleKey.FOREGROUND, () -> isDisabled() ? palette().textDisabled() : palette().textPrimary())
@@ -61,6 +63,9 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
                         () -> palette().borderSubtle())));
         onPointer(EventPhase.AT_TARGET, this::focusPadding);
     }
+
+    /// Paints the themed field surface without changing the editor's layout or focus target.
+    @Override public boolean paintsDecoration() { return theme().metrics().framedFields(); }
 
     private Theme theme() { return Theme.from(environment()); }
     private ThemePalette palette() { return theme().palette(); }

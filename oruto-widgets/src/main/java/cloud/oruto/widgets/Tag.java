@@ -59,6 +59,30 @@ public final class Tag extends FormControl<Tag> {
         return this;
     }
 
+    /// Tag caption.
+    public String label() { return label; }
+
+    /// Semantic color family.
+    public Tone tone() { return tone; }
+
+    /// Requested tag size.
+    public ControlSize size() { return size; }
+
+    /// Whether this tag supports selection.
+    public boolean isSelectable() { return selected != null; }
+
+    /// Current selection state.
+    public boolean isSelected() { return checked(); }
+
+    /// Whether a remove action is available.
+    public boolean isRemovable() { return remove != null; }
+
+    /// Optional leading icon.
+    public @Nullable StandardIcon icon() { return icon; }
+
+    /// Stable target for the remove action when the tag is removable.
+    public PartId removePart() { return REMOVE; }
+
     private boolean checked() { return selected != null && selected.peek(); }
 
     @Override protected void onMount() {

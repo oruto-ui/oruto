@@ -90,6 +90,33 @@ public final class IconButton extends FormControl<IconButton> {
     /// Changes the command.
     public IconButton onClick(Runnable value) { action = value; return this; }
 
+    /// Painter for the current icon, including any live glyph binding.
+    public IconPainter painter() { return painter; }
+
+    /// Command color family.
+    public ControlVariant variant() { return variant; }
+
+    /// Button surface treatment.
+    public ControlStyle controlStyle() { return treatment; }
+
+    /// Requested target size.
+    public ControlSize size() { return size; }
+
+    /// Outline of the icon target.
+    public IconButtonShape shape() { return shape; }
+
+    /// Current toggle value.
+    public boolean isSelected() { return checked(); }
+
+    /// Whether the notification dot is visible.
+    public boolean hasBadgeDot() { return dot != null && dot.peek(); }
+
+    /// Uncapped badge count, or zero if no count is bound.
+    public int badgeCount() { return count == null ? 0 : count.peek(); }
+
+    /// Color family shared by dot and count badges.
+    public Tone badgeTone() { return badge; }
+
     /// Refreshes visual state on signal changes.
     @Override protected void onMount() {
         super.onMount();

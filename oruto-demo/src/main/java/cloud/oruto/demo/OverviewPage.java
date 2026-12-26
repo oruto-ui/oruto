@@ -40,7 +40,6 @@ import cloud.oruto.widgets.theme.ControlStyle;
 import cloud.oruto.widgets.theme.ControlVariant;
 import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.ThemeAppearance;
-import cloud.oruto.widgets.theme.Themes;
 import java.util.Locale;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -111,7 +110,7 @@ final class OverviewPage {
         var heroTheme = Theme.dynamic(Signal.computed(() -> {
             var current = state.theme.get();
             return current.appearance() == ThemeAppearance.HIGH_CONTRAST
-                    ? current : Themes.dark().withDensity(current.density());
+                    ? current : current.withAppearance(ThemeAppearance.DARK);
         }));
         var actions = new EnvironmentProvider(Environment.empty().with(Theme.KEY, heroTheme),
                 Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)

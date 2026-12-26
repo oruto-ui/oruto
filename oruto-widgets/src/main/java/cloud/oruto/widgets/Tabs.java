@@ -297,6 +297,24 @@ public final class Tabs<K> extends Component {
         /// Returns the part associated with one tab.
         public PartId part(int index) { return ids.get(index); }
 
+        /// Key of the currently selected page.
+        public K selectedKey() { return owner.selectedKey(); }
+
+        /// Stable target for a tab's close button when closable.
+        public PartId closePart(int index) { return closes.get(index); }
+
+        /// Whether the pointer is over the tab or its close button.
+        public boolean isHovered(int index) {
+            return hasPartPseudoState(part(index), PseudoState.HOVERED)
+                    || hasPartPseudoState(closePart(index), PseudoState.HOVERED);
+        }
+
+        /// Index of the dragged tab, or -1 when no tab is being reordered.
+        public int draggedIndex() { return dragging ? from : -1; }
+
+        /// Proposed destination index, or -1 when no tab is being reordered.
+        public int dropIndex() { return dragging ? target : -1; }
+
         /// Reuses focus tokens when tabs move or change their presentation.
         private void sync(List<TabItem<K>> next) {
             var old = new HashMap<K, Integer>();
@@ -337,7 +355,7 @@ public final class Tabs<K> extends Component {
         }
 
         /// Tests whether a close action is currently available.
-        private boolean closable(int i) {
+        public boolean isClosable(int i) {
             return owner.close != null && items().get(i).closable() && !items().get(i).disabled();
         }
 
@@ -374,7 +392,7 @@ public final class Tabs<K> extends Component {
         /// Blocks disabled options even for accessibility actions.
         @Override public boolean isPartDisabled(PartId part) {
             int i = ids.indexOf(part);
-            return i < 0 ? !closes.contains(part) || !closable(closes.indexOf(part)) : owner.items.get(i).disabled();
+            return i < 0 ? !closes.contains(part) || !isClosable(closes.indexOf(part)) : owner.items.get(i).disabled();
         }
 
         /// Selection can differ from focus in manual mode.
@@ -431,7 +449,7 @@ public final class Tabs<K> extends Component {
                 int close = c.closes.indexOf(cx.targetPartId());
                 int i = close < 0 ? c.ids.indexOf(cx.targetPartId()) : close;
                 if (i < 0 || c.items().get(i).disabled()) return;
-                if ((close >= 0 && event.button() <= 1 || event.button() == 3) && c.closable(i)) {
+                if ((close >= 0 && event.button() <= 1 || event.button() == 3) && c.isClosable(i)) {
                     Objects.requireNonNull(c.owner.close).accept(c.items().get(i).key());
                 } else if (event.button() <= 1 && c.owner.reorder != null) {
                     c.pointer = event.pointerId();
@@ -522,9 +540,12 @@ public final class Tabs<K> extends Component {
 
     /// Equal-width tab strip with an accent indicator on the panel side.
     @NotNullByDefault
-    private static final class Skin<K> implements ControlSkin<Bar<K>> {
+    public static class Skin<K> implements ControlSkin<Bar<K>> {
         /// Shaped labels are retained between paints.
         private final List<@Nullable TextLayoutResult> labels = new ArrayList<>();
+
+        /// Creates a per-bar skin with standard tab scrolling and hit geometry.
+        public Skin() {}
 
         /// Uses the largest natural label to size the tabs.
         @Override public LayoutMetrics measure(Bar<K> c, LayoutContext cx, BoxConstraints limits) {
@@ -539,7 +560,7 @@ public final class Tabs<K> extends Component {
                         : c.vertical() ? shape.extent().height() : shape.extent().width();
                 float natural = inline + 2 * theme.padding(ControlSize.M) + (item.icon() == null ? 0 : 20);
                 extent = Math.max(extent, natural);
-                c.starts[index + 1] = c.starts[index] + Math.clamp(natural + (c.closable(index) ? 22 : 0), 84, 220);
+                c.starts[index + 1] = c.starts[index] + Math.clamp(natural + (c.isClosable(index) ? 22 : 0), 84, 220);
                 index++;
             }
             extent = c.owner.workspace() ? c.starts[index] : extent * labels.size();
@@ -557,8 +578,13 @@ public final class Tabs<K> extends Component {
             return LayoutMetrics.of(size.width(), size.height());
         }
 
+        /// Returns the label retained by the latest measurement, or null if unavailable.
+        protected final @Nullable TextLayoutResult measuredLabel(int index) {
+            return index >= 0 && index < labels.size() ? labels.get(index) : null;
+        }
+
         /// Uses the same subdivision for painting and hit testing.
-        private Rect segment(Bar<K> c, Rect box, int i) {
+        protected Rect segment(Bar<K> c, Rect box, int i) {
             if (c.owner.workspace()) {
                 float start = c.starts[i] - c.offset, span = c.starts[i + 1] - c.starts[i];
                 return c.vertical() ? new Rect(box.x(), box.y() + start, box.width(), span)
@@ -571,14 +597,14 @@ public final class Tabs<K> extends Component {
         }
 
         /// Excludes the docked overflow trigger.
-        private Rect track(Bar<K> c, Rect b) {
+        protected Rect track(Bar<K> c, Rect b) {
             if (!c.owner.workspace()) return b;
             return c.vertical() ? new Rect(b.x(), b.y(), b.width(), c.track)
                     : new Rect(c.rtl() ? b.maxX() - c.track : b.x(), b.y(), c.track, b.height());
         }
 
         /// Trailing hit target inside a closable tab.
-        private Rect button(Bar<K> c, Rect r) {
+        protected Rect button(Bar<K> c, Rect r) {
             return c.vertical() ? new Rect(r.centerX() - 10, r.maxY() - 22, 20, 20)
                     : new Rect(c.rtl() ? r.x() + 2 : r.maxX() - 22, r.centerY() - 10, 20, 20);
         }
@@ -593,7 +619,7 @@ public final class Tabs<K> extends Component {
                 if (visible.isEmpty()) continue;
                 result.add(new SubPart(c.part(i), visible, !item.disabled(), true, SemanticRole.TAB,
                         item.label(), null, null, null));
-                if (c.closable(i)) {
+                if (c.isClosable(i)) {
                     var close = button(c, segment).intersect(visible);
                     if (!close.isEmpty()) result.add(new SubPart(c.closes.get(i), close, false, false,
                             SemanticRole.BUTTON, "Close " + item.label(), null, null, null));
@@ -634,11 +660,10 @@ public final class Tabs<K> extends Component {
                             : new Rect(r.x(), r.maxY() - 2, r.width(), 2), Brush.solid(color));
                 }
                 if (c.dragging && i == c.from) canvas.fillRect(r, Brush.solid(p.selectionFill()));
-                var textBox = !c.closable(i) ? full : c.vertical()
+                var textBox = !c.isClosable(i) ? full : c.vertical()
                         ? new Rect(full.x(), full.y(), full.width(), full.height() - 22)
                         : new Rect(full.x() + (c.rtl() ? 22 : 0), full.y(), full.width() - 22, full.height());
-                @Nullable var shape = i < labels.size() ? labels.get(i) : null;
-                var tabShape = shape;
+                @Nullable var tabShape = measuredLabel(i);
                 canvas.withClip(r.intersect(textBox), clip -> {
                     if (item.icon() != null) {
                         float labelExtent = tabShape == null ? 0
@@ -663,7 +688,7 @@ public final class Tabs<K> extends Component {
                         Navigation.label(clip, textBox, tabShape, color);
                     }
                 });
-                if (c.closable(i)) {
+                if (c.isClosable(i)) {
                     var rect = button(c, full);
                     boolean hot = (c.partPseudoStateMask(c.closes.get(i)) & PseudoState.HOVERED.mask()) != 0;
                     canvas.withClip(r, clip -> {
@@ -673,7 +698,13 @@ public final class Tabs<K> extends Component {
                 }
                 c.ring(canvas, r, 5, c.part(i));
             }
+            paintDragIndicator(c, canvas, b);
+        }
+
+        /// Paints the insertion mark and drag handle for a tab being reordered.
+        protected void paintDragIndicator(Bar<K> c, Canvas canvas, Rect b) {
             if (c.dragging) {
+                var p = c.theme().palette();
                 var view = track(c, b);
                 float at = c.starts[c.target + (c.target > c.from ? 1 : 0)] - c.offset;
                 float pos = Math.clamp(at, 0, Math.max(0, c.track - 2));

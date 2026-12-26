@@ -70,6 +70,8 @@ import cloud.oruto.spi.surface.WindowSurface;
 import cloud.oruto.text.TextDirection;
 import cloud.oruto.text.TextOrientation;
 import cloud.oruto.text.WritingMode;
+import cloud.oruto.theme.spectrum2.Spectrum2Accent;
+import cloud.oruto.theme.spectrum2.Spectrum2Appearance;
 import cloud.oruto.widgets.ActionButton;
 import cloud.oruto.widgets.ComboBox;
 import cloud.oruto.widgets.Dialog;
@@ -94,7 +96,6 @@ import cloud.oruto.widgets.theme.ControlVariant;
 import cloud.oruto.widgets.theme.Density;
 import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.ThemeAppearance;
-import cloud.oruto.widgets.theme.Themes;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -200,7 +201,7 @@ final class OrutoShowcase {
             state.page.set(Math.clamp(previewPage, 0, GalleryState.PAGE_COUNT - 1));
             if (previewTheme != null) {
                 state.followSystem.set(false);
-                state.theme.set(state.theme.peek().withAppearance(previewTheme));
+                state.setAppearance(previewTheme);
             }
             if (previewFont != null && !previewFont.isBlank()) {
                 state.uiFontFamily.set(previewFont);
@@ -507,15 +508,14 @@ final class OrutoShowcase {
         if (state.followSystem.peek()) {
             var appearance = value.highContrast() ? ThemeAppearance.HIGH_CONTRAST
                     : value.colorScheme() == ColorScheme.DARK ? ThemeAppearance.DARK : ThemeAppearance.LIGHT;
-            state.theme.set(state.theme.peek().withAppearance(appearance));
+            state.setAppearance(appearance);
         }
     }
 
-    /// Selects a manual theme appearance or returns to Follow OS mode when null.
-    private void selectAppearance(WindowHostSession session, @Nullable ThemeAppearance choice) {
-        state.followSystem.set(choice == null);
-        if (choice == null) applySystemTheme(session.systemAppearance());
-        else state.theme.set(state.theme.peek().withAppearance(choice));
+    /// Resumes appearance tracking without changing the pack, accent or density.
+    private void followSystem(WindowHostSession session) {
+        state.followSystem.set(true);
+        applySystemTheme(session.systemAppearance());
     }
 
     /// Updates the global UI font family across text widgets, controls, and menus.
@@ -616,11 +616,12 @@ final class OrutoShowcase {
                 GalleryComponents.text(state.projectNotes.peek().isBlank() ? m.ctNotesHint() : state.projectNotes.peek(),
                         14, 400, true))).title(m.ctModal()).maxWidth(440).maxHeight(360);
         var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.followSystem.get(),
-                state.theme.get().appearance(), state.theme.get().density(), state.uiFontFamily.get(),
+                state.themePack.get(), state.effectiveAppearance.get(), state.s2Accent.get(),
+                state.density.get(), state.uiFontFamily.get(),
                 state.backendId.get(), tools != null && tools.state().open().get(), state.verticalRl()));
         var menus = Switch.of(checks, current -> buildMenuBar(host, session, window, jobs, fonts, imageStore, files, tools, m, current));
         var launcher = launcher(host, session, window, jobs, fonts, imageStore, tools, m, resetDialog::open);
-        var controls = headerControls(session, tools, m, launcher);
+        var controls = headerControls(tools, m, launcher);
         var header = buildHeader(host, window, state.vertical() ? Box.create() : menus,
                 state.vertical() ? Box.create() : controls, m);
         var rail = buildRail(host, session, m);
@@ -702,8 +703,36 @@ final class OrutoShowcase {
 
     /// Preferences that invalidate the immutable menu descriptors.
     @NotNullByDefault
-    private record MenuChecks(boolean automatic, boolean followSystem, ThemeAppearance appearance,
+    private record MenuChecks(boolean automatic, boolean followSystem, GalleryState.ThemePack pack,
+                              Spectrum2Appearance appearance, Spectrum2Accent accent,
                               Density density, String family, String backend, boolean inspector, boolean verticalRl) {}
+
+    /// Groups pack, appearance and available accent choices under View.
+    private MenuItem themeMenu(WindowHostSession session, StudioMessages m, MenuChecks checks) {
+        var items = new ArrayList<MenuItem>();
+        for (var pack : GalleryState.ThemePack.values()) {
+            items.add(MenuItem.checkbox(pack.label(m), "", checks.pack() == pack, () -> state.themePack.set(pack)));
+        }
+        items.add(MenuItem.separator());
+        items.add(MenuItem.checkbox(m.followSystem(), "", checks.followSystem(), () -> followSystem(session)));
+        boolean spectrum = checks.pack() == GalleryState.ThemePack.SPECTRUM2;
+        for (var appearance : Spectrum2Appearance.values()) {
+            if (!spectrum && appearance == Spectrum2Appearance.DARKEST) continue;
+            items.add(MenuItem.checkbox(GalleryState.appearanceLabel(appearance, m), "",
+                    !checks.followSystem() && checks.appearance() == appearance,
+                    () -> state.selectAppearance(appearance)));
+        }
+        if (spectrum) {
+            var accents = new ArrayList<MenuItem>();
+            for (var accent : Spectrum2Accent.values()) {
+                accents.add(MenuItem.checkbox(GalleryState.accentLabel(accent, m), "",
+                        checks.accent() == accent, () -> state.selectAccent(accent)));
+            }
+            items.add(MenuItem.separator());
+            items.add(MenuItem.submenu(m.ctColorPicker(), accents));
+        }
+        return MenuItem.submenu(m.menuTheme(), items);
+    }
 
     private MenuItem languageItem(String label, @Nullable Locale locale, MenuChecks checks) {
         boolean checked = checks.automatic() ? locale == null : state.locale.peek().equals(locale);
@@ -741,23 +770,14 @@ final class OrutoShowcase {
                     state.page.set(GalleryState.PAGE_TYPOGRAPHY);
                 })),
                 MenuItem.of(m.fontBrowseAll(), () -> state.page.set(GalleryState.PAGE_TYPOGRAPHY)))));
-        viewItems.add(MenuItem.submenu(m.menuTheme(), List.of(
-                MenuItem.checkbox(m.followSystem(), "", checks.followSystem(),
-                        () -> selectAppearance(session, null)),
-                MenuItem.separator(),
-                MenuItem.checkbox(m.light(), "", !checks.followSystem() && checks.appearance() == ThemeAppearance.LIGHT,
-                        () -> selectAppearance(session, ThemeAppearance.LIGHT)),
-                MenuItem.checkbox(m.dark(), "", !checks.followSystem() && checks.appearance() == ThemeAppearance.DARK,
-                        () -> selectAppearance(session, ThemeAppearance.DARK)),
-                MenuItem.checkbox(m.highContrast(), "", !checks.followSystem() && checks.appearance() == ThemeAppearance.HIGH_CONTRAST,
-                        () -> selectAppearance(session, ThemeAppearance.HIGH_CONTRAST)))));
+        viewItems.add(themeMenu(session, m, checks));
         viewItems.add(MenuItem.submenu(m.menuDensity(), List.of(
                 MenuItem.checkbox(m.compact(), "", checks.density() == Density.COMPACT,
-                        () -> state.theme.set(state.theme.peek().withDensity(Density.COMPACT))),
+                        () -> state.density.set(Density.COMPACT)),
                 MenuItem.checkbox(m.comfortable(), "", checks.density() == Density.COMFORTABLE,
-                        () -> state.theme.set(state.theme.peek().withDensity(Density.COMFORTABLE))),
+                        () -> state.density.set(Density.COMFORTABLE)),
                 MenuItem.checkbox(m.touch(), "", checks.density() == Density.TOUCH,
-                        () -> state.theme.set(state.theme.peek().withDensity(Density.TOUCH))))));
+                        () -> state.density.set(Density.TOUCH)))));
         if (tools != null) {
             viewItems.add(MenuItem.separator());
             viewItems.add(MenuItem.checkbox(m.menuDevtools(), "", checks.inspector(), () -> tools.setOpen(!tools.isOpen())));
@@ -787,8 +807,7 @@ final class OrutoShowcase {
     }
 
     /// Quick actions share the menu bar's density and writing direction.
-    private Widget headerControls(WindowHostSession session, @Nullable DevToolsSession tools, StudioMessages m,
-                                  CommandPalette launcher) {
+    private Widget headerControls(@Nullable DevToolsSession tools, StudioMessages m, CommandPalette launcher) {
         var placement = state.verticalRl() ? TooltipPlacement.LEFT
                 : state.vertical() ? TooltipPlacement.RIGHT : TooltipPlacement.BOTTOM;
         Supplier<GalleryIcons.Icon> themeIcon = () -> switch (state.theme.get().appearance()) {
@@ -798,8 +817,8 @@ final class OrutoShowcase {
         };
         var appearance = headerButton(themeIcon, m.menuTheme(), () -> {
             var next = state.theme.peek().appearance() == ThemeAppearance.DARK
-                    ? ThemeAppearance.LIGHT : ThemeAppearance.DARK;
-            selectAppearance(session, next);
+                    ? Spectrum2Appearance.LIGHT : Spectrum2Appearance.DARK;
+            state.selectAppearance(next);
         });
         var items = new ArrayList<Widget>();
         items.add(Tooltip.of(IconButton.of(StandardIcon.SEARCH, m.cmdPalette(), launcher::open)
@@ -813,31 +832,26 @@ final class OrutoShowcase {
             items.add(Tooltip.of(toggle, writing).placement(placement));
         }
         items.add(Tooltip.of(appearance, () -> {
-            String mode = switch (state.theme.get().appearance()) {
-                case LIGHT -> m.light();
-                case DARK -> m.dark();
-                case HIGH_CONTRAST -> m.highContrast();
-            };
+            String mode = GalleryState.appearanceLabel(state.effectiveAppearance.get(), m);
             String detail = state.followSystem.get() ? m.followSystem() + " (" + mode + ")" : mode;
             return m.menuTheme() + " · " + detail;
         }).placement(placement));
 
-        Supplier<GalleryIcons.Icon> densityIcon = () -> switch (state.theme.get().density()) {
+        Supplier<GalleryIcons.Icon> densityIcon = () -> switch (state.density.get()) {
             case COMPACT -> GalleryIcons.Icon.DENSITY_COMPACT;
             case COMFORTABLE -> GalleryIcons.Icon.DENSITY_COMFORTABLE;
             case TOUCH -> GalleryIcons.Icon.DENSITY_TOUCH;
         };
         var density = headerButton(densityIcon, m.menuDensity(), () -> {
-            var theme = state.theme.peek();
-            var next = switch (theme.density()) {
+            var next = switch (state.density.peek()) {
                 case COMPACT -> Density.COMFORTABLE;
                 case COMFORTABLE -> Density.TOUCH;
                 case TOUCH -> Density.COMPACT;
             };
-            state.theme.set(theme.withDensity(next));
+            state.density.set(next);
             state.statusMessage.set(m.menuDensity() + " · " + densityLabel(next, m));
         });
-        items.add(Tooltip.of(density, () -> m.menuDensity() + " · " + densityLabel(state.theme.get().density(), m))
+        items.add(Tooltip.of(density, () -> m.menuDensity() + " · " + densityLabel(state.density.get(), m))
                 .placement(placement));
         if (tools != null) {
             var inspector = headerButton(() -> GalleryIcons.Icon.INSPECTOR, m.inspector(), tools::toggle)
@@ -1184,20 +1198,25 @@ final class OrutoShowcase {
             commands.add(CommandItem.of("page-" + page, pages.get(page), () -> state.page.set(page))
                     .withGroup(m.cmdNavigate()).withIcon(StandardIcon.CHEVRON_RIGHT));
         }
-        commands.add(CommandItem.of("system", m.followSystem(), () -> selectAppearance(session, null))
+        for (var pack : GalleryState.ThemePack.values()) {
+            commands.add(CommandItem.of("pack-" + pack.name(), pack.label(m), () -> state.themePack.set(pack))
+                    .withGroup(m.menuTheme()).withKeywords(pack.name()));
+        }
+        commands.add(CommandItem.of("system", m.followSystem(), () -> followSystem(session))
                 .withGroup(m.menuTheme()));
-        for (var appearance : ThemeAppearance.values()) {
-            String label = switch (appearance) {
-                case LIGHT -> m.light();
-                case DARK -> m.dark();
-                case HIGH_CONTRAST -> m.highContrast();
-            };
-            commands.add(CommandItem.of(appearance.name(), label, () -> selectAppearance(session, appearance))
-                    .withGroup(m.menuTheme()));
+        for (var appearance : Spectrum2Appearance.values()) {
+            String label = GalleryState.appearanceLabel(appearance, m);
+            commands.add(CommandItem.of(appearance.name(), label, () -> state.selectAppearance(appearance))
+                    .withGroup(appearance == Spectrum2Appearance.DARKEST ? m.themeSpectrum() : m.menuTheme()));
+        }
+        for (var accent : Spectrum2Accent.values()) {
+            commands.add(CommandItem.of("accent-" + accent.name(), GalleryState.accentLabel(accent, m),
+                    () -> state.selectAccent(accent)).withGroup(m.themeSpectrum() + " · " + m.ctColorPicker())
+                    .withKeywords(accent.name(), "spectrum2"));
         }
         for (var density : Density.values()) {
             commands.add(CommandItem.of(density.name(), densityLabel(density, m),
-                    () -> state.theme.set(state.theme.peek().withDensity(density))).withGroup(m.menuDensity()));
+                    () -> state.density.set(density)).withGroup(m.menuDensity()));
         }
         commands.add(CommandItem.of("writing", m.menuChineseVertical(),
                 () -> state.setChineseVertical(!state.verticalRl())).withGroup(m.menuView()));

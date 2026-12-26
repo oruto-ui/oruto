@@ -1,0 +1,238 @@
+package cloud.oruto.theme.spectrum2.tests;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.reactive.Signal;
+import cloud.oruto.core.MountId;
+import cloud.oruto.core.component.Widget;
+import cloud.oruto.core.environment.Environment;
+import cloud.oruto.core.focus.FocusTarget;
+import cloud.oruto.core.input.PhysicalKey;
+import cloud.oruto.core.widgets.*;
+import cloud.oruto.image.PixelBuffer;
+import cloud.oruto.render.cpu.RenderResources;
+import cloud.oruto.test.HeadlessTestPlatform;
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.WritingMode;
+import cloud.oruto.theme.spectrum2.*;
+import cloud.oruto.widgets.*;
+import cloud.oruto.widgets.icon.StandardIcon;
+import cloud.oruto.widgets.theme.*;
+import java.util.HashSet;
+import java.util.List;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
+import org.junit.jupiter.api.Test;
+import static java.lang.foreign.ValueLayout.*;
+import static java.util.Objects.requireNonNull;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// External theme contracts exercised through the public widget and CPU rendering APIs.
+@NotNullByDefault
+final class Spectrum2ThemeTest {
+    /// Relative luminance for opaque palette colors.
+    private static double luminance(Color color) {
+        var linear = color.toLinearSrgb();
+        return .2126 * linear.c0() + .7152 * linear.c1() + .0722 * linear.c2();
+    }
+
+    /// Every accent has a distinct interactive ramp. Forced colors are shared across accents.
+    @Test void palettesAndContrast() {
+        var palettes = new HashSet<ThemePalette>();
+        for (var appearance : Spectrum2Appearance.values()) {
+            var accents = new HashSet<Color>();
+            for (var accent : Spectrum2Accent.values()) {
+                var theme = Spectrum2Theme.of(appearance, accent, Density.COMPACT);
+                assertSame(Spectrum2Theme.metrics(), theme.metrics());
+                assertSame(Spectrum2Theme.skins(), theme.skins());
+                assertEquals(Density.COMPACT, theme.density());
+                var p = theme.palette();
+                if (appearance == Spectrum2Appearance.HIGH_CONTRAST) {
+                    assertEquals(Spectrum2Theme.highContrast().palette(), p);
+                } else {
+                    assertTrue(palettes.add(p));
+                    assertTrue(accents.add(p.accent()));
+                }
+                assertNotEquals(p.accent(), p.accentHover());
+                assertNotEquals(p.accent(), p.accentActive());
+                double fg = luminance(p.textPrimary()), bg = luminance(p.surface());
+                double contrast = (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+                assertTrue(contrast >= (appearance == Spectrum2Appearance.HIGH_CONTRAST ? 7 : 4.5),
+                        () -> appearance + " " + accent + " contrast " + contrast);
+            }
+        }
+        assertEquals(0xfff8f8f8, Spectrum2Theme.light().palette().canvas().toArgb8());
+        assertEquals(0xff3b63fb, Spectrum2Theme.light().palette().accent().toArgb8());
+        assertEquals(0xff4b75ff, Spectrum2Theme.dark().palette().accent().toArgb8());
+        assertEquals(0xff111111, Spectrum2Theme.darkest().palette().canvas().toArgb8());
+        assertEquals(0xffffd400, Spectrum2Theme.highContrast().palette().focusRing().toArgb8());
+    }
+
+    /// Explicit appearance changes and host overrides retain the pack, accent and dark surface choice.
+    @Test void familySurvivesAppearanceChanges() {
+        for (var accent : Spectrum2Accent.values()) {
+            var light = Spectrum2Theme.light(accent);
+            var dark = light.withAppearance(ThemeAppearance.DARK);
+            assertEquals(Spectrum2Theme.dark(accent).palette(), dark.palette());
+            assertSame(Spectrum2Theme.skins(), dark.skins());
+            var forced = light.withAppearance(ThemeAppearance.HIGH_CONTRAST);
+            assertEquals(Spectrum2Theme.highContrast().palette(), forced.palette());
+            assertSame(Spectrum2Theme.skins(), forced.skins());
+            assertEquals(light.palette(), forced.withAppearance(ThemeAppearance.LIGHT).palette());
+            var deepest = Spectrum2Theme.darkest(accent);
+            var host = Theme.from(Environment.empty().with(Theme.KEY, deepest)
+                    .with(Environment.HIGH_CONTRAST, true).with(Environment.REDUCED_MOTION, true));
+            assertEquals(forced.palette(), host.palette());
+            assertSame(Spectrum2Theme.skins(), host.skins());
+            assertEquals(deepest.palette(), host.withAppearance(ThemeAppearance.DARK).palette());
+        }
+    }
+
+    /// Swaps complete theme families on the same mounted form, including an open overlay.
+    @Test void hotSwap() {
+        exercise(WritingMode.HORIZONTAL_TB, TextDirection.LTR);
+    }
+
+    /// Verifies logical layout and painting on reversed and vertical axes.
+    @Test void alternateWritingModes() {
+        exercise(WritingMode.HORIZONTAL_TB, TextDirection.RTL);
+        exercise(WritingMode.VERTICAL_RL, TextDirection.LTR);
+    }
+
+    /// One row in the inherited writing mode.
+    private static Widget row(Widget @Unmodifiable ... children) {
+        return Flex.create(FlexDirection.INLINE).gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(children);
+    }
+
+    /// Checks input, interaction state, layout and paint throughout a live theme sequence.
+    private static void exercise(WritingMode mode, TextDirection direction) {
+        var theme = Signal.of(Themes.light());
+        var action = ActionButton.of("Save").leadingIcon(StandardIcon.CHECK);
+        var icon = IconButton.of(StandardIcon.CLOSE, "Close", () -> {}).selected(true)
+                .badgeDot(Signal.of(true), Tone.ACCENT);
+        var check = Checkbox.of("Sync");
+        var radio = RadioGroup.of(List.of(new RadioOption<>(0, "A", false), new RadioOption<>(1, "B", false)), 1);
+        var toggle = ToggleSwitch.of("Live", true);
+        var slider = Slider.of(0, 10, 1, 4).showTicks(true).showValueBubble(true);
+        var progress = ProgressBar.of(.6f);
+        var spinner = Spinner.create();
+        var segments = SegmentedControl.of(List.of(SegmentOption.of(1, "One"), SegmentOption.of(2, "Two")), 1);
+        var tabs = Tabs.of(List.of(TabItem.of(1, "First", () -> Badge.of("Page")),
+                TabItem.of(2, "Next", Spinner::create)), 1);
+        var combo = ComboBox.of(List.of("One", "Two"), "Two");
+        var menu = Menu.of("Edit", List.of(MenuItem.of("Save", () -> {})));
+        var badge = Badge.of("Ready", Tone.POSITIVE).icon(StandardIcon.CHECK);
+        var tag = Tag.of("Draft").removable(() -> {});
+        var offset = Signal.of(40d);
+        var scroll = ScrollBar.horizontal(500, 100, offset, offset::set);
+        var field = TextField.create();
+        var anchor = ActionButton.of("Details");
+        var content = Checkbox.of("Pinned", CheckState.INDETERMINATE);
+        var popover = Popover.of(anchor, content).autoFocus(false);
+        var root = Flex.create(FlexDirection.BLOCK).gap(10).children(
+                row(action, icon, check, radio, toggle), row(slider, progress, spinner, ProgressBar.indeterminate()),
+                row(segments, combo, menu, badge, tag), field, scroll, popover, tabs);
+        var env = Environment.empty().with(Theme.KEY, Theme.dynamic(theme))
+                .with(Environment.WRITING_MODE, mode).with(Environment.TEXT_DIRECTION, direction);
+        try (var app = HeadlessTestPlatform.create(new Size(680, 680), 1, Color.TRANSPARENT)) {
+            app.mount(root, env);
+            assertNull(app.runtime().lastFailure());
+            var focus = app.runtime().focusManager();
+            assertTrue(focus.requestFocus(new FocusTarget(field.input()), true));
+            app.pressKey(PhysicalKey.A, 0, "a");
+            assertTrue(focus.requestFocus(new FocusTarget(check), true));
+            app.pressKey(PhysicalKey.SPACE, 0, null);
+            app.runtime().runEventBatch(popover::open);
+            app.commit();
+            @Unmodifiable List<Widget> controls = List.of(action, icon, check, radio, toggle, slider, progress,
+                    spinner, segments, tabs, tabs.bar(), combo, menu, badge, tag, scroll, field, field.input(),
+                    popover, anchor, content);
+            @Unmodifiable List<MountId> ids = controls.stream().map(Widget::mountId).toList();
+            @Unmodifiable List<SpectrumControl<?>> atomic = controls.stream().filter(w -> w instanceof SpectrumControl<?>)
+                    .<SpectrumControl<?>>map(w -> (SpectrumControl<?>) w).toList();
+            @Unmodifiable List<?> original = atomic.stream().map(SpectrumControl::skin).toList();
+            for (var next : List.of(Spectrum2Theme.light(), Spectrum2Theme.dark(Spectrum2Accent.PURPLE),
+                    Spectrum2Theme.darkest(), Spectrum2Theme.highContrast(), Themes.light())) {
+                app.runtime().runEventBatch(() -> theme.set(next));
+                app.commit();
+                assertNull(app.runtime().lastFailure());
+                assertEquals(ids, controls.stream().map(Widget::mountId).toList());
+                for (var w : controls) {
+                    assertTrue(w.isMounted());
+                    var bounds = requireNonNull(w.layoutGeometry()).logicalBounds();
+                    assertTrue(Float.isFinite(bounds.x()) && Float.isFinite(bounds.y())
+                            && Float.isFinite(bounds.width()) && Float.isFinite(bounds.height()));
+                }
+                for (int i = 0; i < atomic.size(); i++) {
+                    var c = atomic.get(i);
+                    assertSame(next, c.theme());
+                    if (next == Themes.light()) assertSame(original.get(i), c.skin());
+                    else assertNotSame(original.get(i), c.skin());
+                }
+                assertEquals("a", field.text());
+                assertEquals(CheckState.CHECKED, check.state());
+                assertTrue(popover.isOpen());
+                try (var pixels = app.renderPixels(RenderResources.EMPTY)) {
+                    assertTrue(pixels.byteSize() > 0);
+                }
+            }
+        }
+    }
+
+    /// Reads a straight-alpha RGBA pixel independently of native byte order.
+    private static int rgba(PixelBuffer pixels, int x, int y) {
+        return pixels.segment().get(JAVA_INT_UNALIGNED.withOrder(java.nio.ByteOrder.BIG_ENDIAN),
+                pixels.rowOffset(y) + x * 4L);
+    }
+
+    /// Field decoration appears behind the editor, with a rounded border and no change to default pixels.
+    @Test void editorSurfacesFollowThePack() {
+        for (var editor : List.<Widget>of(TextField.create(), TextArea.create())) {
+            var theme = Signal.of(Themes.light());
+            try (var app = HeadlessTestPlatform.create(new Size(160, 48), 1, Color.TRANSPARENT)) {
+                app.mount(editor, Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
+                var mount = editor.mountId();
+                for (var next : List.of(Spectrum2Theme.light(), Spectrum2Theme.dark(), Themes.light())) {
+                    app.runtime().runEventBatch(() -> theme.set(next));
+                    app.commit();
+                    assertEquals(mount, editor.mountId());
+                    try (var pixels = app.renderPixels(RenderResources.EMPTY)) {
+                        assertEquals(0, rgba(pixels, 0, 0) & 255);
+                        if (next == Themes.light()) {
+                            assertEquals(0, rgba(pixels, 80, 0) & 255);
+                            assertEquals(0, rgba(pixels, 80, 24) & 255);
+                        } else {
+                            assertEquals(next.palette().border().toRgba8(), rgba(pixels, 80, 0));
+                            assertEquals(next.palette().surface().toRgba8(), rgba(pixels, 80, 24));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The center proves the accent token and the transparent corner proves the pill silhouette.
+    @Test void accentPillChangesPixels() {
+        var theme = Signal.of(Themes.light());
+        var button = ActionButton.of("").variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
+        try (var app = HeadlessTestPlatform.create(new Size(120, 40), 1, Color.TRANSPARENT)) {
+            app.mount(button, Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
+            try (var before = app.renderPixels(RenderResources.EMPTY)) {
+                app.runtime().runEventBatch(() -> theme.set(Spectrum2Theme.light()));
+                app.commit();
+                try (var after = app.renderPixels(RenderResources.EMPTY)) {
+                    assertEquals(0x3b63fbff, rgba(after, 60, 20));
+                    assertEquals(255, rgba(before, 4, 4) & 255);
+                    assertEquals(0, rgba(after, 4, 4) & 255);
+                    int changed = 0;
+                    for (int y = 0; y < after.height(); y++) {
+                        for (int x = 0; x < after.width(); x++) {
+                            if (rgba(before, x, y) != rgba(after, x, y)) changed++;
+                        }
+                    }
+                    assertTrue(changed > after.width() * after.height() / 2);
+                }
+            }
+        }
+    }
+}

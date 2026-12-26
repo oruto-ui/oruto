@@ -12,6 +12,9 @@ import cloud.oruto.core.widgets.ImageFit;
 import cloud.oruto.devtools.reload.ReloadableStateRegistry;
 import cloud.oruto.image.ImageFormat;
 import cloud.oruto.scene.ImageSampling;
+import cloud.oruto.theme.spectrum2.Spectrum2Accent;
+import cloud.oruto.theme.spectrum2.Spectrum2Appearance;
+import cloud.oruto.theme.spectrum2.Spectrum2Theme;
 import cloud.oruto.widgets.CheckState;
 import cloud.oruto.widgets.DateRange;
 import cloud.oruto.widgets.ToastController;
@@ -19,7 +22,9 @@ import cloud.oruto.widgets.ToastRequest;
 import cloud.oruto.widgets.collection.SelectionMode;
 import cloud.oruto.widgets.collection.SelectionModel;
 import cloud.oruto.widgets.editor.PieceTableDocument;
+import cloud.oruto.widgets.theme.Density;
 import cloud.oruto.widgets.theme.Theme;
+import cloud.oruto.widgets.theme.ThemeAppearance;
 import cloud.oruto.widgets.theme.Themes;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -185,8 +190,44 @@ final class GalleryState {
     final Signal<String> editorFontFamily = Signal.of("monospace");
     /// Revision counter incremented when runtime font files are added to the catalog.
     final IntSignal fontCatalogRevision = Signal.ofInt(0);
-    /// Active visual theme shared by shell chrome and controls.
-    final Signal<Theme> theme = Signal.of(Themes.light());
+    /// Available control skin families.
+    @NotNullByDefault
+    enum ThemePack {
+        /// Built-in Oruto styles.
+        ORUTO,
+        /// Adobe Spectrum 2 styles.
+        SPECTRUM2;
+
+        /// Localized family name for menus and pickers.
+        String label(StudioMessages m) {
+            return this == ORUTO ? m.themeOruto() : m.themeSpectrum();
+        }
+    }
+
+    /// Active skin family, independent of the system color scheme.
+    final Signal<ThemePack> themePack = Signal.of(ThemePack.ORUTO);
+    /// Selected color scheme, including the Spectrum-only workstation palette.
+    final Signal<Spectrum2Appearance> appearance = Signal.of(Spectrum2Appearance.LIGHT);
+    /// Oruto displays Dark while preserving the user's Darkest preference for Spectrum.
+    final ReadableSignal<Spectrum2Appearance> effectiveAppearance = Signal.computed(() ->
+            appearance.get() == Spectrum2Appearance.DARKEST && themePack.get() == ThemePack.ORUTO
+                    ? Spectrum2Appearance.DARK : appearance.get());
+    /// Remember the Spectrum accent while the default theme is in use.
+    final Signal<Spectrum2Accent> s2Accent = Signal.of(Spectrum2Accent.BLUE);
+    /// Target size is shared across theme packs.
+    final Signal<Density> density = Signal.of(Density.COMFORTABLE);
+    /// One live theme binding shared by shell chrome, workspace and inspector.
+    final ReadableSignal<Theme> theme = Signal.computed(() -> {
+        if (themePack.get() == ThemePack.SPECTRUM2) {
+            return Spectrum2Theme.of(appearance.get(), s2Accent.get(), density.get());
+        }
+        Theme preset = switch (appearance.get()) {
+            case LIGHT -> Themes.light();
+            case DARK, DARKEST -> Themes.dark();
+            case HIGH_CONTRAST -> Themes.highContrast();
+        };
+        return preset.withDensity(density.get());
+    });
     /// Whether OS appearance changes override manual theme selection.
     final Signal<Boolean> followSystem = Signal.of(true);
     /// Active navigation rail destination index.
@@ -387,6 +428,51 @@ final class GalleryState {
     /// Subscribes the calling reactive scope to locale changes and returns the bundle.
     StudioMessages messages() {
         return StudioMessages.forLocale(locale.get());
+    }
+
+    /// Maps platform color schemes to the three appearances shared by both packs.
+    void setAppearance(ThemeAppearance value) {
+        appearance.set(switch (value) {
+            case LIGHT -> Spectrum2Appearance.LIGHT;
+            case DARK -> Spectrum2Appearance.DARK;
+            case HIGH_CONTRAST -> Spectrum2Appearance.HIGH_CONTRAST;
+        });
+    }
+
+    /// A manual color scheme overrides OS tracking until Follow OS is selected again.
+    void selectAppearance(Spectrum2Appearance value) {
+        followSystem.set(false);
+        if (value == Spectrum2Appearance.DARKEST) themePack.set(ThemePack.SPECTRUM2);
+        appearance.set(value);
+    }
+
+    /// Selecting a Spectrum accent activates its skin family without changing OS tracking.
+    void selectAccent(Spectrum2Accent accent) {
+        s2Accent.set(accent);
+        themePack.set(ThemePack.SPECTRUM2);
+    }
+
+    /// Localized appearance for theme selectors.
+    static String appearanceLabel(Spectrum2Appearance value, StudioMessages m) {
+        return switch (value) {
+            case LIGHT -> m.light();
+            case DARK -> m.dark();
+            case DARKEST -> m.darkest();
+            case HIGH_CONTRAST -> m.highContrast();
+        };
+    }
+
+    /// Localized accent for theme selectors.
+    static String accentLabel(Spectrum2Accent value, StudioMessages m) {
+        return switch (value) {
+            case BLUE -> m.accentBlue();
+            case INDIGO -> m.accentIndigo();
+            case PURPLE -> m.accentPurple();
+            case MAGENTA -> m.accentMagenta();
+            case RED -> m.accentRed();
+            case ORANGE -> m.accentOrange();
+            case GREEN -> m.accentGreen();
+        };
     }
 
     /// Resolves the localized default typography specimen string.

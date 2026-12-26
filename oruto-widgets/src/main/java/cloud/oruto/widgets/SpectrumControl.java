@@ -3,9 +3,13 @@ package cloud.oruto.widgets;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.core.control.*;
+import cloud.oruto.core.environment.Environment;
 import cloud.oruto.core.style.PseudoState;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.Canvas;
+import cloud.oruto.text.TextDirection;
+import cloud.oruto.text.TextLayoutResult;
+import cloud.oruto.text.WritingMode;
 import cloud.oruto.widgets.theme.*;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -69,11 +73,46 @@ public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Cont
     }
 
     /// Checks whether this control or any ancestor is disabled for visual and animation state.
-    final boolean isEffectivelyDisabled() {
+    public final boolean isEffectivelyDisabled() {
         for (cloud.oruto.core.component.@Nullable Widget w = this; w != null; w = w.parent()) {
             if (w.isDisabled()) return true;
         }
         return false;
+    }
+
+    /// Tests one transient state on this control.
+    public final boolean hasPseudoState(PseudoState state) {
+        return (pseudoStateMask() & state.mask()) != 0;
+    }
+
+    /// Tests one transient state on the specified part.
+    public final boolean hasPartPseudoState(PartId part, PseudoState state) {
+        return (partPseudoStateMask(part) & state.mask()) != 0;
+    }
+
+    /// Whether the inline axis runs vertically.
+    public final boolean isVerticalWriting() {
+        return environment().get(Environment.WRITING_MODE).isVertical();
+    }
+
+    /// Whether horizontal inline layout starts on the right.
+    public final boolean isRtlHorizontal() {
+        return !isVerticalWriting() && environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+    }
+
+    /// Shapes an unwrapped label using inherited writing mode and weight, or returns null without fonts.
+    public final @Nullable TextLayoutResult shapeText(String text, float fontSize) {
+        return shape(text, 0, environment().get(Environment.WRITING_MODE), fontSize);
+    }
+
+    /// Shapes an unwrapped label with an explicit font weight and writing mode, or returns null without fonts.
+    public final @Nullable TextLayoutResult shapeText(String text, int weight, WritingMode mode, float fontSize) {
+        return shape(text, 0, mode, fontSize, Float.POSITIVE_INFINITY, weight);
+    }
+
+    /// Draws the default keyboard focus indicator for a part or, with a null part, the entire control.
+    public final void paintFocusRing(Canvas canvas, Rect bounds, float radius, @Nullable PartId part) {
+        ring(canvas, bounds, radius, part);
     }
 
     /// Draws keyboard focus ring without overflowing clipped origins.

@@ -61,6 +61,27 @@ public final class Slider extends SpectrumControl<Slider> {
     public Slider wheelEnabled(boolean enabled) { wheel = enabled; return this; }
     public double value() { return Math.clamp(source.peek(), min, max); }
 
+    /// Inclusive lower endpoint.
+    public double min() { return min; }
+
+    /// Inclusive upper endpoint.
+    public double max() { return max; }
+
+    /// Snap interval, or zero for continuous values.
+    public double step() { return step; }
+
+    /// Whether tick marks are requested.
+    public boolean showTicks() { return ticks; }
+
+    /// Whether the value bubble is enabled.
+    public boolean showValueBubble() { return bubble; }
+
+    /// Current value formatted for display.
+    public String formattedValue() { return format.apply(value()); }
+
+    /// Whether a pointer is adjusting the value.
+    public boolean isDragging() { return pointer >= 0; }
+
     @Override protected void onMount() {
         super.onMount();
         watchPaint(source::get);

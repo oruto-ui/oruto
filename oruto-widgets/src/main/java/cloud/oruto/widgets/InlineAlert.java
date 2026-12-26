@@ -1,5 +1,6 @@
 package cloud.oruto.widgets;
 
+import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.core.component.*;
 import cloud.oruto.core.widgets.*;
 import cloud.oruto.core.environment.Environment;
@@ -66,7 +67,9 @@ public final class InlineAlert extends Component {
                 .controlStyle(ControlStyle.QUIET).leadingIcon(StandardIcon.CLOSE).semanticName("Dismiss"));
         var row = Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
-        var card = Box.create().child(row).style(s -> s.rounded(8).paddingInline(12).paddingBlock(10).borderWidth(1)
+        var card = Box.create().child(row).style(s -> s.paddingInline(12).paddingBlock(10).borderWidth(1)
+                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().radiusMd()))
+                .bind(StyleKey.SHADOW, () -> theme().metrics().alertShadow())
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(ToneColors.softFill(tone, theme())))
                 .bind(StyleKey.BORDER_COLOR, () -> ToneColors.softBorder(tone, theme())));
         var bar = Box.create().style(s -> s.rounded(1.5f).bind(StyleKey.BACKGROUND,

@@ -369,7 +369,7 @@ public final class DatePicker extends Component {
         }
 
         /// Shapes trigger text using the inherited font chain.
-        @Nullable cloud.oruto.text.TextLayoutResult shapeText(String text, float fontSize) {
+        @Nullable cloud.oruto.text.TextLayoutResult shapeReadout(String text, float fontSize) {
             return shape(text, 0L, WritingMode.HORIZONTAL_TB, fontSize);
         }
     }
@@ -479,7 +479,7 @@ public final class DatePicker extends Component {
             String shown = isPlaceholder ? c.owner.placeholder : value;
             float fontSize = c.theme().fontSize(c.owner.size);
             if (!shown.equals(cachedText) || fontSize != cachedSize) {
-                cachedLayout = c.shapeText(shown, fontSize);
+                cachedLayout = c.shapeReadout(shown, fontSize);
                 cachedText = shown;
                 cachedSize = fontSize;
             }
