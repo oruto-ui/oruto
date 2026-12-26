@@ -221,6 +221,7 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 
 - **Static Guardrails (`:oruto-arch-checks`)**: Runs in `< 1s` on OpenJDK 25 during `./gradlew check --configuration-cache`. Enforces module isolation, bans `invokeWithArguments` and uncached downcalls in native backends, validates every `META-INF/native-image/org.glavo.oruto/<module>/reachability-metadata.json` (schema, C ABI types, uniqueness, coverage of all 11 native backends and classpath resources), and requires constant `Class` literals for `ServiceLoader` calls with public zero-arg providers.
 - **Fast Regular Checks**: Neither `./gradlew check` nor `.github/workflows/ci.yml` invokes `native-image`.
+- **Experimental Web Image**: `./gradlew :oruto-wasm-smoke:wasmSmoke --configuration-cache` checks two software-rendered frames on both the JVM and Node.js. Use Oracle GraalVM with [Web Image](https://www.graalvm.org/latest/reference-manual/web-image/) (`GRAALVM_HOME` or `-Poruto.wasm.graalHome`), Binaryen's `wasm-as` on `PATH` or `-Poruto.wasm.binaryenBin`, and Node.js 24 or newer. The regular check runs only the JVM reference. The generated WasmGC module requires its JavaScript launcher.
 - **Opt-In GraalVM 25 Native Binary**: With `GRAALVM_HOME` set (or via `.github/workflows/native-image.yml` manually / on `v*` tags), run:
   ```sh
   ./gradlew :examples:gallery:buildNativeImage -Poruto.native.quick=true -Poruto.native.threads=4

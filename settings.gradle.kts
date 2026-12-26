@@ -30,5 +30,5 @@ includeIn(
     "oruto-gpu-d3d11", "oruto-gpu-vulkan", "oruto-gpu-metal", "oruto-gpu-gl",
     "oruto-tui", "oruto-tui-native", "oruto-output-spout"
 )
-includeIn("internal", "oruto-arch-checks", "oruto-benchmarks")
+includeIn("internal", "oruto-arch-checks", "oruto-benchmarks", "oruto-wasm-smoke")
 include(":examples:common", ":examples:gallery", ":examples:chat")
