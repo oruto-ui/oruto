@@ -87,6 +87,31 @@ val buildWebImage = tasks.register<BuildWebImageTask>("buildWebImage") {
     outputDir.set(layout.buildDirectory.dir("web-image"))
 }
 
+// Keep the compiler output available for fast iterations and size comparisons.
+val optimizeWeb = providers.gradleProperty("oruto.wasm.optimize").map { it.toBooleanStrict() }.orElse(false).get()
+val optimizeWebImage = tasks.register<Exec>("optimizeWebImage") {
+    group = "distribution"
+    description = "Minimize the gallery module with Binaryen before distribution."
+    val name = "oruto-gallery.js.wasm"
+    val source = buildWebImage.flatMap { it.outputDir.file(name) }
+    val target = layout.buildDirectory.file("optimized-web-image/$name")
+    val binary = if (System.getProperty("os.name").startsWith("Windows")) "wasm-opt.exe" else "wasm-opt"
+    val directory = providers.gradleProperty("oruto.wasm.binaryenBin").orNull
+    val optimizer = directory?.let { file(it).resolve(binary) }
+    if (optimizer != null) inputs.file(optimizer)
+    inputs.file(source)
+    outputs.file(target)
+    // Avoid introducing experimental instructions unsupported by standard WasmGC browsers.
+    val options = listOf("--enable-gc", "--enable-reference-types", "--enable-exception-handling",
+        "--enable-bulk-memory", "--enable-multivalue", "--enable-mutable-globals", "--enable-sign-ext",
+        "--enable-nontrapping-float-to-int", "-Oz")
+    inputs.property("options", options)
+    executable(optimizer?.absolutePath ?: binary)
+    args(source.get().asFile)
+    args(options)
+    args("-o", target.get().asFile)
+}
+
 val webGpuAssets = configurations.create("webGpuAssets") {
     isCanBeConsumed = false
 }
@@ -110,7 +135,11 @@ val webDistributions = fontPolicies.associateWith { policy ->
         group = if (release) "distribution" else "verification"
         description = "Assemble the browser-local gallery with the $policy font policy."
         inputs.property("fontPolicy", policy)
-        from(buildWebImage)
+        inputs.property("optimize", optimizeWeb)
+        from(buildWebImage) {
+            if (optimizeWeb) exclude("*.wasm")
+        }
+        if (optimizeWeb) from(optimizeWebImage)
         from(webGpuAssets)
         from(logomarks)
         from("src/wasm/web") {

@@ -27,6 +27,10 @@ Pass extra `native-image` flags to `buildWebImage` or `webDist` with `oruto.wasm
 
 When `oruto.wasm.args` is absent, Web Image uses `oruto.native.args`. Set `-Poruto.wasm.args=` to ignore shared flags. The gallery's required module and initialization options remain in effect.
 
+Use `-Poruto.wasm.optimize=true` to run Binaryen's `wasm-opt -Oz` when assembling distributions. Put it beside `wasm-as`. The original Web Image remains in `build/web-image`. Changing this flag alone does not recompile Java or rerun Native Image.
+
+Run `:examples:gallery:browserStartup` with the same build flags to measure the decoded Wasm size, navigation time through the first CPU frame and the browser's JavaScript heap estimate. The probe uses bundled fonts, a fresh browser profile and a local server. Compare several runs at the same viewport. The heap estimate excludes GPU allocations and does not measure total process memory.
+
 ### Font policy
 
 `SYSTEM_PREFERRED` is the default. The Gradle property `oruto.wasm.fontPolicy` selects the policy for `webDist`. This command builds a distribution that never queries system fonts.
