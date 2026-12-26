@@ -103,6 +103,12 @@ final class S2Drawing {
 
     /// Draws a separator followed by a focus stroke, moving both inside a clipped edge.
     static void focus(SpectrumControl<?> c, Canvas canvas, Rect clip, Rect box, float radius, @Nullable PartId part) {
+        focus(c, canvas, clip, box, radius, part, c.theme().palette().focusRing());
+    }
+
+    /// Draws the same inset focus outline in the selected part ink.
+    static void focus(SpectrumControl<?> c, Canvas canvas, Rect clip, Rect box, float radius,
+                      @Nullable PartId part, Color ink) {
         if (!(part == null ? c.hasPseudoState(PseudoState.FOCUS_VISIBLE)
                 : c.hasPartPseudoState(part, PseudoState.FOCUS_VISIBLE))) return;
         var p = c.theme().palette();
@@ -115,7 +121,7 @@ final class S2Drawing {
         if (outer.isEmpty()) return;
         float r = Math.min(radius + expansion, Math.min(outer.width(), outer.height()) / 2);
         border(canvas, outer.inset(width, width), Math.max(0, r - width), gap, p.surface());
-        border(canvas, outer, r, width, p.focusRing());
+        border(canvas, outer, r, width, ink);
     }
 
     /// Accent ink for an interactive selection.

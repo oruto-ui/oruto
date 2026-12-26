@@ -16,6 +16,11 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class ProgressBar extends Indicator<ProgressBar> {
+    /// Track supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.
+    public static final PartId TRACK = PartId.of("Track");
+    /// Indicator supports BACKGROUND and CORNER_RADII.
+    public static final PartId INDICATOR = PartId.of("Indicator");
+
     /// Application-owned or local fraction.
     private final ReadableFloatSignal source;
     /// Writable only for local progress.
@@ -119,17 +124,15 @@ public final class ProgressBar extends Indicator<ProgressBar> {
             float end = span * (c.cycles ? .34f : c.value());
             float x = box.centerX() - h / 2;
             float y = box.centerY() - h / 2;
-            var track = vertical ? RoundedRect.of(x, box.y(), h, span, h / 2)
-                    : RoundedRect.of(box.x(), y, span, h, h / 2);
-            canvas.fillRoundedRect(track, Brush.solid(p.surfaceActive()));
-            if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) {
-                canvas.strokeRoundedRect(track, 1f, Brush.solid(p.border()));
-            }
+            var track = c.partShape(TRACK, vertical ? RoundedRect.of(x, box.y(), h, span, h / 2)
+                    : RoundedRect.of(box.x(), y, span, h, h / 2));
+            canvas.fillRoundedRect(track, c.partBrush(TRACK, p.surfaceActive()));
+            c.strokePart(TRACK, canvas, track, theme.appearance() == ThemeAppearance.HIGH_CONTRAST, p.border());
             if (end > 0) {
                 float fillX = rtl ? box.maxX() - offset - end : box.x() + offset;
-                var fill = vertical ? RoundedRect.of(x, box.y() + offset, h, end, h / 2)
-                        : RoundedRect.of(fillX, y, end, h, h / 2);
-                var fillBrush = Brush.solid(c.isEffectivelyDisabled() ? p.textDisabled() : p.accent());
+                var fill = c.partShape(INDICATOR, vertical ? RoundedRect.of(x, box.y() + offset, h, end, h / 2)
+                        : RoundedRect.of(fillX, y, end, h, h / 2));
+                var fillBrush = c.partBrush(INDICATOR, c.isEffectivelyDisabled() ? p.textDisabled() : p.accent());
                 canvas.withClip(track, clip -> clip.fillRoundedRect(fill, fillBrush));
             }
         }

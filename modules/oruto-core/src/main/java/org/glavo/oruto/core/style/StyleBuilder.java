@@ -1,27 +1,29 @@
 package org.glavo.oruto.core.style;
 
-import org.glavo.oruto.text.TextOrientation;
-import org.glavo.oruto.text.Hyphens;
-
-import org.glavo.oruto.text.FontFeature;
-import org.glavo.oruto.text.FontSlant;
-import org.glavo.oruto.text.FontSynthesis;
-import org.glavo.oruto.text.TextDecoration;
-import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.style.StyleSheet.Layer;
 import org.glavo.oruto.core.style.StyleSheet.Rule;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Shadow;
+import org.glavo.oruto.spi.surface.CursorShape;
+import org.glavo.oruto.text.FontFeature;
+import org.glavo.oruto.text.FontSlant;
+import org.glavo.oruto.text.FontSynthesis;
+import org.glavo.oruto.text.Hyphens;
+import org.glavo.oruto.text.TextDecoration;
+import org.glavo.oruto.text.TextOrientation;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Builds declarations from low-priority defaults through explicit inline values.
 @SuppressWarnings("exports")
@@ -36,13 +38,19 @@ public final class StyleBuilder {
     /// Per-property motion independent of the winning declaration.
     private final Map<StyleKey<?>, TransitionSpec> transitions = new HashMap<>();
 
+    /// True inside a part, including its nested state and layer blocks.
+    private final boolean inPart;
+    /// Per-part accumulators, allocated only for part declarations.
+    private @Nullable Map<PartId, StyleBuilder> parts;
+
     /// Direct setters on the root builder are inline overrides.
     public StyleBuilder() {
-        this(Layer.INLINE, 0);
+        this(Layer.INLINE, 0, false);
     }
 
     /// Collects declarations with a common condition.
-    private StyleBuilder(Layer layer, int required) {
+    private StyleBuilder(Layer layer, int required, boolean inPart) {
+        this.inPart = inPart;
         this.layer = layer;
         this.required = required;
     }
@@ -65,7 +73,7 @@ public final class StyleBuilder {
         return block(Layer.THEME, required, body);
     }
 
-    /// Sets values below pseudo-state and inline rules.
+    /// Sets values above theme defaults and below inline rules.
     public StyleBuilder variant(Consumer<StyleBuilder> body) {
         return block(Layer.VARIANT, required, body);
     }
@@ -78,7 +86,7 @@ public final class StyleBuilder {
     /// Matches every bit in the mask. More specific combinations win within the same layer.
     public StyleBuilder pseudo(int mask, Consumer<StyleBuilder> body) {
         if (mask == 0) throw new IllegalArgumentException("Empty pseudo-state condition");
-        return block(layer == Layer.FORCED ? layer : Layer.PSEUDO, required | mask, body);
+        return block(layer, required | mask, body);
     }
 
     /// Forces values over inline overrides when high contrast is enabled.
@@ -88,17 +96,52 @@ public final class StyleBuilder {
 
     /// Appends a successful declaration block atomically.
     private StyleBuilder block(Layer layer, int mask, Consumer<StyleBuilder> body) {
-        var nested = new StyleBuilder(layer, mask);
+        var nested = new StyleBuilder(layer, mask, inPart);
         body.accept(nested);
+        append(nested);
+        return this;
+    }
+
+    /// Targets one control part under the enclosing layer and state conditions.
+    /// Part blocks cannot be nested.
+    public StyleBuilder part(PartId part, Consumer<StyleBuilder> body) {
+        Objects.requireNonNull(part);
+        Objects.requireNonNull(body);
+        if (inPart) throw new IllegalStateException("Nested part style blocks are not supported");
+        var nested = new StyleBuilder(layer, required, true);
+        body.accept(nested);
+        appendPart(part, nested);
+        return this;
+    }
+
+    /// Combines repeated declarations without retaining a caller-owned builder.
+    private void appendPart(PartId part, StyleBuilder nested) {
+        if (nested.rules.isEmpty() && nested.transitions.isEmpty()) return;
+        if (parts == null) parts = new IdentityHashMap<>();
+        parts.computeIfAbsent(part, id -> new StyleBuilder(layer, required, true)).append(nested);
+    }
+
+    /// Keeps source order for ties and the last transition per key.
+    private void append(StyleBuilder nested) {
         rules.addAll(nested.rules);
         transitions.putAll(nested.transitions);
-        return this;
+        if (nested.parts != null) nested.parts.forEach(this::appendPart);
     }
 
     /// Applies a transition to changes from any layer of this sheet.
     public StyleBuilder transition(StyleKey<?> key, TransitionSpec spec) {
         transitions.put(Objects.requireNonNull(key), Objects.requireNonNull(spec));
         return this;
+    }
+
+    /// Sets the background brush.
+    public StyleBuilder background(Brush brush) {
+        return bg(brush);
+    }
+
+    /// Sets a solid background.
+    public StyleBuilder background(Color color) {
+        return bg(color);
     }
 
     /// Sets the background brush.
@@ -194,7 +237,12 @@ public final class StyleBuilder {
 
     /// Takes an immutable snapshot.
     public StyleSheet build() {
-        return rules.isEmpty() && transitions.isEmpty() ? StyleSheet.EMPTY : new StyleSheet(rules, transitions);
+        if (parts == null) {
+            return rules.isEmpty() && transitions.isEmpty() ? StyleSheet.EMPTY : new StyleSheet(rules, transitions, Map.of());
+        }
+        var sheets = new IdentityHashMap<PartId, StyleSheet>();
+        parts.forEach((part, builder) -> sheets.put(part, builder.build()));
+        return new StyleSheet(rules, transitions, sheets);
     }
 
     /// Replaces the local OpenType switches.

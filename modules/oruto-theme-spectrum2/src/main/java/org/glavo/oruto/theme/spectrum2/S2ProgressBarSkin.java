@@ -3,13 +3,13 @@ package org.glavo.oruto.theme.spectrum2;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.*;
-import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.widgets.ProgressBar;
 import org.glavo.oruto.widgets.theme.ControlSize;
 import org.glavo.oruto.widgets.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+import static org.glavo.oruto.widgets.ProgressBar.*;
 
 /// Slim pill track with a moving indeterminate segment.
 @NotNullByDefault
@@ -28,13 +28,13 @@ final class S2ProgressBarSkin implements ControlSkin<ProgressBar> {
         var track = slot(c, box, 0, width, height);
         float span = width * (c.isIndeterminate() ? .34f : c.value());
         float start = c.isIndeterminate() ? (width - span) * (float) (.5 - .5 * Math.cos(Math.TAU * c.phase())) : 0;
-        var shape = rounded(track, 3);
-        canvas.fillRoundedRect(shape, Brush.solid(p.surfaceActive()));
+        var shape = c.partShape(TRACK, rounded(track, 3));
+        canvas.fillRoundedRect(shape, c.partBrush(TRACK, p.surfaceActive()));
         if (span > 0) {
-            var bar = rounded(slot(c, track, start, span, height), 3);
+            var bar = c.partShape(INDICATOR, rounded(slot(c, track, start, span, height), 3));
             canvas.withClip(shape, clip -> clip.fillRoundedRect(bar,
-                    Brush.solid(c.isEffectivelyDisabled() ? p.textDisabled() : p.accent())));
+                    c.partBrush(INDICATOR, c.isEffectivelyDisabled() ? p.textDisabled() : p.accent())));
         }
-        if (c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST) border(canvas, track, 3, 1, p.border());
+        c.paintPartBorder(TRACK, canvas, shape, c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST ? 1 : 0, p.border());
     }
 }

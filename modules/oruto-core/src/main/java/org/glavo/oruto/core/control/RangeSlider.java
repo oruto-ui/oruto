@@ -1,10 +1,9 @@
 package org.glavo.oruto.core.control;
 
-import org.glavo.oruto.core.style.StyleSheet;
-import org.glavo.oruto.core.style.StyleBuilder;
-import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -25,11 +24,14 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
+import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.SolidBrush;
 import org.glavo.oruto.spi.host.ColorScheme;
+import org.glavo.oruto.spi.surface.CursorShape;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -64,12 +66,23 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
     /// Preserves cursor feedback when the application customizes other properties.
     @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
 
-    /// Stable identity of the lower endpoint.
+    /// Lower endpoint supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH, FOREGROUND, SHADOW and OPACITY.
     public static final PartId LOWER_THUMB = PartId.of("Lower");
-    /// Stable identity of the upper endpoint.
+    /// Upper endpoint supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH, FOREGROUND, SHADOW and OPACITY.
     public static final PartId UPPER_THUMB = PartId.of("Upper");
-    /// Stable identity of the rail.
+    /// Rail supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.
     public static final PartId TRACK = PartId.of("Track");
+    /// Selected interval supports BACKGROUND and CORNER_RADII.
+    public static final PartId INDICATOR = PartId.of("Indicator");
+
+    /// Each thumb owns its interaction states. The rail and fill share focus-within.
+    @Override protected int effectivePartPseudoStateMask(PartId part) {
+        int mask = partPseudoStateMask(part);
+        boolean disabled = disabledForParts();
+        if (part == LOWER_THUMB || part == UPPER_THUMB) disabled |= isPartDisabled(part);
+        else mask |= pseudoStateMask() & PseudoState.FOCUS_WITHIN.mask();
+        return disabled ? mask | PseudoState.DISABLED.mask() : mask;
+    }
 
     /// Atomic pair used by both controlled and local models.
     @NotNullByDefault
@@ -380,18 +393,40 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
                     trackBase.alpha() * 0.45f) : trackBase;
             var activeColor = disabled ? Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), 0.45f)
                     : accent;
-            canvas.fillRect(rail, Brush.solid(trackColor));
-            canvas.fillRect(new Rect(low.centerX(), rail.y(), Math.max(0, high.centerX() - low.centerX()), rail.height()),
-                    Brush.solid(activeColor));
-            draw(lowMask, lowDisabled, hc, accent, ringColor, canvas, low);
-            draw(highMask, highDisabled, hc, accent, ringColor, canvas, high);
+            fill(c, TRACK, canvas, rail, trackColor);
+            fill(c, INDICATOR, canvas, new Rect(low.centerX(), rail.y(),
+                    Math.max(0, high.centerX() - low.centerX()), rail.height()), activeColor);
+            if (c.partBorderWidth(TRACK, 0) > 0) {
+                c.paintPartBorder(TRACK, canvas, RoundedRect.of(rail, c.partPresented(TRACK,
+                        StyleKey.CORNER_RADII, CornerRadii.ZERO)), 0, accent);
+            }
+            thumb(c, LOWER_THUMB, lowMask, lowDisabled, hc, accent, ringColor, canvas, low);
+            thumb(c, UPPER_THUMB, highMask, highDisabled, hc, accent, ringColor, canvas, high);
+        }
+
+        /// Keeps the rectangular fast path for square rails.
+        private static void fill(RangeSlider c, PartId part, Canvas canvas, Rect bounds, Color fallback) {
+            var radii = c.partPresented(part, StyleKey.CORNER_RADII, CornerRadii.ZERO);
+            var brush = c.partBrush(part, fallback);
+            if (radii.isZero()) canvas.fillRect(bounds, brush);
+            else canvas.fillRoundedRect(RoundedRect.of(bounds, radii), brush);
+        }
+
+        /// Applies opacity once to the entire thumb including its focus ring.
+        private static void thumb(RangeSlider c, PartId part, int state, boolean disabled, boolean hc,
+                                  Color accent, Color ring, Canvas canvas, Rect box) {
+            @Nullable Float opacity = c.partPresentedOrNull(part, StyleKey.OPACITY);
+            if (opacity == null || opacity >= 1) draw(c, part, state, disabled, hc, accent, ring, canvas, box);
+            else if (opacity > 0) canvas.withOpacity(opacity,
+                    layer -> draw(c, part, state, disabled, hc, accent, ring, layer, box));
         }
 
         /// A focus ring is independent of press and hover feedback.
-        private static void draw(int state, boolean disabled, boolean hc, Color accent, Color ringColor,
+        private static void draw(RangeSlider c, PartId part, int state, boolean disabled, boolean hc, Color accent, Color ringColor,
                                  Canvas canvas, Rect box) {
             float radius = box.width() / 2;
             if (radius == 0) return;
+            ringColor = c.partInk(part, ringColor);
             boolean down = (state & PseudoState.PRESSED.mask()) != 0;
             boolean hover = (state & PseudoState.HOVERED.mask()) != 0;
             if ((state & PseudoState.EDITED.mask()) != 0 && !disabled) {
@@ -404,8 +439,9 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
                     : down ? shade(accent, 0.72f)
                     : hover ? shade(accent, 1.15f)
                     : accent;
-            canvas.fillCircle(box.centerX(), box.centerY(), radius, Brush.solid(fill));
-            if (hc && !disabled) {
+            c.paintPartCircle(part, canvas, box, fill, 0, ringColor, null);
+            if (hc && !disabled && !c.hasPartStyle(part, StyleKey.BORDER_COLOR)
+                    && !c.hasPartStyle(part, StyleKey.BORDER_WIDTH)) {
                 canvas.strokeCircle(box.centerX(), box.centerY(), radius, 1f, Brush.solid(ringColor));
             }
         }

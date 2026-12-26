@@ -1,6 +1,9 @@
 package org.glavo.oruto.core.control;
 
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
@@ -21,7 +24,9 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.TableTag;
+import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextAlign;
 import org.glavo.oruto.text.TextLayoutConstraints;
@@ -160,6 +165,91 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         return Objects.requireNonNull(snapshot.entry(this, null));
     }
 
+    /// Whether this control or an ancestor disables part interactions.
+    protected final boolean disabledForParts() {
+        for (@Nullable Widget node = this; node != null; node = node.parent()) {
+            if (node.isDisabled()) return true;
+        }
+        return false;
+    }
+
+    /// Visual parts normally share their owner's state.
+    @Override protected int effectivePartPseudoStateMask(PartId part) {
+        int mask = pseudoStateMask() | partPseudoStateMask(part);
+        return disabledForParts() || isPartDisabled(part) ? mask | PseudoState.DISABLED.mask() : mask;
+    }
+
+    /// Current presentation or the skin's natural value.
+    public final <T> T partPresented(PartId part, StyleKey<T> key, T fallback) {
+        @Nullable T value = partPresentedOrNull(part, key);
+        return value == null ? fallback : value;
+    }
+
+    /// Destination or the skin's natural value.
+    public final <T> T partTarget(PartId part, StyleKey<T> key, T fallback) {
+        @Nullable T value = partTargetOrNull(part, key);
+        return value == null ? fallback : value;
+    }
+
+    /// Resolves a background without constructing an unused solid brush.
+    public final Brush partBrush(PartId part, Color fallback) {
+        @Nullable var brush = partPresentedOrNull(part, StyleKey.BACKGROUND);
+        return brush == null ? Brush.solid(fallback) : brush;
+    }
+
+    /// Resolves foreground ink for a label, glyph or focus ring.
+    public final Color partInk(PartId part, Color fallback) {
+        return partPresented(part, StyleKey.FOREGROUND, fallback);
+    }
+
+    /// Reuses the skin's outline when no corner override applies.
+    public final RoundedRect partShape(PartId part, RoundedRect fallback) {
+        @Nullable var radii = partPresentedOrNull(part, StyleKey.CORNER_RADII);
+        return radii == null ? fallback : RoundedRect.of(fallback.bounds(), radii);
+    }
+
+    /// Resolves a stroke thickness. An explicit color enables a one-unit stroke on unbordered parts.
+    public final float partBorderWidth(PartId part, float fallback) {
+        @Nullable var width = partPresentedOrNull(part, StyleKey.BORDER_WIDTH);
+        if (width != null) return Math.max(0, width);
+        return fallback == 0 && hasPartStyle(part, StyleKey.BORDER_COLOR) ? 1 : fallback;
+    }
+
+    /// Draws a part border inside its silhouette.
+    public final void paintPartBorder(PartId part, Canvas canvas, RoundedRect shape, float width, Color color) {
+        width = partBorderWidth(part, width);
+        if (width <= 0) return;
+        var brush = Brush.solid(partPresented(part, StyleKey.BORDER_COLOR, color));
+        float half = width / 2;
+        var bounds = shape.bounds().inset(half, half);
+        if (bounds.isEmpty()) {
+            canvas.fillRoundedRect(shape, brush);
+            return;
+        }
+        var r = shape.radii();
+        var inner = new CornerRadii(Math.max(0, r.topLeft() - half), Math.max(0, r.topRight() - half),
+                Math.max(0, r.bottomRight() - half), Math.max(0, r.bottomLeft() - half));
+        canvas.strokeRoundedRect(RoundedRect.of(bounds, inner), width, brush);
+    }
+
+    /// Draws a circular part with independently optional shadow and inner stroke.
+    public final void paintPartCircle(PartId part, Canvas canvas, Rect box, Color fill,
+                                      float width, Color border, @Nullable Shadow shadow) {
+        @Nullable var custom = partPresentedOrNull(part, StyleKey.SHADOW);
+        if (custom != null) shadow = custom;
+        float radius = box.width() / 2;
+        float x = box.centerX(), y = box.centerY();
+        if (shadow != null && !shadow.inset()) canvas.drawShadow(RoundedRect.of(box, CornerRadii.all(radius)), shadow);
+        canvas.fillCircle(x, y, radius, partBrush(part, fill));
+        if (shadow != null && shadow.inset()) canvas.drawShadow(RoundedRect.of(box, CornerRadii.all(radius)), shadow);
+        width = partBorderWidth(part, width);
+        if (width > 0) {
+            var stroke = Brush.solid(partPresented(part, StyleKey.BORDER_COLOR, border));
+            if (width >= radius) canvas.fillCircle(x, y, radius, stroke);
+            else canvas.strokeCircle(x, y, radius - width / 2, width, stroke);
+        }
+    }
+
     /// Independent state of one part or zero before its first interaction.
     public final int partPseudoStateMask(PartId part) {
         return states == null ? 0 : states.getOrDefault(part, 0);
@@ -177,6 +267,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
             if (states == null) states = new IdentityHashMap<>();
             states.put(part, next);
         }
+        if (hasStyledPart(part)) markDirty(DirtyDomain.STYLE);
         markDirty(DirtyDomain.PAINT);
         markDirty(DirtyDomain.SEMANTICS);
     }

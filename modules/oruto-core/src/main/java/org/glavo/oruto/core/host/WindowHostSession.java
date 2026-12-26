@@ -592,7 +592,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 @Nullable var capture = ui.inputDispatcher().capturedTarget(hover.pointerId());
                 @Nullable var entry = capture == null ? hits.hitTest(hover.x(), hover.y(), hover.kind())
                         : hits.entry(capture.widget(), capture.partId());
-                if (entry != null) next = entry.widget().cursorShape(entry.disabled(), capture != null);
+                if (entry != null) next = entry.widget().cursorShape(entry.partId(), entry.disabled(), capture != null);
             }
         }
         if (next != lastCursor) {

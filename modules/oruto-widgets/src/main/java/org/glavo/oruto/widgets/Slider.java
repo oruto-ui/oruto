@@ -24,6 +24,22 @@ import java.util.function.*;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Slider extends SpectrumControl<Slider> implements FocusEditable {
+    /// Track supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.
+    public static final PartId TRACK = PartId.of("Track");
+    /// Indicator supports BACKGROUND and CORNER_RADII.
+    public static final PartId INDICATOR = PartId.of("Indicator");
+    /// Thumb supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH, FOREGROUND and SHADOW.
+    public static final PartId THUMB = PartId.of("Thumb");
+    /// Value bubble supports BACKGROUND, FOREGROUND and CORNER_RADII.
+    public static final PartId VALUE_BUBBLE = PartId.of("ValueBubble");
+
+    /// Keeps the drag cursor when an application supplies a local sheet.
+    private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.GRAB)
+            .pseudo(PseudoState.PRESSED, p -> p.cursor(CursorShape.GRABBING)).build();
+
+    /// Supplies the default grab and drag cursors.
+    @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
+
     /// The enabled slider edits as a single stop.
     @Override public boolean supportsEditMode(@Nullable PartId part) {
         return part == null && !isEffectivelyDisabled();
@@ -56,7 +72,6 @@ public final class Slider extends SpectrumControl<Slider> implements FocusEditab
         local = external == null ? Signal.of(snap(initial)) : null;
         source = external == null ? java.util.Objects.requireNonNull(local) : external;
         change = listener;
-        style(s -> s.cursor(CursorShape.GRAB).pseudo(PseudoState.PRESSED, p -> p.cursor(CursorShape.GRABBING)));
     }
 
     public static Slider of(double min, double max, double step, double initial) {
@@ -206,11 +221,14 @@ public final class Slider extends SpectrumControl<Slider> implements FocusEditab
             float x = v ? box.centerX() : box.x() + 10 + pos;
             float y = v ? box.y() + 10 + pos : box.centerY();
             var accent = Brush.solid(c.isEffectivelyDisabled() ? p.textDisabled() : p.accent());
-            canvas.fillRoundedRect(v ? RoundedRect.of(x - 2, box.y() + 10, 4, length, 2)
-                    : RoundedRect.of(box.x() + 10, y - 2, length, 4, 2),
-                    Brush.solid(theme.appearance() == ThemeAppearance.HIGH_CONTRAST ? p.border() : p.surfaceActive()));
-            canvas.fillRoundedRect(v ? RoundedRect.of(x - 2, y, 4, length * t, 2)
-                    : RoundedRect.of(reverse ? x : box.x() + 10, y - 2, length * t, 4, 2), accent);
+            var track = c.partShape(TRACK, v ? RoundedRect.of(x - 2, box.y() + 10, 4, length, 2)
+                    : RoundedRect.of(box.x() + 10, y - 2, length, 4, 2));
+            canvas.fillRoundedRect(track, c.partBrush(TRACK,
+                    theme.appearance() == ThemeAppearance.HIGH_CONTRAST ? p.border() : p.surfaceActive()));
+            canvas.fillRoundedRect(c.partShape(INDICATOR, v ? RoundedRect.of(x - 2, y, 4, length * t, 2)
+                    : RoundedRect.of(reverse ? x : box.x() + 10, y - 2, length * t, 4, 2)),
+                    c.partPresented(INDICATOR, StyleKey.BACKGROUND, accent));
+            c.paintPartBorder(TRACK, canvas, track, 0, p.border());
             double count = (c.max - c.min) / c.step;
             if (c.ticks && count > 0 && count <= 24) {
                 for (int i = 0; i <= count; i++) {
@@ -221,17 +239,17 @@ public final class Slider extends SpectrumControl<Slider> implements FocusEditab
             }
             float r = (c.pseudoStateMask() & (PseudoState.HOVERED.mask() | PseudoState.PRESSED.mask())) != 0 ? 9 : 8;
             var thumb = new Rect(x - r, y - r, 2 * r, 2 * r);
-            canvas.drawShadow(RoundedRect.of(thumb.x(), thumb.y(), 2 * r, 2 * r, r), theme.metrics().elevationSm());
-            canvas.fillCircle(x, y, r, Brush.solid(p.surfaceElevated()));
-            canvas.strokeCircle(x, y, r - 1, 2, accent);
-            c.ring(canvas, thumb, r, null);
+            c.paintPartCircle(THUMB, canvas, thumb, p.surfaceElevated(), 2,
+                    c.isEffectivelyDisabled() ? p.textDisabled() : p.accent(), theme.metrics().elevationSm());
+            c.ring(canvas, thumb, r, null, c.partInk(THUMB, p.focusRing()));
             if (!c.isOverlay()) return;
             var label = c.shape(c.format.apply(c.value()), 0, WritingMode.HORIZONTAL_TB, theme.fontSize(ControlSize.S));
             if (label == null) return;
             float w = label.extent().width(), h = label.extent().height();
             float left = v ? x + 20 : x - w / 2, top = v ? y - h / 2 : y - 18 - h;
-            canvas.fillRoundedRect(RoundedRect.of(left - 6, top - 3, w + 12, h + 6, 6), accent);
-            canvas.drawGlyphRuns(label.glyphRuns(), left, top, Brush.solid(p.onAccent()));
+            canvas.fillRoundedRect(c.partShape(VALUE_BUBBLE, RoundedRect.of(left - 6, top - 3, w + 12, h + 6, 6)),
+                    c.partPresented(VALUE_BUBBLE, StyleKey.BACKGROUND, accent));
+            canvas.drawGlyphRuns(label.glyphRuns(), left, top, Brush.solid(c.partInk(VALUE_BUBBLE, p.onAccent())));
         }
     }
 }

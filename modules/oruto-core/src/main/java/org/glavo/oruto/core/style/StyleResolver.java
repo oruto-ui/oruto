@@ -1,13 +1,17 @@
 package org.glavo.oruto.core.style;
 
 import org.glavo.oruto.base.reactive.EffectScope;
+import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.StyleSheet.Layer;
 import org.glavo.oruto.core.style.StyleSheet.Rule;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.ToIntFunction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -93,6 +97,13 @@ public final class StyleResolver implements AutoCloseable {
         }
     }
 
+    /// Part identity, absent on the owning widget resolver.
+    private final @Nullable PartId part;
+    /// Active declarations scoped to this resolver.
+    private StyleSheet theme = StyleSheet.EMPTY, policy = StyleSheet.EMPTY;
+    /// Independent caches for declared parts only.
+    private @Nullable Map<PartId, StyleResolver> partResolvers;
+
     /// Control defaults below all application rules.
     private final StyleSheet defaults;
     /// Widget-local rules.
@@ -121,6 +132,13 @@ public final class StyleResolver implements AutoCloseable {
 
     /// Keeps control defaults available across application sheet replacements.
     public StyleResolver(StyleSheet sheet, EffectScope scope, Runnable invalidate, StyleSheet defaults) {
+        this(sheet, scope, invalidate, defaults, null);
+    }
+
+    /// Part resolvers use the mount lifetime without inheriting widget properties.
+    private StyleResolver(StyleSheet sheet, EffectScope scope, Runnable invalidate, StyleSheet defaults,
+                          @Nullable PartId part) {
+        this.part = part;
         this.defaults = defaults;
         this.sheet = Objects.requireNonNull(sheet);
         this.owner = Objects.requireNonNull(scope);
@@ -131,13 +149,10 @@ public final class StyleResolver implements AutoCloseable {
 
     /// Resolves a transition spec from local sheet, active theme, or control defaults.
     private @Nullable TransitionSpec transition(StyleKey<?> key) {
-        @Nullable TransitionSpec local = sheet.transitions.get(key);
-        if (local != null) return local;
-        if (environment != null) {
-            @Nullable TransitionSpec themed = environment.get(StyleSheet.THEME).transitions.get(key);
-            if (themed != null) return themed;
-        }
-        return defaults.transitions.get(key);
+        @Nullable TransitionSpec spec = policy.transitions.get(key);
+        if (spec == null) spec = sheet.transitions.get(key);
+        if (spec == null) spec = theme.transitions.get(key);
+        return spec != null ? spec : defaults.transitions.get(key);
     }
 
     /// Disconnects outgoing bindings immediately and retains presentation until the next resolution.
@@ -146,6 +161,9 @@ public final class StyleResolver implements AutoCloseable {
         if (sheet == next) return;
         sheet = Objects.requireNonNull(next);
         environment = null;
+        if (partResolvers != null) {
+            partResolvers.forEach((id, child) -> child.replace(next.partSheet(id)));
+        }
         for (var slot : slots.values()) {
             slot.detach();
             slot.winner = null;
@@ -178,7 +196,12 @@ public final class StyleResolver implements AutoCloseable {
         for (var slot : slots.values()) slot.winner = null;
         boolean forced = env.get(Environment.HIGH_CONTRAST);
         for (var rule : defaults.rules) consider(rule, forced, -1);
-        var theme = env.get(StyleSheet.THEME);
+        theme = env.get(StyleSheet.THEME);
+        policy = forced ? env.get(StyleSheet.FORCED_COLORS) : StyleSheet.EMPTY;
+        if (part != null) {
+            theme = theme.partSheet(part);
+            policy = policy.partSheet(part);
+        }
         for (var rule : theme.rules) {
             if (rule.required() == 0 && rule.key().inherited() && parent != null && parent.environment != null
                     && parent.environment.get(StyleSheet.THEME) == theme) {
@@ -189,19 +212,81 @@ public final class StyleResolver implements AutoCloseable {
         }
         for (var rule : sheet.rules) consider(rule, forced, 1);
         if (forced) {
-            for (var rule : env.get(StyleSheet.FORCED_COLORS).rules) consider(rule, true, 2);
+            for (var rule : policy.rules) consider(rule, true, 2);
         }
     }
 
     /// Resolves targets first, then advances presentations. Returns changed dirty-domain bits.
     public int resolve(Environment env, int pseudoStateMask, long frameTimeNanos, @Nullable StyleResolver parent) {
+        return resolve(env, pseudoStateMask, frameTimeNanos, parent, null);
+    }
+
+    /// Whether part state is needed for this environment and local sheet.
+    public boolean needsPartStates(Environment env) {
+        if (environment == env) return partResolvers != null;
+        return defaults.hasParts() || sheet.hasParts() || env.get(StyleSheet.THEME).hasParts()
+                || env.get(Environment.HIGH_CONTRAST) && env.get(StyleSheet.FORCED_COLORS).hasParts();
+    }
+
+    /// Resolves widget declarations and the state of each declared part at the same time.
+    public int resolve(Environment env, int pseudoStateMask, long frameTimeNanos, @Nullable StyleResolver parent,
+                       @Nullable ToIntFunction<PartId> partStateMask) {
+        int mask = resolveValues(env, pseudoStateMask, frameTimeNanos, parent);
+        if (partResolvers == null) return mask;
+        for (var entry : partResolvers.entrySet()) {
+            var child = entry.getValue();
+            int states = partStateMask == null ? pseudoStateMask : partStateMask.applyAsInt(entry.getKey());
+            int changes = child.resolveValues(env, states, frameTimeNanos, null);
+            mask |= changes;
+            if (changes != 0) mask |= DirtyDomain.PAINT.mask();
+            animating |= child.isAnimating();
+        }
+        return mask;
+    }
+
+    /// Reconciles identities only after a sheet or environment change.
+    private int reconcileParts() {
+        if (!defaults.hasParts() && !theme.hasParts() && !sheet.hasParts() && !policy.hasParts()) {
+            if (partResolvers == null) return 0;
+            closeParts();
+            return DirtyDomain.PAINT.mask();
+        }
+        if (partResolvers == null) partResolvers = new IdentityHashMap<>();
+        int mask = 0;
+        for (var entries = partResolvers.entrySet().iterator(); entries.hasNext();) {
+            var entry = entries.next();
+            var id = entry.getKey();
+            if (defaults.parts.containsKey(id) || theme.parts.containsKey(id)
+                    || sheet.parts.containsKey(id) || policy.parts.containsKey(id)) continue;
+            entry.getValue().close();
+            entries.remove();
+            mask |= DirtyDomain.PAINT.mask();
+        }
+        for (var source : List.of(defaults, theme, sheet, policy)) {
+            for (var id : source.parts.keySet()) {
+                if (!partResolvers.containsKey(id)) {
+                    partResolvers.put(id, new StyleResolver(sheet.partSheet(id), owner, invalidate, defaults.partSheet(id), id));
+                }
+            }
+        }
+        return mask;
+    }
+
+    /// Resolves one set of slots without traversing part declarations.
+    private int resolveValues(Environment env, int pseudoStateMask, long frameTimeNanos, @Nullable StyleResolver parent) {
         if (closed || owner.isDisposed()) throw new IllegalStateException("Detached style resolver");
-        if (this.parent != parent || (environment != env && !Objects.equals(environment, env))
-                || states != pseudoStateMask) {
+        int mask = 0;
+        boolean changed = environment != env && !Objects.equals(environment, env);
+        if (this.parent != parent || changed || states != pseudoStateMask) {
             this.parent = parent;
             environment = env;
             states = pseudoStateMask;
             select(env);
+            if (changed) {
+                for (var key : theme.transitions.keySet()) slot(key);
+                for (var key : policy.transitions.keySet()) slot(key);
+                if (part == null) mask |= reconcileParts();
+            }
         }
         // Cache inherited layout and ink inputs once per node, including intermediate wrappers.
         if (parent != null) {
@@ -212,14 +297,15 @@ public final class StyleResolver implements AutoCloseable {
                 if (key.inherited()) slot(key);
             }
         }
-        for (var key : env.get(StyleSheet.THEME).transitions.keySet()) slot(key);
         for (var slot : slots.values()) slot.evaluate(this);
         boolean reduced = env.get(Environment.REDUCED_MOTION);
-        int mask = 0;
         animating = false;
         for (var entries = slots.values().iterator(); entries.hasNext();) {
             var slot = entries.next();
+            // A newly explicit key can match its type default yet replace a different skin fallback.
+            boolean present = part != null && (slot.hadLocalWinner || slot.track.active());
             mask |= slot.present(this, frameTimeNanos, reduced);
+            if (part != null && present != (slot.winner != null || slot.track.active())) mask |= DirtyDomain.PAINT.mask();
             animating |= slot.track.active();
             if (slot.winner == null && !slot.key.inherited() && transition(slot.key) == null) {
                 entries.remove();
@@ -228,11 +314,51 @@ public final class StyleResolver implements AutoCloseable {
         return mask;
     }
 
+    /// Whether any contributing sheet targets this identity.
+    public boolean hasPart(PartId id) {
+        return partResolvers != null && partResolvers.containsKey(id);
+    }
+
+    /// Whether the skin should use a declaration or in-flight presentation instead of its fallback.
+    public boolean hasPartValue(PartId id, StyleKey<?> key) {
+        return partSlot(id, key) != null;
+    }
+
+    /// Keys retain the type of the slot created for them.
+    @SuppressWarnings("unchecked")
+    private <T> @Nullable Slot<T> partSlot(PartId id, StyleKey<T> key) {
+        @Nullable var child = partResolvers == null ? null : partResolvers.get(id);
+        if (child == null) return null;
+        @Nullable Slot<T> slot = (Slot<T>) child.slots.get(key);
+        return slot != null && (slot.winner != null || slot.track.active()) ? slot : null;
+    }
+
+    /// Sampled value, or null when the skin supplies the value.
+    public <T> @Nullable T partPresentedOrNull(PartId id, StyleKey<T> key) {
+        @Nullable var slot = partSlot(id, key);
+        return slot == null ? null : slot.track.presented;
+    }
+
+    /// Destination, or null when the skin supplies the value.
+    public <T> @Nullable T partTargetOrNull(PartId id, StyleKey<T> key) {
+        @Nullable var slot = partSlot(id, key);
+        return slot == null ? null : slot.track.target;
+    }
+
+    /// Immutable snapshot of each declared part's active values.
+    public @Unmodifiable Map<PartId, @Unmodifiable List<StyleInspection>> inspectParts() {
+        if (partResolvers == null) return Map.of();
+        var snapshot = new IdentityHashMap<PartId, @Unmodifiable List<StyleInspection>>();
+        partResolvers.forEach((id, child) -> snapshot.put(id, child.inspect()));
+        return Map.copyOf(snapshot);
+    }
+
     /// Snapshots cached samples without evaluating bindings or advancing transitions.
     public @Unmodifiable List<StyleInspection> inspect() {
         var entries = new LinkedHashMap<StyleKey<?>, StyleInspection>();
         for (var slot : slots.values()) {
             @Nullable var winner = slot.winner;
+            if (part != null && winner == null && !slot.track.active()) continue;
             var origin = winner == null ? StyleOrigin.DEFAULT :
                     slot.priority < 0 ? StyleOrigin.CONTROL_DEFAULT : StyleOrigin.APPLICATION;
             entries.put(slot.key, new StyleInspection(slot.key, origin, winner != null && winner.dynamic(),
@@ -286,11 +412,19 @@ public final class StyleResolver implements AutoCloseable {
         return presented ? slot.track.presented : slot.track.target;
     }
 
+    /// Releases all part-local binding scopes.
+    private void closeParts() {
+        if (partResolvers == null) return;
+        for (var child : partResolvers.values()) child.close();
+        partResolvers = null;
+    }
+
     /// Cancels active subscriptions without disposing the widget's mount.
     @Override
     public void close() {
         if (closed) return;
         closed = true;
+        closeParts();
         for (var slot : slots.values()) slot.detach();
         slots.clear();
         animating = false;

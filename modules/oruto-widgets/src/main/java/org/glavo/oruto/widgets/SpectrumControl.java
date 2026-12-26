@@ -1,10 +1,12 @@
 package org.glavo.oruto.widgets;
 
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.PseudoState;
+import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
@@ -74,10 +76,13 @@ public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Cont
 
     /// Checks whether this control or any ancestor is disabled for visual and animation state.
     public final boolean isEffectivelyDisabled() {
-        for (org.glavo.oruto.core.component.@Nullable Widget w = this; w != null; w = w.parent()) {
-            if (w.isDisabled()) return true;
-        }
-        return false;
+        return disabledForParts();
+    }
+
+    /// Strokes a centered track outline, including the high-contrast default.
+    final void strokePart(PartId part, Canvas canvas, RoundedRect track, boolean outlined, Color color) {
+        float width = partBorderWidth(part, outlined ? 1 : 0);
+        if (width > 0) canvas.strokeRoundedRect(track, width, Brush.solid(partPresented(part, StyleKey.BORDER_COLOR, color)));
     }
 
     /// Tests one transient state on this control.
@@ -117,6 +122,12 @@ public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Cont
 
     /// Draws keyboard focus ring without overflowing clipped origins.
     final void ring(Canvas canvas, Rect bounds, float radius, @Nullable PartId part) {
+        ring(canvas, bounds, radius, part, current.palette().focusRing());
+    }
+
+    /// Draws a focus ring with a skin-specific ink override.
+    final void ring(Canvas canvas, Rect bounds, float radius, @Nullable PartId part,
+                    Color ink) {
         int state = part == null ? pseudoStateMask() : partPseudoStateMask(part);
         if ((state & PseudoState.EDITED.mask()) != 0 && !isEffectivelyDisabled()) {
             var outer = bounds.outset(3, 3);
@@ -133,6 +144,6 @@ public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Cont
         if (r.x() < 0 || r.y() < 0) r = bounds.inset(m.focusRingWidth() / 2, m.focusRingWidth() / 2);
         canvas.strokeRoundedRect(RoundedRect.of(r.x(), r.y(), r.width(), r.height(),
                 Math.max(0, radius + (r.width() > bounds.width() ? offset : -m.focusRingWidth() / 2))),
-                m.focusRingWidth(), Brush.solid(current.palette().focusRing()));
+                m.focusRingWidth(), Brush.solid(ink));
     }
 }

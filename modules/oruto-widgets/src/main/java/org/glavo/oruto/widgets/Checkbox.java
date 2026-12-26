@@ -19,6 +19,13 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Checkbox extends FormControl<Checkbox> {
+    /// Box supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.
+    public static final PartId BOX = PartId.of("Box");
+    /// Checkmark supports FOREGROUND.
+    public static final PartId CHECKMARK = PartId.of("Checkmark");
+    /// Label supports FOREGROUND.
+    public static final PartId LABEL = PartId.of("Label");
+
     /// Visible label.
     private final String label;
     /// Authoritative value, local or application-owned.
@@ -96,7 +103,7 @@ public final class Checkbox extends FormControl<Checkbox> {
     /// Tracks the model for this mount without relayout.
     @Override protected void onMount() {
         super.onMount();
-        watchPaint(source::get);
+        watchPseudoState(PseudoState.CHECKED, () -> source.get() == CheckState.CHECKED);
     }
     @Override public boolean hasDynamicHitGeometry() { return false; }
 
@@ -129,20 +136,18 @@ public final class Checkbox extends FormControl<Checkbox> {
             var active = disabled ? p.textDisabled() : pressed ? p.accentActive()
                     : hover ? p.accentHover() : p.accent();
             var slot = c.slot(box, 0, 16, 16);
-            var shape = RoundedRect.of(slot.x(), slot.y(), 16, 16, 4);
-            if (c.state() == CheckState.UNCHECKED) {
-                canvas.fillRoundedRect(shape, Brush.solid(pressed ? p.surfaceActive()
-                        : hover ? p.surfaceHover() : p.surface()));
-                var inset = slot.inset(0.75f, 0.75f);
-                canvas.strokeRoundedRect(RoundedRect.of(inset.x(), inset.y(), inset.width(), inset.height(), 3.25f),
-                        1.5f, Brush.solid(disabled ? p.textDisabled()
-                                : (hover || pressed) ? active : p.borderStrong()));
-            } else {
-                canvas.fillRoundedRect(shape, Brush.solid(active));
+            var shape = c.partShape(BOX, RoundedRect.of(slot.x(), slot.y(), 16, 16, 4));
+            boolean empty = c.state() == CheckState.UNCHECKED;
+            canvas.fillRoundedRect(shape, c.partBrush(BOX, !empty ? active : pressed ? p.surfaceActive()
+                    : hover ? p.surfaceHover() : p.surface()));
+            c.paintPartBorder(BOX, canvas, shape, empty ? 1.5f : 0,
+                    disabled ? p.textDisabled() : (hover || pressed) ? active : p.borderStrong());
+            if (!empty) {
                 VectorIcons.paint(canvas, c.state() == CheckState.CHECKED ? StandardIcon.CHECK : StandardIcon.MINUS,
-                        slot.inset(1, 1), p.onAccent(), 2);
+                        slot.inset(1, 1), c.partInk(CHECKMARK, p.onAccent()), 2);
             }
-            canvas.withClip(box, clip -> c.text(clip, box, 24, text, disabled ? p.textDisabled() : p.textPrimary()));
+            var labelInk = c.partInk(LABEL, disabled ? p.textDisabled() : p.textPrimary());
+            canvas.withClip(box, clip -> c.text(clip, box, 24, text, labelInk));
             c.ring(canvas, slot, 4, null);
         }
     }

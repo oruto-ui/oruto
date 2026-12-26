@@ -4,6 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
@@ -25,6 +26,31 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Exercises real event routing, diagnostic paint recording and CPU rasterization.
 @NotNullByDefault
 final class DevToolsInspectorAndOverlayTest {
+    /// The inspector receives immutable, live part samples with declaration provenance.
+    @Test void inspectPartStyles() {
+        var opacity = Signal.ofFloat(.75f);
+        var slider = RangeSlider.of(0, 100, 1, 25, 75);
+        slider.style(s -> s.part(RangeSlider.UPPER_THUMB, p -> p.opacity(opacity::get)));
+        try (var app = HeadlessTestPlatform.create(new Size(180, 32), 1, Color.WHITE)) {
+            app.mount(slider);
+            var parts = slider.inspectPartStyles();
+            assertThrows(UnsupportedOperationException.class, parts::clear);
+            var rows = parts.get(RangeSlider.UPPER_THUMB);
+            assertThrows(UnsupportedOperationException.class, rows::clear);
+            assertEquals(1, rows.size());
+            var row = rows.getFirst();
+            assertSame(StyleKey.OPACITY, row.key());
+            assertEquals(StyleOrigin.APPLICATION, row.origin());
+            assertTrue(row.dynamic());
+            assertFalse(row.animating());
+            assertEquals(.75f, row.targetValue());
+            opacity.set(.25f);
+            app.commit();
+            assertEquals(.75f, row.presentedValue());
+            assertEquals(.25f, slider.inspectPartStyles().get(RangeSlider.UPPER_THUMB).getFirst().presentedValue());
+        }
+    }
+
     /// Picking observes controls without activating them or requiring keyboard focus.
     @Test void inspectApplication() {
         var opacity = Signal.of(1f, "button opacity");

@@ -4,7 +4,6 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.CheckState;
@@ -15,6 +14,7 @@ import org.glavo.oruto.widgets.theme.ControlSize;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+import static org.glavo.oruto.widgets.Checkbox.*;
 
 /// Tri-state choice with a two-unit stroke and rounded tick.
 @NotNullByDefault
@@ -36,15 +36,17 @@ final class S2CheckboxSkin implements ControlSkin<Checkbox> {
         boolean disabled = c.isEffectivelyDisabled();
         boolean hover = !disabled && c.hasPseudoState(PseudoState.HOVERED);
         var mark = slot(c, box, 4, 16, 16);
-        if (c.state() == CheckState.UNCHECKED) {
-            canvas.fillRoundedRect(rounded(mark, 4), Brush.solid(hover ? p.surfaceHover() : p.surface()));
-            border(canvas, mark, 4, 2, disabled ? p.textDisabled() : hover ? p.textPrimary() : p.borderStrong());
-        } else {
-            canvas.fillRoundedRect(rounded(mark, 4), Brush.solid(accent(c)));
+        var shape = c.partShape(BOX, rounded(mark, 4));
+        boolean empty = c.state() == CheckState.UNCHECKED;
+        canvas.fillRoundedRect(shape, c.partBrush(BOX, !empty ? accent(c) : hover ? p.surfaceHover() : p.surface()));
+        c.paintPartBorder(BOX, canvas, shape, empty ? 2 : 0,
+                disabled ? p.textDisabled() : hover ? p.textPrimary() : p.borderStrong());
+        if (!empty) {
             VectorIcons.paint(canvas, c.state() == CheckState.CHECKED ? StandardIcon.CHECK : StandardIcon.MINUS,
-                    mark.inset(1, 1), disabled ? p.surface() : p.onAccent(), 2.2f);
+                    mark.inset(1, 1), c.partInk(CHECKMARK, disabled ? p.surface() : p.onAccent()), 2.2f);
         }
-        canvas.withClip(box, clip -> text(c, clip, box, 28, caption, disabled ? p.textDisabled() : p.textPrimary()));
+        var labelInk = c.partInk(LABEL, disabled ? p.textDisabled() : p.textPrimary());
+        canvas.withClip(box, clip -> text(c, clip, box, 28, caption, labelInk));
         focus(c, canvas, box, mark, 4, null);
     }
 }

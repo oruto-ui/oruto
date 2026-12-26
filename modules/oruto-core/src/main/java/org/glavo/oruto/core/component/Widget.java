@@ -43,6 +43,7 @@ import org.glavo.oruto.core.style.StyleSheet;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
@@ -296,6 +297,41 @@ public abstract class Widget implements LayoutParticipant {
         return StyleSheet.EMPTY;
     }
 
+    /// State conditions for a part without independent interactions.
+    protected int effectivePartPseudoStateMask(PartId part) {
+        return pseudoStateMask;
+    }
+
+    /// Whether this identity participates in the last part cascade.
+    protected final boolean hasStyledPart(PartId part) {
+        @Nullable var style = property(RESOLVER);
+        return style != null && style.hasPart(part);
+    }
+
+    /// Whether this key overrides the part's skin fallback.
+    public final boolean hasPartStyle(PartId part, StyleKey<?> key) {
+        @Nullable var style = property(RESOLVER);
+        return style != null && style.hasPartValue(part, key);
+    }
+
+    /// Presented part value, or null when the skin supplies it.
+    public final <T> @Nullable T partPresentedOrNull(PartId part, StyleKey<T> key) {
+        @Nullable var style = property(RESOLVER);
+        return style == null ? null : style.partPresentedOrNull(part, key);
+    }
+
+    /// Target part value, or null when the skin supplies it.
+    public final <T> @Nullable T partTargetOrNull(PartId part, StyleKey<T> key) {
+        @Nullable var style = property(RESOLVER);
+        return style == null ? null : style.partTargetOrNull(part, key);
+    }
+
+    /// Explicit part cursors precede widget-level pointer feedback.
+    public final CursorShape cursorShape(@Nullable PartId part, boolean disabled, boolean captured) {
+        @Nullable var cursor = part == null ? null : partPresentedOrNull(part, StyleKey.CURSOR);
+        return cursor == null ? cursorShape(disabled, captured) : cursor;
+    }
+
     /// Resolves part-specific feedback without overriding application declarations.
     public final CursorShape cursorShape(boolean disabled, boolean captured) {
         var shape = presented(StyleKey.CURSOR);
@@ -497,12 +533,16 @@ public abstract class Widget implements LayoutParticipant {
     /// Toggles one pseudo state and schedules resolution on a change.
     public final Widget setPseudoState(PseudoState state, boolean active) {
         checkMutation();
-        int updated = active ? pseudoStateMask | state.mask() : pseudoStateMask & ~state.mask();
-        if (updated != pseudoStateMask) {
-            pseudoStateMask = updated;
-            markDirty(DirtyDomain.STYLE);
-        }
+        if (updatePseudoState(state, active)) markDirty(DirtyDomain.STYLE);
         return this;
+    }
+
+    /// Updates the shared state mask for explicit setters and mount bindings.
+    private boolean updatePseudoState(PseudoState state, boolean active) {
+        int updated = active ? pseudoStateMask | state.mask() : pseudoStateMask & ~state.mask();
+        if (updated == pseudoStateMask) return false;
+        pseudoStateMask = updated;
+        return true;
     }
 
     /// Invalidates one domain within the phase's mutation policy.
@@ -552,6 +592,13 @@ public abstract class Widget implements LayoutParticipant {
         mountScope().effect(() -> {
             if (changed.getAsBoolean()) owner.bindingChanged(this);
         });
+    }
+
+    /// Binds a model state during mount, in time for the same commit's style phase.
+    protected final void watchPseudoState(PseudoState state, BooleanSupplier value) {
+        var owner = host();
+        owner.checkBinding(this);
+        mountScope().effect(() -> owner.modelChanged(this, updatePseudoState(state, value.getAsBoolean())));
     }
 
     /// Schedules paint and semantic updates when a tracked input changes.
@@ -673,6 +720,12 @@ public abstract class Widget implements LayoutParticipant {
     public final @Unmodifiable List<StyleInspection> inspectStyles() {
         @Nullable var style = property(RESOLVER);
         return style == null ? List.of() : style.inspect();
+    }
+
+    /// Inspects part declarations without creating resolvers or evaluating bindings.
+    public final @Unmodifiable Map<PartId, @Unmodifiable List<StyleInspection>> inspectPartStyles() {
+        @Nullable var style = property(RESOLVER);
+        return style == null ? Map.of() : style.inspectParts();
     }
 
     /// Geometry of the active binding, or null before layout.

@@ -21,6 +21,13 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class ToggleSwitch extends FormControl<ToggleSwitch> implements FrameTicker {
+    /// Track supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.
+    public static final PartId TRACK = PartId.of("Track");
+    /// Thumb supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH, and SHADOW.
+    public static final PartId THUMB = PartId.of("Thumb");
+    /// Label supports FOREGROUND.
+    public static final PartId LABEL = PartId.of("Label");
+
     /// Visible label.
     private final String label;
     /// Authoritative value, local or application-owned.
@@ -104,7 +111,7 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
     @Override protected void onMount() {
         super.onMount();
         position = target = checked() ? 1 : 0;
-        watchPaint(() -> {
+        watchPseudoState(PseudoState.CHECKED, () -> {
             float next = source.get() ? 1 : 0;
             if (next != target) {
                 from = position;
@@ -113,6 +120,7 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
                 if (environment().get(Environment.REDUCED_MOTION)
                         || theme().motion().tween().durationNanos() == 0) position = target;
             }
+            return next != 0;
         });
         runtime().addTicker(mountScope(), this);
     }
@@ -169,15 +177,15 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
             var inactive = disabled ? p.surfaceSubtle() : pressed ? p.textSecondary()
                     : hover ? p.textSecondary() : p.borderStrong();
             var slot = c.slot(box, 0, 32, 18);
-            var track = RoundedRect.of(slot.x(), slot.y(), slot.width(), slot.height(), 9);
-            canvas.fillRoundedRect(track, Brush.solid(c.checked() ? active : inactive));
-            if (c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST && disabled) {
-                canvas.strokeRoundedRect(track, 1f, Brush.solid(p.border()));
-            }
+            var track = c.partShape(TRACK, RoundedRect.of(slot.x(), slot.y(), slot.width(), slot.height(), 9));
+            canvas.fillRoundedRect(track, c.partBrush(TRACK, c.checked() ? active : inactive));
+            c.strokePart(TRACK, canvas, track, c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST && disabled,
+                    p.border());
             var center = c.slot(box, 2 + 14 * c.position, 14, 14);
-            canvas.fillCircle(center.centerX(), center.centerY(), 7,
-                    Brush.solid(c.checked() ? p.onAccent() : disabled ? p.surfaceActive() : p.surface()));
-            canvas.withClip(box, clip -> c.text(clip, box, 40, text, disabled ? p.textDisabled() : p.textPrimary()));
+            c.paintPartCircle(THUMB, canvas, center,
+                    c.checked() ? p.onAccent() : disabled ? p.surfaceActive() : p.surface(), 0, p.border(), null);
+            var labelInk = c.partInk(LABEL, disabled ? p.textDisabled() : p.textPrimary());
+            canvas.withClip(box, clip -> c.text(clip, box, 40, text, labelInk));
             c.ring(canvas, slot, 9, null);
         }
     }

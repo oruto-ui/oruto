@@ -11,6 +11,7 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.style.PseudoState;
+import org.glavo.oruto.core.style.StyleInspection;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.FlexItem;
@@ -29,6 +30,7 @@ import org.glavo.oruto.widgets.theme.ControlVariant;
 import org.glavo.oruto.widgets.theme.Theme;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -382,7 +384,16 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
             StringBuilder flags = new StringBuilder("State");
             for (var state : PseudoState.values()) if ((target.pseudoStateMask() & state.mask()) != 0) flags.append(' ').append(state);
             rows.add(line(flags.toString()));
-            for (var entry : target.inspectStyles()) {
+            declarations(rows, target.inspectStyles());
+            for (var part : target.inspectPartStyles().entrySet()) {
+                rows.add(title("Part: " + part.getKey().name()));
+                declarations(rows, part.getValue());
+            }
+        }
+
+        /// Displays the winning declarations of a widget or part.
+        private void declarations(ArrayList<Line> rows, @Unmodifiable List<StyleInspection> entries) {
+            for (var entry : entries) {
                 rows.add(title(NAMES.getOrDefault(entry.key(), entry.key().toString()) + "   " + entry.origin()
                         + (entry.dynamic() ? "   dynamic" : "") + (entry.animating() ? "   animating" : "")));
                 rows.add(line("Target   " + entry.targetValue()));

@@ -19,6 +19,7 @@ import org.glavo.oruto.core.style.StyleOrigin;
 import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.core.style.TweenTransition;
+import org.glavo.oruto.scene.Brush;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,38 @@ final class StyleTest {
             assertTrue(samples.stream().anyMatch(e -> e.key() == StyleKey.GAP && e.origin() == StyleOrigin.CONTROL_DEFAULT));
             assertTrue(samples.stream().anyMatch(e -> e.key() == StyleKey.OPACITY && e.origin() == StyleOrigin.APPLICATION));
             assertTrue(samples.stream().anyMatch(e -> e.key() == StyleKey.FOREGROUND && e.origin() == StyleOrigin.DEFAULT));
+        }
+    }
+
+    /// Pseudo-state specificity breaks ties within a layer, including inline and forced colors.
+    @Test
+    void specificity() {
+        var normal = Brush.solid(Color.WHITE);
+        var hover = Brush.solid(Color.BLACK);
+        var pressed = Brush.solid(Color.srgb(1, 0, 0));
+        var env = Environment.empty();
+        int hovered = PseudoState.HOVERED.mask();
+        int both = hovered | PseudoState.PRESSED.mask();
+        var sheet = new StyleBuilder().pseudo(PseudoState.HOVERED, h -> h
+                .pseudo(PseudoState.PRESSED, p -> p.bg(pressed)).bg(hover))
+                .bg(normal).forcedColors(f -> f.bg(pressed).pseudo(PseudoState.HOVERED, h -> h.bg(normal))).build();
+        try (var scope = new EffectScope(); var resolver = new StyleResolver(sheet, scope, () -> {})) {
+            resolver.resolve(env, 0, 0, null);
+            assertEquals(normal, resolver.presented(StyleKey.BACKGROUND));
+            resolver.resolve(env, hovered, 1, null);
+            assertEquals(hover, resolver.presented(StyleKey.BACKGROUND));
+            resolver.resolve(env, both, 2, null);
+            assertEquals(pressed, resolver.presented(StyleKey.BACKGROUND));
+            resolver.resolve(env.with(Environment.HIGH_CONTRAST, true), both, 3, null);
+            assertEquals(normal, resolver.presented(StyleKey.BACKGROUND));
+            resolver.replace(new StyleBuilder().variant(v -> v.pseudo(PseudoState.HOVERED, h -> h.bg(hover)))
+                    .bg(normal).build());
+            resolver.resolve(env, hovered, 4, null);
+            assertEquals(normal, resolver.presented(StyleKey.BACKGROUND));
+            resolver.replace(new StyleBuilder().theme(t -> t.bg(normal).pseudo(PseudoState.HOVERED, h -> h.bg(hover)))
+                    .variant(v -> v.bg(pressed)).build());
+            resolver.resolve(env, hovered, 5, null);
+            assertEquals(pressed, resolver.presented(StyleKey.BACKGROUND));
         }
     }
 
@@ -81,7 +114,7 @@ final class StyleTest {
             });
             runtime.commitFrame(2);
             assertEquals(0.5f, variant.presented(StyleKey.OPACITY));
-            assertEquals(0.7f, widget.presented(StyleKey.OPACITY));
+            assertEquals(0.5f, widget.presented(StyleKey.OPACITY));
             runtime.runEventBatch(() -> variant.setPseudoState(PseudoState.PRESSED, true));
             runtime.commitFrame(3);
             assertEquals(0.6f, variant.target(StyleKey.OPACITY));

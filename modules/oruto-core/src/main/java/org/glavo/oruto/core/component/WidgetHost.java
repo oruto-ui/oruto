@@ -281,6 +281,12 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         dirty(widget, DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
     }
 
+    /// A bound model can change its painted value without changing its pseudo-state.
+    final void modelChanged(Widget widget, boolean stateChanged) {
+        dirty(widget, DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask()
+                | (stateChanged ? DirtyDomain.STYLE.mask() : 0));
+    }
+
     /// Only input and post-commit callbacks may mutate mounted descriptions.
     protected final void checkExternalMutation() {
         checkThread();
@@ -745,7 +751,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         }
         // Rich text stores resolved span and decoration colors in its measured paragraph.
         @Nullable var ink = node instanceof RichTextWidget ? resolver.presented(StyleKey.FOREGROUND) : null;
-        int changes = resolver.resolve(node.environment, node.pseudoStateMask(), frameTime, parent);
+        int changes = resolver.resolve(node.environment, node.pseudoStateMask(), frameTime, parent,
+                resolver.needsPartStates(node.environment) ? node::effectivePartPseudoStateMask : null);
         if (ink != null && !ink.equals(resolver.presented(StyleKey.FOREGROUND))) {
             changes |= DirtyDomain.LAYOUT.mask();
         }

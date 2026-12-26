@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.style;
 
+import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +13,7 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 public final class StyleSheet {
     /// No local overrides.
-    public static final StyleSheet EMPTY = new StyleSheet(List.of(), Map.of());
+    public static final StyleSheet EMPTY = new StyleSheet(List.of(), Map.of(), Map.of());
     /// Defaults used when there is no inherited or local value.
     public static final EnvironmentKey<StyleSheet> THEME = EnvironmentKey.of(() -> EMPTY);
     /// Highest-priority overrides when high contrast is enabled.
@@ -25,8 +26,6 @@ public final class StyleSheet {
         THEME,
         /// Named or reusable style variation.
         VARIANT,
-        /// Conditions on the combined pseudo-state mask.
-        PSEUDO,
         /// Local property values and bindings.
         INLINE,
         /// High-contrast policy.
@@ -48,8 +47,22 @@ public final class StyleSheet {
     /// Per-key transition parameters.
     final @Unmodifiable Map<StyleKey<?>, TransitionSpec> transitions;
 
+    /// Independent declarations keyed by part identity.
+    final @Unmodifiable Map<PartId, StyleSheet> parts;
+
+    /// Whether the sheet contains part declarations.
+    boolean hasParts() {
+        return !parts.isEmpty();
+    }
+
+    /// Declarations targeting one identity.
+    StyleSheet partSheet(PartId part) {
+        return parts.getOrDefault(part, EMPTY);
+    }
+
     /// Takes an independent snapshot of a builder.
-    StyleSheet(List<Rule<?>> rules, Map<StyleKey<?>, TransitionSpec> transitions) {
+    StyleSheet(List<Rule<?>> rules, Map<StyleKey<?>, TransitionSpec> transitions, Map<PartId, StyleSheet> parts) {
+        this.parts = Map.copyOf(parts);
         this.rules = List.copyOf(rules);
         this.transitions = Map.copyOf(transitions);
     }

@@ -7,3 +7,7 @@ dependencies {
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-test"))
 }
+
+sourceSets.test {
+    java.srcDir("../oruto-widgets/src/parity/java")
+}
