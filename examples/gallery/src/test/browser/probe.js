@@ -70,4 +70,35 @@ async function probe(canvas, context, frame) {
     if (syncEnabled()) throw new Error("Lost the form state while navigating.");
     click(282, 689);
     await waitFor("sync enabled", syncEnabled);
+
+    // Sample the project name away from the caret and validation border.
+    function nameInk() {
+        const data = context.getImageData(285, 136, 120, 19).data;
+        let ink = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] < 120) ink++;
+        return ink;
+    }
+
+    function press(code, key, keyCode, options = {}, repeats = 0) {
+        const event = {code, key, keyCode, cancelable: true, ...options};
+        canvas.dispatchEvent(new KeyboardEvent("keydown", event));
+        for (let i = 0; i < repeats; i++) {
+            canvas.dispatchEvent(new KeyboardEvent("keydown", {...event, repeat: true}));
+        }
+        canvas.dispatchEvent(new KeyboardEvent("keyup", event));
+    }
+
+    click(145, 320);
+    press("KeyA", "a", 65, {ctrlKey: true});
+    press("Backspace", "Backspace", 8);
+    await waitFor("empty project name", () => nameInk() < 10);
+    press("KeyW", "W", 87, {isComposing: true}, 7);
+    await frame();
+    await frame();
+    if (nameInk() >= 10) throw new Error("Composition produced duplicate input.");
+    press("KeyW", "W", 87, {shiftKey: true}, 7);
+    await waitFor("typed project name", () => nameInk() > 65);
+    press("KeyA", "a", 65, {ctrlKey: true});
+    press("Backspace", "Backspace", 8);
+    await waitFor("removed project name", () => nameInk() < 10);
 }

@@ -32,7 +32,7 @@ The following opt-in checks require Node.js 24 or later. The browser checks also
 ./gradlew :oruto-wasm-smoke:wasmSmoke :examples:wasm:browserSmoke :examples:gallery:browserSmoke --configuration-cache
 ```
 
-The first check compares two reference frames on the JVM and in Node.js. Both browser checks run the compiled Web Image in a temporary Chromium profile and inspect the rendered pixels. The button check covers font loading failures, text, device scale, pointer and keyboard input, resizing and teardown. The gallery check covers navigation, form state and theme changes. Regular `check` compiles both entry points and runs the JVM tests without invoking Native Image or a browser.
+The first check compares two reference frames on the JVM and in Node.js. Both browser checks run the compiled Web Image in a temporary Chromium profile and inspect the rendered pixels. The button check covers font loading failures, text, device scale, pointer and keyboard input, resizing and teardown. The gallery check covers navigation, form state, text entry and theme changes. Regular `check` compiles both entry points and runs the JVM tests without invoking Native Image or a browser.
 
 ## Embedding limits
 
@@ -40,4 +40,5 @@ The first check compares two reference frames on the JVM and in Node.js. Both br
 - Use a single UI thread with inline, single-threaded CPU presentation. Return from `main` after mounting. Close the `WasmCanvas` when replacing it.
 - `WasmResources.fetch` loads the font asynchronously. Mount the UI after the font is available so the first frame includes the label.
 - The Web Image API is a compile-only dependency. The example initializes the Unicode property table at build time because the browser cannot load the JDK's native ZIP library.
-- Canvas 2D receives damaged pixels in reusable bands of up to 32,768 pixels. Independent popups, IME composition and GPU presentation are outside this example.
+- Direct keyboard input supports one printable Unicode code point per keystroke, including repeats. IME composition and dead keys are unsupported.
+- Canvas 2D receives damaged pixels in reusable bands of up to 32,768 pixels. Independent popups and GPU presentation are outside these examples.

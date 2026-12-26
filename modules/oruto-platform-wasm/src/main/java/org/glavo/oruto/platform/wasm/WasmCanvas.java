@@ -87,8 +87,12 @@ public final class WasmCanvas implements AutoCloseable {
                     event.get("dx", Float.class), event.get("dy", Float.class),
                     event.get("button", Integer.class), event.get("buttons", Integer.class),
                     event.get("modifiers", Integer.class), host.nanoTime()));
-            case "key" -> window.key(new HostKeyEvent(HostKeyAction.valueOf(event.get("action", String.class)),
-                    event.get("code", Integer.class), 0, null, event.get("modifiers", Integer.class), host.nanoTime()));
+            case "key" -> {
+                String text = event.get("text", String.class);
+                window.key(new HostKeyEvent(HostKeyAction.valueOf(event.get("action", String.class)),
+                        event.get("code", Integer.class), 0, text.isEmpty() ? null : text,
+                        event.get("modifiers", Integer.class), host.nanoTime()));
+            }
         }
     }
 
@@ -189,7 +193,7 @@ public final class WasmCanvas implements AutoCloseable {
     private static native void put(JSObject output, int width, int height, int bandWidth, int bandHeight,
                                    int x, int y, int w, int h, int[] data);
 
-    /// Observes device scale, visibility, focus, pointer capture, wheels and physical keys.
+    /// Observes canvas state and input, including printable keys outside IME composition.
     @JS(args = {"canvas", "dispatch"}, value = """
             const controller = new AbortController();
             const options = {signal: controller.signal};
@@ -229,10 +233,15 @@ public final class WasmCanvas implements AutoCloseable {
             for (const type of ["focus", "blur"]) canvas.addEventListener(type,
                 () => dispatch({type: "focus", focused: type === "focus"}), options);
             for (const type of ["keydown", "keyup"]) canvas.addEventListener(type, e => {
-                if (e.isComposing || e.keyCode === 229) return;
+                if (e.isComposing || e.keyCode === 229 || e.key === "Dead" || e.key === "Process") return;
                 if (e.code === "Space") e.preventDefault();
-                dispatch({type: "key", action: type === "keyup" ? "UP" : e.repeat ? "REPEAT" : "DOWN",
-                    code: /^Key[A-Z]$/.test(e.code) ? e.code.charCodeAt(3) : e.keyCode, modifiers: modifiers(e)});
+                const down = type === "keydown";
+                const printable = !e.metaKey && ((!e.ctrlKey && !e.altKey) || e.getModifierState("AltGraph"))
+                    && /^[^\\p{C}\\p{Zl}\\p{Zp}]$/u.test(e.key);
+                // Browsers may report AltGr as Ctrl+Alt, which would trigger shortcuts in text fields.
+                dispatch({type: "key", action: down ? (e.repeat ? "REPEAT" : "DOWN") : "UP",
+                    code: /^Key[A-Z]$/.test(e.code) ? e.code.charCodeAt(3) : e.code === "Space" ? 32 : e.keyCode,
+                    text: down && printable ? e.key : "", modifiers: printable ? +e.shiftKey : modifiers(e)});
             }, options);
             return () => { observer.disconnect(); controller.abort(); };
             """)
