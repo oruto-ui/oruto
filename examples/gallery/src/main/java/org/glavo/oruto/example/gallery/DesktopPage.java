@@ -111,9 +111,11 @@ final class DesktopPage {
 
         var actions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.dkDocs(), utility::openDocs)
-                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
+                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
+                        .disabled(!utility.supportsLaunch()),
                 ActionButton.of(m.dkReveal(), utility::revealWorkingDir)
-                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
+                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
+                        .disabled(!utility.supportsLaunch()),
                 Switch.of(utility.controllers(), devices -> {
                     var pad = devices.stream().filter(ControllerInfo::hasRumble).findFirst();
                     return ActionButton.of(m.dkRumble(), () -> pad.ifPresent(utility::testRumble))
@@ -159,20 +161,24 @@ final class DesktopPage {
 
         var actions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.dkCaptureBtn(), utility::capture)
-                        .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL),
+                        .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL)
+                        .disabled(!utility.supportsCapture()),
                 ActionButton.of(m.dkCopyPng(), utility::copy)
-                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
+                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
+                        .disabled(!utility.supportsCapture()),
                 ActionButton.of(m.dkPin(), utility::pin)
-                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE));
+                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
+                        .disabled(!utility.supportsCapture()));
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.dkCaptureTitle(), null, badge),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 preview),
-                        ToggleSwitch.controlled(m.dkHighlight(), utility.marked(), utility.marked()::set),
+                        ToggleSwitch.controlled(m.dkHighlight(), utility.marked(), utility.marked()::set)
+                                .disabled(!utility.supportsCapture()),
                         actions,
-                        GalleryComponents.boundText(utility::status, 12f, 400, true).maxLines(2)));
+                        GalleryComponents.boundText(utility.supportsCapture() ? utility::status : m::dkNoCapture, 12f, 400, true).maxLines(2)));
     }
 
     /// Card visualizing multi-monitor bounds proportionally alongside tray hibernation and global hotkey controls.
@@ -181,9 +187,11 @@ final class DesktopPage {
         var canvas = new MonitorTopologyCanvas(utility);
         var actions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.dkHideTray(), utility::hideToTray)
-                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
+                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
+                        .disabled(!utility.supportsTray()),
                 ActionButton.of(m.dkToggleHotkey(), utility::toggleShortcut)
-                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE));
+                        .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
+                        .disabled(!utility.supportsShortcuts()));
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(

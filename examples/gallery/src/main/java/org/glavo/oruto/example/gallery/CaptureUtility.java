@@ -200,6 +200,27 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         }
     }
 
+    /// Whether the host offers desktop launch and reveal actions.
+    boolean supportsLaunch() {
+        return host.queryCapability(DesktopLaunchCapability.class) != null;
+    }
+
+    /// Whether this window can request a capture from the host.
+    boolean supportsCapture() {
+        return interactive && displays != null && host.queryCapability(ScreenCaptureCapability.class) != null;
+    }
+
+    /// Whether the window can hibernate behind a tray icon.
+    boolean supportsTray() {
+        return interactive && host.queryCapability(TrayCapability.class) != null
+                && window.queryCapability(HibernationCapability.class) != null;
+    }
+
+    /// Whether the host accepts global shortcut registrations.
+    boolean supportsShortcuts() {
+        return interactive && host.queryCapability(GlobalShortcutCapability.class) != null;
+    }
+
     /// Connected display topology signal.
     ReadableSignal<@Unmodifiable List<DisplayInfo>> monitors() { return monitors; }
 
