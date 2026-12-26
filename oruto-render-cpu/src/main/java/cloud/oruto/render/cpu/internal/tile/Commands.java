@@ -5,6 +5,7 @@ import cloud.oruto.scene.GlyphHintingMode;
 
 import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.resource.GlyphRun;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.render.cpu.CpuRenderTarget;
@@ -29,6 +30,10 @@ import org.jetbrains.annotations.Nullable;
 final class Commands extends CommandTable {
     /// Device target dimensions and maximum backdrop dependency.
     int width, height, halo;
+    /// Physical pixels that may contribute to the output, including complete dirty tiles.
+    private int workL, workT, workR, workB;
+    /// Custom glyph artwork may affect pixels beyond recorded run or fragment bounds.
+    private boolean localGlyphs;
     /// Current frame services.
     private RenderResources resources = RenderResources.EMPTY;
     /// Flattening destination.
@@ -51,6 +56,7 @@ final class Commands extends CommandTable {
 
     /// Bins individual triangles with device-space bounds.
     @Override public void drawTriangleMesh(cloud.oruto.scene.TriangleMesh mesh) {
+        if (!visible(mesh.bounds())) return;
         @Nullable var source = mesh.textureId() == null ? null : resources.images().resolve(mesh.textureId());
         if (mesh.textureId() != null && source == null) return;
         for (int j = 0; j < mesh.triangleCount(); j++) {
@@ -114,12 +120,48 @@ final class Commands extends CommandTable {
         this.resources = resources;
         width = target.width();
         height = target.height();
+        workL = workT = 0;
+        workR = width;
+        workB = height;
+        localGlyphs = !resources.colors().mayDrawOutsideRun();
         count = halo = vertexCount = layerDepth = 0;
         strips.reset();
         gradients.begin();
         displayScale = factor;
         isolation = 0;
         resetTransform(factor);
+    }
+
+    /// Without backdrop reads, no draws beyond the selected tiles can affect them.
+    void limit(TileBins bins) {
+        workL = Math.min(width, bins.left * 32);
+        workT = Math.min(height, bins.top * 32);
+        workR = Math.min(width, bins.right * 32);
+        workB = Math.min(height, bins.bottom * 32);
+    }
+
+    /// Recorded bounds include all finite writes except custom, dynamically resolved artwork.
+    @Override
+    protected boolean visible(Rect bounds) {
+        return !localGlyphs || visible(bounds, 0, 0, 0);
+    }
+
+    /// Tests local control bounds after stroke expansion and baseline translation.
+    private boolean visible(Rect r, double x, double y, double pad) {
+        return visible(r.x() + x, r.y() + y, r.width(), r.height(), pad);
+    }
+
+    /// Accounts for the LCD fringe, grid fitting and rounding at clip boundaries.
+    private boolean visible(double x, double y, double w, double h, double pad) {
+        if (workL >= workR || workT >= workB) return false;
+        double cx = x + w * 0.5, cy = y + h * 0.5;
+        double hw = w * 0.5 + pad, hh = h * 0.5 + pad;
+        double mid = matrix[m] * cx + matrix[m+1] * cy + matrix[m+2];
+        double half = Math.abs(matrix[m]) * hw + Math.abs(matrix[m+1]) * hh + 2;
+        if (mid + half <= workL || mid - half >= workR) return false;
+        mid = matrix[m+3] * cx + matrix[m+4] * cy + matrix[m+5];
+        half = Math.abs(matrix[m+3]) * hw + Math.abs(matrix[m+4]) * hh + 2;
+        return !(mid + half <= workT || mid - half >= workB);
     }
 
     /// Drops borrowed frame resources.
@@ -288,6 +330,7 @@ final class Commands extends CommandTable {
     @Override
     public void fillRoundedRect(float x, float y, float width, float height, float tl, float tr, float br,
                 float bl, Brush brush) {
+        if (!visible(x, y, width, height, 0)) return;
         color(box(BOX, x, y, width, height, tl, tr, br, bl, 0, 0), brush);
     }
 
@@ -295,6 +338,7 @@ final class Commands extends CommandTable {
     @Override
     public void strokeRoundedRect(float x, float y, float width, float height, float tl, float tr, float br,
                 float bl, float strokeWidth, Brush brush) {
+        if (!visible(x, y, width, height, strokeWidth / 2)) return;
         color(box(BOX, x, y, width, height, tl, tr, br, bl, strokeWidth, strokeWidth/2), brush);
     }
 
@@ -305,6 +349,7 @@ final class Commands extends CommandTable {
                 Color color, boolean inset) {
         double pad = inset ? 0 : Math.max(Math.abs(offsetX), Math.abs(offsetY))
                 + Math.max(0, spreadRadius) + Math.ceil(2*blurRadius);
+        if (!visible(x, y, width, height, pad)) return;
         int i = box(SHADOW, x, y, width, height, tl, tr, br, bl, 0, pad);
         ox[i] = offsetX;
         oy[i] = offsetY;
@@ -317,6 +362,7 @@ final class Commands extends CommandTable {
     /// Fills path interiors.
     @Override
     public void fillPath(Path path, FillRule fillRule, Brush brush) {
+        if (!visible(path.controlBounds(), 0, 0, 0)) return;
         int i = command(VECTOR);
         start();
         path.forEach(flat);
@@ -327,6 +373,7 @@ final class Commands extends CommandTable {
     /// Strokes the path.
     @Override
     public void strokePath(Path path, Stroke stroke, Brush brush) {
+        if (!visible(path.controlBounds(), 0, 0, stroke.conservativeOutset())) return;
         int i = command(VECTOR);
         start();
         expander.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
@@ -339,6 +386,7 @@ final class Commands extends CommandTable {
     public void drawImage(ImageResourceId imageId, float dstX, float dstY, float dstW, float dstH,
                 boolean hasSourceRect, float srcX, float srcY, float srcW, float srcH,
                 ImageSampling sampling, float opacity) {
+        if (!visible(dstX, dstY, dstW, dstH, 0)) return;
         image(resources.images().resolve(imageId), dstX, dstY, dstW, dstH, hasSourceRect,
                 srcX, srcY, srcW, srcH, sampling, opacity);
     }
@@ -346,6 +394,7 @@ final class Commands extends CommandTable {
     /// Uses ordinary image filtering and clip coverage.
     @Override public void drawExternalSurface(ExternalSurfaceId id, long revision, cloud.oruto.base.geometry.Rect destination,
                              ImageSampling sampling, float opacity) {
+        if (!visible(destination, 0, 0, 0)) return;
         image(resources.externals().resolve(id), destination.x(), destination.y(), destination.width(),
                 destination.height(), false, 0, 0, 0, 0, sampling, opacity);
     }
@@ -368,6 +417,7 @@ final class Commands extends CommandTable {
     /// Draws positioned glyphs at a local origin.
     @Override
     public void drawGlyphRun(GlyphRun run, float x, float y, Brush brush) {
+        if (localGlyphs && !visible(run.bounds(), x, y, 0)) return;
         for (int j = 0; j < run.glyphCount(); j++) {
             double px = (double) x + run.xOffset(j), py = (double) y + run.yOffset(j);
             if (paintGlyph(resources.colors(), run, j, brush, px, py)) continue;

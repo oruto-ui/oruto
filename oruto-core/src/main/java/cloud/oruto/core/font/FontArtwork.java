@@ -123,6 +123,11 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         }
     }
 
+    /// COLR paints and bitmap strikes have no backdrop filters or unbounded writes.
+    @Override public boolean mayDrawOutsideRun() {
+        return false;
+    }
+
     /// Prefers COLR when a specific glyph has both kinds of artwork.
     @Override public @Nullable DisplayList resolve(FontResourceId id, int gid, float size, Color foreground) {
         return resolve(id, gid, size, foreground, VariationCoordinates.DEFAULT);

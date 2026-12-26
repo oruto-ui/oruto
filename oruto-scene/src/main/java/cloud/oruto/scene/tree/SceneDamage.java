@@ -29,7 +29,7 @@ public final class SceneDamage {
         }
         var world = new Space(1, 0, 0, 0, 1, 0, viewport);
         Rect damage = compare(previous.root(), current.root(), world);
-        if (!damage.isEmpty() && current.hasGlass) damage = lenses(current.root(), world, damage);
+        if (!damage.isEmpty() && current.hasBackdropEffects()) damage = lenses(current.root(), world, damage);
         return damage.intersect(viewport);
     }
 

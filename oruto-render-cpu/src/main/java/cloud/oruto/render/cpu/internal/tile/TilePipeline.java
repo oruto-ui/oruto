@@ -76,6 +76,11 @@ public final class TilePipeline {
         t.order = clear.alpha() == 1 ? order : SubpixelLayout.NONE;
         t.begin(target, factor, resources);
         try {
+            bins.select(t, factor, damage);
+            if (scene != null && !scene.hasBackdropEffects()
+                    && (scene.fontDependencies().isEmpty() || !resources.colors().mayDrawOutsideRun())) {
+                t.limit(bins);
+            }
             if (scene != null) t.visit(scene.root());
             else Objects.requireNonNull(list).replayFlattened(t);
             background.prepare(clear, t.gradients);

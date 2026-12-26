@@ -27,7 +27,7 @@ public final class Scene {
     /// Reachable image resources.
     private final @Unmodifiable Set<ImageResourceId> imageDependencies;
     /// Enables dependency propagation only for scenes containing lenses.
-    final boolean hasGlass;
+    private final boolean hasGlass;
     /// Reachable font faces.
     private final @Unmodifiable Set<FontResourceId> fontDependencies;
 
@@ -103,6 +103,11 @@ public final class Scene {
     /// Root of the immutable tree.
     public SceneNode root() {
         return root;
+    }
+
+    /// Whether the recorded tree contains an optical lens or backdrop blur.
+    public boolean hasBackdropEffects() {
+        return hasGlass;
     }
 
     /// Reachable image resources.

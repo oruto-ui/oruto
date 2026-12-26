@@ -40,6 +40,11 @@ public abstract class SceneTraversal implements DisplayListSink {
         m += 6;
     }
 
+    /// Allows a backend to reject bounded subtrees using the current transform.
+    protected boolean visible(Rect bounds) {
+        return true;
+    }
+
     /// Traverses paint order without iterators.
     public final void visit(SceneNode node) {
         switch (node) {
@@ -54,6 +59,7 @@ public abstract class SceneTraversal implements DisplayListSink {
                 popTransform();
             }
             case ClipNode n -> {
+                if (!visible(n.clip().bounds())) return;
                 switch (n.clip()) {
                     case RectClip rect -> clip(rect.rect());
                     case RoundedRectClip round -> {
@@ -79,6 +85,7 @@ public abstract class SceneTraversal implements DisplayListSink {
             }
             case ScrollNode n -> {
                 var rect = n.viewport();
+                if (!visible(rect)) return;
                 clip(rect);
                 push(1, 0, rect.x() - n.scrollX(), 0, 1, rect.y() - n.scrollY());
                 visit(n.child());
@@ -87,7 +94,8 @@ public abstract class SceneTraversal implements DisplayListSink {
             }
             case DisplayListNode n -> {
                 push(1, 0, n.offset().x(), 0, 1, n.offset().y());
-                n.displayList().replayFlattened(this);
+                var list = n.displayList();
+                if (list.hasUnboundedWrites() || visible(list.bounds())) list.replayFlattened(this);
                 popTransform();
             }
         }

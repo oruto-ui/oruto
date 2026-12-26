@@ -14,6 +14,12 @@ public interface GlyphColorResolver {
     /// Always uses the outline resolver.
     GlyphColorResolver EMPTY = (font, glyph, size, color) -> null;
 
+    /// Whether glyph artwork may sample the backdrop or write outside the run bounds.
+    /// Return false only if all resolved fragments stay local to the run.
+    default boolean mayDrawOutsideRun() {
+        return this != EMPTY;
+    }
+
     /// Return null to request monochrome fallback. Artwork must not reference itself.
     @Nullable DisplayList resolve(FontResourceId font, int glyphId, float fontSize, Color foreground);
 

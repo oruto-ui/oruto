@@ -20,8 +20,8 @@ final class TileBins {
     /// Enclosing clip bounds stack in tile units.
     private int[] clipL = new int[16], clipT = new int[16], clipR = new int[16], clipB = new int[16];
 
-    /// Includes neighboring source commands needed by backdrop dependencies.
-    void build(Commands t, float scale, @Nullable Rect damage) {
+    /// Computes whole output tiles, including filter fringes on removed glyphs.
+    void select(Commands t, float scale, @Nullable Rect damage) {
         pitch = Math.ceilDiv(t.width, 32);
         int rows = Math.ceilDiv(t.height, 32);
         int size = Math.multiplyExact(rows, pitch);
@@ -38,6 +38,12 @@ final class TileBins {
             right = Math.clamp((int)Math.ceil((damage.maxX()*(double)scale+h+fringe)/32), 0, pitch);
             bottom = Math.clamp((int)Math.ceil((damage.maxY()*(double)scale+h)/32), 0, rows);
         }
+    }
+
+    /// Includes neighboring source commands needed by backdrop dependencies.
+    void build(Commands t, float scale, @Nullable Rect damage) {
+        if (t.halo > 0 && damage != null) select(t, scale, damage);
+        int h = t.halo;
         for (int y = top; y < bottom; y++) Arrays.fill(head, y*pitch+left, y*pitch+right, -1);
         if (t.count > cmdL.length) {
             int cap = Math.max(t.count, cmdL.length * 2);
