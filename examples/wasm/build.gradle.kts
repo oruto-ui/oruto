@@ -37,5 +37,6 @@ tasks.register<Exec>("browserSmoke") {
     description = "Exercise the compiled button and canvas resize in headless Chromium."
     dependsOn(webDist)
     workingDir(layout.buildDirectory.dir("web"))
-    commandLine("node", file("src/test/browser/smoke.mjs"), ".")
+    commandLine("node", file("src/test/browser/smoke.mjs"), ".",
+        "oruto-wasm", file("src/test/browser/probe.js"), "1.5")
 }

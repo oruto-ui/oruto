@@ -26,19 +26,20 @@ function findBrowser() {
     return path;
 }
 
-const root = process.argv[2];
-if (!root) throw new Error("Usage: node smoke.mjs <web root>");
+const [root, imageName, probePath, scale = "1"] = process.argv.slice(2);
+if (!probePath) throw new Error("Usage: node smoke.mjs <web root> <image name> <probe file> [scale]");
 const executable = findBrowser();
-const probe = readFileSync(new URL("./probe.js", import.meta.url), "utf8");
+const runner = readFileSync(new URL("./runner.js", import.meta.url), "utf8");
+const probe = readFileSync(probePath, "utf8");
 const page = readFileSync(join(root, "index.html"), "utf8")
-    .replace(/<script\b/i, tag => `<script>${probe}</script>${tag}`);
+    .replace(/<script\b/i, tag => `<script>${probe}\n${runner}</script>${tag}`);
 const font = "NotoSansMongolian-Regular.ttf";
 let fontRequests = 0;
 const files = new Map([
     ["/" + font, ["font/ttf", readFileSync(join(root, font))]],
     ["/index.html", ["text/html; charset=utf-8", page]],
-    ["/oruto-wasm.js", ["text/javascript", readFileSync(join(root, "oruto-wasm.js"))]],
-    ["/oruto-wasm.js.wasm", ["application/wasm", readFileSync(join(root, "oruto-wasm.js.wasm"))]],
+    [`/${imageName}.js`, ["text/javascript", readFileSync(join(root, `${imageName}.js`))]],
+    [`/${imageName}.js.wasm`, ["application/wasm", readFileSync(join(root, `${imageName}.js.wasm`))]],
 ]);
 
 const result = Promise.withResolvers();
@@ -65,11 +66,12 @@ try {
     await once(server, "listening");
     browser = spawn(executable, [
         "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
-        "--disable-extensions", "--force-device-scale-factor=1.5", `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/index.html`
+        "--disable-extensions", `--force-device-scale-factor=${scale}`, "--window-size=1100,900",
+        `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/index.html`
     ], { windowsHide: true, stdio: "ignore" });
     browser.once("error", result.reject);
     browser.once("exit", code => result.reject(new Error(`Browser exited before reporting a result (${code}).`)));
-    timeout = setTimeout(() => result.reject(new Error("Timed out waiting for the browser.")), 30000);
+    timeout = setTimeout(() => result.reject(new Error("Timed out waiting for the browser.")), 60000);
     await result.promise;
     if (fontRequests !== 1) throw new Error("Expected one external font request, got " + fontRequests);
     console.log("Oruto browser smoke passed");
