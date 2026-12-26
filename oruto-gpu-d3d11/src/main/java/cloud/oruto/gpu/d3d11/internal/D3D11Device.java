@@ -117,6 +117,7 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
 
     /// Requests feature level 11.0 with BGRA support.
     public D3D11Device(boolean warp) {
+        if (!Call.isAvailable()) throw new UnsupportedOperationException("Direct3D 11 runtime unavailable");
         try (var arena = Arena.ofConfined()) {
             var dev = arena.allocate(ADDRESS);
             var context = arena.allocate(ADDRESS);

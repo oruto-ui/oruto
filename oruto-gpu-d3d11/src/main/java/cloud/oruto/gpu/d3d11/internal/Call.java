@@ -141,6 +141,33 @@ public enum Call {
         signature = result == null ? FunctionDescriptor.ofVoid(parameters) : FunctionDescriptor.of(result, parameters);
     }
 
+    /// Tests every required system export without retaining the probe libraries.
+    public static boolean isAvailable() {
+        return Probe.AVAILABLE;
+    }
+
+    /// Keeps metadata generation independent of the host GPU runtime.
+    @NotNullByDefault
+    private static final class Probe {
+        /// Process-wide result of the first discovery request.
+        static final boolean AVAILABLE = available();
+
+        /// Never attempt a Win64 binding from an unsupported process.
+        @SuppressWarnings("restricted")
+        private static boolean available() {
+            if (ADDRESS.byteSize() != 8 || !System.getProperty("os.name", "").startsWith("Windows")) return false;
+            try (var arena = Arena.ofConfined()) {
+                for (var call : values()) {
+                    if (call.binding instanceof String dll && SymbolLookup.libraryLookup(
+                            Path.of(systemRoot(), "System32", dll), arena).find(call.name()).isEmpty()) return false;
+                }
+                return true;
+            } catch (RuntimeException | LinkageError missing) {
+                return false;
+            }
+        }
+    }
+
     /// Lazily links on Windows only.
     @NotNullByDefault
     private static final class Native {

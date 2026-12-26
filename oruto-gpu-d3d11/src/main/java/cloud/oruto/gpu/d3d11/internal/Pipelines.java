@@ -288,6 +288,7 @@ final class Pipelines implements AutoCloseable {
 
     /// Build entry point using exactly the runtime profiles and flags.
     public static void main(String[] args) throws IOException {
+        if (!Call.isAvailable()) throw new UnsupportedOperationException("Direct3D 11 compiler unavailable");
         var directory = java.nio.file.Files.createDirectories(java.nio.file.Path.of(args[0]));
         for (var pipeline : GpuPipelineKind.values()) {
             for (var stage : java.util.List.of("vs", "ps")) {

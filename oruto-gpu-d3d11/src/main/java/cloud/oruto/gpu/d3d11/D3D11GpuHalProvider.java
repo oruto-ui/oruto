@@ -1,9 +1,11 @@
 package cloud.oruto.gpu.d3d11;
 
+import cloud.oruto.gpu.d3d11.internal.Call;
 import cloud.oruto.spi.gpu.*;
+import java.lang.foreign.ValueLayout;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Discovers the Windows backend without resolving native symbols.
+/// Discovers a complete 64-bit Windows Direct3D runtime.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class D3D11GpuHalProvider implements GpuHalProvider {
@@ -22,7 +24,7 @@ public final class D3D11GpuHalProvider implements GpuHalProvider {
     /// Checks compatibility before opening any device or window.
     @Override public boolean isAvailable() {
         return System.getProperty("os.name", "").startsWith("Windows")
-                && System.getProperty("os.arch", "").endsWith("64");
+                && ValueLayout.ADDRESS.byteSize() == 8 && Call.isAvailable();
     }
 
     /// Creates a hardware-first Direct3D factory.
