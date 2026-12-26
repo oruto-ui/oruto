@@ -46,6 +46,8 @@ public class Software3dBenchmark {
     private final Scene3d moved = sphere(dense, 0.12f);
     /// Unlit objects have no per-vertex normal requirements.
     private final Scene3d flat = unlit(0), flatMoved = unlit(0.12f);
+    /// Many independently transformed instances sharing a mesh and tint.
+    private final Scene3d cubes = cubes(0), cubesMoved = cubes(0.02f);
     /// Alternates between the two poses.
     private boolean alternate;
     /// Long narrow faces occupying only a fraction of their screen bounds.
@@ -75,6 +77,20 @@ public class Software3dBenchmark {
     private Scene3d unlit(float x) {
         var node = Node3d.of("flat", dense, Material3d.DEFAULT_UNLIT, Mat4.translation(x, 0, 0));
         return new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));
+    }
+
+    /// Submits small visible nodes so draw preparation is a measurable part of each frame.
+    private static Scene3d cubes(float dx) {
+        var mesh = Primitives3d.cube(1);
+        var model = Mat4.scale(0.045f);
+        var nodes = new ArrayList<Node3d>();
+        for (int i = 0; i < 1024; i++) {
+            float x = ((i % 32) - 15.5f) * 0.09f + dx;
+            float y = ((i / 32) - 15.5f) * 0.07f;
+            nodes.add(Node3d.of("cube" + i, mesh, Material3d.DEFAULT_LIT,
+                    Mat4.translation(x, y, 0).multiply(model)));
+        }
+        return new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, nodes);
     }
 
     /// Places diagonal strips across the view to measure empty tile rejection.
@@ -144,6 +160,14 @@ public class Software3dBenchmark {
     public MemorySegment movingUnlit() {
         alternate = !alternate;
         renderer.render(alternate ? flat : flatMoved, WIDTH, HEIGHT, target);
+        return target;
+    }
+
+    /// Updates 1,024 model transforms with a fixed camera and lighting.
+    @Benchmark
+    public MemorySegment movingNodes() {
+        alternate = !alternate;
+        renderer.render(alternate ? cubes : cubesMoved, WIDTH, HEIGHT, target);
         return target;
     }
 
