@@ -17,6 +17,9 @@ final class TileBinner {
     /// Live fragments and row pitch in tiles.
     int size, pitch;
 
+    /// Stable ordering for fragments that share a microtile.
+    private final KeySort order = new KeySort();
+
     /// Bins each directed edge without allocating fragment objects.
     void bin(LineBuffer edges) {
         size = 0;
@@ -35,14 +38,7 @@ final class TileBinner {
                 split(row, Math.min(l, r), Math.max(l, r), y < end ? b - a : a - b, edges);
             }
         }
-        // In-place heapsort avoids temporary merge buffers on nearly sorted inputs.
-        for (int i = size / 2 - 1; i >= 0; i--) sift(i, size);
-        for (int i = size - 1; i > 0; i--) {
-            long head = keys[0];
-            keys[0] = keys[i];
-            keys[i] = head;
-            sift(0, i);
-        }
+        order.sort(keys, size);
     }
 
     /// Advances horizontally by one microtile per DDA step.
@@ -86,18 +82,5 @@ final class TileBinner {
         hi[size] = r;
         height[size] = h;
         lane[size++] = row & 3;
-    }
-
-    /// Restores the max-heap below the specified node.
-    private void sift(int i, int end) {
-        long key = keys[i];
-        while (i < end / 2) {
-            int child = i * 2 + 1;
-            if (child + 1 < end && keys[child] < keys[child + 1]) child++;
-            if (keys[child] <= key) break;
-            keys[i] = keys[child];
-            i = child;
-        }
-        keys[i] = key;
     }
 }

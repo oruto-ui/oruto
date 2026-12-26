@@ -31,6 +31,32 @@ class SparseStripsTest {
         return mask;
     }
 
+    /// Fragment sorting is stable across band, byte and scratch-size boundaries.
+    @Test
+    void reorderedBands() {
+        var lines = new LineBuffer();
+        var strips = new StripRasterizer();
+        for (int height : new int[]{5, 13, 21, 401, 64, 1}) {
+            lines.reset(0, 0, 4096, height);
+            lines.accept(4090.5f, height, 4090.5f, 0);
+            lines.accept(14.25f, 0, 14.25f, height);
+            lines.accept(280.5f, height, 280.5f, 0);
+            lines.accept(280.75f, 0, 280.75f, height);
+            strips.reset();
+            strips.append(lines, FillRule.NON_ZERO);
+            var row = new float[4096];
+            for (int y = 0; y < height; y++) {
+                strips.copy(0, strips.size(), 0, y, 4096, 1, row);
+                assertEquals(0, row[13]);
+                assertEquals(191 / 255f, row[14]);
+                assertEquals(1, row[278]);
+                assertEquals(191 / 255f, row[280]);
+                assertEquals(128 / 255f, row[4090]);
+                assertEquals(0, row[4091]);
+            }
+        }
+    }
+
     /// Integrates raster coverage.
     private static double area(float[] mask) {
         double sum = 0;
