@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.app.wasm.WasmPresenter;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowManager;

@@ -61,7 +61,7 @@ configurations.named(wasm.implementationConfigurationName) {
     extendsFrom(configurations.implementation.get())
 }
 dependencies {
-    add(wasm.implementationConfigurationName, project(":oruto-platform-wasm"))
+    add(wasm.implementationConfigurationName, project(":oruto-app-wasm"))
     add(wasm.compileOnlyConfigurationName, libs.webimage.preview)
     add(wasm.compileOnlyConfigurationName, libs.jetbrains.annotations)
 }

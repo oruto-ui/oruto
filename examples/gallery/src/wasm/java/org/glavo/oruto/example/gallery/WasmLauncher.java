@@ -1,14 +1,10 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.UiRuntime;
-import org.glavo.oruto.core.host.RenderThreadingMode;
-import org.glavo.oruto.core.host.WindowHostSession;
+import org.glavo.oruto.app.wasm.WasmApplication;
 import org.glavo.oruto.font.FontFace;
-import org.glavo.oruto.platform.wasm.WasmCanvas;
 import org.glavo.oruto.platform.wasm.WasmFontPolicy;
 import org.glavo.oruto.platform.wasm.WasmLocalFonts;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.graalvm.webimage.api.JS;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -114,29 +110,20 @@ final class WasmLauncher {
 
     /// Shares the font manager between shaping, painting and export.
     private static void open(GalleryState state, WasmFontCatalog catalog, String family, FontFace face) {
-        var tracker = new ResourceLifecycleTracker();
-        var fonts = new DemoFonts(family, face, tracker);
-        catalog.publish(fonts);
-        fonts.updateLocalMetadata(family, face);
-        enableCanvas();
-        var images = new DemoImageStore(tracker, ImageResourceResolver.EMPTY);
-        var resources = fonts.resources(images);
-        var canvas = WasmCanvas.open("oruto");
-        var ui = new UiRuntime();
-        var presenter = new WasmPresenter(canvas, resources, tracker);
-        Runnable start = () -> {
-            try {
-                var session = new WindowHostSession(canvas.host(), canvas.window(), ui,
-                        presenter, tracker, RenderThreadingMode.INLINE);
-                presenter.attach(session);
-                session.addCloseListener(fonts::close);
-                session.addCloseListener(images::close);
-                WasmGallery.mount(state, session, canvas.window(), fonts, catalog, presenter, tracker, images);
-            } catch (RuntimeException | Error failure) {
-                canvas.close();
-                throw failure;
-            }
-        };
-        presenter.start(renderer(), start);
+        var app = new WasmApplication();
+        try {
+            var fonts = new DemoFonts(family, face, app.tracker());
+            app.onClose(fonts::close);
+            catalog.publish(fonts);
+            fonts.updateLocalMetadata(family, face);
+            var images = new DemoImageStore(app.tracker(), ImageResourceResolver.EMPTY);
+            app.onClose(images::close);
+            enableCanvas();
+            app.start("oruto", "./", renderer(), fonts.resources(images), (session, window, presenter) ->
+                    WasmGallery.mount(state, session, window, fonts, catalog, presenter, app.tracker(), images));
+        } catch (RuntimeException | Error failure) {
+            app.close();
+            throw failure;
+        }
     }
 }

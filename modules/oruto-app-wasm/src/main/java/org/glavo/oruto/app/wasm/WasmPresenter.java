@@ -1,4 +1,4 @@
-package org.glavo.oruto.example.gallery;
+package org.glavo.oruto.app.wasm;
 
 import org.glavo.oruto.app.AppRenderResources;
 import org.glavo.oruto.base.geometry.DamageRegion;
@@ -28,10 +28,10 @@ import java.util.function.Consumer;
 
 /// Inline presentation with a full repaint after each renderer change.
 @NotNullByDefault
-final class WasmPresenter implements SurfacePresenter, AutoCloseable {
-    /// Renderer selection observed by the navigation rail.
+public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
+    /// Backend in use or pending negotiation.
     @NotNullByDefault
-    enum Backend {
+    public enum Backend {
         /// Software presentation.
         CPU,
         /// An outstanding request keeps the current software frame interactive.
@@ -44,9 +44,11 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Owns the current DOM canvas and browser event loop.
     private final WasmCanvas canvas;
+    /// Directory containing both browser GPU clients and shader manifests.
+    private final String assetBase;
     /// Shared across successive device generations.
     private final ResourceLifecycleTracker tracker;
-    /// Renderer state displayed by the gallery.
+    /// Observable selection across device generations.
     private final Signal<Backend> backend = Signal.of(Backend.CPU);
     /// Automatic selection can try WebGL2 after a WebGPU failure.
     private boolean automatic;
@@ -56,7 +58,7 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private boolean repaint = true;
     /// Text rasterization settings persist across device replacement.
     private SubpixelLayout order = SubpixelLayout.NONE;
-    /// Hinting requested by the typography room.
+    /// Vertical alignment policy.
     private GlyphHintingMode hinting = GlyphHintingMode.NONE;
     /// Software path also used when the browser declines the adapter request.
     private final CpuSurfacePresenter cpu;
@@ -72,8 +74,9 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private @Nullable GpuSwapchain chain;
 
     /// Shares the application's retirement tracker with the GPU atlas.
-    WasmPresenter(WasmCanvas canvas, RenderResources fonts, ResourceLifecycleTracker tracker) {
+    WasmPresenter(WasmCanvas canvas, String assetBase, RenderResources fonts, ResourceLifecycleTracker tracker) {
         this.canvas = canvas;
+        this.assetBase = assetBase;
         this.tracker = tracker;
         cpu = new CpuSurfacePresenter(new RenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
                 id -> AppRenderResources.image(session, id)), 1);
@@ -81,10 +84,10 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Current backend or pending negotiation.
-    Backend backend() { return backend.get(); }
+    public Backend backend() { return backend.get(); }
 
     /// Applies the same settings to both renderers and refreshes retained pixels.
-    void configureText(boolean lcd, boolean snap) {
+    public void configureText(boolean lcd, boolean snap) {
         order = lcd ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE;
         hinting = snap ? GlyphHintingMode.AUTO_VERTICAL : GlyphHintingMode.NONE;
         cpu.configureText(order, hinting);
@@ -106,8 +109,8 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         }
     }
 
-    /// Hands off through software without remounting the session.
-    void select(String id, Runnable failed) {
+    /// Switches to cpu, webgpu or webgl2 through software without remounting the session.
+    public void select(String id, Runnable failed) {
         if (backend.peek() == Backend.REQUESTING) return;
         automatic = false;
         var target = switch (id) {
@@ -144,8 +147,8 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             ready.run();
             redraw();
         };
-        if (target == Backend.WEBGL2) canvas.requestWebGl2("./", connected, this::redraw, this::restoreWebGl2);
-        else canvas.requestWebGpu("./", connected, this::redraw);
+        if (target == Backend.WEBGL2) canvas.requestWebGl2(assetBase, connected, this::redraw, this::restoreWebGl2);
+        else canvas.requestWebGpu(assetBase, connected, this::redraw);
     }
 
     /// A restored context cannot reuse the previous device's textures or pipelines.

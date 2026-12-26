@@ -10,7 +10,7 @@ dependencies {
         for (module in listOf(
             "i18n", "base", "spi", "font", "text", "image", "scene", "svg", "shader", "print",
             "render-cpu", "render-gpu", "core", "widgets", "theme-spectrum2", "charts", "3d", "devtools",
-            "webview", "webview-system", "test", "app",
+            "webview", "webview-system", "test", "app", "app-wasm",
             "platform-macos", "platform-xdg", "platform-kms", "platform-win32", "platform-web", "platform-wasm", "gpu-web",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl",
             "tui", "tui-native", "win32-abi", "output-spout"
