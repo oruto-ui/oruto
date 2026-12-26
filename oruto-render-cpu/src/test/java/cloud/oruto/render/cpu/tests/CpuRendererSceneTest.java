@@ -157,6 +157,27 @@ class CpuRendererSceneTest {
         assertArrayEquals(new byte[]{-1, 0, 0, -128}, out.toArray(ValueLayout.JAVA_BYTE));
     }
 
+    /// A degenerate clip must not expose coverage retained from a previous frame.
+    @Test
+    void singularClipClearsNoPixels() {
+        var renderer = new CpuRenderer();
+        var output = MemorySegment.ofArray(new byte[64 * 32 * 4]);
+        var target = target(output, 64, 32);
+        var prime = DisplayList.record(c -> c.withClip(new Rect(0, 0, 64, 32), v -> {}));
+        var transform = new Affine(0, 0, 10.5f, 0, 1, 0);
+        var layer = new LayerSpec(1, BlendMode.CLEAR, new Rect(1, 1, 10, 10), 0);
+        var list = DisplayList.record(c -> {
+            c.withTransform(transform, v -> v.withLayer(layer, l -> {}));
+            c.fillRect(new Rect(0, 0, 1, 1), WHITE);
+        });
+        renderer.renderDisplayList(prime, Color.BLACK, 1, target, RenderResources.EMPTY);
+        renderer.renderDisplayList(list, Color.BLACK, 1, target, RenderResources.EMPTY);
+        assertEquals(255, output.get(ValueLayout.JAVA_BYTE, 0) & 255);
+        for (long offset = 3; offset < output.byteSize(); offset += 4) {
+            assertEquals(255, output.get(ValueLayout.JAVA_BYTE, offset) & 255);
+        }
+    }
+
     /// Fractional scrolling survives cancellation with large leaf offsets.
     @Test
     void scroll() {

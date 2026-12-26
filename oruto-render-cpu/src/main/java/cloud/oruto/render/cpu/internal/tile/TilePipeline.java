@@ -479,7 +479,8 @@ public final class TilePipeline {
             ensure();
             bounds[k+4] = l;
             bounds[k+5] = a;
-            bounds[k+6] = r;
+            // A collapsed transform can still have a nonempty rounded pixel box.
+            bounds[k+6] = t.scale[i] == 0 ? l : r;
             bounds[k+7] = b;
             if (l >= r || a >= b || t.scale[i] == 0) return;
             Arrays.fill(masks[clip], 0, pixels, 0);
