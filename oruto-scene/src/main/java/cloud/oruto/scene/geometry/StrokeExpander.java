@@ -25,6 +25,8 @@ public final class StrokeExpander implements LineSegmentSink {
     private @Nullable Stroke style;
     /// Borrowed output.
     private @Nullable PathSink out;
+    /// Unit left normals and lengths in forward contour order.
+    private double[] normalX = new double[32], normalY = new double[32], lengths = new double[32];
     /// Half width and maximum arc angle.
     private double radius, step;
 
@@ -102,7 +104,7 @@ public final class StrokeExpander implements LineSegmentSink {
         for (int i = 1; i < contour.size; i++) {
             double x = contour.x[i - 1], y = contour.y[i - 1];
             double dx = contour.x[i] - x, dy = contour.y[i] - y;
-            double length = Math.hypot(dx, dy);
+            double length = Math.sqrt(dx * dx + dy * dy);
             for (double pos = 0; pos < length; ) {
                 double to = Math.min(length, pos + left);
                 if (to == pos && left > 0) throw new IllegalArgumentException("Unrepresentable dash step");
@@ -176,6 +178,24 @@ public final class StrokeExpander implements LineSegmentSink {
         line(x + nx * radius, y + ny * radius);
     }
 
+    /// Computes each shared edge once. Float coordinates can be squared safely in double precision.
+    private void normals(Points p, boolean closed) {
+        int edges = closed ? p.size : p.size - 1;
+        if (edges > lengths.length) {
+            normalX = new double[p.x.length];
+            normalY = new double[p.x.length];
+            lengths = new double[p.x.length];
+        }
+        for (int i = 0; i < edges; i++) {
+            int j = i + 1 == p.size ? 0 : i + 1;
+            double dx = (double) p.x[j] - p.x[i], dy = (double) p.y[j] - p.y[i];
+            double length = Math.sqrt(dx * dx + dy * dy);
+            normalX[i] = -dy / length;
+            normalY[i] = dx / length;
+            lengths[i] = length;
+        }
+    }
+
     /// Walks one side, then the end cap or closing corner.
     private void side(Points p, int dir, boolean closed) {
         int i = dir == 1 ? 0 : p.size - 1;
@@ -184,10 +204,12 @@ public final class StrokeExpander implements LineSegmentSink {
         double extension = !closed && style.cap() == LineCap.SQUARE ? radius : 0;
         int edges = closed ? p.size : p.size - 1;
         for (int edge = 0; edge < edges; edge++) {
-            int j = (i + dir + p.size) % p.size;
-            double x = p.x[i], y = p.y[i], dx = p.x[j] - x, dy = p.y[j] - y;
-            double length = Math.hypot(dx, dy);
-            double nx = -dy / length, ny = dx / length;
+            int j = i + dir;
+            if (j == p.size) j = 0;
+            else if (j < 0) j = p.size - 1;
+            int index = dir == 1 ? i : j;
+            double x = p.x[i], y = p.y[i], length = lengths[index];
+            double nx = dir * normalX[index], ny = dir * normalY[index];
             if (edge == 0) {
                 firstX = nx;
                 firstLength = length;
@@ -231,6 +253,7 @@ public final class StrokeExpander implements LineSegmentSink {
             out.closePath();
             return;
         }
+        normals(p, closed);
         side(p, 1, closed);
         side(p, -1, closed);
         if (!closed) out.closePath();
