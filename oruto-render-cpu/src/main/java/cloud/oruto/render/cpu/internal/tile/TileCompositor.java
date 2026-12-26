@@ -880,6 +880,28 @@ final class TileCompositor {
         }
     }
 
+    /// Applies stem darkening before clipping an uncached grayscale outline.
+    private void grayscaleGlyph(int i, int l, int a, int r, int b, float @Nullable [] mask) {
+        t.strips.copy(t.first[i], t.last[i], l, a, r - l, b - a, coverage);
+        var paint = t.paint[i];
+        float[] rgba = paint.samples, dst = layers[layer];
+        float size = t.glyphSize[i];
+        boolean solid = rgba.length == 4;
+        float strength = solid ? stemStrength(rgba, 0, size) : 0;
+        int s = 0;
+        for (int y = a; y < b; y++) {
+            int p = (y - y0) * width + l - x0;
+            double dx = t.xy(i) * (y + 0.5) + t.tx[i], dy = t.yy(i) * (y + 0.5) + t.ty[i];
+            for (int x = l; x < r; x++, p++, s++) {
+                float cov = coverage[s];
+                if (cov == 0 || mask != null && mask[p] == 0) continue;
+                int q = solid ? 0 : paint.index(t.xx(i) * (x + 0.5) + dx, t.yx(i) * (x + 0.5) + dy);
+                if (cov < 1) cov += (solid ? strength : stemStrength(rgba, q, size)) * cov * (1 - cov);
+                Blender.over(dst, p * 4, rgba, q, mask == null ? cov : cov * mask[p]);
+            }
+        }
+    }
+
     /// Evaluates one command only over its intersection with the active clip.
     private void draw(int i) {
         int tag = t.kind(i), k = clip*4;
@@ -907,8 +929,9 @@ final class TileCompositor {
             glyphs(i, l, a, r, b, mask);
             return;
         }
-        if (tag == VECTOR && t.glyphSize[i] == 0) {
-            vector(i, l, a, r, b, mask);
+        if (tag == VECTOR && !t.has(i, LCD)) {
+            if (t.glyphSize[i] > 0) grayscaleGlyph(i, l, a, r, b, mask);
+            else vector(i, l, a, r, b, mask);
             return;
         }
         boolean vector = t.first[i] >= 0;
@@ -939,12 +962,7 @@ final class TileCompositor {
             shadow.prepare(t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
                     inner ? -spread : spread, t.effects[offset + 2] * 0.5, t.scale[i]);
         }
-        float glyphStrength = 0f;
-        boolean fixedGlyphStrength = false;
-        if (t.glyphSize[i] > 0 && t.paint[i].samples.length == 4) {
-            glyphStrength = stemStrength(t.paint[i].samples, 0, t.glyphSize[i]);
-            fixedGlyphStrength = true;
-        }
+        float strength = t.has(i, LCD) ? stemStrength(t.paint[i].samples, 0, t.glyphSize[i]) : 0;
         float[] dst = layers[layer];
         for (int y = a; y < b; y++) {
             int p = (y-y0)*width+l-x0;
@@ -969,19 +987,11 @@ final class TileCompositor {
                     }
                     // Earlier layers can erase an opaque background. Recover scalar coverage before blending.
                     cov = (subpixels[center] + subpixels[center + 1] + subpixels[center + 2]) / 3;
+                    if (cov > 0 && cov < 1) cov += strength * cov * (1 - cov);
                 } else {
                     cov = vector ? coverage[p] : box(i, u, v);
                 }
                 if (tag == SHADOW) cov = shadow(u, v, cov);
-                if (t.glyphSize[i] > 0 && cov > 0 && cov < 1) {
-                    float strength = glyphStrength;
-                    if (!fixedGlyphStrength) {
-                        var paint = t.paint[i];
-                        int q = paint.index(lx, ly);
-                        strength = stemStrength(paint.samples, q, t.glyphSize[i]);
-                    }
-                    cov += strength * cov * (1-cov);
-                }
                 cov *= clipCoverage;
                 if (cov <= 0) continue;
                 if (clipping) {
