@@ -198,4 +198,23 @@ class Software3dRasterizerTest {
             }
         }
     }
+
+    /// Perspective depth sorting preserves ties and respects intervening depth-disabled draws.
+    @Test
+    void perspectiveSlabs() {
+        var camera = new PerspectiveCamera(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.UNIT_Y, 0.8f, 0.1f, 100);
+        var mesh = Primitives3d.cube(1);
+        var model = Mat4.scale(1.5f, 1.5f, 0.05f);
+        var red = Node3d.of("red", mesh, material(Color.srgb(1, 0, 0), false), model);
+        var blue = red.withMaterial(material(Color.srgb(0, 0, 1), false));
+        var near = red.withTransform(Mat4.translation(0, 0, 0.1f).multiply(model));
+        var overlay = near.withMaterial(Material3d.DEFAULT_UNLIT.toBuilder().depthState(GpuDepthState.DISABLED).build());
+        var renderer = new Software3dRasterizer();
+        for (var nodes : List.of(List.of(blue, near), List.of(near, blue), List.of(red, blue))) {
+            var scene = new Scene3d(camera, LightRig3d.STUDIO_DEFAULT, Color.BLACK, nodes);
+            assertEquals(0xff0000ff, renderer.render(scene, 96, 96)[48 * 96 + 48]);
+        }
+        var scene = new Scene3d(camera, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(blue, overlay, near));
+        assertEquals(0xff0000ff, renderer.render(scene, 96, 96)[48 * 96 + 48]);
+    }
 }

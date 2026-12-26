@@ -144,6 +144,23 @@ final class SoftwareDrawList {
         float minW = bound(box, m.m30, m.m31, m.m32, m.m33, false);
         near[i] = minZ <= 0 ? 0 : minZ / w;
         far[i] = minW <= 1e-5f ? 1 : Math.min(1, maxZ / minW);
+        if (minW > 1e-5f && minW < w) refineDepth(box, m, i, minW, w);
         return false;
+    }
+
+    /// Bounds 1 - z / w using the much smaller variation of w - z under perspective.
+    private void refineDepth(Aabb box, Mat4 m, int i, float minW, float maxW) {
+        float a = m.m30 - m.m20, b = m.m31 - m.m21, c = m.m32 - m.m22, d = m.m33 - m.m23;
+        // Bound cancellation in the two independently rounded clip-space coordinates.
+        Vec3 lo = box.min(), hi = box.max();
+        float size = (Math.abs(m.m20) + Math.abs(m.m30)) * Math.max(Math.abs(lo.x()), Math.abs(hi.x()))
+                + (Math.abs(m.m21) + Math.abs(m.m31)) * Math.max(Math.abs(lo.y()), Math.abs(hi.y()))
+                + (Math.abs(m.m22) + Math.abs(m.m32)) * Math.max(Math.abs(lo.z()), Math.abs(hi.z()))
+                + Math.abs(m.m23) + Math.abs(m.m33);
+        float slack = 16 * Math.ulp(size);
+        float low = Math.max(0, bound(box, a, b, c, d, false) - slack);
+        float high = Math.max(0, bound(box, a, b, c, d, true) + slack);
+        near[i] = Math.max(near[i], 1 - high / minW);
+        far[i] = Math.min(far[i], 1 - low / maxW);
     }
 }
