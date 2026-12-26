@@ -158,6 +158,11 @@ async function probe(canvas, _context, frame) {
         click(canvas, y);
         await waitFor("WebGPU " + name, () => ready() && state.latest[name]
             && state.latest.hash !== previous && state.draws > draws);
+        if (name === "webview") {
+            await waitFor("WebGPU embedded preview", () => document.querySelector("iframe")?.getClientRects().length);
+        } else if (document.querySelector("iframe")) {
+            throw new Error("WebGPU preview survived navigation to " + name);
+        }
         if (name === "charts") {
             const before = state.indexed;
             click(canvas, 143, 1010);

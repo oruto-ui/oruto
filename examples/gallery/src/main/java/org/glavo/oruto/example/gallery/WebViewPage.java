@@ -54,7 +54,7 @@ final class WebViewPage {
         provider = !state.interactive || session.nativeViews() == null ? null
                 : ServiceLoader.load(WebViewEngineProvider.class).stream().map(ServiceLoader.Provider::get)
                 .filter(p -> p.presentationMode() == WebViewPresentationMode.NATIVE_VIEW_HOST
-                        && !p.id().equals("web-iframe") && p.isAvailable(host))
+                        && p.isAvailable(host))
                 .max(Comparator.comparingInt(WebViewEngineProvider::priority)).orElse(null);
         nativeMode = Signal.of(provider != null);
     }
@@ -452,7 +452,9 @@ final class WebViewPage {
               border-radius:16px; margin:2px 0 } section button { float:right; font-size:12px }
             button:hover { border-color:var(--accent) }
             </style></head><body><main></main><script>
-            const send = msg => window.oruto.postMessage('md', msg);
+            const frameId = Number(window.name);
+            const send = msg => window.oruto ? window.oruto.postMessage('md', msg)
+              : parent.postMessage({id:frameId, channel:'md', payload:msg}, '*');
             function add(parent, tag, text) {
               const node = document.createElement(tag);
               if (text !== undefined) node.textContent = text;
@@ -521,10 +523,14 @@ final class WebViewPage {
               document.querySelector('main').replaceChildren(root);
               window.scrollTo(0,y);
             }
-            window.addEventListener('oruto:message', event => {
-              const {channel,payload} = event.detail;
+            function receive({channel,payload}) {
+              if (typeof payload !== 'string') return;
               if (channel === 'theme') document.body.className = payload;
               if (channel === 'markdown') render(payload);
+            }
+            if (window.oruto) window.addEventListener('oruto:message', event => receive(event.detail));
+            else window.addEventListener('message', event => {
+              if (event.source === parent && event.data?.id === frameId) receive(event.data);
             });
             send('ready');
             </script></body></html>

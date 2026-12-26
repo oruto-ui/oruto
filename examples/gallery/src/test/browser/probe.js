@@ -1,6 +1,30 @@
 // Restore an existing grant with an additional script, inactive roles and an unused family.
 probe.install = () => {
     probe.families = ["Unused", "Segoe UI", "Microsoft YaHei UI", "Noto Sans Arabic", "Inter Variable", "JetBrains Mono"];
+    // Observe the rendered document from inside its opaque sandbox without granting same-origin access.
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "srcdoc");
+    Object.defineProperty(HTMLIFrameElement.prototype, "srcdoc", {
+        ...descriptor,
+        set(html) {
+            descriptor.set.call(this, html.replace("</body>", `<script>
+                const main = document.querySelector("main");
+                new MutationObserver(() => {
+                    const task = main.querySelector("input[type=checkbox]");
+                    if (!task || !main.querySelector("h1")) return;
+                    parent.postMessage({preview:task.checked}, "*");
+                    if (!window.tested) {
+                        window.tested = true;
+                        task.click();
+                    }
+                }).observe(main, {childList:true});
+            <\/script></body>`));
+        }
+    });
+    probe.preview = [];
+    window.addEventListener("message", e => {
+        if (e.origin === "null" && e.source === document.querySelector("iframe")?.contentWindow &&
+            typeof e.data?.preview === "boolean") probe.preview.push(e.data.preview);
+    });
 };
 
 // Exercises the compiled gallery at 1x scale, in CSS pixels.
@@ -206,10 +230,21 @@ async function probe(canvas, context, frame) {
         if (page === "graphics") await graphics();
         if (page === "editor") await editorFiles();
         if (page === "webview") {
+            await waitFor("round-trip Markdown task update", () => new Set(probe.preview).size === 2);
+            const view = document.querySelector("iframe");
+            if (view.contentDocument || !view.style.clipPath || !view.getClientRects().length) {
+                throw new Error("Expected a visible clipped, sandboxed WebView.");
+            }
+            click(118, 423);
             await waitFor("offscreen WebView", () => {
                 const [r, g, b] = pixel(815, 210);
-                return r < 50 && g < 65 && b < 90 && b > r + 10 && pixel(655, 361)[2] > 210;
+                return !view.isConnected && r < 50 && g < 65 && b < 90 && b > r + 10 && pixel(655, 361)[2] > 210;
             });
+            probe.preview.length = 0;
+            click(118, 295);
+            await waitFor("restored Markdown preview", () => probe.preview.length > 0);
+        } else if (document.querySelector("iframe")) {
+            throw new Error("Embedded preview survived navigation to " + page);
         }
     }
     if (pages.size !== Object.keys(probe.rooms).length) throw new Error("Expected distinct gallery rooms.");

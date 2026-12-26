@@ -202,9 +202,11 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 
 `oruto-webview` defines a `Linker`-free, `java.desktop`-free contract (`WebViewWidget`, `WebViewController`, in-memory `oruto://` `WebResourceHandler`, `evaluateJs`/`postMessage`, `WebViewEngineProvider`) with two composition paths:
 
-1. **`NativeViewHost` (OS Child View)**: Implemented in `:oruto-webview-system` for Edge **WebView2** (probing Evergreen `EmbeddedBrowserWebView.dll` without bundling `WebView2Loader.dll`), macOS **`WKWebView`**, Linux X11 **`WebKitGTK`**, and `platform-web` DOM `<iframe>`. `NativeViewWidget` syncs bounds, clips, and modal occlusion on `commit()` and promotes popups to `PopupSurface`s.
+1. **`NativeViewHost` (platform child view)**: `:oruto-webview-system` provides Edge **WebView2** (probing Evergreen `EmbeddedBrowserWebView.dll` without bundling `WebView2Loader.dll`), macOS **`WKWebView`** and Linux X11 **`WebKitGTK`**. Web and DOM-backed Wasm windows use the `web-iframe` engine. `NativeViewWidget` syncs bounds, clips and modal occlusion on `commit()`.
 2. **`ExternalSurface` OSR (Scene-Composited)**: Renders external frames as `Scene` nodes without airspace restrictions—supporting rounded clips, `OpticalGlassSpec`, modals, Live Web Mirroring, and Spout2—using zero-copy CPU dirty-rect buffers (with `PET_POPUP` overlays) or imported GPU shared textures, with `OsrWebViewHost` forwarding input and native IME.
 3. **Planned `:oruto-webview-jcef`**: Optional JVM-only bridge connecting JetBrains Runtime `jcef` or `jcefmaven` into `ExternalSurface` OSR without bundling CEF binaries, isolated outside the AOT/desktop-free guardrail set.
+
+The iframe engine accepts HTTP(S) URLs, `about:blank` and inline HTML. Web serves inline documents with a separate sandbox policy until navigation or removal. Wasm uses `srcdoc`, which inherits the embedding page's content security policy. Sites can disallow framing. The browser engine supports `postMessage` and rejects `evaluateJs`. Frame messages carry `{id: Number(window.name), channel, payload}` with string channels and payloads. Child documents should verify the parent window, expected origin and slot ID before accepting messages.
 
 ### 7.4 Browser Presentation, Mirroring, Semantics, and Tooling
 

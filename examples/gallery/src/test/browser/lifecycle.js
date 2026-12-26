@@ -86,13 +86,22 @@ async function probe(canvas, context, frame) {
     await waitFor("Space activation after resize", () => pixel(90, 610)[0] > 200);
 
     window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
-    click(controls);
-    await waitFor("input after page cache suspension", () => selected(controls));
+    click(probe.rooms.webview);
+    const preview = () => document.querySelector("iframe");
+    await waitFor("scaled WebView after page cache suspension", () => selected(probe.rooms.webview)
+        && preview()?.getBoundingClientRect().width > 300);
+    const bounds = preview().getBoundingClientRect();
+    if (bounds.left < 500 || bounds.right > canvas.clientWidth || bounds.bottom > canvas.clientHeight) {
+        throw new Error("Embedded preview outside the logical viewport.");
+    }
+    canvas.style.width = "1000px";
+    await waitFor("WebView follows canvas resize", () => preview().getBoundingClientRect().right < bounds.right - 40);
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    if (preview()) throw new Error("Embedded preview survived canvas teardown.");
     click(collections);
     await frame();
     await frame();
-    if (!selected(controls)) throw new Error("Closed canvas still accepts input.");
+    if (!selected(probe.rooms.webview)) throw new Error("Closed canvas still accepts input.");
 
     const app = document.createElement("iframe");
     app.src = "/unsupported.html?renderer=cpu";
