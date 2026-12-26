@@ -1,6 +1,7 @@
 package cloud.oruto.gpu.vulkan;
 
 import cloud.oruto.spi.gpu.*;
+import java.lang.foreign.ValueLayout;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Discovers Vulkan independently of the native window system.
@@ -33,6 +34,7 @@ public final class VulkanGpuHalProvider implements GpuHalProvider {
 
         /// Optional discovery never prevents a different provider from starting.
         private static boolean available() {
+            if (ValueLayout.ADDRESS.byteSize() != 8) return false;
             try {
                 return VulkanGpuHal.availablePhysicalDeviceCount() > 0;
             } catch (RuntimeException | LinkageError unavailable) {
