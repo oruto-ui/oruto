@@ -83,6 +83,7 @@ font-mono-auto = 等宽（自动优先）
 font-group-presets = 预设
 font-group-custom = 已导入字体
 font-group-installed = 系统已安装字体
+font-group-bundled = 内置字体
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25

@@ -112,6 +112,8 @@ final class FontPicker {
     private static final long ID_SECTION_CUSTOM = -2L;
     /// Stable identifier for the installed system fonts section caption.
     private static final long ID_SECTION_INSTALLED = -3L;
+    /// Stable identifier for the bundled fonts section caption.
+    private static final long ID_SECTION_BUNDLED = -4L;
     /// Base identifier offset for preset rows.
     private static final long ID_PRESET_BASE = -100L;
 
@@ -228,7 +230,7 @@ final class FontPicker {
         return new PopupView(new PopupSurfaceBox(horizontal, onUnmountCallback), search);
     }
 
-    /// Assembles grouped Presets, Loaded Fonts, and Installed Fonts matching the current search and filter.
+    /// Groups matching presets and font families by source.
     private static @Unmodifiable List<PickerItem> buildItems(GalleryState state, DemoFonts fonts, Mode mode,
                                                              String rawQuery, String filter) {
         state.fontCatalogRevision.get();
@@ -254,6 +256,7 @@ final class FontPicker {
 
         var custom = new ArrayList<PickerItem>();
         var installed = new ArrayList<PickerItem>();
+        var bundled = new ArrayList<PickerItem>();
         for (var entry : fonts.catalog()) {
             if ("variable".equals(filter) && !entry.variable()) continue;
             if ("custom".equals(filter) && !entry.custom()) continue;
@@ -261,8 +264,11 @@ final class FontPicker {
             boolean ownFont = !DemoFonts.isSymbolFont(entry.name());
             var item = new PickerItem(entry.id(), Kind.FONT, entry.name(), entry.name(),
                     compactMeta(entry, m), previewStack(mode, entry.name()), ownFont);
-            if (entry.custom()) custom.add(item);
-            else installed.add(item);
+            switch (entry.origin()) {
+                case CUSTOM -> custom.add(item);
+                case SYSTEM -> installed.add(item);
+                case BUNDLED -> bundled.add(item);
+            }
         }
 
         if (!custom.isEmpty()) {
@@ -272,6 +278,10 @@ final class FontPicker {
         if (!installed.isEmpty()) {
             out.add(sectionItem(ID_SECTION_INSTALLED, m.fontGroupInstalled()));
             out.addAll(installed);
+        }
+        if (!bundled.isEmpty()) {
+            out.add(sectionItem(ID_SECTION_BUNDLED, m.fontGroupBundled()));
+            out.addAll(bundled);
         }
         return List.copyOf(out);
     }

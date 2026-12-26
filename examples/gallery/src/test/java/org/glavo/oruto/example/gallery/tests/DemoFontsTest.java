@@ -32,8 +32,28 @@ final class DemoFontsTest {
     @Test void localStartupFamily() throws IOException {
         var face = FontFace.parse(MemorySegment.ofArray(subset("GallerySansCJK-Regular")));
         try (var fonts = new DemoFonts("Browser UI", face, new ResourceLifecycleTracker())) {
+            assertTrue(fonts.catalog().isEmpty());
             fonts.registerLocalFace("Sample", "GallerySansArabic-Regular", subset("GallerySansArabic-Regular"));
             assertSame(face, fonts.chain(Locale.ENGLISH).entries().getFirst().face());
+        }
+    }
+
+    /// Bundled names are selectable without reading deferred assets or exposing them as user imports.
+    @Test void bundledCatalog() throws IOException {
+        try (var fonts = initial()) {
+            var initial = fonts.catalog().getFirst();
+            assertEquals("Gallery Sans CJK", initial.name());
+            assertTrue(initial.bundled());
+            assertFalse(initial.custom());
+            fonts.installBundledFamilies(List.of("Gallery Sans Arabic", "gallery sans arabic", "gallery sans cjk",
+                    "  ", "Last Resort"));
+            var catalog = fonts.catalog();
+            assertEquals(2, catalog.size());
+            assertEquals("Gallery Sans Arabic", catalog.getFirst().name());
+            assertEquals(2, catalog.getFirst().faceCount());
+            assertTrue(catalog.getFirst().bundled());
+            assertEquals(initial, catalog.getLast());
+            assertEquals(1, fonts.manager().loadedFaceCount());
         }
     }
 
@@ -42,14 +62,29 @@ final class DemoFontsTest {
         try (var fonts = initial()) {
             var initial = fonts.chain(Locale.ROOT).entries().getFirst();
             assertEquals("Gallery Sans CJK", initial.face().familyName());
-            assertTrue(fonts.catalog().isEmpty());
             fonts.installLocalFamilies(List.of("Zeta", "  ", "LastResort", "Last Resort", " Segoe UI ", "segoe ui"));
             var catalog = fonts.catalog();
-            assertEquals(List.of("Segoe UI", "Zeta"), catalog.stream().map(DemoFonts.FontFamilyEntry::name).toList());
+            assertEquals(List.of("Segoe UI", "Zeta", "Gallery Sans CJK"),
+                    catalog.stream().map(DemoFonts.FontFamilyEntry::name).toList());
             assertEquals(2, catalog.getFirst().faceCount());
-            assertEquals(1, catalog.getLast().faceCount());
+            assertEquals(1, catalog.get(1).faceCount());
             assertFalse(catalog.getFirst().custom());
+            assertFalse(catalog.getFirst().bundled());
+            assertTrue(catalog.getLast().bundled());
             assertEquals(initial.id(), fonts.chain(Locale.ROOT).entries().getFirst().id());
+        }
+    }
+
+    /// Refreshing a system catalog hides and restores the same bundled row.
+    @Test void localFamilyShadowsBundle() throws IOException {
+        try (var fonts = initial()) {
+            var bundled = fonts.catalog();
+            fonts.installLocalFamilies(List.of(" gallery sans cjk "));
+            var local = fonts.catalog();
+            assertEquals(1, local.size());
+            assertEquals(DemoFonts.FontOrigin.SYSTEM, local.getFirst().origin());
+            fonts.installLocalFamilies(List.of());
+            assertEquals(bundled, fonts.catalog());
         }
     }
 
@@ -73,14 +108,16 @@ final class DemoFontsTest {
     /// A later directory snapshot cannot shadow a user-supplied font of the same family.
     @Test void manualImportShadowsLocalFamily() throws IOException {
         try (var fonts = initial()) {
+            fonts.installBundledFamilies(List.of("Gallery Sans Arabic"));
             fonts.loadFontBytes(subset("GallerySansArabic-Regular"), "Arabic.ttf");
             var imported = fonts.catalog().getFirst();
             assertTrue(imported.custom());
             fonts.installLocalFamilies(List.of("Other", "gallery sans arabic"));
             var catalog = fonts.catalog();
-            assertEquals(2, catalog.size());
+            assertEquals(3, catalog.size());
             assertEquals(imported, catalog.getFirst());
-            assertEquals("Other", catalog.getLast().name());
+            assertEquals("Other", catalog.get(1).name());
+            assertEquals("Gallery Sans CJK", catalog.getLast().name());
         }
     }
 }

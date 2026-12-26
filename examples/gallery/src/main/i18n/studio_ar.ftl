@@ -90,6 +90,7 @@ font-mono-auto = أحادي العرض (تلقائي)
 font-group-presets = الإعدادات المسبقة
 font-group-custom = الخطوط المحمّلة
 font-group-installed = الخطوط المثبتة
+font-group-bundled = الخطوط المضمنة
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25

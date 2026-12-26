@@ -83,6 +83,7 @@ font-mono-auto = 等幅（自動）
 font-group-presets = プリセット
 font-group-custom = 読み込み済み
 font-group-installed = インストール済み
+font-group-bundled = 組み込みフォント
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25

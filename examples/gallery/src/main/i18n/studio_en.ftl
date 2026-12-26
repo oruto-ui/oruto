@@ -86,6 +86,7 @@ font-mono-auto = Monospace (Auto)
 font-group-presets = Presets
 font-group-custom = Loaded Fonts
 font-group-installed = Installed Fonts
+font-group-bundled = Bundled Fonts
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25

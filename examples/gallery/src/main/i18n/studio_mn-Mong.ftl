@@ -83,6 +83,7 @@ font-mono-auto = Monospace (ᠠᠦ᠋ᠲ᠋ᠣ᠋)
 font-group-presets = ᠪᠡᠯᠡᠨ ᠵᠠᠭᠪᠤᠷ
 font-group-custom = ᠨᠡᠮᠡᠯᠲᠡ ᠦᠰᠦᠭ
 font-group-installed = ᠰᠢᠰᠲ᠋ᠧᠮ ᠦᠨ ᠦᠰᠦᠭ
+font-group-bundled = ᠳᠣᠲᠣᠭᠠᠳᠤ ᠦᠰᠦᠭ
 
 ## Overview
 ov-eyebrow = ORUTO UI  ·  JAVA 25

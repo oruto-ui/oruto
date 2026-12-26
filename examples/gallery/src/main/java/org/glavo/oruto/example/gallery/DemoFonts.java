@@ -43,9 +43,31 @@ public final class DemoFonts implements AutoCloseable {
             "wingdings", "webdings", "symbol", "marlett", "mt extra", "hololens mdl2",
             "segoe mdl2", "segoe fluent icons", "bookshelf symbol", "ms outlook", "ms reference specialty");
 
-    /// Aggregated entry for one discoverable system or runtime-loaded font family.
+    /// Source of a family in the font picker.
     @NotNullByDefault
-    public record FontFamilyEntry(long id, String name, boolean variable, boolean color, boolean custom, int faceCount) {}
+    public enum FontOrigin {
+        /// Supplied by the application.
+        BUNDLED,
+        /// Discovered through the host.
+        SYSTEM,
+        /// Imported by the user.
+        CUSTOM
+    }
+
+    /// Aggregated entry for one discoverable family.
+    @NotNullByDefault
+    public record FontFamilyEntry(long id, String name, boolean variable, boolean color, FontOrigin origin, int faceCount) {
+        /// Describes a system family or a user import.
+        public FontFamilyEntry(long id, String name, boolean variable, boolean color, boolean custom, int faceCount) {
+            this(id, name, variable, color, custom ? FontOrigin.CUSTOM : FontOrigin.SYSTEM, faceCount);
+        }
+
+        /// Whether the user imported this family.
+        public boolean custom() { return origin == FontOrigin.CUSTOM; }
+
+        /// Whether the application supplies this family.
+        public boolean bundled() { return origin == FontOrigin.BUNDLED; }
+    }
 
     /// Mutable accumulator used while merging individual faces into one family descriptor.
     @NotNullByDefault
@@ -72,8 +94,8 @@ public final class DemoFonts implements AutoCloseable {
         }
 
         /// Freezes the accumulated metadata into an immutable entry.
-        private FontFamilyEntry toEntry(long id, boolean custom) {
-            return new FontFamilyEntry(id, name, variable, color, custom, faceCount);
+        private FontFamilyEntry toEntry(long id, FontOrigin origin) {
+            return new FontFamilyEntry(id, name, variable, color, origin, faceCount);
         }
     }
 
@@ -113,6 +135,8 @@ public final class DemoFonts implements AutoCloseable {
     private long nextFamilyId;
     /// Cached deduplicated system font family catalog.
     private @Nullable @Unmodifiable List<FontFamilyEntry> systemFamilies;
+    /// Application families in case-insensitive display order, including deferred assets.
+    private final Map<String, FontFamilyEntry> bundledFamilies = new TreeMap<>();
     /// Runtime-loaded custom font families keyed by normalized family name.
     private final LinkedHashMap<String, FontFamilyEntry> customFamilies = new LinkedHashMap<>();
 
@@ -135,9 +159,15 @@ public final class DemoFonts implements AutoCloseable {
         }
     }
 
-    /// Uses only in-memory faces on hosts without an installed font catalog.
+    /// Registers bundled faces in fallback order and lists them in the picker.
     public DemoFonts(@Unmodifiable List<FontFace> faces, ResourceLifecycleTracker tracker) {
         this(faces.stream().map(face -> Objects.requireNonNull(face.familyName())).toList(), faces, tracker);
+        var grouped = new LinkedHashMap<String, FamilyAccumulator>();
+        for (var face : faces) {
+            collect(grouped, Objects.requireNonNull(face.familyName()), face.isVariable(),
+                    face.hasColorOutlines() || face.hasBitmapStrikes());
+        }
+        addBundled(grouped);
     }
 
     /// Keeps a browser-selected primary face under the family name used by the local catalog.
@@ -210,15 +240,31 @@ public final class DemoFonts implements AutoCloseable {
         var sorted = new ArrayList<>(families.values());
         sorted.sort(Comparator.comparing(acc -> acc.name, String.CASE_INSENSITIVE_ORDER));
         var list = new ArrayList<FontFamilyEntry>(sorted.size());
-        for (var acc : sorted) list.add(acc.toEntry(++nextFamilyId, false));
+        for (var acc : sorted) list.add(acc.toEntry(++nextFamilyId, FontOrigin.SYSTEM));
         return List.copyOf(list);
+    }
+
+    /// Groups one name per face without opening the associated font files.
+    private static Map<String, FamilyAccumulator> groupNames(Collection<String> names) {
+        var grouped = new LinkedHashMap<String, FamilyAccumulator>();
+        for (String name : names) collect(grouped, name, false, false);
+        return grouped;
+    }
+
+    /// Adds deferred application families while retaining the metadata of loaded faces.
+    public synchronized void installBundledFamilies(Collection<String> names) {
+        addBundled(groupNames(names));
+    }
+
+    /// Repeated declarations keep each family's original row key.
+    private void addBundled(Map<String, FamilyAccumulator> grouped) {
+        grouped.forEach((key, family) -> bundledFamilies.computeIfAbsent(key,
+                _ -> family.toEntry(++nextFamilyId, FontOrigin.BUNDLED)));
     }
 
     /// Publishes one name per local face without opening any font data.
     public synchronized void installLocalFamilies(Collection<String> names) {
-        var grouped = new LinkedHashMap<String, FamilyAccumulator>();
-        for (String name : names) collect(grouped, name, false, false);
-        systemFamilies = snapshot(grouped);
+        systemFamilies = snapshot(groupNames(names));
     }
 
     /// Explicitly imported fonts take precedence over local faces with the same family name.
@@ -253,7 +299,7 @@ public final class DemoFonts implements AutoCloseable {
         }
     }
 
-    /// Lazily enumerates installed system families and prepends runtime-loaded custom families.
+    /// Imports take precedence over system families, which in turn shadow bundled names.
     public synchronized @Unmodifiable List<FontFamilyEntry> catalog() {
         @Nullable var cached = systemFamilies;
         if (cached == null) {
@@ -264,15 +310,11 @@ public final class DemoFonts implements AutoCloseable {
             cached = snapshot(grouped);
             systemFamilies = cached;
         }
-        if (customFamilies.isEmpty()) return cached;
-        var merged = new ArrayList<FontFamilyEntry>(customFamilies.size() + cached.size());
-        merged.addAll(customFamilies.values());
-        for (var entry : cached) {
-            if (!customFamilies.containsKey(familyKey(entry.name()))) {
-                merged.add(entry);
-            }
-        }
-        return List.copyOf(merged);
+        if (customFamilies.isEmpty() && bundledFamilies.isEmpty()) return cached;
+        var merged = new LinkedHashMap<>(customFamilies);
+        for (var entry : cached) merged.putIfAbsent(familyKey(entry.name()), entry);
+        bundledFamilies.forEach(merged::putIfAbsent);
+        return List.copyOf(merged.values());
     }
 
     /// Reads and registers a local font file (TTF, OTF, TTC, OTC, WOFF, or WOFF2) without locking it on disk.
@@ -303,7 +345,7 @@ public final class DemoFonts implements AutoCloseable {
                             existing.variable() || acc.variable, existing.color() || acc.color,
                             true, existing.faceCount() + acc.faceCount));
                 } else {
-                    customFamilies.put(key, acc.toEntry(++nextFamilyId, true));
+                    customFamilies.put(key, acc.toEntry(++nextFamilyId, FontOrigin.CUSTOM));
                 }
             }
         }
