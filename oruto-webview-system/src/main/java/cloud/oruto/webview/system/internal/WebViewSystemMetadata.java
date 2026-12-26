@@ -14,7 +14,7 @@ public final class WebViewSystemMetadata {
     /// Registered function signatures.
     private static final @Unmodifiable List<String> DOWN = List.of(
             "bpp", "bppp", "bpppp", "ibippp", "ip", "ipi", "ipl", "ipllii",
-            "ipp", "ippi", "ippippp", "ippp", "ipppippp", "ipppp", "ipr", "lp",
+            "ipp", "ippi", "ippiip", "ippippp", "ippp", "ipppp", "ipppppp", "ipr", "lp",
             "lpppppi", "p", "pi", "pp", "ppi", "ppiipp", "ppl", "ppp",
             "pppRp", "pppb", "pppl", "pppp", "ppppl", "pppplb", "pppplp", "pppplpp", "ppppp",
             "v", "vp", "vpi", "vpii", "vpip", "vpp", "vppR", "vppb", "vppl",

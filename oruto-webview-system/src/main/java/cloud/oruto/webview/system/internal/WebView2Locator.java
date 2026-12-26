@@ -28,42 +28,73 @@ public final class WebView2Locator {
         return null;
     }
 
-    /// Reads one REG_SZ value from the installed runtime registration.
-    private static String read(MemorySegment fn, long hive, String key, String name) {
+    /// Reads bounded REG_SZ data even when the registry omits the final terminator.
+    private static String read(MemorySegment query, MemorySegment key, String name, Arena arena) {
+        var out = arena.allocate(65_538, 2);
+        var type = arena.allocate(JAVA_INT);
+        var size = arena.allocateFrom(JAVA_INT, 65_536);
+        int result = (int) call("ipppppp", query, key, arena.allocateFrom(name, UTF_16LE), NULL, type, out, size);
+        int length = size.get(JAVA_INT, 0);
+        return result == 0 && type.get(JAVA_INT, 0) == 1 && length > 0 && length <= 65_536 && length % 2 == 0
+                ? out.getString(0, UTF_16LE) : "";
+    }
+
+    /// A standalone loader is usable only if it reports an installed browser runtime.
+    private static boolean hasRuntime(Path loader, Path system) {
+        if (!loader.isAbsolute() || !Files.isRegularFile(loader)) return false;
         try (var arena = Arena.ofConfined()) {
-            var out = arena.allocate(65536, 2);
-            int result = (int) call("ipppippp", fn, MemorySegment.ofAddress(hive),
-                    arena.allocateFrom(key, UTF_16LE), arena.allocateFrom(name, UTF_16LE), 2, NULL,
-                    out, arena.allocateFrom(JAVA_INT, 65536));
-            return result == 0 ? out.getString(0, UTF_16LE) : "";
+            var library = SymbolLookup.libraryLookup(loader, arena);
+            var version = symbol(library, "GetAvailableCoreWebView2BrowserVersionString");
+            var free = symbol(SymbolLookup.libraryLookup(system.resolve("ole32.dll"), arena), "CoTaskMemFree");
+            var out = arena.allocate(ADDRESS);
+            int result = (int) call("ipp", version, NULL, out);
+            var text = out.get(ADDRESS, 0);
+            if (text.address() == 0) return false;
+            call("vp", free, text);
+            return result >= 0;
+        } catch (IllegalArgumentException | UnsatisfiedLinkError ignored) {
+            return false;
         }
     }
 
-    /// Only probes local files and the system registry.
+    /// Probes the registered runtime before considering an application-supplied loader.
     public static @Nullable Path locateRuntime() {
         if (!System.getProperty("os.name").startsWith("Windows") || ADDRESS.byteSize() != 8) return null;
         String arch = System.getProperty("os.arch").equals("aarch64") ? "arm64" : "x64";
-        try (var a = Arena.ofConfined()) {
-            String systemRoot = System.getenv("SystemRoot");
-            if (systemRoot == null || systemRoot.isBlank()) systemRoot = "C:\\Windows";
-            var fn = symbol(SymbolLookup.libraryLookup(Path.of(systemRoot, "System32", "advapi32.dll"), a),
-                    "RegGetValueW");
+        @Nullable String root = System.getenv("SystemRoot");
+        var system = Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32");
+        try (var arena = Arena.ofConfined()) {
+            if (SymbolLookup.libraryLookup(system.resolve("shlwapi.dll"), arena).find("SHCreateMemStream").isEmpty())
+                return null;
+            var registry = SymbolLookup.libraryLookup(system.resolve("advapi32.dll"), arena);
+            var open = symbol(registry, "RegOpenKeyExW");
+            var query = symbol(registry, "RegQueryValueExW");
+            var close = symbol(registry, "RegCloseKey");
+            var out = arena.allocate(ADDRESS);
             for (int hive : new int[]{0x80000002, 0x80000001}) {
-                String key = (hive == 0x80000002 ? "SOFTWARE\\WOW6432Node\\" : "Software\\") + KEY;
-                String location = read(fn, hive, key, "location");
-                if (!location.isBlank()) {
-                    @Nullable var dll = resolve(Path.of(location), read(fn, hive, key, "pv"), arch);
+                String name = (hive == 0x80000002 ? "SOFTWARE\\WOW6432Node\\" : "Software\\") + KEY;
+                if ((int) call("ippiip", open, MemorySegment.ofAddress(hive), arena.allocateFrom(name, UTF_16LE),
+                        0, 1, out) != 0) continue;
+                var key = out.get(ADDRESS, 0);
+                try {
+                    String location = read(query, key, "location", arena);
+                    if (location.isBlank()) continue;
+                    @Nullable var dll = resolve(Path.of(location), read(query, key, "pv", arena), arch);
                     if (dll != null) return dll;
+                } finally {
+                    call("ip", close, key);
                 }
             }
-        } catch (IllegalArgumentException | UnsatisfiedLinkError ignored) { }
+        } catch (IllegalArgumentException | UnsatisfiedLinkError ignored) {
+            return null;
+        }
         for (var dir : System.getProperty("java.library.path", "").split(";")) {
             if (dir.isBlank()) continue;
             var loader = Path.of(dir, "WebView2Loader.dll");
-            if (loader.isAbsolute() && Files.isRegularFile(loader)) return loader;
+            if (hasRuntime(loader, system)) return loader;
         }
         return ProcessHandle.current().info().command().map(Path::of)
                 .map(path -> path.resolveSibling("WebView2Loader.dll"))
-                .filter(Files::isRegularFile).orElse(null);
+                .filter(path -> hasRuntime(path, system)).orElse(null);
     }
 }
