@@ -597,6 +597,17 @@ final class Commands extends CommandTable {
                         if (mask.width == 0 || l >= workR || r <= workL || a >= workB || b <= workT) continue;
                         // At viewport edges retain the ordinary pre-filter clipping order.
                         if (l >= 0 && a >= 0 && r <= width && b <= height) {
+                            if (mask == cache.pending) {
+                                batch = -1;
+                                int i = command(VECTOR);
+                                glyphSize[i] = size;
+                                if (subpixel) mark(i, LCD);
+                                first[i] = strips.size();
+                                cache.copyPending(strips, ix, iy);
+                                stripBounds(i);
+                                color(i, brush);
+                                continue;
+                            }
                             // Bound per-tile scans even for long, nonmonotone or multi-line runs.
                             if (batch < 0 || cache.count - first[batch] >= 32) {
                                 batch = command(GLYPHS);

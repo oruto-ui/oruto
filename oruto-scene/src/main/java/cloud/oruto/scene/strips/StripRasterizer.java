@@ -88,6 +88,17 @@ public final class StripRasterizer {
         count += n;
     }
 
+    /// Appends a complete set of bands at an integral offset in sample coordinates.
+    public void appendTranslated(StripRasterizer source, int dx, int dy) {
+        int first = count;
+        append(source, 0, source.size());
+        for (int i = first; i < count; i++) {
+            x[i] += dx;
+            end[i] += dx;
+            y[i] += dy;
+        }
+    }
+
     /// Keeps selected consecutive path ranges in their original order, compacting storage in place.
     /// The first count + 1 offsets must partition all live descriptors.
     public void retain(int[] offsets, boolean[] keep, int count) {

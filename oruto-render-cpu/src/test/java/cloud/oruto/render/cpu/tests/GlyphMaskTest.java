@@ -168,6 +168,30 @@ class GlyphMaskTest {
         }
     }
 
+    /// A full cache must preserve the same fractional coverage as a retained glyph.
+    @Test
+    void cachePressure() {
+        int n = 8192;
+        int[] ids = new int[n + 1];
+        float[] x = new float[n + 1];
+        for (int i = 0; i < n; i++) {
+            ids[i] = i + 2;
+            x[i] = -32;
+        }
+        ids[n] = 1;
+        var crowded = GlyphRun.of(FONT, 12, ids, x, new float[n + 1], new Rect(-32, -12, 39, 13));
+        var single = GlyphRun.of(FONT, 12, new int[]{1}, new float[1], new float[1], new Rect(0, -12, 4, 13));
+        float px = 15 + 1 / 3f, py = 23 + 1 / 3f;
+        var reference = DisplayList.record(c -> c.drawGlyphRun(single, px, py, WHITE));
+        var full = DisplayList.record(c -> c.drawGlyphRun(crowded, px, py, WHITE));
+        for (var layout : SubpixelLayout.values()) {
+            var renderer = new CpuRenderer();
+            renderer.configureText(layout, GlyphHintingMode.NONE);
+            var provider = new Outlines();
+            assertArrayEquals(draw(renderer, reference, provider), draw(renderer, full, provider));
+        }
+    }
+
     /// Missing outlines are retried and live fonts can invalidate cached results.
     @Test
     void lifetimeAndVariations() {
