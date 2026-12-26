@@ -19,7 +19,6 @@ import org.glavo.oruto.spi.gpu.GpuTextureDescriptor;
 import org.glavo.oruto.spi.gpu.GpuTextureFormat;
 import org.glavo.oruto.spi.gpu.GpuTextureUsage;
 import org.glavo.oruto.spi.gpu.GpuViewport;
-import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.ArrayList;
@@ -304,25 +303,20 @@ public final class Gpu3dSceneRenderer implements AutoCloseable {
                 vBytes, GpuBufferUsage.VERTEX.mask(), true, "Mesh3dVB"));
         GpuBuffer ib = device.createBuffer(new GpuBufferDescriptor(
                 iBytes, GpuBufferUsage.INDEX.mask(), true, "Mesh3dIB"));
-        try (var arena = Arena.ofConfined()) {
-            MemorySegment vSeg = arena.allocate(vBytes, 8);
-            mesh.copyVerticesTo(vSeg, 0L);
+        try {
+            float[] vertices = mesh.vertexData();
             if (baseColor.toRgba8() != 0xffff_ffff) {
                 Color tint = baseColor.toLinearSrgb();
-                int count = mesh.vertexCount();
-                for (int i = 0; i < count; i++) {
-                    long off = (long) i * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES + 48L;
-                    vSeg.set(ValueLayout.JAVA_FLOAT_UNALIGNED, off, vSeg.get(ValueLayout.JAVA_FLOAT_UNALIGNED, off) * tint.c0());
-                    vSeg.set(ValueLayout.JAVA_FLOAT_UNALIGNED, off + 4L, vSeg.get(ValueLayout.JAVA_FLOAT_UNALIGNED, off + 4L) * tint.c1());
-                    vSeg.set(ValueLayout.JAVA_FLOAT_UNALIGNED, off + 8L, vSeg.get(ValueLayout.JAVA_FLOAT_UNALIGNED, off + 8L) * tint.c2());
-                    vSeg.set(ValueLayout.JAVA_FLOAT_UNALIGNED, off + 12L, vSeg.get(ValueLayout.JAVA_FLOAT_UNALIGNED, off + 12L) * tint.alpha());
+                // The final four lanes hold linear RGBA in the private vertex copy.
+                for (int i = Mesh3d.FLOATS_PER_VERTEX - 4; i < vertices.length; i += Mesh3d.FLOATS_PER_VERTEX) {
+                    vertices[i] *= tint.c0();
+                    vertices[i + 1] *= tint.c1();
+                    vertices[i + 2] *= tint.c2();
+                    vertices[i + 3] *= tint.alpha();
                 }
             }
-            vb.upload(vSeg, 0L, 0L, vBytes);
-
-            MemorySegment iSeg = arena.allocate(iBytes, 8);
-            mesh.copyIndicesTo(iSeg, 0L);
-            ib.upload(iSeg, 0L, 0L, iBytes);
+            vb.upload(MemorySegment.ofArray(vertices), 0L, 0L, vBytes);
+            ib.upload(MemorySegment.ofArray(mesh.indices()), 0L, 0L, iBytes);
             return new CachedMesh(vb, ib, mesh.vertexCount(), mesh.indexCount());
         } catch (RuntimeException | Error ex) {
             vb.close();

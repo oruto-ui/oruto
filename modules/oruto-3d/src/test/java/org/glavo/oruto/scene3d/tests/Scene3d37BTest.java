@@ -35,6 +35,7 @@ import org.glavo.oruto.spi.gpu.GpuBackendKind;
 import org.glavo.oruto.spi.gpu.GpuBlendState;
 import org.glavo.oruto.spi.gpu.GpuBuffer;
 import org.glavo.oruto.spi.gpu.GpuBufferDescriptor;
+import org.glavo.oruto.spi.gpu.GpuBufferUsage;
 import org.glavo.oruto.spi.gpu.GpuCapabilities;
 import org.glavo.oruto.spi.gpu.GpuCommandEncoder;
 import org.glavo.oruto.spi.gpu.GpuCullMode;
@@ -53,8 +54,11 @@ import org.glavo.oruto.spi.resource.QueueKey;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.Surface;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -338,6 +342,33 @@ class Scene3d37BTest {
         assertEquals(0, liveBuffers.get(), "All GPU buffers must be released on close()");
     }
 
+    /// Heap uploads preserve the source mesh and apply the material tint only to the vertex colors.
+    @Test
+    void gpuMeshUploadsUseHeapStorage() {
+        var device = new MockGpuDevice(new ArrayList<>(), new AtomicInteger());
+        var color = new MockGpuTexture(32, 32, GpuTextureFormat.RGBA8_UNORM, GpuTextureUsage.RENDER_TARGET.mask());
+        var depth = new MockGpuTexture(32, 32, GpuTextureFormat.DEPTH32_FLOAT, GpuTextureUsage.DEPTH_ATTACHMENT.mask());
+        var camera = new PerspectiveCamera(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.UNIT_Y, 1, 0.1f, 10);
+        var mesh = Primitives3d.box(1, 1, 1, Color.linearSrgb(0.5f, 0.25f, 1, 0.75f));
+        var original = mesh.vertexData();
+        var tint = Color.srgb(0.25f, 0.5f, 0.75f, 0.8f);
+        var material = Material3d.builder().baseColor(tint).build();
+        var node = Node3d.of("tinted", mesh, material, Mat4.IDENTITY);
+        var scene = new Scene3d(camera, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));
+        try (var renderer = new Gpu3dSceneRenderer(device); var encoder = device.beginFrame()) {
+            renderer.render(scene, encoder, color, depth);
+            device.submit(encoder);
+        }
+        assertArrayEquals(original, mesh.vertexData());
+        var linear = tint.toLinearSrgb();
+        var tinted = Color.linearSrgb(0.5f * linear.c0(), 0.25f * linear.c1(), linear.c2(), 0.75f * linear.alpha());
+        var expected = Primitives3d.box(1, 1, 1, tinted);
+        var vertices = device.buffers.get(GpuBufferUsage.VERTEX.mask());
+        var indices = device.buffers.get(GpuBufferUsage.INDEX.mask());
+        assertArrayEquals(expected.vertexData(), vertices.toArray(ValueLayout.JAVA_FLOAT_UNALIGNED));
+        assertArrayEquals(expected.indices(), indices.toArray(ValueLayout.JAVA_INT_UNALIGNED));
+    }
+
     /// Verifies OrthographicCamera viewDir lighting, polar camera basis parity, FRONT/reflected picking,
     /// Liang-Barsky line clipping, Aabb NaN immunity, partial OBJ normals, cone/grid primitives, and fence eviction.
     @Test
@@ -447,6 +478,8 @@ class Scene3d37BTest {
         private final List<String> events;
         /// Live buffer counter verifying leak-free cleanup.
         private final AtomicInteger liveBuffers;
+        /// Last allocation for each usage, retained for upload assertions.
+        private final Map<Integer, MemorySegment> buffers = new HashMap<>();
         /// Submission queue key.
         private final QueueKey queue = new QueueKey(1L, 0);
         /// Advertised 3D-capable GPU flags.
@@ -472,7 +505,9 @@ class Scene3d37BTest {
         }
         @Override public GpuBuffer createBuffer(GpuBufferDescriptor d) {
             liveBuffers.incrementAndGet();
-            return new MockGpuBuffer(d.byteSize(), d.usageMask(), liveBuffers);
+            var data = MemorySegment.ofArray(new byte[Math.toIntExact(d.byteSize())]);
+            buffers.put(d.usageMask(), data);
+            return new MockGpuBuffer(data, d.usageMask(), liveBuffers);
         }
         @Override public GpuSwapchain createSwapchain(Surface s, int w, int h, FramePacingConfig p) {
             throw new UnsupportedOperationException();
@@ -504,8 +539,8 @@ class Scene3d37BTest {
     /// Minimal mock GPU buffer counting close calls.
     @NotNullByDefault
     private static final class MockGpuBuffer implements GpuBuffer {
-        /// Allocated length.
-        private final long size;
+        /// Contents after the latest upload.
+        private final MemorySegment data;
         /// Usage mask.
         private final int usage;
         /// Shared live counter.
@@ -514,15 +549,19 @@ class Scene3d37BTest {
         private boolean closed;
 
         /// Creates a tracked mock buffer.
-        MockGpuBuffer(long size, int usage, AtomicInteger live) {
-            this.size = size;
+        MockGpuBuffer(MemorySegment data, int usage, AtomicInteger live) {
+            this.data = data;
             this.usage = usage;
             this.live = live;
         }
 
-        @Override public long byteSize() { return size; }
+        @Override public long byteSize() { return data.byteSize(); }
         @Override public int usageMask() { return usage; }
-        @Override public void upload(MemorySegment s, long so, long dof, long len) {}
+        /// Emulates an immediate copy on a backend without native memory.
+        @Override public void upload(MemorySegment s, long so, long dof, long len) {
+            assertFalse(s.isNative());
+            MemorySegment.copy(s, so, data, dof, len);
+        }
         @Override public <T> @Nullable T queryCapability(Class<T> type) { return null; }
         @Override public void close() {
             if (!closed) {
