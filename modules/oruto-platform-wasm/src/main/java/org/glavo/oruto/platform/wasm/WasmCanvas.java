@@ -31,7 +31,7 @@ public final class WasmCanvas implements AutoCloseable {
     /// Packed words have red in the low byte and alpha in the high byte.
     private static final ValueLayout.OfInt RGBA = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
     /// One bounded transfer band, reused synchronously across frames.
-    private final int[] packed = new int[32 * 1024];
+    private int @Nullable [] packed;
     /// DOM canvas retained while the application is mounted.
     private JSObject element;
     /// Canvas-local drawing context and reusable ImageData.
@@ -116,6 +116,7 @@ public final class WasmCanvas implements AutoCloseable {
             if (device != null && replace) {
                 replaceCanvas(target);
                 output = null;
+                packed = null;
                 window.releaseSoftwareFrames();
             }
             ready.accept(device);
@@ -174,9 +175,11 @@ public final class WasmCanvas implements AutoCloseable {
                 }
             }
             output = createOutput(element);
+            packed = new int[32 * 1024];
         }
-        int bandWidth = Math.min(width, packed.length);
-        int bandHeight = Math.min(height, packed.length / bandWidth);
+        int[] band = Objects.requireNonNull(packed);
+        int bandWidth = Math.min(width, band.length);
+        int bandHeight = Math.min(height, band.length / bandWidth);
         int left = damage == null ? 0 : damage.x();
         int top = damage == null ? 0 : damage.y();
         int right = damage == null ? width : damage.right();
@@ -187,9 +190,9 @@ public final class WasmCanvas implements AutoCloseable {
                 int w = Math.min(bandWidth, right - x);
                 for (int row = 0; row < h; row++) {
                     long offset = (long) (y + row) * stride + x * 4L;
-                    MemorySegment.copy(pixels, RGBA, offset, packed, row * w, w);
+                    MemorySegment.copy(pixels, RGBA, offset, band, row * w, w);
                 }
-                put(output, width, height, bandWidth, bandHeight, x, y, w, h, packed);
+                put(output, width, height, bandWidth, bandHeight, x, y, w, h, band);
             }
         }
     }
@@ -198,6 +201,8 @@ public final class WasmCanvas implements AutoCloseable {
     @Override public void close() {
         if (closed) return;
         closed = true;
+        packed = null;
+        output = null;
         try {
             detach.invoke();
         } finally {

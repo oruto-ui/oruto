@@ -63,7 +63,9 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     /// Vertical alignment policy.
     private GlyphHintingMode hinting = GlyphHintingMode.NONE;
     /// Software path also used when the browser declines the adapter request.
-    private final CpuSurfacePresenter cpu;
+    private final RenderResources software;
+    /// Created only when a frame needs software rasterization.
+    private @Nullable CpuSurfacePresenter cpu;
     /// Same glyph outlines as software presentation.
     private final GpuRenderResources resources;
     /// Owns the external surfaces mounted by this window.
@@ -80,8 +82,8 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         this.canvas = canvas;
         this.assetBase = assetBase;
         this.tracker = tracker;
-        cpu = new CpuSurfacePresenter(new RenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
-                id -> AppRenderResources.image(session, id)), 1);
+        software = new RenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
+                id -> AppRenderResources.image(session, id));
         resources = AppRenderResources.gpu(fonts, id -> AppRenderResources.texture(session, id, true));
     }
 
@@ -92,7 +94,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     public void configureText(boolean lcd, boolean snap) {
         order = lcd ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE;
         hinting = snap ? GlyphHintingMode.AUTO_VERTICAL : GlyphHintingMode.NONE;
-        cpu.configureText(order, hinting);
+        if (cpu != null) cpu.configureText(order, hinting);
         if (renderer != null) renderer.configureText(order, hinting);
         repaint = true;
         redraw();
@@ -144,7 +146,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
                 }
                 backend.set(Backend.CPU);
             } else {
-                cpu.hibernate();
+                releaseSoftware();
                 device = adapter;
                 renderer = new GpuRenderer(adapter, tracker);
                 renderer.configureText(order, hinting);
@@ -217,6 +219,10 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// The new canvas must receive all pixels before it can accept damage updates.
     private boolean presentCpu(Surface surface, Scene scene, @Nullable DamageRegion damage) {
+        if (cpu == null) {
+            cpu = new CpuSurfacePresenter(software, 1);
+            cpu.configureText(order, hinting);
+        }
         boolean presented = cpu.present(surface, scene, repaint ? null : damage);
         if (presented) repaint = false;
         return presented;
@@ -235,16 +241,24 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         }
     }
 
+    /// Drops the software workspace after GPU promotion or suspension.
+    private void releaseSoftware() {
+        if (cpu == null) return;
+        cpu.hibernate();
+        cpu = null;
+        repaint = true;
+    }
+
     /// Trims cached workspaces without retiring an active device.
     @Override public void hibernate() {
         if (renderer != null) renderer.hibernate();
-        cpu.hibernate();
+        releaseSoftware();
     }
 
     /// Releases all presentation resources with the window.
     @Override public void close() {
         closeGpu();
         session = null;
-        cpu.hibernate();
+        releaseSoftware();
     }
 }
