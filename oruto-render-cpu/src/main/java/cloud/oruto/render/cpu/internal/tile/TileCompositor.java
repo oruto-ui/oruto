@@ -164,7 +164,7 @@ final class TileCompositor {
     private float box(int i, double u, double v) {
         double w = t.w[i], h = t.h[i];
         if (!t.has(i, ROUNDED) && t.border[i] == 0) {
-            double dx = Math.abs(t.a[i]), dy = Math.abs(t.e[i]);
+            double dx = Math.abs(t.xx(i)), dy = Math.abs(t.yy(i));
             double fx = Math.min(w, u+dx*0.5) - Math.max(0, u-dx*0.5);
             double fy = Math.min(h, v+dy*0.5) - Math.max(0, v-dy*0.5);
             return fx <= 0 || fy <= 0 ? 0 : Sdf.cover(fx*fy/(dx*dy));
@@ -172,7 +172,7 @@ final class TileCompositor {
         double distance = Sdf.distance(u, v, w, h, t.tl[i], t.tr[i], t.br[i], t.bl[i]);
         if (t.border[i] == 0) {
             return Sdf.coverage(u, v, w, h, t.tl[i], t.tr[i], t.br[i], t.bl[i],
-                    Math.abs(t.a[i]), Math.abs(t.e[i]), distance);
+                    Math.abs(t.xx(i)), Math.abs(t.yy(i)), distance);
         }
         distance = Math.abs(distance) - t.border[i]*0.5;
         // Both edges can cross the same pixel when the border is narrower than a pixel.
@@ -213,7 +213,7 @@ final class TileCompositor {
         if (mask == null && brush.opaque()) {
             if (brush.constantAcrossRow()) {
                 for (int y = a; y < b; y++) {
-                    int q = brush.index(0, t.e[i] * (y + 0.5) + t.f[i]);
+                    int q = brush.index(0, t.yy(i) * (y + 0.5) + t.ty[i]);
                     solid(dst, rgba, q, l, y, r, y + 1);
                 }
                 return;
@@ -221,10 +221,10 @@ final class TileCompositor {
             int rows = brush.identicalRows() ? a + 1 : b;
             for (int y = a; y < rows; y++) {
                 int p = ((y - y0) * width + l - x0) * 4;
-                double ly = t.e[i] * (y + 0.5) + t.f[i];
-                if (brush.copyLinearRow(dst, p, l, r, t.a[i], t.c[i], ly)) continue;
+                double ly = t.yy(i) * (y + 0.5) + t.ty[i];
+                if (brush.copyLinearRow(dst, p, l, r, t.xx(i), t.tx[i], ly)) continue;
                 for (int x = l; x < r; x++, p += 4) {
-                    int q = brush.index(t.a[i] * (x + 0.5) + t.c[i], ly);
+                    int q = brush.index(t.xx(i) * (x + 0.5) + t.tx[i], ly);
                     dst[p] = rgba[q];
                     dst[p + 1] = rgba[q + 1];
                     dst[p + 2] = rgba[q + 2];
@@ -240,9 +240,9 @@ final class TileCompositor {
         }
         for (int y = a; y < b; y++) {
             int p = (y-y0)*width+l-x0;
-            double ly = t.e[i]*(y+0.5)+t.f[i];
+            double ly = t.yy(i)*(y+0.5)+t.ty[i];
             for (int x = l; x < r; x++, p++) {
-                double lx = t.a[i]*(x+0.5)+t.c[i];
+                double lx = t.xx(i)*(x+0.5)+t.tx[i];
                 Blender.over(dst, p*4, brush.samples, brush.index(lx, ly), mask == null ? 1 : mask[p]);
             }
         }
@@ -265,12 +265,12 @@ final class TileCompositor {
 
     /// Splits a partially covered box into two analytic edges and a fully interior span per row.
     private void boxRows(int i, int l, int a, int r, int b, float @Nullable [] mask) {
-        double sx = t.a[i], sy = t.e[i];
+        double sx = t.xx(i), sy = t.yy(i);
         double w = t.w[i], h = t.h[i];
         double pad = t.border[i] == 0 ? 0 : t.border[i] * 0.5 + 0.5 / t.scale[i];
-        double dx = t.x[i] - t.c[i];
+        double dx = t.x[i] - t.tx[i];
         for (int y = a; y < b; y++) {
-            double ly = sy * (y + 0.5) + t.f[i], v = ly - t.y[i];
+            double ly = sy * (y + 0.5) + t.ty[i], v = ly - t.y[i];
             double top = v - 0.5 * Math.abs(sy) - pad;
             double bottom = h - v - 0.5 * Math.abs(sy) - pad;
             if (top >= 0 && bottom >= 0) {
@@ -299,7 +299,7 @@ final class TileCompositor {
         float[] dst = layers[layer];
         int p = (y - y0) * width + l - x0;
         for (int x = l; x < r; x++, p++) {
-            double lx = t.a[i] * (x + 0.5) + t.c[i];
+            double lx = t.xx(i) * (x + 0.5) + t.tx[i];
             float cov = box(i, lx - t.x[i], ly - t.y[i]);
             if (mask != null) cov *= mask[p];
             if (cov > 0) Blender.over(dst, p * 4, paint.samples, paint.index(lx, ly), cov);
@@ -507,14 +507,14 @@ final class TileCompositor {
         float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
         boolean vector = t.first[i] >= 0;
         if (vector) t.strips.copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
-        lensDet = t.a[i] * t.e[i] - t.b[i] * t.d[i];
+        lensDet = t.xx(i) * t.yy(i) - t.xy(i) * t.yx(i);
         lensExtent = Math.max(Math.max(t.w[i], t.h[i]) * 0.5f * t.scale[i], 1f);
         double half = 0.5 / t.scale[i];
         lensLeft = Math.max(t.tl[i], t.bl[i]) + half;
         lensRight = (double) t.w[i] - Math.max(t.tr[i], t.br[i]) - half;
         lensTop = Math.max(t.tl[i], t.tr[i]) + half;
         lensBottom = (double) t.h[i] - Math.max(t.bl[i], t.br[i]) - half;
-        axisNormals = !vector && Math.abs(t.a[i]) >= 1e-4 && Math.abs(t.e[i]) >= 1e-4;
+        axisNormals = !vector && Math.abs(t.xx(i)) >= 1e-4 && Math.abs(t.yy(i)) >= 1e-4;
         int offset = t.payload[i];
         lensBend = t.effects[offset];
         lensDispersion = t.effects[offset + 1];
@@ -522,16 +522,16 @@ final class TileCompositor {
         snapshot(t.effects[offset + 2]);
         for (int y = a; y < b; y++) {
             int p = (y - y0) * width + l - x0;
-            double px = t.b[i] * (y + 0.5) + t.c[i], py = t.e[i] * (y + 0.5) + t.f[i];
+            double px = t.xy(i) * (y + 0.5) + t.tx[i], py = t.yy(i) * (y + 0.5) + t.ty[i];
             for (int x = l; x < r; x++, p++) {
                 float cov = mask == null ? 1 : mask[p];
                 if (vector) cov *= coverage[p];
                 if (cov == 0) continue;
-                double u = t.a[i] * (x + 0.5) + px - t.x[i], v = t.d[i] * (x + 0.5) + py - t.y[i];
+                double u = t.xx(i) * (x + 0.5) + px - t.x[i], v = t.yx(i) * (x + 0.5) + py - t.y[i];
                 double d = Sdf.distance(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i]);
                 if (!vector) {
                     cov *= t.has(i, ROUNDED) ? Sdf.coverage(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
-                            Math.abs(t.a[i]), Math.abs(t.e[i]), d) : box(i, u, v);
+                            Math.abs(t.xx(i)), Math.abs(t.yy(i)), d) : box(i, u, v);
                 }
                 if (cov > 0) lens(i, p, x - x0, y - y0, u, v, cov, (float) d * t.scale[i]);
             }
@@ -555,15 +555,15 @@ final class TileCompositor {
             double sx = Math.max(-u, u - t.w[i]), sy = Math.max(-v, v - t.h[i]);
             // A unique nearest side throughout the stencil has an exact axis normal.
             if (straight && sx > sy + h && Math.abs(2 * u - t.w[i]) > h) {
-                nx = (2 * u > t.w[i]) == (t.a[i] > 0) ? 1 : -1;
+                nx = (2 * u > t.w[i]) == (t.xx(i) > 0) ? 1 : -1;
             } else if (straight && sy > sx + h && Math.abs(2 * v - t.h[i]) > h) {
-                ny = (2 * v > t.h[i]) == (t.e[i] > 0) ? 1 : -1;
+                ny = (2 * v > t.h[i]) == (t.yy(i) > 0) ? 1 : -1;
             } else {
                 float gx = distance(i, u + h, v) - distance(i, u - h, v);
                 float gy = distance(i, u, v + h) - distance(i, u, v - h);
                 // Transform local SDF gradient to device space via the Jacobian transpose of the inverse affine.
-                nx = (float) (gx * t.a[i] + gy * t.d[i]);
-                ny = (float) (gx * t.b[i] + gy * t.e[i]);
+                nx = (float) (gx * t.xx(i) + gy * t.yx(i));
+                ny = (float) (gx * t.xy(i) + gy * t.yy(i));
                 float len = Math.max(1e-5f, (float) Math.sqrt(nx * nx + ny * ny));
                 nx /= len;
                 ny /= len;
@@ -581,8 +581,8 @@ final class TileCompositor {
         // Forward-map local offset from box center back to physical pixels via the inverse of inverse affine.
         double det = lensDet;
         double du = u - t.w[i] * 0.5, dv = v - t.h[i] * 0.5;
-        float rx = det == 0 ? 0f : (float) ((du * t.e[i] - dv * t.b[i]) / det);
-        float ry = det == 0 ? 0f : (float) ((dv * t.a[i] - du * t.d[i]) / det);
+        float rx = det == 0 ? 0f : (float) ((du * t.yy(i) - dv * t.xy(i)) / det);
+        float ry = det == 0 ? 0f : (float) ((dv * t.xx(i) - du * t.yx(i)) / det);
         float cDenom = Math.max((float) Math.sqrt((double) rx * rx + (double) ry * ry), lensExtent);
         float cVecX = rx / cDenom, cVecY = ry / cDenom;
         float bendX = (-nx * refract - cVecX * 0.14f * (1f - refract)) * lensBend;
@@ -685,7 +685,7 @@ final class TileCompositor {
             for (int y = top; y < bottom; y++) {
                 int p = (y - y0) * width + left - x0;
                 int s = (y - yg) * glyph.stride + (left - xg) * step + (lcd ? 1 : 0);
-                double ly = t.e[i] * (y + 0.5) + t.f[i];
+                double ly = t.yy(i) * (y + 0.5) + t.ty[i];
                 for (int x = left; x < right; x++, p++, s += step) {
                     float mask = clipMask == null ? 1 : clipMask[p];
                     if (mask == 0) continue;
@@ -701,7 +701,7 @@ final class TileCompositor {
                     float cov = lcd ? (glyph.sample(s) + glyph.sample(s + 1) + glyph.sample(s + 2)) / 3
                             : glyph.sample(s);
                     if (cov == 0) continue;
-                    int q = solid ? 0 : paint.index(t.a[i] * (x + 0.5) + t.c[i], ly);
+                    int q = solid ? 0 : paint.index(t.xx(i) * (x + 0.5) + t.tx[i], ly);
                     if (cov < 1) {
                         float k = solid ? strength : stemStrength(ink, q, t.glyphSize[i]);
                         cov += k * cov * (1 - cov);
@@ -733,7 +733,7 @@ final class TileCompositor {
                     solid(dst, rgba, 0, start, y, end, y + 1);
                     continue;
                 }
-                double dx = t.b[i] * (y + 0.5) + t.c[i], dy = t.e[i] * (y + 0.5) + t.f[i];
+                double dx = t.xy(i) * (y + 0.5) + t.tx[i], dy = t.yy(i) * (y + 0.5) + t.ty[i];
                 s += start - strips.left(k);
                 for (int x = start; x < end; x++, p++, s++) {
                     int value = repeated < 0 ? strips.alphaByte(s) : repeated;
@@ -741,7 +741,7 @@ final class TileCompositor {
                     float cov = value / 255f;
                     if (mask != null) cov *= mask[p];
                     if (cov == 0) continue;
-                    int q = constant ? 0 : paint.index(t.a[i] * (x + 0.5) + dx, t.d[i] * (x + 0.5) + dy);
+                    int q = constant ? 0 : paint.index(t.xx(i) * (x + 0.5) + dx, t.yx(i) * (x + 0.5) + dy);
                     Blender.over(dst, p * 4, rgba, q, cov);
                 }
             }
@@ -816,11 +816,11 @@ final class TileCompositor {
         float[] dst = layers[layer];
         for (int y = a; y < b; y++) {
             int p = (y-y0)*width+l-x0;
-            double px = t.b[i]*(y+0.5)+t.c[i], py = t.e[i]*(y+0.5)+t.f[i];
+            double px = t.xy(i)*(y+0.5)+t.tx[i], py = t.yy(i)*(y+0.5)+t.ty[i];
             for (int x = l; x < r; x++, p++) {
                 float clipCoverage = mask == null ? 1 : mask[p];
                 if (clipCoverage == 0) continue;
-                double lx = t.a[i]*(x+0.5)+px, ly = t.d[i]*(x+0.5)+py;
+                double lx = t.xx(i)*(x+0.5)+px, ly = t.yx(i)*(x+0.5)+py;
                 double u = lx-t.x[i], v = ly-t.y[i];
                 float cov;
                 if (t.has(i, LCD)) {

@@ -168,7 +168,7 @@ final class Commands extends CommandTable {
         workB = height;
         localGlyphs = !resources.colors().mayDrawOutsideRun();
         workDepth = -1;
-        count = effectSize = vertexCount = faceSize = layerDepth = 0;
+        count = linearSize = effectSize = vertexCount = faceSize = layerDepth = 0;
         strips.reset();
         if (paths != null) paths.begin();
         gradients.begin();
@@ -242,17 +242,7 @@ final class Commands extends CommandTable {
     private int command(int tag) {
         int i = add(tag);
         glyphSize[i] = 0;
-        double u = matrix[m], v = matrix[m+1], tx = matrix[m+2];
-        double p = matrix[m+3], q = matrix[m+4], ty = matrix[m+5];
-        double det = u*q - v*p;
-        double k = det == 0 ? 0 : 1/det;
-        a[i] = q*k;
-        b[i] = -v*k;
-        d[i] = -p*k;
-        e[i] = u*k;
-        c[i] = -a[i]*tx - b[i]*ty;
-        f[i] = -d[i]*tx - e[i]*ty;
-        scale[i] = (float) Math.sqrt(Math.abs(det));
+        inverse(i);
         return i;
     }
 
@@ -305,8 +295,8 @@ final class Commands extends CommandTable {
 
     /// A convex box contains a tile intersection if it contains all four corners.
     boolean interior(int i, int l, int top, int r, int bottom) {
-        double u = a[i]*l+c[i]-x[i], v = e[i]*top+f[i]-y[i];
-        double s = a[i]*r+c[i]-x[i], z = e[i]*bottom+f[i]-y[i];
+        double u = xx(i)*l+tx[i]-x[i], v = yy(i)*top+ty[i]-y[i];
+        double s = xx(i)*r+tx[i]-x[i], z = yy(i)*bottom+ty[i]-y[i];
         double pad = border[i] == 0 ? 0 : border[i]/2 + 0.5/scale[i];
         return inside(i, u, v, pad) && inside(i, s, v, pad) && inside(i, u, z, pad) && inside(i, s, z, pad);
     }

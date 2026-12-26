@@ -65,8 +65,8 @@ final class ImageSampler {
             gridBottom = bottom;
             int w = right - left + 1, h = bottom - top + 1;
             if (t.kind(i) == CommandTable.IMAGE) {
-                double dx = Math.hypot(t.a[i], t.b[i]) * sourceWidth / t.w[i];
-                double dy = Math.hypot(t.d[i], t.e[i]) * sourceHeight / t.h[i];
+                double dx = Math.hypot(t.xx(i), t.xy(i)) * sourceWidth / t.w[i];
+                double dy = Math.hypot(t.yx(i), t.yy(i)) * sourceHeight / t.h[i];
                 if (dx >= 2) gridRight = left + Math.max(1, (int) Math.round(w / dx)) - 1;
                 if (dy >= 2) gridBottom = top + Math.max(1, (int) Math.round(h / dy)) - 1;
             }
@@ -96,9 +96,9 @@ final class ImageSampler {
 
     /// Copies an aligned, fully opaque region directly to a premultiplied linear plane.
     boolean blit(Commands t, int i, int x, int y, int w, int h, float[] dst, int offset, int stride) {
-        if (!opaque || t.opacity[i] != 1 || t.a[i] != 1 || t.e[i] != 1 || t.b[i] != 0 || t.d[i] != 0
+        if (!opaque || t.opacity[i] != 1 || t.xx(i) != 1 || t.yy(i) != 1 || t.xy(i) != 0 || t.yx(i) != 0
                 || sourceWidth != t.w[i] || sourceHeight != t.h[i]) return false;
-        double dx = t.x[i] - t.c[i], dy = t.y[i] - t.f[i];
+        double dx = t.x[i] - t.tx[i], dy = t.y[i] - t.ty[i];
         if (dx != (int) dx || dy != (int) dy || sourceX != left || sourceY != top
                 || sourceWidth != right - left + 1 || sourceHeight != bottom - top + 1) return false;
         int u = x - (int) dx + left, v = y - (int) dy + top;

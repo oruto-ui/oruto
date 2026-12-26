@@ -37,18 +37,20 @@ abstract class CommandTable extends SceneTraversal {
     int[] last = new int[64];
     /// Physical radius for one backdrop box pass or total lens reach.
     int[] radius = new int[64];
-    /// Inverse transform first horizontal coefficient.
-    double[] a = new double[64];
-    /// Inverse horizontal shear.
-    double[] b = new double[64];
+    /// Packed inverse linear transforms, shared by consecutive translated draws.
+    private double[] linear = new double[8 * 4];
+    /// Offset of each command's four coefficients.
+    private int[] basis = new int[64];
+    /// End of the live coefficient range.
+    int linearSize;
+    /// Previous forward linear transform.
+    private double prevXX, prevXY, prevYX, prevYY;
+    /// Scale shared by the current group.
+    private float prevScale;
     /// Inverse horizontal translation.
-    double[] c = new double[64];
-    /// Inverse vertical shear.
-    double[] d = new double[64];
-    /// Inverse vertical scale.
-    double[] e = new double[64];
+    double[] tx = new double[64];
     /// Inverse vertical translation.
-    double[] f = new double[64];
+    double[] ty = new double[64];
     /// Local left edge.
     float[] x = new float[64];
     /// Local top edge.
@@ -129,12 +131,9 @@ abstract class CommandTable extends SceneTraversal {
             first = Arrays.copyOf(first, capacity);
             last = Arrays.copyOf(last, capacity);
             radius = Arrays.copyOf(radius, capacity);
-            a = Arrays.copyOf(a, capacity);
-            b = Arrays.copyOf(b, capacity);
-            c = Arrays.copyOf(c, capacity);
-            d = Arrays.copyOf(d, capacity);
-            e = Arrays.copyOf(e, capacity);
-            f = Arrays.copyOf(f, capacity);
+            basis = Arrays.copyOf(basis, capacity);
+            tx = Arrays.copyOf(tx, capacity);
+            ty = Arrays.copyOf(ty, capacity);
             x = Arrays.copyOf(x, capacity);
             y = Arrays.copyOf(y, capacity);
             w = Arrays.copyOf(w, capacity);
@@ -155,6 +154,50 @@ abstract class CommandTable extends SceneTraversal {
         first[count] = -1;
         border[count] = 0;
         return count++;
+    }
+
+    /// Reuses the inverse basis when only the origin changed.
+    final void inverse(int i) {
+        double u = matrix[m], v = matrix[m + 1], x = matrix[m + 2];
+        double p = matrix[m + 3], q = matrix[m + 4], y = matrix[m + 5];
+        if (linearSize == 0 || u != prevXX || v != prevXY || p != prevYX || q != prevYY) {
+            if (linearSize == linear.length) linear = Arrays.copyOf(linear, linearSize * 2);
+            prevXX = u;
+            prevXY = v;
+            prevYX = p;
+            prevYY = q;
+            double det = u * q - v * p;
+            double k = det == 0 ? 0 : 1 / det;
+            linear[linearSize++] = q * k;
+            linear[linearSize++] = -v * k;
+            linear[linearSize++] = -p * k;
+            linear[linearSize++] = u * k;
+            prevScale = (float) Math.sqrt(Math.abs(det));
+        }
+        int j = basis[i] = linearSize - 4;
+        tx[i] = -linear[j] * x - linear[j + 1] * y;
+        ty[i] = -linear[j + 2] * x - linear[j + 3] * y;
+        scale[i] = prevScale;
+    }
+
+    /// Local horizontal displacement per device column.
+    final double xx(int i) {
+        return linear[basis[i]];
+    }
+
+    /// Local horizontal displacement per device row.
+    final double xy(int i) {
+        return linear[basis[i] + 1];
+    }
+
+    /// Local vertical displacement per device column.
+    final double yx(int i) {
+        return linear[basis[i] + 2];
+    }
+
+    /// Local vertical displacement per device row.
+    final double yy(int i) {
+        return linear[basis[i] + 3];
     }
 
     /// Appends a shadow or lens to the frame's effect data.
