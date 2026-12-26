@@ -111,7 +111,7 @@ final class PathCache {
             if (windows[w] != l || windows[w + 1] != t || windows[w + 2] != r || windows[w + 3] != b) continue;
             if (!Arrays.equals(matrix, m, m + 6, transforms, i * 6, i * 6 + 6)) continue;
             live[i] = true;
-            output.retained[command] = true;
+            output.mark(command, CommandTable.RETAINED);
             output.first[command] = offsets[i];
             output.last[command] = offsets[i + 1];
             output.left[command] = bounds[w];

@@ -269,7 +269,7 @@ final class Commands extends CommandTable {
     /// Publishes a range and derives its work bounds from emitted strips.
     private void finish(int i, FillRule rule) {
         flat.finish();
-        if (glyphSize[i] > 0) lines.finishGlyph(lcd[i]);
+        if (glyphSize[i] > 0) lines.finishGlyph(has(i, LCD));
         first[i] = strips.size();
         strips.append(lines, rule);
         stripBounds(i);
@@ -282,8 +282,8 @@ final class Commands extends CommandTable {
         top[i] = height;
         right[i] = bottom[i] = 0;
         for (int k = first[i]; k < last[i]; k++) {
-            left[i] = Math.min(left[i], lcd[i] ? (strips.left(k) - 1) / 3 : strips.left(k));
-            right[i] = Math.max(right[i], lcd[i] ? (strips.right(k) + 3) / 3 : strips.right(k));
+            left[i] = Math.min(left[i], has(i, LCD) ? (strips.left(k) - 1) / 3 : strips.left(k));
+            right[i] = Math.max(right[i], has(i, LCD) ? (strips.right(k) + 3) / 3 : strips.right(k));
             top[i] = Math.min(top[i], strips.top(k));
             bottom[i] = Math.max(bottom[i], strips.top(k) + 4);
         }
@@ -291,7 +291,7 @@ final class Commands extends CommandTable {
 
     /// Selects the retained or transient strip storage for the current command.
     StripRasterizer coverageSource(int i) {
-        return retained[i] ? Objects.requireNonNull(paths).stored : strips;
+        return has(i, RETAINED) ? Objects.requireNonNull(paths).stored : strips;
     }
 
     /// Resolves path geometry independently of its brush or use as a clip.
@@ -335,7 +335,7 @@ final class Commands extends CommandTable {
         tr[i] = v;
         br[i] = s;
         bl[i] = z;
-        rounded[i] = u+v+s+z > 0;
+        if (u + v + s + z > 0) mark(i, ROUNDED);
         border[i] = stroke;
         double cx = px + w0*0.5, cy = py + h0*0.5;
         for (int j = 0; j <= 3; j += 3) {
@@ -415,7 +415,7 @@ final class Commands extends CommandTable {
         int i = add(LAYER);
         this.opacity[i] = opacity;
         mode[i] = blendMode;
-        inset[i] = hasBounds;
+        if (hasBounds) mark(i, INSET);
         int r = (int) Math.ceil(backdropBlurRadius * stretch() / (3 * Math.sqrt(2)));
         int limit = Math.max(width, height);
         radius[i] = Math.clamp(r, 0, limit);
@@ -432,7 +432,7 @@ final class Commands extends CommandTable {
         int j = layerStack[--layerDepth];
         first[i] = j;
         last[j] = i;
-        if (inset[j]) popClip();
+        if (has(j, INSET)) popClip();
     }
 
     /// Fills a rectangle.
@@ -470,7 +470,7 @@ final class Commands extends CommandTable {
         oy[i] = offsetY;
         blur[i] = blurRadius;
         spread[i] = spreadRadius;
-        this.inset[i] = inset;
+        if (inset) mark(i, INSET);
         color(i, color);
     }
 
@@ -562,7 +562,7 @@ final class Commands extends CommandTable {
                                 top[batch] = height;
                                 right[batch] = bottom[batch] = 0;
                                 glyphSize[batch] = size;
-                                lcd[batch] = subpixel;
+                                if (subpixel) mark(batch, LCD);
                                 color(batch, brush);
                             }
                             cache.append(mask, l, a);
@@ -580,7 +580,7 @@ final class Commands extends CommandTable {
             int i = command(VECTOR);
             glyphSize[i] = size;
             pushGlyph(run, px, py);
-            lcd[i] = subpixel;
+            if (subpixel) mark(i, LCD);
             start(i);
             if (hinted) resources.glyphs().beginHinting(run.fontId(), size, (float) matrix[m+5], lines);
             boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);

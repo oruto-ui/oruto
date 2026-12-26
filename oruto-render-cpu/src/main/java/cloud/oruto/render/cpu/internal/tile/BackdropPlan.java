@@ -48,7 +48,7 @@ final class BackdropPlan {
             end = Arrays.copyOf(end, n);
             parent = Arrays.copyOf(parent, n);
         }
-        boolean layer = t.kind[i] == CommandTable.LAYER;
+        boolean layer = t.kind(i) == CommandTable.LAYER;
         int h = layer ? (int) Math.min(limit, 3L * t.radius[i]) : t.radius[i];
         while (enclosing >= 0 && end[enclosing] <= i) enclosing = parent[enclosing];
         // A descendant filter may sample the isolated backdrop outside its enclosing mask.

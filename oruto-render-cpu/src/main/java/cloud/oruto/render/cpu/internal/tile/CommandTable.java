@@ -18,8 +18,10 @@ abstract class CommandTable extends SceneTraversal {
             CLIP = 8, UNCLIP = 9, LAYER = 10, END = 11;
     /// Live commands.
     int count;
-    /// Operation tags.
-    int[] kind = new int[64];
+    /// High bits hold LCD text, rounded corners, an inset shadow or bounded layer, and cached strips.
+    static final int LCD = 16, ROUNDED = 32, INSET = 64, RETAINED = 128;
+    /// Low four bits identify the operation. Allocating a slot always clears all flags.
+    private byte[] header = new byte[64];
     /// Minimum device column.
     int[] left = new int[64];
     /// Minimum device row.
@@ -32,8 +34,6 @@ abstract class CommandTable extends SceneTraversal {
     int[] first = new int[64];
     /// End of coverage descriptors or index of the matching layer end.
     int[] last = new int[64];
-    /// Coverage offsets refer to the retained path store for the duration of this frame.
-    boolean[] retained = new boolean[64];
     /// Physical radius for one backdrop box pass or total lens reach.
     int[] radius = new int[64];
     /// Inverse transform first horizontal coefficient.
@@ -79,7 +79,6 @@ abstract class CommandTable extends SceneTraversal {
     /// Local distance to physical distance.
     float[] scale = new float[64];
     /// Device ppem, zero for non-glyph commands.
-    boolean[] lcd = new boolean[64];
     float[] glyphSize = new float[64];
     /// Source left.
     float[] sx = new float[64];
@@ -89,10 +88,6 @@ abstract class CommandTable extends SceneTraversal {
     float[] sw = new float[64];
     /// Source height.
     float[] sh = new float[64];
-    /// Inset operands.
-    boolean[] inset = new boolean[64];
-    /// Whether any corners are curved.
-    boolean[] rounded = new boolean[64];
     /// Layer compositing operators.
     @Nullable BlendMode[] mode = new BlendMode[64];
     /// Resolved image for this frame.
@@ -104,18 +99,32 @@ abstract class CommandTable extends SceneTraversal {
     /// Linear ramps shared between all commands in a frame.
     final GradientCache gradients = new GradientCache();
 
+    /// Returns the operation without its flags.
+    final int kind(int i) {
+        return header[i] & 15;
+    }
+
+    /// Records a property of the current operation.
+    final void mark(int i, int flag) {
+        header[i] |= (byte) flag;
+    }
+
+    /// Tests an operation property.
+    final boolean has(int i, int flag) {
+        return (header[i] & flag) != 0;
+    }
+
     /// Allocates a slot, growing all columns together.
     int add(int tag) {
-        if (count == kind.length) {
+        if (count == header.length) {
             int capacity = count * 2;
-            kind = Arrays.copyOf(kind, capacity);
+            header = Arrays.copyOf(header, capacity);
             left = Arrays.copyOf(left, capacity);
             top = Arrays.copyOf(top, capacity);
             right = Arrays.copyOf(right, capacity);
             bottom = Arrays.copyOf(bottom, capacity);
             first = Arrays.copyOf(first, capacity);
             last = Arrays.copyOf(last, capacity);
-            retained = Arrays.copyOf(retained, capacity);
             radius = Arrays.copyOf(radius, capacity);
             a = Arrays.copyOf(a, capacity);
             b = Arrays.copyOf(b, capacity);
@@ -138,22 +147,17 @@ abstract class CommandTable extends SceneTraversal {
             spread = Arrays.copyOf(spread, capacity);
             opacity = Arrays.copyOf(opacity, capacity);
             scale = Arrays.copyOf(scale, capacity);
-            lcd = Arrays.copyOf(lcd, capacity);
             glyphSize = Arrays.copyOf(glyphSize, capacity);
             sx = Arrays.copyOf(sx, capacity);
             sy = Arrays.copyOf(sy, capacity);
             sw = Arrays.copyOf(sw, capacity);
             sh = Arrays.copyOf(sh, capacity);
-            inset = Arrays.copyOf(inset, capacity);
-            rounded = Arrays.copyOf(rounded, capacity);
             mode = Arrays.copyOf(mode, capacity);
             image = Arrays.copyOf(image, capacity);
             sampling = Arrays.copyOf(sampling, capacity);
             paint = Arrays.copyOf(paint, capacity);
         }
-        kind[count] = tag;
-        lcd[count] = false;
-        retained[count] = false;
+        header[count] = (byte) tag;
         first[count] = -1;
         border[count] = 0;
         return count++;

@@ -110,7 +110,7 @@ final class TileCompositor {
                 triangle(~i);
                 continue;
             }
-            switch (t.kind[i]) {
+            switch (t.kind(i)) {
                 case UNCLIP -> clip--;
                 case LAYER -> {
                     clip++;
@@ -163,7 +163,7 @@ final class TileCompositor {
     /// Returns exact box intersection area or signed-distance coverage.
     private float box(int i, double u, double v) {
         double w = t.w[i], h = t.h[i];
-        if (!t.rounded[i] && t.border[i] == 0) {
+        if (!t.has(i, ROUNDED) && t.border[i] == 0) {
             double dx = Math.abs(t.a[i]), dy = Math.abs(t.e[i]);
             double fx = Math.min(w, u+dx*0.5) - Math.max(0, u-dx*0.5);
             double fy = Math.min(h, v+dy*0.5) - Math.max(0, v-dy*0.5);
@@ -184,7 +184,7 @@ final class TileCompositor {
 
     /// Subtracts the original box for outer shadows and confines inner shadows to it.
     private float shadow(int i, double u, double v, float original) {
-        boolean inner = t.inset[i];
+        boolean inner = t.has(i, INSET);
         if (inner ? original == 0 : original == 1) return 0;
         float blurred = shadow.coverage(u - t.ox[i], v - t.oy[i]);
         return inner ? (1 - blurred) * original : blurred * (1 - original);
@@ -483,7 +483,7 @@ final class TileCompositor {
     private boolean sampledLater(int entry) {
         for (int j = bins.next[entry]; j >= 0; j = bins.next[j]) {
             int i = bins.index[j];
-            if (i >= 0 && (t.kind[i] == GLASS || (t.kind[i] == LAYER && t.radius[i] > 0))) return true;
+            if (i >= 0 && (t.kind(i) == GLASS || (t.kind(i) == LAYER && t.radius[i] > 0))) return true;
         }
         return false;
     }
@@ -522,7 +522,7 @@ final class TileCompositor {
                 double u = t.a[i] * (x + 0.5) + px - t.x[i], v = t.d[i] * (x + 0.5) + py - t.y[i];
                 double d = Sdf.distance(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i]);
                 if (!vector) {
-                    cov *= t.rounded[i] ? Sdf.coverage(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
+                    cov *= t.has(i, ROUNDED) ? Sdf.coverage(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
                             Math.abs(t.a[i]), Math.abs(t.e[i]), d) : box(i, u, v);
                 }
                 if (cov > 0) lens(i, p, x - x0, y - y0, u, v, cov, (float) d * t.scale[i]);
@@ -664,7 +664,7 @@ final class TileCompositor {
         var cache = Objects.requireNonNull(t.glyphs);
         var paint = Objects.requireNonNull(t.paint[i]);
         float[] ink = paint.samples, dst = layers[layer];
-        boolean solid = ink.length == 4, lcd = t.lcd[i];
+        boolean solid = ink.length == 4, lcd = t.has(i, LCD);
         int step = lcd ? 3 : 1;
         float strength = solid ? stemStrength(ink, 0, t.glyphSize[i]) : 0;
         for (int j = t.first[i]; j < t.last[i]; j++) {
@@ -742,7 +742,7 @@ final class TileCompositor {
 
     /// Evaluates one command only over its intersection with the active clip.
     private void draw(int i) {
-        int tag = t.kind[i], k = clip*4;
+        int tag = t.kind(i), k = clip*4;
         int l = Math.max(bounds[k], t.left[i]), r = Math.min(bounds[k+2], t.right[i]);
         int a = Math.max(bounds[k+1], t.top[i]), b = Math.min(bounds[k+3], t.bottom[i]);
         float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
@@ -772,7 +772,7 @@ final class TileCompositor {
             return;
         }
         boolean vector = t.first[i] >= 0;
-        if (!vector && (tag == BOX || tag == SHADOW && !t.inset[i]) && t.interior(i, l, a, r, b)) {
+        if (!vector && (tag == BOX || tag == SHADOW && !t.has(i, INSET)) && t.interior(i, l, a, r, b)) {
             if (tag == BOX && t.border[i] == 0) fill(i, l, a, r, b, mask);
             return;
         }
@@ -780,7 +780,7 @@ final class TileCompositor {
             boxRows(i, l, a, r, b, mask);
             return;
         }
-        if (t.lcd[i]) {
+        if (t.has(i, LCD)) {
             int stride = width * 3 + 2;
             if (subpixels.length < stride * height) subpixels = new float[stride * height];
             t.strips.copy(t.first[i], t.last[i], x0 * 3 - 1, y0, stride, height, subpixels);
@@ -792,7 +792,7 @@ final class TileCompositor {
         }
         if (tag == SHADOW) {
             shadow.prepare(t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
-                    t.inset[i] ? -t.spread[i] : t.spread[i], t.blur[i] * 0.5, t.scale[i]);
+                    t.has(i, INSET) ? -t.spread[i] : t.spread[i], t.blur[i] * 0.5, t.scale[i]);
         }
         float glyphStrength = 0f;
         boolean fixedGlyphStrength = false;
@@ -810,7 +810,7 @@ final class TileCompositor {
                 double lx = t.a[i]*(x+0.5)+px, ly = t.d[i]*(x+0.5)+py;
                 double u = lx-t.x[i], v = ly-t.y[i];
                 float cov;
-                if (t.lcd[i]) {
+                if (t.has(i, LCD)) {
                     int center = (y - y0) * (width * 3 + 2) + (x - x0) * 3 + 1;
                     if (dst[p * 4 + 3] == 1) {
                         var ink = t.paint[i].samples;

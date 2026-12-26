@@ -71,7 +71,7 @@ final class TileBins {
         }
         int depth = 0, layer = 0;
         for (int i = 0; i < t.count; i++) {
-            int tag = t.kind[i], clip = clips[depth];
+            int tag = t.kind(i), clip = clips[depth];
             int l = depth == 0 ? 0 : cmdL[clip], r = depth == 0 ? t.width : cmdR[clip];
             int a = depth == 0 ? 0 : cmdT[clip], b = depth == 0 ? t.height : cmdB[clip];
             if (tag <= CLIP) {
@@ -95,7 +95,7 @@ final class TileBins {
                 if (t.radius[i] > 0) {
                     // Inside an isolated layer the parent clip applies only at composite time.
                     if (layer == 0) backdrop.add(t, i, l, a, r, b);
-                    else if (tag == LAYER && !t.inset[i]) backdrop.add(t, i, 0, 0, t.width, t.height);
+                    else if (tag == LAYER && !t.has(i, INSET)) backdrop.add(t, i, 0, 0, t.width, t.height);
                     else {
                         int box = tag == GLASS ? i : i - 1;
                         backdrop.add(t, i, t.left[box], t.top[box], t.right[box], t.bottom[box]);
@@ -121,7 +121,7 @@ final class TileBins {
         used = 0;
         int scope = 0;
         for (int i = t.count - 1; i >= 0; i--) {
-            int kind = t.kind[i];
+            int kind = t.kind(i);
             // Cut only between root-level draws so no clip or layer can be left unpaired.
             if (kind == END || kind == UNCLIP) scope++;
             if (kind == LAYER || kind == CLIP) scope--;

@@ -57,7 +57,7 @@ final class ImageSampler {
             gridRight = right;
             gridBottom = bottom;
             int w = right - left + 1, h = bottom - top + 1;
-            if (t.kind[i] == CommandTable.IMAGE) {
+            if (t.kind(i) == CommandTable.IMAGE) {
                 double dx = Math.hypot(t.a[i], t.b[i]) * t.sw[i] / t.w[i];
                 double dy = Math.hypot(t.d[i], t.e[i]) * t.sh[i] / t.h[i];
                 if (dx >= 2) gridRight = left + Math.max(1, (int) Math.round(w / dx)) - 1;
