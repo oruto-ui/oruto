@@ -37,6 +37,7 @@ import org.glavo.oruto.spi.gpu.GpuTextureFormat;
 import org.glavo.oruto.spi.surface.CursorShape;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.nio.ByteOrder;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -385,13 +386,16 @@ public final class Viewport3D extends Widget implements OverlayPainter {
 
     /// Rasterizes {@code scene} through the software Z-buffer into an immutable {@link ExternalPixelFrame}.
     private ExternalPixelFrame rasterizeFallback(Scene3d scene, int width, int height) {
-        long byteSize = (long) width * height * 4L;
-        MemorySegment seg = Arena.ofAuto().allocate(byteSize, 8);
+        int[] pixels;
         synchronized (softwareLock) {
-            software.render(scene, width, height, seg);
+            pixels = software.render(scene, width, height);
+        }
+        // Convert the private RRGGBBAA snapshot without a native byte-swapping bulk copy.
+        if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
+            for (int i = 0; i < pixels.length; i++) pixels[i] = Integer.reverseBytes(pixels[i]);
         }
         return new ExternalPixelFrame(channel.viewRevision(), width, height, width * 4,
-                GpuTextureFormat.RGBA8_UNORM, true, seg, List.of());
+                GpuTextureFormat.RGBA8_UNORM, true, MemorySegment.ofArray(pixels), List.of());
     }
 
     /// Forces immediate software Z-buffer rendering into {@link #channel}.

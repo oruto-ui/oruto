@@ -15,6 +15,7 @@ import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,25 @@ class Software3dRasterizerTest {
     /// Uses two-sided unlit shading for exact color comparisons.
     private static Material3d material(Color color, boolean blend) {
         return Material3d.builder().lit(false).transparent(blend).baseColor(color).cullMode(GpuCullMode.NONE).build();
+    }
+
+    /// Software fallback preserves premultiplied RGBA byte order and leaves the GPU producer available.
+    @Test void viewportFallbackUsesPortableRgbaRows() {
+        var clear = Color.srgb(1, 0.5f, 0, 0.75f);
+        var viewport = Viewport3D.of(new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, clear, List.of()));
+        try (var channel = viewport.surfaceChannel()) {
+            long revision = viewport.ensureSurfaceReady(3, 2);
+            var pixels = Objects.requireNonNull(channel.pixelFrame());
+            assertEquals(revision, pixels.revision());
+            assertNotNull(channel.frame3d());
+            assertSame(pixels, channel.pixelFrame());
+            assertTrue(pixels.pixels().isReadOnly());
+            assertFalse(pixels.pixels().isNative());
+            assertEquals(12, pixels.strideBytes());
+            var rgba = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
+            int expected = frame(clear)[0];
+            for (int i = 0; i < 6; i++) assertEquals(expected, pixels.pixels().getAtIndex(rgba, i));
+        }
     }
 
     /// Renders a small orthographic frame.
