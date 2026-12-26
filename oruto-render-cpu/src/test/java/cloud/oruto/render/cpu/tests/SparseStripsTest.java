@@ -23,6 +23,41 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Numerical checks of signed coverage, winding and clip backdrops.
 @NotNullByDefault
 class SparseStripsTest {
+    /// Straight edges crossing several columns agree with the exact integral of a clamped ramp.
+    @Test
+    void crossingColumns() {
+        for (float start : new float[]{0, 0.125f, 1.75f, 3, 3.99f, 4, 4.75f}) {
+            for (float end : new float[]{4, 4.001f, 5.5f, 7.5f, 8, 11.75f}) {
+                if (start >= end) continue;
+                for (boolean reversed : new boolean[]{false, true}) {
+                    var path = Path.builder();
+                    path.moveTo(start, 0);
+                    if (reversed) {
+                        path.lineTo(12, 0);
+                        path.lineTo(12, 1);
+                        path.lineTo(end, 1);
+                    } else {
+                        path.lineTo(end, 1);
+                        path.lineTo(12, 1);
+                        path.lineTo(12, 0);
+                    }
+                    path.closePath();
+                    float[] values = draw(path.build(), Affine.IDENTITY, FillRule.NON_ZERO);
+                    for (int x = 0; x < 12; x++) {
+                        double fraction = primitive(x + 1, start, end) - primitive(x, start, end);
+                        assertEquals(fraction * 255, Math.round(values[x] * 255), 0.50000001);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Integral of the one-row coverage function from its left endpoint to x.
+    private static double primitive(double x, double start, double end) {
+        double d = Math.clamp(x - start, 0, end - start);
+        return d * d / (2 * (end - start)) + Math.max(0, x - end);
+    }
+
     /// Renders the path into a unit coverage grid.
     private static float[] draw(Path p, Affine matrix, FillRule rule) {
         var lines = new LineBuffer();

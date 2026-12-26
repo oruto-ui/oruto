@@ -130,7 +130,18 @@ public final class StripRasterizer {
                         area[p + first] += h * (first + 1 - (l + r) * 0.5);
                         for (int col = first + 1; col < 4; col++) area[p + col] += h;
                     } else {
-                        for (int col = first; col < 4; col++) area[p + col] += h * integral(col, l, r);
+                        // The two ends are triangles. Complete columns between them
+                        // sample the straight boundary at the column midpoint.
+                        double rate = h / (r - l);
+                        double leading = first + 1 - l;
+                        area[p + first] += 0.5 * rate * leading * leading;
+                        int last = (int) r;
+                        for (int col = first + 1; col < last; col++) area[p + col] += rate * (col + 0.5 - l);
+                        if (last < 4) {
+                            double trailing = r - last;
+                            area[p + last] += h - 0.5 * rate * trailing * trailing;
+                            for (int col = last + 1; col < 4; col++) area[p + col] += h;
+                        }
                     }
                 } while (item < bins.size && (int) (bins.keys[item] >>> 32) == key);
                 emit(left, top, Math.min(left + 4, edges.right), 4, area);
@@ -138,15 +149,6 @@ public final class StripRasterizer {
             }
             if (cursor < edges.right) emit(cursor, top, edges.right, 1, winding);
         }
-    }
-
-    /// Average horizontal coverage to the right of a linear edge inside a unit pixel.
-    private static double integral(int col, double l, double r) {
-        if (r <= col) return 1;
-        if (l >= col + 1) return 0;
-        if (l == r) return col + 1 - l;
-        double a = Math.max(l, col), b = Math.min(r, col + 1);
-        return (Math.max(0, col - l) + (b - a) * (col + 1 - (a + b) * 0.5)) / (r - l);
     }
 
     /// Stores one repeated interior column or a complete boundary microtile.
