@@ -1,0 +1,267 @@
+package org.glavo.oruto.base.geometry;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import org.jetbrains.annotations.*;
+
+/// Disjoint physical pixels. Only bounded accumulation may add pixels outside the exact union.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class IntDamageRegion {
+    /// Default budget for conservative pending damage.
+    public static final int DEFAULT_MAX_RECTS = 32;
+    /// No physical pixels.
+    public static final IntDamageRegion EMPTY = new IntDamageRegion(List.of());
+    /// Nonempty disjoint rectangles.
+    private final @Unmodifiable List<IntRect> rects;
+    /// Outer extent.
+    private final IntRect bounds;
+    /// Pixel count excluding holes.
+    private final long totalPixels;
+
+    /// Freezes already disjoint coverage.
+    private IntDamageRegion(List<IntRect> pieces) {
+        rects = List.copyOf(pieces);
+        var box = IntRect.EMPTY;
+        long total = 0;
+        for (var r : rects) {
+            box = box.union(r);
+            total += area(r);
+        }
+        bounds = box;
+        totalPixels = total;
+    }
+
+    /// Wraps a physical rectangle.
+    public static IntDamageRegion of(IntRect rect) {
+        return rect.isEmpty() ? EMPTY : new IntDamageRegion(List.of(rect));
+    }
+
+    /// Forms an exact union of arbitrary rectangles.
+    public static IntDamageRegion of(@Unmodifiable List<IntRect> rects) {
+        var pieces = new ArrayList<IntRect>();
+        for (var r : rects) include(pieces, r);
+        return normalized(pieces);
+    }
+
+    /// Whether no pixels are covered.
+    public boolean isEmpty() { return rects.isEmpty(); }
+
+    /// Number of disjoint rectangles.
+    public int size() { return rects.size(); }
+
+    /// Frozen coverage.
+    public @Unmodifiable List<IntRect> rects() { return rects; }
+
+    /// Outer extent, empty at the origin for an empty region.
+    public IntRect bounds() { return bounds; }
+
+    /// Number of covered pixels.
+    public long totalPixels() { return totalPixels; }
+
+    /// Pixel count without integer overflow.
+    private static long area(IntRect rect) { return (long) rect.width() * rect.height(); }
+
+    /// Appends the four possible bands of a minus b.
+    private static void subtractRect(IntRect a, IntRect b, List<IntRect> out) {
+        var i = a.intersect(b);
+        if (i.isEmpty()) {
+            out.add(a);
+            return;
+        }
+        if (a.y() < i.y()) out.add(new IntRect(a.x(), a.y(), a.width(), i.y() - a.y()));
+        if (a.bottom() > i.bottom()) out.add(new IntRect(a.x(), i.bottom(), a.width(), a.bottom() - i.bottom()));
+        if (a.x() < i.x()) out.add(new IntRect(a.x(), i.y(), i.x() - a.x(), i.height()));
+        if (a.right() > i.right()) out.add(new IntRect(i.right(), i.y(), a.right() - i.right(), i.height()));
+    }
+
+    /// Removes one rectangle exactly.
+    public IntDamageRegion subtract(IntRect mask) {
+        if (!bounds.intersects(mask)) return this;
+        if (mask.contains(bounds)) return EMPTY;
+        var pieces = new ArrayList<IntRect>();
+        for (var r : rects) subtractRect(r, mask, pieces);
+        return normalized(pieces);
+    }
+
+    /// Removes every masked pixel without applying a complexity limit.
+    public IntDamageRegion subtract(IntDamageRegion mask) {
+        if (!bounds.intersects(mask.bounds)) return this;
+        if (mask.size() == 1) return subtract(mask.rects.getFirst());
+        var pieces = new ArrayList<>(rects);
+        for (var cut : mask.rects) {
+            remove(pieces, cut);
+            if (pieces.isEmpty()) return EMPTY;
+        }
+        return normalized(pieces);
+    }
+
+    /// Splits only intersecting pieces, leaving new fragments for the next cut.
+    private static void remove(ArrayList<IntRect> pieces, IntRect cut) {
+        for (int i = pieces.size() - 1; i >= 0; i--) {
+            if (pieces.get(i).intersects(cut)) subtractRect(pieces.remove(i), cut, pieces);
+        }
+    }
+
+    /// Clips without approximating the result.
+    public IntDamageRegion intersect(IntRect clip) {
+        if (clip.contains(bounds)) return this;
+        if (!clip.intersects(bounds)) return EMPTY;
+        var pieces = new ArrayList<IntRect>();
+        for (var r : rects) if (r.intersects(clip)) pieces.add(r.intersect(clip));
+        return normalized(pieces);
+    }
+
+    /// Includes one rectangle exactly.
+    public IntDamageRegion union(IntRect rect) {
+        if (rect.isEmpty()) return this;
+        if (rect.contains(bounds)) return of(rect);
+        var pieces = new ArrayList<>(rects);
+        include(pieces, rect);
+        return normalized(pieces);
+    }
+
+    /// Includes another region exactly.
+    public IntDamageRegion union(IntDamageRegion other) {
+        if (isEmpty()) return other;
+        if (other.isEmpty() || this == other) return this;
+        var pieces = new ArrayList<>(rects);
+        for (var r : other.rects) include(pieces, r);
+        return normalized(pieces);
+    }
+
+    /// Adds only the uncovered portion of a rectangle.
+    private static void include(ArrayList<IntRect> pieces, IntRect rect) {
+        if (rect.isEmpty()) return;
+        var extra = new ArrayList<IntRect>();
+        extra.add(rect);
+        for (var r : pieces) {
+            if (r.intersects(rect)) remove(extra, r);
+            if (extra.isEmpty()) return;
+        }
+        pieces.addAll(extra);
+    }
+
+    /// Accumulates pending synchronization with the default complexity budget.
+    public IntDamageRegion unionBounded(IntDamageRegion other) {
+        return unionBounded(other, DEFAULT_MAX_RECTS);
+    }
+
+    /// Conservatively limits pending damage. Never use this to describe completed writes.
+    public IntDamageRegion unionBounded(IntDamageRegion other, int maxRects) {
+        if (maxRects < 1) throw new IllegalArgumentException("Invalid damage limit");
+        if (size() == 1 && bounds.contains(other.bounds)) return this;
+        if (other.size() == 1 && other.bounds.contains(bounds)) return other;
+        var pieces = new ArrayList<IntRect>();
+        for (var region : List.of(this, other)) {
+            for (var rect : region.rects) {
+                include(pieces, rect);
+                if (pieces.size() > maxRects) coalesce(pieces);
+                while (pieces.size() > maxRects) mergeCheapest(pieces);
+            }
+        }
+        return normalized(pieces);
+    }
+
+    /// Absorbs overlaps after joining the pair with least pixel waste, ensuring progress.
+    private static void mergeCheapest(ArrayList<IntRect> pieces) {
+        int first = 0, second = 1;
+        long best = Long.MAX_VALUE;
+        for (int i = 0; i < pieces.size(); i++) {
+            var a = pieces.get(i);
+            for (int j = i + 1; j < pieces.size(); j++) {
+                var b = pieces.get(j);
+                long cost = area(a.union(b)) - area(a) - area(b);
+                if (cost < best) {
+                    best = cost;
+                    first = i;
+                    second = j;
+                }
+            }
+        }
+        var box = pieces.remove(second).union(pieces.remove(first));
+        for (int i = 0; i < pieces.size();) {
+            if (box.intersects(pieces.get(i))) {
+                box = box.union(pieces.remove(i));
+                i = 0;
+            } else i++;
+        }
+        pieces.add(box);
+    }
+
+    /// Freezes exact bands in row-major order.
+    private static IntDamageRegion normalized(ArrayList<IntRect> pieces) {
+        if (pieces.isEmpty()) return EMPTY;
+        coalesce(pieces);
+        pieces.sort(Comparator.comparingInt(IntRect::y).thenComparingInt(IntRect::x));
+        return new IntDamageRegion(pieces);
+    }
+
+    /// Joins only neighbors sharing an entire edge.
+    private static void coalesce(ArrayList<IntRect> pieces) {
+        for (int i = 0; i < pieces.size(); i++) {
+            var a = pieces.get(i);
+            for (int j = i + 1; j < pieces.size(); j++) {
+                var b = pieces.get(j);
+                if (a.x() == b.x() && a.width() == b.width() && (a.bottom() == b.y() || b.bottom() == a.y())
+                        || a.y() == b.y() && a.height() == b.height() && (a.right() == b.x() || b.right() == a.x())) {
+                    pieces.set(i, a.union(pieces.remove(j)));
+                    i = -1;
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Extracts maximal horizontal 32-pixel tile runs and extends identical runs vertically.
+    public static IntDamageRegion fromTileBitmap(long @Unmodifiable [] dirtyBits, int pitch, int rows,
+                                                  int width, int height) {
+        if (pitch < 0 || rows < 0 || width < 0 || height < 0
+                || Math.multiplyExact(pitch, rows) > dirtyBits.length * 64L)
+            throw new IllegalArgumentException("Invalid tile grid");
+        var pieces = new ArrayList<IntRect>();
+        int cols = Math.min(pitch, Math.ceilDiv(width, 32));
+        int[] previous = new int[cols];
+        for (int y = 0; y < rows && y * 32L < height; y++) {
+            int top = y * 32, h = Math.min(32, height - top);
+            int row = y * pitch;
+            for (int x = 0; x < cols;) {
+                if (!bit(dirtyBits, row + x)) {
+                    x++;
+                    continue;
+                }
+                int start = x++;
+                while (x < cols && bit(dirtyBits, row + x)) x++;
+                int left = start * 32, w = (int) Math.min(width, x * 32L) - left;
+                int last = previous[start] - 1;
+                if (last >= 0) {
+                    var old = pieces.get(last);
+                    if (old.bottom() == top && old.width() == w) {
+                        pieces.set(last, new IntRect(left, old.y(), w, old.height() + h));
+                        continue;
+                    }
+                }
+                pieces.add(new IntRect(left, top, w, h));
+                previous[start] = pieces.size();
+            }
+        }
+        return pieces.isEmpty() ? EMPTY : new IntDamageRegion(pieces);
+    }
+
+    /// Reads one row-major bit.
+    private static boolean bit(long @Unmodifiable [] words, int index) {
+        return (words[index >>> 6] & (1L << index)) != 0;
+    }
+
+    /// Compares the normalized bands.
+    @Override public boolean equals(@Nullable Object other) {
+        return other instanceof IntDamageRegion region && rects.equals(region.rects);
+    }
+
+    /// Hashes the stored bands.
+    @Override public int hashCode() { return rects.hashCode(); }
+
+    /// Lists physical bands.
+    @Override public String toString() { return "IntDamageRegion" + rects; }
+}
