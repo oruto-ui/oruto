@@ -54,6 +54,8 @@ async function probe(_canvas, _context, frame) {
     if (performance.getEntriesByType("resource").some(r => r.name.includes("webgl2"))) {
         throw new Error("WebGPU startup fetched WebGL2 assets");
     }
+    const semantics = document.querySelector('[data-oruto-semantics="oruto"]');
+    if (!semantics?.firstElementChild) throw new Error("Missing WebGPU semantics");
     click(probe.rooms.webview);
     await waitFor("preview", () => document.querySelector("iframe")?.getClientRects().length);
     const preview = document.querySelector("iframe");
@@ -71,6 +73,10 @@ async function probe(_canvas, _context, frame) {
     await waitFor("shader failure recovery", () => state.rejected && active("cpu"));
     if (!preview.isConnected || preview !== document.querySelector("iframe")) {
         throw new Error("Renderer changes remounted the preview");
+    }
+    if (!semantics.isConnected || document.querySelectorAll("[data-oruto-semantics]").length !== 1
+            || canvas().getAttribute("aria-owns") !== semantics.firstElementChild?.id) {
+        throw new Error("Renderer changes lost or duplicated the semantic tree");
     }
     click(probe.rooms.controls);
     await waitFor("software navigation", () => !preview.isConnected);

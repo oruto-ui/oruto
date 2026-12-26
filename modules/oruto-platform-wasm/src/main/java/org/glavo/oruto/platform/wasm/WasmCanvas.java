@@ -44,6 +44,8 @@ public final class WasmCanvas implements AutoCloseable {
     private final WasmWindowSurface window;
     /// Keyboard and editor binding for this canvas.
     private final WasmIme ime;
+    /// Accessible DOM projection shared by all renderer generations.
+    private final WasmAccessibility accessibility;
     /// Clipboard snapshot shared by browser edit events and application commands.
     private final WasmClipboard clipboard = new WasmClipboard();
     /// Embedded documents survive a change of canvas graphics context.
@@ -67,7 +69,8 @@ public final class WasmCanvas implements AutoCloseable {
         resize();
         ime = new WasmIme(element, this::dispatch);
         nativeViews = new WasmNativeViewHost(element);
-        window.bindDom(ime, nativeViews);
+        accessibility = new WasmAccessibility(element);
+        window.bindDom(ime, nativeViews, accessibility);
         detach = listen(element, ime.binding, this::dispatch);
     }
 
@@ -246,6 +249,7 @@ public final class WasmCanvas implements AutoCloseable {
         detach.invoke();
         WasmIme.replaceCanvas(ime.binding, next);
         nativeViews.replaceCanvas(next);
+        accessibility.replaceCanvas(next);
         element = next;
         detach = listen(element, ime.binding, this::dispatch);
     }

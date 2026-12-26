@@ -3,6 +3,7 @@ package org.glavo.oruto.platform.wasm;
 import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.spi.a11y.AccessibilityCapability;
 import org.glavo.oruto.spi.ime.ImeInputCapability;
 import org.glavo.oruto.spi.nativeview.NativeViewHostCapability;
 import org.glavo.oruto.spi.output.RawFrameSink;
@@ -29,6 +30,8 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     private @Nullable SurfaceEventListener listener;
     /// Browser editing is available only on a DOM-backed surface.
     private @Nullable WasmIme ime;
+    /// Browser semantics are absent on raw frame surfaces.
+    private @Nullable WasmAccessibility accessibility;
     /// DOM slots exist only for windows opened through WasmCanvas.
     private @Nullable WasmNativeViewHost nativeViews;
     /// Pending or active browser graphics device.
@@ -74,7 +77,8 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     @Override public SurfaceLifecycleState lifecycleState() { return state; }
 
     /// Attaches the browser editor and child containers before mounting a session.
-    void bindDom(WasmIme ime, WasmNativeViewHost nativeViews) {
+    void bindDom(WasmIme ime, WasmNativeViewHost nativeViews, WasmAccessibility accessibility) {
+        this.accessibility = accessibility;
         this.ime = ime;
         this.nativeViews = nativeViews;
     }
@@ -87,6 +91,7 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
 
     /// Exposes software presentation and optional DOM capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == AccessibilityCapability.class && accessibility != null) return type.cast(accessibility);
         if (type == ImeInputCapability.class && ime != null) return type.cast(ime);
         if (type == NativeViewHostCapability.class && nativeViews != null) return type.cast(nativeViews);
         return type == SoftwarePresentCapability.class ? type.cast(this) : null;
@@ -212,6 +217,10 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         host.checkThread();
         if (state == SurfaceLifecycleState.CLOSED) return;
         state = SurfaceLifecycleState.CLOSED;
+        if (accessibility != null) {
+            accessibility.setHandler(null);
+            accessibility = null;
+        }
         if (nativeViews != null) {
             nativeViews.close();
             nativeViews = null;

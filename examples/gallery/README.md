@@ -90,10 +90,16 @@ Run the GPU checks separately on machines supporting the corresponding APIs. Eac
 ./gradlew :examples:gallery:browserGpuSwitchSmoke --configuration-cache
 ```
 
+### Browser accessibility
+
+`WasmCanvas` exposes the window's semantic tree as a visually clipped DOM subtree. The canvas owns its root through `aria-owns` and reports logical focus through `aria-activedescendant`. Controls forward focus, activation and value changes to the Oruto accessibility bridge. Password and sensitive values are withheld. Only realized virtual items are published.
+
+Run `:examples:gallery:browserAccessibilitySmoke` to check live DOM updates, actions and teardown. This probe also runs with `browserSmoke`.
+
 ## Embedding
 
 - Set CSS dimensions independently of the canvas backing store. Use `tabindex="0"` for keyboard input and `touch-action: none` for direct touch handling.
-- Load assets asynchronously with `WasmResources.fetch`. Mount a `WindowHostSession` with inline presentation. Return control to the browser and close the `WasmCanvas` when replacing it.
+- Use [WasmApplication](../../modules/oruto-app-wasm/README.md) for a single canvas with renderer selection and resource cleanup. Load additional assets asynchronously with `WasmResources.fetch`.
 - Use `WasmLocalFonts.query(false, callback)` to check for an existing grant. Call `WasmLocalFonts.query(true, callback)` directly from a user action to request access. Call `Face.load` only for the faces you need.
 - The Web Image API is a compile-only dependency. Initialize the Unicode property table at build time because the browser cannot load the JDK's native ZIP library.
 - Include the `webGpuAssets` output of `:oruto-platform-web:generateWebGpuAssets` in the static application directory. Call `WasmCanvas.requestWebGpu` or `WasmCanvas.requestWebGl2` at startup or while presenting software frames. Create a new `GpuRenderer` and swapchain for each supplied device. Release the active device before requesting another. The redraw callback must schedule a new frame after queue saturation or device loss.
