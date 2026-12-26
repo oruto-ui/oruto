@@ -1,0 +1,81 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+
+function findBrowser() {
+    if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
+    const windows = process.platform === "win32";
+    const names = windows ? ["chrome.exe", "msedge.exe", "chromium.exe"]
+        : ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"];
+    const candidates = process.env.PATH.split(delimiter).flatMap(dir => names.map(name => join(dir, name)));
+    if (windows) {
+        for (const dir of [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA]) {
+            if (dir) candidates.push(join(dir, "Google/Chrome/Application/chrome.exe"),
+                join(dir, "Microsoft/Edge/Application/msedge.exe"));
+        }
+    } else if (process.platform === "darwin") {
+        for (const name of ["Google Chrome", "Chromium", "Microsoft Edge"]) {
+            candidates.push(`/Applications/${name}.app/Contents/MacOS/${name}`);
+        }
+    }
+    const path = candidates.find(existsSync);
+    if (!path) throw new Error("Set CHROME_BIN to a Chrome, Chromium or Edge executable.");
+    return path;
+}
+
+const root = process.argv[2];
+if (!root) throw new Error("Usage: node smoke.mjs <web root>");
+const executable = findBrowser();
+const probe = readFileSync(new URL("./probe.js", import.meta.url), "utf8");
+const page = readFileSync(join(root, "index.html"), "utf8")
+    .replace(/<script\b/i, tag => `<script>${probe}</script>${tag}`);
+const files = new Map([
+    ["/index.html", ["text/html; charset=utf-8", page]],
+    ["/oruto-wasm.js", ["text/javascript", readFileSync(join(root, "oruto-wasm.js"))]],
+    ["/oruto-wasm.js.wasm", ["application/wasm", readFileSync(join(root, "oruto-wasm.js.wasm"))]],
+]);
+
+const result = Promise.withResolvers();
+const server = createServer((request, response) => {
+    if (request.method === "POST" && request.url === "/result") {
+        let message = "";
+        request.setEncoding("utf8").on("data", chunk => message += chunk).on("end", () => {
+            response.writeHead(204).end();
+            if (message === "PASS") result.resolve();
+            else result.reject(new Error(message));
+        });
+        return;
+    }
+    const file = files.get(request.url);
+    if (request.method !== "GET" || !file) return response.writeHead(404).end();
+    response.writeHead(200, { "Content-Type": file[0] }).end(file[1]);
+});
+
+const profile = mkdtempSync(join(tmpdir(), "oruto-wasm-"));
+let browser, timeout;
+try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    browser = spawn(executable, [
+        "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+        "--disable-extensions", "--force-device-scale-factor=1.5", `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/index.html`
+    ], { windowsHide: true, stdio: "ignore" });
+    browser.once("error", result.reject);
+    browser.once("exit", code => result.reject(new Error(`Browser exited before reporting a result (${code}).`)));
+    timeout = setTimeout(() => result.reject(new Error("Timed out waiting for the browser.")), 30000);
+    await result.promise;
+    console.log("Oruto browser smoke passed");
+} finally {
+    clearTimeout(timeout);
+    server.close();
+    server.closeAllConnections();
+    if (browser?.pid && browser.exitCode === null && browser.signalCode === null) {
+        const stopped = once(browser, "exit");
+        browser.kill("SIGKILL");
+        await stopped;
+    }
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10 });
+}

@@ -25,7 +25,7 @@ dependencies {
             "core", "widgets", "theme-spectrum2", "charts", "3d", "devtools", "webview", "i18n", "test", "app", "tui", "platform-web", "platform-wasm")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
-    for (example in listOf("common", "gallery", "chat")) {
+    for (example in listOf("common", "gallery", "chat", "wasm")) {
         coreClasses(project(path = ":examples:$example", configuration = "architectureClasses"))
     }
     testCompileOnly(libs.jetbrains.annotations)

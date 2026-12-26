@@ -31,4 +31,4 @@ includeIn(
     "oruto-tui", "oruto-tui-native", "oruto-output-spout"
 )
 includeIn("internal", "oruto-arch-checks", "oruto-benchmarks", "oruto-wasm-smoke")
-include(":examples:common", ":examples:gallery", ":examples:chat")
+include(":examples:common", ":examples:gallery", ":examples:chat", ":examples:wasm")
