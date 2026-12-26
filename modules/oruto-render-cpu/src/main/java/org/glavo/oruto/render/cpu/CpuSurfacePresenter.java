@@ -67,7 +67,7 @@ public final class CpuSurfacePresenter {
                     format, scene.backgroundColor().alpha() == 1f ? CpuAlphaMode.OPAQUE : CpuAlphaMode.PREMULTIPLIED,
                     ColorSpace.SRGB);
             renderer.render(scene, target, resources, logicalDamage);
-            frame.present(renderer.lastRenderedPhysicalDamageRegion());
+            frame.presentExact(renderer.lastRenderedPhysicalDamageRegion());
             var stats = renderer.lastRenderStats();
             lastStats = new CpuRenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
                     stats.renderNanos(), frame.lastSyncedBytes());

@@ -41,6 +41,12 @@ public interface SoftwareFrame extends AutoCloseable {
         present(physicalDamage == null ? null : physicalDamage.bounds());
     }
 
+    /// Submits a frame whose pixels outside the region are unchanged since acquisition.
+    /// A backend may skip restoring those pixels. Null requests a full frame, empty means no writes.
+    default void presentExact(@Nullable IntDamageRegion physicalDamage) {
+        present(physicalDamage);
+    }
+
     /// Bytes synchronized between buffers during the most recent submission.
     default long lastSyncedBytes() { return 0L; }
 

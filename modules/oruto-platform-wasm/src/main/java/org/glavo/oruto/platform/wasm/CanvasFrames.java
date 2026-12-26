@@ -108,6 +108,16 @@ final class CanvasFrames {
 
         /// Sends one coherent snapshot, preserving clean gaps within sparse damage.
         @Override public void present(@Nullable IntDamageRegion damage) {
+            submit(damage, false);
+        }
+
+        /// Retains only the changed pixels when the writer preserved the rest.
+        @Override public void presentExact(@Nullable IntDamageRegion damage) {
+            submit(damage, true);
+        }
+
+        /// Publishes a coherent snapshot before advancing the retained baseline.
+        private void submit(@Nullable IntDamageRegion damage, boolean exact) {
             checkWritable();
             submitted = true;
             @Nullable IntRect bounds = null;
@@ -115,8 +125,7 @@ final class CanvasFrames {
                 var extent = IntRect.ofSize(size);
                 damage = damage.intersect(extent);
                 bounds = damage.bounds();
-                // A renderer may have written outside the submitted area.
-                copy(IntDamageRegion.of(extent).subtract(damage), retained, staging);
+                if (!exact) copy(IntDamageRegion.of(extent).subtract(damage), retained, staging);
             }
             if (bounds == null || !bounds.isEmpty()) {
                 sink.onFrame(id, width(), height(), strideBytes(), false, pixels.asReadOnly(), bounds);

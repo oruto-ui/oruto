@@ -1,10 +1,17 @@
 package org.glavo.oruto.platform.wasm.tests;
 
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.wasm.WasmPlatformHost;
 import org.glavo.oruto.platform.wasm.WasmWindowSurface;
+import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.tree.GroupNode;
+import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.output.RawFrameSink;
 import org.glavo.oruto.spi.surface.SoftwareFrame;
@@ -89,6 +96,58 @@ class CanvasFramesTest implements RawFrameSink {
         }
         assertEquals(2, calls);
         try (var frame = acquire()) {
+            assertArrayEquals(bytes, frame.pixels().toArray(ValueLayout.JAVA_BYTE));
+        }
+    }
+
+    /// The CPU presenter synchronizes only edited tiles, including a partial tile at the edge.
+    @Test void exactCpuDamage() {
+        var size = new Size(100, 90);
+        RawFrameSink sink = (id, width, height, stride, bgra, pixels, bounds) -> {
+            calls++;
+            if (id == 1) {
+                assertNull(bounds);
+            } else {
+                assertEquals(new IntRect(0, 0, 100, 32), bounds);
+                assertEquals(0, pixels.get(ValueLayout.JAVA_BYTE, 0));
+                assertEquals(-1, pixels.get(ValueLayout.JAVA_BYTE, 64 * 4));
+                assertEquals(0, pixels.get(ValueLayout.JAVA_BYTE, 99 * 4));
+                assertEquals(-1, pixels.get(ValueLayout.JAVA_BYTE, 32 * stride));
+            }
+        };
+        try (var host = new WasmPlatformHost(System::nanoTime, _ -> {}, sink)) {
+            var surface = host.createWindow(new WindowDescriptor("Test", size, true, false));
+            var presenter = new CpuSurfacePresenter(RenderResources.EMPTY, 1);
+            var group = new GroupNode(1, List.of());
+            assertTrue(presenter.present(surface, Scene.of(1, size, 1, Color.WHITE, group), (Rect) null));
+            assertEquals(100 * 90 * 4, presenter.lastRenderStats().syncedBytes());
+
+            var dirty = DamageRegion.of(List.of(new Rect(1, 1, 1, 1), new Rect(98, 1, 1, 1)));
+            var scene = Scene.of(2, size, 1, Color.BLACK, group);
+            assertTrue(presenter.present(surface, scene, dirty));
+            assertEquals((32 + 4) * 32 * 4, presenter.lastRenderStats().syncedBytes());
+            assertTrue(presenter.present(surface, scene, Rect.EMPTY));
+            assertEquals(0, presenter.lastRenderStats().syncedBytes());
+            assertEquals(2, calls);
+        }
+    }
+
+    /// A failed exact update preserves the last accepted pixels and frame identity.
+    @Test void exactRollback() {
+        var first = IntDamageRegion.of(new IntRect(0, 0, 1, 1));
+        try (var frame = acquire()) {
+            frame.pixels().asSlice(0, 4).fill((byte) 7);
+            frame.presentExact(first);
+            assertEquals(4, frame.lastSyncedBytes());
+        }
+        fail = true;
+        try (var frame = acquire()) {
+            frame.pixels().asSlice(0, 4).fill((byte) 9);
+            assertThrows(IllegalStateException.class, () -> frame.presentExact(first));
+            assertEquals(0, frame.lastSyncedBytes());
+        }
+        try (var frame = acquire()) {
+            assertEquals(2, frame.frameId());
             assertArrayEquals(bytes, frame.pixels().toArray(ValueLayout.JAVA_BYTE));
         }
     }
