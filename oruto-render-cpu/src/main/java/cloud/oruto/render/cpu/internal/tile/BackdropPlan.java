@@ -18,6 +18,10 @@ final class BackdropPlan {
     private int count;
     /// Expansion around each dirty tile.
     private int[] margin = new int[0];
+    /// Top-left tile of each shared filtering rectangle, or -1 until assigned.
+    private int[] owner = new int[0];
+    /// Width and height in tiles, packed into two nibbles at the rectangle origin.
+    private byte[] extent = new byte[0];
     /// Physical dimensions and maximum useful radius.
     private int width, height, limit;
     /// Initial or propagated damage in physical pixels before rounding to whole tiles.
@@ -104,7 +108,56 @@ final class BackdropPlan {
                 }
             }
         }
+        if (max > 0) group(bins);
         return max;
+    }
+
+    /// Shares halo reads and filter passes only across contiguous outputs with equal reach.
+    private void group(TileBins bins) {
+        if (owner.length < margin.length) {
+            owner = new int[margin.length];
+            extent = new byte[margin.length];
+        }
+        int pitch = bins.pitch;
+        for (int y = bins.top; y < bins.bottom; y++)
+            Arrays.fill(owner, y * pitch + bins.left, y * pitch + bins.right, -1);
+        for (int y = bins.top; y < bins.bottom; y++) {
+            for (int x = bins.left; x < bins.right; x++) {
+                int tile = y * pitch + x, h = margin[tile];
+                if (h == 0 || owner[tile] >= 0) continue;
+                int limit = h < 16 ? 2 : h < 64 ? 4 : 8;
+                int cols = 1, rows = 1;
+                while (cols < limit && x + cols < bins.right && owner[tile + cols] < 0 && margin[tile + cols] == h)
+                    cols++;
+                outer: while (rows < limit && y + rows < bins.bottom) {
+                    int row = tile + rows * pitch;
+                    for (int i = row; i < row + cols; i++) {
+                        if (owner[i] >= 0 || margin[i] != h) break outer;
+                    }
+                    rows++;
+                }
+                extent[tile] = (byte) (cols | (rows << 4));
+                for (int j = 0; j < rows; j++) {
+                    int row = tile + j * pitch;
+                    Arrays.fill(owner, row, row + cols, tile);
+                }
+            }
+        }
+    }
+
+    /// Returns the tile responsible for compositing this output.
+    int owner(int tile) {
+        return margin(tile) == 0 ? tile : owner[tile];
+    }
+
+    /// Nominal central output width at a work rectangle's top-left tile.
+    int width(int tile) {
+        return margin(tile) == 0 ? 32 : (extent[tile] & 15) * 32;
+    }
+
+    /// Nominal central output height at a work rectangle's top-left tile.
+    int height(int tile) {
+        return margin(tile) == 0 ? 32 : ((extent[tile] & 255) >>> 4) * 32;
     }
 
     /// Returns zero on frames without filters, even after reuse of the workspace.

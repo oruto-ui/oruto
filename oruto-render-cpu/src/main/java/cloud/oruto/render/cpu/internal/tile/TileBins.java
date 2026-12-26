@@ -137,6 +137,8 @@ final class TileBins {
                         long h = backdrop.margin(tile);
                         if (x * 32 - h >= cmdR[i] || x * 32 + h + 32 <= cmdL[i]
                                 || y * 32 - h >= cmdB[i] || y * 32 + h + 32 <= cmdT[i]) continue;
+                        tile = backdrop.owner(tile);
+                        if (head[tile] >= 0 && index[head[tile]] == i) continue;
                     }
                     if (used == index.length) {
                         index = Arrays.copyOf(index, used * 2);

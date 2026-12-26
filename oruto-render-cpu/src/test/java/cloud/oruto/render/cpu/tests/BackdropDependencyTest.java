@@ -72,6 +72,32 @@ class BackdropDependencyTest {
         assertArrayEquals(clean, retained);
     }
 
+    /// A filter rectangle spans several shared work regions with different origins in partial frames.
+    @Test
+    void sharedFilterRegions() {
+        int w = 307, h = 163;
+        var list = DisplayList.record(c -> {
+            for (int x = 0; x < w; x += 7)
+                c.fillRect(new Rect(x, 0, 4, h), Brush.solid(Color.srgb((x % 41) / 41f, 0.6f, 0.8f)));
+            c.withLayer(new LayerSpec(0.85f, BlendMode.SRC_OVER, new Rect(21, 16, 278, 144), 17), v -> {
+                v.withClip(RoundedRect.of(61, 40, 171, 91, 6), q -> q.fillRect(new Rect(44, 83, 243, 7), WHITE));
+            });
+            c.drawOpticalGlass(RoundedRect.of(73, 33, 233, 124, 5),
+                    OpticalGlassSpec.liquid(5, 12, 3, 0.3f, Color.TRANSPARENT));
+        });
+        var scene = Scene.of(1, new Size(w, h), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, list));
+        var renderer = new CpuRenderer();
+        byte[] full = new byte[w * h * 4], partial = new byte[full.length];
+        renderer.render(scene, target(MemorySegment.ofArray(full), w, h));
+        var output = target(MemorySegment.ofArray(partial), w, h);
+        for (int y = h - 1; y >= 0; y -= 32) {
+            for (int x = w - 1; x >= 0; x -= 32)
+                renderer.render(scene, output, RenderResources.EMPTY, new Rect(x, y, 1, 1));
+        }
+        for (int i = 0; i < full.length; i++)
+            assertEquals(full[i] & 255, partial[i] & 255, 1);
+    }
+
     /// Large kernels on a narrow render target replicate both edges, including one-pixel axes.
     @Test
     void wideKernelOnNarrowSurface() {

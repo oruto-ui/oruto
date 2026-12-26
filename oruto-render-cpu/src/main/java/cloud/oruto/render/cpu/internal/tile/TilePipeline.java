@@ -48,7 +48,7 @@ public final class TilePipeline {
     /// Vertical box-filter sums for a complete RGBA row.
     private double[] sums = new double[0];
     /// One output row.
-    private final byte[] row = new byte[128];
+    private byte[] row = new byte[128];
     /// Current work rectangle including the optional blur halo.
     private int x0, y0, width, height, pixels, channels;
     /// Stack depths.
@@ -101,8 +101,10 @@ public final class TilePipeline {
             for (int y = bins.top; y < bins.bottom; y++) {
                 for (int x = bins.left; x < bins.right; x++) {
                     int tile = y * bins.pitch + x;
-                    renderTile(x * 32, y * 32, tile);
-                    write(target, x*32, y*32);
+                    if (bins.backdrop.owner(tile) != tile) continue;
+                    int w = bins.backdrop.width(tile), h = bins.backdrop.height(tile);
+                    renderTile(x * 32, y * 32, tile, w, h);
+                    write(target, x * 32, y * 32, w, h);
                 }
             }
         } finally {
@@ -133,12 +135,12 @@ public final class TilePipeline {
     }
 
     /// Renders an independent tile, including all neighboring samples needed for the central output.
-    private void renderTile(int x, int y, int tile) {
+    private void renderTile(int x, int y, int tile, int w, int h) {
         int halo = bins.backdrop.margin(tile);
         x0 = Math.max(0, x - halo);
         y0 = Math.max(0, y - halo);
-        width = (int) Math.min(t.width, (long) x + 32 + halo) - x0;
-        height = (int) Math.min(t.height, (long) y + 32 + halo) - y0;
+        width = (int) Math.min(t.width, (long) x + w + halo) - x0;
+        height = (int) Math.min(t.height, (long) y + h + halo) - y0;
         pixels = Math.multiplyExact(width, height);
         channels = Math.multiplyExact(pixels, 4);
         if (coverage.length < pixels) coverage = new float[pixels];
@@ -824,13 +826,14 @@ public final class TilePipeline {
         }
     }
 
-    /// Copies only the central 32x32 result to the borrowed strided target.
-    private void write(CpuRenderTarget target, int x, int y) {
+    /// Copies only the central output rectangle to the borrowed strided target.
+    private void write(CpuRenderTarget target, int x, int y, int w, int h) {
         int red = target.pixelFormat() == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
         boolean srgb = target.colorSpace() == ColorSpace.SRGB;
-        int bytes = Math.min(32, target.width() - x) * 4;
+        int bytes = Math.min(w, target.width() - x) * 4;
+        if (row.length < bytes) row = new byte[bytes];
         var data = layers[0];
-        for (int j = y; j < Math.min(y + 32, target.height()); j++) {
+        for (int j = y; j < Math.min(y + h, target.height()); j++) {
             int p = 4 * ((j - y0) * width + x - x0);
             switch (target.alphaMode()) {
                 case OPAQUE -> opaqueRow(data, p, bytes, red, srgb);
