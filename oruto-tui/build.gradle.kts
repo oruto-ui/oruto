@@ -1,20 +1,58 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+import java.io.OutputStream
+
 plugins {
     id("oruto.java-library")
+}
+
+// The native provider depends on this library and is only needed by the showcase.
+val demoNative = configurations.create("demoNative") {
+    isCanBeConsumed = false
+    isTransitive = false
+    attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
 }
 
 dependencies {
     for (module in listOf("base", "spi", "font", "text", "scene", "core", "widgets")) {
         api(project(":oruto-$module"))
     }
+    demoNative(project(":oruto-tui-native"))
     testImplementation(project(":oruto-charts"))
 }
+
+val demoClass = "cloud.oruto.tui.demo.TuiShowcaseMain"
 
 tasks.register<JavaExec>("runTuiDemo") {
     group = "application"
     description = "Run the interactive Oruto terminal UI showcase."
-    classpath(sourceSets.main.map { it.runtimeClasspath }, project(":oruto-tui-native").configurations.named("runtimeElements"))
+    classpath(tasks.jar, configurations.runtimeClasspath, demoNative)
     mainModule.set("cloud.oruto.tui")
-    mainClass.set("cloud.oruto.tui.demo.TuiShowcaseMain")
+    mainClass.set(demoClass)
     jvmArgs("--illegal-native-access=deny", "--enable-native-access=cloud.oruto.tui.nativeio")
     standardInput = System.`in`
 }
+
+val shadowJar = tasks.register<ShadowJar>("shadowJar") {
+    group = "distribution"
+    description = "Package the interactive terminal showcase and native terminal provider."
+    archiveFileName.set("oruto-tui-all.jar")
+    from(sourceSets.main.get().output)
+    configurations.add(project.configurations.runtimeClasspath)
+    configurations.add(demoNative)
+    exclude("module-info.class", "META-INF/versions/**/module-info.class")
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
+    mergeServiceFiles()
+    manifest.attributes("Main-Class" to demoClass, "Enable-Native-Access" to "ALL-UNNAMED")
+}
+
+val shadowJarSmoke = tasks.register<JavaExec>("shadowJarSmoke") {
+    group = "verification"
+    description = "Render the packaged terminal showcase once and exit on end of input."
+    classpath(shadowJar)
+    jvmArgs("--illegal-native-access=deny")
+    // JavaExec supplies empty input by default. Keep ANSI output out of the build log.
+    doFirst { standardOutput = OutputStream.nullOutputStream() }
+}
+
+tasks.check { dependsOn(shadowJarSmoke) }
