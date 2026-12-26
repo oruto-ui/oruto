@@ -185,6 +185,30 @@ class ImageSamplingTest {
         }
     }
 
+    /// Cached taps are specific to the borrowed pixels of one draw.
+    @Test
+    void updatedCubicPixels() {
+        int w = 129, h = 11;
+        var pixels = new byte[w * h * 4];
+        var input = new ImageView(MemorySegment.ofArray(pixels), w, h, w * 4,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+        var resources = new RenderResources(id -> input, GlyphOutlineResolver.EMPTY);
+        var renderer = new CpuRenderer();
+        var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, 96, 96),
+                null, ImageSampling.BICUBIC, 1));
+        byte[] data = new byte[96 * 96 * 4], reference = new byte[data.length];
+        var dst = target(MemorySegment.ofArray(data), 96, 96);
+        var expected = target(MemorySegment.ofArray(reference), 96, 96);
+        var random = new java.util.Random(116);
+        for (int frame = 0; frame < 4; frame++) {
+            random.nextBytes(pixels);
+            if (frame == 2) java.util.Arrays.fill(pixels, (byte) 0);
+            renderer.renderDisplayList(list, Color.TRANSPARENT, 1, dst, resources);
+            new CpuRenderer(1).renderDisplayList(list, Color.TRANSPARENT, 1, expected, resources);
+            assertArrayEquals(reference, data);
+        }
+    }
+
     /// A narrow source column contributes by area even if no destination center lands on it.
     @Test
     void cubicMinification() {

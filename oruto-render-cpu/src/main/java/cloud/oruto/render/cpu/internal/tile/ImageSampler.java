@@ -28,9 +28,9 @@ final class ImageSampler {
     private double stepX, stepY;
     /// Final samples in the reduced grid, relative to the original crop origin.
     private int gridRight, gridBottom;
-    /// Cached box samples for the current tile, allocated only on substantial minification.
+    /// Cached source or prefiltered sample coordinates for the current cubic draw.
     private int[] boxX = new int[0], boxY = new int[0];
-    /// Four rows of up to 64 linear premultiplied samples.
+    /// Four rows of up to 64 decoded or area-averaged samples.
     private float[] boxes = new float[0];
     /// Shared source column and interpolation fraction along unmasked image rows.
     private int[] columns = new int[32];
@@ -76,14 +76,12 @@ final class ImageSampler {
             }
             stepX = (double) w / (gridRight - left + 1);
             stepY = (double) h / (gridBottom - top + 1);
-            if (stepX > 1 || stepY > 1) {
-                if (boxes.length == 0) {
-                    boxes = new float[256 * 4];
-                    boxX = new int[256];
-                    boxY = new int[256];
-                }
-                Arrays.fill(boxX, -1);
+            if (boxes.length == 0) {
+                boxes = new float[256 * 4];
+                boxX = new int[256];
+                boxY = new int[256];
             }
+            Arrays.fill(boxX, -1);
         }
     }
 
@@ -203,18 +201,36 @@ final class ImageSampler {
     /// Reuses overlapping footprints without retaining borrowed image pixels across draws.
     private void filteredTap(int x, int y, float weight) {
         if (weight == 0) return;
-        if (stepX == 1 && stepY == 1) {
-            tap(x, y, weight);
-            return;
-        }
         int slot = (x & 63) + (y & 3) * 64;
         int p = slot * 4;
+        boolean original = stepX == 1 && stepY == 1;
         if (boxX[slot] != x || boxY[slot] != y) {
-            reduce(x, y, p);
+            if (original) {
+                int pixel = view.segment().get(PIXEL, (long) y * view.strideBytes() + 4L * x);
+                int a = opaque ? 255 : pixel >>> 24;
+                if (a != 0) {
+                    boxes[p] = channel(pixel >>> redShift & 255, a);
+                    boxes[p + 1] = channel(pixel >>> 8 & 255, a);
+                    boxes[p + 2] = channel(pixel >>> (16 - redShift) & 255, a);
+                }
+                boxes[p + 3] = a / 255f;
+            } else {
+                reduce(x, y, p);
+            }
             boxX[slot] = x;
             boxY[slot] = y;
         }
-        for (int k = 0; k < 4; k++) result[k] += boxes[p + k] * weight;
+        if (original) {
+            // Keep the multiplication order used by a direct tap.
+            float k = weight * boxes[p + 3];
+            if (k == 0) return;
+            result[0] += boxes[p] * k;
+            result[1] += boxes[p + 1] * k;
+            result[2] += boxes[p + 2] * k;
+            result[3] += k;
+        } else {
+            for (int k = 0; k < 4; k++) result[k] += boxes[p + k] * weight;
+        }
     }
 
     /// Contributes one row of a separable Catmull-Rom footprint, replicating crop edges.
