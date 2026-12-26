@@ -211,6 +211,39 @@ class ImageSamplingTest {
         }
     }
 
+    /// Axis-aligned rows must match the general masked sampler, including reversed axes and crops.
+    @Test
+    void scaledRows() {
+        int w = 103, h = 67;
+        var data = new byte[w * h * 4];
+        new java.util.Random(4531).nextBytes(data);
+        var renderer = new CpuRenderer();
+        var result = new byte[96 * 96 * 4];
+        var reference = new byte[result.length];
+        var a = target(MemorySegment.ofArray(result), 96, 96);
+        var b = target(MemorySegment.ofArray(reference), 96, 96);
+        var clear = Color.linearSrgb(0.7f, 0.3f, 0.5f, 0.63f);
+        for (var mode : CpuAlphaMode.values()) {
+            var source = new ImageView(MemorySegment.ofArray(data), w, h, w * 4, CpuPixelFormat.BGRA8_UNORM,
+                    mode, ColorSpace.SRGB);
+            var resources = new RenderResources(id -> source, GlyphOutlineResolver.EMPTY);
+            for (var sampling : new ImageSampling[]{ImageSampling.NEAREST, ImageSampling.LINEAR}) {
+                for (var transform : new Affine[]{Affine.IDENTITY, new Affine(-0.8f, 0, 95, 0, -1.2f, 91)}) {
+                    var image = DisplayList.record(c -> c.withTransform(transform, v ->
+                            v.drawImage(IMAGE, new Rect(1.5f, 2, 90, 83), new Rect(2.7f, 1.4f, 97.3f, 62.9f),
+                                    sampling, 0.75f)));
+                    var masked = DisplayList.record(c -> {
+                        for (int x = 0; x < 96; x += 8)
+                            c.withClip(new Rect(x, 0, 8, 96), v -> v.drawDisplayList(image));
+                    });
+                    renderer.renderDisplayList(image, clear, 1, a, resources);
+                    renderer.renderDisplayList(masked, clear, 1, b, resources);
+                    assertArrayEquals(reference, result);
+                }
+            }
+        }
+    }
+
     /// A rotated subregion crosses tile boundaries and visits padded source rows in reverse order.
     @Test
     void rotatedSubregion() {

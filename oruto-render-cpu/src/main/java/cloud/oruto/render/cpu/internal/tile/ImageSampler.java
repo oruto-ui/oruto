@@ -32,6 +32,10 @@ final class ImageSampler {
     private int[] boxX = new int[0], boxY = new int[0];
     /// Four rows of up to 64 linear premultiplied samples.
     private float[] boxes = new float[0];
+    /// Shared source column and interpolation fraction along unmasked image rows.
+    private int[] columns = new int[32];
+    /// Fractional sample offsets for the selected columns.
+    private float[] fractions = new float[32];
     /// Layout and transfer flags.
     private boolean linear, premultiplied, opaque, nearest, cubic;
     /// Red channel bit offset.
@@ -94,8 +98,42 @@ final class ImageSampler {
         return linear ? (float) Math.min(value, alpha) / alpha : Color.premultipliedSrgb8ToLinear(value, alpha);
     }
 
+    /// Reuses horizontal footprints across fully covered rows of an axis-aligned image.
+    boolean draw(Commands t, int i, int x, int y, int w, int h, float[] dst, int offset, int stride) {
+        if (blit(t, i, x, y, w, h, dst, offset, stride)) return true;
+        if (cubic || !t.interior(i, x, y, x + w, y + h)) return false;
+        if (columns.length < w) {
+            columns = new int[w];
+            fractions = new float[w];
+        }
+        double sx = t.xx(i), sy = t.yy(i);
+        for (int j = 0; j < w; j++) {
+            double u = sx * (x + j + 0.5) + t.tx[i] - t.x[i];
+            double sample = sourceX + u * sourceWidth / t.w[i];
+            double col = Math.clamp(nearest ? sample : sample - 0.5, left, right);
+            columns[j] = (int) col;
+            fractions[j] = (float) (col - (int) col);
+        }
+        float opacity = t.opacity[i];
+        for (int row = 0; row < h; row++) {
+            double v = sy * (y + row + 0.5) + t.ty[i] - t.y[i];
+            double sample = sourceY + v * sourceHeight / t.h[i];
+            double line = Math.clamp(nearest ? sample : sample - 0.5, top, bottom);
+            int a = (int) line, b = Math.min(bottom, a + 1);
+            float fy = (float) (line - a);
+            int p = offset + row * stride;
+            for (int j = 0; j < w; j++, p += 4) {
+                Arrays.fill(result, 0);
+                if (nearest) tap(columns[j], a, 1);
+                else bilinear(columns[j], a, b, fractions[j], fy);
+                Blender.over(dst, p, result, 0, opacity);
+            }
+        }
+        return true;
+    }
+
     /// Copies an aligned, fully opaque region directly to a premultiplied linear plane.
-    boolean blit(Commands t, int i, int x, int y, int w, int h, float[] dst, int offset, int stride) {
+    private boolean blit(Commands t, int i, int x, int y, int w, int h, float[] dst, int offset, int stride) {
         if (!opaque || t.opacity[i] != 1 || t.xx(i) != 1 || t.yy(i) != 1 || t.xy(i) != 0 || t.yx(i) != 0
                 || sourceWidth != t.w[i] || sourceHeight != t.h[i]) return false;
         double dx = t.x[i] - t.tx[i], dy = t.y[i] - t.ty[i];
@@ -226,9 +264,13 @@ final class ImageSampler {
         }
         x = Math.clamp(x-0.5, left, right);
         y = Math.clamp(y-0.5, top, bottom);
-        int l = (int)x, r = Math.min(right, l+1);
-        float fx = (float)(x-l), fy = (float)(y-(int)y);
-        int a = (int)y, b = Math.min(bottom, a+1);
+        int l = (int) x, a = (int) y;
+        bilinear(l, a, Math.min(bottom, a + 1), (float) (x - l), (float) (y - a));
+    }
+
+    /// Combines the four taps in row-major order.
+    private void bilinear(int l, int a, int b, float fx, float fy) {
+        int r = Math.min(right, l + 1);
         tap(l, a, (1-fx)*(1-fy));
         tap(r, a, fx*(1-fy));
         tap(l, b, (1-fx)*fy);

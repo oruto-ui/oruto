@@ -892,7 +892,7 @@ final class TileCompositor {
         } else if (vector) t.coverageSource(i).copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
         if (tag == IMAGE) {
             sampler.bind(t, i);
-            if (!vector && mask == null && sampler.blit(t, i, l, a, r - l, b - a, layers[layer],
+            if (!vector && mask == null && sampler.draw(t, i, l, a, r - l, b - a, layers[layer],
                     4 * ((a - y0) * width + l - x0), width * 4)) return;
         }
         if (tag == SHADOW) {
