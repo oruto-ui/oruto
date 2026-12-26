@@ -2,7 +2,6 @@ package cloud.oruto.scene3d;
 
 import cloud.oruto.base.color.Color;
 import cloud.oruto.scene3d.math.Mat4;
-import cloud.oruto.scene3d.math.Vec3;
 import cloud.oruto.scene3d.mesh.Mesh3d;
 import cloud.oruto.spi.gpu.GpuCompareOp;
 import cloud.oruto.spi.gpu.GpuCullMode;
@@ -88,19 +87,15 @@ public final class Software3dRasterizer {
         draws.prepare(scene, (float) width / height);
         Arrays.fill(pixels, 0, count, draws.clear);
         Arrays.fill(zBuffer, 0, count, 1.0f);
-        var lights = scene.lights();
         for (int i = 0; i < draws.count; i++) {
             int index = (int) draws.order[i];
             drawNode(scene.nodes().get(index), Objects.requireNonNull(draws.transforms[index]),
-                    Objects.requireNonNull(draws.tints[index]), draws.view, lights.keyDirection(), draws.half,
-                    draws.key, lights.keyIntensity(), draws.sky, draws.ground, lights.ambientIntensity(), width, height);
+                    Objects.requireNonNull(draws.tints[index]), width, height);
         }
     }
 
     /// Transforms and rasterizes one scene node.
-    private void drawNode(Node3d node, Mat4 mvp, Color tint, Vec3 viewDir, Vec3 lightDir, Vec3 halfDir,
-                          Color keyLin, float keyIntensity, Color skyLin, Color gndLin, float ambIntensity,
-                          int width, int height) {
+    private void drawNode(Node3d node, Mat4 mvp, Color tint, int width, int height) {
         Mesh3d mesh = node.mesh();
         int idxCount = mesh.indexCount();
 
@@ -120,15 +115,6 @@ public final class Software3dRasterizer {
             }
             return;
         }
-
-        boolean lit = mat.lit();
-        float specStrength = mat.specularStrength();
-        float shininess = mat.shininess();
-        float alphaCutoff = mat.alphaCutoff();
-        @Nullable Texture3d tex = mat.albedoTexture();
-        GpuCullMode cull = mat.cullMode();
-        GpuDepthState depth = mat.depthState();
-        boolean blend = mat.transparent();
 
         int count = mesh.vertexCount();
         // Bound persistent storage and keep sparse or unshared meshes on the streaming path.
@@ -154,11 +140,7 @@ public final class Software3dRasterizer {
 
             boolean a = inFront(data, o0), b = inFront(data, o1), c = inFront(data, o2);
             if (a && b && c) {
-                rasterTriangle(data, o0, o1, o2,
-                        width, height, cull, depth, blend, lit,
-                        viewDir, lightDir, halfDir, keyLin, keyIntensity,
-                        skyLin, gndLin, ambIntensity,
-                        specStrength, shininess, alphaCutoff, tex);
+                rasterTriangle(data, o0, o1, o2, width, height, mat);
                 continue;
             }
             if (!a && !b && !c) continue;
@@ -170,11 +152,7 @@ public final class Software3dRasterizer {
             int clipped = clipNearPlane(3, polyA, polyB);
             if (clipped < 3) continue;
             for (int t = 1; t + 1 < clipped; t++) {
-                rasterTriangle(polyB, 0, t * CLIP_STRIDE, (t + 1) * CLIP_STRIDE,
-                        width, height, cull, depth, blend, lit,
-                        viewDir, lightDir, halfDir, keyLin, keyIntensity,
-                        skyLin, gndLin, ambIntensity,
-                        specStrength, shininess, alphaCutoff, tex);
+                rasterTriangle(polyB, 0, t * CLIP_STRIDE, (t + 1) * CLIP_STRIDE, width, height, mat);
             }
         }
     }
@@ -360,12 +338,8 @@ public final class Software3dRasterizer {
     }
 
     /// Rasterizes one near-clipped triangle with perspective-correct attribute interpolation and Z-buffering.
-    private void rasterTriangle(float[] v, int o0, int o1, int o2,
-                                int width, int height, GpuCullMode cull, GpuDepthState depth, boolean blend, boolean lit,
-                                Vec3 viewDir, Vec3 lightDir, Vec3 halfDir, Color keyLin, float keyIntensity,
-                                Color skyLin, Color gndLin, float ambIntensity,
-                                float specStrength, float shininess, float alphaCutoff,
-                                @Nullable Texture3d tex) {
+    private void rasterTriangle(float[] v, int o0, int o1, int o2, int width, int height, Material3d mat) {
+        GpuCullMode cull = mat.cullMode();
         float iw0 = 1f / v[o0 + 3];
         float iw1 = 1f / v[o1 + 3];
         float iw2 = 1f / v[o2 + 3];
@@ -399,14 +373,16 @@ public final class Software3dRasterizer {
         int maxY = Math.min(height - 1, (int) Math.floor(Math.max(y0, Math.max(y1, y2)) - 0.5));
         if (minX > maxX || minY > maxY) return;
 
-        float vx = viewDir.x(), vy = viewDir.y(), vz = viewDir.z();
-        float lx = lightDir.x(), ly = lightDir.y(), lz = lightDir.z();
-        float hx = halfDir.x(), hy = halfDir.y(), hz = halfDir.z();
-        float skyR = skyLin.c0(), skyG = skyLin.c1(), skyB = skyLin.c2();
-        float gndR = gndLin.c0(), gndG = gndLin.c1(), gndB = gndLin.c2();
-        float lkr = keyLin.c0() * keyIntensity;
-        float lkg = keyLin.c1() * keyIntensity;
-        float lkb = keyLin.c2() * keyIntensity;
+        GpuDepthState depth = mat.depthState();
+        boolean blend = mat.transparent(), lit = mat.lit();
+        float specStrength = mat.specularStrength(), shininess = mat.shininess(), alphaCutoff = mat.alphaCutoff();
+        @Nullable Texture3d tex = mat.albedoTexture();
+        float vx = draws.view.x(), vy = draws.view.y(), vz = draws.view.z();
+        float lx = draws.light.x(), ly = draws.light.y(), lz = draws.light.z();
+        float hx = draws.half.x(), hy = draws.half.y(), hz = draws.half.z();
+        float skyR = draws.sky.c0(), skyG = draws.sky.c1(), skyB = draws.sky.c2();
+        float gndR = draws.ground.c0(), gndG = draws.ground.c1(), gndB = draws.ground.c2();
+        float lkr = draws.keyR, lkg = draws.keyG, lkb = draws.keyB, ambIntensity = draws.ambient;
 
         // Reversing a shared edge negates the same coefficients, including its constant term.
         double dx0 = ((double) y2 - y1) * sign, dy0 = ((double) x1 - x2) * sign;

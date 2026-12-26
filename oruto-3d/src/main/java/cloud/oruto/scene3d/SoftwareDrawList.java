@@ -23,9 +23,11 @@ final class SoftwareDrawList {
     /// Packed premultiplied sRGB clear color.
     int clear;
     /// Frame-invariant linear lighting colors.
-    Color key = Color.BLACK, sky = Color.BLACK, ground = Color.BLACK;
+    Color sky = Color.BLACK, ground = Color.BLACK;
+    /// Linear key irradiance and ambient intensity for all fragments.
+    float keyR, keyG, keyB, ambient;
     /// Directions used by two-sided shading and specular lighting.
-    Vec3 view = Vec3.UNIT_Z, half = Vec3.UNIT_Z;
+    Vec3 view = Vec3.UNIT_Z, half = Vec3.UNIT_Z, light = Vec3.UNIT_Z;
     /// Linear base color indexed by scene node.
     @Nullable Color[] tints = new Color[16];
     /// Opaque indices at the front and depth-sorted translucent indices at the back.
@@ -86,13 +88,17 @@ final class SoftwareDrawList {
         count = opaque + nodes.size() - translucent;
 
         LightRig3d lights = scene.lights();
-        key = lights.keyColor().toLinearSrgb();
+        Color key = lights.keyColor().toLinearSrgb();
+        keyR = key.c0() * lights.keyIntensity();
+        keyG = key.c1() * lights.keyIntensity();
+        keyB = key.c2() * lights.keyIntensity();
+        ambient = lights.ambientIntensity();
         sky = lights.ambientSky().toLinearSrgb();
         ground = lights.ambientGround().toLinearSrgb();
-        Vec3 lightDir = lights.keyDirection();
+        light = lights.keyDirection();
         Vec3 vdRaw = camera.position().sub(camera.target()).normalized();
         view = vdRaw.lengthSquared() < 0.5f ? Vec3.UNIT_Z : vdRaw;
-        half = lightDir.add(view).normalized();
+        half = light.add(view).normalized();
         preparedAspect = aspect;
         prepared = new WeakReference<>(scene);
     }
