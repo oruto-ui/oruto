@@ -37,8 +37,18 @@ final class EditorPage {
     /// Utility container only.
     private EditorPage() {}
 
+    /// Host-specific document transfers shared by the File menu and editor toolbar.
+    @NotNullByDefault
+    interface FileActions {
+        /// Opens an existing document or saves the current snapshot.
+        void choose(boolean save);
+
+        /// Returns the reactive, localized transfer status.
+        String status();
+    }
+
     /// Builds the full-height Code Editor page (mounted without an outer ScrollView).
-    static Widget build(GalleryState state, NoteFiles files, DemoFonts fonts,
+    static Widget build(GalleryState state, FileActions files, DemoFonts fonts,
                         ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker) {
         var m = state.messages();
         var holder = new TextEditor[1];

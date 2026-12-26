@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// UTF-8 file open/save/drop coordinator for the Code Editor page.
 @NotNullByDefault
-final class NoteFiles {
+final class NoteFiles implements EditorPage.FileActions {
     /// Gallery state providing active localization messages.
     private final GalleryState state;
     /// Virtual-thread executor performing disk I/O off the UI thread.
@@ -66,7 +66,7 @@ final class NoteFiles {
     }
 
     /// Returns the reactive localized status label.
-    String status() {
+    @Override public String status() {
         return status.get().apply(state.messages());
     }
 
@@ -76,7 +76,7 @@ final class NoteFiles {
     }
 
     /// Opens an asynchronous OS file dialog for reading or saving UTF-8 text.
-    void choose(boolean save) {
+    @Override public void choose(boolean save) {
         @Nullable var dialogs = environment().get(Environment.FILE_DIALOG);
         if (dialogs == null) {
             status.set(StudioMessages::dkNoPicker);
