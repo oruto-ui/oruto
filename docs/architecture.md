@@ -168,6 +168,8 @@ The lower graphics stack (`base` + `font`/`text`/`image` + `scene` + `render-*`)
 - **Vello Sparse Strips (~5% arbitrary vector paths)**: Pure-Java stroke expansion (`StrokeExpander`) and curve flattening into 4×4 micro-tile Sparse Strips with 256-level analytical area AA, shared by **`render-cpu`** (32×32 L1 linear tiles, front-to-back culling) and **`render-gpu`** (1× framebuffer, zero 4× MSAA VRAM tax, standard Vertex/Fragment pipelines).
 - **SOA Zero-Allocation & Resource Liveness**: Hot flattening, binning, and batching paths operate on primitive SOA arrays (`0 B/frame` steady-state allocations). `ResourceLifecycleTracker` decouples frame states from **`OWNED`/`BORROWED`** resource reclamation using multi-consumer leases (windows, scanout, mirror/remote sessions) and GPU queue fences.
 
+See [Software rasterizer performance](software-rasterizer-performance.md) for CPU and software 3D benchmark commands, cache limits, parallelism and pixel accuracy checks.
+
 ### 6.2 Pure-Java Single-Source Shader Pipeline (`oruto-shader`)
 - Built-in GPU pipelines are authored once in a compact, strongly-typed pure-Java 25 **Shader IR** (`naga` + Impeller spirit; `Linker`-free, zero reflection, zero external `slangc`/`dxc`/`glslang`/`SPIRV-Cross` binaries).
 - Enforces structured control flow (`OpSelectionMerge`/`OpLoopMerge`), static binding/std140 validation, static reflection metadata, and Impeller-style offline **`.orutoshader`** bundles.
