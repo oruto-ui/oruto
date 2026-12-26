@@ -479,6 +479,58 @@ public final class TilePipeline {
         dst[o + 3] = dst[o + 3] * inv + outA * coverage;
     }
 
+    /// Scales stem darkening by unassociated paint luminance and device size.
+    private static float stemStrength(float[] rgba, int q, float size) {
+        float luminance = (rgba[q]*0.2126f + rgba[q+1]*0.7152f + rgba[q+2]*0.0722f)
+                / Math.max(1e-8f, rgba[q+3]);
+        return 0.32f * Sdf.cover((luminance - 0.35f)/0.65f) * Sdf.cover((48-size)/32);
+    }
+
+    /// Blends only occupied mask rectangles, preserving glyph order and local paint coordinates.
+    private void glyphs(int i, int l, int a, int r, int b, float[] clipMask) {
+        var cache = Objects.requireNonNull(t.glyphs);
+        var paint = Objects.requireNonNull(t.paint[i]);
+        float[] ink = paint.samples, dst = layers[layer];
+        boolean solid = ink.length == 4, lcd = t.lcd[i];
+        int step = lcd ? 3 : 1;
+        float strength = solid ? stemStrength(ink, 0, t.glyphSize[i]) : 0;
+        for (int j = t.first[i]; j < t.last[i]; j++) {
+            int xg = cache.left[j], yg = cache.top[j];
+            if (xg >= r || yg >= b) continue;
+            var glyph = Objects.requireNonNull(cache.masks[j]);
+            int left = Math.max(l, xg), right = Math.min(r, xg + glyph.width);
+            int top = Math.max(a, yg), bottom = Math.min(b, yg + glyph.height);
+            if (left >= right || top >= bottom) continue;
+            for (int y = top; y < bottom; y++) {
+                int p = (y - y0) * width + left - x0;
+                int s = (y - yg) * glyph.stride + (left - xg) * step + (lcd ? 1 : 0);
+                double ly = t.e[i] * (y + 0.5) + t.f[i];
+                for (int x = left; x < right; x++, p++, s += step) {
+                    float mask = clipMask[p];
+                    if (mask == 0) continue;
+                    if (lcd && dst[p * 4 + 3] == 1) {
+                        for (int channel = 0; channel < 3; channel++) {
+                            int tap = s + (t.order == SubpixelLayout.RGB_HORIZONTAL ? channel : 2 - channel);
+                            float amount = glyph.filter(tap) * (mask / 255);
+                            int offset = p * 4 + channel;
+                            dst[offset] += (ink[channel] - dst[offset] * ink[3]) * amount;
+                        }
+                        continue;
+                    }
+                    float cov = lcd ? (glyph.sample(s) + glyph.sample(s + 1) + glyph.sample(s + 2)) / 3
+                            : glyph.sample(s);
+                    if (cov == 0) continue;
+                    int q = solid ? 0 : paint.index(t.a[i] * (x + 0.5) + t.c[i], ly);
+                    if (cov < 1) {
+                        float k = solid ? strength : stemStrength(ink, q, t.glyphSize[i]);
+                        cov += k * cov * (1 - cov);
+                    }
+                    Blender.over(dst, p * 4, ink, q, cov * mask);
+                }
+            }
+        }
+    }
+
     /// Evaluates one command only over its intersection with the active clip.
     private void draw(int i) {
         int tag = t.kind[i], k = clip*4;
@@ -501,6 +553,10 @@ public final class TilePipeline {
             triangle(i, l, a, r, b, mask);
             return;
         }
+        if (tag == GLYPHS) {
+            glyphs(i, l, a, r, b, mask);
+            return;
+        }
         if (tag == GLASS) snapshot(t.blur[i]);
         boolean vector = t.first[i] >= 0;
         if (!vector && (tag == BOX || tag == SHADOW && !t.inset[i]) && interior(i, l, a, r, b)) {
@@ -516,10 +572,7 @@ public final class TilePipeline {
         float glyphStrength = 0f;
         boolean fixedGlyphStrength = false;
         if (t.glyphSize[i] > 0 && t.paint[i].samples.length == 4) {
-            float[] rgba = t.paint[i].samples;
-            float luminance = (rgba[0]*0.2126f + rgba[1]*0.7152f + rgba[2]*0.0722f)
-                    / Math.max(1e-8f, rgba[3]);
-            glyphStrength = 0.32f * Sdf.cover((luminance - 0.35f)/0.65f) * Sdf.cover((48-t.glyphSize[i])/32);
+            glyphStrength = stemStrength(t.paint[i].samples, 0, t.glyphSize[i]);
             fixedGlyphStrength = true;
         }
         float[] dst = layers[layer];
@@ -554,10 +607,7 @@ public final class TilePipeline {
                     if (!fixedGlyphStrength) {
                         var paint = t.paint[i];
                         int q = paint.index(lx, ly);
-                        float[] rgba = paint.samples;
-                        float luminance = (rgba[q]*0.2126f + rgba[q+1]*0.7152f + rgba[q+2]*0.0722f)
-                                / Math.max(1e-8f, rgba[q+3]);
-                        strength = 0.32f * Sdf.cover((luminance - 0.35f)/0.65f) * Sdf.cover((48-t.glyphSize[i])/32);
+                        strength = stemStrength(paint.samples, q, t.glyphSize[i]);
                     }
                     cov += strength * cov * (1-cov);
                 }

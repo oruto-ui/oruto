@@ -1,0 +1,176 @@
+package cloud.oruto.render.cpu.tests;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.base.resource.*;
+import cloud.oruto.render.cpu.*;
+import cloud.oruto.scene.*;
+import com.sun.management.ThreadMXBean;
+import java.lang.foreign.MemorySegment;
+import java.lang.management.ManagementFactory;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import static cloud.oruto.render.cpu.tests.RenderFixtures.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Compares cacheable outlines with direct strip rendering and counts provider calls.
+@NotNullByDefault
+class GlyphMaskTest {
+    /// Small, precisely positioned test shapes.
+    @NotNullByDefault
+    private static final class Outlines implements GlyphOutlineResolver {
+        /// Current design generation.
+        Object key = new Object();
+        /// Number of outlines emitted.
+        int calls;
+        /// Additional width after a font change.
+        float extra;
+        /// Optional unavailability on first use.
+        boolean missing;
+
+        /// The provider can replace a font under the same logical ID.
+        @Override public Object glyphCacheKey() {
+            return key;
+        }
+
+        /// Gives each design a slightly different footprint.
+        @Override public boolean emitOutline(FontResourceId font, int glyph, float size, PathSink sink) {
+            calls++;
+            if (missing) return false;
+            float w = 2.5f + (glyph % 5) + extra;
+            sink.moveTo(0, 0.25f);
+            sink.lineTo(0, -size + 0.25f);
+            sink.lineTo(w, -size + 0.25f);
+            sink.lineTo(w, 0.25f);
+            sink.closePath();
+            return true;
+        }
+    }
+
+    /// Repeats one glyph with integer translation and a second horizontal phase.
+    private static GlyphRun run(VariationCoordinates variation) {
+        return GlyphRun.of(FONT, 12, GlyphOrientation.HORIZONTAL_0, new int[]{1, 1, 1, 1},
+                new float[]{0, 17, 24.5f, 49.5f}, new float[4], new Rect(0, -12, 54, 13), variation);
+    }
+
+    /// Renders into an opaque surface to enable per-channel coverage.
+    private static byte[] draw(CpuRenderer renderer, DisplayList list, GlyphOutlineResolver resolver) {
+        byte[] data = new byte[96 * 96 * 4];
+        renderer.renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), 96, 96),
+                new RenderResources(id -> null, resolver));
+        return data;
+    }
+
+    /// Sharing is independent of paint, order and tile boundaries.
+    @Test
+    void paintAndPhases() {
+        var glyphs = run(VariationCoordinates.DEFAULT);
+        var list = DisplayList.record(c -> {
+            c.drawGlyphRun(glyphs, 13.25f, 20.5f, WHITE);
+            c.withClip(RoundedRect.of(9, 30, 54, 24, 5), v -> v.drawGlyphRun(glyphs, 13.25f, 48.5f,
+                    Gradient.linearOklab(12, 0, 71, 0, Color.WHITE, Color.BLACK)));
+            c.withLayer(new LayerSpec(1, BlendMode.CLEAR, new Rect(0, 55, 96, 18), 0), v -> {});
+            c.drawGlyphRun(glyphs, 13.25f, 68.5f, WHITE);
+            c.drawGlyphRun(glyphs, 13.25f, 88.5f, WHITE);
+        });
+        var renderer = new CpuRenderer();
+        var provider = new Outlines();
+        for (var layout : SubpixelLayout.values()) {
+            for (var hinting : GlyphHintingMode.values()) {
+                renderer.configureText(layout, hinting);
+                byte[] expected = draw(renderer, list, new Outlines()::emitOutline);
+                byte[] actual = draw(renderer, list, provider);
+                assertArrayEquals(expected, actual);
+                int calls = provider.calls;
+                assertArrayEquals(expected, draw(renderer, list, provider));
+                assertEquals(calls, provider.calls);
+            }
+        }
+    }
+
+    /// Missing outlines are retried and live fonts can invalidate cached results.
+    @Test
+    void lifetimeAndVariations() {
+        var renderer = new CpuRenderer();
+        var provider = new Outlines();
+        var list = DisplayList.record(c -> c.drawGlyphRun(run(VariationCoordinates.DEFAULT), 14, 20, WHITE));
+        provider.missing = true;
+        draw(renderer, list, provider);
+        provider.missing = false;
+        provider.calls = 0;
+        var a = draw(renderer, list, provider);
+        assertEquals(2, provider.calls);
+        assertArrayEquals(a, draw(renderer, list, provider));
+        assertEquals(2, provider.calls);
+        var variant = DisplayList.record(c -> c.drawGlyphRun(
+                run(VariationCoordinates.ofF2Dot14((short) 500)), 14, 20, WHITE));
+        draw(renderer, variant, provider);
+        assertEquals(4, provider.calls);
+        provider.extra = 2;
+        provider.key = new Object();
+        var b = draw(renderer, list, provider);
+        assertEquals(6, provider.calls);
+        assertNotEquals(a[(18 * 96 + 18) * 4], b[(18 * 96 + 18) * 4]);
+        renderer.trimScratchMemory();
+        assertArrayEquals(b, draw(renderer, list, provider));
+        assertEquals(8, provider.calls);
+    }
+
+    /// A colored glyph separates two monochrome batches even if the subsequent ink is unchanged.
+    @Test
+    void colorGlyphOrder() {
+        var glyphs = GlyphRun.of(FONT, 12, new int[]{1, 2, 1}, new float[]{0, 0, 0}, new float[3],
+                new Rect(0, -12, 8, 14));
+        var list = DisplayList.record(c -> c.drawGlyphRun(glyphs, 10, 24, WHITE));
+        var artwork = DisplayList.record(c -> c.fillRect(new Rect(0, -12, 8, 12),
+                Brush.solid(Color.srgb(1, 0, 0))));
+        var provider = new Outlines();
+        var resources = new RenderResources(id -> null, provider,
+                (font, id, size, foreground) -> id == 2 ? artwork : null);
+        byte[] data = new byte[96 * 96 * 4];
+        new CpuRenderer().renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), 96, 96), resources);
+        assertEquals(1, provider.calls);
+        assertEquals(255, data[(16 * 96 + 11) * 4 + 1] & 255);
+        assertEquals(0, data[(16 * 96 + 15) * 4 + 1] & 255);
+    }
+
+    /// Warm cache lookups, instance storage and mask reads do not allocate per frame.
+    @Test
+    void warmedPage() {
+        var glyphs = run(VariationCoordinates.DEFAULT);
+        var page = DisplayList.record(c -> {
+            for (int y = 16; y < 96; y += 16) c.drawGlyphRun(glyphs, 13.25f, y, WHITE);
+        });
+        var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+        if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
+        var provider = new Outlines();
+        var resources = new RenderResources(id -> null, provider);
+        var renderer = new CpuRenderer();
+        var output = target(MemorySegment.ofArray(new byte[96 * 96 * 4]), 96, 96);
+        for (int i = 0; i < 1200; i++) renderer.renderDisplayList(page, Color.BLACK, 1, output, resources);
+        long before = bean.getCurrentThreadAllocatedBytes();
+        for (int i = 0; i < 30; i++) renderer.renderDisplayList(page, Color.BLACK, 1, output, resources);
+        assertEquals(0L, bean.getCurrentThreadAllocatedBytes() - before);
+        assertEquals(2, provider.calls);
+    }
+
+    /// A full cache must not overwrite masks already referenced by another command.
+    @Test
+    void pressureAndFallbacks() {
+        int n = 2200;
+        int[] ids = new int[n];
+        float[] offsets = new float[n];
+        for (int i = 0; i < n; i++) {
+            ids[i] = i;
+            offsets[i] = i == 0 ? 0 : 28;
+        }
+        var batch = GlyphRun.of(FONT, 12, ids, offsets, new float[n], new Rect(0, -12, 40, 13));
+        var list = DisplayList.record(c -> {
+            c.drawGlyphRun(batch, 10, 18, WHITE);
+            c.drawGlyphRun(run(VariationCoordinates.DEFAULT), -1, 34, WHITE);
+            c.withTransform(Affine.skew(0.1f, 0), v -> v.drawGlyphRun(run(VariationCoordinates.DEFAULT), 10, 60, WHITE));
+        });
+        var renderer = new CpuRenderer();
+        assertArrayEquals(draw(renderer, list, new Outlines()::emitOutline), draw(renderer, list, new Outlines()));
+    }
+}

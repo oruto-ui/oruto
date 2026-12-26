@@ -7,6 +7,7 @@ import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.base.resource.GlyphRun;
+import cloud.oruto.base.resource.GlyphOrientation;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.render.cpu.CpuRenderTarget;
 import cloud.oruto.render.cpu.ImageView;
@@ -18,6 +19,7 @@ import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.FillRule;
 import cloud.oruto.scene.ImageSampling;
 import cloud.oruto.scene.Path;
+import cloud.oruto.scene.SolidBrush;
 import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.geometry.PathFlattener;
 import cloud.oruto.scene.geometry.StrokeExpander;
@@ -44,6 +46,10 @@ final class Commands extends CommandTable {
     private final LineBuffer lines = new LineBuffer();
     /// Shared analytic strips for all paths in this frame.
     final StripRasterizer strips = new StripRasterizer();
+    /// Positioned glyphs and reusable coverage for stable outline providers.
+    @Nullable GlyphMasks glyphs;
+    /// True when the active font catalog opts in to reuse.
+    private boolean cacheGlyphs;
     /// Curve workspace.
     private final PathFlattener flat = new PathFlattener();
     /// Stroke workspace.
@@ -137,6 +143,12 @@ final class Commands extends CommandTable {
         count = vertexCount = layerDepth = 0;
         strips.reset();
         gradients.begin();
+        @Nullable Object key = resources.glyphs().glyphCacheKey();
+        cacheGlyphs = key != null;
+        if (key != null) {
+            if (glyphs == null) glyphs = new GlyphMasks();
+            glyphs.begin(key);
+        }
         displayScale = factor;
         isolation = 0;
         resetTransform(factor);
@@ -455,19 +467,60 @@ final class Commands extends CommandTable {
     @Override
     public void drawGlyphRun(GlyphRun run, float x, float y, Brush brush) {
         if (localGlyphs && !visible(run.bounds(), x, y, 0)) return;
+        float size = glyphSize(run);
+        boolean upright = matrix[m] > 0 && matrix[m+4] > 0 && matrix[m+1] == 0 && matrix[m+3] == 0
+                && run.orientation() == GlyphOrientation.HORIZONTAL_0;
+        boolean subpixel = upright && !run.verticalLayout() && order != SubpixelLayout.NONE && displayScale < 1.5f
+                && size <= 32 && isolation == 0 && brush instanceof SolidBrush;
+        boolean hinted = upright && hinting.active(displayScale, size);
+        @Nullable GlyphMasks cache = cacheGlyphs && upright
+                && run.fontSize() * Math.max(matrix[m], matrix[m+4]) <= 64 ? glyphs : null;
+        int batch = -1;
         for (int j = 0; j < run.glyphCount(); j++) {
             double px = (double) x + run.xOffset(j), py = (double) y + run.yOffset(j);
-            if (paintGlyph(resources.colors(), run, j, brush, px, py)) continue;
+            if (paintGlyph(resources.colors(), run, j, brush, px, py)) {
+                batch = -1;
+                continue;
+            }
+            if (cache != null) {
+                double tx = matrix[m] * px + matrix[m+2], ty = matrix[m+4] * py + matrix[m+5];
+                if (Math.abs(tx) < Integer.MAX_VALUE / 2 && Math.abs(ty) < Integer.MAX_VALUE / 2) {
+                    int ix = (int) Math.floor(tx), iy = (int) Math.floor(ty);
+                    @Nullable var mask = cache.lookup(resources.glyphs(), run, j, matrix[m], matrix[m+4],
+                            tx - ix, ty - iy, size, hinted, subpixel);
+                    if (mask != null) {
+                        int l = ix + mask.dx, a = iy + mask.dy, r = l + mask.width, b = a + mask.height;
+                        if (mask.width == 0 || l >= workR || r <= workL || a >= workB || b <= workT) continue;
+                        // At viewport edges retain the ordinary pre-filter clipping order.
+                        if (l >= 0 && a >= 0 && r <= width && b <= height) {
+                            if (batch < 0) {
+                                batch = command(GLYPHS);
+                                first[batch] = cache.count;
+                                left[batch] = width;
+                                top[batch] = height;
+                                right[batch] = bottom[batch] = 0;
+                                glyphSize[batch] = size;
+                                lcd[batch] = subpixel;
+                                color(batch, brush);
+                            }
+                            cache.append(mask, l, a);
+                            last[batch] = cache.count;
+                            left[batch] = Math.min(left[batch], l);
+                            top[batch] = Math.min(top[batch], a);
+                            right[batch] = Math.max(right[batch], r);
+                            bottom[batch] = Math.max(bottom[batch], b);
+                            continue;
+                        }
+                    }
+                }
+            }
+            batch = -1;
             int i = command(VECTOR);
-            glyphSize[i] = glyphSize(run);
+            glyphSize[i] = size;
             pushGlyph(run, px, py);
-            boolean upright = matrix[m] > 0 && matrix[m+4] > 0 && matrix[m+1] == 0 && matrix[m+3] == 0
-                    && run.orientation() == cloud.oruto.base.resource.GlyphOrientation.HORIZONTAL_0;
-            lcd[i] = upright && !run.verticalLayout() && order != SubpixelLayout.NONE && displayScale < 1.5f && glyphSize[i] <= 32
-                    && isolation == 0 && brush instanceof cloud.oruto.scene.SolidBrush;
+            lcd[i] = subpixel;
             start();
-            if (upright && hinting.active(displayScale, glyphSize[i]))
-                resources.glyphs().beginHinting(run.fontId(), glyphSize[i], (float) matrix[m+5], lines);
+            if (hinted) resources.glyphs().beginHinting(run.fontId(), size, (float) matrix[m+5], lines);
             boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
             if (found) {

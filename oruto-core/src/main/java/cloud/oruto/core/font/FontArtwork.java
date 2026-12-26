@@ -62,6 +62,8 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     private final Map<VariationKey, FontFace> variationInstances = new ConcurrentHashMap<>();
     /// Set once close starts so concurrent lookups return early.
     private volatile boolean closed;
+    /// A renderer can retain this token without keeping the font catalog alive.
+    private volatile Object outlineKey = new Object();
     /// Thread-confined path extraction state.
     private final ThreadLocal<State> outlines = ThreadLocal.withInitial(State::new);
     /// Frequently used COLR fragments.
@@ -76,7 +78,14 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     private final ImageCodecRegistry codecs = ImageCodecRegistry.withBuiltins();
 
     /// Publishes a design before exposing its id to layout.
-    void add(FontResourceId id, FontFace face) { faces.put(id, face); }
+    void add(FontResourceId id, FontFace face) {
+        if (faces.put(id, face) != null) outlineKey = new Object();
+    }
+
+    /// A closed catalog no longer supplies reusable outlines.
+    @Override public @Nullable Object glyphCacheKey() {
+        return closed ? null : outlineKey;
+    }
 
     /// Looks up a loaded font face by its resource identifier.
     @Nullable FontFace resolve(FontResourceId id) { return faces.get(id); }

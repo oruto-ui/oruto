@@ -14,7 +14,8 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 abstract class CommandTable extends SceneTraversal {
     /// Operation tags. Clip commands include their geometry.
-    static final int BOX = 1, VECTOR = 2, SHADOW = 3, IMAGE = 4, MESH = 5, GLASS = 6, CLIP = 7, UNCLIP = 8, LAYER = 9, END = 10;
+    static final int BOX = 1, VECTOR = 2, SHADOW = 3, IMAGE = 4, MESH = 5, GLASS = 6, GLYPHS = 7,
+            CLIP = 8, UNCLIP = 9, LAYER = 10, END = 11;
     /// Live commands.
     int count;
     /// Operation tags.
@@ -27,7 +28,7 @@ abstract class CommandTable extends SceneTraversal {
     int[] right = new int[64];
     /// Exclusive maximum row.
     int[] bottom = new int[64];
-    /// First coverage descriptor, or -1 for analytic boxes.
+    /// First coverage descriptor or glyph instance, or -1 for analytic boxes.
     int[] first = new int[64];
     /// End of coverage descriptors or index of the matching layer end.
     int[] last = new int[64];

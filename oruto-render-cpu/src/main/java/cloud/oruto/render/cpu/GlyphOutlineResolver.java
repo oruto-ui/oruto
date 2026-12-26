@@ -4,6 +4,7 @@ import cloud.oruto.base.resource.FontResourceId;
 import cloud.oruto.base.resource.VariationCoordinates;
 import cloud.oruto.scene.PathSink;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Supplies scaled glyph outlines at a local origin.
 @SuppressWarnings("exports")
@@ -12,6 +13,13 @@ import org.jetbrains.annotations.NotNullByDefault;
 public interface GlyphOutlineResolver {
     /// Reports every outline as missing.
     GlyphOutlineResolver EMPTY = (font, glyph, size, sink) -> false;
+
+    /// Stable identity of the outlines and hinting data, or null to disable mask reuse.
+    /// Renderers may retain this token. Replace it before changing a face under the same ID.
+    /// Cacheable outlines and blue zones must be invariant under integer translations.
+    default @Nullable Object glyphCacheKey() {
+        return null;
+    }
 
     /// Emits the outline synchronously and returns false when unavailable.
     boolean emitOutline(FontResourceId fontId, int glyphId, float fontSize, PathSink sink);

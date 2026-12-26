@@ -42,16 +42,32 @@ public class CpuWorkloadBenchmark {
     /// Image handles map to stable views throughout the trial.
     private final ImageView picture = image(1920, 1080), icon = image(512, 512);
     /// Synthetic letterforms isolate outline rendering from platform font discovery.
-    private final RenderResources resources = new RenderResources(id -> id.value() == 1 ? picture : icon,
-            (font, id, size, sink) -> {
-                float width = 5 + id % 5;
-                sink.moveTo(0, 0);
-                sink.lineTo(0, -size);
-                sink.cubicTo(width, -size, width, -size / 2, width / 2, -size / 2);
-                sink.lineTo(width, 0);
-                sink.closePath();
-                return true;
-            });
+    @NotNullByDefault
+    private static final class Outlines implements GlyphOutlineResolver {
+        /// All instances represent the same immutable font.
+        private static final Object KEY = new Object();
+
+        /// Permits mask reuse within and across frames.
+        @Override public Object glyphCacheKey() {
+            return KEY;
+        }
+
+        /// Emits the same small curve at several widths.
+        @Override public boolean emitOutline(FontResourceId font, int id, float size, PathSink sink) {
+            float width = 5 + id % 5;
+            sink.moveTo(0, 0);
+            sink.lineTo(0, -size);
+            sink.cubicTo(width, -size, width, -size / 2, width / 2, -size / 2);
+            sink.lineTo(width, 0);
+            sink.closePath();
+            return true;
+        }
+    }
+
+    /// Renderer resources with a stable font catalog.
+    private final RenderResources resources = new RenderResources(id -> id.value() == 1 ? picture : icon, new Outlines());
+    /// Otherwise identical resources without a cache identity.
+    private final RenderResources uncached = new RenderResources(resources.images(), resources.glyphs()::emitOutline);
     /// Repeated glyphs at four horizontal phases.
     private final DisplayList text = paragraphs();
     /// Two disjoint lenses over a patterned background.
@@ -165,6 +181,13 @@ public class CpuWorkloadBenchmark {
     @Benchmark
     public CpuRenderTarget textPage() {
         renderer.renderDisplayList(text, Color.WHITE, 1, page, resources);
+        return page;
+    }
+
+    /// Control for frame-local outline providers.
+    @Benchmark
+    public CpuRenderTarget textPageUncached() {
+        renderer.renderDisplayList(text, Color.WHITE, 1, page, uncached);
         return page;
     }
 
