@@ -1,0 +1,77 @@
+plugins {
+    java
+}
+
+group = "cloud.oruto"
+version = "0.1.0-SNAPSHOT"
+
+java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+
+val coreClasses = configurations.create("coreClasses") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+val platformClasses = configurations.create("platformClasses") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+dependencies {
+    for (module in listOf("platform-macos", "platform-xdg", "platform-kms", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "tui-native")) {
+        platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
+    }
+    for (module in listOf("base", "spi", "font", "text", "image", "scene", "svg", "shader", "print", "render-cpu", "render-gpu",
+            "core", "widgets", "theme-spectrum2", "charts", "3d", "devtools", "webview", "i18n", "test", "app", "tui", "platform-web")) {
+        coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
+    }
+    for (example in listOf("common", "gallery", "chat")) {
+        coreClasses(project(path = ":examples:$example", configuration = "architectureClasses"))
+    }
+    testCompileOnly(libs.jetbrains.annotations)
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+abstract class CoreClassPaths : CommandLineArgumentProvider {
+    @get:Classpath
+    abstract val directories: ConfigurableFileCollection
+
+    @get:Classpath
+    abstract val backends: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val rootDir: Property<String>
+
+    override fun asArguments() = listOf(
+        "-Doruto.classes=${directories.asPath}",
+        "-Doruto.backends=${backends.asPath}",
+        "-Doruto.root=${rootDir.get()}"
+    )
+}
+
+val classPaths = objects.newInstance<CoreClassPaths>()
+classPaths.directories.from(coreClasses)
+classPaths.backends.from(platformClasses)
+classPaths.rootDir.set(rootProject.projectDir.absolutePath)
+
+tasks.test {
+    inputs.files(rootProject.fileTree(".") {
+        exclude("**/build/**", ".gradle/**", ".git/**")
+        include(
+            "modules/oruto-gpu-*/src/main/java/**/*.java",
+            "modules/oruto-platform-*/src/main/java/**/*.java",
+            "modules/oruto-output-*/src/main/java/**/*.java",
+            "modules/oruto-webview-system/src/main/java/**/*.java",
+            "modules/oruto-tui-native/src/main/java/**/*.java",
+            "modules/oruto-*/src/main/resources/META-INF/native-image/**/reachability-metadata.json",
+            "examples/*/src/main/resources/META-INF/native-image/**/reachability-metadata.json",
+            "modules/oruto-*/src/main/resources/META-INF/services/**",
+            "examples/*/src/main/resources/META-INF/services/**"
+        )
+    })
+    useJUnitPlatform()
+    jvmArgs("--illegal-native-access=deny")
+    jvmArgumentProviders.add(classPaths)
+}

@@ -62,11 +62,11 @@ jobs:
           QUICK="${{ inputs.quick_build || 'false' }}"
           if [ "${{ github.event_name }}" = "push" ]; then QUICK="false"; fi
           chmod +x gradlew
-          ./gradlew :oruto-demo:buildNativeImage -Poruto.native.quick="$QUICK" --configuration-cache
+          ./gradlew :examples:gallery:buildNativeImage -Poruto.native.quick="$QUICK" --configuration-cache
       - name: Smoke test native binary (PNG frames + vector PDF)
         shell: bash
         run: |
-          BIN="oruto-demo/build/native/oruto-demo${{ matrix.ext }}"
+          BIN="examples/gallery/build/native/oruto-gallery${{ matrix.ext }}"
           test -f "$BIN"
           OUT_DIR="$(mktemp -d)"
           START_MS=$(date +%s%3N || date +%s000)
@@ -84,6 +84,6 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: oruto-demo-${{ matrix.label }}
-          path: oruto-demo/build/native/oruto-demo${{ matrix.ext }}
+          name: oruto-gallery-${{ matrix.label }}
+          path: examples/gallery/build/native/oruto-gallery${{ matrix.ext }}
           if-no-files-found: error

@@ -55,7 +55,7 @@ jobs:
         with:
           node-version: '24'
       - name: Browser input and WebGPU resource lifetimes
-        run: node --test oruto-platform-web/src/test/js/*.test.mjs
+        run: node --test modules/oruto-platform-web/src/test/js/*.test.mjs
       - name: Prepare headless desktops and Lavapipe
         run: |
           sudo apt-get update
@@ -80,4 +80,4 @@ jobs:
             sleep 0.1
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
-          dbus-run-session -- ./gradlew :oruto-platform-xdg:test :oruto-demo:xdgDemoSmoke --rerun-tasks
+          dbus-run-session -- ./gradlew :oruto-platform-xdg:test :examples:gallery:xdgGallerySmoke --rerun-tasks

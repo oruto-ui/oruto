@@ -39,7 +39,7 @@ interface ExampleAppExtension {
 val exampleApp = extensions.create<ExampleAppExtension>("exampleApp")
 exampleApp.i18nPackage.convention(exampleApp.mainClass.map { it.substringBeforeLast('.') })
 exampleApp.i18nBaseLocale.convention("en")
-exampleApp.archiveName.convention("${project.name}-all.jar")
+exampleApp.archiveName.convention("oruto-${project.name}-all.jar")
 
 val i18nCompiler = configurations.create("i18nCompiler") {
     isCanBeConsumed = false
@@ -48,7 +48,7 @@ val i18nCompiler = configurations.create("i18nCompiler") {
 
 dependencies {
     i18nCompiler(project(":oruto-i18n"))
-    implementation(project(":examples:example-common"))
+    implementation(project(":examples:common"))
     for (backend in listOf("platform-macos", "platform-xdg", "platform-win32", "platform-web",
         "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl")) {
         runtimeOnly(project(":oruto-$backend"))
