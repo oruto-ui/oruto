@@ -17,6 +17,7 @@ import cloud.oruto.scene.strips.LineBuffer;
 import cloud.oruto.scene.strips.StripRasterizer;
 import cloud.oruto.scene.BlendMode;
 import cloud.oruto.scene.Brush;
+import cloud.oruto.scene.DisplayList;
 import cloud.oruto.scene.FillRule;
 import cloud.oruto.scene.ImageSampling;
 import cloud.oruto.scene.Path;
@@ -233,6 +234,13 @@ final class Commands extends CommandTable {
         workT = Math.max(workT, top[i]);
         workR = Math.min(workR, right[i]);
         workB = Math.min(workB, bottom[i]);
+    }
+
+    /// The dependency pass only needs fragments that contain a lens or backdrop blur.
+    @Override
+    public boolean shouldReplay(DisplayList child) {
+        if (workDepth < 0 && (child.hasUnboundedLens() || !child.lensArea().isEmpty())) return true;
+        return !planning && super.shouldReplay(child);
     }
 
     /// Recorded bounds include all finite writes except custom, dynamically resolved artwork.

@@ -45,6 +45,12 @@ public abstract class SceneTraversal implements DisplayListSink {
         return true;
     }
 
+    /// Uses the same conservative visibility test for scene leaves and nested recordings.
+    @Override
+    public boolean shouldReplay(DisplayList child) {
+        return child.hasUnboundedWrites() || visible(child.bounds());
+    }
+
     /// Traverses paint order without iterators.
     public final void visit(SceneNode node) {
         switch (node) {
@@ -95,7 +101,7 @@ public abstract class SceneTraversal implements DisplayListSink {
             case DisplayListNode n -> {
                 push(1, 0, n.offset().x(), 0, 1, n.offset().y());
                 var list = n.displayList();
-                if (list.hasUnboundedWrites() || visible(list.bounds())) list.replayFlattened(this);
+                if (shouldReplay(list)) list.replayFlattened(this);
                 popTransform();
             }
         }

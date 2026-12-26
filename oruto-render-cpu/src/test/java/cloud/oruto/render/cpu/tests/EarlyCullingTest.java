@@ -134,6 +134,31 @@ class EarlyCullingTest {
         assertEquals(0, alpha(data, 42, 72));
     }
 
+    /// Nested unbounded writes and backdrop reads must survive rejection of distant siblings.
+    @Test
+    void nestedRecordings() {
+        var clear = DisplayList.record(c -> c.withLayer(LayerSpec.blend(BlendMode.CLEAR), v -> {}));
+        var blur = DisplayList.record(c -> c.withLayer(
+                new LayerSpec(1, BlendMode.SRC_OVER, new Rect(0, 0, 16, 20), 12), v -> {}));
+        var distant = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, 8, 8)));
+        var list = DisplayList.record(c -> {
+            c.fillRect(new Rect(25, 0, 6, 20), WHITE);
+            c.fillRect(new Rect(50, 0, 10, 20), WHITE);
+            c.withTransform(Affine.translate(32, 0), v -> v.drawDisplayList(blur));
+            c.withClip(new Rect(53, 0, 4, 20), v -> v.drawDisplayList(clear));
+            c.withTransform(Affine.translate(82, 74), v -> v.drawDisplayList(distant));
+        });
+        var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
+        var resources = new RenderResources(id -> fail("distant image resolved"), GlyphOutlineResolver.EMPTY);
+        byte[] data = new byte[96 * 96 * 4];
+        new CpuRenderer().render(scene, target(MemorySegment.ofArray(data), 96, 96), resources,
+                new Rect(42, 11, 1, 1));
+        assertTrue(alpha(data, 32, 10) > 0);
+        assertEquals(255, alpha(data, 51, 10));
+        assertEquals(0, alpha(data, 55, 10));
+        assertEquals(255, alpha(data, 58, 10));
+    }
+
     /// A dynamic glyph can supply a backdrop filter absent from the recorded scene.
     @Test
     void retainsDynamicBackdropInputs() {
