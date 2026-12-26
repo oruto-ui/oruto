@@ -297,15 +297,39 @@ public final class TilePipeline {
         }
     }
 
-    /// Bilinear channel sample with edge extension.
-    private float tap(float[] data, float x, float y, int channel) {
-        x = Math.clamp(x, 0f, width-1f);
-        y = Math.clamp(y, 0f, height-1f);
-        int p = ((int)y*width+(int)x)*4+channel;
-        int dx = (int)x == width-1 ? 0 : 4, dy = (int)y == height-1 ? 0 : width*4;
-        float fx = x-(int)x, fy = y-(int)y;
-        return (data[p]*(1-fx)+data[p+dx]*fx)*(1-fy)+(data[p+dy]*(1-fx)+data[p+dy+dx]*fx)*fy;
+    /// Bilinear footprint shared by the channels sampled at the current lens coordinate.
+    @NotNullByDefault
+    private static final class Footprint {
+        /// Upper left channel and clamped neighbor offsets.
+        private int p, dx, dy;
+        /// Horizontal and vertical fractions.
+        private float fx, fy;
+
+        /// Clamps a sample once for every participating channel.
+        void at(float x, float y, int width, int height) {
+            x = Math.clamp(x, 0f, width - 1f);
+            y = Math.clamp(y, 0f, height - 1f);
+            p = ((int) y * width + (int) x) * 4;
+            dx = (int) x == width - 1 ? 0 : 4;
+            dy = (int) y == height - 1 ? 0 : width * 4;
+            fx = x - (int) x;
+            fy = y - (int) y;
+        }
+
+        /// Filters one premultiplied channel.
+        float channel(float[] data, int channel) {
+            int q = p + channel;
+            return (data[q] * (1 - fx) + data[q + dx] * fx) * (1 - fy)
+                    + (data[q + dy] * (1 - fx) + data[q + dy + dx] * fx) * fy;
+        }
     }
+
+    /// Scratch for the five dispersion sample locations.
+    private final Footprint tap = new Footprint();
+    /// Determinant of the inverse affine transform for the current lens.
+    private double lensDet;
+    /// Normalization distance for the radial bend.
+    private float lensExtent;
 
     /// Clamped horizontal sample addresses per column.
     private int[] glassColumns = new int[0];
@@ -373,7 +397,7 @@ public final class TilePipeline {
     }
 
     /// Evaluates 3D convex squircle bevel refraction, continuous dispersion, vibrancy, and dual-lobe specular.
-    private void lens(int i, int p, double u, double v, float coverage) {
+    private void lens(int i, int p, int x, int y, double u, double v, float coverage) {
         double h = 0.5 / t.scale[i];
         float d = distance(i, u, v);
         float gx = distance(i, u + h, v) - distance(i, u - h, v);
@@ -395,42 +419,33 @@ public final class TilePipeline {
         float cosT = (float) Math.sqrt(Math.max(1e-4f, 1f - sinT * sinT));
         float refract = Sdf.cover((sinT / cosT) * 1.346f);
         // Forward-map local offset from box center back to physical pixels via the inverse of inverse affine.
-        double det = t.a[i] * t.e[i] - t.b[i] * t.d[i];
+        double det = lensDet;
         double du = u - t.w[i] * 0.5, dv = v - t.h[i] * 0.5;
         float rx = det == 0 ? 0f : (float) ((du * t.e[i] - dv * t.b[i]) / det);
         float ry = det == 0 ? 0f : (float) ((dv * t.a[i] - du * t.d[i]) / det);
-        float halfW = t.w[i] * 0.5f * t.scale[i];
-        float halfH = t.h[i] * 0.5f * t.scale[i];
-        float maxHalf = Math.max(Math.max(halfW, halfH), 1f);
-        float cDenom = Math.max((float) Math.hypot(rx, ry), maxHalf);
+        float cDenom = Math.max((float) Math.sqrt((double) rx * rx + (double) ry * ry), lensExtent);
         float cVecX = rx / cDenom, cVecY = ry / cDenom;
         float bendX = (-nx * refract - cVecX * 0.14f * (1f - refract)) * t.ox[i];
         float bendY = (-ny * refract - cVecY * 0.14f * (1f - refract)) * t.ox[i];
-        float bx = (p % width) + bendX;
-        float by = (p / width) + bendY;
-        float sr, sgC, sb, sa;
-        if (t.oy[i] <= 0f) {
-            sr = tap(scratch, bx, by, 0);
-            sgC = tap(scratch, bx, by, 1);
-            sb = tap(scratch, bx, by, 2);
-            sa = tap(scratch, bx, by, 3);
-        } else {
+        float bx = x + bendX;
+        float by = y + bendY;
+        tap.at(bx, by, width, height);
+        float sr = tap.channel(scratch, 0), sgC = tap.channel(scratch, 1);
+        float sb = tap.channel(scratch, 2), sa = tap.channel(scratch, 3);
+        if (t.oy[i] > 0f) {
             float dispScale = refract * (0.45f + 0.55f * refract);
-            float dispX = -nx * (dispScale * t.oy[i]);
-            float dispY = -ny * (dispScale * t.oy[i]);
+            float dispX = -nx * (dispScale * t.oy[i]), dispY = -ny * (dispScale * t.oy[i]);
             float hDispX = dispX * 0.5f, hDispY = dispY * 0.5f;
-            sr = 0.55f * tap(scratch, bx + dispX, by + dispY, 0)
-                    + 0.35f * tap(scratch, bx + hDispX, by + hDispY, 0)
-                    + 0.10f * tap(scratch, bx, by, 0);
-            sgC = 0.25f * tap(scratch, bx + hDispX, by + hDispY, 1)
-                    + 0.50f * tap(scratch, bx, by, 1)
-                    + 0.25f * tap(scratch, bx - hDispX, by - hDispY, 1);
-            sb = 0.10f * tap(scratch, bx, by, 2)
-                    + 0.35f * tap(scratch, bx - hDispX, by - hDispY, 2)
-                    + 0.55f * tap(scratch, bx - dispX, by - dispY, 2);
-            sa = 0.25f * tap(scratch, bx + hDispX, by + hDispY, 3)
-                    + 0.50f * tap(scratch, bx, by, 3)
-                    + 0.25f * tap(scratch, bx - hDispX, by - hDispY, 3);
+            tap.at(bx + hDispX, by + hDispY, width, height);
+            float pr = tap.channel(scratch, 0), pg = tap.channel(scratch, 1), pa = tap.channel(scratch, 3);
+            tap.at(bx - hDispX, by - hDispY, width, height);
+            float mg = tap.channel(scratch, 1), mb = tap.channel(scratch, 2), ma = tap.channel(scratch, 3);
+            tap.at(bx + dispX, by + dispY, width, height);
+            sr = 0.55f * tap.channel(scratch, 0) + 0.35f * pr + 0.10f * sr;
+            tap.at(bx - dispX, by - dispY, width, height);
+            sgC = 0.25f * pg + 0.50f * sgC + 0.25f * mg;
+            sb = 0.10f * sb + 0.35f * mb + 0.55f * tap.channel(scratch, 2);
+            sa = 0.25f * pa + 0.50f * sa + 0.25f * ma;
         }
         // Vibrancy boost, sculpted Fresnel grazing depth contrast, and premultiplied tint.
         float lum = sr * 0.2126f + sgC * 0.7152f + sb * 0.0722f;
@@ -557,7 +572,11 @@ public final class TilePipeline {
             glyphs(i, l, a, r, b, mask);
             return;
         }
-        if (tag == GLASS) snapshot(t.blur[i]);
+        if (tag == GLASS) {
+            lensDet = t.a[i] * t.e[i] - t.b[i] * t.d[i];
+            lensExtent = Math.max(Math.max(t.w[i], t.h[i]) * 0.5f * t.scale[i], 1f);
+            snapshot(t.blur[i]);
+        }
         boolean vector = t.first[i] >= 0;
         if (!vector && (tag == BOX || tag == SHADOW && !t.inset[i]) && interior(i, l, a, r, b)) {
             if (tag == BOX && t.border[i] == 0) fill(i, l, a, r, b, mask);
@@ -620,7 +639,7 @@ public final class TilePipeline {
                 if (clipping) {
                     masks[clip][p] = cov;
                 } else if (tag == GLASS) {
-                    lens(i, p, u, v, cov);
+                    lens(i, p, x - x0, y - y0, u, v, cov);
                 } else if (tag == IMAGE) {
                     sampler.sample(t.sx[i]+u*t.sw[i]/t.w[i], t.sy[i]+v*t.sh[i]/t.h[i]);
                     Blender.over(dst, p*4, sampler.result, 0, cov*t.opacity[i]);
