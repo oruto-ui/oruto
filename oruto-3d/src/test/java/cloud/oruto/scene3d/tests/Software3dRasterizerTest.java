@@ -110,4 +110,20 @@ class Software3dRasterizerTest {
         assertArrayEquals(expected, frame(Color.TRANSPARENT, red, near));
         assertNotEquals(expected[0], frame(Color.TRANSPARENT, blue, red)[0]);
     }
+
+    /// A box with no corners inside can cover the entire viewport.
+    @Test
+    void conservativeClipping() {
+        var solid = material(Color.WHITE, false);
+        var mesh = quad(false);
+        var wide = Node3d.of("wide", mesh, solid, Mat4.scale(-3, 3, 1));
+        var part = wide.withTransform(Mat4.translation(1.5f, 0, 0));
+        var hidden = wide.withTransform(Mat4.translation(4, 0, 0));
+        var behind = wide.withTransform(Mat4.translation(0, 0, 4));
+        var distant = wide.withTransform(Mat4.translation(0, 0, -12));
+        assertArrayEquals(new int[64], frame(Color.TRANSPARENT, hidden, behind, distant));
+        for (int pixel : frame(Color.TRANSPARENT, wide)) assertEquals(0xffffffff, pixel);
+        var pixels = frame(Color.TRANSPARENT, part);
+        for (int i = 0; i < pixels.length; i++) assertEquals(i % 8 < 6 ? 0 : 0xffffffff, pixels[i]);
+    }
 }

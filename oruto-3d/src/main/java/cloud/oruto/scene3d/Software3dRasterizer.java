@@ -1,6 +1,7 @@
 package cloud.oruto.scene3d;
 
 import cloud.oruto.base.color.Color;
+import cloud.oruto.scene3d.math.Aabb;
 import cloud.oruto.scene3d.math.Mat4;
 import cloud.oruto.scene3d.math.Vec3;
 import cloud.oruto.scene3d.mesh.Mesh3d;
@@ -41,6 +42,8 @@ public final class Software3dRasterizer {
     private float[] polyB = new float[CLIP_STRIDE * 6];
     /// Opaque indices at the front and depth-sorted translucent indices at the back.
     private long[] order = new long[16];
+    /// Clip transforms indexed by scene node, including the current viewport aspect.
+    private @Nullable Mat4[] transforms = new Mat4[16];
     /// Reusable normal matrix vec4 rows buffer (12 floats = 48 bytes).
     private final float[] nrmBuf = new float[12];
     /// Segment view over {@link #nrmBuf} for zero-allocation {@link Mat4#writeNormalRows}.
@@ -95,10 +98,16 @@ public final class Software3dRasterizer {
 
         List<Node3d> nodes = scene.nodes();
         int opaque = 0, translucent = nodes.size();
-        if (order.length < nodes.size()) order = new long[nodes.size()];
+        if (order.length < nodes.size()) {
+            order = new long[nodes.size()];
+            transforms = new Mat4[nodes.size()];
+        }
         for (int i = 0; i < nodes.size(); i++) {
             Node3d node = nodes.get(i);
-            if (!node.visible()) continue;
+            if (!node.visible() || node.mesh().indexCount() == 0) continue;
+            var mvp = vp.multiply(node.transform());
+            if (outside(node.mesh().bounds(), mvp)) continue;
+            transforms[i] = mvp;
             if (node.material().transparent()) {
                 float distance = node.worldBounds().center().sub(camPos).lengthSquared();
                 // Nonnegative float bits sort by distance. The original index breaks ties stably.
@@ -119,26 +128,50 @@ public final class Software3dRasterizer {
 
         Vec3 halfDir = lightDir.add(viewDir).normalized();
         for (int i = 0; i < opaque; i++) {
-            drawNode(nodes.get((int) order[i]), vp, viewDir, lightDir, halfDir, keyLin, lights.keyIntensity(),
+            int index = (int) order[i];
+            drawNode(nodes.get(index), Objects.requireNonNull(transforms[index]), viewDir, lightDir, halfDir,
+                    keyLin, lights.keyIntensity(),
                     skyLin, gndLin, lights.ambientIntensity(), width, height);
         }
         for (int i = translucent; i < nodes.size(); i++) {
-            drawNode(nodes.get((int) order[i]), vp, viewDir, lightDir, halfDir, keyLin, lights.keyIntensity(),
+            int index = (int) order[i];
+            drawNode(nodes.get(index), Objects.requireNonNull(transforms[index]), viewDir, lightDir, halfDir,
+                    keyLin, lights.keyIntensity(),
                     skyLin, gndLin, lights.ambientIntensity(), width, height);
         }
     }
 
+    /// Bounds a clip-space coordinate over an axis-aligned mesh box.
+    private static float bound(Aabb box, float a, float b, float c, float d, boolean high) {
+        Vec3 lo = box.min(), hi = box.max();
+        return a * ((a >= 0) == high ? hi.x() : lo.x())
+                + b * ((b >= 0) == high ? hi.y() : lo.y())
+                + c * ((c >= 0) == high ? hi.z() : lo.z()) + d;
+    }
+
+    /// Rejects boxes wholly outside the canonical clip volume, including nodes behind the eye.
+    private static boolean outside(Aabb box, Mat4 m) {
+        float w = bound(box, m.m30, m.m31, m.m32, m.m33, true);
+        if (w <= 1e-5f) return true;
+        // Leave contacts and rounding-sensitive cases to per-primitive clipping.
+        float limit = w + 8 * Math.ulp(w);
+        return bound(box, m.m20, m.m21, m.m22, m.m23, true) < 0
+                || bound(box, m.m20, m.m21, m.m22, m.m23, false) > limit
+                || bound(box, m.m00, m.m01, m.m02, m.m03, true) < -limit
+                || bound(box, m.m00, m.m01, m.m02, m.m03, false) > limit
+                || bound(box, m.m10, m.m11, m.m12, m.m13, true) < -limit
+                || bound(box, m.m10, m.m11, m.m12, m.m13, false) > limit;
+    }
+
     /// Transforms and rasterizes one scene node.
-    private void drawNode(Node3d node, Mat4 vp, Vec3 viewDir, Vec3 lightDir, Vec3 halfDir,
+    private void drawNode(Node3d node, Mat4 mvp, Vec3 viewDir, Vec3 lightDir, Vec3 halfDir,
                           Color keyLin, float keyIntensity, Color skyLin, Color gndLin, float ambIntensity,
                           int width, int height) {
         Mesh3d mesh = node.mesh();
         int idxCount = mesh.indexCount();
-        if (idxCount == 0) return;
 
         Material3d mat = node.material();
         Mat4 model = node.transform();
-        Mat4 mvp = vp.multiply(model);
         model.writeNormalRows(nrmSeg, 0L);
 
         Color tint = mat.baseColor().toLinearSrgb();
