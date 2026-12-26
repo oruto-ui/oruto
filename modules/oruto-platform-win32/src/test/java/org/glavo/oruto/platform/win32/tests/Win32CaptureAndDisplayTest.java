@@ -15,6 +15,24 @@ import static java.util.Objects.requireNonNull;
 /// Reads a small rectangle in memory only.
 @NotNullByDefault
 class Win32CaptureAndDisplayTest {
+    /// Explicit physical placement must not be scaled again during a monitor transition.
+    @Test void moveBetweenDisplays() {
+        Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        try (var host = new Win32PlatformHost();
+             var window = host.createWindow(new WindowDescriptor("Placement", new Size(64, 64), false, false,
+                     WindowInitialPlacement.CENTER_PRIMARY))) {
+            var topology = requireNonNull(host.queryCapability(DisplayTopologyCapability.class));
+            var placement = requireNonNull(window.queryCapability(WindowPlacementCapability.class));
+            for (var display : topology.displays()) {
+                var bounds = display.logicalBounds();
+                var target = new Rect(bounds.x() + bounds.width() / 2 - 64, bounds.y() + bounds.height() / 2 - 64,
+                        128, 128);
+                placement.setScreenBounds(target);
+                assertEquals(display.physical(target), display.physical(placement.screenBounds()));
+            }
+        }
+    }
+
     /// Validates primary display, hidden window placement and GDI pixel layout.
     @Test void desktop() {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));

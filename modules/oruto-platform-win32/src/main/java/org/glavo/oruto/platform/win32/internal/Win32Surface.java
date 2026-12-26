@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.win32.internal;
 
+import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
@@ -99,9 +100,25 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         }
     }
 
+    /// Explicit placement already uses the destination monitor's physical pixels.
+    private boolean placing;
+
+    /// Keeps a synchronous DPI notification from scaling an explicit size twice.
+    final void placeWindow(IntRect bounds) {
+        boolean previous = placing;
+        placing = true;
+        try {
+            SetWindowPos.check(hwnd, NULL, bounds.x(), bounds.y(), bounds.width(), bounds.height(), 0x14);
+        } finally {
+            placing = previous;
+        }
+        refreshMetrics();
+    }
+
     /// Adopts the system-suggested physical RECT exactly once per DPI transition.
     @SuppressWarnings("restricted")
     private void resizeForDpi(long suggested) {
+        if (placing) return;
         var rect = MemorySegment.ofAddress(suggested).reinterpret(16);
         int x = rect.get(JAVA_INT, 0);
         int y = rect.get(JAVA_INT, 4);

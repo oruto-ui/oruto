@@ -41,7 +41,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
     @Override public void setScreenBounds(Rect bounds) {
         requireLive();
         var r = loop.displays.target(bounds).physical(bounds);
-        SetWindowPos.check(hwnd,NULL,r.x(),r.y(),r.width(),r.height(),0x14);
+        placeWindow(r);
     }
 
     /// Owned windows are closed before the parent HWND.
