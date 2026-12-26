@@ -37,6 +37,8 @@ final class SoftwareDrawList {
     float keyR, keyG, keyB, ambient;
     /// Directions used by two-sided shading and specular lighting.
     Vec3 view = Vec3.UNIT_Z, half = Vec3.UNIT_Z, light = Vec3.UNIT_Z;
+    /// Immutable input colors for tint reuse without retaining materials or textures.
+    private @Nullable Color[] baseColors = new Color[16];
     /// Linear base color indexed by scene node.
     @Nullable Color[] tints = new Color[16];
     /// Opaque indices at the front and depth-sorted translucent indices at the back.
@@ -62,6 +64,7 @@ final class SoftwareDrawList {
         if (order.length < nodes.size()) {
             order = new long[nodes.size()];
             transforms = new Mat4[nodes.size()];
+            baseColors = new Color[nodes.size()];
             tints = new Color[nodes.size()];
             near = new float[nodes.size()];
             far = new float[nodes.size()];
@@ -72,7 +75,11 @@ final class SoftwareDrawList {
             var mvp = vp.multiply(node.transform());
             if (outside(node.mesh().bounds(), mvp, i)) continue;
             transforms[i] = mvp;
-            tints[i] = node.material().baseColor().toLinearSrgb();
+            Color base = node.material().baseColor();
+            if (baseColors[i] != base) {
+                tints[i] = base.toLinearSrgb();
+                baseColors[i] = base;
+            }
             if (node.material().transparent()) {
                 float distance = distanceSquared(node, camPos);
                 // Nonnegative float bits sort by distance. The original index breaks ties stably.
