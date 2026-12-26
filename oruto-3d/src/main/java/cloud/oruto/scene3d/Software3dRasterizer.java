@@ -132,22 +132,21 @@ public final class Software3dRasterizer {
             return;
         }
         int matrix = index * 16;
-        Mat4 model = node.transform();
-        model.writeNormalRows(nrmSeg, 0L);
-
         float tr = tint.c0(), tg = tint.c1(), tb = tint.c2(), ta = tint.alpha();
 
         if (mesh.topology() == GpuTopology.LINES) {
             for (int i = 0; i < idxCount; i += 2) {
                 int i0 = mesh.indexAt(i);
                 int i1 = mesh.indexAt(i + 1);
-                loadVertex(mesh, i0, matrix, tr, tg, tb, ta, polyA, 0);
-                loadVertex(mesh, i1, matrix, tr, tg, tb, ta, polyA, CLIP_STRIDE);
+                loadVertex(mesh, i0, matrix, false, tr, tg, tb, ta, polyA, 0);
+                loadVertex(mesh, i1, matrix, false, tr, tg, tb, ta, polyA, CLIP_STRIDE);
                 drawClippedLine(mat, width, height);
             }
             return;
         }
 
+        boolean normals = mat.lit();
+        if (normals) node.transform().writeNormalRows(nrmSeg, 0L);
         int count = mesh.vertexCount();
         // Bound persistent storage and keep sparse or unshared meshes on the streaming path.
         boolean indexed = count <= 262144 && idxCount >= count;
@@ -157,7 +156,7 @@ public final class Software3dRasterizer {
             boolean visible = true;
             for (int i = 0; i < count; i++) {
                 int p = i * CLIP_STRIDE;
-                loadVertex(mesh, i, matrix, tr, tg, tb, ta, vertices, p);
+                loadVertex(mesh, i, matrix, normals, tr, tg, tb, ta, vertices, p);
                 visible &= inFront(vertices, p);
             }
             if (visible) {
@@ -176,7 +175,7 @@ public final class Software3dRasterizer {
             for (int j = 0; j < 3; j++) {
                 int id = mesh.indexAt(i + j);
                 if (indexed) System.arraycopy(vertices, id * CLIP_STRIDE, polyA, j * CLIP_STRIDE, CLIP_STRIDE);
-                else loadVertex(mesh, id, matrix, tr, tg, tb, ta, polyA, j * CLIP_STRIDE);
+                else loadVertex(mesh, id, matrix, normals, tr, tg, tb, ta, polyA, j * CLIP_STRIDE);
             }
             boolean a = inFront(polyA, 0), b = inFront(polyA, CLIP_STRIDE), c = inFront(polyA, 2 * CLIP_STRIDE);
             if (a && b && c) {
@@ -243,8 +242,8 @@ public final class Software3dRasterizer {
     }
 
     /// Loads one canonical mesh vertex transformed to clip space into {@code dst} at {@code off}.
-    private void loadVertex(Mesh3d mesh, int index, int matrix, float tr, float tg, float tb, float ta,
-                            float[] dst, int off) {
+    private void loadVertex(Mesh3d mesh, int index, int matrix, boolean normals,
+                            float tr, float tg, float tb, float ta, float[] dst, int off) {
         float[] t = draws.transforms;
         int vo = index * Mesh3d.FLOATS_PER_VERTEX;
         float px = mesh.vertexFloat(vo);
@@ -255,6 +254,15 @@ public final class Software3dRasterizer {
         dst[off + 2] = t[matrix + 8] * px + t[matrix + 9] * py + t[matrix + 10] * pz + t[matrix + 11];
         dst[off + 3] = t[matrix + 12] * px + t[matrix + 13] * py + t[matrix + 14] * pz + t[matrix + 15];
 
+        dst[off + 7] = mesh.vertexFloat(vo + 8);
+        dst[off + 8] = mesh.vertexFloat(vo + 9);
+
+        dst[off + 9] = mesh.vertexFloat(vo + 12) * tr;
+        dst[off + 10] = mesh.vertexFloat(vo + 13) * tg;
+        dst[off + 11] = mesh.vertexFloat(vo + 14) * tb;
+        dst[off + 12] = mesh.vertexFloat(vo + 15) * ta;
+
+        if (!normals) return;
         float lnx = mesh.vertexFloat(vo + 4);
         float lny = mesh.vertexFloat(vo + 5);
         float lnz = mesh.vertexFloat(vo + 6);
@@ -275,14 +283,6 @@ public final class Software3dRasterizer {
         dst[off + 4] = wnx;
         dst[off + 5] = wny;
         dst[off + 6] = wnz;
-
-        dst[off + 7] = mesh.vertexFloat(vo + 8);
-        dst[off + 8] = mesh.vertexFloat(vo + 9);
-
-        dst[off + 9] = mesh.vertexFloat(vo + 12) * tr;
-        dst[off + 10] = mesh.vertexFloat(vo + 13) * tg;
-        dst[off + 11] = mesh.vertexFloat(vo + 14) * tb;
-        dst[off + 12] = mesh.vertexFloat(vo + 15) * ta;
     }
 
     /// A vertex in front of the near plane is safe to project directly.
