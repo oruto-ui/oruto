@@ -17,6 +17,7 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 dependencies {
+    implementation(project(":oruto-3d"))
     implementation(project(":oruto-render-cpu"))
     implementation(libs.jmh.core)
     annotationProcessor(libs.jmh.annprocess)
