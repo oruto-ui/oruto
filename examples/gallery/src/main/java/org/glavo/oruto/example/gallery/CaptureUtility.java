@@ -468,6 +468,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         closePin();
         var m = state.messages();
         var target = host.createWindow(new WindowDescriptor(m.dkPinnedTitle(), new Size(320, 248), false, false));
+        target.setWindowIcon(GalleryIcons.windowIcon());
         var ledger = new ResourceLifecycleTracker();
         var chain = fonts.chain(m.locale());
         for (var font : chain.entries()) ledger.registerBorrowed(ResourceKey.of(font.id()), () -> {});

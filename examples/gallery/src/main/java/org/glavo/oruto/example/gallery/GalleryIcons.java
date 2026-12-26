@@ -14,6 +14,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.Stroke;
+import org.glavo.oruto.spi.tray.TrayIconImage;
 import org.glavo.oruto.svg.SvgDocument;
 import org.glavo.oruto.svg.SvgRenderOptions;
 import org.glavo.oruto.widgets.theme.Theme;
@@ -28,6 +29,25 @@ import org.jetbrains.annotations.Nullable;
 /// Stroke icons and the Oruto logomark used throughout the gallery.
 @NotNullByDefault
 final class GalleryIcons {
+    /// Desktop icon shared by the main window, inspector and pinned captures.
+    static TrayIconImage windowIcon() { return Desktop.ICON; }
+
+    /// Keeps desktop resources off the Wasm startup path.
+    @NotNullByDefault
+    private static final class Desktop {
+        /// Native shell pixels generated from the light logomark.
+        private static final TrayIconImage ICON = new TrayIconImage(64, 64, asset("oruto-icon.rgba"));
+    }
+
+    /// Loads a generated branding asset from the desktop distribution.
+    private static byte[] asset(String name) {
+        try (var stream = Objects.requireNonNull(GalleryIcons.class.getResourceAsStream(name), name)) {
+            return stream.readAllBytes();
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
     /// Icon identifiers matching the nine gallery pages and shared toolbar actions.
     enum Icon {
         /// Dashboard grid icon for Overview.

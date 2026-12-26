@@ -161,6 +161,7 @@ public final class OrutoShowcase {
                                    @Nullable BiConsumer<UiRuntime, RenderResources> driver) throws IOException {
         var galleryDescriptor = new WindowDescriptor("Oruto Gallery", new Size(1240, 820), true, true);
         var window = host.createWindow(galleryDescriptor);
+        window.setWindowIcon(GalleryIcons.windowIcon());
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
         boolean headlessExport = preview != null || exportPdf != null;
@@ -570,6 +571,7 @@ public final class OrutoShowcase {
                     self -> SyncedInspectorWindow.build(state, manager, self))
                     .background(state.theme.peek().palette().canvas())
                     .presenterFactory(surface -> SurfacePresenter.cpu(new CpuSurfacePresenter(fonts.resources(imageStore)))));
+            inspector.surface().setWindowIcon(GalleryIcons.windowIcon());
             inspector.surface().setVisible(true);
             inspector.surface().requestWakeup();
         });
