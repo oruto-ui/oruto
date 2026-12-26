@@ -100,6 +100,24 @@ async function probe(canvas, context, frame) {
         }
     }
 
+    // Verify that the rasterizer repaints existing glyphs away from the switches.
+    async function typography() {
+        function hasSubpixels() {
+            const pixels = context.getImageData(282, 186, 430, 36).data;
+            for (let i = 0; i < pixels.length; i += 4) {
+                if (Math.abs(pixels[i] - pixels[i + 2]) > 50) return true;
+            }
+            return false;
+        }
+        if (hasSubpixels()) throw new Error("Unexpected initial LCD rendering.");
+        click(432, 518);
+        click(432, 673);
+        await waitFor("LCD specimen", hasSubpixels);
+        click(432, 673);
+        click(432, 518);
+        await waitFor("grayscale specimen", () => !hasSubpixels());
+    }
+
     async function graphics() {
         const green = (x, y) => {
             const [r, g, b] = pixel(x, y);
@@ -173,6 +191,7 @@ async function probe(canvas, context, frame) {
             click(143, 1010);
             await waitFor("software 3D surface", () => probe.hasSoftwareSurface(context));
         }
+        if (page === "typography") await typography();
         if (page === "graphics") await graphics();
         if (page === "editor") await editorFiles();
         if (page === "webview") {

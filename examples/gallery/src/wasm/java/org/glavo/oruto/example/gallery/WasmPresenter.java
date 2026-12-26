@@ -12,6 +12,8 @@ import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.render.gpu.GpuImageResolver;
 import org.glavo.oruto.render.gpu.GpuRenderer;
 import org.glavo.oruto.render.gpu.GpuRenderResources;
+import org.glavo.oruto.scene.GlyphHintingMode;
+import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
@@ -44,6 +46,10 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private final Signal<Backend> backend = Signal.of(Backend.CPU);
     /// The first software frame on a new canvas has no retained pixels.
     private boolean repaint = true;
+    /// Text rasterization settings persist across device replacement.
+    private SubpixelLayout order = SubpixelLayout.NONE;
+    /// Hinting requested by the typography room.
+    private GlyphHintingMode hinting = GlyphHintingMode.NONE;
     /// Software path also used when the browser declines the adapter request.
     private final CpuSurfacePresenter cpu;
     /// Same glyph outlines as software presentation.
@@ -70,6 +76,16 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     /// Current backend or pending negotiation.
     Backend backend() { return backend.get(); }
 
+    /// Applies the same settings to both renderers and refreshes retained pixels.
+    void configureText(boolean lcd, boolean snap) {
+        order = lcd ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE;
+        hinting = snap ? GlyphHintingMode.AUTO_VERTICAL : GlyphHintingMode.NONE;
+        cpu.configureText(order, hinting);
+        if (renderer != null) renderer.configureText(order, hinting);
+        repaint = true;
+        redraw();
+    }
+
     /// Requests a new device at startup or while the software renderer remains available.
     void requestWebGpu(Runnable ready) {
         if (backend.peek() != Backend.CPU) return;
@@ -81,6 +97,7 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
                 cpu.hibernate();
                 device = adapter;
                 renderer = new GpuRenderer(adapter, tracker);
+                renderer.configureText(order, hinting);
                 backend.set(Backend.WEBGPU);
             }
             ready.run();

@@ -43,6 +43,7 @@ public final class WasmGallery {
                       WasmPresenter presenter, ResourceLifecycleTracker tracker) {
         var state = new GalleryState();
         state.displayLocale(() -> Locale.forLanguageTag(language()));
+        state.refreshText = () -> presenter.configureText(state.lcd.peek(), state.hinting.peek());
         var host = session.platformHost();
         var manager = new WindowManager(host, tracker, surface -> {
             throw new UnsupportedOperationException("The gallery owns a single browser canvas.");
