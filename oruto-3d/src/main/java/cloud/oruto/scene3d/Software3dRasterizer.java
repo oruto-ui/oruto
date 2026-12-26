@@ -593,12 +593,13 @@ public final class Software3dRasterizer {
         }
         float sx = fu * w - 0.5f;
         float sy = fv * h - 0.5f;
-        int x0 = Math.floorMod((int) Math.floor(sx), w);
-        int y0 = Math.floorMod((int) Math.floor(sy), h);
-        int x1 = (x0 + 1) % w;
-        int y1 = (y0 + 1) % h;
-        float tx = sx - (float) Math.floor(sx);
-        float ty = sy - (float) Math.floor(sy);
+        // The fractional UVs have already reduced each coordinate to one texture period.
+        int ix = (int) Math.floor(sx), iy = (int) Math.floor(sy);
+        int x0 = ix < 0 ? w + ix : ix >= w ? ix - w : ix;
+        int y0 = iy < 0 ? h + iy : iy >= h ? iy - h : iy;
+        int x1 = x0 + 1 == w ? 0 : x0 + 1;
+        int y1 = y0 + 1 == h ? 0 : y0 + 1;
+        float tx = sx - ix, ty = sy - iy;
         int o00 = (y0 * w + x0) * 4;
         int o10 = (y0 * w + x1) * 4;
         int o01 = (y1 * w + x0) * 4;

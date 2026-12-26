@@ -58,6 +58,31 @@ class Software3dRasterizerTest {
         }
     }
 
+    /// Bilinear taps straddle the repeat seam at integral UVs, including a one-texel axis.
+    @Test
+    void textureRepeatSeam() {
+        byte[] samples = {20, 0, 0, -1, 60, 0, 0, -1, 100, 0, 0, -1};
+        for (boolean horizontal : new boolean[]{true, false}) {
+            var texture = Texture3d.ofRgba8(horizontal ? 3 : 1, horizontal ? 1 : 3, samples, GpuFilterMode.LINEAR);
+            var paint = Material3d.DEFAULT_UNLIT.toBuilder().albedoTexture(texture).build();
+            for (int k = -8; k <= 8; k++) {
+                float uv = k * 0.25f;
+                var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+                b.vertex(new Vec3(-1, -1, 0), Vec3.UNIT_Z, uv, uv, Color.WHITE);
+                b.vertex(new Vec3(1, -1, 0), Vec3.UNIT_Z, uv, uv, Color.WHITE);
+                b.vertex(new Vec3(1, 1, 0), Vec3.UNIT_Z, uv, uv, Color.WHITE);
+                b.vertex(new Vec3(-1, 1, 0), Vec3.UNIT_Z, uv, uv, Color.WHITE);
+                var node = Node3d.of("seam", b.quad(0, 1, 2, 3).build(), paint, Mat4.IDENTITY);
+                int expected = switch (k & 3) {
+                    case 1 -> 30;
+                    case 3 -> 90;
+                    default -> 60;
+                };
+                for (int pixel : frame(Color.BLACK, node)) assertEquals(expected, pixel >>> 24);
+            }
+        }
+    }
+
     /// Opaque output matches the analytic transfer, including channel saturation.
     @Test
     void opaqueTransfer() {
