@@ -54,15 +54,13 @@ public final class Scene {
     }
 
     /// Visits references without expanding the command tapes.
-    private static boolean collect(SceneNode node, Set<ImageResourceId> images, Set<FontResourceId> fonts) {
+    static boolean collect(SceneNode node, Set<ImageResourceId> images, Set<FontResourceId> fonts) {
         return switch (node) {
             case GroupNode group -> {
-                boolean found = false;
-                var children = group.children();
-                for (int i = 0; i < children.size(); i++) {
-                    found |= collect(children.get(i), images, fonts);
-                }
-                yield found;
+                var children = (GroupNode.Children) group.children();
+                if (!children.images.isEmpty()) images.addAll(children.images);
+                if (!children.fonts.isEmpty()) fonts.addAll(children.fonts);
+                yield children.glass;
             }
             case TransformNode n -> collect(n.child(), images, fonts);
             case ClipNode n -> collect(n.child(), images, fonts);

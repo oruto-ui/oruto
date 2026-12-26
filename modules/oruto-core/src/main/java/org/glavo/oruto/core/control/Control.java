@@ -261,6 +261,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         int before = partPseudoStateMask(part);
         int next = enabled ? before | state.mask() : before & ~state.mask();
         if (next == before) return;
+        if (state == PseudoState.DISABLED) markHitGeometryDirty();
         if (next == 0) {
             if (states != null) states.remove(part);
         } else {

@@ -2,11 +2,13 @@ package org.glavo.oruto.core.layout;
 
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.widgets.TextWidget;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -46,18 +48,18 @@ public final class LayoutEngine {
         boolean baseline;
         /// Can contain changes without changing parent measurements.
         boolean boundary;
-        /// Propagated measurement and projection invalidations.
-        boolean dirty = true, paint = true;
+        /// Pending measurement and boundary queue membership.
+        boolean dirty = true, queued;
         /// Most recent final request and actual measurement.
         long requested, measured;
+        /// Last pass after which intrinsic invalidation reached the ancestors.
+        long invalidated = -1;
         /// Natural size memo, invalidated independently of boundary propagation.
         @Nullable IntrinsicKind kind;
         /// Per-pass distinct intrinsic limit.
         long probed;
         /// Natural contribution and cross-axis key.
         float natural, cross;
-        /// Whether the last query depended on invalidated content below a boundary.
-        boolean intrinsicDirty;
         /// The parent consumes a natural size independently of the final extent.
         boolean intrinsicConsumer;
     }
@@ -89,9 +91,52 @@ public final class LayoutEngine {
     /// Prevents recursive entry from a custom participant.
     private boolean running;
 
-    /// Connects layout to a host with scoped measurement and frame scheduling.
+    /// Boundaries awaiting independent measurement.
+    private final ArrayList<Widget> dirtyRoots = new ArrayList<>();
+    /// Stable shallowest-first batch.
+    private final ArrayList<Widget> flushScratch = new ArrayList<>();
+    /// Requests a root measurement after recovery.
+    private boolean fullLayoutRequired = true;
+    /// Marks changed placements for scene projection.
+    private final Consumer<Widget> onPaintDirty;
+    /// Visits, cache misses and placements in the last frame.
+    private int lastVisitedNodes, lastMeasuredNodes, lastPlacedNodes;
+
+    /// Text-only reflow cannot alter subparts or viewport offsets.
+    private boolean textOnly;
+
+    /// True when only paragraphs were measured and their input rectangles stayed identical.
+    public boolean unchangedTextGeometry() {
+        return textOnly && lastMeasuredNodes > 0;
+    }
+
+    /// Total measurement and placement visits.
+    public int lastVisitedNodes() { return lastVisitedNodes; }
+
+    /// Final measurements that missed the cache.
+    public int lastMeasuredNodes() { return lastMeasuredNodes; }
+
+    /// Placement visits including pruned branches.
+    public int lastPlacedNodes() { return lastPlacedNodes; }
+
+    /// Starts a frame without carrying over counts from an earlier layout.
+    public void resetPassMetrics() {
+        lastVisitedNodes = lastMeasuredNodes = lastPlacedNodes = 0;
+        textOnly = true;
+        remaining = budget = fallbacks = 0;
+        pass++;
+    }
+
+    /// Preserves the standalone solver entry point.
     public LayoutEngine(Measurement measurement, Consumer<Widget> continuation,
                         BiConsumer<ErrorBoundary, RuntimeException> recovery) {
+        this(measurement, continuation, recovery, node -> {});
+    }
+
+    /// Connects layout to a host with scoped measurement and frame scheduling.
+    public LayoutEngine(Measurement measurement, Consumer<Widget> continuation,
+                        BiConsumer<ErrorBoundary, RuntimeException> recovery, Consumer<Widget> onPaintDirty) {
+        this.onPaintDirty = onPaintDirty;
         this.recovery = Objects.requireNonNull(recovery);
         this.measurement = Objects.requireNonNull(measurement);
         this.continuation = Objects.requireNonNull(continuation);
@@ -143,8 +188,7 @@ public final class LayoutEngine {
 
     /// Whether any descendant's painted result or placement may have changed.
     public boolean subtreePaintDirty(Widget node) {
-        @Nullable Entry entry = entries.get(node);
-        return entry == null || entry.paint;
+        return node.subtreePaintDirty();
     }
 
     /// New slots can first appear during the final measurement of a viewport.
@@ -157,42 +201,122 @@ public final class LayoutEngine {
         });
     }
 
-    /// Bubbles geometry changes up to a stable boundary. Intrinsic dependencies go all the way up.
-    private boolean prepare(Widget node) {
-        Entry e = entry(node);
-        @Nullable Size fixed = node.fixedSize();
-        boolean resized = !Objects.equals(fixed, e.fixed);
-        int flags = node.dirtyMask();
-        e.dirty = resized || e.geometry == null || scale != e.scale
-                || (flags & (DirtyDomain.LAYOUT.mask() | DirtyDomain.STRUCTURE.mask())) != 0;
-        e.paint = e.dirty
-                || (flags & (DirtyDomain.PAINT.mask() | DirtyDomain.STYLE.mask())) != 0;
-        e.intrinsicDirty = e.dirty;
-        for (int ci = 0, count = node.children().size(); ci < count; ci++) {
-            var child = node.children().get(ci);
-            e.dirty |= prepare(child);
-            e.intrinsicDirty |= entry(child).intrinsicDirty;
+    /// Discards cached measurements from an unpublished tree.
+    public void invalidateAll() {
+        fullLayoutRequired = true;
+        dirtyRoots.clear();
+        flushScratch.clear();
+        for (var e : entries.values()) {
+            e.dirty = true;
+            e.queued = false;
+            e.kind = null;
         }
-        if (e.intrinsicDirty) e.kind = null;
-        return resized || e.dirty && (!e.boundary || e.baseline && node.exportsDynamicBaseline())
-                || e.intrinsicDirty && e.intrinsicConsumer;
     }
 
-    /// Measures a mounted tree and snaps shared edges from the root down.
+    /// Whether any boundary or external constraint needs attention.
+    public boolean hasPendingLayout(Widget root, BoxConstraints constraints, float scaleFactor) {
+        @Nullable Entry e = entries.get(root);
+        return fullLayoutRequired || !dirtyRoots.isEmpty() || scale != scaleFactor || e == null
+                || e.dirty || e.geometry == null || !constraints.equals(e.input)
+                || !Objects.equals(root.fixedSize(), e.fixed);
+    }
+
+    /// Invalidates intrinsic contributions even across tight final constraints.
+    public void markNeedsLayout(Widget node) {
+        // Newly realized slots are measured by the active viewport.
+        if (running || fullLayoutRequired) return;
+        boolean layout = true;
+        for (@Nullable Widget w = node; w != null; w = w.parent()) {
+            var e = entry(w);
+            // A second path may still need final layout beyond an intrinsic-only invalidation.
+            if (e.invalidated == pass && (!layout || w != node && e.dirty && !e.queued && e.geometry != null)) break;
+            e.invalidated = pass;
+            e.kind = null;
+            if (layout) {
+                e.dirty = true;
+                if (w.parent() == null || e.boundary && e.geometry != null
+                        && Objects.equals(w.fixedSize(), e.fixed) && !(e.baseline && w.exportsDynamicBaseline())) {
+                    enqueueRoot(w, e);
+                    layout = false;
+                }
+            }
+            layout |= e.intrinsicConsumer;
+        }
+    }
+
+    /// Coalesces independent requests for one boundary.
+    private void enqueueRoot(Widget node, Entry e) {
+        if (!e.queued) {
+            e.queued = true;
+            dirtyRoots.add(node);
+        }
+    }
+
+    /// Flushes shallow boundaries before independent descendants.
     public void layout(Widget root, BoxConstraints constraints, float scaleFactor) {
         if (running) throw new IllegalStateException("Recursive layout");
         PixelSnapper.checkScale(scaleFactor);
-        running = true;
+        resetPassMetrics();
+        boolean scaleChanged = scaleFactor != scale;
+        var first = entry(root);
+        if (fullLayoutRequired || scaleChanged || first.dirty || first.geometry == null
+                || !constraints.equals(first.input) || !Objects.equals(root.fixedSize(), first.fixed)) {
+            first.dirty = true;
+            enqueueRoot(root, first);
+            fullLayoutRequired = false;
+        }
+        remaining = budget = maxIntrinsicSteps;
+        scale = scaleFactor;
+        while (!dirtyRoots.isEmpty()) {
+            flushScratch.addAll(dirtyRoots);
+            dirtyRoots.clear();
+            flushScratch.sort(Comparator.comparingInt(Widget::depth));
+            for (var node : flushScratch) {
+                if (!node.isMounted()) continue;
+                var e = entry(node);
+                e.queued = false;
+                if (e.requested == pass || !e.dirty) continue;
+                boolean top = node == root;
+                @Nullable Rect old = e.geometry == null ? null : e.geometry.logicalBounds();
+                if (!top && old == null) {
+                    markNeedsLayout(Objects.requireNonNull(node.parent()));
+                    continue;
+                }
+                running = true;
+                try {
+                    measure(node, top ? constraints : e.input, !top && e.baseline, top);
+                    placeTree(node, top ? 0 : Objects.requireNonNull(old).x(), top ? 0 : old.y(), scaleChanged);
+                } catch (RuntimeException failure) {
+                    @Nullable Widget ancestor = node.parent();
+                    while (ancestor != null && !(ancestor instanceof ErrorBoundary)) ancestor = ancestor.parent();
+                    if (!(ancestor instanceof ErrorBoundary boundary)) throw failure;
+                    recoverSlot(boundary, failure);
+                    continue;
+                } finally {
+                    running = false;
+                }
+                // A loose viewport can change its outer extent and displace siblings.
+                if (!top && old != null && (old.width() != e.metrics.width() || old.height() != e.metrics.height())) {
+                    markNeedsLayout(Objects.requireNonNull(node.parent()));
+                }
+            }
+            flushScratch.clear();
+            if (!dirtyRoots.isEmpty()) pass++;
+        }
+    }
+
+    /// Restores an isolated boundary whose ancestors reused their measurements.
+    private void recoverSlot(ErrorBoundary boundary, RuntimeException failure) {
+        recovery.accept(boundary, failure);
+        var bounds = Objects.requireNonNull(entry(boundary).geometry).logicalBounds();
         try {
-            pass++;
-            remaining = budget = maxIntrinsicSteps;
-            fallbacks = 0;
-            scale = scaleFactor;
-            prepare(root);
-            measure(root, constraints, false, true);
-            placeTree(root, 0, 0);
-        } finally {
-            running = false;
+            var child = boundary.children().getFirst();
+            measure(child, BoxConstraints.tight(bounds.size()), false, false);
+            placeTree(child, bounds.x(), bounds.y(), false);
+            onPaintDirty.accept(boundary);
+        } catch (RuntimeException rejected) {
+            recovery.accept(boundary, rejected);
+            throw rejected;
         }
     }
 
@@ -202,10 +326,10 @@ public final class LayoutEngine {
         running = true;
         try {
             var bounds = slot.logicalBounds();
-            prepare(replacement);
+            entry(replacement).dirty = true;
             measure(replacement, BoxConstraints.tight(bounds.size()), false, false);
-            placeTree(replacement, bounds.x(), bounds.y());
-            for (@Nullable Widget p = replacement.parent(); p != null; p = p.parent()) entry(p).paint = true;
+            placeTree(replacement, bounds.x(), bounds.y(), false);
+            onPaintDirty.accept(replacement);
         } finally {
             running = false;
         }
@@ -236,9 +360,13 @@ public final class LayoutEngine {
     /// Resolves one final size or reuses an equivalent earlier measurement.
     LayoutMetrics measure(Widget node, BoxConstraints input, boolean baseline, boolean root) {
         Entry e = entry(node);
+        lastVisitedNodes++;
         if (e.requested == pass) throw new IllegalStateException("Duplicate final layout");
         e.requested = pass;
-        if (!e.dirty && input.equals(e.input) && baseline == e.baseline && scale == e.scale) return e.metrics;
+        if (!e.dirty && input.equals(e.input) && baseline == e.baseline && scale == e.scale
+                && Objects.equals(node.fixedSize(), e.fixed)) return e.metrics;
+        lastMeasuredNodes++;
+        textOnly &= node instanceof TextWidget;
         e.measured = pass;
         @Nullable Size fixed = node.fixedSize();
         var constraints = fixed == null ? input : BoxConstraints.tight(input.constrain(fixed));
@@ -252,6 +380,7 @@ public final class LayoutEngine {
                 throw new IllegalStateException("Measurement outside constraints: " + result + " in " + constraints);
             }
             for (int ci = 0, count = node.children().size(); ci < count; ci++) measured(node.children().get(ci));
+            e.dirty = false;
             e.input = input;
             e.fixed = fixed;
             e.baseline = baseline;
@@ -266,40 +395,30 @@ public final class LayoutEngine {
     }
 
     /// Repositions clean subtrees and visits dirty boundaries whose parents reused their sizes.
-    private boolean placeTree(Widget node, float left, float top) {
+    private void placeTree(Widget node, float left, float top, boolean scaleChanged) {
+        lastVisitedNodes++;
+        lastPlacedNodes++;
         Entry e = entry(node);
-        if (e.requested != pass && e.dirty) measure(node, e.input, e.baseline, false);
         var metrics = e.metrics;
-        var previous = e.geometry == null ? null : e.geometry.logicalBounds();
-        if (previous == null || left != previous.x() || top != previous.y()
-                || metrics.width() != previous.width() || metrics.height() != previous.height() || e.measured == pass) {
-            var bounds = new Rect(left, top, metrics.width(), metrics.height());
-            var device = PixelSnapper.snap(bounds, scale);
-            var geometry = new LayoutGeometry(bounds, PixelSnapper.toLogical(device, scale), device, metrics, e.boundary);
-            e.paint |= !geometry.equals(e.geometry);
-            e.geometry = geometry;
+        @Nullable Rect previous = e.geometry == null ? null : e.geometry.logicalBounds();
+        boolean resized = previous == null || metrics.width() != previous.width() || metrics.height() != previous.height();
+        if (!scaleChanged && e.measured != pass && !resized && left == previous.x() && top == previous.y()) return;
+        var bounds = new Rect(left, top, metrics.width(), metrics.height());
+        var device = PixelSnapper.snap(bounds, scale);
+        var geometry = new LayoutGeometry(bounds, PixelSnapper.toLogical(device, scale), device, metrics, e.boundary);
+        if (e.geometry == null || !geometry.snappedLogicalBounds().equals(e.geometry.snappedLogicalBounds())) {
+            textOnly = false;
         }
-        if (node.isViewportClipBoundary()) left = top = 0;
-        try {
-            for (int ci = 0, count = node.children().size(); ci < count; ci++) {
-                var child = node.children().get(ci);
-                Entry c = entry(child);
-                e.paint |= placeTree(child, left + c.x, top + c.y);
-            }
-        } catch (RuntimeException failure) {
-            if (!(node instanceof ErrorBoundary boundary)) throw failure;
-            recovery.accept(boundary, failure);
-            try {
-                var child = node.children().getFirst();
-                measure(child, BoxConstraints.tight(e.geometry.logicalBounds().size()), false, false);
-                placeTree(child, left, top);
-                e.paint = true;
-            } catch (RuntimeException rejected) {
-                recovery.accept(boundary, rejected);
-                throw rejected;
-            }
+        if (!geometry.equals(e.geometry)) onPaintDirty.accept(node);
+        e.geometry = geometry;
+        if (node.isViewportClipBoundary()) {
+            if (!scaleChanged && !resized && e.measured != pass) return;
+            left = top = 0;
         }
-        return e.paint;
+        for (var child : node.children()) {
+            Entry c = entry(child);
+            placeTree(child, left + c.x, top + c.y, scaleChanged);
+        }
     }
 
     /// Iterative postorder cursor. Only one cross-axis constraint is propagated.

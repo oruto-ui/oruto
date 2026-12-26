@@ -4,6 +4,12 @@ import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.jetbrains.annotations.Nullable;
 import org.glavo.oruto.base.geometry.Rect;
 import java.util.List;
+import java.util.AbstractList;
+import java.util.RandomAccess;
+import java.util.HashSet;
+import java.util.Set;
+import org.glavo.oruto.base.resource.ImageResourceId;
+import org.glavo.oruto.base.resource.FontResourceId;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
@@ -13,7 +19,38 @@ import org.jetbrains.annotations.Unmodifiable;
 public record GroupNode(long nodeId, @Unmodifiable List<SceneNode> children) implements SceneNode {
     /// Snapshots children in paint order.
     public GroupNode {
-        children = List.copyOf(children);
+        if (!(children instanceof Children)) children = new Children(List.copyOf(children));
+    }
+
+    /// Immutable child snapshot with the resource footprint of the retained branch.
+    @NotNullByDefault
+    static final class Children extends AbstractList<SceneNode> implements RandomAccess {
+        /// Direct children in paint order.
+        private final @Unmodifiable List<SceneNode> nodes;
+        /// Images referenced at any depth.
+        final @Unmodifiable Set<ImageResourceId> images;
+        /// Fonts referenced at any depth.
+        final @Unmodifiable Set<FontResourceId> fonts;
+        /// Whether a descendant reads its backdrop.
+        final boolean glass;
+
+        /// Aggregates only the immediate child summaries.
+        Children(@Unmodifiable List<SceneNode> nodes) {
+            this.nodes = nodes;
+            var imageIds = new HashSet<ImageResourceId>();
+            var fontIds = new HashSet<FontResourceId>();
+            boolean found = false;
+            for (var node : nodes) found |= Scene.collect(node, imageIds, fontIds);
+            images = Set.copyOf(imageIds);
+            fonts = Set.copyOf(fontIds);
+            glass = found;
+        }
+
+        /// Returns a child by paint index.
+        @Override public SceneNode get(int index) { return nodes.get(index); }
+
+        /// Number of direct children.
+        @Override public int size() { return nodes.size(); }
     }
 
     /// Returns the conservative extent in parent coordinates.

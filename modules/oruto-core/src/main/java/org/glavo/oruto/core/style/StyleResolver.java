@@ -97,6 +97,14 @@ public final class StyleResolver implements AutoCloseable {
         }
     }
 
+    /// Whether descendants may see different inherited samples.
+    private boolean inheritedChanged;
+
+    /// Reports changed inherited targets or presentations in the latest resolution.
+    public boolean inheritedChanged() {
+        return inheritedChanged;
+    }
+
     /// Part identity, absent on the owning widget resolver.
     private final @Nullable PartId part;
     /// Active declarations scoped to this resolver.
@@ -276,6 +284,8 @@ public final class StyleResolver implements AutoCloseable {
     private int resolveValues(Environment env, int pseudoStateMask, long frameTimeNanos, @Nullable StyleResolver parent) {
         if (closed || owner.isDisposed()) throw new IllegalStateException("Detached style resolver");
         int mask = 0;
+        boolean firstResolution = environment == null;
+        boolean inheritedDelta = false;
         boolean changed = environment != env && !Objects.equals(environment, env);
         if (this.parent != parent || changed || states != pseudoStateMask) {
             this.parent = parent;
@@ -304,13 +314,20 @@ public final class StyleResolver implements AutoCloseable {
             var slot = entries.next();
             // A newly explicit key can match its type default yet replace a different skin fallback.
             boolean present = part != null && (slot.hadLocalWinner || slot.track.active());
+            var target = slot.track.target;
+            var sample = slot.track.presented;
             mask |= slot.present(this, frameTimeNanos, reduced);
+            if (slot.key.inherited() && (firstResolution && slot.winner != null
+                    || !Objects.equals(target, slot.track.target) || !Objects.equals(sample, slot.track.presented))) {
+                inheritedDelta = true;
+            }
             if (part != null && present != (slot.winner != null || slot.track.active())) mask |= DirtyDomain.PAINT.mask();
             animating |= slot.track.active();
             if (slot.winner == null && !slot.key.inherited() && transition(slot.key) == null) {
                 entries.remove();
             }
         }
+        if (part == null) inheritedChanged = inheritedDelta;
         return mask;
     }
 

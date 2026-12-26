@@ -22,6 +22,9 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.core.widgets.RichTextWidget;
+import org.glavo.oruto.core.internal.PaintOrder;
+import org.glavo.oruto.core.input.HitTestPolicy;
+import java.util.Comparator;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -92,11 +95,11 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Continuations from budgeted viewports are activated only after clearing this frame.
     private final List<Widget> continuations = new ArrayList<>();
     /// Retains measurement caches for the active bindings.
-    private final LayoutEngine engine = new LayoutEngine(this::measureNode, continuations::add, this::recoverMeasurement);
+    private final LayoutEngine engine = new LayoutEngine(this::measureNode, continuations::add, this::recoverMeasurement, this::markSubtreePaintDirty);
     /// Installed layout seam.
     private LayoutPhaseHook layout = (node, time) -> {};
     /// Whether a non-default layout hook is installed.
-    private boolean hasLayoutHook;
+    protected boolean hasLayoutHook;
     /// Installed projection seam.
     private ProjectionPhaseHook projection = (node, time) -> {};
     /// Whether a non-default projection hook is installed.
@@ -369,10 +372,76 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Framework scheduling preserves unrelated domains through recovery.
     private void dirty(Widget node, int mask) {
         if (mask == 0) return;
-        if (node instanceof org.glavo.oruto.core.widgets.Box || node instanceof org.glavo.oruto.core.widgets.ScrollView
-                || node instanceof org.glavo.oruto.core.control.Control<?, ?> control && control.hasDynamicHitGeometry()) hitGeometryDirty = true;
+        if (node.isViewportClipBoundary()
+                || node instanceof org.glavo.oruto.core.control.Control<?, ?> control && control.hasDynamicHitGeometry()) {
+            hitGeometryDirty = true;
+        }
+        if (!node.queuedDirty) {
+            node.queuedDirty = true;
+            dirtyNodes.add(node);
+        }
+        if ((mask & DirtyDomain.STYLE.mask()) != 0 && !node.queuedStyle) {
+            node.queuedStyle = true;
+            dirtyStyleNodes.add(node);
+        }
+        if ((mask & (DirtyDomain.LAYOUT.mask() | DirtyDomain.STRUCTURE.mask())) != 0) engine.markNeedsLayout(node);
+        if ((mask & (DirtyDomain.PAINT.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.STRUCTURE.mask())) != 0) {
+            markSubtreePaintDirty(node);
+        }
+        syncOverlayRank(node);
         node.dirtyMask |= mask;
         markPending(mask);
+    }
+
+    /// Mounts with pending domain bits.
+    private final ArrayList<Widget> dirtyNodes = new ArrayList<>();
+    /// Paths requiring projection.
+    private final ArrayList<Widget> paintDirtyNodes = new ArrayList<>();
+    /// Mounts awaiting style resolution.
+    private final ArrayList<Widget> dirtyStyleNodes = new ArrayList<>();
+    /// Active style transitions.
+    private final Map<Widget, Boolean> animatingStyleNodes = new IdentityHashMap<>();
+    /// Elevated branches, excluding ordinary content.
+    private final Map<Widget, Integer> rankedOverlayNodes = new IdentityHashMap<>();
+    /// Parent-first work shared between phases.
+    private final ArrayList<Widget> workScratch = new ArrayList<>();
+    /// Distinguishes overlapping style invalidations.
+    private long stylePass;
+    /// Nodes considered in this style phase.
+    protected int lastStyleResolvedNodes;
+
+    /// Invalidates the next input projection.
+    final void markHitGeometryDirty() {
+        hitGeometryDirty = true;
+    }
+
+    /// Marks each affected ancestor once.
+    protected final void markSubtreePaintDirty(Widget node) {
+        for (@Nullable Widget w = node; w != null && !w.subtreePaintDirty; w = w.parent) {
+            w.subtreePaintDirty = true;
+            paintDirtyNodes.add(w);
+        }
+    }
+
+    /// Keeps visual and input elevation in sync.
+    private void syncOverlayRank(Widget node) {
+        if (!node.isMounted()) {
+            if (rankedOverlayNodes.remove(node) != null) hitGeometryDirty = true;
+            return;
+        }
+        boolean overlay = node.isOverlay();
+        int rank = node.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER ? 2 : overlay ? 1 : 0;
+        if (rank == rankedOverlayNodes.getOrDefault(node, 0) && node.overlay == overlay) return;
+        node.overlay = overlay;
+        if (rank == 0) rankedOverlayNodes.remove(node);
+        else rankedOverlayNodes.put(node, rank);
+        hitGeometryDirty = true;
+        markSubtreePaintDirty(node);
+    }
+
+    /// Captures elevation once per projection attempt.
+    protected final PaintOrder buildPaintOrder() {
+        return root == null ? PaintOrder.EMPTY : PaintOrder.fromRanked(root, rankedOverlayNodes);
     }
 
     /// Only dirty selectors need to be reconciled, even on the first traversal.
@@ -461,13 +530,24 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         from.children = List.copyOf(old);
         destination.children = List.copyOf(next);
         node.parent = destination;
+        updateDepth(node, destination.depth + 1);
+        hitGeometryDirty = true;
+        dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
         dirty(from, DirtyDomain.LAYOUT.mask());
         dirty(destination, DirtyDomain.LAYOUT.mask());
+    }
+
+    /// Restores parent-first ordering after reparenting.
+    private static void updateDepth(Widget node, int depth) {
+        node.depth = depth;
+        for (var child : node.children) updateDepth(child, depth + 1);
     }
 
     /// Binds a node with a tentative lifetime and rolls back descendants before propagating an error.
     private void attach(Widget node, Environment env) {
         node.host = this;
+        node.depth = node.parent == null ? 0 : node.parent.depth + 1;
+        node.subtreePaintDirty = false;
         node.environment = env;
         MountId id = node.mountId;
         try (var attempt = lifetime.beginTentativeChild(job -> {
@@ -540,6 +620,13 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         }
         node.store(Widget.RESOLVER, null);
         node.mountScope = null;
+        animatingStyleNodes.remove(node);
+        if (rankedOverlayNodes.remove(node) != null) hitGeometryDirty = true;
+        node.queuedDirty = node.queuedStyle = false;
+        node.subtreePaintDirty = true;
+        node.overlay = false;
+        node.depth = 0;
+        node.styleResolvedPass = 0;
         node.dirtyMask = 0;
         try {
             node.detach();
@@ -660,8 +747,18 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     private void drain(ArrayDeque<Job> jobs) {
         while (!jobs.isEmpty()) {
             var job = jobs.removeFirst();
-            if (job.id.equals(job.widget.mountId) && job.widget.isMounted()) run(job.widget, job.action);
+            if (job.id.equals(job.widget.mountId) && activeMount(job.widget)) run(job.widget, job.action);
         }
+    }
+
+    /// A staged replacement leaves the previous root mounted until publication.
+    private boolean activeMount(Widget node) {
+        if (!node.isMounted()) return false;
+        if (staged && previous != null) {
+            while (node.parent != null) node = node.parent;
+            return node == root;
+        }
+        return true;
     }
 
     /// Settles invalidated component subscriptions.
@@ -669,7 +766,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         drain(effects);
     }
 
-    /// Stages root replacement and runs queued edits before dependent selectors.
+    /// Reconciles invalidated selectors after pending edits.
     protected final void reconcileTree() {
         if (changing) {
             changing = false;
@@ -679,6 +776,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
             }
             previousStyleActive = styleActive;
             previous = root;
+            resetTracking();
+            engine.invalidateAll();
             root = requested;
             requested = null;
             staged = true;
@@ -689,14 +788,69 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         drain(edits);
         // Local initialization may update a source after its first subscription.
         drain(effects);
-        walk();
+        while (!selectors.isEmpty()) {
+            workScratch.addAll(selectors.keySet());
+            selectors.clear();
+            workScratch.sort(Comparator.comparingInt(Widget::depth));
+            for (var node : workScratch) {
+                if (!activeMount(node)) continue;
+                @Nullable EffectScope enclosing = callbackOwner;
+                callbackOwner = node.mountScope;
+                try {
+                    selectors.remove(node);
+                    node.reconcile();
+                    syncOverlayRank(node);
+                    drain(effects);
+                } catch (RuntimeException failure) {
+                    handle(node, failure);
+                } finally {
+                    callbackOwner = enclosing;
+                }
+            }
+            workScratch.clear();
+        }
     }
 
-    /// Walks only the active tree, always in parent-before-child order.
+    /// Resolves pending declarations and samples only active transitions.
+    protected final void resolveDirtyStyles() {
+        lastStyleResolvedNodes = 0;
+        stylePass++;
+        for (var node : dirtyStyleNodes) {
+            node.queuedStyle = false;
+            if (node.isMounted()) workScratch.add(node);
+        }
+        dirtyStyleNodes.clear();
+        if (!animatingStyleNodes.isEmpty()) workScratch.addAll(animatingStyleNodes.keySet());
+        workScratch.sort(Comparator.comparingInt(Widget::depth));
+        for (var node : workScratch) resolveIncremental(node, false);
+        workScratch.clear();
+        styleActive = !animatingStyleNodes.isEmpty();
+    }
+
+    /// Stops inheritance at unchanged local winners.
+    private void resolveIncremental(Widget node, boolean inherited) {
+        if (!node.isMounted() || node.styleResolvedPass == stylePass) return;
+        node.styleResolvedPass = stylePass;
+        boolean existing = node.property(Widget.RESOLVER) != null;
+        @Nullable EffectScope enclosing = callbackOwner;
+        callbackOwner = node.mountScope;
+        try {
+            resolve(node);
+        } catch (RuntimeException failure) {
+            handle(node, failure);
+            return;
+        } finally {
+            callbackOwner = enclosing;
+        }
+        @Nullable var resolver = node.property(Widget.RESOLVER);
+        if (resolver == null ? inherited : !existing || resolver.inheritedChanged()) {
+            for (var child : node.children) resolveIncremental(child, true);
+        }
+    }
+
+    /// Runs optional host hooks in document order.
     protected final void walk() {
-        if (phase == STYLE_RESOLUTION) styleActive = false;
         if (root == null) return;
-        if (phase == STRUCTURAL_RECONCILIATION && selectors.isEmpty()) return;
         if (phase == LAYOUT_AND_SNAP && !hasLayoutHook) return;
         if (phase == SCENE_PROJECTION && !hasProjectionHook) return;
         visit(root);
@@ -709,13 +863,10 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         callbackOwner = node.mountScope;
         try {
             switch (phase) {
-                case STRUCTURAL_RECONCILIATION -> {
-                    if (selectors.remove(node) != null) {
-                        node.reconcile();
-                        drain(effects);
-                    }
+                case STYLE_RESOLUTION -> {
+                    node.styleResolvedPass = stylePass;
+                    resolve(node);
                 }
-                case STYLE_RESOLUTION -> resolve(node);
                 case LAYOUT_AND_SNAP -> {
                     measuring = node;
                     try {
@@ -738,13 +889,17 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
 
     /// Binds styles lazily and propagates presented-value changes to the affected domains.
     private void resolve(Widget node) {
+        lastStyleResolvedNodes++;
         @Nullable StyleResolver parent = node.parent == null ? null : node.parent.property(Widget.RESOLVER);
         @Nullable StyleResolver resolver = node.property(Widget.RESOLVER);
         if (resolver == null) {
             @Nullable StyleSheet sheet = node.property(Widget.SHEET);
             var defaults = node.defaultStyle();
             if (defaults == StyleSheet.EMPTY && sheet == null && parent == null && !node.environment.containsLocal(StyleSheet.THEME)
-                    && !node.environment.containsLocal(StyleSheet.FORCED_COLORS)) return;
+                    && !node.environment.containsLocal(StyleSheet.FORCED_COLORS)) {
+                syncOverlayRank(node);
+                return;
+            }
             resolver = new StyleResolver(sheet == null ? StyleSheet.EMPTY : sheet, node.mountScope(),
                     () -> dirty(node, DirtyDomain.STYLE.mask()), defaults);
             node.store(Widget.RESOLVER, resolver);
@@ -757,7 +912,10 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
             changes |= DirtyDomain.LAYOUT.mask();
         }
         dirty(node, changes);
-        styleActive |= resolver.isAnimating();
+        syncOverlayRank(node);
+        if (resolver.isAnimating()) animatingStyleNodes.put(node, true);
+        else animatingStyleNodes.remove(node);
+        styleActive = !animatingStyleNodes.isEmpty();
     }
 
     /// Allows a layout hook to realize only its own unmeasured direct slots.
@@ -792,10 +950,28 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         }
     }
 
-    /// Consumes dirtiness only at successful publication.
-    private static void clear(Widget node) {
-        node.dirtyMask = 0;
-        for (int ci = 0, count = node.children.size(); ci < count; ci++) clear(node.children.get(ci));
+    /// Drops queues belonging to a discarded tree or attempt.
+    private void resetTracking() {
+        dirtyNodes.clear();
+        dirtyStyleNodes.clear();
+        paintDirtyNodes.clear();
+        workScratch.clear();
+        animatingStyleNodes.clear();
+        rankedOverlayNodes.clear();
+        hitGeometryDirty = true;
+    }
+
+    /// Reconstructs only on the exceptional rollback path.
+    private void restoreTracking(Widget node) {
+        node.queuedDirty = node.queuedStyle = true;
+        dirtyNodes.add(node);
+        dirtyStyleNodes.add(node);
+        node.subtreePaintDirty = true;
+        paintDirtyNodes.add(node);
+        syncOverlayRank(node);
+        @Nullable var resolver = node.property(Widget.RESOLVER);
+        if (resolver != null && resolver.isAnimating()) animatingStyleNodes.put(node, true);
+        for (var child : node.children) restoreTracking(child);
     }
 
     /// Recovers pending work on the original tree without propagating flags from rejected nodes.
@@ -809,7 +985,15 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     protected final void publishTree() {
         if (staged) blocked = false;
         staged = false;
-        if (root != null) clear(root);
+        for (var node : dirtyNodes) {
+            node.dirtyMask = 0;
+            node.queuedDirty = node.queuedStyle = false;
+        }
+        dirtyNodes.clear();
+        dirtyStyleNodes.clear();
+        for (var node : paintDirtyNodes) if (node.isMounted()) node.subtreePaintDirty = false;
+        paintDirtyNodes.clear();
+        styleActive = !animatingStyleNodes.isEmpty();
     }
 
     /// Schedules only the requesting viewport, without dirtying its ancestors.
@@ -822,12 +1006,18 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     protected final void rollbackTree(boolean exhausted) {
         if (!staged && exhausted) blocked = true;
         continuations.clear();
-        if (!staged) return;
+        resetTracking();
+        engine.invalidateAll();
+        if (!staged) {
+            if (root != null) restoreTracking(root);
+            return;
+        }
         @Nullable Widget rejected = root;
         root = previous;
         previous = rejected;
         staged = false;
         styleActive = previousStyleActive;
+        if (root != null) restoreTracking(root);
         pending = root == null ? 0 : outstanding(root);
         retirePrevious();
     }
@@ -852,6 +1042,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         }
         effects.clear();
         edits.clear();
+        resetTracking();
+        engine.invalidateAll();
         requested = null;
         lifetime.close();
         rethrow(error);

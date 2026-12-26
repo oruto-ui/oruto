@@ -114,6 +114,26 @@ public abstract class Widget implements LayoutParticipant {
     private int pseudoStateMask;
     /// Domains pending publication.
     int dirtyMask;
+    /// Distance from the mounted root.
+    int depth;
+    /// Overlay membership independent of modal barrier rank.
+    boolean overlay;
+    /// Pending projection along a dirty path.
+    boolean subtreePaintDirty = true;
+    /// Membership in the publication and style queues.
+    boolean queuedDirty, queuedStyle;
+    /// Last style pass that included this mount.
+    long styleResolvedPass;
+
+    /// Mounting depth below the root, zero for the root and detached nodes.
+    public final int depth() {
+        return depth;
+    }
+
+    /// Invalidates hit testing without forcing layout.
+    protected final void markHitGeometryDirty() {
+        if (mountScope != null) host().markHitGeometryDirty();
+    }
     /// Inherited snapshot, retained for delayed callbacks.
     Environment environment = Environment.empty();
     /// Subscription lifetime for this mount.
@@ -533,7 +553,10 @@ public abstract class Widget implements LayoutParticipant {
     /// Toggles one pseudo state and schedules resolution on a change.
     public final Widget setPseudoState(PseudoState state, boolean active) {
         checkMutation();
-        if (updatePseudoState(state, active)) markDirty(DirtyDomain.STYLE);
+        if (updatePseudoState(state, active)) {
+            markDirty(DirtyDomain.STYLE);
+            markDirty(DirtyDomain.PAINT);
+        }
         return this;
     }
 
@@ -542,6 +565,7 @@ public abstract class Widget implements LayoutParticipant {
         int updated = active ? pseudoStateMask | state.mask() : pseudoStateMask & ~state.mask();
         if (updated == pseudoStateMask) return false;
         pseudoStateMask = updated;
+        if (state == PseudoState.DISABLED) markHitGeometryDirty();
         return true;
     }
 
@@ -740,7 +764,7 @@ public abstract class Widget implements LayoutParticipant {
 
     /// Whether this subtree needs fresh paint commands or placement.
     public final boolean subtreePaintDirty() {
-        return !isMounted() || runtime().layoutEngine().subtreePaintDirty(this);
+        return !isMounted() || subtreePaintDirty;
     }
 
     /// Transparent wrappers forward constraints, placing all children at the origin.

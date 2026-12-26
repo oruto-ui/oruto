@@ -93,6 +93,13 @@ public final class HitTestSnapshot {
     /// Compares offsets against the last accepted geometry without retaining the previous frame.
     public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
                            float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous) {
+        this(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, previous, null);
+    }
+
+    /// Shares the visual ordering of the current projection.
+    public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
+                           float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous,
+                           @Nullable PaintOrder precomputedOrder) {
         this.commitVersion = commitVersion;
         this.surfaceGeneration = surfaceGeneration;
         this.viewportSize = viewportSize;
@@ -100,9 +107,9 @@ public final class HitTestSnapshot {
         var list = new ArrayList<HitTestEntry>();
         var descriptors = new IdentityHashMap<Widget, @Unmodifiable List<SubPart>>();
         var index = new IdentityHashMap<Widget, Position>();
-        var order = new PaintOrder();
+        var order = precomputedOrder == null ? new PaintOrder() : precomputedOrder;
         if (root != null) {
-            order.index(root);
+            if (precomputedOrder == null) order.index(root);
             collect(root, 0, 0, new Rect(0, 0, viewportSize.width(), viewportSize.height()), false, null,
                     list, descriptors, index, order);
         }
@@ -167,7 +174,9 @@ public final class HitTestSnapshot {
                     var b = part.localBounds();
                     var bounds = new Rect((float) (x + b.x()), (float) (y + b.y()), b.width(), b.height());
                     out.add(new HitTestEntry(widget, widget.mountId(), part.id(), bounds, clip, policy,
-                            disabled || widget.isPartDisabled(part.id()), part.touchSlopEnabled()));
+                            disabled || widget.isPartDisabled(part.id())
+                            || (control.partPseudoStateMask(part.id()) & PseudoState.DISABLED.mask()) != 0,
+                            part.touchSlopEnabled()));
                 }
             } catch (RuntimeException failure) {
                 throw new PartFailure(widget, failure);

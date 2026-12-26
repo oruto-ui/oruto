@@ -16,7 +16,13 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.addAll(listOf("-parameters", "-Xlint:all,-serial,-processing"))
 }
 
+tasks.processResources {
+    from(rootProject.file("modules/oruto-font/src/test/resources/org/glavo/oruto/font/tests/slice.ttf"))
+}
+
 dependencies {
+    implementation(project(":oruto-core"))
+    implementation(project(":oruto-widgets"))
     implementation(project(":oruto-3d"))
     implementation(project(":oruto-charts"))
     implementation(project(":oruto-render-cpu"))

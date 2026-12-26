@@ -392,6 +392,15 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         }
     }
 
+    /// Counters for the last successful publication.
+    private CommitMetrics lastMetrics = CommitMetrics.EMPTY;
+
+    /// Returns work counts on the writer thread.
+    public CommitMetrics lastCommitMetrics() {
+        checkThread();
+        return lastMetrics;
+    }
+
     /// Publishes once after every guarded phase succeeds.
     @SuppressWarnings("try")
     private void publish() {
@@ -402,12 +411,18 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             enter(STRUCTURAL_RECONCILIATION);
             reconcileTree();
             enter(STYLE_RESOLUTION);
-            walk();
+            resolveDirtyStyles();
             enter(LAYOUT_AND_SNAP);
             walk();
             @Nullable Size size = viewport;
             @Nullable Widget root = root();
-            if (size != null && root != null) layoutEngine().layout(root, BoxConstraints.tight(size), scale);
+            var engine = layoutEngine();
+            if (size != null && root != null && (hasLayoutHook || engine.hasPendingLayout(root, BoxConstraints.tight(size), scale))) {
+                engine.layout(root, BoxConstraints.tight(size), scale);
+            } else {
+                engine.resetPassMetrics();
+            }
+            boolean rebuiltHits = false;
             enter(SCENE_PROJECTION);
             walk();
             @Nullable Scene candidate = null;
@@ -416,12 +431,17 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                 while (true) {
                     @Nullable Widget activeRoot = root();
                     try {
+                        var order = buildPaintOrder();
                         candidate = projector.stage(activeRoot, commitVersion() + 1, size, scale, background,
-                                drag.overlayPainter(), compositionTimeNanos);
-                        geometry = hits != null && !hitGeometryDirty && hits.surfaceGeneration() == surfaceGeneration
-                                && (pending & ~(DirtyDomain.PAINT.mask() | DirtyDomain.REACTIVE.mask() | DirtyDomain.SEMANTICS.mask())) == 0
+                                drag.overlayPainter(), compositionTimeNanos, order);
+                        boolean reuseHits = hits != null && !hitGeometryDirty && hits.surfaceGeneration() == surfaceGeneration
+                                && (pending & DirtyDomain.STRUCTURE.mask()) == 0
+                                && ((pending & DirtyDomain.LAYOUT.mask()) == 0 || engine.unchangedTextGeometry()
+                                && hits.viewportSize().equals(size) && hits.scaleFactor() == scale);
+                        rebuiltHits = !reuseHits;
+                        geometry = reuseHits
                                 ? hits.withVersion(commitVersion() + 1)
-                                : new HitTestSnapshot(commitVersion() + 1, surfaceGeneration, size, scale, activeRoot, hits);
+                                : new HitTestSnapshot(commitVersion() + 1, surfaceGeneration, size, scale, activeRoot, hits, order);
                         break;
                     } catch (HitTestSnapshot.PartFailure failure) {
                         projector.rejectProjection();
@@ -437,6 +457,9 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             }
             enter(ATOMIC_PUBLISH);
             publishTree();
+            lastMetrics = new CommitMetrics(lastStyleResolvedNodes, engine.lastVisitedNodes(), engine.lastMeasuredNodes(),
+                    engine.lastPlacedNodes(), size == null ? 0 : projector.lastProjectedNodes(),
+                    size == null ? 0 : projector.lastRecordedDisplayLists(), rebuiltHits);
             projector.acceptProjection();
             scene = candidate;
             if (hits != null) {
@@ -536,6 +559,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         closed = true;
         phase = STRUCTURAL_RECONCILIATION;
         try {
+            lastMetrics = CommitMetrics.EMPTY;
             closeTree();
         } finally {
             semantics.close();

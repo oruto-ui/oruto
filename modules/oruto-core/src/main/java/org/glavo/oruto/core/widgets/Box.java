@@ -101,6 +101,7 @@ public final class Box extends ContainerWidget {
         checkMutation();
         if (clip != value) {
             clip = value;
+            markHitGeometryDirty();
             markDirty(DirtyDomain.PAINT);
         }
         return this;

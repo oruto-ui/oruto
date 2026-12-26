@@ -75,7 +75,11 @@ public final class SceneProjector {
     /// Most recent accepted projection for each live mount.
     private final Map<Widget, Entry> retained = new IdentityHashMap<>();
     /// Only nodes visited during this projection need a pending entry.
-    private final Map<Widget, Entry> staged = new IdentityHashMap<>();
+    private final List<Pending> staged = new ArrayList<>();
+
+    /// One replacement fragment awaiting publication.
+    @NotNullByDefault
+    private record Pending(Widget widget, Entry entry) {}
     /// Owner of a failed projection, for error boundary selection.
     private @Nullable Widget failure;
 
@@ -119,16 +123,38 @@ public final class SceneProjector {
     /// Projects all independent motion against one host timestamp.
     public Scene stage(@Nullable Widget root, long version, Size viewport, float scale, Color background,
                        @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos) {
+        return stage(root, version, viewport, scale, background, topOverlay, frameTimeNanos, null);
+    }
+
+    /// Projection visits and recordings in the latest stage.
+    private int lastProjectedNodes, lastRecordedDisplayLists;
+
+    /// Includes visits that reuse a complete fragment.
+    public int lastProjectedNodes() { return lastProjectedNodes; }
+
+    /// Includes decorations and overlays.
+    public int lastRecordedDisplayLists() { return lastRecordedDisplayLists; }
+
+    /// Counts each new tape once.
+    private DisplayList recordList(Consumer<Canvas> drawing) {
+        lastRecordedDisplayLists++;
+        return DisplayList.record(drawing);
+    }
+
+    /// Uses the host's elevated branches when available.
+    public Scene stage(@Nullable Widget root, long version, Size viewport, float scale, Color background,
+                       @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos, @Nullable PaintOrder precomputedOrder) {
+        lastProjectedNodes = lastRecordedDisplayLists = 0;
         staged.clear();
         tracks.clear();
         nowNanos = frameTimeNanos;
         failure = null;
         try {
-            var order = new PaintOrder();
-            if (root != null) order.index(root);
+            var order = precomputedOrder == null ? new PaintOrder() : precomputedOrder;
+            if (precomputedOrder == null && root != null) order.index(root);
             var node = root == null ? new GroupNode(0, List.of()) : visit(root, scale, order);
             if (topOverlay != null) {
-                var overlayList = DisplayList.record(topOverlay);
+                var overlayList = recordList(topOverlay);
                 if (!overlayList.isEmpty()) {
                     node = new GroupNode(Long.MAX_VALUE - 1, List.of(node,
                             new DisplayListNode(Long.MAX_VALUE, new Point(0, 0), overlayList)));
@@ -143,7 +169,9 @@ public final class SceneProjector {
 
     /// Accepts cached fragments together with their scene.
     public void acceptProjection() {
-        staged.forEach((widget, entry) -> {
+        staged.forEach(pending -> {
+            var widget = pending.widget();
+            var entry = pending.entry();
             if (retained.put(widget, entry) == null) {
                 widget.mountScope().onDispose(() -> retained.remove(widget));
             }
@@ -169,6 +197,7 @@ public final class SceneProjector {
 
     /// Combines a widget's local decoration with its spatial descendants in paint order.
     private SceneNode compose(Widget widget, float scale, PaintOrder order) {
+        lastProjectedNodes++;
         var bounds = Objects.requireNonNull(widget.layoutGeometry(), "Missing layout").snappedLogicalBounds();
         @Nullable Entry prior = retained.get(widget);
         if (prior != null && !widget.subtreePaintDirty()
@@ -187,7 +216,7 @@ public final class SceneProjector {
             boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0
                     || widget instanceof Control<?, ?> && widget.subtreePaintDirty();
             tape = !repaint && prior != null && paint.equals(prior.paint())
-                    ? prior.tape() : DisplayList.record(paint);
+                    ? prior.tape() : recordList(paint);
         }
         if (widget instanceof Box box && !widget.children().isEmpty()) {
             var shadow = box.presented(SHADOW);
@@ -201,7 +230,7 @@ public final class SceneProjector {
                 foregroundPaint = new ForegroundDecoration(shape, shadow, bw, borderColor);
                 boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0;
                 foregroundTape = !repaint && prior != null && foregroundPaint.equals(prior.foregroundPaint())
-                        ? prior.foregroundTape() : DisplayList.record(foregroundPaint);
+                        ? prior.foregroundTape() : recordList(foregroundPaint);
             }
         }
 
@@ -244,7 +273,7 @@ public final class SceneProjector {
         }
         if (widget instanceof OverlayPainter painter) {
             var area = new Rect(0, 0, bounds.width(), bounds.height());
-            var overlay = DisplayList.record(canvas -> painter.paintOverlay(canvas, area));
+            var overlay = recordList(canvas -> painter.paintOverlay(canvas, area));
             if (!overlay.isEmpty()) {
                 long overlayNodeId = taggedId(id, 3);
                 long clipNodeId = taggedId(id, 4);
@@ -278,8 +307,8 @@ public final class SceneProjector {
                 }
             }
         }
-        staged.put(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
-                tracks.snapshotFrom(start)));
+        staged.add(new Pending(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
+                tracks.snapshotFrom(start))));
         return result;
     }
 
