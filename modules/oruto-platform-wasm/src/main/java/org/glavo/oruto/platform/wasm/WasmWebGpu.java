@@ -28,6 +28,8 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
     private @Nullable Consumer<@Nullable GpuDevice> pending;
     /// Negotiated queue, retained until shutdown.
     private @Nullable WebGpuDevice device;
+    /// Four command bytes per Web Image array access, reused after synchronous decoding.
+    private int[] words = new int[0];
     /// Latest batch handed to the browser.
     private long sent;
     /// Whether the producer needs another turn when the queue drains.
@@ -80,7 +82,20 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
     /// A fence completes only when the browser queue has finished all preceding work.
     @Override public void send(WebGpuDevice device, long fence, byte @Unmodifiable [] packet) {
         sent = fence;
-        if (!submit(binding, packet, () -> completed(device, fence))) {
+        int count = Math.ceilDiv(packet.length, Integer.BYTES);
+        if (words.length < count) words = new int[Math.max(count, words.length + words.length / 2)];
+        // Web Image copies between unlike primitive arrays byte by byte. Pack four bytes per iteration.
+        int i = 0;
+        for (; i <= packet.length - 4; i += 4) {
+            words[i / 4] = (packet[i] & 255) | (packet[i + 1] & 255) << 8
+                    | (packet[i + 2] & 255) << 16 | packet[i + 3] << 24;
+        }
+        if (i < packet.length) {
+            int tail = 0;
+            for (int j = packet.length - 1; j >= i; j--) tail = (tail << 8) | (packet[j] & 255);
+            words[i / 4] = tail;
+        }
+        if (!submit(binding, words, packet.length, () -> completed(device, fence))) {
             device.markLost();
             throw new GpuDeviceLostException("WebGPU submission failed");
         }
@@ -100,6 +115,7 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
     @Override public void release(WebGpuDevice device) {
         if (closed) return;
         closed = true;
+        words = new int[0];
         disconnect(binding);
     }
 
@@ -117,7 +133,7 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
     /// Loads the same WGSL and command interpreter used by the streamed browser client.
     @JS(args = {"canvas", "root", "ready", "failed"}, value = """
             const controller = new AbortController();
-            const state = {controller, device: null, renderer: null};
+            const state = {controller, device: null, renderer: null, staging: null};
             const fail = error => {
                 if (controller.signal.aborted) return;
                 console.warn("WebGPU unavailable", error);
@@ -166,18 +182,29 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
 
     /// Submits a binary command batch without round-tripping rendered pixels through the CPU.
     @JS.Coerce
-    @JS(args = {"state", "packet", "completed"}, value = """
+    @JS(args = {"state", "words", "length", "completed"}, value = """
             try {
-                const bytes = new Uint8Array(packet);
+                if (!state.staging || state.staging.byteLength < length) {
+                    state.staging = new DataView(new ArrayBuffer(words.length * 4));
+                }
+                const staging = state.staging;
+                let offset = 0;
+                for (const word of words) {
+                    staging.setInt32(offset, word, true);
+                    offset += 4;
+                    if (offset >= length) break;
+                }
+                // Omit padding from the last word. The decoder consumes the view before returning.
+                const view = new DataView(staging.buffer, 0, length);
                 // Promise callbacks receive an argument even when the fence resolves to undefined.
-                state.renderer.batch(new DataView(bytes.buffer)).then(() => completed(), state.fail);
+                state.renderer.batch(view).then(() => completed(), state.fail);
                 return true;
             } catch (error) {
                 console.warn("WebGPU batch failed", error);
                 return false;
             }
             """)
-    private static native boolean submit(JSObject state, byte @Unmodifiable [] packet, Runnable completed);
+    private static native boolean submit(JSObject state, int[] words, int length, Runnable completed);
 
     /// Invalidates late callbacks before destroying the browser device.
     @JS(args = {"state"}, value = """
@@ -186,7 +213,7 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
                 state.renderer?.close();
             } finally {
                 state.device?.destroy();
-                state.renderer = state.device = null;
+                state.staging = state.renderer = state.device = null;
             }
             """)
     private static native void disconnect(JSObject state);
