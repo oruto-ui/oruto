@@ -70,6 +70,23 @@ final class DemoFontsTest {
         }
     }
 
+    /// A fallback emoji face can assign a whole emoji cell to a regular ASCII space.
+    @Test void emojiSpacingUsesTextMetrics() throws IOException {
+        try (var fonts = initial()) {
+            fonts.registerLocalFace("Gallery Emoji", "GalleryEmoji-Regular", subset("GalleryEmoji-Regular"));
+            var style = TextStyle.builder(fonts.chain(Locale.SIMPLIFIED_CHINESE), 16).build();
+            var engine = new TextLayoutEngine();
+            var constraints = new TextLayoutConstraints(500, WritingMode.HORIZONTAL_TB, TextDirection.LTR,
+                    TextAlign.START, 0, 64);
+            java.util.function.ToDoubleFunction<String> width = text -> engine
+                    .layout(TextParagraph.of(text, style), constraints).lines().getFirst().bounds().width();
+            String heart = "\u2764\ufe0f";
+            double spaces = width.applyAsDouble("0   0") - width.applyAsDouble("00");
+            assertEquals(spaces, width.applyAsDouble(heart + "   " + heart) - width.applyAsDouble(heart + heart),
+                    0.01);
+        }
+    }
+
     /// Bundled names are selectable without reading deferred assets or exposing them as user imports.
     @Test void bundledCatalog() throws IOException {
         try (var fonts = initial()) {

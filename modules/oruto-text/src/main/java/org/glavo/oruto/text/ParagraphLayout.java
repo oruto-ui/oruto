@@ -297,6 +297,12 @@ final class ParagraphLayout {
 
     private int bridgeNeutrals(int start, int end, int level, FontEntry font, FontFallbackChain fonts) {
         if (font == fonts.entries().getFirst()) return start;
+        // Emoji fonts can give spaces the advance of an entire pictograph.
+        if (text.charAt(start) == ' ') {
+            int preceding = text.codePointAt(previous(start));
+            if (UnicodeProperties.isEmojiPresentation(preceding) || UnicodeProperties.isExtendedPictographic(preceding)
+                    || text.charAt(start - 1) == 0x20e3) return start;
+        }
         boolean rtl = (level & 1) != 0;
         int p = start;
         while (p < end && (flags[p] & HARD) == 0 && bidi.levelAt(p) == level) {
