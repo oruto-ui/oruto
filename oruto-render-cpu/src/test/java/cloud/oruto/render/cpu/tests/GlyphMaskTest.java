@@ -9,6 +9,7 @@ import com.sun.management.ThreadMXBean;
 import java.lang.foreign.MemorySegment;
 import java.lang.management.ManagementFactory;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import static cloud.oruto.render.cpu.tests.RenderFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -18,9 +19,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class GlyphMaskTest {
     /// Small, precisely positioned test shapes.
     @NotNullByDefault
-    private static final class Outlines implements GlyphOutlineResolver {
+    private static final class Outlines implements GlyphOutlineResolver, GlyphColorResolver {
         /// Current design generation.
         Object key = new Object();
+        /// Number of frame-level provider queries.
+        int keys, bounds;
         /// Number of outlines emitted.
         int calls;
         /// Additional width after a font change.
@@ -30,7 +33,19 @@ class GlyphMaskTest {
 
         /// The provider can replace a font under the same logical ID.
         @Override public Object glyphCacheKey() {
+            keys++;
             return key;
+        }
+
+        /// The synthetic font never supplies independent artwork.
+        @Override public boolean mayDrawOutsideRun() {
+            bounds++;
+            return false;
+        }
+
+        /// Falls back to the outline for every glyph.
+        @Override public @Nullable DisplayList resolve(FontResourceId font, int id, float size, Color foreground) {
+            return null;
         }
 
         /// Gives each design a slightly different footprint.
@@ -59,6 +74,24 @@ class GlyphMaskTest {
         renderer.renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), 96, 96),
                 new RenderResources(id -> null, resolver));
         return data;
+    }
+
+    /// No font callbacks are needed on text-free frames, even between uses of a cached font.
+    @Test
+    void fontQueries() {
+        var renderer = new CpuRenderer();
+        var provider = new Outlines();
+        var resources = new RenderResources(id -> null, provider, provider);
+        var output = target(MemorySegment.ofArray(new byte[96 * 96 * 4]), 96, 96);
+        var list = DisplayList.record(c -> c.drawGlyphRun(run(VariationCoordinates.DEFAULT), 14, 20, WHITE));
+        var page = DisplayList.record(c -> c.drawDisplayList(list));
+        for (int i = 1; i <= 2; i++) {
+            renderer.renderDisplayList(page, Color.BLACK, 1, output, resources);
+            renderer.renderDisplayList(DisplayList.EMPTY, Color.BLACK, 1, output, resources);
+            assertEquals(i, provider.keys);
+            assertEquals(i, provider.bounds);
+            assertEquals(2, provider.calls);
+        }
     }
 
     /// Sharing is independent of paint, order and tile boundaries.

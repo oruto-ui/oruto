@@ -163,8 +163,8 @@ final class Commands extends CommandTable {
         radius[i] = (int) Math.min(Math.max(width, height), reach);
     }
 
-    /// Starts a frame with the root scale.
-    void begin(CpuRenderTarget target, float factor, RenderResources resources) {
+    /// Starts a frame and returns whether all glyph artwork is bounded by its recorded runs.
+    boolean begin(CpuRenderTarget target, float factor, RenderResources resources, boolean hasText) {
         if (!(factor > 0) || !Float.isFinite(factor)) throw new IllegalArgumentException("Invalid scale");
         this.resources = resources;
         width = target.width();
@@ -172,13 +172,13 @@ final class Commands extends CommandTable {
         workL = workT = 0;
         workR = width;
         workB = height;
-        localGlyphs = !resources.colors().mayDrawOutsideRun();
+        localGlyphs = !hasText || !resources.colors().mayDrawOutsideRun();
         workDepth = -1;
         count = linearSize = effectSize = vertexCount = faceSize = layerDepth = 0;
         strips.reset();
         if (paths != null) paths.begin();
         gradients.begin();
-        @Nullable Object key = resources.glyphs().glyphCacheKey();
+        @Nullable Object key = hasText ? resources.glyphs().glyphCacheKey() : null;
         cacheGlyphs = key != null;
         if (key != null) {
             if (glyphs == null) glyphs = new GlyphMasks();
@@ -187,6 +187,7 @@ final class Commands extends CommandTable {
         displayScale = factor;
         isolation = 0;
         resetTransform(factor);
+        return localGlyphs;
     }
 
     /// Without backdrop reads, no draws beyond the selected tiles can affect them.

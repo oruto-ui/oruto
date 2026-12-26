@@ -67,11 +67,13 @@ public final class TilePipeline {
             return;
         }
         t.order = clear.alpha() == 1 ? order : SubpixelLayout.NONE;
-        t.begin(target, factor, resources);
         try {
+            boolean hasText = scene != null ? !scene.fontDependencies().isEmpty()
+                    : !Objects.requireNonNull(list).fontDependencies().isEmpty();
+            boolean bounded = t.begin(target, factor, resources, hasText);
             bins.select(t, factor, damage);
             if (scene != null) {
-                if (scene.fontDependencies().isEmpty() || !resources.colors().mayDrawOutsideRun()) {
+                if (bounded) {
                     if (!scene.hasBackdropEffects()) {
                         t.limit(bins);
                     } else if (damage != null && bins.partial()) {
@@ -82,9 +84,7 @@ public final class TilePipeline {
                 t.visit(scene.root());
             } else {
                 var fragment = Objects.requireNonNull(list);
-                if (!fragment.hasUnboundedLens() && fragment.lensArea().isEmpty()
-                        && (fragment.fontDependencies().isEmpty() || !resources.colors().mayDrawOutsideRun()))
-                    t.limit(bins);
+                if (bounded && !fragment.hasUnboundedLens() && fragment.lensArea().isEmpty()) t.limit(bins);
                 fragment.replayFlattened(t);
             }
             background.prepare(clear, t.gradients);
