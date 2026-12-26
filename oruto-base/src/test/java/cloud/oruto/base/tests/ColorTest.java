@@ -8,6 +8,19 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Transfer curves, color matrices and packing.
 @NotNullByDefault
 class ColorTest {
+    /// Every byte pair has the same result as unassociating before decoding.
+    @Test
+    void decodeAssociatedBytes() {
+        for (int alpha = 0; alpha <= 255; alpha++) {
+            for (int value = 0; value <= 255; value++) {
+                float expected = alpha == 0 ? 0 : Color.srgbToLinear((float) Math.min(value, alpha) / alpha);
+                assertEquals(expected, Color.premultipliedSrgb8ToLinear(value, alpha));
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> Color.premultipliedSrgb8ToLinear(-1, 128));
+        assertThrows(IllegalArgumentException.class, () -> Color.premultipliedSrgb8ToLinear(0, 256));
+    }
+
     /// Quantization agrees with the analytic transfer on both sides of every byte transition.
     @Test
     void byteTransitions() {

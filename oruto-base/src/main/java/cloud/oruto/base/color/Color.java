@@ -114,6 +114,34 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         return LINEAR[channel(channel8)];
     }
 
+    /// Lazily decodes premultiplied sRGB input using its two original byte codes.
+    @NotNullByDefault
+    private static final class Premultiplied {
+        /// Unassociated linear values for valid (alpha, color) pairs.
+        static final float @Unmodifiable [] LINEAR = new float[255 * 256 / 2];
+
+        static {
+            for (int a = 1; a < 255; a++) {
+                for (int c = 0; c <= a; c++) {
+                    LINEAR[a * (a + 1) / 2 + c] = srgbToLinear((float) c / a);
+                }
+            }
+        }
+
+        /// No instances.
+        private Premultiplied() {}
+    }
+
+    /// Decodes a premultiplied sRGB byte to unassociated linear light. Zero alpha yields black.
+    /// Channel codes exceeding alpha saturate at white.
+    public static float premultipliedSrgb8ToLinear(int channel8, int alpha8) {
+        int alpha = channel(alpha8);
+        int code = Math.min(channel(channel8), alpha);
+        if (alpha == 255) return LINEAR[code];
+        if (alpha == 0) return 0;
+        return Premultiplied.LINEAR[alpha * (alpha + 1) / 2 + code];
+    }
+
     /// Monotone byte transitions for the exact float transfer and rounding rules.
     @NotNullByDefault
     private static final class SrgbBytes {

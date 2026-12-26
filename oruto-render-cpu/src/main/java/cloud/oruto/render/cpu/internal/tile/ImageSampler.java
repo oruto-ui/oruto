@@ -12,7 +12,6 @@ import java.util.Arrays;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.Unmodifiable;
 
 /// Reads individual texels and interpolates linear premultiplied colors.
 @NotNullByDefault
@@ -52,29 +51,10 @@ final class ImageSampler {
         view = null;
     }
 
-    /// Lazily decodes premultiplied sRGB input using its two original byte codes.
-    @NotNullByDefault
-    private static final class Premultiplied {
-        /// Unassociated linear values for valid (alpha, color) pairs.
-        static final float @Unmodifiable [] LINEAR = new float[255 * 256 / 2];
-
-        static {
-            for (int a = 1; a < 255; a++) {
-                for (int c = 0; c <= a; c++) {
-                    LINEAR[a * (a + 1) / 2 + c] = Color.srgbToLinear((float) c / a);
-                }
-            }
-        }
-
-        /// No instances.
-        private Premultiplied() {}
-    }
-
     /// Converts an encoded channel to unassociated linear light.
     private float channel(int value, int alpha) {
         if (!premultiplied || alpha == 255) return linear ? value / 255f : Color.srgb8ToLinear(value);
-        int code = Math.min(value, alpha);
-        return linear ? (float) code / alpha : Premultiplied.LINEAR[alpha * (alpha + 1) / 2 + code];
+        return linear ? (float) Math.min(value, alpha) / alpha : Color.premultipliedSrgb8ToLinear(value, alpha);
     }
 
     /// Adds one weighted texel.
