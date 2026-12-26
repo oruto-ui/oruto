@@ -112,6 +112,21 @@ class ColorTest {
         assertThrows(IllegalArgumentException.class, () -> Color.srgb(Float.MAX_VALUE, 0, 0).toOklab());
     }
 
+    /// Writing a triplet changes only its destination channels.
+    @Test
+    void oklabStorage() {
+        var data = new float[]{2, 0, 0, 0, -2};
+        for (ColorSpace space : new ColorSpace[]{ColorSpace.SRGB, ColorSpace.LINEAR_SRGB,
+                ColorSpace.DISPLAY_P3, ColorSpace.EXTENDED_LINEAR_SRGB, ColorSpace.REC2020}) {
+            var color = Color.of(space, 0.1f, 0.3f, 1.02f, 0.42f);
+            var lab = color.toOklab();
+            color.writeOklab(data, 1);
+            assertArrayEquals(new float[]{2, lab.l(), lab.a(), lab.b(), -2}, data);
+        }
+        assertThrows(IndexOutOfBoundsException.class, () -> Color.WHITE.writeOklab(data, 3));
+        assertThrows(IndexOutOfBoundsException.class, () -> Color.WHITE.writeOklab(data, -1));
+    }
+
     /// Conversion leaves out-of-gamut values unclipped until packing.
     @Test
     void spacesAndPacking() {

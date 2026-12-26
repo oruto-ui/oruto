@@ -2,6 +2,7 @@ package cloud.oruto.base.color;
 
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Unassociated RGB components with finite extended range and unit alpha.
@@ -246,25 +247,42 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
 
     /// Returns OKLab coordinates independent of alpha.
     public Oklab toOklab() {
-        if (space == ColorSpace.SRGB) {
-            float r = srgbToLinear(c0), g = srgbToLinear(c1), b = srgbToLinear(c2);
-            if (!Float.isFinite(r) || !Float.isFinite(g) || !Float.isFinite(b)) {
-                throw new IllegalArgumentException("Invalid color components");
-            }
-            return linearToOklab(r, g, b);
-        }
-        Color rgb = toLinearSrgb();
-        return linearToOklab(rgb.c0, rgb.c1, rgb.c2);
+        return Objects.requireNonNull(convertOklab(null, 0));
     }
 
-    /// Converts finite linear components without constructing a temporary RGB color.
-    private static Oklab linearToOklab(double r, double g, double b) {
+    /// Writes unassociated L, a, b at three consecutive offsets in the destination array.
+    public void writeOklab(float[] destination, int offset) {
+        Objects.checkFromIndexSize(offset, 3, destination.length);
+        convertOklab(destination, offset);
+    }
+
+    /// Supplies either an immutable value or a caller-owned triplet.
+    private @Nullable Oklab convertOklab(float @Nullable [] destination, int offset) {
+        double r, g, b;
+        if (space == ColorSpace.SRGB) {
+            r = srgbToLinear(c0);
+            g = srgbToLinear(c1);
+            b = srgbToLinear(c2);
+            if (!Double.isFinite(r) || !Double.isFinite(g) || !Double.isFinite(b)) {
+                throw new IllegalArgumentException("Invalid color components");
+            }
+        } else {
+            Color rgb = toLinearSrgb();
+            r = rgb.c0;
+            g = rgb.c1;
+            b = rgb.c2;
+        }
         double l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
         double m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
         double s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-        return new Oklab((float) (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s),
-                (float) (1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s),
-                (float) (0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s));
+        float lightness = (float) (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s);
+        float greenRed = (float) (1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s);
+        float blueYellow = (float) (0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s);
+        if (destination == null) return new Oklab(lightness, greenRed, blueYellow);
+        destination[offset] = lightness;
+        destination[offset + 1] = greenRed;
+        destination[offset + 2] = blueYellow;
+        return null;
     }
 
     /// Maps OKLab coordinates to linear sRGB.

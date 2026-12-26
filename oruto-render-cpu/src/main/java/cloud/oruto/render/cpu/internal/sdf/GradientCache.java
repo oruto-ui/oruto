@@ -110,11 +110,11 @@ public final class GradientCache {
             case LINEAR_SRGB -> BrushEvaluator.storeLinear(endpoints, offset, color);
             case SRGB -> BrushEvaluator.store(endpoints, offset, color.toSrgb());
             case OKLAB -> {
-                var lab = color.toOklab();
+                color.writeOklab(endpoints, offset);
                 float alpha = color.alpha();
-                endpoints[offset] = lab.l() * alpha;
-                endpoints[offset + 1] = lab.a() * alpha;
-                endpoints[offset + 2] = lab.b() * alpha;
+                endpoints[offset] *= alpha;
+                endpoints[offset + 1] *= alpha;
+                endpoints[offset + 2] *= alpha;
                 endpoints[offset + 3] = alpha;
             }
         }
