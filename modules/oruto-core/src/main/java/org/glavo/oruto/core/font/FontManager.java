@@ -52,8 +52,10 @@ public final class FontManager implements AutoCloseable {
     private final SystemFontProvider provider;
     /// Optional owner of scene and in-flight leases.
     private final @Nullable ResourceLifecycleTracker tracker;
-    /// Lifetime of read-only file mappings.
-    private final Arena arena = Arena.ofShared();
+    /// Created on first file mapping so in-memory catalogs need no native storage.
+    private @Nullable Arena arena;
+    /// Lifecycle independent of whether any files were mapped.
+    private boolean closed;
     /// Shared directory views of mapped collections.
     private final Map<Path, FontCollection> files = new HashMap<>();
     /// Parsed designs, including failed lookups after a file disappears.
@@ -201,6 +203,7 @@ public final class FontManager implements AutoCloseable {
         if (cached != null) return cached;
         MemorySegment data;
         try (var channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            if (arena == null) arena = Arena.ofShared();
             data = channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size(), arena);
         } catch (UnsupportedOperationException unsupported) {
             data = MemorySegment.ofArray(Files.readAllBytes(file));
@@ -487,12 +490,12 @@ public final class FontManager implements AutoCloseable {
 
     /// Prevents access after releasing mapped data.
     private void ensureOpen() {
-        if (!arena.scope().isAlive()) throw new IllegalStateException("Font manager is closed");
+        if (closed) throw new IllegalStateException("Font manager is closed");
     }
 
     /// Releases all catalog pins, caches and file mappings.
     @Override public synchronized void close() {
-        if (!arena.scope().isAlive()) return;
+        if (closed) return;
         if (tracker != null) {
             for (var id : artwork.ids()) tracker.unpin(ResourceKey.of(id));
             tracker.collectReclaimable();
@@ -505,7 +508,8 @@ public final class FontManager implements AutoCloseable {
         catalog.clear();
         families.clear();
         chains.clear();
-        arena.close();
+        closed = true;
+        if (arena != null) arena.close();
     }
 
     private static float width(FontStyle style) {

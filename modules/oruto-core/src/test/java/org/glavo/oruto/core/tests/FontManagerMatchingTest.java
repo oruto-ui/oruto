@@ -45,6 +45,18 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Style selection and mapping lifetimes without dependencies on installed fonts.
 @NotNullByDefault
 final class FontManagerMatchingTest {
+    /// Closing a memory-only catalog is idempotent and invalidates later registrations.
+    @Test void closeInMemoryCatalog() {
+        var manager = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
+        var face = TestFonts.face();
+        var id = manager.registerFace("Fixture", face);
+        assertSame(face, manager.resolveFace(id));
+        manager.close();
+        manager.close();
+        assertNull(manager.resolveFace(id));
+        assertThrows(IllegalStateException.class, () -> manager.registerFace("Fixture", face));
+    }
+
     /// Repackages the common test outlines with a Han glyph, requested OS/2 style and optional weight axis.
     private static byte[] fixture(int weight, FontSlant slant, boolean variable) {
         return fixture(weight, slant, variable, 5, false);
