@@ -65,7 +65,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
     }
 
     /// Listener and connection workers owned by this host.
-    private final WebServer server;
+    final WebServer server;
     /// Session policy and resource limits shared by the surfaces.
     final WebServerConfig config;
     /// Serializes UI changes on the creating thread.

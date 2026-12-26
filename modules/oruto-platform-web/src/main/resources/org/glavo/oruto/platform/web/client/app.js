@@ -41,18 +41,14 @@ function nativeView(m) {
         view.title = m.label;
         if (!mirror && m.transparent) view.style.background = "transparent";
     } else if (!mirror) {
-        if (m.url != null || m.html != null) {
-            const url = new URL(m.url ?? "about:blank");
+        if (m.url != null) {
+            const url = new URL(m.url, location.origin);
             if (url.href !== "about:blank" && !["http:", "https:"].includes(url.protocol)) return;
             // Keep inline and same-origin pages isolated from the authenticated host document.
             const external = url.origin !== location.origin && url.origin !== "null";
             view.setAttribute("sandbox", external ? "allow-scripts allow-forms allow-same-origin" : "allow-scripts allow-forms");
             view.dataset.origin = external ? url.origin : "null";
-            if (m.html != null) view.srcdoc = m.html;
-            else {
-                view.removeAttribute("srcdoc");
-                view.src = url.href;
-            }
+            view.src = url.href;
         } else if (m.focus) view.focus();
         else if (typeof m.channel === "string") {
             const origin = view.dataset.origin;

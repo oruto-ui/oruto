@@ -57,6 +57,8 @@ final class WebNativeViewHost implements NativeViewHostCapability {
         final NativeViewSlotConfig config;
         /// Late join replay data.
         @Nullable String placement, document;
+        /// Session-local path while displaying an inline document.
+        @Nullable String framePath;
         /// Message listener.
         @Nullable BiConsumer<String,String> listener;
         /// Host accelerator callback.
@@ -86,14 +88,22 @@ final class WebNativeViewHost implements NativeViewHostCapability {
             if (!url.equals("about:blank") && (uri.getHost() == null ||
                     !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))))
                 throw new IllegalArgumentException("Invalid iframe URL");
-            document("url", url);
+            document(url, false);
         }
-        /// Sends inline HTML as data.
-        @Override public void setHtml(String html) { document("html", html); }
-        /// Retains the most recent document.
-        private void document(String key, String value) {
-            if (window.host.mirror == null && slots.containsKey(id))
-                window.broadcast(document = Wire.message("native_view_iframe", window.id, "id", id, key, value));
+        /// Serves inline HTML under its own sandbox policy.
+        @Override public void setHtml(String html) { document(html, true); }
+        /// Retains only the latest navigation for late subscribers.
+        private void document(String value, boolean inline) {
+            if (window.host.mirror != null || !slots.containsKey(id)) return;
+            clearFrame();
+            if (inline) framePath = window.host.server.publishFrame(value);
+            window.broadcast(document = Wire.message("native_view_iframe", window.id, "id", id,
+                    "url", framePath == null ? value : framePath));
+        }
+        /// Revokes the previous document on navigation and removal.
+        private void clearFrame() {
+            if (framePath != null) window.host.server.removeFrame(framePath);
+            framePath = null;
         }
         /// Sends an ephemeral message.
         @Override public void postMessage(String channel, String payload) {
@@ -111,6 +121,7 @@ final class WebNativeViewHost implements NativeViewHostCapability {
         /// Retires routing before notifying clients.
         @Override public void close() {
             if (slots.remove(id) == null) return;
+            clearFrame();
             listener = null;
             preemptor = null;
             document = placement = null;

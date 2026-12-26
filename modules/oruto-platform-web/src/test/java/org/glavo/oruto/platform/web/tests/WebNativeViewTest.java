@@ -10,6 +10,9 @@ import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.nativeview.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.webview.*;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
@@ -37,7 +40,28 @@ class WebNativeViewTest {
                     tab.await("hello");
                     var geometry = (Map<?,?>) JsonCodec.parse(tab.await("native_view_update"));
                     assertEquals(240, ((Number) geometry.get("w")).intValue());
-                    assertEquals("hello", ((Map<?,?>) JsonCodec.parse(tab.await("native_view_iframe"))).get("html"));
+                    String path = (String) ((Map<?,?>) JsonCodec.parse(tab.await("native_view_iframe"))).get("url");
+                    try (var client = HttpClient.newHttpClient()) {
+                        var uri = Objects.requireNonNull(host.baseUri()).resolve(path);
+                        var request = HttpRequest.newBuilder(uri);
+                        var body = HttpResponse.BodyHandlers.ofString();
+                        assertEquals(401, client.send(request.build(), body).statusCode());
+                        var page = client.send(HttpRequest.newBuilder(Objects.requireNonNull(host.authenticatedUri())).build(), body);
+                        assertFalse(page.headers().firstValue("Content-Security-Policy").orElseThrow().contains("unsafe-inline"));
+                        request.header("Cookie", page.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0]);
+                        var frame = client.send(request.build(), body);
+                        assertEquals(200, frame.statusCode());
+                        assertEquals("hello", frame.body());
+                        var csp = frame.headers().firstValue("Content-Security-Policy").orElseThrow();
+                        assertTrue(csp.contains("sandbox allow-scripts;"));
+                        assertTrue(csp.contains("frame-ancestors 'self'"));
+                        host.eventLoop().post(controller::reload);
+                        var next = (Map<?,?>) JsonCodec.parse(tab.await("native_view_iframe"));
+                        assertNotEquals(path, next.get("url"));
+                        assertEquals(404, client.send(request.build(), body).statusCode());
+                    } catch (java.io.IOException | InterruptedException error) {
+                        throw new AssertionError(error);
+                    }
                     tab.send(JsonCodec.stringify(Map.of("type","native_view_message","id",geometry.get("id"),
                             "channel","echo","payload","received")));
                     assertEquals("received", result.orTimeout(5,TimeUnit.SECONDS).join());

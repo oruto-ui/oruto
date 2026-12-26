@@ -46,6 +46,8 @@ public final class WebServer implements AutoCloseable {
     private static final int MAX_CONNECTIONS = 256;
     /// Includes connections still reading HTTP headers.
     private final Set<ByteTransport> peers = ConcurrentHashMap.newKeySet();
+    /// Inline documents with independent sandbox policies, keyed by navigation.
+    private final Map<String, String> frameDocuments = new ConcurrentHashMap<>();
     /// Bounds concurrent connections to guard against slow-client resource exhaustion.
     private final Semaphore permits = new Semaphore(MAX_CONNECTIONS);
     /// Prevents acceptance during teardown.
@@ -55,6 +57,16 @@ public final class WebServer implements AutoCloseable {
     private final @Nullable WebMirrorConfig mirror;
     /// Separate from navigation tokens, unique to this server lifetime.
     private final @Nullable String observerSession, controllerSession;
+
+    /// Publishes a document until the slot navigates or closes.
+    public String publishFrame(String html) {
+        String route = "/frames/" + UUID.randomUUID();
+        frameDocuments.put(route, html);
+        return route;
+    }
+
+    /// Revokes a replaced or detached frame.
+    public void removeFrame(String route) { frameDocuments.remove(route); }
 
     /// Creates a session credential independent of other listeners on the same host.
     private static String sessionSecret() {
@@ -141,6 +153,7 @@ public final class WebServer implements AutoCloseable {
         synchronized (peers) {
             if (stopping) return;
             stopping = true;
+            frameDocuments.clear();
         }
         try {
             listener.close();
@@ -249,6 +262,20 @@ public final class WebServer implements AutoCloseable {
                 connection.close();
                 closed.accept(connection);
             }
+            return;
+        }
+        if (route.startsWith("/frames/") && mirror == null) {
+            if (!authenticated("", headers)) { error(peer, "401 Unauthorized"); return; }
+            @Nullable var html = frameDocuments.get(route);
+            if (html == null) { error(peer, "404 Not Found"); return; }
+            // Keep an opaque origin even outside the iframe, without relaxing the shell's policy.
+            var body = html.getBytes(UTF_8);
+            send(peer, "HTTP/1.1 200 OK\r\nContent-Length: " + body.length + "\r\nContent-Type: text/html; charset=utf-8\r\n"
+                    + "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n"
+                    + "Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'self'; default-src 'none'; "
+                    + "script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'\r\n"
+                    + "Connection: close\r\n\r\n");
+            peer.write(body, 0, body.length);
             return;
         }
         String cookie = "";
