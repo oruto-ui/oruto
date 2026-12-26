@@ -526,25 +526,29 @@ final class TileCompositor {
 
     /// Evaluates 3D convex squircle bevel refraction, continuous dispersion, vibrancy, and dual-lobe specular.
     private void lens(int i, int p, int x, int y, double u, double v, float coverage, float d) {
-        double h = 0.5 / t.scale[i];
-        float gx = distance(i, u + h, v) - distance(i, u - h, v);
-        float gy = distance(i, u, v + h) - distance(i, u, v - h);
-        // Transform local SDF gradient to device space via the Jacobian transpose of the inverse affine.
-        float nx = (float) (gx * t.a[i] + gy * t.d[i]);
-        float ny = (float) (gx * t.b[i] + gy * t.e[i]);
-        float len = Math.max(1e-5f, (float) Math.sqrt(nx * nx + ny * ny));
-        nx /= len;
-        ny /= len;
-        // Superellipse bevel profile and Snell refraction (IOR 1.52 -> 1/IOR = 0.6578947).
         float bevelT = Sdf.cover(1f + d / Math.max(1f, t.spread[i]));
-        float t2 = bevelT * bevelT;
-        float t4 = t2 * t2;
-        float slope = t2 / (float) Math.sqrt(Math.max(0.10f, 1f - 0.90f * t4));
-        float sg = 0.68f * slope;
-        float invLen = 1f / (float) Math.sqrt(1f + sg * sg);
-        float sinT = sg * invLen * 0.6578947f;
-        float cosT = (float) Math.sqrt(Math.max(1e-4f, 1f - sinT * sinT));
-        float refract = Sdf.cover((sinT / cosT) * 1.346f);
+        float nx = 0, ny = 0, invLen = 1, refract = 0;
+        // Outside both the bevel and the 0.85 ± 1.25 pixel rim, only the radial bend remains.
+        if (bevelT > 0 || d > -2.1f) {
+            double h = 0.5 / t.scale[i];
+            float gx = distance(i, u + h, v) - distance(i, u - h, v);
+            float gy = distance(i, u, v + h) - distance(i, u, v - h);
+            // Transform local SDF gradient to device space via the Jacobian transpose of the inverse affine.
+            nx = (float) (gx * t.a[i] + gy * t.d[i]);
+            ny = (float) (gx * t.b[i] + gy * t.e[i]);
+            float len = Math.max(1e-5f, (float) Math.sqrt(nx * nx + ny * ny));
+            nx /= len;
+            ny /= len;
+            // Superellipse bevel profile and Snell refraction (IOR 1.52 -> 1/IOR = 0.6578947).
+            float t2 = bevelT * bevelT;
+            float t4 = t2 * t2;
+            float slope = t2 / (float) Math.sqrt(Math.max(0.10f, 1f - 0.90f * t4));
+            float sg = 0.68f * slope;
+            invLen = 1f / (float) Math.sqrt(1f + sg * sg);
+            float sinT = sg * invLen * 0.6578947f;
+            float cosT = (float) Math.sqrt(Math.max(1e-4f, 1f - sinT * sinT));
+            refract = Sdf.cover((sinT / cosT) * 1.346f);
+        }
         // Forward-map local offset from box center back to physical pixels via the inverse of inverse affine.
         double det = lensDet;
         double du = u - t.w[i] * 0.5, dv = v - t.h[i] * 0.5;
@@ -559,7 +563,13 @@ final class TileCompositor {
         tap.at(bx, by, width, height);
         float sr = tap.channel(scratch, 0), sgC = tap.channel(scratch, 1);
         float sb = tap.channel(scratch, 2), sa = tap.channel(scratch, 3);
-        if (t.oy[i] > 0f) {
+        if (t.oy[i] > 0f && refract == 0) {
+            // All dispersion coordinates coincide. Keep the original multiply-add order.
+            sr = 0.55f * sr + 0.35f * sr + 0.10f * sr;
+            sgC = 0.25f * sgC + 0.50f * sgC + 0.25f * sgC;
+            sb = 0.10f * sb + 0.35f * sb + 0.55f * sb;
+            sa = 0.25f * sa + 0.50f * sa + 0.25f * sa;
+        } else if (t.oy[i] > 0f) {
             float dispScale = refract * (0.45f + 0.55f * refract);
             float dispX = -nx * (dispScale * t.oy[i]), dispY = -ny * (dispScale * t.oy[i]);
             float hDispX = dispX * 0.5f, hDispY = dispY * 0.5f;
