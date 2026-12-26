@@ -38,6 +38,8 @@ public final class TilePipeline {
     private float[] @Nullable [] layers = new float[8][];
     /// Clip coverage stack.
     private float[] @Nullable [] masks = new float[8][];
+    /// Full coverage is implicit for root planes and clips that contain the entire work area.
+    private boolean[] unmasked = new boolean[8];
     /// Per-depth active rectangles.
     private int[] bounds = new int[32];
 
@@ -114,10 +116,10 @@ public final class TilePipeline {
         if (layer >= layers.length) layers = Arrays.copyOf(layers, layer*2);
         if (clip >= masks.length) {
             masks = Arrays.copyOf(masks, clip*2);
+            unmasked = Arrays.copyOf(unmasked, clip * 2);
             bounds = Arrays.copyOf(bounds, clip*8);
         }
         if (layers[layer] == null || layers[layer].length < channels) layers[layer] = new float[channels];
-        if (masks[clip] == null || masks[clip].length < pixels) masks[clip] = new float[pixels];
     }
 
     /// Starts an unclipped plane. A layer inherits the parent mask at composite time only.
@@ -127,7 +129,7 @@ public final class TilePipeline {
         bounds[p+1] = y0;
         bounds[p+2] = x0+width;
         bounds[p+3] = y0+height;
-        Arrays.fill(masks[clip], 0, pixels, 1);
+        unmasked[clip] = true;
     }
 
     /// Renders an independent tile, including all neighboring samples needed for the central output.
@@ -172,12 +174,13 @@ public final class TilePipeline {
                     clip--;
                     int cp = clip * 4;
                     if (bounds[cp] < bounds[cp + 2] && bounds[cp + 1] < bounds[cp + 3]) {
+                        float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
                         if (t.radius[j] > 0 && t.mode[j] == cloud.oruto.scene.BlendMode.SRC_OVER) {
                             // A backdrop-blurred layer already holds the blurred backdrop; interpolate instead of double-blending.
                             float[] below = layers[layer - 1], src = layers[layer];
                             float op = t.opacity[j];
                             for (int p = 0; p < pixels; p++) {
-                                float k = op * masks[clip][p];
+                                float k = mask == null ? op : op * mask[p];
                                 if (k == 0) continue;
                                 int o = p * 4;
                                 below[o] += k * (src[o] - below[o]);
@@ -187,7 +190,8 @@ public final class TilePipeline {
                             }
                         } else {
                             for (int p = 0; p < pixels; p++) {
-                                Blender.layer(layers[layer-1], layers[layer], p*4, t.opacity[j], t.mode[j], masks[clip][p]);
+                                Blender.layer(layers[layer-1], layers[layer], p*4, t.opacity[j], t.mode[j],
+                                        mask == null ? 1 : mask[p]);
                             }
                         }
                     }
@@ -242,7 +246,7 @@ public final class TilePipeline {
     }
 
     /// Paints fully covered spans without evaluating the distance field per pixel.
-    private void fill(int i, int l, int a, int r, int b, float[] mask) {
+    private void fill(int i, int l, int a, int r, int b, float @Nullable [] mask) {
         var brush = t.paint[i];
         float[] dst = layers[layer];
         for (int y = a; y < b; y++) {
@@ -250,7 +254,7 @@ public final class TilePipeline {
             double ly = t.e[i]*(y+0.5)+t.f[i];
             for (int x = l; x < r; x++, p++) {
                 double lx = t.a[i]*(x+0.5)+t.c[i];
-                Blender.over(dst, p*4, brush.samples, brush.index(lx, ly), mask[p]);
+                Blender.over(dst, p*4, brush.samples, brush.index(lx, ly), mask == null ? 1 : mask[p]);
             }
         }
     }
@@ -269,7 +273,7 @@ public final class TilePipeline {
     }
 
     /// Interpolates straight UVs and linear premultiplied colors.
-    private void triangle(int i, int l, int top, int r, int bottom, float[] mask) {
+    private void triangle(int i, int l, int top, int r, int bottom, float @Nullable [] mask) {
         float[] v = t.vertices;
         int a = t.first[i], b = a+8, c = a+16;
         double area = edge(v, a, b, v[c], v[c+1]);
@@ -285,7 +289,7 @@ public final class TilePipeline {
         if (textured) sampler.bind(t, i);
         for (int y = top; y < bottom; y++) for (int x = l; x < r; x++) {
             int p = (y-y0)*width+x-x0;
-            if (mask[p] == 0) continue;
+            if (mask != null && mask[p] == 0) continue;
             double u = edge(v,b,c,x+0.5,y+0.5), w = edge(v,c,a,x+0.5,y+0.5);
             if (!inside(v,b,c,u) || !inside(v,c,a,w) || !inside(v,a,b,edge(v,a,b,x+0.5,y+0.5))) continue;
             float f = (float)(u/area), g = (float)(w/area), h = 1-f-g;
@@ -293,7 +297,7 @@ public final class TilePipeline {
                     (f*v[a+3]+g*v[b+3]+h*v[c+3])*t.sh[i]);
             for (int j = 0; j < 4; j++)
                 source[4*p+j] = (f*v[a+4+j]+g*v[b+4+j]+h*v[c+4+j])*(textured ? sampler.result[j] : 1);
-            Blender.layer(layers[layer], source, 4*p, t.opacity[i], t.mode[i], mask[p]);
+            Blender.layer(layers[layer], source, 4*p, t.opacity[i], t.mode[i], mask == null ? 1 : mask[p]);
         }
     }
 
@@ -502,7 +506,7 @@ public final class TilePipeline {
     }
 
     /// Blends only occupied mask rectangles, preserving glyph order and local paint coordinates.
-    private void glyphs(int i, int l, int a, int r, int b, float[] clipMask) {
+    private void glyphs(int i, int l, int a, int r, int b, float @Nullable [] clipMask) {
         var cache = Objects.requireNonNull(t.glyphs);
         var paint = Objects.requireNonNull(t.paint[i]);
         float[] ink = paint.samples, dst = layers[layer];
@@ -521,7 +525,7 @@ public final class TilePipeline {
                 int s = (y - yg) * glyph.stride + (left - xg) * step + (lcd ? 1 : 0);
                 double ly = t.e[i] * (y + 0.5) + t.f[i];
                 for (int x = left; x < right; x++, p++, s += step) {
-                    float mask = clipMask[p];
+                    float mask = clipMask == null ? 1 : clipMask[p];
                     if (mask == 0) continue;
                     if (lcd && dst[p * 4 + 3] == 1) {
                         for (int channel = 0; channel < 3; channel++) {
@@ -551,7 +555,7 @@ public final class TilePipeline {
         int tag = t.kind[i], k = clip*4;
         int l = Math.max(bounds[k], t.left[i]), r = Math.min(bounds[k+2], t.right[i]);
         int a = Math.max(bounds[k+1], t.top[i]), b = Math.min(bounds[k+3], t.bottom[i]);
-        float[] mask = masks[clip];
+        float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
         boolean clipping = tag == CLIP;
         if (clipping) {
             clip++;
@@ -561,8 +565,13 @@ public final class TilePipeline {
             // A collapsed transform can still have a nonempty rounded pixel box.
             bounds[k+6] = t.scale[i] == 0 ? l : r;
             bounds[k+7] = b;
+            unmasked[clip] = true;
             if (l >= r || a >= b || t.scale[i] == 0) return;
-            Arrays.fill(masks[clip], 0, pixels, 0);
+            if (mask == null && t.first[i] < 0 && l == x0 && a == y0 && r == x0 + width && b == y0 + height
+                    && interior(i, l, a, r, b)) return;
+            unmasked[clip] = false;
+            if (masks[clip] == null || masks[clip].length < pixels) masks[clip] = new float[pixels];
+            else Arrays.fill(masks[clip], 0, pixels, 0);
         } else if (l >= r || a >= b || t.scale[i] == 0) return;
         if (tag == MESH) {
             triangle(i, l, a, r, b, mask);
@@ -603,7 +612,8 @@ public final class TilePipeline {
             int p = (y-y0)*width+l-x0;
             double px = t.b[i]*(y+0.5)+t.c[i], py = t.e[i]*(y+0.5)+t.f[i];
             for (int x = l; x < r; x++, p++) {
-                if (mask[p] == 0) continue;
+                float clipCoverage = mask == null ? 1 : mask[p];
+                if (clipCoverage == 0) continue;
                 double lx = t.a[i]*(x+0.5)+px, ly = t.d[i]*(x+0.5)+py;
                 double u = lx-t.x[i], v = ly-t.y[i];
                 float cov;
@@ -613,7 +623,7 @@ public final class TilePipeline {
                         var ink = t.paint[i].samples;
                         for (int channel = 0; channel < 3; channel++) {
                             int tap = center + (t.order == SubpixelLayout.RGB_HORIZONTAL ? channel : 2 - channel);
-                            float amount = SubpixelLayout.filter(subpixels, tap) * (mask[p] / 255);
+                            float amount = SubpixelLayout.filter(subpixels, tap) * (clipCoverage / 255);
                             int offset = p * 4 + channel;
                             dst[offset] += (ink[channel] - dst[offset] * ink[3]) * amount;
                         }
@@ -634,7 +644,7 @@ public final class TilePipeline {
                     }
                     cov += strength * cov * (1-cov);
                 }
-                cov *= mask[p];
+                cov *= clipCoverage;
                 if (cov <= 0) continue;
                 if (clipping) {
                     masks[clip][p] = cov;
