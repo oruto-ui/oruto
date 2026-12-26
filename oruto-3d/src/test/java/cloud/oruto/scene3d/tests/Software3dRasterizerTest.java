@@ -5,9 +5,14 @@ import cloud.oruto.scene3d.*;
 import cloud.oruto.scene3d.math.Mat4;
 import cloud.oruto.scene3d.math.Vec3;
 import cloud.oruto.scene3d.mesh.Mesh3d;
+import cloud.oruto.scene3d.mesh.Primitives3d;
 import cloud.oruto.spi.gpu.GpuCullMode;
 import cloud.oruto.spi.gpu.GpuDepthState;
+import cloud.oruto.spi.gpu.GpuFilterMode;
 import cloud.oruto.spi.gpu.GpuTopology;
+import java.lang.foreign.Arena;
+import java.lang.foreign.ValueLayout;
+import java.nio.ByteOrder;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -159,5 +164,38 @@ class Software3dRasterizerTest {
         var empty = new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.TRANSPARENT, List.of());
         assertArrayEquals(new int[128], renderer.render(empty, 16, 8));
         assertArrayEquals(square, renderer.render(scene, 8, 8));
+    }
+
+    /// Every tile sees the same face order and depth history, including across resizes.
+    @Test
+    void parallelFramesMatchStreaming() {
+        assertThrows(IllegalArgumentException.class, () -> new Software3dRasterizer(0));
+        var serial = new Software3dRasterizer(1);
+        var parallel = new Software3dRasterizer(4);
+        var texture = Texture3d.ofRgba8(2, 2, new byte[]{
+                -1, 0, 0, -1, 0, -1, 0, 55, 0, 0, -1, 12, -1, -1, -1, -100
+        }, GpuFilterMode.LINEAR);
+        var paint = Material3d.builder().transparent(true).cullMode(GpuCullMode.NONE).albedoTexture(texture)
+                .alphaCutoff(0.1f).build();
+        var sphere = Primitives3d.uvSphere(0.92f, 36, 28);
+        var nodes = List.of(
+                Node3d.of("wall", quad(false), Material3d.DEFAULT_LIT, Mat4.translation(0, 0, -0.2f)),
+                Node3d.of("front", sphere, paint, Mat4.translation(0.25f, 0, 0.4f)),
+                Node3d.of("back", sphere, paint, Mat4.translation(-0.2f, -0.1f, 0)));
+        var perspective = new PerspectiveCamera(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.UNIT_Y, 0.8f, 0.1f, 10);
+        try (var arena = Arena.ofConfined()) {
+            var dst = arena.allocate(411 * 296 * 4);
+            for (Camera3d camera : List.of(CAMERA, perspective)) {
+                var scene = new Scene3d(camera, LightRig3d.STUDIO_DEFAULT, Color.TRANSPARENT, nodes);
+                for (int width : new int[]{389, 411, 80, 389}) {
+                    int height = width == 411 ? 296 : 271;
+                    var expected = serial.render(scene, width, height);
+                    assertArrayEquals(expected, parallel.render(scene, width, height));
+                    parallel.render(scene, width, height, dst);
+                    var layout = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
+                    assertArrayEquals(expected, dst.asSlice(0, width * height * 4L).toArray(layout));
+                }
+            }
+        }
     }
 }

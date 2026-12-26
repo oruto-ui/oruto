@@ -1,10 +1,10 @@
 package cloud.oruto.scene3d;
 
 import cloud.oruto.base.color.Color;
+import cloud.oruto.scene.raster.RasterWorkers;
 import cloud.oruto.scene3d.math.Mat4;
 import cloud.oruto.scene3d.mesh.Mesh3d;
 import cloud.oruto.spi.gpu.GpuCompareOp;
-import cloud.oruto.spi.gpu.GpuCullMode;
 import cloud.oruto.spi.gpu.GpuDepthState;
 import cloud.oruto.spi.gpu.GpuFilterMode;
 import cloud.oruto.spi.gpu.GpuTopology;
@@ -21,6 +21,7 @@ import org.jetbrains.annotations.Nullable;
 /// linear-to-sRGB output.
 ///
 /// Scratch color and depth arrays are reused across calls of equal or smaller resolution.
+/// Use separate instances for concurrent renders.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Software3dRasterizer {
@@ -48,8 +49,26 @@ public final class Software3dRasterizer {
     /// Reusable Liang-Barsky interval {@code [t0, t1]} for line clipping.
     private final float[] clipT = new float[2];
 
-    /// Creates a reusable software rasterizer instance.
-    public Software3dRasterizer() {}
+    /// Scheduling and reusable face chains for one projected draw.
+    private final RasterWorkers workers;
+    /// Per-tile face references in submission order.
+    private final SoftwareTriangleBins tiles = new SoftwareTriangleBins();
+    /// Mesh shared until every lane finishes the current draw.
+    private @Nullable Mesh3d tileMesh;
+    /// Material shared until every lane finishes the current draw.
+    private @Nullable Material3d tileMaterial;
+
+    /// Uses up to four lanes, including the calling thread.
+    public Software3dRasterizer() {
+        this(RasterWorkers.recommended());
+    }
+
+    /// Uses up to eight lanes. Pass one for calling-thread-only rendering.
+    ///
+    /// @throws IllegalArgumentException if the requested parallelism is not positive
+    public Software3dRasterizer(int parallelism) {
+        workers = new RasterWorkers(parallelism, this::paintTiles);
+    }
 
     /// Ensures color and depth scratch storage covers {@code width * height} pixels.
     private void ensureBuffers(int width, int height) {
@@ -168,9 +187,38 @@ public final class Software3dRasterizer {
 
     /// Shares the perspective divide across all faces referring to each vertex.
     private void drawProjected(Mesh3d mesh, Material3d mat, int width, int height) {
+        if (workers.parallelism() > 1 && width * height >= 65536
+                && tiles.build(mesh, vertices, CLIP_STRIDE, mat.cullMode(), width, height)) {
+            tileMesh = mesh;
+            tileMaterial = mat;
+            try {
+                workers.run(Math.ceilDiv(tiles.count, 4));
+            } finally {
+                tileMesh = null;
+                tileMaterial = null;
+            }
+            return;
+        }
         for (int i = 0; i < mesh.indexCount(); i += 3) {
             rasterTriangle(vertices, mesh.indexAt(i) * CLIP_STRIDE, mesh.indexAt(i + 1) * CLIP_STRIDE,
                     mesh.indexAt(i + 2) * CLIP_STRIDE, width, height, mat);
+        }
+    }
+
+    /// Each lane owns both color and depth for its tiles until the draw completes.
+    private void paintTiles(int lane) {
+        Mesh3d mesh = Objects.requireNonNull(tileMesh);
+        Material3d mat = Objects.requireNonNull(tileMaterial);
+        int size = SoftwareTriangleBins.SIZE;
+        for (int j; (j = tiles.cursor.getAndIncrement()) < tiles.count;) {
+            int tile = tiles.active[j];
+            int x = (tile % tiles.pitch) * size, y = (tile / tiles.pitch) * size;
+            int right = Math.min(tiles.width - 1, x + size - 1), bottom = Math.min(tiles.height - 1, y + size - 1);
+            for (int ref = tiles.head[tile]; ref >= 0; ref = tiles.next[ref]) {
+                int i = tiles.face[ref];
+                rasterRegion(vertices, mesh.indexAt(i) * CLIP_STRIDE, mesh.indexAt(i + 1) * CLIP_STRIDE,
+                        mesh.indexAt(i + 2) * CLIP_STRIDE, tiles.width, mat, x, y, right, bottom);
+            }
         }
     }
 
@@ -356,26 +404,28 @@ public final class Software3dRasterizer {
 
     /// Rasterizes one projected triangle with perspective-correct attribute interpolation and Z-buffering.
     private void rasterTriangle(float[] v, int o0, int o1, int o2, int width, int height, Material3d mat) {
-        GpuCullMode cull = mat.cullMode();
+        rasterRegion(v, o0, o1, o2, width, mat, 0, 0, width - 1, height - 1);
+    }
+
+    /// Restricts coverage and depth writes to an inclusive pixel rectangle.
+    private void rasterRegion(float[] v, int o0, int o1, int o2, int width, Material3d mat,
+                              int left, int top, int right, int bottom) {
         float x0 = v[o0], y0 = v[o0 + 1], z0 = v[o0 + 2], iw0 = v[o0 + 3];
         float x1 = v[o1], y1 = v[o1 + 1], z1 = v[o1 + 2], iw1 = v[o1 + 3];
         float x2 = v[o2], y2 = v[o2 + 1], z2 = v[o2 + 2], iw2 = v[o2 + 3];
 
-        // Positive area corresponds to CCW front-facing triangles in Y-down screen coordinates.
-        double area = ((double) y1 - y0) * ((double) x2 - x0) - ((double) x1 - x0) * ((double) y2 - y0);
-        if (Math.abs(area) < 1e-6f) return;
-        if (cull == GpuCullMode.BACK && area < 0f) return;
-        if (cull == GpuCullMode.FRONT && area > 0f) return;
+        double area = SoftwareTriangleBins.visibleArea(x0, y0, x1, y1, x2, y2, mat.cullMode());
+        if (area == 0) return;
         float sign = area < 0f ? -1f : 1f;
         double invArea = 1.0 / Math.abs(area);
         boolean include0 = inclusive(x1, y1, x2, y2, sign);
         boolean include1 = inclusive(x2, y2, x0, y0, sign);
         boolean include2 = inclusive(x0, y0, x1, y1, sign);
 
-        int minX = Math.max(0, (int) Math.ceil(Math.min(x0, Math.min(x1, x2)) - 0.5));
-        int maxX = Math.min(width - 1, (int) Math.floor(Math.max(x0, Math.max(x1, x2)) - 0.5));
-        int minY = Math.max(0, (int) Math.ceil(Math.min(y0, Math.min(y1, y2)) - 0.5));
-        int maxY = Math.min(height - 1, (int) Math.floor(Math.max(y0, Math.max(y1, y2)) - 0.5));
+        int minX = SoftwareTriangleBins.first(x0, x1, x2, left);
+        int maxX = SoftwareTriangleBins.last(x0, x1, x2, right);
+        int minY = SoftwareTriangleBins.first(y0, y1, y2, top);
+        int maxY = SoftwareTriangleBins.last(y0, y1, y2, bottom);
         if (minX > maxX || minY > maxY) return;
 
         GpuDepthState depth = mat.depthState();

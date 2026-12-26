@@ -1,0 +1,85 @@
+package cloud.oruto.scene3d;
+
+import cloud.oruto.scene3d.mesh.Mesh3d;
+import cloud.oruto.spi.gpu.GpuCullMode;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Paint-ordered triangle chains for independent 64 × 64 pixel color and depth regions.
+@NotNullByDefault
+final class SoftwareTriangleBins {
+    /// Tile side length in pixels.
+    static final int SIZE = 64;
+    /// Limits retained triangle references for meshes with extensive overdraw.
+    private static final int LIMIT = 1 << 20;
+    /// Pixel dimensions and row pitch in tiles.
+    int width, height, pitch;
+    /// Nonempty tile indices and their first entries.
+    int[] active = new int[0], head = new int[0];
+    /// Index-buffer offset and successor per entry.
+    int[] face = new int[256], next = new int[256];
+    /// Number of live tiles.
+    int count;
+    /// Next unclaimed tile, shared by the caller and helpers.
+    final AtomicInteger cursor = new AtomicInteger();
+
+    /// Returns the signed screen area, or zero for a culled or degenerate face.
+    static double visibleArea(float x0, float y0, float x1, float y1, float x2, float y2, GpuCullMode cull) {
+        // A positive result is front facing in the Y-down viewport.
+        double area = ((double) y1 - y0) * ((double) x2 - x0) - ((double) x1 - x0) * ((double) y2 - y0);
+        if (Math.abs(area) < 1e-6f || (cull == GpuCullMode.BACK && area < 0)
+                || (cull == GpuCullMode.FRONT && area > 0)) return 0;
+        return area;
+    }
+
+    /// First potentially covered pixel center.
+    static int first(float a, float b, float c, int limit) {
+        return Math.max(limit, (int) Math.ceil(Math.min(a, Math.min(b, c)) - 0.5));
+    }
+
+    /// Last potentially covered pixel center.
+    static int last(float a, float b, float c, int limit) {
+        return Math.min(limit, (int) Math.floor(Math.max(a, Math.max(b, c)) - 0.5));
+    }
+
+    /// Bins projected faces in reverse order. False requests the streaming fallback.
+    boolean build(Mesh3d mesh, float[] vertices, int stride, GpuCullMode cull, int w, int h) {
+        width = w;
+        height = h;
+        pitch = Math.ceilDiv(w, SIZE);
+        int n = pitch * Math.ceilDiv(h, SIZE);
+        if (head.length < n) {
+            head = new int[n];
+            active = new int[n];
+        }
+        Arrays.fill(head, 0, n, -1);
+        count = 0;
+        int used = 0;
+        for (int i = mesh.indexCount() - 3; i >= 0; i -= 3) {
+            int a = mesh.indexAt(i) * stride, b = mesh.indexAt(i + 1) * stride, c = mesh.indexAt(i + 2) * stride;
+            float x0 = vertices[a], x1 = vertices[b], x2 = vertices[c];
+            float y0 = vertices[a + 1], y1 = vertices[b + 1], y2 = vertices[c + 1];
+            if (visibleArea(x0, y0, x1, y1, x2, y2, cull) == 0) continue;
+            int l = first(x0, x1, x2, 0), r = last(x0, x1, x2, w - 1);
+            int t = first(y0, y1, y2, 0), btm = last(y0, y1, y2, h - 1);
+            if (l > r || t > btm) continue;
+            for (int y = t / SIZE; y <= btm / SIZE; y++) {
+                for (int x = l / SIZE; x <= r / SIZE; x++) {
+                    if (used == face.length) {
+                        if (used == LIMIT) return false;
+                        face = Arrays.copyOf(face, used * 2);
+                        next = Arrays.copyOf(next, used * 2);
+                    }
+                    int tile = y * pitch + x;
+                    if (head[tile] < 0) active[count++] = tile;
+                    next[used] = head[tile];
+                    face[used] = i;
+                    head[tile] = used++;
+                }
+            }
+        }
+        cursor.set(0);
+        return count >= 8;
+    }
+}
