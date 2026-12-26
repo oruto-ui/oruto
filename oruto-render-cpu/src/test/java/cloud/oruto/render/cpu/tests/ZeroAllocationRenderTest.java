@@ -77,7 +77,8 @@ class ZeroAllocationRenderTest {
     /// Excludes all fixture construction, counter initialization and assertions.
     private static void measure(ThreadMXBean bean, CpuRenderer renderer, Scene scene,
                                 RenderResources resources, CpuRenderTarget target) {
-        for (int i = 0; i < 300; i++) renderer.render(scene, target, resources);
+        // Allow late compilation of the traversal and transform stacks before sampling the render thread.
+        for (int i = 0; i < 1200; i++) renderer.render(scene, target, resources);
         long before = bean.getCurrentThreadAllocatedBytes();
         for (int i = 0; i < 30; i++) renderer.render(scene, target, resources);
         long allocated = bean.getCurrentThreadAllocatedBytes() - before;
