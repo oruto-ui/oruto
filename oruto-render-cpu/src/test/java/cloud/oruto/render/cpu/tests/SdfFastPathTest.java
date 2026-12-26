@@ -80,6 +80,24 @@ class SdfFastPathTest {
         }
     }
 
+    /// Incremental rows must resolve repeated seams and hard-stop ties like the direct projection.
+    @Test
+    void steppedGradientBoundaries() {
+        var stops = List.of(new ColorStop(0, Color.BLACK), new ColorStop(0.5f, Color.WHITE),
+                new ColorStop(0.5f, Color.BLACK), new ColorStop(1, Color.WHITE));
+        var rect = new Rect(0, 0, 96, 96);
+        var reference = Path.builder().addRect(rect).build();
+        for (var spread : GradientSpread.values()) {
+            for (var end : List.of(new Point(9, 9), new Point(-8, 0), new Point(0.001f, 0.002f),
+                    new Point(40, 30), new Point(1024, 0))) {
+                var paint = Gradient.linear(Point.ZERO, end, stops, spread, GradientInterpolation.LINEAR_SRGB);
+                var list = DisplayList.record(c -> c.fillRect(rect, paint));
+                var path = DisplayList.record(c -> c.fillPath(reference, FillRule.NON_ZERO, paint));
+                assertArrayEquals(render(path), render(list));
+            }
+        }
+    }
+
     /// Thin borders retain their coverage when both edges fall inside one pixel.
     @Test
     void subpixelBorders() {

@@ -218,6 +218,7 @@ final class TileCompositor {
             for (int y = a; y < rows; y++) {
                 int p = ((y - y0) * width + l - x0) * 4;
                 double ly = t.e[i] * (y + 0.5) + t.f[i];
+                if (brush.copyLinearRow(dst, p, l, r, t.a[i], t.c[i], ly)) continue;
                 for (int x = l; x < r; x++, p += 4) {
                     int q = brush.index(t.a[i] * (x + 0.5) + t.c[i], ly);
                     dst[p] = rgba[q];

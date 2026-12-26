@@ -119,6 +119,35 @@ public final class BrushEvaluator {
         samples[i + 3] = a;
     }
 
+    /// Steps a fully covered opaque linear ramp, falling back for large or ill-conditioned projections.
+    public boolean copyLinearRow(float[] dst, int p, int left, int right, double sx, double tx, double py) {
+        if (radial || right - left < 8 || right - left > 256) return false;
+        double vertical = (py - y) * dy;
+        double extent = Math.abs(dx) * (Math.abs(sx) * right + Math.abs(tx) + Math.abs(x));
+        if (!(extent + Math.abs(vertical) <= 8192)) return false;
+        double step = sx * dx * 1024;
+        double t = (((left + 0.5) * sx + tx - x) * dx + vertical) * 1024;
+        for (int px = left; px < right; px++, t += step, p += 4) {
+            double nearest = Math.rint(t);
+            int k = (int) nearest;
+            int q;
+            // At most 256 additions below 2^23 stay within 1e-6 of the original
+            // projection. Recompute ties and wrap seams in the original coordinates.
+            if (Math.abs(nearest - t) >= 0.499999 || (spread == GradientSpread.REPEAT && (k & 1023) == 0)) {
+                q = index((px + 0.5) * sx + tx, py);
+            } else if (spread == GradientSpread.REFLECT) {
+                q = 4 * (1024 - Math.abs((k & 2047) - 1024));
+            } else {
+                q = 4 * (spread == GradientSpread.REPEAT ? k & 1023 : Math.clamp(k, 0, 1024));
+            }
+            dst[p] = samples[q];
+            dst[p + 1] = samples[q + 1];
+            dst[p + 2] = samples[q + 2];
+            dst[p + 3] = 1;
+        }
+        return true;
+    }
+
     /// Returns a four-channel offset for a local sample.
     public int index(double px, double py) {
         if (spread == null) return 0;
