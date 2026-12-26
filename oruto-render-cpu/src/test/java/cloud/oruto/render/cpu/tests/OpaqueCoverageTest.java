@@ -1,6 +1,7 @@
 package cloud.oruto.render.cpu.tests;
 
 import cloud.oruto.base.color.Color;
+import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.render.cpu.*;
 import cloud.oruto.scene.*;
@@ -14,6 +15,37 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Compares root occlusion with the same draws inside a full-surface clip.
 @NotNullByDefault
 class OpaqueCoverageTest {
+    /// Constant tiles match full per-pixel compositing on partial edges and padded rows.
+    @Test
+    void uniformPaintStacks() {
+        int w = 75, h = 43, stride = w * 4 + 7;
+        var bounds = new Rect(0, 0, w, h);
+        var clear = Color.srgb(0.59f, 0.29f, 0.85f, 0.37f);
+        var renderer = new CpuRenderer();
+        byte[] data = new byte[stride * h], reference = new byte[data.length];
+        for (boolean covered : new boolean[]{false, true}) {
+            var list = DisplayList.record(c -> {
+                if (covered) c.fillRect(bounds, WHITE);
+                for (int i = 0; i < 5; i++) {
+                    c.fillRect(bounds, Brush.solid(Color.srgb(0.07f, i / 6f, 0.39f, 0.31f)));
+                }
+            });
+            var clipped = DisplayList.record(c -> c.withClip(bounds, v -> v.drawDisplayList(list)));
+            for (var mode : CpuAlphaMode.values()) {
+                for (var order : CpuPixelFormat.values()) {
+                    for (var space : new ColorSpace[]{ColorSpace.LINEAR_SRGB, ColorSpace.SRGB}) {
+                        var a = CpuRenderTarget.of(MemorySegment.ofArray(data), w, h, stride, order, mode, space);
+                        var b = CpuRenderTarget.of(MemorySegment.ofArray(reference), w, h, stride, order, mode, space);
+                        renderer.renderDisplayList(list, clear, 1, a, RenderResources.EMPTY);
+                        renderer.renderDisplayList(clipped, clear, 1, b, RenderResources.EMPTY);
+                        assertArrayEquals(reference, data);
+                        assertEquals(0, data[stride - 1]);
+                    }
+                }
+            }
+        }
+    }
+
     /// Open scopes, fractional boundaries and filters must preserve the destination they read.
     @Test
     void nestedDrawsAndPartialTiles() {

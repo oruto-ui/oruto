@@ -60,8 +60,40 @@ final class TileCompositor {
         int tile = y * bins.pitch + x;
         if (bins.backdrop.owner(tile) != tile) return;
         int w = bins.backdrop.width(tile), h = bins.backdrop.height(tile);
+        if (bins.backdrop.margin(tile) == 0 && uniform(target, tile, x * 32, y * 32, w, h)) return;
         renderTile(x * 32, y * 32, tile, w, h);
         write(target, x * 32, y * 32, w, h);
+    }
+
+    /// Collapses a tile containing only full, constant source-over draws to one output pixel.
+    private boolean uniform(TileOutput target, int tile, int x, int y, int w, int h) {
+        int right = Math.min(x + w, target.width), bottom = Math.min(y + h, target.height);
+        int head = bins.head[tile];
+        float[] color = background.samples;
+        for (int entry = head; entry >= 0; entry = bins.next[entry]) {
+            int i = bins.index[entry];
+            if (i < 0 || t.kind(i) != BOX || t.first[i] >= 0 || t.border[i] != 0) return false;
+            float[] ink = t.paint[i].samples;
+            if (ink.length != 4) return false;
+            if (entry == head && bins.covered[tile]) {
+                color = ink;
+            } else {
+                if (t.scale[i] == 0 || !t.interior(i, x, y, right, bottom)) return false;
+                if (color != source) {
+                    System.arraycopy(color, 0, source, 0, 4);
+                    color = source;
+                }
+                Blender.over(color, 0, ink, 0, 1);
+            }
+        }
+        encodeRow(target, color, 0, 4);
+        int bytes = (right - x) * 4;
+        for (int n = 4; n < bytes; n *= 2) System.arraycopy(row, 0, row, n, Math.min(n, bytes - n));
+        long offset = target.offset + (long) y * target.stride + x * 4L;
+        for (int j = y; j < bottom; j++, offset += target.stride) {
+            MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, offset, bytes);
+        }
+        return true;
     }
 
     /// Drops the last borrowed source.
@@ -923,20 +955,23 @@ final class TileCompositor {
         }
     }
 
+    /// Encodes the requested number of bytes in the target layout.
+    private void encodeRow(TileOutput target, float[] data, int p, int bytes) {
+        switch (target.alpha) {
+            case OPAQUE -> opaqueRow(data, p, bytes, target.red, target.srgb);
+            case PREMULTIPLIED -> associatedRow(data, p, bytes, target.red, target.srgb);
+            case STRAIGHT -> straightRow(data, p, bytes, target.red, target.srgb);
+        }
+    }
+
     /// Copies only the central output rectangle to the borrowed strided target.
     private void write(TileOutput target, int x, int y, int w, int h) {
-        int red = target.red;
-        boolean srgb = target.srgb;
         int bytes = Math.min(w, target.width - x) * 4;
         if (row.length < bytes) row = new byte[bytes];
         var data = layers[0];
         for (int j = y; j < Math.min(y + h, target.height); j++) {
             int p = 4 * ((j - y0) * width + x - x0);
-            switch (target.alpha) {
-                case OPAQUE -> opaqueRow(data, p, bytes, red, srgb);
-                case PREMULTIPLIED -> associatedRow(data, p, bytes, red, srgb);
-                case STRAIGHT -> straightRow(data, p, bytes, red, srgb);
-            }
+            encodeRow(target, data, p, bytes);
             MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, target.offset + (long) j * target.stride + x * 4L, bytes);
         }
     }
