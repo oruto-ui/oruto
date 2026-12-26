@@ -53,7 +53,8 @@ final class GlyphMasks implements LineSegmentSink {
 
         /// Applies the three-tap horizontal filter with the renderer's byte rounding.
         int filter(int p) {
-            return Math.round(63.75f * (sample(p - 1) + 2 * sample(p) + sample(p + 1)));
+            int sum = (samples[p - 1] & 255) + 2 * (samples[p] & 255) + (samples[p + 1] & 255);
+            return (sum + 2) >>> 2;
         }
     }
 

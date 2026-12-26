@@ -112,6 +112,29 @@ class GlyphMaskTest {
         }
     }
 
+    /// Match uncached LCD filtering at the same device coordinates as the canonical mask.
+    @Test
+    void lcdCoverageRounding() {
+        var text = GlyphRun.of(FONT, 12, new int[]{1}, new float[]{0}, new float[]{0}, new Rect(0, -12, 5, 13));
+        var renderer = new CpuRenderer();
+        var provider = new Outlines();
+        var cached = new RenderResources(id -> null, provider);
+        var direct = new RenderResources(id -> null, new Outlines()::emitOutline);
+        byte[] expected = new byte[192 * 192 * 4], actual = new byte[expected.length];
+        var source = target(MemorySegment.ofArray(expected), 192, 192);
+        var result = target(MemorySegment.ofArray(actual), 192, 192);
+        for (var layout : new SubpixelLayout[]{SubpixelLayout.RGB_HORIZONTAL, SubpixelLayout.BGR_HORIZONTAL}) {
+            renderer.configureText(layout, GlyphHintingMode.NONE);
+            for (int j = 0; j < 33; j++) {
+                float offset = 96 + j / 33f;
+                var list = DisplayList.record(c -> c.drawGlyphRun(text, offset, offset, WHITE));
+                renderer.renderDisplayList(list, Color.BLACK, 1, source, direct);
+                renderer.renderDisplayList(list, Color.BLACK, 1, result, cached);
+                assertArrayEquals(expected, actual);
+            }
+        }
+    }
+
     /// Missing outlines are retried and live fonts can invalidate cached results.
     @Test
     void lifetimeAndVariations() {
