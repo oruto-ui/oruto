@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-/// Asynchronous binary resources for browser-hosted Web Images.
+/// Binary resource transfers for browser-hosted Web Images.
 @NotNullByDefault
 public final class WasmResources {
     /// Static operations only.
@@ -23,6 +23,30 @@ public final class WasmResources {
                 data -> onLoad.accept(data.asString().getBytes(StandardCharsets.ISO_8859_1)),
                 error -> onError.accept(error.asString()));
     }
+
+    /// Requests a browser download with a suggested file name. Call during a user action.
+    /// The browser receives a snapshot of the bytes and decides whether to save the file.
+    public static void download(String filename, String mimeType, byte[] data) {
+        save(Objects.requireNonNull(filename), Objects.requireNonNull(mimeType), Objects.requireNonNull(data));
+    }
+
+    /// Keeps the object URL alive until the browser can start the download.
+    @JS.Coerce
+    @JS(args = {"filename", "mimeType", "data"}, value = """
+            const blob = new Blob([new Uint8Array(data)], {type: mimeType});
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            try {
+                link.download = filename;
+                link.href = url;
+                document.body.append(link);
+                link.click();
+            } finally {
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 30000);
+            }
+            """)
+    private static native void save(String filename, String mimeType, byte[] data);
 
     /// Carries each octet in one code unit, bounding the argument count of fromCharCode.
     @JS(args = {"url", "loaded", "failed"}, value = """

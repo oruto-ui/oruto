@@ -17,7 +17,7 @@ Open [localhost:8000](http://localhost:8000/) in a browser with WasmGC and WebAs
 
 Try Controls, Collections, Charts, Graphics & Motion and Overview. Drag a curve handle or the glass lens and compare motion presets. Toggle a form setting, browse the catalog and return to Controls to see the retained state. The sidebar switches between light and dark themes.
 
-The browser gallery uses one English-language window and one bundled font. Dialogs stay on the canvas. The inspector and PDF export require the desktop application. Text fields accept direct keystrokes and native browser composition. While editing, a temporary DOM input tracks the caret for the IME candidate window. Password fields disable composition and selection sharing.
+The browser gallery uses one English-language window and one bundled font. Dialogs stay on the canvas. Use the export button on a chart to download a single-page PDF with embedded font subsets. The browser export skips stream compression to avoid native zlib. The inspector requires the desktop application. Text fields accept direct keystrokes and native browser composition. While editing, a temporary DOM input tracks the caret for the IME candidate window. Password fields disable composition and selection sharing.
 
 ## Verification
 
@@ -27,7 +27,7 @@ Use Node.js 24 or newer and Chrome, Chromium or Edge. Set `CHROME_BIN` if the ex
 ./gradlew :examples:gallery:browserSmoke :oruto-wasm-smoke:wasmSmoke --configuration-cache
 ```
 
-The gallery checks run the compiled application in temporary browser profiles. They check navigation, theme changes, text and composition events, clipboard events, form state, device scale, resizing and teardown. They also exercise missing and malformed fonts. The separate renderer check verifies every pixel of two frames on the JVM and in Node.js. Regular `check` compiles the browser entry point and runs JVM tests without requiring GraalVM or a browser.
+The gallery checks run the compiled application in temporary browser profiles. They check navigation, theme changes, text and composition events, clipboard events, form state, device scale, resizing and teardown. They also exercise missing and malformed fonts and validate a chart download in memory. The separate renderer check verifies every pixel of two frames on the JVM and in Node.js. Regular `check` compiles the browser entry point and runs JVM tests without requiring GraalVM or a browser.
 
 ## Embedding
 

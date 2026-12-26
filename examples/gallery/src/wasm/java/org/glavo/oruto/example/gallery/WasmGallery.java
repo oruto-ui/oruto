@@ -18,7 +18,6 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.ToastHost;
-import org.glavo.oruto.widgets.ToastRequest;
 import org.glavo.oruto.widgets.theme.Theme;
 import org.glavo.oruto.widgets.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -45,11 +44,11 @@ public final class WasmGallery {
                 .with(Environment.LOCALE, state.messages().locale())
                 .with(Theme.KEY, Theme.dynamic(state.theme));
         session.setBackgroundColor(state.theme.peek().palette().canvas());
-        session.mount(ToastHost.of(state.toasts, content(state)), environment);
+        session.mount(ToastHost.of(state.toasts, content(state, fonts)), environment);
     }
 
     /// Keeps transient controls within the window and retains model state across room changes.
-    private static Widget content(GalleryState state) {
+    private static Widget content(GalleryState state, FontFallbackChain fonts) {
         var overlays = ControlsPage.overlays(state);
         var workspace = Switch.of(state.page, page -> {
             if (page == GalleryState.PAGE_COLLECTIONS) return CollectionsPage.build(state);
@@ -57,7 +56,7 @@ public final class WasmGallery {
                 case GalleryState.PAGE_CONTROLS -> ControlsPage.build(state, overlays, null,
                         owner -> overlays.preview().open());
                 case GalleryState.PAGE_CHARTS -> ChartsPage.build(state, scene ->
-                        state.toasts.show(ToastRequest.info("PDF export requires the desktop gallery.")));
+                        WasmChartExport.download(scene, fonts, state));
                 case GalleryState.PAGE_GRAPHICS -> GraphicsPage.browser(state);
                 default -> OverviewPage.browser(state);
             };

@@ -34,6 +34,36 @@ async function probe(canvas, context, frame) {
         pointer("pointerup", x, y);
     }
 
+    // Intercept the download request so the smoke test never saves a file on the host.
+    async function exportChart() {
+        let download;
+        const capture = event => {
+            const link = event.target;
+            if (!(link instanceof HTMLAnchorElement) || !link.download) return;
+            event.preventDefault();
+            download = {name: link.download, blob: fetch(link.href).then(response => response.blob())};
+        };
+        document.addEventListener("click", capture, true);
+        try {
+            click(188, 1033);
+            await waitFor("chart download", () => download !== undefined);
+            const blob = await download.blob;
+            if (download.name !== "oruto-chart-export.pdf" || blob.type !== "application/pdf") {
+                throw new Error("Incorrect chart download metadata.");
+            }
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            // Decode one byte per code unit to validate the cross-reference offset.
+            const pdf = new TextDecoder("latin1").decode(bytes);
+            const trailer = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(pdf);
+            if (!pdf.startsWith("%PDF-") || !trailer || !pdf.startsWith("xref", Number(trailer[1]))
+                || !pdf.includes("/FontFile2") || !pdf.includes("/ToUnicode")) {
+                throw new Error(`Invalid chart PDF (${bytes.length} bytes).`);
+            }
+        } finally {
+            document.removeEventListener("click", capture, true);
+        }
+    }
+
     async function graphics() {
         const green = (x, y) => {
             const [r, g, b] = pixel(x, y);
@@ -86,6 +116,7 @@ async function probe(canvas, context, frame) {
         click(y);
         await waitFor(page, () => selected(y));
         pages.add(workspace());
+        if (page === "Charts") await exportChart();
         if (page === "Graphics") await graphics();
     }
     if (pages.size !== rooms.length + 1) throw new Error("Expected distinct gallery rooms.");
