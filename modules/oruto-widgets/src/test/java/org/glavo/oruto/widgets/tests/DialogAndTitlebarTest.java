@@ -21,6 +21,7 @@ import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.Dialog;
 import org.glavo.oruto.widgets.Titlebar;
 import org.glavo.oruto.widgets.theme.PlatformEtiquette;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -42,6 +43,12 @@ class DialogAndTitlebarTest {
         private TitlebarMode mode = TitlebarMode.SYSTEM;
         /// Installed hit resolver.
         private @Nullable BiFunction<Float, Float, NonClientHitRegion> handler;
+
+        /// Commands received from client-drawn buttons.
+        private final List<NonClientHitRegion> commands = new ArrayList<>();
+
+        /// Records button activations in order.
+        @Override public void activateCaptionButton(NonClientHitRegion button) { commands.add(button); }
 
         /// Records mode transitions.
         @Override public void setTitlebarMode(TitlebarMode mode) { this.mode = mode; }
@@ -77,6 +84,21 @@ class DialogAndTitlebarTest {
             }
             assertNull(adapter.handler);
             assertEquals(TitlebarMode.SYSTEM, adapter.mode);
+        }
+    }
+
+    /// Both pointer and semantic activations use the host unless the application overrides a command.
+    @Test void titlebarCommands() {
+        var adapter = new Caption();
+        var closes = new AtomicInteger();
+        try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
+            var bar = Titlebar.of("Test").bind(adapter).onClose(closes::incrementAndGet);
+            h.mount(Column.create().children(bar), Environment.empty().with(PlatformEtiquette.KEY, PlatformEtiquette.MACOS));
+            h.click(requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Minimize")));
+            h.performAction(requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Maximize")), SemanticAction.CLICK);
+            h.click(requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Close")));
+            assertEquals(List.of(NonClientHitRegion.MINIMIZE_BUTTON, NonClientHitRegion.MAXIMIZE_BUTTON), adapter.commands);
+            assertEquals(1, closes.get());
         }
     }
 

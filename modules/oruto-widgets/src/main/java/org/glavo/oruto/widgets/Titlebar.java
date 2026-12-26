@@ -38,11 +38,11 @@ public final class Titlebar extends Component {
     /// Suffix content.
     private @Nullable Widget trailing;
     /// Minimize action for keyboard and semantic activation.
-    private Runnable minimize = () -> {};
+    private Runnable minimize = () -> activate(NonClientHitRegion.MINIMIZE_BUTTON);
     /// Maximize or restore action.
-    private Runnable maximize = () -> {};
+    private Runnable maximize = () -> activate(NonClientHitRegion.MAXIMIZE_BUTTON);
     /// Window close request.
-    private Runnable close = () -> {};
+    private Runnable close = () -> activate(NonClientHitRegion.CLOSE_BUTTON);
     /// Whether the maximize command should show its restore glyph.
     private final Signal<Boolean> maximized = Signal.of(false);
     /// Interactive minimize bounds.
@@ -85,6 +85,11 @@ public final class Titlebar extends Component {
         checkMutation();
         maximized.set(value);
         return this;
+    }
+
+    /// Delegates to the host when the application has not supplied its own command.
+    private void activate(NonClientHitRegion button) {
+        if (capability != null) capability.activateCaptionButton(button);
     }
 
     /// Registers the minimize command.

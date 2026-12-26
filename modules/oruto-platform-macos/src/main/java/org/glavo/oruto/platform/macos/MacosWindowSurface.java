@@ -18,6 +18,15 @@ import static org.glavo.oruto.platform.macos.internal.MacosObjc.*;
 @NotNullByDefault
 @SuppressWarnings("try")
 final class MacosWindowSurface extends MacosSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability, NativeViewHostCapability {
+    /// NSWindowStyleMaskTitled.
+    private static final long TITLED = 1L;
+    /// NSWindowStyleMaskClosable.
+    private static final long CLOSABLE = 1L << 1;
+    /// NSWindowStyleMaskMiniaturizable.
+    private static final long MINIATURIZABLE = 1L << 2;
+    /// NSWindowStyleMaskResizable.
+    private static final long RESIZABLE = 1L << 3;
+
     /// Outer window frame in desktop points.
     @Override public Rect screenBounds() {
         try (var scope = pool(); var a = java.lang.foreign.Arena.ofConfined()) {
@@ -83,7 +92,8 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
 
     /// Creates a hidden window positioned according to the descriptor's initial placement policy.
     MacosWindowSurface(MacosPlatformHost host, WindowDescriptor d) {
-        super(host,d.initialLogicalSize(),d.decorated() ? (d.resizable()?15L:7L) : 0L,false);
+        super(host, d.initialLogicalSize(), d.decorated()
+                ? TITLED | CLOSABLE | MINIATURIZABLE | (d.resizable() ? RESIZABLE : 0L) : 0L, false);
         setTitle(d.title());
         applyInitialPlacement(d.initialPlacement());
     }
@@ -150,6 +160,22 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
     @Override public void setTitle(String title) {
         try (var scope = pool()) { send(window,"setTitle:",str(title)); }
     }
+
+    /// Handles client-drawn caption commands without intercepting the widget's pointer events.
+    @Override public void activateCaptionButton(NonClientHitRegion button) {
+        if (lifecycleState() == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Surface closed");
+        switch (button) {
+            case MINIMIZE_BUTTON -> {
+                if ((number(window, "styleMask") & MINIATURIZABLE) != 0) send(window, "miniaturize:", NULL);
+            }
+            case MAXIMIZE_BUTTON -> {
+                if ((number(window, "styleMask") & RESIZABLE) != 0) send(window, "zoom:", NULL);
+            }
+            case CLOSE_BUTTON -> host.loop.post(listener::onCloseRequested);
+            case CLIENT, DRAG_AREA -> {}
+        }
+    }
+
     /// Shows or hides the window without destroying its contents.
     @Override public void setVisible(boolean visible) {
         if (visible) {
