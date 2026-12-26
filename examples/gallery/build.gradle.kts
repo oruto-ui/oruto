@@ -22,6 +22,20 @@ val generateI18n = tasks.register<GenerateI18nTask>("generateI18n") {
 
 sourceSets.main { java.srcDir(generateI18n) }
 
+// Keep the shared SVGs on the Web Image classpath without including desktop fonts.
+val logomarks = rootProject.layout.projectDirectory.dir("branding").asFileTree.matching {
+    include("oruto-logomark.svg", "oruto-logomark-dark.svg")
+}
+tasks.processResources {
+    from(logomarks) { into("org/glavo/oruto/example/gallery") }
+}
+val galleryBranding = tasks.register<Sync>("galleryBranding") {
+    from(tasks.processResources) {
+        include("**/oruto-logomark*.svg", "META-INF/native-image/**")
+    }
+    into(layout.buildDirectory.dir("generated/resources/branding"))
+}
+
 dependencies {
     testImplementation(project(":oruto-test"))
     i18nCompiler(project(":oruto-i18n"))
@@ -65,7 +79,7 @@ tasks.test {
 val buildWebImage = tasks.register<BuildWebImageTask>("buildWebImage") {
     group = "distribution"
     description = "Compile the browser-local gallery using GraalVM Web Image."
-    classpath.from(wasm.runtimeClasspath)
+    classpath.from(wasm.runtimeClasspath, galleryBranding)
     mainClass.set("org.glavo.oruto.example.gallery.WasmGallery")
     extraArgs.addAll("--add-modules", "org.graalvm.webimage.api")
     extraArgs.add("--initialize-at-build-time=org.glavo.oruto.text.unicode,org.glavo.oruto.font.TableTag")
@@ -98,6 +112,7 @@ val webDistributions = fontPolicies.associateWith { policy ->
         inputs.property("fontPolicy", policy)
         from(buildWebImage)
         from(webGpuAssets)
+        from(logomarks)
         from("src/wasm/web") {
             filesMatching("index.html") {
                 filter<org.apache.tools.ant.filters.ReplaceTokens>("tokens" to mapOf("fontPolicy" to policy))

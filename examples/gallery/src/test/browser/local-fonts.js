@@ -51,6 +51,12 @@ probe.beforeStartup = async frame => {
         if (probe.queries !== next) throw new Error("Duplicate request while loading.");
     }
     await until("font access prompt", ready, frame);
+    const mark = document.querySelector("#startup picture img");
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    await mark.decode();
+    if (!mark.currentSrc.endsWith(dark ? "oruto-logomark-dark.svg" : "oruto-logomark.svg")) {
+        throw new Error("Unexpected startup logomark: " + mark.currentSrc);
+    }
     assertBlocked();
     if (probe.queries || probe.reads.length) throw new Error("Prompted without an explicit request.");
     for (const failure of ["denied permission", "empty catalog", "invalid font"]) {

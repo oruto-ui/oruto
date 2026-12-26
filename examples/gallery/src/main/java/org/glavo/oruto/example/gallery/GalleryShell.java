@@ -521,7 +521,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     /// Uses native caption integration when available.
     private Widget buildHeader(Widget menus, Widget trailing, StudioMessages m) {
         var brand = Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                GalleryIcons.brandEmblem(22f),
+                GalleryIcons.brandEmblem(24f),
                 GalleryComponents.text(m.appTitle(), 14f, 700, false).maxLines(1));
         var leading = state.vertical() ? brand
                 : Row.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(

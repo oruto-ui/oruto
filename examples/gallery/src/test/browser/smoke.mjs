@@ -48,6 +48,8 @@ const unsupported = html.replace(/<script\b/i, tag =>
 const files = new Map([
     ["/index.html", ["text/html; charset=utf-8", page]],
     ["/unsupported.html", ["text/html; charset=utf-8", unsupported]],
+    ["/oruto-logomark.svg", ["image/svg+xml", readFileSync(join(root, "oruto-logomark.svg"))]],
+    ["/oruto-logomark-dark.svg", ["image/svg+xml", readFileSync(join(root, "oruto-logomark-dark.svg"))]],
     ["/fixture/ui", ["font/ttf", readFileSync(new URL(
         "../../main/resources/org/glavo/oruto/example/gallery/fonts/NotoSansMongolian-Regular.ttf", import.meta.url))]],
     ["/fixture/cjk", ["font/ttf", readFileSync(new URL("../../wasm/fonts/GallerySansCJK-Regular.ttf", import.meta.url))]],

@@ -251,10 +251,19 @@ async function probe(canvas, context, frame) {
     if (probe.localReads.slice(initialFonts.length).join() !== "Inter Variable,JetBrains Mono") {
         throw new Error("Expected one local font read per active role: " + probe.localReads);
     }
+    function checkLogomark(dark) {
+        const [r, g, b] = pixel(32, 12);
+        const ring = pixel(24, 24)[0];
+        if (r > 70 || g < 150 || b < 220 || (dark ? ring < 225 : ring > 45)) {
+            throw new Error(`Unexpected header logomark: macron ${r},${g},${b}, ring ${ring}`);
+        }
+    }
     click(22, canvas.clientWidth - 58);
     await waitFor("dark theme", () => pixel(90, 550)[0] < 100);
+    checkLogomark(true);
     click(22, canvas.clientWidth - 58);
     await waitFor("light theme", () => pixel(90, 550)[0] > 200);
+    checkLogomark(false);
     click(controls);
     await waitFor("return to Controls", () => selected(controls));
     if (syncEnabled()) throw new Error("Lost the form state while navigating.");

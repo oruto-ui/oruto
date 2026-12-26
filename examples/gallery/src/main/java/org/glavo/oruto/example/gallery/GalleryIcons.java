@@ -12,15 +12,20 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.Stroke;
+import org.glavo.oruto.svg.SvgDocument;
+import org.glavo.oruto.svg.SvgRenderOptions;
 import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Objects;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Bespoke 16px stroke icons and Spectrum 2 brand emblem used throughout Oruto Gallery.
+/// Stroke icons and the Oruto logomark used throughout the gallery.
 @NotNullByDefault
 final class GalleryIcons {
     /// Icon identifiers matching the nine gallery pages and shared toolbar actions.
@@ -74,7 +79,7 @@ final class GalleryIcons {
         return new IconView(icon, size, tint);
     }
 
-    /// Creates the rounded OKLab Spectrum 2 brand emblem.
+    /// Creates a theme-aware Oruto logomark.
     static Widget brandEmblem(float size) {
         return new BrandEmblem(size);
     }
@@ -310,9 +315,13 @@ final class GalleryIcons {
         }
     }
 
-    /// Spectrum 2 geometric brand mark using an OKLab gradient and clean orbit strokes.
+    /// Shared vector logomark with a white ring on dark surfaces.
     @NotNullByDefault
     private static final class BrandEmblem extends Widget implements OverlayPainter {
+        /// Mark for light surfaces.
+        private static final SvgDocument LIGHT = load("oruto-logomark.svg");
+        /// Mark for dark and high-contrast surfaces.
+        private static final SvgDocument DARK = load("oruto-logomark-dark.svg");
         /// Square logical edge length.
         private final float edge;
 
@@ -322,6 +331,22 @@ final class GalleryIcons {
             focusable(false);
         }
 
+        /// Parses each bundled mark once.
+        private static SvgDocument load(String name) {
+            try (var stream = Objects.requireNonNull(GalleryIcons.class.getResourceAsStream(name), name)) {
+                return SvgDocument.parse(stream);
+            } catch (IOException ex) {
+                throw new UncheckedIOException(ex);
+            }
+        }
+
+        /// Refreshes the mark when the gallery appearance changes.
+        @Override
+        protected void onMount() {
+            super.onMount();
+            watchPaint(() -> Theme.from(environment()).appearance());
+        }
+
         /// Reserves a square badge.
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
@@ -329,18 +354,11 @@ final class GalleryIcons {
             return LayoutMetrics.of(constrained.width(), constrained.height());
         }
 
-        /// Draws the indigo-violet gradient tile and luminous geometric mark.
+        /// Paints the mark using its original SVG colors.
         @Override
         public void paintOverlay(Canvas canvas, Rect area) {
-            float e = Math.min(area.width(), area.height());
-            if (e <= 0f) return;
-            var box = RoundedRect.of(0f, 0f, e, e, e * 0.28f);
-            canvas.fillRoundedRect(box, Gradient.linearOklab(0f, 0f, e, e,
-                    Color.argb8(0xff1455d8), Color.argb8(0xff6f42e8)));
-            canvas.strokeCircle(e * 0.50f, e * 0.50f, e * 0.24f, Math.max(1.5f, e * 0.11f),
-                    Brush.solid(Color.argb8(0xffffffff)));
-            canvas.fillCircle(e * 0.72f, e * 0.28f, Math.max(1.2f, e * 0.09f),
-                    Brush.solid(Color.argb8(0xff7ef7df)));
+            var mark = Theme.from(environment()).appearance() == ThemeAppearance.LIGHT ? LIGHT : DARK;
+            mark.paint(canvas, area, SvgRenderOptions.DEFAULT);
         }
     }
 }
