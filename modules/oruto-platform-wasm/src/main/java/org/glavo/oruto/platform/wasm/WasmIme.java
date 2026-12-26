@@ -32,6 +32,10 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
         binding = bind(canvas, dispatch);
     }
 
+    /// Moves keyboard focus and listeners to a fresh canvas without disturbing an active editor.
+    @JS(args = {"input"}, value = "return input.replaceCanvas();")
+    static native JSObject replaceCanvas(JSObject input);
+
     /// Replaces the active editor callback.
     @Override public void setListener(@Nullable Consumer<ImeEvent> listener) {
         if (!closed) this.listener = listener;
@@ -168,7 +172,8 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
                     dispatch({type: "focus", focused: false});
                 }, options);
             };
-            listen(canvas, options);
+            let canvasEvents = new AbortController();
+            listen(canvas, {signal: canvasEvents.signal});
             let editor;
             const remove = () => {
                 if (!field) return;
@@ -181,7 +186,18 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
             const input = {
                 focus, cancel, place,
                 position(left, top) { x = left; y = top; place(); },
-                close() { controller.abort(); remove(); input.selection = ""; },
+                replaceCanvas() {
+                    const focused = document.activeElement === canvas;
+                    const next = canvas.cloneNode(true);
+                    canvasEvents.abort();
+                    canvas.replaceWith(next);
+                    canvas = next;
+                    canvasEvents = new AbortController();
+                    listen(canvas, {signal: canvasEvents.signal});
+                    if (focused) focus();
+                    return next;
+                },
+                close() { canvasEvents.abort(); controller.abort(); remove(); input.selection = ""; },
                 configure(active, mode, multiline, correct, capitalize) {
                     remove();
                     input.selection = "";

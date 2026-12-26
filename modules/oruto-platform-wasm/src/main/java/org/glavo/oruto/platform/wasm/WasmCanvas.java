@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.wasm;
 
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.ime.ImeEventKind;
 import org.glavo.oruto.spi.surface.HostKeyAction;
@@ -9,6 +10,7 @@ import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.HostPointerAction;
 import org.glavo.oruto.spi.surface.HostPointerEvent;
 import org.glavo.oruto.spi.surface.HostPointerKind;
+import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import org.graalvm.webimage.api.JS;
 import org.graalvm.webimage.api.JSObject;
 import org.graalvm.webimage.api.JSString;
@@ -18,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /// Binds a browser canvas to one window in a GraalVM Web Image.
@@ -30,9 +33,11 @@ public final class WasmCanvas implements AutoCloseable {
     /// One bounded transfer band, reused synchronously across frames.
     private final int[] packed = new int[32 * 1024];
     /// DOM canvas retained while the application is mounted.
-    private final JSObject element;
+    private JSObject element;
     /// Canvas-local drawing context and reusable ImageData.
-    private final JSObject output;
+    private @Nullable JSObject output;
+    /// Prevents requesting multiple graphics contexts for the same canvas.
+    private @Nullable WasmWebGpu gpu;
     /// Single-threaded platform owning this canvas.
     private final WasmPlatformHost host;
     /// Window receiving DOM input.
@@ -40,7 +45,7 @@ public final class WasmCanvas implements AutoCloseable {
     /// Keyboard and editor binding for this canvas.
     private final WasmIme ime;
     /// Removes the DOM listeners and observers.
-    private final JSObject detach;
+    private JSObject detach;
     /// Prevents callbacks during teardown.
     private boolean closed;
 
@@ -52,7 +57,6 @@ public final class WasmCanvas implements AutoCloseable {
     /// Installs listeners after applying the initial device scale.
     private WasmCanvas(JSObject element) {
         this.element = element;
-        output = createOutput(element);
         host = new WasmPlatformHost(() -> (long) (now() * 1_000_000), WasmCanvas::schedule, this::present);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
@@ -66,6 +70,22 @@ public final class WasmCanvas implements AutoCloseable {
 
     /// Returns the window associated with this canvas.
     public WasmWindowSurface window() { return window; }
+
+    /// Requests WebGPU once, before the first software frame. The asset directory URL must
+    /// end in a slash and contain webgpu.js and oruto-shaders.json. The callback receives
+    /// null on failure or a ten-second startup timeout and is suppressed after close.
+    /// Request a full repaint on redraw.
+    /// Software fallback replaces a GPU-bound DOM canvas, preserving its attributes and Oruto input.
+    public void requestWebGpu(String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
+        host.checkThread();
+        if (closed || window.lifecycleState() == SurfaceLifecycleState.CLOSED
+                || gpu != null || output != null) {
+            throw new IllegalStateException("WebGPU requires a fresh canvas");
+        }
+        gpu = new WasmWebGpu(window, element, Objects.requireNonNull(baseUrl),
+                Objects.requireNonNull(ready), Objects.requireNonNull(redraw));
+        window.bindGpu(gpu);
+    }
 
     /// Layout uses CSS pixels, independently of the physical backing store.
     private Size size() {
@@ -106,6 +126,18 @@ public final class WasmCanvas implements AutoCloseable {
     /// Sends only damaged pixels. Bands span the canvas width whenever a row fits.
     private void present(long id, int width, int height, int stride, boolean bgra,
                          MemorySegment pixels, @Nullable IntRect damage) {
+        if (output == null) {
+            if (gpu != null) {
+                gpu.close();
+                // A DOM canvas cannot switch from a WebGPU context to a 2D context.
+                if (!supportsSoftware(element)) {
+                    detach.invoke();
+                    element = WasmIme.replaceCanvas(ime.binding);
+                    detach = listen(element, ime.binding, this::dispatch);
+                }
+            }
+            output = createOutput(element);
+        }
         int bandWidth = Math.min(width, packed.length);
         int bandHeight = Math.min(height, packed.length / bandWidth);
         int left = damage == null ? 0 : damage.x();
@@ -136,11 +168,10 @@ public final class WasmCanvas implements AutoCloseable {
         }
     }
 
-    /// Looks up a canvas capable of accepting software frames.
+    /// Looks up the canvas without selecting its graphics context.
     @JS(args = {"id"}, value = """
             const canvas = document.getElementById(id);
-            if (!(canvas instanceof HTMLCanvasElement) || !canvas.getContext("2d"))
-                throw new Error("No 2D canvas with ID " + id);
+            if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No canvas with ID " + id);
             return canvas;
             """)
     private static native JSObject find(JSString id);
@@ -164,8 +195,18 @@ public final class WasmCanvas implements AutoCloseable {
     @JS(args = {"tick"}, value = "requestAnimationFrame(() => tick());")
     private static native void schedule(Runnable tick);
 
+    /// A failed adapter request normally leaves the original canvas unclaimed.
+    @JS.Coerce
+    @JS(args = {"canvas"}, value = "return !!canvas.getContext('2d');")
+    private static native boolean supportsSoftware(JSObject canvas);
+
     /// Keeps the reusable transfer image private to the binding.
-    @JS(args = {"canvas"}, value = "return {context: canvas.getContext('2d'), image: null};")
+    @JS(args = {"canvas"}, value = """
+            const context = canvas.getContext("2d");
+            if (!context) throw new Error("Canvas 2D unavailable");
+            canvas.dataset.renderer = "cpu";
+            return {context, image: null};
+            """)
     private static native JSObject createOutput(JSObject canvas);
 
     /// Converts one premultiplied sRGB band to straight RGBA, clipping unused edge pixels.
@@ -219,6 +260,7 @@ public final class WasmCanvas implements AutoCloseable {
             const modifiers = e => +e.shiftKey | e.ctrlKey << 1 | e.altKey << 2 | e.metaKey << 3;
             const actions = {pointerdown: "DOWN", pointermove: "MOVE", pointerup: "UP",
                 pointercancel: "CANCEL", pointerenter: "ENTER", pointerleave: "LEAVE", wheel: "SCROLL"};
+            const active = new Map();
             const pointer = e => {
                 if (e.type === "pointerdown") {
                     e.preventDefault();
@@ -229,16 +271,30 @@ public final class WasmCanvas implements AutoCloseable {
                 const rect = canvas.getBoundingClientRect();
                 if (!rect.width || !rect.height) return;
                 const factor = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1;
-                dispatch({type: "pointer", action: actions[e.type], id: e.pointerId ?? 1,
+                const event = {type: "pointer", action: actions[e.type], id: e.pointerId ?? 1,
                     kind: e.pointerType === "touch" ? "TOUCH" : e.pointerType === "pen" ? "PEN" : "MOUSE",
                     x: (e.clientX - rect.left) * canvas.clientWidth / rect.width,
                     y: (e.clientY - rect.top) * canvas.clientHeight / rect.height,
                     dx: (e.deltaX || 0) * factor, dy: (e.deltaY || 0) * factor,
                     button: e.type === "pointerdown" || e.type === "pointerup" ? ([1, 4, 2, 8, 16][e.button] ?? 0) : 0,
-                    buttons: e.buttons, modifiers: modifiers(e)});
+                    buttons: e.buttons, modifiers: modifiers(e)};
+                if (e.type === "pointerdown" || (e.type === "pointermove" && active.has(event.id))) {
+                    active.set(event.id, event);
+                } else if (e.type === "pointerup" || e.type === "pointercancel") {
+                    active.delete(event.id);
+                }
+                dispatch(event);
             };
             for (const type of Object.keys(actions)) canvas.addEventListener(type, pointer, options);
-            return () => { observer.disconnect(); controller.abort(); };
+            return () => {
+                observer.disconnect();
+                controller.abort();
+                // A replacement canvas cannot inherit captures. End drags after the present callback.
+                for (const event of active.values()) {
+                    queueMicrotask(() => dispatch({...event, action: "CANCEL", button: 0, buttons: 0}));
+                }
+                active.clear();
+            };
             """)
     private static native JSObject listen(JSObject canvas, JSObject keyboard, Consumer<JSObject> dispatch);
 }

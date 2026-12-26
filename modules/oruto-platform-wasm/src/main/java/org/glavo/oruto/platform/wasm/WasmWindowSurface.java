@@ -28,6 +28,8 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     private @Nullable SurfaceEventListener listener;
     /// Browser editing is available only on a DOM-backed surface.
     private @Nullable WasmIme ime;
+    /// Pending or active browser graphics device.
+    private @Nullable WasmWebGpu gpu;
     /// Whether the page allows presentation.
     private boolean visible = true;
     /// Presentation availability, including zero-sized canvases.
@@ -70,6 +72,9 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
 
     /// Attaches the browser editor before the first session is mounted.
     void bindIme(WasmIme ime) { this.ime = ime; }
+
+    /// Keeps the GPU generation scoped to this surface, including pending requests.
+    void bindGpu(WasmWebGpu gpu) { this.gpu = gpu; }
 
     /// Exposes software presentation and optional browser editing.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
@@ -197,6 +202,10 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         host.checkThread();
         if (state == SurfaceLifecycleState.CLOSED) return;
         state = SurfaceLifecycleState.CLOSED;
+        if (gpu != null) {
+            gpu.close();
+            gpu = null;
+        }
         if (ime != null) {
             ime.close();
             ime = null;
