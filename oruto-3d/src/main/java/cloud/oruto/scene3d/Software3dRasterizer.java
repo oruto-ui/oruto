@@ -384,20 +384,20 @@ public final class Software3dRasterizer {
         float z2 = v[o2 + 2] * iw2;
 
         // Positive area corresponds to CCW front-facing triangles in Y-down screen coordinates.
-        float area = (y1 - y0) * (x2 - x0) - (x1 - x0) * (y2 - y0);
+        double area = ((double) y1 - y0) * ((double) x2 - x0) - ((double) x1 - x0) * ((double) y2 - y0);
         if (Math.abs(area) < 1e-6f) return;
         if (cull == GpuCullMode.BACK && area < 0f) return;
         if (cull == GpuCullMode.FRONT && area > 0f) return;
         float sign = area < 0f ? -1f : 1f;
-        float invArea = 1f / Math.abs(area);
+        double invArea = 1.0 / Math.abs(area);
         boolean include0 = inclusive(x1, y1, x2, y2, sign);
         boolean include1 = inclusive(x2, y2, x0, y0, sign);
         boolean include2 = inclusive(x0, y0, x1, y1, sign);
 
-        int minX = Math.max(0, (int) Math.floor(Math.min(x0, Math.min(x1, x2))));
-        int maxX = Math.min(width - 1, (int) Math.ceil(Math.max(x0, Math.max(x1, x2))));
-        int minY = Math.max(0, (int) Math.floor(Math.min(y0, Math.min(y1, y2))));
-        int maxY = Math.min(height - 1, (int) Math.ceil(Math.max(y0, Math.max(y1, y2))));
+        int minX = Math.max(0, (int) Math.ceil(Math.min(x0, Math.min(x1, x2)) - 0.5));
+        int maxX = Math.min(width - 1, (int) Math.floor(Math.max(x0, Math.max(x1, x2)) - 0.5));
+        int minY = Math.max(0, (int) Math.ceil(Math.min(y0, Math.min(y1, y2)) - 0.5));
+        int maxY = Math.min(height - 1, (int) Math.floor(Math.max(y0, Math.max(y1, y2)) - 0.5));
         if (minX > maxX || minY > maxY) return;
 
         float vx = viewDir.x(), vy = viewDir.y(), vz = viewDir.z();
@@ -409,21 +409,23 @@ public final class Software3dRasterizer {
         float lkg = keyLin.c1() * keyIntensity;
         float lkb = keyLin.c2() * keyIntensity;
 
+        // Reversing a shared edge negates the same coefficients, including its constant term.
+        double dx0 = ((double) y2 - y1) * sign, dy0 = ((double) x1 - x2) * sign;
+        double dx1 = ((double) y0 - y2) * sign, dy1 = ((double) x2 - x0) * sign;
+        double dx2 = ((double) y1 - y0) * sign, dy2 = ((double) x0 - x1) * sign;
+        double c0 = ((double) x2 * y1 - (double) x1 * y2) * sign + dx0 * (minX + 0.5);
+        double c1 = ((double) x0 * y2 - (double) x2 * y0) * sign + dx1 * (minX + 0.5);
+        double c2 = ((double) x1 * y0 - (double) x0 * y1) * sign + dx2 * (minX + 0.5);
         for (int py = minY; py <= maxY; py++) {
-            float cy = py + 0.5f;
+            double cy = py + 0.5;
+            double e0 = c0 + dy0 * cy, e1 = c1 + dy1 * cy, e2 = c2 + dy2 * cy;
             int rowBase = py * width;
-            for (int px = minX; px <= maxX; px++) {
-                float cx = px + 0.5f;
-                float e0 = ((y2 - y1) * (cx - x1) - (x2 - x1) * (cy - y1)) * sign;
-                if (e0 < 0f || (e0 == 0f && !include0)) continue;
-                float e1 = ((y0 - y2) * (cx - x2) - (x0 - x2) * (cy - y2)) * sign;
-                if (e1 < 0f || (e1 == 0f && !include1)) continue;
-                float e2 = ((y1 - y0) * (cx - x0) - (x1 - x0) * (cy - y0)) * sign;
-                if (e2 < 0f || (e2 == 0f && !include2)) continue;
-
-                float b0 = e0 * invArea;
-                float b1 = e1 * invArea;
-                float b2 = e2 * invArea;
+            for (int px = minX; px <= maxX; px++, e0 += dx0, e1 += dx1, e2 += dx2) {
+                if (e0 < 0 || e1 < 0 || e2 < 0) continue;
+                if ((e0 == 0 && !include0) || (e1 == 0 && !include1) || (e2 == 0 && !include2)) continue;
+                float b0 = (float) (e0 * invArea);
+                float b1 = (float) (e1 * invArea);
+                float b2 = (float) (e2 * invArea);
                 float z = b0 * z0 + b1 * z1 + b2 * z2;
                 if (z < 0f || z > 1f) continue;
 
