@@ -1,12 +1,15 @@
 package cloud.oruto.render.cpu.internal.sdf;
 
 import cloud.oruto.base.color.Color;
+import cloud.oruto.scene.ColorStop;
 import cloud.oruto.scene.GradientSpread;
 import cloud.oruto.scene.LinearGradient;
 import cloud.oruto.scene.RadialGradient;
 import cloud.oruto.scene.SolidBrush;
+import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.UnmodifiableView;
 
 /// Prepared paint with a reusable premultiplied linear color ramp.
@@ -20,6 +23,8 @@ public final class BrushEvaluator {
     public float @UnmodifiableView [] samples = solid;
     /// Gradient origin and projection.
     private double x, y, dx, dy;
+    /// True when every sample in the current ramp has unit alpha.
+    private boolean opaque;
     /// Radial distance replaces linear projection.
     private boolean radial;
     /// Outside-interval behavior or null for a constant.
@@ -36,6 +41,7 @@ public final class BrushEvaluator {
         } else if (paint instanceof SolidBrush brush) {
             storeLinear(solid, 0, brush.color());
         } else if (paint instanceof LinearGradient linear) {
+            opaque = allOpaque(linear.stops());
             radial = false;
             x = linear.start().x();
             y = linear.start().y();
@@ -50,6 +56,7 @@ public final class BrushEvaluator {
             samples = gradients.samples(linear.stops(), linear.interpolation());
         } else {
             var gradient = (RadialGradient) paint;
+            opaque = allOpaque(gradient.stops());
             radial = true;
             x = gradient.center().x();
             y = gradient.center().y();
@@ -58,7 +65,19 @@ public final class BrushEvaluator {
             spread = gradient.spread();
             samples = gradients.samples(gradient.stops(), gradient.interpolation());
         }
+        if (samples == solid) opaque = solid[3] == 1;
         key = paint;
+    }
+
+    /// Whether the brush replaces an unmasked destination at full coverage.
+    public boolean opaque() {
+        return opaque;
+    }
+
+    /// Unit alpha at both ends of every interval guarantees an opaque ramp.
+    private static boolean allOpaque(@Unmodifiable List<ColorStop> stops) {
+        for (int i = 0; i < stops.size(); i++) if (stops.get(i).color().alpha() != 1) return false;
+        return true;
     }
 
     /// Stores a color in linear premultiplied form without allocating for sRGB or linear inputs.

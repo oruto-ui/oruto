@@ -209,6 +209,20 @@ final class TileCompositor {
             }
             return;
         }
+        if (mask == null && brush.opaque()) {
+            for (int y = a; y < b; y++) {
+                int p = ((y - y0) * width + l - x0) * 4;
+                double ly = t.e[i] * (y + 0.5) + t.f[i];
+                for (int x = l; x < r; x++, p += 4) {
+                    int q = brush.index(t.a[i] * (x + 0.5) + t.c[i], ly);
+                    dst[p] = rgba[q];
+                    dst[p + 1] = rgba[q + 1];
+                    dst[p + 2] = rgba[q + 2];
+                    dst[p + 3] = 1;
+                }
+            }
+            return;
+        }
         for (int y = a; y < b; y++) {
             int p = (y-y0)*width+l-x0;
             double ly = t.e[i]*(y+0.5)+t.f[i];

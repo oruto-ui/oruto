@@ -12,7 +12,7 @@ import static cloud.oruto.render.cpu.internal.tile.CommandTable.*;
 final class TileBins {
     /// Per-tile chain head.
     int[] head = new int[64];
-    /// True if the first command overwrites the entire tile with an opaque solid.
+    /// True if the first command overwrites the entire tile with an opaque paint.
     boolean[] covered = new boolean[64];
     /// Live entries retained across all selected tiles.
     private int used;
@@ -126,7 +126,7 @@ final class TileBins {
             if (kind == END || kind == UNCLIP) scope++;
             if (kind == LAYER || kind == CLIP) scope--;
             boolean opaque = scope == 0 && kind == BOX && t.first[i] < 0 && t.border[i] == 0
-                    && t.scale[i] > 0 && t.paint[i].samples.length == 4 && t.paint[i].samples[3] == 1;
+                    && t.scale[i] > 0 && t.paint[i].opaque();
             if (kind == MESH) {
                 for (int p = t.last[i] - 8; p >= t.first[i]; p -= 8) {
                     add(t, ~p, Math.max(t.faces[p + 4], cmdL[i]), Math.max(t.faces[p + 5], cmdT[i]),
