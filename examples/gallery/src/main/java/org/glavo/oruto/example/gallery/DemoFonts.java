@@ -12,6 +12,7 @@ import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
 import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.spi.font.SystemFontProvider;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.text.FontFallbackChain;
@@ -107,6 +108,22 @@ public final class DemoFonts implements AutoCloseable {
         }
     }
 
+    /// Uses only in-memory faces on hosts without an installed font catalog.
+    DemoFonts(@Unmodifiable List<FontFace> faces, ResourceLifecycleTracker tracker) {
+        // Keep Latin text and digits on the primary face even when the emoji subset covers them.
+        var names = faces.stream().map(face -> Objects.requireNonNull(face.familyName())).toList();
+        provider = new SystemFontCatalog(List.of(), Map.of("system-ui", names, "sans-serif", names,
+                "serif", names, "monospace", names));
+        manager = new FontManager(provider, tracker);
+        try {
+            for (var face : faces) manager.registerFace(face);
+            chain = manager.resolveChain(List.of("system-ui"), 400, FontSlant.NORMAL, FontSynthesis.ALL, Locale.ROOT);
+        } catch (RuntimeException | Error failure) {
+            manager.close();
+            throw failure;
+        }
+    }
+
     /// Builds a CSS-like UI family stack retaining system-ui fallback for multilingual coverage.
     static @Unmodifiable List<String> familyStack(@Nullable String primary) {
         if (primary == null || primary.isBlank() || "system-ui".equals(primary)) {
@@ -180,10 +197,13 @@ public final class DemoFonts implements AutoCloseable {
 
     /// Reads and registers a local font file (TTF, OTF, TTC, OTC, WOFF, or WOFF2) without locking it on disk.
     @Unmodifiable List<String> loadFontFile(Path file) throws IOException {
-        byte[] bytes = Files.readAllBytes(file);
-        var collection = FontCollection.parse(MemorySegment.ofArray(bytes));
         @Nullable var fileName = file.getFileName();
-        String fallbackName = fileName == null ? "Custom Font" : fileName.toString();
+        return loadFontBytes(Files.readAllBytes(file), fileName == null ? "Custom Font" : fileName.toString());
+    }
+
+    /// Registers the faces and makes them available in the window's picker.
+    @Unmodifiable List<String> loadFontBytes(byte[] bytes, String fallbackName) {
+        var collection = FontCollection.parse(MemorySegment.ofArray(bytes));
         var discovered = new LinkedHashMap<String, FamilyAccumulator>();
         for (int i = 0; i < collection.faceCount(); i++) {
             var face = collection.face(i);
