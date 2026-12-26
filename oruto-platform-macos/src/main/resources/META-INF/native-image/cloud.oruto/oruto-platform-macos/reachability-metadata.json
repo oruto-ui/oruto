@@ -7,6 +7,7 @@
       {"returnType": "struct(struct(double, double), struct(double, double))", "parameterTypes": ["void*", "void*"]},
       {"returnType": "struct(struct(double, double), struct(double, double))", "parameterTypes": ["void*", "void*", "struct(struct(double, double), struct(double, double))"]},
       {"returnType": "struct(struct(double, double), struct(double, double))", "parameterTypes": ["void*", "void*", "struct(struct(double, double), struct(double, double))", "void*"]},
+      {"returnType": "struct(long long, long long, long long)", "parameterTypes": ["void*", "void*"]},
       {"returnType": "char", "parameterTypes": []},
       {"returnType": "char", "parameterTypes": ["void*", "void*"]},
       {"returnType": "char", "parameterTypes": ["void*", "void*", "long long"]},

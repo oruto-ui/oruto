@@ -39,7 +39,7 @@ public final class MacosObjc {
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "f","p","pp","ppp","pppp","ppl","pl","pd","pR","pRllb","plppb","pdpppb","plPldlpsll",
             "l","ll","s","d","b","bp","bpp","v","vp","vpp","vppp","vpppp","vl","vd","vb","vpb",
-            "vpl","vR","vRb","P","PP","PPp","R","RR","RRp","bl","pRlpp","ppP");
+            "vpl","vR","vRb","P","PP","PPp","R","RR","RRp","V","bl","pRlpp","ppP");
     /// Callback signatures include implicit parameters.
     private static final @Unmodifiable List<String> CALLBACKS = List.of(
             "bpp","bppp","vpp","vppp","ppp","pppP","pppl","lppp","lppP",
@@ -60,6 +60,7 @@ public final class MacosObjc {
             case 'P' -> POINT;
             case 'R' -> RECT;
             case 'N' -> RANGE;
+            case 'V' -> MemoryLayout.structLayout(JAVA_LONG, JAVA_LONG, JAVA_LONG);
             default -> throw new IllegalArgumentException("Unknown ABI code " + c);
         };
     }
@@ -78,6 +79,7 @@ public final class MacosObjc {
             case 'K' -> "struct(int, int)";
             case 'P' -> "struct(double, double)";
             case 'N' -> "struct(long long, long long)";
+            case 'V' -> "struct(long long, long long, long long)";
             case 'R' -> "struct(" + type('P') + ", " + type('P') + ")";
             default -> throw new IllegalArgumentException();
         };
@@ -130,8 +132,10 @@ public final class MacosObjc {
             });
             boolean intel = Set.of("amd64","x86_64").contains(System.getProperty("os.arch"));
             for (var code : MESSAGES) {
-                var address = symbol(intel && code.startsWith("R") ? "objc_msgSend_stret" : "objc_msgSend");
-                HANDLES.put(code, linker.downcallHandle(address, descriptor(full(code))));
+                var fd = descriptor(full(code));
+                boolean stret = intel && fd.returnLayout().orElse(ADDRESS).byteSize() > 16;
+                var address = symbol(stret ? "objc_msgSend_stret" : "objc_msgSend");
+                HANDLES.put(code, linker.downcallHandle(address, fd));
             }
             EXACT.putAll(HANDLES);
             HANDLES.replaceAll((key, handle) -> adapt(handle));
@@ -158,9 +162,13 @@ public final class MacosObjc {
     public static MemorySegment sel(String name) {
         return Native.SELECTORS.computeIfAbsent(name, n -> lookup("sel_registerName", n));
     }
+    /// Tests an optional selector without sending messages to a missing receiver.
+    public static boolean responds(MemorySegment receiver, String selectorName) {
+        return receiver.address() != 0 && (byte) msg("bp", receiver, "respondsToSelector:", sel(selectorName)) != 0;
+    }
     /// Dispatches a typed message including optional aggregate result storage.
     public static Object msg(String code, MemorySegment receiver, String name, Object... args) {
-        int n = code.startsWith("R") || code.startsWith("P") ? 1 : 0;
+        int n = code.startsWith("R") || code.startsWith("P") || code.startsWith("V") ? 1 : 0;
         var values = new Object[args.length + 2];
         if (n == 1) values[0] = args[0];
         values[n] = receiver;

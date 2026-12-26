@@ -1,6 +1,8 @@
 package cloud.oruto.platform.macos;
 
 import cloud.oruto.spi.nativeview.*;
+import cloud.oruto.platform.macos.internal.MacosBackdropMapper;
+import cloud.oruto.platform.macos.internal.MacosVersion;
 import java.lang.foreign.*;
 import static cloud.oruto.platform.macos.internal.MacosStructs.box;
 import org.jetbrains.annotations.*;
@@ -36,7 +38,8 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
 
     /// AppKit visual effect fallback is available on all supported systems.
     @Override public boolean isBackdropSupported(WindowBackdrop value) {
-        return value == WindowBackdrop.NONE || cls("NSVisualEffectView").address() != 0;
+        return value == WindowBackdrop.NONE || MacosBackdropMapper.isBackdropSupported(value, MacosVersion.current())
+                && cls("NSVisualEffectView").address() != 0;
     }
 
     /// Current material.
@@ -58,7 +61,7 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
                 var effect = (java.lang.foreign.MemorySegment)msg("pR", ptr(type, "alloc"), "initWithFrame:", frame);
                 if (glass.address() == 0) {
                     msg("vl", effect, "setBlendingMode:", 0L);
-                    msg("vl", effect, "setMaterial:", cloud.oruto.platform.macos.internal.MacosBackdropMapper.material(value));
+                    msg("vl", effect, "setMaterial:", MacosBackdropMapper.material(value, MacosVersion.current()));
                 }
                 msg("vl", effect, "setAutoresizingMask:", 18L);
                 msg("vl", view, "setAutoresizingMask:", 18L);
