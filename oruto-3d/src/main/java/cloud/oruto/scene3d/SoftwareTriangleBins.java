@@ -79,7 +79,6 @@ final class SoftwareTriangleBins {
                 }
             }
         }
-        cursor.set(0);
         return count >= 8;
     }
 }

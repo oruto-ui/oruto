@@ -57,6 +57,8 @@ public final class Software3dRasterizer {
 
     /// Scheduling and reusable face chains for one projected draw.
     private final RasterWorkers workers;
+    /// True when the projected mesh has a complete set of reusable face chains.
+    private boolean tiled;
     /// Per-tile face references in submission order.
     private final SoftwareTriangleBins tiles = new SoftwareTriangleBins();
     /// Mesh shared until every lane finishes the current draw.
@@ -160,6 +162,8 @@ public final class Software3dRasterizer {
             }
             if (visible) {
                 project(vertices, count, width, height);
+                tiled = workers.parallelism() > 1 && width * height >= 65536
+                        && tiles.build(mesh, vertices, CLIP_STRIDE, mat.cullMode(), width, height);
                 projectedIndex = index;
                 projectedRevision = draws.revision;
                 projectedWidth = width;
@@ -201,10 +205,10 @@ public final class Software3dRasterizer {
         }
     }
 
-    /// Shares the perspective divide across all faces referring to each vertex.
+    /// Replays prepared face chains or streams the projected triangles in mesh order.
     private void drawProjected(Mesh3d mesh, Material3d mat, int width, int height) {
-        if (workers.parallelism() > 1 && width * height >= 65536
-                && tiles.build(mesh, vertices, CLIP_STRIDE, mat.cullMode(), width, height)) {
+        if (tiled) {
+            tiles.cursor.set(0);
             tileMesh = mesh;
             tileMaterial = mat;
             try {
