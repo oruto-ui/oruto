@@ -97,4 +97,17 @@ class Software3dRasterizerTest {
         var cutout = Material3d.builder().lit(false).alphaCutoff(0.6f).build();
         assertEquals(0, frame(Color.TRANSPARENT, node.withMaterial(cutout))[36]);
     }
+
+    /// Closer translucent nodes draw last. Identical depths keep submission order.
+    @Test
+    void transparentOrder() {
+        var mesh = quad(false);
+        var red = Node3d.of("red", mesh, material(Color.srgb(1, 0, 0, 0.5f), true), Mat4.IDENTITY);
+        var blue = Node3d.of("blue", mesh, material(Color.srgb(0, 0, 1, 0.5f), true), Mat4.IDENTITY);
+        var expected = frame(Color.TRANSPARENT, red, blue);
+        var near = blue.withTransform(Mat4.translation(0, 0, 0.25f));
+        assertArrayEquals(expected, frame(Color.TRANSPARENT, near, red));
+        assertArrayEquals(expected, frame(Color.TRANSPARENT, red, near));
+        assertNotEquals(expected[0], frame(Color.TRANSPARENT, blue, red)[0]);
+    }
 }

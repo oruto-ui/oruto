@@ -12,9 +12,7 @@ import cloud.oruto.spi.gpu.GpuTopology;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -41,10 +39,8 @@ public final class Software3dRasterizer {
     private float[] polyA = new float[CLIP_STRIDE * 6];
     /// Secondary clip polygon buffer.
     private float[] polyB = new float[CLIP_STRIDE * 6];
-    /// Reusable node sorting lists.
-    private final List<Node3d> opaque = new ArrayList<>();
-    /// Translucent nodes sorted back-to-front.
-    private final List<SortItem> translucent = new ArrayList<>();
+    /// Opaque indices at the front and depth-sorted translucent indices at the back.
+    private long[] order = new long[16];
     /// Reusable normal matrix vec4 rows buffer (12 floats = 48 bytes).
     private final float[] nrmBuf = new float[12];
     /// Segment view over {@link #nrmBuf} for zero-allocation {@link Mat4#writeNormalRows}.
@@ -97,21 +93,21 @@ public final class Software3dRasterizer {
         Mat4 vp = camera.viewProjectionMatrix(aspect);
         Vec3 camPos = camera.position();
 
-        opaque.clear();
-        translucent.clear();
         List<Node3d> nodes = scene.nodes();
+        int opaque = 0, translucent = nodes.size();
+        if (order.length < nodes.size()) order = new long[nodes.size()];
         for (int i = 0; i < nodes.size(); i++) {
             Node3d node = nodes.get(i);
             if (!node.visible()) continue;
             if (node.material().transparent()) {
-                Vec3 center = node.worldBounds().center();
-                float distSq = center.sub(camPos).lengthSquared();
-                translucent.add(new SortItem(node, distSq));
+                float distance = node.worldBounds().center().sub(camPos).lengthSquared();
+                // Nonnegative float bits sort by distance. The original index breaks ties stably.
+                order[--translucent] = ((long) ~Float.floatToIntBits(distance) << 32) | i;
             } else {
-                opaque.add(node);
+                order[opaque++] = i;
             }
         }
-        translucent.sort(Comparator.comparingDouble(SortItem::distSq).reversed());
+        Arrays.sort(order, translucent, nodes.size());
 
         LightRig3d lights = scene.lights();
         Color keyLin = lights.keyColor().toLinearSrgb();
@@ -122,12 +118,12 @@ public final class Software3dRasterizer {
         Vec3 viewDir = vdRaw.lengthSquared() < 0.5f ? Vec3.UNIT_Z : vdRaw;
 
         Vec3 halfDir = lightDir.add(viewDir).normalized();
-        for (int i = 0; i < opaque.size(); i++) {
-            drawNode(opaque.get(i), vp, viewDir, lightDir, halfDir, keyLin, lights.keyIntensity(),
+        for (int i = 0; i < opaque; i++) {
+            drawNode(nodes.get((int) order[i]), vp, viewDir, lightDir, halfDir, keyLin, lights.keyIntensity(),
                     skyLin, gndLin, lights.ambientIntensity(), width, height);
         }
-        for (int i = 0; i < translucent.size(); i++) {
-            drawNode(translucent.get(i).node(), vp, viewDir, lightDir, halfDir, keyLin, lights.keyIntensity(),
+        for (int i = translucent; i < nodes.size(); i++) {
+            drawNode(nodes.get((int) order[i]), vp, viewDir, lightDir, halfDir, keyLin, lights.keyIntensity(),
                     skyLin, gndLin, lights.ambientIntensity(), width, height);
         }
     }
@@ -596,8 +592,4 @@ public final class Software3dRasterizer {
             pixels[idx] = 0;
         }
     }
-
-    /// Distance sort wrapper for translucent nodes.
-    @NotNullByDefault
-    private record SortItem(Node3d node, float distSq) {}
 }
