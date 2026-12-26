@@ -110,6 +110,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         var applied = new StudioMessages[]{state.messages()};
         var appliedMode = new WritingMode[]{state.writingMode()};
         var appliedFont = new String[]{state.uiFontFamily.peek()};
+        var appliedCatalog = new int[]{state.fontCatalogRevision.peek()};
         root.mountScope().effect(() -> {
             var messages = state.messages();
             String fontFamily = state.uiFontFamily.get();
@@ -117,7 +118,9 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             var writingMode = state.writingMode();
             boolean localeChanged = messages != applied[0] || writingMode != appliedMode[0];
             appliedMode[0] = writingMode;
-            boolean fontChanged = !fontFamily.equals(appliedFont[0]);
+            int catalog = state.fontCatalogRevision.get();
+            boolean fontChanged = !fontFamily.equals(appliedFont[0]) || catalog != appliedCatalog[0];
+            appliedCatalog[0] = catalog;
             if (!localeChanged && !fontChanged) return;
             applied[0] = messages;
             appliedFont[0] = fontFamily;

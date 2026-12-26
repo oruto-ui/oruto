@@ -1,3 +1,22 @@
+// Restore an existing grant. Only the default UI family should be read automatically.
+probe.install = () => {
+    probe.localReads = [];
+    probe.queries = 0;
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = info => info.name === "local-fonts"
+        ? Promise.resolve({state: "granted"}) : query(info);
+    window.queryLocalFonts = async () => {
+        probe.queries++;
+        return ["Unused", "Segoe UI", "Inter Variable", "JetBrains Mono"].map(family => ({
+            family, style: "Regular", postscriptName: family,
+            async blob() {
+                probe.localReads.push(family);
+                return (await fetch("/local.ttf")).blob();
+            }
+        }));
+    };
+};
+
 // Exercises the compiled gallery at 1x scale, in CSS pixels.
 async function probe(canvas, context, frame) {
     function pixel(x, y) {
@@ -166,6 +185,9 @@ async function probe(canvas, context, frame) {
     await waitFor("English overview", () => accent(260, 226) && !accent(328, 226));
     click(226, 1030);
     await waitFor("font picker", () => document.activeElement instanceof HTMLInputElement);
+    if (probe.queries !== 1 || probe.localReads.join() !== "Segoe UI") {
+        throw new Error("Expected the pre-authorized UI font only.");
+    }
     press("Escape", "Escape", 27);
     await waitFor("dismissed font picker", () => document.activeElement === canvas);
     // The shared hero links to Controls as well as the navigation rail.
@@ -202,6 +224,9 @@ async function probe(canvas, context, frame) {
         }
     }
     if (pages.size !== Object.keys(probe.rooms).length) throw new Error("Expected distinct gallery rooms.");
+    if (probe.localReads.join() !== "Segoe UI,Inter Variable,JetBrains Mono") {
+        throw new Error("Expected one local font read per active role: " + probe.localReads);
+    }
     click(22, canvas.clientWidth - 58);
     await waitFor("dark theme", () => pixel(90, 550)[0] < 100);
     click(22, canvas.clientWidth - 58);

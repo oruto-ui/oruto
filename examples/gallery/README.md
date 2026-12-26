@@ -17,7 +17,11 @@ Open [localhost:8000](http://localhost:8000/) in a browser with WasmGC and WebAs
 
 Desktop and Wasm start on Overview and share the same nine rooms, menus, command palette (Ctrl+K), grouped navigation and status bar. Select a language on Overview or choose **View → Language → Automatic** to follow the browser. Use the header to switch theme and density. Changes to a form or document survive navigation.
 
-The browser uses one canvas. The font picker opens inside it and can load local TrueType and OpenType files. The [bundled subsets](src/wasm/web/fonts/README.md) cover the translated gallery text and built-in samples. Chinese and Japanese share a face, emoji are monochrome and arbitrary input can require an additional font.
+The browser starts with [bundled fonts](src/wasm/web/fonts/README.md) covering the translated gallery and built-in samples. Chinese and Japanese share a face and emoji are monochrome. **Load Font File…** accepts local TrueType and OpenType files even without system font access.
+
+On HTTPS or localhost in a browser supporting [Local Font Access](https://developer.mozilla.org/en-US/docs/Web/API/Window/queryLocalFonts), open a font picker and choose **Access system fonts…**. The gallery checks for an existing grant at startup without prompting. If access is unavailable or denied, the bundled fonts remain in use.
+
+The picker lists family names without reading font files for previews. The gallery reads one face per family, preferring a regular style, when the active interface, specimen or editor uses it. Successful reads are shared until the page closes. Revoking permission blocks new reads where the browser reports permission changes. Reload to discard cached faces. Bundled fonts still cover missing glyphs. An unreadable selection leaves the previous family active.
 
 - **Code Editor** opens a user-selected UTF-8 file and saves a snapshot as a download. File drops require the desktop application.
 - **Graphics & Motion** includes optical glass, the interactive 3D viewport, SVG Studio, vector controls, rendering benchmarks and motion presets. The image codec demo requires the desktop application.
@@ -40,7 +44,7 @@ Use Node.js 24 or newer and Chrome, Chromium or Edge. Set `CHROME_BIN` if the ex
 ./gradlew :examples:gallery:browserSmoke :oruto-wasm-smoke:wasmSmoke --configuration-cache
 ```
 
-The gallery checks run the compiled application in temporary browser profiles. They exercise explicit software rendering and automatic fallback when no adapter is available. They check the Overview landing page, all nine rooms, language and theme changes, the command palette, UTF-8 file transfers, text and composition events, clipboard events, form state, device scale, resizing and teardown. They also exercise missing and malformed fonts and validate a chart download in memory. The separate renderer check verifies every pixel of two frames on the JVM and in Node.js. Regular `check` compiles the browser entry point and runs JVM tests without requiring GraalVM or a browser.
+The gallery checks run the compiled application in temporary browser profiles. They exercise explicit software rendering and automatic fallback when no adapter is available. They check the Overview landing page, all nine rooms, language and theme changes, the command palette, UTF-8 file transfers, text and composition events, clipboard events, form state, device scale, resizing and teardown. They also exercise missing and malformed fonts and validate a chart download in memory. The local font checks simulate permissions and font data using a bundled file without enumerating fonts on the test machine. The separate renderer check verifies every pixel of two frames on the JVM and in Node.js. Regular `check` compiles the browser entry point and runs JVM tests without requiring GraalVM or a browser.
 
 Run the GPU check separately on a machine with a WebGPU adapter. At 1× and 1.5× scale it checks indexed 3D draws, reads submitted canvas textures, then forces device loss and verifies keyboard focus, navigation and software 3D rendering. It switches the open chart back to WebGPU and checks the first frame after switching to CPU again.
 
@@ -52,6 +56,7 @@ Run the GPU check separately on a machine with a WebGPU adapter. At 1× and 1.5�
 
 - Set CSS dimensions independently of the canvas backing store. Use `tabindex="0"` for keyboard input and `touch-action: none` for direct touch handling.
 - Load assets asynchronously with `WasmResources.fetch`. Mount a `WindowHostSession` with inline presentation. Return control to the browser and close the `WasmCanvas` when replacing it.
+- Use `WasmLocalFonts.query(false, callback)` to check for an existing grant. Call `WasmLocalFonts.query(true, callback)` directly from a user action to request access. Call `Face.load` only for the faces you need.
 - The Web Image API is a compile-only dependency. Initialize the Unicode property table at build time because the browser cannot load the JDK's native ZIP library.
 - Include the `webGpuAssets` output of `:oruto-platform-web:generateWebGpuAssets` in the static application directory. Call `WasmCanvas.requestWebGpu` at startup or while presenting software frames. Create a new `GpuRenderer` and swapchain for each supplied device. Release the active device before requesting another. The redraw callback must schedule a new frame after queue saturation or device loss.
 - A successful change of context type replaces the canvas element. Reattach external DOM listeners to the new element and repaint the whole scene. A failed retry leaves the software canvas in place. Software frames transfer damaged pixels in bands of up to 32,768 pixels.

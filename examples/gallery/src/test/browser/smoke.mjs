@@ -49,6 +49,10 @@ const files = new Map([
     [`/${imageName}.js.wasm`, ["application/wasm", readFileSync(join(root, `${imageName}.js.wasm`))]],
 ]);
 
+// Local FontData fixtures, independent of the four bootstrap requests.
+files.set("/local.ttf", files.get("/" + font));
+files.set("/local-cjk.ttf", files.get("/fonts/GallerySansCJK-Regular.ttf"));
+
 // Serve the uninstrumented app with a missing font or an HTML fallback page.
 for (const prefix of ["/missing-font", "/invalid-font"]) {
     files.set(prefix + "/index.html", ["text/html; charset=utf-8", html]);

@@ -1,5 +1,6 @@
 // Exercise automatic renderer selection without requiring a physical GPU.
 probe.install = () => {
+    Object.defineProperty(window, "queryLocalFonts", {value: undefined});
     probe.requests = 0;
     const gpu = navigator.gpu ?? {};
     if (!navigator.gpu) Object.defineProperty(navigator, "gpu", {value: gpu});

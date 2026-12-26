@@ -96,6 +96,7 @@ fun browserCheck(name: String, probe: String, scale: String) = tasks.register<Ex
     commandLine("node", file("src/test/browser/smoke.mjs"), ".", probe, scale)
 }
 
+val browserLocalFontsSmoke = browserCheck("browserLocalFontsSmoke", "local-fonts.js", "1")
 val browserLifecycleSmoke = browserCheck("browserLifecycleSmoke", "lifecycle.js", "1.5")
 val browserFallbackSmoke = browserCheck("browserFallbackSmoke", "no-adapter.js", "1")
 val browserWebGpuHiDpiSmoke = browserCheck("browserWebGpuHiDpiSmoke", "gpu-probe.js", "1.5")
@@ -103,7 +104,7 @@ browserCheck("browserWebGpuSmoke", "gpu-probe.js", "1").configure {
     dependsOn(browserWebGpuHiDpiSmoke)
 }
 browserCheck("browserSmoke", "probe.js", "1").configure {
-    dependsOn(browserLifecycleSmoke, browserFallbackSmoke)
+    dependsOn(browserLifecycleSmoke, browserFallbackSmoke, browserLocalFontsSmoke)
 }
 
 val galleryClass = "org.glavo.oruto.example.gallery.OrutoGalleryMain"
