@@ -57,26 +57,73 @@ final class Blender {
     }
 
     /// Separable three-box Gaussian approximation with clamped image edges.
-    static void blur(float[] data, float[] scratch, int width, int height, int radius) {
+    static void blur(float[] data, float[] scratch, double[] sums, int width, int height, int radius) {
+        int stride = 4 * width;
+        double scale = 1 / (2.0 * radius + 1);
         for (int pass = 0; pass < 3; pass++) {
-            box(data, scratch, width, height, 4, width*4, radius);
-            box(scratch, data, height, width, width*4, 4, radius);
+            for (int y = 0; y < height; y++) {
+                horizontal(data, scratch, y * stride, width, radius, scale);
+            }
+            vertical(scratch, data, sums, stride, height, radius, scale);
         }
     }
 
-    /// Sliding sums along one axis.
-    private static void box(float[] input, float[] out, int n, int lines, int step, int pitch, int r) {
-        for (int line = 0; line < lines; line++) {
-            for (int channel = 0; channel < 4; channel++) {
-                int start = line*pitch + channel;
-                double sum = 0;
-                for (int j = -r; j <= r; j++) sum += input[start+Math.clamp(j, 0, n-1)*step];
-                for (int j = 0; j < n; j++) {
-                    out[start+j*step] = (float)(sum/(2*r+1));
-                    sum += (double) input[start+Math.min(n-1, j+r+1)*step]
-                            - input[start+Math.max(0, j-r)*step];
-                }
+    /// Slides all four channels together across a contiguous scanline.
+    private static void horizontal(float[] src, float[] dst, int start, int width, int radius, double scale) {
+        double first = radius + 1.0;
+        double r = src[start] * first, g = src[start + 1] * first;
+        double b = src[start + 2] * first, a = src[start + 3] * first;
+        int last = start + (width - 1) * 4;
+        int add = start + Math.min(radius, width - 1) * 4;
+        for (int p = start + 4; p <= add; p += 4) {
+            r += src[p];
+            g += src[p + 1];
+            b += src[p + 2];
+            a += src[p + 3];
+        }
+        if (radius >= width) {
+            double copies = radius - width + 1.0;
+            r += src[last] * copies;
+            g += src[last + 1] * copies;
+            b += src[last + 2] * copies;
+            a += src[last + 3] * copies;
+        }
+        int remove = start;
+        for (int x = 0, p = start; x < width; x++, p += 4) {
+            dst[p] = (float) (r * scale);
+            dst[p + 1] = (float) (g * scale);
+            dst[p + 2] = (float) (b * scale);
+            dst[p + 3] = (float) (a * scale);
+            if (add < last) add += 4;
+            r += (double) src[add] - src[remove];
+            g += (double) src[add + 1] - src[remove + 1];
+            b += (double) src[add + 2] - src[remove + 2];
+            a += (double) src[add + 3] - src[remove + 3];
+            if (x >= radius) remove += 4;
+        }
+    }
+
+    /// Keeps vertical sums across a whole row so both source rows stream contiguously.
+    private static void vertical(float[] src, float[] dst, double[] sums, int stride, int height,
+                                 int radius, double scale) {
+        int last = (height - 1) * stride;
+        int add = Math.min(radius, height - 1) * stride;
+        for (int x = 0; x < stride; x++) sums[x] = src[x] * (radius + 1.0);
+        for (int row = stride; row <= add; row += stride) {
+            for (int x = 0; x < stride; x++) sums[x] += src[row + x];
+        }
+        if (radius >= height) {
+            double copies = radius - height + 1.0;
+            for (int x = 0; x < stride; x++) sums[x] += src[last + x] * copies;
+        }
+        int remove = 0;
+        for (int y = 0, row = 0; y < height; y++, row += stride) {
+            if (add < last) add += stride;
+            for (int x = 0; x < stride; x++) {
+                dst[row + x] = (float) (sums[x] * scale);
+                sums[x] += (double) src[add + x] - src[remove + x];
             }
+            if (y >= radius) remove += stride;
         }
     }
 }

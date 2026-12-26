@@ -72,6 +72,44 @@ class BackdropDependencyTest {
         assertArrayEquals(clean, retained);
     }
 
+    /// Large kernels on a narrow render target replicate both edges, including one-pixel axes.
+    @Test
+    void wideKernelOnNarrowSurface() {
+        for (int width : new int[]{1, 5}) {
+            for (int height : new int[]{1, 3}) {
+                var list = DisplayList.record(c -> {
+                    c.fillRect(new Rect(0, 0, 1, 1), WHITE);
+                    c.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, null, 24), v -> {});
+                });
+                var data = new byte[width * height * 4];
+                new CpuRenderer().renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), width, height),
+                        RenderResources.EMPTY);
+                int radius = Math.max(width, height);
+                double[] x = impulse(width, radius), y = impulse(height, radius);
+                for (int j = 0; j < height; j++) {
+                    for (int i = 0; i < width; i++) {
+                        assertEquals(Math.round(255 * x[i] * y[j]), data[(j * width + i) * 4] & 255, 1);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Direct convolution reference for a unit impulse on the first sample.
+    private static double[] impulse(int n, int radius) {
+        var values = new double[n];
+        values[0] = 1;
+        for (int pass = 0; pass < 3; pass++) {
+            var next = new double[n];
+            for (int i = 0; i < n; i++) {
+                for (int k = -radius; k <= radius; k++) next[i] += values[Math.clamp(i + k, 0, n - 1)];
+                next[i] /= 2 * radius + 1;
+            }
+            values = next;
+        }
+        return values;
+    }
+
     /// Distant filters must not enlarge an unrelated tile or leak margins into the next frame.
     @Test
     void leavesUnrelatedTilesUntouched() {

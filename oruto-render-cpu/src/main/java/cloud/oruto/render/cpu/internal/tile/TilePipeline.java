@@ -43,6 +43,8 @@ public final class TilePipeline {
 
     /// Strip and blur workspaces.
     private float[] coverage = new float[1024], scratch = new float[0], scratch2 = new float[0];
+    /// Vertical box-filter sums for a complete RGBA row.
+    private double[] sums = new double[0];
     /// One output row.
     private final byte[] row = new byte[128];
     /// Current work rectangle including the optional blur halo.
@@ -159,7 +161,8 @@ public final class TilePipeline {
                     if (t.radius[i] > 0) {
                         if (scratch.length < channels) scratch = new float[channels];
                         System.arraycopy(layers[layer-1], 0, layers[layer], 0, channels);
-                        Blender.blur(layers[layer], scratch, width, height, t.radius[i]);
+                        if (sums.length < width * 4) sums = new double[width * 4];
+                        Blender.blur(layers[layer], scratch, sums, width, height, t.radius[i]);
                     } else {
                         Arrays.fill(layers[layer], 0, channels, 0);
                     }
