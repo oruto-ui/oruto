@@ -255,9 +255,8 @@ public final class OrutoApp {
                                   config.atlasBudgetBytes(), presenter.activeBackendLabel());
                           contextHolder[0] = ctx;
 
-                          var baseEnv = Environment.empty()
+                          var baseEnv = Theme.dynamic(theme).environment()
                                   .with(AppContext.CURRENT, ctx)
-                                  .with(Theme.KEY, Theme.dynamic(theme))
                                   .with(TextWidget.FONTS, assets.fontChain(initialLocale))
                                   .with(Environment.FONT_MANAGER, assets.fontManager())
                                   .with(Environment.LOCALE, initialLocale)

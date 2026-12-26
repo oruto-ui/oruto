@@ -12,6 +12,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -120,6 +121,27 @@ final class ThemeAndContrastTest {
             assertEquals(CornerRadii.all(8), field.presented(StyleKey.CORNER_RADII));
             assertEquals(CornerRadii.all(8), area.presented(StyleKey.CORNER_RADII));
             assertEquals("Draft", field.text());
+        }
+    }
+
+    /// Plain labels inherit the current palette while local themes and explicit ink remain independent.
+    @Test void inheritedTextFollowsTheme() {
+        var signal = Signal.of(Themes.light());
+        var plain = TextWidget.of("Inherited");
+        var muted = TextWidget.of("Custom").style(s -> s.foreground(Color.WHITE));
+        var local = TextWidget.of("Local");
+        var root = Column.create().children(plain, muted, new EnvironmentProvider(Themes.light().environment(), local));
+        try (var app = HeadlessTestPlatform.create(new Size(300, 150), 1, Color.WHITE)) {
+            app.mount(root, Theme.dynamic(signal).environment().with(TextWidget.FONTS, TestFonts.chain()));
+            var id = plain.mountId();
+            for (var theme : List.of(Themes.dark(), Themes.highContrast(), Themes.light())) {
+                app.runtime().runEventBatch(() -> signal.set(theme));
+                app.commit();
+                assertEquals(id, plain.mountId());
+                assertEquals(theme.palette().textPrimary(), plain.presented(StyleKey.FOREGROUND));
+                assertEquals(Color.WHITE, muted.presented(StyleKey.FOREGROUND));
+                assertEquals(Themes.light().palette().textPrimary(), local.presented(StyleKey.FOREGROUND));
+            }
         }
     }
 

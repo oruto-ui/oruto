@@ -88,13 +88,12 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     /// Initial text, writing mode and theme shared by hosted windows.
     static Environment environment(GalleryState state, DemoFonts fonts) {
         var initial = state.messages();
-        return Environment.empty()
+        return Theme.dynamic(state.theme).environment()
                 .with(TextWidget.FONTS, fonts.chain(initial.locale(), state.uiFontFamily.peek()))
                 .with(Environment.FONT_MANAGER, fonts.manager())
                 .with(Environment.LOCALE, initial.locale())
                 .with(Environment.WRITING_MODE, state.writingMode())
                 .with(Environment.TEXT_DIRECTION, initial.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR)
-                .with(Theme.KEY, Theme.dynamic(state.theme))
                 .with(Environment.HIGH_CONTRAST, state.theme.peek().appearance() == ThemeAppearance.HIGH_CONTRAST);
     }
 

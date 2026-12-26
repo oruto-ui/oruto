@@ -11,7 +11,6 @@ import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
@@ -112,7 +111,7 @@ final class OverviewPage {
             return current.appearance() == ThemeAppearance.HIGH_CONTRAST
                     ? current : current.withAppearance(ThemeAppearance.DARK);
         }));
-        var actions = new EnvironmentProvider(Environment.empty().with(Theme.KEY, heroTheme),
+        var actions = new EnvironmentProvider(heroTheme.environment(),
                 Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                         .children(motionBtn, controlsBtn, graphicsBtn));
 

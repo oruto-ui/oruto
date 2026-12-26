@@ -112,8 +112,7 @@ public final class ExampleAppHost {
 
                 var app = builder.create(context);
                 try {
-                    var env = Environment.empty()
-                            .with(Theme.KEY, Theme.dynamic(theme))
+                    var env = Theme.dynamic(theme).environment()
                             .with(TextWidget.FONTS, fonts.chain(initialLocale))
                             .with(Environment.FONT_MANAGER, fonts.manager())
                             .with(Environment.LOCALE, initialLocale)

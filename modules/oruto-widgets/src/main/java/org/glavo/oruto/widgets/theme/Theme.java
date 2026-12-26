@@ -3,6 +3,9 @@ package org.glavo.oruto.widgets.theme;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
+import org.glavo.oruto.core.style.StyleBuilder;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.style.StyleSheet;
 import java.util.Objects;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -61,10 +64,21 @@ public final class Theme {
         return new Theme(t.appearance, t.palette, t.density, t.metrics, t.motion, t.skins, t.paletteResolver, signal);
     }
 
+    /// Provides control tokens and the inherited text color for a window or a local theme boundary.
+    /// Explicit foreground styles take precedence. A dynamic theme tracks palette changes in place.
+    public Environment environment() {
+        var text = new StyleBuilder().bind(StyleKey.FOREGROUND, () -> current().palette.textPrimary()).build();
+        return Environment.empty().with(KEY, this).with(StyleSheet.THEME, text);
+    }
+
+    /// Reads the active snapshot and tracks a live binding when present.
+    private Theme current() {
+        return binding == null ? this : binding.get();
+    }
+
     /// Resolves a live theme and applies host accessibility overrides.
     public static Theme from(Environment environment) {
-        var theme = environment.get(KEY);
-        if (theme.binding != null) theme = theme.binding.get();
+        var theme = environment.get(KEY).current();
         if (environment.get(Environment.HIGH_CONTRAST) && theme.appearance != ThemeAppearance.HIGH_CONTRAST) {
             @Nullable Theme cached = theme.cachedHighContrast;
             if (cached == null) {
