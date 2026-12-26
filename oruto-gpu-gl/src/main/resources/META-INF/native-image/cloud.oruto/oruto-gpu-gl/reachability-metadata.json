@@ -1,6 +1,7 @@
 {
   "foreign": {
     "downcalls": [
+      {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "void*"]},
       {"returnType": "void*", "parameterTypes": ["void*"]},
       {"returnType": "short", "parameterTypes": ["void*"]},
       {"returnType": "void*", "parameterTypes": ["int", "void*", "void*", "int", "int", "int", "int", "int", "void*", "void*", "void*", "void*"]},

@@ -128,7 +128,12 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
 
     /// Opens a live logical OpenGL 3.3 Core or OpenGL ES 3.0 device.
     public static GlDevice open(GlApi api) {
-        var platform = createPlatform(api);
+        return open(api, 0);
+    }
+
+    /// Opens on a borrowed GBM device, or the default platform for zero.
+    public static GlDevice open(GlApi api, long gbmDevice) {
+        var platform = gbmDevice == 0 ? createPlatform(api) : new EglPlatform(api, gbmDevice);
         try {
             platform.makeDeviceContextCurrent();
             return new GlDevice(api, platform);

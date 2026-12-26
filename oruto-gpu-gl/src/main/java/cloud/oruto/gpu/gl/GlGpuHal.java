@@ -3,6 +3,10 @@ package cloud.oruto.gpu.gl;
 import cloud.oruto.gpu.gl.internal.GlDevice;
 import cloud.oruto.spi.gpu.GpuDevice;
 import cloud.oruto.spi.gpu.GpuHal;
+import cloud.oruto.spi.surface.NativeHandleCapability;
+import cloud.oruto.spi.surface.NativeSurfaceKind;
+import cloud.oruto.spi.surface.Surface;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Pure-Java FFM OpenGL 3.3 Core / OpenGL ES 3.0 factory. Construction does not touch native libraries.
@@ -30,6 +34,13 @@ public final class GlGpuHal implements GpuHal {
     /// Opens a new logical device with a hidden/surfaceless context.
     @Override public GpuDevice createDevice() {
         return GlDevice.open(api);
+    }
+
+    /// GBM contexts must share the scanout device's EGL display from the outset.
+    @Override public GpuDevice createDevice(Surface target) {
+        @Nullable var handles = target.queryCapability(NativeHandleCapability.class);
+        if (handles == null || handles.nativeSurfaceKind() != NativeSurfaceKind.GBM_SURFACE) return createDevice();
+        return GlDevice.open(api, handles.nativeDisplayHandle());
     }
 
     /// Stable identifier matching the corresponding provider.

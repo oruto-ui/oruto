@@ -30,6 +30,7 @@ import cloud.oruto.spi.host.PlatformHostProvider;
 import cloud.oruto.spi.host.SystemAppearance;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.NativeHandleCapability;
+import cloud.oruto.spi.surface.NativeSurfaceKind;
 import cloud.oruto.spi.surface.RemoteGpuCapability;
 import cloud.oruto.spi.surface.SoftwarePresentCapability;
 import cloud.oruto.spi.surface.TitlebarCapability;
@@ -129,14 +130,19 @@ public final class OrutoApp {
 
     /// Discovers the preferred GPU HAL respecting explicit backend names and OS priority order.
     public static @Nullable GpuHal selectGpu(String requestedBackend, boolean nativeSurface) {
+        return selectGpu(requestedBackend, nativeSurface ? NativeSurfaceKind.UNKNOWN : null);
+    }
+
+    /// Excludes backends that cannot present to the selected window system.
+    private static @Nullable GpuHal selectGpu(String requestedBackend, @Nullable NativeSurfaceKind kind) {
         String backend = Objects.requireNonNull(requestedBackend, "requestedBackend").toLowerCase(Locale.ROOT);
         if (backend.equals("cpu")) return null;
         boolean auto = backend.equals("auto");
-        if (nativeSurface) {
+        if (kind != null) {
             var providers = ServiceLoader.load(GpuHalProvider.class).stream()
                     .map(ServiceLoader.Provider::get)
                     .filter(p -> auto || matchesBackend(p.id(), backend))
-                    .filter(GpuHalProvider::isAvailable)
+                    .filter(p -> p.isAvailable(kind))
                     .sorted(Comparator.comparingInt(GpuHalProvider::priority).reversed()
                             .thenComparingInt(p -> osBackendRank(p.id())))
                     .toList();
@@ -225,8 +231,9 @@ public final class OrutoApp {
                       .presenterFactory(surface -> {
                           @Nullable var titlebar = surface.queryCapability(TitlebarCapability.class);
                           if (titlebar != null) titlebar.setTitlebarMode(config.titlebarMode());
-                          boolean nativeHandle = surface.queryCapability(NativeHandleCapability.class) != null;
-                          @Nullable GpuHal selected = forceCpu ? null : selectGpu(config.backend(), nativeHandle);
+                          @Nullable var handles = surface.queryCapability(NativeHandleCapability.class);
+                          @Nullable GpuHal selected = forceCpu ? null : selectGpu(config.backend(),
+                                  handles == null ? null : handles.nativeSurfaceKind());
                           gpuHolder[0] = selected;
                           @Nullable RemoteGpuCapability remote = surface.queryCapability(RemoteGpuCapability.class);
                           var presenter = new AppPresenter(surface, assets, selected, remote, config.atlasBudgetBytes());

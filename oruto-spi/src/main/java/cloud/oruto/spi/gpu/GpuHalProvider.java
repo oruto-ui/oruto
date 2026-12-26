@@ -1,5 +1,6 @@
 package cloud.oruto.spi.gpu;
 
+import cloud.oruto.spi.surface.NativeSurfaceKind;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Discovery metadata. Selection and fallback policy belong to the application.
@@ -17,6 +18,12 @@ public interface GpuHalProvider {
 
     /// Cheap availability probe safe on unsupported operating systems.
     boolean isAvailable();
+
+    /// Checks compatibility before probing the installed driver.
+    default boolean isAvailable(NativeSurfaceKind surface) {
+        return (surface != NativeSurfaceKind.GBM_SURFACE || kind() == GpuBackendKind.OPENGL
+                || kind() == GpuBackendKind.GLES3) && isAvailable();
+    }
 
     /// Creates a device factory for the chosen backend.
     GpuHal create();

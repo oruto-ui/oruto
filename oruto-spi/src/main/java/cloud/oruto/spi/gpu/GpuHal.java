@@ -1,5 +1,6 @@
 package cloud.oruto.spi.gpu;
 
+import cloud.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Portable device factory independent of the window host.
@@ -9,6 +10,9 @@ import org.jetbrains.annotations.NotNullByDefault;
 public interface GpuHal {
     /// Opens a caller-owned device generation.
     GpuDevice createDevice();
+
+    /// Opens a device on the native display of the target when the backend requires display affinity.
+    default GpuDevice createDevice(Surface target) { return createDevice(); }
 
     /// Stable provider identifier when the factory represents a known backend.
     default String backendId() { return "gpu"; }

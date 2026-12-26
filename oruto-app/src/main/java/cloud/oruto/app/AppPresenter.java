@@ -297,7 +297,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Allocates a device, atlas cache, renderer, and swapchain for the current physical size.
     private void openGpu(GpuHal factory) {
         var size = window.metrics().physicalSize();
-        var adapter = factory.createDevice();
+        var adapter = factory.createDevice(window);
         @Nullable PagedAtlasCache cache = null;
         @Nullable GpuRenderer batches = null;
         @Nullable GpuSwapchain swapchain = null;

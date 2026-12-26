@@ -17,5 +17,7 @@ public enum NativeSurfaceKind {
     /// Metal presentation layer.
     MACOS_METAL_LAYER,
     /// AppKit child view, not a swapchain layer.
-    MACOS_NSVIEW
+    MACOS_NSVIEW,
+    /// Borrowed gbm_surface pointer paired with its borrowed gbm_device display handle.
+    GBM_SURFACE
 }

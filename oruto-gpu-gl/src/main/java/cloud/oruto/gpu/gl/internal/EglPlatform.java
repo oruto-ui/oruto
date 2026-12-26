@@ -4,6 +4,7 @@ import cloud.oruto.gpu.gl.GlApi;
 import cloud.oruto.spi.surface.FramePacingConfig;
 import cloud.oruto.spi.surface.NativeHandleCapability;
 import cloud.oruto.spi.surface.NativeSurfaceKind;
+import cloud.oruto.spi.surface.PostSwapBuffersCapability;
 import cloud.oruto.spi.surface.Surface;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
@@ -14,7 +15,7 @@ import static java.lang.foreign.ValueLayout.*;
 /// Linux / BSD EGL platform glue supporting OpenGL ES 3.0 and Desktop OpenGL 3.3 Core across
 /// Wayland, X11/XCB, and headless Mesa Surfaceless/PBuffer sessions.
 @NotNullByDefault
-final class EglPlatform implements GlPlatform {
+public final class EglPlatform implements GlPlatform {
     // EGL constants.
     private static final int EGL_SURFACE_TYPE = 0x3033;
     private static final int EGL_WINDOW_BIT = 0x0004;
@@ -35,6 +36,10 @@ final class EglPlatform implements GlPlatform {
     private static final int EGL_CONTEXT_MINOR_VERSION = 0x30FB;
     private static final int EGL_CONTEXT_OPENGL_PROFILE_MASK = 0x30FD;
     private static final int EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT = 0x00000001;
+    /// Khronos GBM platform token.
+    public static final int EGL_PLATFORM_GBM_KHR = 0x31D7;
+    /// Native pixel format of an EGL configuration.
+    private static final int EGL_NATIVE_VISUAL_ID = 0x302E;
     private static final int EGL_PLATFORM_WAYLAND_KHR = 0x31D8;
     private static final int EGL_PLATFORM_XCB_EXT = 0x31DC;
     private static final int EGL_PLATFORM_SURFACELESS_MESA = 0x31DD;
@@ -42,6 +47,12 @@ final class EglPlatform implements GlPlatform {
     private static final Linker LINKER = Linker.nativeLinker();
 
     private final GlApi api;
+    /// Borrowed GBM device or zero for the default platform.
+    private final long gbmDevice;
+    /// Native format query for GBM.
+    private final MethodHandle eglGetConfigAttrib;
+    /// EGL 1.4 window constructor.
+    private final MethodHandle eglCreateWindowSurface;
     private final @Nullable SymbolLookup fallbackLib;
     private final MethodHandle eglGetDisplay;
     private final @Nullable MethodHandle eglGetPlatformDisplay;
@@ -69,11 +80,13 @@ final class EglPlatform implements GlPlatform {
 
     /// Opens an EGL context for the requested OpenGL / GLES profile.
     static EglPlatform open(GlApi api) {
-        return new EglPlatform(api);
+        return new EglPlatform(api, 0);
     }
 
     /// Initializes `libEGL.so.1`, selects a headless surfaceless or PBuffer display, and creates the context.
-    private EglPlatform(GlApi api) {
+    /// Opens the device context on the target display.
+    EglPlatform(GlApi api, long gbmDevice) {
+        this.gbmDevice = gbmDevice;
         this.api = api;
         var global = Arena.global();
         var egl = SymbolLookup.libraryLookup("libEGL.so.1", global);
@@ -87,6 +100,10 @@ final class EglPlatform implements GlPlatform {
         eglBindAPI = bind(egl, "eglBindAPI", FunctionDescriptor.of(JAVA_INT, JAVA_INT));
         eglChooseConfig = bind(egl, "eglChooseConfig",
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS));
+        eglGetConfigAttrib = bind(egl, "eglGetConfigAttrib",
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS));
+        eglCreateWindowSurface = bind(egl, "eglCreateWindowSurface",
+                FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
         eglCreateContext = bind(egl, "eglCreateContext",
                 FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
         eglDestroyContext = bind(egl, "eglDestroyContext", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
@@ -104,7 +121,11 @@ final class EglPlatform implements GlPlatform {
         // When a graphical desktop session is active, prefer EGL_DEFAULT_DISPLAY so window surfaces match;
         // otherwise prefer Mesa Surfaceless display for headless CI.
         boolean hasDesktop = notBlank(System.getenv("WAYLAND_DISPLAY")) || notBlank(System.getenv("DISPLAY"));
-        if (hasDesktop) {
+        if (gbmDevice != 0) {
+            var nativeDisplay = MemorySegment.ofAddress(gbmDevice);
+            if (eglGetPlatformDisplay != null) display = callPlatformDisplay(EGL_PLATFORM_GBM_KHR, nativeDisplay);
+            if (display.address() == 0) display = callGetDisplay(nativeDisplay);
+        } else if (hasDesktop) {
             display = callGetDisplay(MemorySegment.NULL);
             if (display.address() == 0 && eglGetPlatformDisplay != null) {
                 display = callPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, MemorySegment.NULL);
@@ -130,8 +151,8 @@ final class EglPlatform implements GlPlatform {
             if (!callBindAPI(eglApi)) {
                 throw new UnsupportedOperationException("eglBindAPI failed for " + api);
             }
-            config = chooseConfig(local, display, EGL_PBUFFER_BIT);
-            if (config.address() == 0) {
+            config = gbmDevice != 0 ? chooseGbmConfig(local) : chooseConfig(local, display, EGL_PBUFFER_BIT);
+            if (gbmDevice == 0 && config.address() == 0) {
                 config = chooseConfig(local, display, 0);
             }
             if (config.address() == 0) {
@@ -158,6 +179,52 @@ final class EglPlatform implements GlPlatform {
     }
 
     /// Selects an 8-bit RGBA config matching the requested API and surface type bits.
+    /// Ranks XR24 first, then AR24, then an unspecified RGBA8 visual.
+    public static int visualRank(int visual, int alpha) {
+        if (visual == 0x34325258) return 3;
+        if (visual == 0x34325241) return 2;
+        return visual == 0 && alpha == 8 ? 1 : 0;
+    }
+
+    /// Selects a window config compatible with the scanout format.
+    private MemorySegment chooseGbmConfig(Arena local) {
+        var attrs = local.allocateFrom(JAVA_INT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+                EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
+                EGL_RENDERABLE_TYPE, api == GlApi.GLES_3_0 ? EGL_OPENGL_ES3_BIT : EGL_OPENGL_BIT, EGL_NONE);
+        var count = local.allocate(JAVA_INT);
+        var value = local.allocate(JAVA_INT);
+        try {
+            if ((int) eglChooseConfig.invokeExact(display, attrs, MemorySegment.NULL, 0, count) == 0)
+                return MemorySegment.NULL;
+            int capacity = count.get(JAVA_INT, 0);
+            if (capacity <= 0) return MemorySegment.NULL;
+            var configs = local.allocate(ADDRESS, capacity);
+            if ((int) eglChooseConfig.invokeExact(display, attrs, configs, capacity, count) == 0)
+                return MemorySegment.NULL;
+            var best = MemorySegment.NULL;
+            int rank = 0;
+            for (int i = 0; i < count.get(JAVA_INT, 0); i++) {
+                var candidate = configs.getAtIndex(ADDRESS, i);
+                int visual = attribute(candidate, EGL_NATIVE_VISUAL_ID, value);
+                int score = visualRank(visual, attribute(candidate, EGL_ALPHA_SIZE, value));
+                if (score > rank && attribute(candidate, EGL_RED_SIZE, value) == 8
+                        && attribute(candidate, EGL_GREEN_SIZE, value) == 8
+                        && attribute(candidate, EGL_BLUE_SIZE, value) == 8) {
+                    best = candidate;
+                    rank = score;
+                }
+            }
+            return best;
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /// Returns a config attribute or a negative value on failure.
+    private int attribute(MemorySegment cfg, int key, MemorySegment out) throws Throwable {
+        return (int) eglGetConfigAttrib.invokeExact(display, cfg, key, out) != 0 ? out.get(JAVA_INT, 0) : -1;
+    }
+
     private MemorySegment chooseConfig(Arena local, MemorySegment dpy, int surfaceBits) {
         int renderable = api == GlApi.GLES_3_0 ? EGL_OPENGL_ES3_BIT : EGL_OPENGL_BIT;
         var attribs = surfaceBits != 0
@@ -238,6 +305,21 @@ final class EglPlatform implements GlPlatform {
         if (handles == null || handles.nativeHandle() == 0 || handles.nativeDisplayHandle() == 0) {
             throw new IllegalStateException("Window lacks native display or surface handle");
         }
+        if (handles.nativeSurfaceKind() == NativeSurfaceKind.GBM_SURFACE) {
+            if (handles.nativeDisplayHandle() != gbmDevice)
+                throw new IllegalArgumentException("Open the GL device on the window's GBM display");
+            var ptr = MemorySegment.ofAddress(handles.nativeHandle());
+            try {
+                var surface = eglCreatePlatformWindowSurface != null
+                        ? callCreatePlatformWindowSurface(display, config, ptr)
+                        : (MemorySegment) eglCreateWindowSurface.invokeExact(display, config, ptr, MemorySegment.NULL);
+                if (surface.address() == 0) throw new IllegalStateException("GBM window creation failed");
+                return new EglSurface(display, surface, null, MemorySegment.NULL,
+                        window.queryCapability(PostSwapBuffersCapability.class));
+            } catch (Throwable t) {
+                throw rethrow(t);
+            }
+        }
         if (eglGetPlatformDisplay == null || eglCreatePlatformWindowSurface == null) {
             throw new UnsupportedOperationException("EGL platform window extensions unavailable");
         }
@@ -267,14 +349,14 @@ final class EglPlatform implements GlPlatform {
                     wl.destroy(wlWindow);
                     throw new IllegalStateException("eglCreatePlatformWindowSurface failed for Wayland");
                 }
-                return new EglSurface(winDisplay, eglSurf, wl, wlWindow);
+                return new EglSurface(winDisplay, eglSurf, wl, wlWindow, null);
             } else {
                 var xcbWin = local.allocateFrom(JAVA_INT, (int) handles.nativeHandle());
                 var eglSurf = callCreatePlatformWindowSurface(winDisplay, winCfg, xcbWin);
                 if (eglSurf.address() == 0) {
                     throw new IllegalStateException("eglCreatePlatformWindowSurface failed for XCB");
                 }
-                return new EglSurface(winDisplay, eglSurf, null, MemorySegment.NULL);
+                return new EglSurface(winDisplay, eglSurf, null, MemorySegment.NULL, null);
             }
         }
     }
@@ -307,8 +389,13 @@ final class EglPlatform implements GlPlatform {
         private final MemorySegment wlWindow;
         private boolean released;
 
+        /// Host scanout handoff for GBM.
+        private final @Nullable PostSwapBuffersCapability postSwap;
+
+        /// Wraps a window and its optional scanout handoff.
         EglSurface(MemorySegment surfDisplay, MemorySegment eglSurface,
-                   @Nullable WaylandEgl wayland, MemorySegment wlWindow) {
+                   @Nullable WaylandEgl wayland, MemorySegment wlWindow, @Nullable PostSwapBuffersCapability postSwap) {
+            this.postSwap = postSwap;
             this.surfDisplay = surfDisplay;
             this.eglSurface = eglSurface;
             this.wayland = wayland;
@@ -342,7 +429,11 @@ final class EglPlatform implements GlPlatform {
                 }
             }
             try {
-                int ignored = (int) eglSwapBuffers.invokeExact(surfDisplay, eglSurface);
+                int ok = (int) eglSwapBuffers.invokeExact(surfDisplay, eglSurface);
+                if (postSwap != null) {
+                    if (ok == 0) throw new IllegalStateException("GBM swap failed");
+                    postSwap.postSwapBuffers();
+                }
             } catch (Throwable t) {
                 throw rethrow(t);
             }

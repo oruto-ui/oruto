@@ -190,7 +190,7 @@ final class OrutoShowcase {
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
         boolean headlessExport = preview != null || exportPdf != null;
         @Nullable GpuHal hal = OrutoDemoMain.gpu(headlessExport ? "cpu" : backend,
-                window.queryCapability(NativeHandleCapability.class) != null);
+                window.queryCapability(NativeHandleCapability.class));
         @Nullable var endpoint = host.queryCapability(RemoteEndpointCapability.class);
         boolean browser = endpoint != null && !headlessExport;
         boolean accelerate = browser && !webMode.equals("raster") && !backend.equals("cpu");
@@ -214,8 +214,8 @@ final class OrutoShowcase {
         var runtime = new UiRuntime();
         var available = browser && remote == null
                 ? List.of(BackendOption.of("raster"))
-                : OrutoDemoMain.availableBackends(!headlessExport
-                        && window.queryCapability(NativeHandleCapability.class) != null, remote, webMode);
+                : OrutoDemoMain.availableBackends(headlessExport ? null
+                        : window.queryCapability(NativeHandleCapability.class), remote, webMode);
         var app = new OrutoShowcase(state, utility, presenter, available, remote != null);
         var initial = app.state.messages();
         var env = Environment.empty()

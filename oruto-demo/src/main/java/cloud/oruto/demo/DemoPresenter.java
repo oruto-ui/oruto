@@ -203,7 +203,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
 
         @Nullable GpuHal next;
         try {
-            next = OrutoDemoMain.gpu(target, window.queryCapability(NativeHandleCapability.class) != null);
+            next = OrutoDemoMain.gpu(target, window.queryCapability(NativeHandleCapability.class));
         } catch (RuntimeException unavailable) {
             return unavailable(target);
         }
@@ -289,7 +289,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Allocates a new device generation for the latest surface extent.
     private void open(GpuHal factory) {
         var size = window.metrics().physicalSize();
-        device = factory.createDevice();
+        device = factory.createDevice(window);
         renderer = new GpuRenderer(device);
         chain = device.createSwapchain(window, size.width(), size.height(), FramePacingConfig.DEFAULT);
     }

@@ -1,5 +1,7 @@
 package cloud.oruto.demo;
 
+import cloud.oruto.spi.surface.NativeHandleCapability;
+import cloud.oruto.spi.surface.NativeSurfaceKind;
 import cloud.oruto.spi.surface.RemoteGpuCapability;
 import cloud.oruto.spi.gpu.GpuHal;
 import cloud.oruto.spi.gpu.GpuHalProvider;
@@ -125,14 +127,26 @@ public final class OrutoDemoMain {
     public static @Unmodifiable List<BackendOption> availableBackends(boolean nativeSurface,
                                                                      @Nullable RemoteGpuCapability remote,
                                                                      String webMode) {
+        return backends(nativeSurface ? NativeSurfaceKind.UNKNOWN : null, remote, webMode);
+    }
+
+    /// Lists compatible drivers for a borrowed native handle.
+    static @Unmodifiable List<BackendOption> availableBackends(@Nullable NativeHandleCapability handles,
+                                                              @Nullable RemoteGpuCapability remote, String webMode) {
+        return backends(handles == null ? null : handles.nativeSurfaceKind(), remote, webMode);
+    }
+
+    /// Filters native drivers by their presentation support.
+    private static @Unmodifiable List<BackendOption> backends(@Nullable NativeSurfaceKind kind,
+                                                              @Nullable RemoteGpuCapability remote, String webMode) {
         if (remote != null) {
             String initialGpu = webMode.equals("webgl2") ? "webgl2" : "webgpu";
             return List.of(BackendOption.of(initialGpu), BackendOption.of("raster"));
         }
         var options = new java.util.ArrayList<BackendOption>();
-        if (nativeSurface) {
+        if (kind != null) {
             ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
-                    .filter(GpuHalProvider::isAvailable)
+                    .filter(p -> p.isAvailable(kind))
                     .sorted(Comparator.comparingInt(GpuHalProvider::priority).reversed())
                     .forEach(provider -> options.add(BackendOption.of(provider.id())));
         }
@@ -141,12 +155,12 @@ public final class OrutoDemoMain {
     }
 
     /// Finds a driver only when a native swapchain can be created.
-    static @Nullable GpuHal gpu(String backend, boolean nativeSurface) {
+    static @Nullable GpuHal gpu(String backend, @Nullable NativeHandleCapability handles) {
         if (backend.equals("cpu")) return null;
         boolean auto = backend.equals("auto");
-        if (nativeSurface) {
+        if (handles != null) {
             var provider = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
-                    .filter(p -> auto || p.id().equals(backend)).filter(GpuHalProvider::isAvailable)
+                    .filter(p -> auto || p.id().equals(backend)).filter(p -> p.isAvailable(handles.nativeSurfaceKind()))
                     .max(Comparator.comparingInt(GpuHalProvider::priority));
             if (provider.isPresent()) return provider.get().create();
         }
