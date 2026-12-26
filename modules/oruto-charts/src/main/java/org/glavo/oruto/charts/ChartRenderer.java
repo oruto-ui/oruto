@@ -54,7 +54,6 @@ import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.theme.Theme;
 import org.glavo.oruto.widgets.theme.ThemePalette;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -817,10 +816,8 @@ public final class ChartRenderer {
 
         double slotWidth = estimateBarSlotWidth(bars, layout.xRange);
         float pxPerUnit = (float) (layout.plotRect.width() / layout.xRange.span());
-        var posStack = new HashMap<Long, Double>();
-        var negStack = new HashMap<Long, Double>();
-        var posStack2 = new HashMap<Long, Double>();
-        var negStack2 = new HashMap<Long, Double>();
+        @Nullable LongDoubleMap posStack = null, negStack = null;
+        @Nullable LongDoubleMap posStack2 = null, negStack2 = null;
         int vertices = 0;
 
         for (int s = 0; s < seriesCount; s++) {
@@ -854,17 +851,22 @@ public final class ChartRenderer {
                 double y0, y1;
                 if (barMode == BarMode.STACK && !targetLog) {
                     long key = Math.round(xv * 1e4);
-                    var posMap = secondary ? posStack2 : posStack;
-                    var negMap = secondary ? negStack2 : negStack;
-                    if (yv >= 0.0) {
-                        y0 = posMap.getOrDefault(key, 0.0);
-                        y1 = y0 + yv;
-                        posMap.put(key, y1);
-                    } else {
-                        y0 = negMap.getOrDefault(key, 0.0);
-                        y1 = y0 + yv;
-                        negMap.put(key, y1);
+                    boolean positive = yv >= 0.0;
+                    @Nullable LongDoubleMap stack = secondary
+                            ? (positive ? posStack2 : negStack2)
+                            : (positive ? posStack : negStack);
+                    if (stack == null) {
+                        stack = new LongDoubleMap(Math.clamp(n, 16, 1024));
+                        if (secondary) {
+                            if (positive) posStack2 = stack;
+                            else negStack2 = stack;
+                        } else {
+                            if (positive) posStack = stack;
+                            else negStack = stack;
+                        }
                     }
+                    y0 = stack.getAndAdd(key, yv);
+                    y1 = y0 + yv;
                 } else {
                     y0 = targetLog
                             ? (secondary && layout.y2Range != null ? layout.y2Range.min() : layout.yRange.min())

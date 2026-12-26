@@ -4,6 +4,8 @@ import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.text.*;
 import org.glavo.oruto.text.unicode.UnicodeProperties;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -54,6 +56,88 @@ final class EmojiPresentationAndDynamicFallbackTest {
         assertEquals(1, runs.size());
         assertEquals(fallback.id(), runs.getFirst().fontId());
         assertEquals(3, count.get());
+    }
+
+    /// Providers and presentation modes have independent positive and negative entries.
+    @Test void cachedPresentations() {
+        var primary = new FontEntry(new FontResourceId(1), new TestFontBuilder().script("Z", Map.of()).build());
+        var alphabet = new StringBuilder().appendCodePoint(0).append('A').appendCodePoint(127).appendCodePoint(0x1f600);
+        for (int cp = 0x4e00; cp <= 0x4e20; cp++) alphabet.appendCodePoint(cp);
+        var face = new TestFontBuilder().script(alphabet.toString(), Map.of()).build();
+        var regular = new FontEntry(new FontResourceId(2), face);
+        var preferred = new FontEntry(new FontResourceId(3), face);
+        var calls = new int[4];
+        var chain = new FontFallbackChain(List.of(primary), (cp, emoji) -> {
+            calls[emoji ? 1 : 0]++;
+            return emoji ? regular : null;
+        }, (cp, emoji) -> {
+            calls[emoji ? 3 : 2]++;
+            return !emoji && (cp & 1) == 0 ? preferred : primary;
+        });
+        alphabet.codePoints().forEach(cp -> {
+            java.util.Arrays.fill(calls, 0);
+            for (int i = 0; i < 3; i++) {
+                assertSame((cp & 1) == 0 ? preferred : primary, chain.resolve(cp, false));
+                assertSame(regular, chain.resolve(cp, true));
+            }
+            assertArrayEquals(new int[]{cp & 1, 1, 1, 1}, calls);
+        });
+    }
+
+    /// A reset leaves ASCII intact and permits new non-ASCII hits and misses.
+    @Test void boundedDiscovery() {
+        var primary = new FontEntry(new FontResourceId(1), new TestFontBuilder().script("Z", Map.of()).build());
+        var fallback = new FontEntry(new FontResourceId(2), new TestFontBuilder()
+                .script("A\u4e00\u5200\u53ff", Map.of()).build());
+        var calls = new AtomicInteger();
+        var chain = new FontFallbackChain(List.of(primary), (cp, emoji) -> {
+            calls.incrementAndGet();
+            return fallback;
+        });
+        assertSame(fallback, chain.resolve('A', false));
+        for (int cp = 0x4e00; cp < 0x5400; cp++) {
+            var expected = cp == 0x4e00 || cp == 0x5200 || cp == 0x53ff ? fallback : primary;
+            assertSame(expected, chain.resolve(cp, false));
+            assertSame(expected, chain.resolve(cp, false));
+        }
+        assertSame(fallback, chain.resolve('A', false));
+        assertSame(fallback, chain.resolve(0x5200, false));
+        assertEquals(1537, calls.get());
+        assertSame(fallback, chain.resolve(0x4e00, false));
+        assertEquals(1538, calls.get());
+    }
+
+    /// Concurrent layout workers share both successful and failed discoveries.
+    @Test void concurrentDiscovery() throws Exception {
+        var primary = new FontEntry(new FontResourceId(1), new TestFontBuilder().script("Z", Map.of()).build());
+        var fallback = new FontEntry(new FontResourceId(2), TestFontBuilder.face());
+        var calls = new AtomicInteger();
+        var chain = new FontFallbackChain(List.of(primary), (cp, emoji) -> {
+            calls.incrementAndGet();
+            return emoji ? null : fallback;
+        });
+        Runnable lookup = () -> {
+            assertSame(fallback, chain.resolve('A', false));
+            assertSame(primary, chain.resolve('A', true));
+            assertSame(fallback, chain.resolve(0x4e2d, false));
+            assertSame(primary, chain.resolve(0x4e2d, true));
+        };
+        try (var pool = Executors.newFixedThreadPool(4)) {
+            var results = java.util.stream.IntStream.range(0, 32).mapToObj(i -> pool.submit(lookup)).toList();
+            for (var result : results) result.get();
+        }
+        assertEquals(4, calls.get());
+    }
+
+    /// An invalid scalar cannot alias a valid emoji or priority key.
+    @Test void invalidScalars() {
+        var primary = new FontEntry(new FontResourceId(1), new TestFontBuilder().asciiOnly().build());
+        var fallback = new FontEntry(new FontResourceId(2), TestFontBuilder.face());
+        var chain = new FontFallbackChain(List.of(primary), (cp, emoji) -> fallback);
+        assertSame(fallback, chain.resolve(0x4e2d, true));
+        for (int cp : new int[]{~0x4e2d, -1, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
+            assertSame(primary, chain.resolve(cp, false));
+        }
     }
 
     /// Bridging neutral punctuation preserves right-to-left order and leaves strong text alone.

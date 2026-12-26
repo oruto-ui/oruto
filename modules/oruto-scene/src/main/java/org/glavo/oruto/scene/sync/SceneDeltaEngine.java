@@ -5,7 +5,6 @@ import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.spi.session.ReliableRecord;
 import org.glavo.oruto.spi.session.SyncDeliveryMode;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -131,6 +130,56 @@ public final class SceneDeltaEngine {
         return new Header(scene.viewportSize(), scene.scaleFactor(), scene.backgroundColor());
     }
 
+    /// Assigns zero-based occurrences in traversal order for every signed node ID.
+    @NotNullByDefault
+    private static final class OccurrenceCounter {
+        /// Node IDs in occupied slots.
+        private long[] keys = new long[16];
+        /// Positive occurrence totals, with zero denoting an empty slot.
+        private int[] counts = new int[16];
+        /// Wraps linear probes.
+        private int mask = 15;
+        /// Number of distinct node IDs.
+        private int size;
+        /// Occupancy at which to grow the table.
+        private int threshold = 10;
+
+        /// Finds a matching ID or its first available slot.
+        private int slot(long id) {
+            long h = id * 0x9E3779B97F4A7C15L;
+            h ^= h >>> 32;
+            int index = (int) (h ^ (h >>> 16)) & mask;
+            while (counts[index] != 0 && keys[index] != id) index = (index + 1) & mask;
+            return index;
+        }
+
+        /// Returns the number of earlier visits with this ID.
+        int nextOccurrence(long nodeId) {
+            int index = slot(nodeId);
+            if (counts[index] != 0) return counts[index]++;
+            keys[index] = nodeId;
+            counts[index] = 1;
+            if (++size >= threshold) rehash();
+            return 0;
+        }
+
+        /// Preserves occurrence totals when doubling the table.
+        private void rehash() {
+            var oldKeys = keys;
+            var oldCounts = counts;
+            keys = new long[Math.multiplyExact(keys.length, 2)];
+            counts = new int[keys.length];
+            mask = keys.length - 1;
+            threshold *= 2;
+            for (int i = 0; i < oldKeys.length; i++) {
+                if (oldCounts[i] == 0) continue;
+                int index = slot(oldKeys[i]);
+                keys[index] = oldKeys[i];
+                counts[index] = oldCounts[i];
+            }
+        }
+    }
+
     /// Temporary index of shallow node data. No index survives publication.
     @NotNullByDefault
     private static final class Tree {
@@ -141,12 +190,12 @@ public final class SceneDeltaEngine {
 
         /// Assigns a unique key to every occurrence of a node.
         Tree(Scene scene) {
-            root = visit(scene.root(), new HashMap<>());
+            root = visit(scene.root(), new OccurrenceCounter());
         }
 
         /// Numbers repeated IDs before descending into decorators that share their child's ID.
-        private NodeKey visit(SceneNode node, Map<Long, Integer> counts) {
-            var key = new NodeKey(node.nodeId(), counts.merge(node.nodeId(), 1, Integer::sum) - 1);
+        private NodeKey visit(SceneNode node, OccurrenceCounter counts) {
+            var key = new NodeKey(node.nodeId(), counts.nextOccurrence(node.nodeId()));
             NodeData data = switch (node) {
                 case GroupNode group -> {
                     var children = new ArrayList<NodeKey>(group.children().size());

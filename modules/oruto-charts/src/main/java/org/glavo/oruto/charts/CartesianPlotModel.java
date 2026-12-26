@@ -22,7 +22,6 @@ import org.glavo.oruto.charts.trace.ScatterTrace;
 import org.glavo.oruto.charts.trace.Trace;
 import org.glavo.oruto.charts.trace.WaterfallTrace;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -154,10 +153,8 @@ public final class CartesianPlotModel {
 
         boolean hasBar = false;
         boolean hasBarY2 = false;
-        var posStackY = new HashMap<Long, Double>();
-        var negStackY = new HashMap<Long, Double>();
-        var posStackY2 = new HashMap<Long, Double>();
-        var negStackY2 = new HashMap<Long, Double>();
+        @Nullable LongDoubleMap posStack = null, negStack = null;
+        @Nullable LongDoubleMap posStack2 = null, negStack2 = null;
 
         for (var trace : traces) {
             if (hiddenTraceIds.contains(trace.id())) continue;
@@ -252,17 +249,21 @@ public final class CartesianPlotModel {
                         if (xv + 0.5 > xMax) xMax = xv + 0.5;
                         if (barMode == BarMode.STACK && !targetLog) {
                             long key = Math.round(xv * 1e4);
-                            var posMap = secondary ? posStackY2 : posStackY;
-                            var negMap = secondary ? negStackY2 : negStackY;
-                            if (yv >= 0.0) {
-                                double sum = posMap.getOrDefault(key, 0.0) + yv;
-                                posMap.put(key, sum);
-                                yv = sum;
-                            } else {
-                                double sum = negMap.getOrDefault(key, 0.0) + yv;
-                                negMap.put(key, sum);
-                                yv = sum;
+                            boolean positive = yv >= 0.0;
+                            @Nullable LongDoubleMap stack = secondary
+                                    ? (positive ? posStack2 : negStack2)
+                                    : (positive ? posStack : negStack);
+                            if (stack == null) {
+                                stack = new LongDoubleMap(Math.clamp(n, 16, 1024));
+                                if (secondary) {
+                                    if (positive) posStack2 = stack;
+                                    else negStack2 = stack;
+                                } else {
+                                    if (positive) posStack = stack;
+                                    else negStack = stack;
+                                }
                             }
+                            yv = stack.addAndGet(key, yv);
                         }
                         if (secondary) {
                             if (yv < y2Min) y2Min = yv;

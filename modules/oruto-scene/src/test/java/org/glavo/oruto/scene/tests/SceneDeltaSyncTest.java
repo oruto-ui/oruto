@@ -96,6 +96,33 @@ final class SceneDeltaSyncTest {
         assertScene(reordered, SceneDeltaEngine.apply(last, order));
     }
 
+    /// Occurrence numbers survive repeated growth and distinguish every signed ID.
+    @Test
+    void repeatedExtremeIdsAcrossGrowth() {
+        var children = new ArrayList<SceneNode>();
+        for (int pass = 0; pass < 3; pass++) {
+            for (long id : new long[]{0, -1, Long.MIN_VALUE, Long.MAX_VALUE}) {
+                children.add(new DisplayListNode(id, new Point(children.size(), pass), DisplayList.EMPTY));
+            }
+            for (int i = 1; i <= 1200; i++) {
+                children.add(new DisplayListNode(i, new Point(i, pass), DisplayList.EMPTY));
+            }
+        }
+        var base = group(1, children.toArray(SceneNode[]::new));
+        for (int i = 0; i < 4; i++) {
+            int index = 2408 + i;
+            children.set(index, leaf(children.get(index).nodeId(), i, Color.BLACK));
+        }
+        var target = group(2, children.toArray(SceneNode[]::new));
+        var delta = SceneDeltaEngine.diff(1, base, target, List.of());
+        assertEquals(4, delta.operations().size());
+        for (var op : delta.operations()) {
+            var key = assertInstanceOf(ScenePatchOp.EditNode.class, op).key();
+            assertEquals(key.nodeId() == 0 ? 3 : 2, key.occurrence());
+        }
+        assertScene(target, SceneDeltaEngine.apply(base, delta));
+    }
+
     /// Restoring metadata and the original tree cancels root changes and all interior edits.
     @Test
     void headerAndRootCancellation() {

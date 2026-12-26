@@ -5,8 +5,6 @@ import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.BlendMode;
-import java.util.ArrayList;
-import java.util.HashMap;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -165,29 +163,78 @@ public final class SceneDamage {
         }
     }
 
+    /// Fixed-capacity index for one group of siblings.
+    @NotNullByDefault
+    private static final class NodeMap {
+        /// IDs for occupied slots, including zero.
+        private final long[] keys;
+        /// A null value marks an unused slot.
+        private final @Nullable SceneNode[] values;
+        /// Wraps linear probes.
+        private final int mask;
+
+        /// Reserves enough slots to keep occupancy at or below half.
+        NodeMap(int expectedCount) {
+            int capacity = 4;
+            while (capacity < 2L * expectedCount) capacity = Math.multiplyExact(capacity, 2);
+            keys = new long[capacity];
+            values = new @Nullable SceneNode[capacity];
+            mask = capacity - 1;
+        }
+
+        /// Finds the ID or its first available slot.
+        private int slot(long id) {
+            long h = id * 0x9E3779B97F4A7C15L;
+            h ^= h >>> 32;
+            int index = (int) (h ^ (h >>> 16)) & mask;
+            while (values[index] != null && keys[index] != id) index = (index + 1) & mask;
+            return index;
+        }
+
+        /// Rejects duplicate IDs so callers can invalidate the whole group.
+        boolean putIfAbsent(long id, SceneNode node) {
+            int index = slot(id);
+            if (values[index] != null) return false;
+            keys[index] = id;
+            values[index] = node;
+            return true;
+        }
+
+        /// Whether a sibling has the requested ID.
+        boolean containsKey(long id) {
+            return get(id) != null;
+        }
+
+        /// Returns the matching sibling, or null when absent.
+        @Nullable SceneNode get(long id) {
+            return values[slot(id)];
+        }
+    }
+
     /// Matches surviving siblings by ID, ignoring shifts due only to insertions and removals.
     private static void matchChildren(GroupNode old, GroupNode next, Space space, EvaluatedPose before,
                                       EvaluatedPose after, DamageRegion.Builder damage) {
-        var priorNodes = new HashMap<Long, SceneNode>();
-        var nextNodes = new HashMap<Long, SceneNode>();
+        var priorNodes = new NodeMap(old.children().size());
+        var nextNodes = new NodeMap(next.children().size());
         for (var child : old.children()) {
-            if (priorNodes.put(child.nodeId(), child) != null) {
+            if (!priorNodes.putIfAbsent(child.nodeId(), child)) {
                 extent(old, space, before, damage);
                 extent(next, space, after, damage);
                 return;
             }
         }
         for (var child : next.children()) {
-            if (nextNodes.put(child.nodeId(), child) != null) {
+            if (!nextNodes.putIfAbsent(child.nodeId(), child)) {
                 extent(old, space, before, damage);
                 extent(next, space, after, damage);
                 return;
             }
         }
-        var order = new ArrayList<Long>();
+        long[] order = new long[old.children().size()];
+        int orderSize = 0;
         for (var child : old.children()) {
             if (nextNodes.containsKey(child.nodeId())) {
-                order.add(child.nodeId());
+                order[orderSize++] = child.nodeId();
             } else {
                 extent(child, space, before, damage);
             }
@@ -197,7 +244,7 @@ public final class SceneDamage {
             @Nullable SceneNode prior = priorNodes.get(child.nodeId());
             if (prior == null) {
                 extent(child, space, after, damage);
-            } else if (order.get(index++) != child.nodeId()) {
+            } else if (order[index++] != child.nodeId()) {
                 // Paint order affects overlap even when geometry is unchanged.
                 extent(prior, space, before, damage);
                 extent(child, space, after, damage);

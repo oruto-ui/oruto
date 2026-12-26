@@ -1,8 +1,9 @@
 package org.glavo.oruto.text;
 
 import org.glavo.oruto.text.unicode.UnicodeProperties;
-import java.util.LinkedHashMap;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -17,8 +18,22 @@ public final class FontFallbackChain {
     private final @Nullable DynamicFontFallback dynamic;
     /// Range-restricted faces take precedence over ordinary fallback entries.
     private final @Nullable DynamicFontFallback preferred;
-    /// Bounded lazy discoveries, including misses.
-    private final LinkedHashMap<Integer, @Nullable FontEntry> cache = new LinkedHashMap<>();
+    /// Cached absence, distinct from an unused slot.
+    private static final Object MISS = new Object();
+    /// Number of non-ASCII slots.
+    private static final int CACHE_CAPACITY = 2048;
+    /// Wraps probes within the non-ASCII table.
+    private static final int CACHE_MASK = CACHE_CAPACITY - 1;
+    /// Reset before exceeding half occupancy.
+    private static final int MAX_CACHE_ENTRIES = CACHE_CAPACITY / 2;
+    /// Four presentation and provider combinations per ASCII character.
+    private @Nullable Object @Nullable [] asciiCache;
+    /// Encoded non-ASCII codepoints and lookup flags.
+    private int @Nullable [] cacheKeys;
+    /// Font entries, misses or unused slots, guarded by this chain.
+    private @Nullable Object @Nullable [] cacheValues;
+    /// Occupied non-ASCII slots, including misses.
+    private int cacheSize;
 
     /// Copies the caller's priority list.
     public FontFallbackChain(List<FontEntry> fonts) {
@@ -79,16 +94,59 @@ public final class FontFallbackChain {
         return match == null ? entries.getFirst() : match;
     }
 
-    /// A single lookup populates both positive and negative cache entries across layout threads.
+    /// Spreads adjacent codepoints across the table.
+    private static int mix(int key) {
+        key ^= key >>> 16;
+        key *= 0x85ebca6b;
+        return key ^ (key >>> 13);
+    }
+
+    /// Rejects providers that return a face without the requested glyph.
+    private static @Nullable FontEntry discover(int cp, boolean emoji, DynamicFontFallback resolver) {
+        @Nullable var found = resolver.resolve(cp, emoji);
+        return found != null && found.face().glyphId(cp) != 0 ? found : null;
+    }
+
+    /// Serializes discovery and caches both matches and misses across layout threads.
     private synchronized @Nullable FontEntry lookup(int cp, boolean emoji, DynamicFontFallback resolver, boolean priority) {
-        int key = (emoji ? ~cp : cp) ^ (priority ? 0x40000000 : 0);
-        @Nullable FontEntry found = cache.get(key);
-        if (found == null && !cache.containsKey(key)) {
-            found = resolver.resolve(cp, emoji);
-            if (found != null && found.face().glyphId(cp) == 0) found = null;
-            if (cache.size() >= 1024) cache.pollFirstEntry();
-            cache.put(key, found);
+        if (cp >= 0 && cp < 128) {
+            if (asciiCache == null) asciiCache = new @Nullable Object[128 * 4];
+            int index = (cp << 2) | (emoji ? 1 : 0) | (priority ? 2 : 0);
+            @Nullable Object cached = asciiCache[index];
+            if (cached != null) return cached == MISS ? null : (FontEntry) cached;
+            @Nullable var found = discover(cp, emoji, resolver);
+            asciiCache[index] = found == null ? MISS : found;
+            return found;
         }
+
+        // Only Unicode codepoints leave the flag bits available.
+        if (!Character.isValidCodePoint(cp)) return discover(cp, emoji, resolver);
+        if (cacheValues == null) {
+            cacheKeys = new int[CACHE_CAPACITY];
+            cacheValues = new @Nullable Object[CACHE_CAPACITY];
+        }
+        int key = (emoji ? ~cp : cp) ^ (priority ? 0x40000000 : 0);
+        var keys = Objects.requireNonNull(cacheKeys);
+        int home = mix(key) & CACHE_MASK;
+        int slot = home;
+        while (true) {
+            @Nullable Object cached = cacheValues[slot];
+            if (cached == null) break;
+            if (keys[slot] == key) return cached == MISS ? null : (FontEntry) cached;
+            slot = (slot + 1) & CACHE_MASK;
+        }
+
+        @Nullable var found = discover(cp, emoji, resolver);
+        if (cacheSize >= MAX_CACHE_ENTRIES) {
+            Arrays.fill(cacheValues, null);
+            cacheSize = 0;
+        }
+        // Discovery can reenter this chain, filling or clearing slots before insertion.
+        slot = home;
+        while (cacheValues[slot] != null && keys[slot] != key) slot = (slot + 1) & CACHE_MASK;
+        if (cacheValues[slot] == null) cacheSize++;
+        keys[slot] = key;
+        cacheValues[slot] = found == null ? MISS : found;
         return found;
     }
 
