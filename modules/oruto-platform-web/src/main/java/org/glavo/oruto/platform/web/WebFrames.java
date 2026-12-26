@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.web;
 
+import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.image.*;
@@ -14,7 +15,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Retained surface with one outstanding frame and one accumulated rectangle per viewer.
+/// Retained surface with one outstanding frame and one accumulated region per viewer.
 @NotNullByDefault
 final class WebFrames implements SoftwarePresentCapability {
     /// Opcode + two 64-bit identities + six 32-bit dimensions + flags.
@@ -56,7 +57,9 @@ final class WebFrames implements SoftwarePresentCapability {
         /// Zero while ready for a frame.
         long outstanding;
         /// Damage accumulated since the last transmission.
-        IntRect pending = IntRect.EMPTY;
+        IntDamageRegion pending = IntDamageRegion.EMPTY;
+        /// Packets split from a single submission require distinct acknowledgments.
+        long lastPacket;
         /// Whether the next transmission replaces the entire canvas.
         boolean reset;
     }
@@ -122,26 +125,37 @@ final class WebFrames implements SoftwarePresentCapability {
         /// Submits the entire surface.
         @Override public void present() { present((IntRect) null); }
 
-        /// Copies only completed rows, never exposing a partial write to a joining tab.
+        /// Bytes retained on this submission.
+        private long synced;
+        /// Reports writes to the committed image.
+        @Override public long lastSyncedBytes() { return synced; }
+        /// Submits one rectangle.
         @Override public void present(@Nullable IntRect damage) {
+            present(damage == null ? null : IntDamageRegion.of(damage));
+        }
+        /// Copies only completed rows, never exposing a partial write to a joining tab.
+        @Override public void present(@Nullable IntDamageRegion damage) {
             synchronized (WebFrames.this) {
                 if (released || submitted || closed) throw new IllegalStateException("Inactive frame");
                 if (gpu || suspended || id != sequence) return;
                 boolean resized = !bounds.equals(full);
                 boolean reset = resized || damage == null;
-                IntRect tile = reset ? bounds : bounds.intersect(damage);
+                var area = reset ? IntDamageRegion.of(bounds) : damage.intersect(bounds);
                 if (resized) retained = new byte[writable.length];
                 full = bounds;
                 submitted = true;
-                if (tile.isEmpty()) return;
+                if (area.isEmpty()) return;
                 version = id;
-                for (int y = tile.y(); y < tile.bottom(); y++) {
-                    int at = y * strideBytes() + tile.x() * 4;
-                    System.arraycopy(writable, at, retained, at, tile.width() * 4);
+                synced = area.totalPixels() * 4L;
+                for (var tile : area.rects()) {
+                    for (int y = tile.y(); y < tile.bottom(); y++) {
+                        int at = y * strideBytes() + tile.x() * 4;
+                        System.arraycopy(writable, at, retained, at, tile.width() * 4);
+                    }
                 }
                 for (var entry : viewers.entrySet()) {
                     var stream = entry.getValue();
-                    stream.pending = stream.pending.union(tile);
+                    stream.pending = stream.pending.unionBounded(area);
                     stream.reset |= reset;
                     schedule(stream);
                 }
@@ -167,7 +181,7 @@ final class WebFrames implements SoftwarePresentCapability {
         schedule(stream);
     }
 
-    /// Releases the tab's pending rectangle.
+    /// Releases the tab's pending region.
     synchronized void detach(Connection peer) { viewers.remove(peer); }
 
     /// Ignores duplicate or stale acknowledgments.
@@ -197,8 +211,12 @@ final class WebFrames implements SoftwarePresentCapability {
         for (var entry : viewers.entrySet()) {
             var stream = entry.getValue();
             if (stream.outstanding != 0) continue;
-            var tile = stream.reset ? full : stream.pending;
+            var pending = stream.pending;
+            var tile = stream.reset ? full : pending.bounds();
             if (tile.isEmpty()) continue;
+            boolean split = !stream.reset && pending.size() > 1
+                    && pending.totalPixels() < 0.65 * tile.width() * tile.height();
+            if (split) tile = pending.rects().getFirst();
             int stride = tile.width() * 4;
             int length = stride * tile.height();
             if (scratch.length < length) scratch = new byte[length];
@@ -206,10 +224,11 @@ final class WebFrames implements SoftwarePresentCapability {
                 int at = ((row + tile.y()) * full.width() + tile.x()) * 4;
                 System.arraycopy(retained, at, scratch, row * stride, stride);
             }
-            var snapshot = new Snapshot(entry.getKey(), stream, version, full, tile, stream.reset, scratch);
-            stream.pending = IntRect.EMPTY;
+            stream.lastPacket = Math.max(version, stream.lastPacket + 1);
+            var snapshot = new Snapshot(entry.getKey(), stream, stream.lastPacket, full, tile, stream.reset, scratch);
+            stream.pending = split ? pending.subtract(tile) : IntDamageRegion.EMPTY;
             stream.reset = false;
-            stream.outstanding = version;
+            stream.outstanding = stream.lastPacket;
             return snapshot;
         }
         return null;
@@ -260,7 +279,7 @@ final class WebFrames implements SoftwarePresentCapability {
         retained = writable = scratch = new byte[0];
         for (var stream : viewers.values()) {
             stream.outstanding = 0;
-            stream.pending = IntRect.EMPTY;
+            stream.pending = IntDamageRegion.EMPTY;
             stream.reset = true;
         }
     }

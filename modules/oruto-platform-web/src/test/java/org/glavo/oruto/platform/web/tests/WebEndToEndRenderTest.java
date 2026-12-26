@@ -120,6 +120,41 @@ final class WebEndToEndRenderTest {
         }
     }
 
+    /// Sparse packets drain on ACK while dense bands share one PNG.
+    @Test void sparseAndDenseDamage() {
+        try (var host = new WebPlatformHost();
+             var window = host.createWindow(new WindowDescriptor("Test", new Size(100, 100), true, true))) {
+            var frames = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));
+            try (var frame = Objects.requireNonNull(frames.acquireFrame(100, 100))) {
+                frame.present();
+            }
+            run(host, () -> {
+                try (var tab = new WebProbe(host)) {
+                    read(tab).ack(tab);
+                    var a = new IntRect(0, 0, 4, 4);
+                    var b = new IntRect(96, 96, 4, 4);
+                    try (var frame = Objects.requireNonNull(frames.acquireFrame(100, 100))) {
+                        frame.present(IntDamageRegion.of(a).union(b));
+                        assertEquals(128, frame.lastSyncedBytes());
+                    }
+                    var first = read(tab);
+                    assertEquals(a, first.rect);
+                    first.ack(tab);
+                    var second = read(tab);
+                    assertEquals(b, second.rect);
+                    assertTrue(second.frame > first.frame);
+                    second.ack(tab);
+                    try (var frame = Objects.requireNonNull(frames.acquireFrame(100, 100))) {
+                        frame.present(IntDamageRegion.of(a).union(new IntRect(5, 0, 4, 4)));
+                    }
+                    var dense = read(tab);
+                    assertEquals(new IntRect(0, 0, 9, 4), dense.rect);
+                    assertTrue(dense.frame > second.frame);
+                }
+            });
+        }
+    }
+
     /// Checks dirty rectangle union and independent catch-up for a late viewer.
     @Test void slowReaderAndLateJoin() {
         try (var host = new WebPlatformHost();
@@ -142,8 +177,13 @@ final class WebEndToEndRenderTest {
                     }
                     first.ack(tab);
                     Tile update = read(tab);
-                    assertEquals(new IntRect(10, 10, 44, 33), update.rect);
+                    assertEquals(new IntRect(10, 10, 5, 10), update.rect);
                     assertEquals(4, update.frame);
+                    update.ack(tab);
+                    Tile next = read(tab);
+                    assertEquals(new IntRect(50, 40, 4, 3), next.rect);
+                    assertTrue(next.frame > update.frame);
+                    next.ack(tab);
                 }
             });
         }
