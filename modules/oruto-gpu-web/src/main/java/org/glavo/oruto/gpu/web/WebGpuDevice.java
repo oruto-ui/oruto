@@ -1,4 +1,4 @@
-package org.glavo.oruto.platform.web;
+package org.glavo.oruto.gpu.web;
 
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.resource.QueueKey;
@@ -6,17 +6,19 @@ import org.glavo.oruto.spi.surface.*;
 import java.io.ByteArrayOutputStream;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Single-writer command stream. Only loss and completion cross the presentation boundary.
+@SuppressWarnings("exports")
 @NotNullByDefault
-final class WebGpuDevice implements GpuDevice {
+public final class WebGpuDevice implements GpuDevice {
     /// Independent queue namespace.
     private static final AtomicLong NEXT = new AtomicLong(1L << 50);
     /// Ordered transport shared with the platform thread.
-    final WebGpuSession session;
+    final WebGpuTransport transport;
     /// Canvas format negotiated for this generation.
     final GpuTextureFormat format;
     /// Device limits.
@@ -30,9 +32,13 @@ final class WebGpuDevice implements GpuDevice {
     /// Last submission sequence.
     private long fence;
     /// Last fence acknowledged by every consumer.
-    volatile long completed;
+    private volatile long completed;
+    /// Highest fence published to the transport.
+    private volatile long sent;
     /// Sticky disconnection or explicit shutdown.
-    volatile boolean lost;
+    private volatile boolean lost;
+    /// Ensures the transport releases this generation once, even after asynchronous loss.
+    private boolean closed;
     /// One command encoder per frame.
     private @Nullable WebGpuCommandEncoder recording;
     /// Outstanding canvas lease.
@@ -41,18 +47,26 @@ final class WebGpuDevice implements GpuDevice {
     private boolean submitted;
 
     /// Starts a clean generation at the surface's fence watermark.
-    WebGpuDevice(WebGpuSession session, int limit, GpuTextureFormat format, long initial) {
-        this(session, limit, format, initial, GpuBackendKind.WEBGPU, "Browser WebGPU");
+    public WebGpuDevice(WebGpuTransport transport, int limit, GpuTextureFormat format, long initial) {
+        this(transport, limit, format, initial, GpuBackendKind.WEBGPU, "Browser WebGPU");
     }
 
     /// Starts a clean generation reporting the negotiated remote API backend kind and label.
-    WebGpuDevice(WebGpuSession session, int limit, GpuTextureFormat format, long initial,
-                 GpuBackendKind backendKind, String adapterName) {
-        this.session = session;
-        this.format = format;
+    public WebGpuDevice(WebGpuTransport transport, int limit, GpuTextureFormat format, long initial,
+                        GpuBackendKind backendKind, String adapterName) {
+        this.transport = Objects.requireNonNull(transport);
+        this.format = Objects.requireNonNull(format);
         caps = new GpuCapabilities(backendKind, limit, false, true, adapterName, true);
-        fence = completed = initial;
+        fence = sent = completed = initial;
     }
+
+    /// Acknowledges all sent work up to this fence. Stale, future and retired acknowledgements are ignored.
+    public synchronized void complete(long fence) {
+        if (!lost && fence > completed && fence <= sent) completed = fence;
+    }
+
+    /// Permanently invalidates this generation. Its owner must still close it.
+    public synchronized void markLost() { lost = true; }
 
     /// Detects disconnects before mutating the command stream.
     void check() {
@@ -85,14 +99,15 @@ final class WebGpuDevice implements GpuDevice {
     /// Restricts the canvas to this device's negotiated surface.
     @Override public GpuSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
         check();
-        if (surface != session.surface) throw new IllegalArgumentException("Foreign surface");
+        if (surface != transport.surface()) throw new IllegalArgumentException("Foreign surface");
         return new WebGpuSwapchain(this, width, height);
     }
 
-    /// Reserves the canvas unless two submissions remain in flight.
+    /// Reserves the canvas when the transport has capacity.
     boolean acquire(WebGpuSwapchain chain) {
         if (acquired != null) throw new IllegalStateException("Backbuffer already acquired");
-        if (!session.acquire(this)) return false;
+        check();
+        if (!transport.acquire(this)) return false;
         acquired = chain;
         return true;
     }
@@ -132,20 +147,24 @@ final class WebGpuDevice implements GpuDevice {
         flush();
         submitted = false;
         acquired = null;
-        return new PresentationFeedback(session.surface.surfaceGeneration(), version, System.nanoTime(), 0, 0);
+        return new PresentationFeedback(transport.surface().surfaceGeneration(), version, System.nanoTime(), 0, 0);
     }
 
     /// Publishes an immutable copy and retains the writer's capacity.
     private void flush() {
+        sent = fence;
         commands.send(this, fence);
     }
 
     /// Invalidates browser resources even when a frame was abandoned.
     @Override public void close() {
-        session.release(this);
+        if (closed) return;
+        closed = true;
+        markLost();
         commands.release();
         recording = null;
         acquired = null;
+        transport.release(this);
     }
 
     /// Big-endian control fields with opaque, tightly packed upload payloads.
@@ -197,8 +216,8 @@ final class WebGpuDevice implements GpuDevice {
 
         /// Seals one GPU_BATCH packet.
         void send(WebGpuDevice device, long fence) {
-            ByteBuffer.wrap(buf).put((byte) 2).putLong(device.session.surface.id).putLong(fence).putInt(operations);
-            device.session.send(device, fence, toByteArray());
+            ByteBuffer.wrap(buf).put((byte) 2).putLong(device.transport.surfaceId()).putLong(fence).putInt(operations);
+            device.transport.send(device, fence, toByteArray());
             count = 21;
             operations = 0;
         }

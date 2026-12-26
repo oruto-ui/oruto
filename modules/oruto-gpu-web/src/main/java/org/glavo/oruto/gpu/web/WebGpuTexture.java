@@ -1,4 +1,4 @@
-package org.glavo.oruto.platform.web;
+package org.glavo.oruto.gpu.web;
 
 import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.MemorySegment;
@@ -26,7 +26,8 @@ final class WebGpuTexture implements GpuTexture {
         this.id = id;
         this.descriptor = descriptor;
         if (Math.max(width(), height()) > device.capabilities().maxTextureDimension()) {
-            device.session.unsupported(device);
+            device.markLost();
+            device.transport.unsupported(device);
             throw new GpuDeviceLostException("Browser texture limit exceeded");
         }
         if (id != 0) device.commands.op(4).word(id).word(width()).word(height()).octet(format().ordinal()).word(usageMask());

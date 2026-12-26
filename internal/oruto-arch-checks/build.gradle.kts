@@ -27,7 +27,7 @@ dependencies {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     for (module in listOf("base", "spi", "font", "text", "image", "scene", "svg", "shader", "print", "render-cpu", "render-gpu",
-            "core", "widgets", "theme-spectrum2", "charts", "3d", "devtools", "webview", "i18n", "test", "app", "tui", "platform-web", "platform-wasm")) {
+            "core", "widgets", "theme-spectrum2", "charts", "3d", "devtools", "webview", "i18n", "test", "app", "tui", "platform-web", "platform-wasm", "gpu-web")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     for (example in listOf("common", "gallery", "chat")) {

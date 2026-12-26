@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     api(project(":oruto-spi"))
+    implementation(project(":oruto-gpu-web"))
     implementation(project(":oruto-image"))
     implementation(project(":oruto-shader"))
     testImplementation(project(":oruto-render-gpu"))

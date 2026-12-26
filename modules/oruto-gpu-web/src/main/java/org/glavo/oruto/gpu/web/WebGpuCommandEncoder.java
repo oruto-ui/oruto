@@ -1,4 +1,4 @@
-package org.glavo.oruto.platform.web;
+package org.glavo.oruto.gpu.web;
 
 import org.glavo.oruto.spi.gpu.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -104,8 +104,7 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         inPass = false;
     }
 
-    // --- Gpu3dCapability ---
-
+    /// Starts a depth-tested pass with matching color and depth attachments.
     @Override public void begin3dPass(GpuTexture colorTarget, GpuTexture depthTarget, GpuLoadOp colorLoadOp,
                                       boolean clearDepth, float clearDepthValue, GpuViewport vp) {
         require(false);
@@ -137,12 +136,14 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         in3dPass = true;
     }
 
+    /// Clips the active depth-tested pass to a physical rectangle.
     @Override public void set3dScissor(int x, int y, int width, int height) {
         require(true);
         if (!in3dPass) throw new IllegalStateException("No active 3D pass");
         device.commands.op(14).word(x).word(y).word(width).word(height);
     }
 
+    /// Encodes a mesh with optional indices and albedo texture.
     @Override public void drawMesh3d(Gpu3dPipelineKind pipeline, GpuBlendState blendState, GpuDepthState depthState,
                                      GpuCullMode cullMode, GpuTopology topology,
                                      GpuBuffer vertexBuffer, int vertexOffsetBytes, int vertexCount,
@@ -190,6 +191,7 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
                 .word(texId).octet(filter.ordinal());
     }
 
+    /// Finishes the active depth-tested pass.
     @Override public void end3dPass() {
         require(true);
         if (!in3dPass) throw new IllegalStateException("No active 3D pass");

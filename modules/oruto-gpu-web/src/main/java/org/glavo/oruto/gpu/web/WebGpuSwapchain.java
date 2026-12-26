@@ -1,4 +1,4 @@
-package org.glavo.oruto.platform.web;
+package org.glavo.oruto.gpu.web;
 
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.surface.PresentationFeedback;

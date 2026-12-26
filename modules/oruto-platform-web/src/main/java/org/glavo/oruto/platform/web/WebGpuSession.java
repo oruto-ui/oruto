@@ -1,5 +1,7 @@
 package org.glavo.oruto.platform.web;
 
+import org.glavo.oruto.gpu.web.WebGpuDevice;
+import org.glavo.oruto.gpu.web.WebGpuTransport;
 import org.glavo.oruto.platform.web.internal.net.Connection;
 import org.glavo.oruto.shader.ui.Oruto3dShaders;
 import org.glavo.oruto.shader.ui.OrutoUiShaders;
@@ -14,7 +16,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// One ordered GPU stream for a mirrored canvas. Membership changes rebuild the device.
 @NotNullByDefault
-final class WebGpuSession implements RemoteGpuCapability {
+final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
     /// A zero limit denotes raster or negotiation in progress.
     @NotNullByDefault
     private static final class Viewer {
@@ -29,7 +31,7 @@ final class WebGpuSession implements RemoteGpuCapability {
     }
 
     /// Canvas that owns this stream.
-    final WebSurface surface;
+    private final WebSurface surface;
     /// Protected by the session monitor, including render-thread broadcasts.
     private final Map<Connection, Viewer> peers = new HashMap<>();
     /// Application repaint hook, platform thread only.
@@ -45,6 +47,9 @@ final class WebGpuSession implements RemoteGpuCapability {
 
     /// Defers all shader work until a device is actually requested.
     WebGpuSession(WebSurface surface) { this.surface = surface; }
+
+    /// Canvas served by this transport.
+    @Override public WebSurface surface() { return surface; }
 
     /// Reports whether presentation has switched from PNG.
     boolean streaming() { return active != null; }
@@ -202,31 +207,36 @@ final class WebGpuSession implements RemoteGpuCapability {
             var viewer = peers.get(peer);
             if (viewer == null || active == null || fence <= viewer.completed || fence > sent) return true;
             viewer.completed = fence;
-            active.completed = peers.values().stream().mapToLong(v -> v.completed).min().orElseThrow();
-            if (!stalled || sent - active.completed >= 2) return true;
+            active.complete(peers.values().stream().mapToLong(v -> v.completed).min().orElseThrow());
+            if (!stalled || sent - active.completedFence() >= 2) return true;
             stalled = false;
         }
         if (listener != null) listener.run();
         return true;
     }
 
+    /// Rejects a reset that raced with acquisition or submission.
+    private void requireActive(WebGpuDevice device) {
+        if (active != device || device.isLost()) throw new GpuDeviceLostException("Browser GPU generation retired");
+    }
+
     /// Never waits for network completion on the producer thread.
-    synchronized boolean acquire(WebGpuDevice device) {
-        device.check();
-        stalled = sent - device.completed >= 2;
+    @Override public synchronized boolean acquire(WebGpuDevice device) {
+        requireActive(device);
+        stalled = sent - device.completedFence() >= 2;
         return !stalled;
     }
 
     /// Serializes submissions and resets even across renderer and platform threads.
-    synchronized void send(WebGpuDevice device, long fence, byte @Unmodifiable [] packet) {
-        device.check();
-        if (sent - device.completed >= 2) throw new IllegalStateException("Remote GPU queue full");
+    @Override public synchronized void send(WebGpuDevice device, long fence, byte @Unmodifiable [] packet) {
+        requireActive(device);
+        if (sent - device.completedFence() >= 2) throw new IllegalStateException("Remote GPU queue full");
         sent = fence;
         for (var peer : peers.keySet()) peer.binary(packet);
     }
 
     /// Avoid retrying the same unsupported atlas on every repaint until capabilities change.
-    synchronized void unsupported(WebGpuDevice device) {
+    @Override public synchronized void unsupported(WebGpuDevice device) {
         if (active != device) return;
         limit = 0;
         for (var viewer : peers.values()) viewer.limit = 0;
@@ -237,14 +247,14 @@ final class WebGpuSession implements RemoteGpuCapability {
     }
 
     /// A stale renderer must never reset its replacement.
-    synchronized void release(WebGpuDevice device) {
+    @Override public synchronized void release(WebGpuDevice device) {
         if (active == device) reset();
     }
 
     /// Retires all browser handles as a single generation.
     synchronized void reset() {
         if (active == null) return;
-        active.lost = true;
+        active.markLost();
         active = null;
         stalled = false;
         var packet = ByteBuffer.allocate(22).put((byte) 2).putLong(surface.id).putLong(0)
