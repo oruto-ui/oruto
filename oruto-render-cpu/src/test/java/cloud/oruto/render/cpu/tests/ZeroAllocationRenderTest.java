@@ -49,7 +49,8 @@ class ZeroAllocationRenderTest {
         var dynamicB = Scene.of(4, new Size(64, 64), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO,
                 DisplayList.record(c -> c.fillRect(new Rect(0, 0, 64, 64), Brush.solid(Color.srgb(0.8f, 0.3f, 0.1f, 1f))))));
         var dynTarget = target(MemorySegment.ofArray(new byte[64 * 64 * 4]), 64, 64);
-        for (int i = 0; i < 64; i++) {
+        // Warm the alternating-paint path independently of the stationary fixtures above.
+        for (int i = 0; i < 400; i++) {
             renderer.render(dynamicA, dynTarget, resources);
             renderer.render(dynamicB, dynTarget, resources);
         }
