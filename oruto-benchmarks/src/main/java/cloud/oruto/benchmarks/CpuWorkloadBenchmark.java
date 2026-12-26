@@ -77,6 +77,23 @@ public class CpuWorkloadBenchmark {
     /// Bilinear minification of premultiplied sRGB.
     private final DisplayList scaled = DisplayList.record(c ->
             c.drawImage(new ImageResourceId(1), new Rect(0, 0, 1280, 720)));
+    /// One-to-one copy from an opaque, offset subrectangle.
+    private final ImageView opaque = new ImageView(picture.segment(), picture.width(), picture.height(),
+            picture.strideBytes(), picture.pixelFormat(), CpuAlphaMode.OPAQUE, picture.colorSpace());
+    /// Opaque source with otherwise identical storage.
+    private final RenderResources photo = new RenderResources(id -> opaque, GlyphOutlineResolver.EMPTY);
+    /// A one-to-one source and destination mapping.
+    private final DisplayList aligned = DisplayList.record(c ->
+            c.drawImage(new ImageResourceId(1), new Rect(0, 0, 1280, 720), new Rect(57, 15, 1280, 720),
+                    ImageSampling.LINEAR, 1));
+    /// Four-tap reconstruction in each axis.
+    private final DisplayList cubic = DisplayList.record(c ->
+            c.drawImage(new ImageResourceId(2), new Rect(0, 0, 1280, 720), null, ImageSampling.BICUBIC, 1));
+    /// A heavily minified high-frequency image.
+    private final DisplayList thumbnail = DisplayList.record(c ->
+            c.drawImage(new ImageResourceId(1), new Rect(0, 0, 128, 72), null, ImageSampling.BICUBIC, 1));
+    /// Thumbnail-sized destination.
+    private final CpuRenderTarget small = target(128, 72, CpuAlphaMode.PREMULTIPLIED);
     /// Bilinear rotation across source rows.
     private final DisplayList rotated = DisplayList.record(c ->
             c.withTransform(new Affine(0, -1, 512, 1, 0, 0), v ->
@@ -263,6 +280,27 @@ public class CpuWorkloadBenchmark {
     public CpuRenderTarget localBlur() {
         renderer.renderDisplayList(blur, Color.WHITE, 1, page, resources);
         return page;
+    }
+
+    /// Paints a one-to-one opaque source region.
+    @Benchmark
+    public CpuRenderTarget alignedImage() {
+        renderer.renderDisplayList(aligned, Color.WHITE, 1, page, photo);
+        return page;
+    }
+
+    /// Magnifies a fractional-phase source with cubic filtering.
+    @Benchmark
+    public CpuRenderTarget cubicImage() {
+        renderer.renderDisplayList(cubic, Color.WHITE, 1, page, resources);
+        return page;
+    }
+
+    /// Minifies by a factor of fifteen on each axis.
+    @Benchmark
+    public CpuRenderTarget thumbnailImage() {
+        renderer.renderDisplayList(thumbnail, Color.TRANSPARENT, 1, small, resources);
+        return small;
     }
 
     /// Samples a rotated image.
