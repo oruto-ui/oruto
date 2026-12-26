@@ -109,6 +109,8 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     private @Nullable CartesianPlotModel cachedAutoModel;
     private @Unmodifiable Set<String> cachedAutoHidden = Set.of();
     private @Nullable CartesianPlotModel.AutoRanges cachedAutoRanges;
+    /// Retains only the latest viewport while hover and drag overlays change.
+    private @Nullable ChartRenderer.Plot cachedPlot;
     /// Last reported stats signature to avoid spamming listeners with identical counts.
     private @Nullable ChartRenderStats lastReportedStats;
 
@@ -308,6 +310,7 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         spaceHeld = false;
         pointerInside = false;
         hoveredModeBarIndex = -1;
+        cachedPlot = null;
         super.onUnmount();
     }
 
@@ -343,10 +346,12 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                 selectionSignal.peek(),
                 minLeftMargin,
                 minRightMargin);
-        var layout = ChartRenderer.renderInto(canvas, model, area, Theme.from(env),
-                env.get(TextWidget.FONTS), env.get(Environment.LOCALE),
-                view, toolSignal.peek(), pdfExporter != null, hoveredModeBarIndex, pointerInside,
-                cachedAutoRanges);
+        var key = new ChartRenderer.PlotKey(model, area, Theme.from(env), env.get(TextWidget.FONTS),
+                env.get(Environment.LOCALE), view, pdfExporter != null);
+        if (cachedPlot == null || !cachedPlot.key.equals(key)) {
+            cachedPlot = new ChartRenderer.Plot(key, cachedAutoRanges);
+        }
+        var layout = cachedPlot.draw(canvas, view, toolSignal.peek(), hoveredModeBarIndex, pointerInside);
         lastLayout = layout;
         if (naturalMarginsListener != null
                 && (Math.abs(layout.naturalLeftMargin - lastNaturalLeft) > 0.5f

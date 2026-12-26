@@ -240,6 +240,43 @@ final class Charts36ATest {
         assertTrue(Float.isFinite(dl.bounds().width()) && Float.isFinite(dl.bounds().height()));
     }
 
+    /// Hover and marquee refresh the scene without rebuilding the static layout and traces.
+    @Test void retainedPlotTracksDataAndViewport() {
+        try (var app = host()) {
+            var x = DoubleColumn.range(0, 1, 10_000);
+            var line = LineTrace.of("Dense", x, DoubleColumn.ofUnsafe(sampleSine(10_000, 1))).id("curve");
+            var model = Signal.of(CartesianPlotModel.builder().addTrace(line).build());
+            var theme = Signal.of(Themes.light());
+            var chart = CartesianChart.controlled(model);
+            app.mount(ChartTestSupport.withEnv(chart, Theme.dynamic(theme)));
+            app.commit();
+            var initial = chart.plotAreaBounds();
+            var bounds = ChartTestSupport.bounds(app, chart);
+            float cx = bounds.x() + initial.centerX(), cy = bounds.y() + initial.centerY();
+            var before = app.runtime().lastScene();
+            ChartTestSupport.pointer(app, PointerAction.MOVE, cx, cy, 0, 0, 0, 900_000_000L);
+            assertSame(initial, chart.plotAreaBounds());
+            var hovered = app.runtime().lastScene();
+            assertFalse(org.glavo.oruto.scene.tree.SceneDamage.computeDamage(before, hovered).isEmpty());
+            ChartTestSupport.pointer(app, PointerAction.DOWN, cx, cy, 0, 1, 1, 1_000_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.MOVE, cx + 50, cy + 50, 0, 0, 1, 1_020_000_000L);
+            assertSame(initial, chart.plotAreaBounds());
+            assertFalse(org.glavo.oruto.scene.tree.SceneDamage.computeDamage(hovered, app.runtime().lastScene()).isEmpty());
+            ChartTestSupport.pointer(app, PointerAction.UP, cx + 50, cy + 50, 0, 1, 0, 1_030_000_000L);
+            var zoomed = chart.plotAreaBounds();
+            assertNotSame(initial, zoomed);
+            assertNotNull(chart.activeXRange());
+            theme.set(Themes.dark());
+            app.commit();
+            var themed = chart.plotAreaBounds();
+            assertNotSame(zoomed, themed);
+            model.set(CartesianPlotModel.builder().title("New title").addTrace(line).build());
+            app.commit();
+            assertNotEquals(themed, chart.plotAreaBounds());
+            assertNull(app.runtime().lastFailure());
+        }
+    }
+
     /// Closing a chart mid-drag cancels its capture during tree reconciliation.
     @Test void unmountDuringBoxZoom() {
         try (var app = host()) {

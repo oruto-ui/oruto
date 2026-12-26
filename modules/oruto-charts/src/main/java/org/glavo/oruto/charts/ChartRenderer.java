@@ -115,23 +115,69 @@ public final class ChartRenderer {
                                   FontFallbackChain fonts, Locale locale, ChartViewState viewState,
                                   ChartTool activeTool, boolean showExportPdf, int hoveredModeBarIndex,
                                   boolean pointerInsideChart) {
-        return renderInto(canvas, model, area, theme, fonts, locale, viewState,
-                activeTool, showExportPdf, hoveredModeBarIndex, pointerInsideChart, null);
+        var key = new PlotKey(model, area, theme, fonts, locale, viewState, showExportPdf);
+        var interaction = new Interaction(viewState, activeTool, hoveredModeBarIndex, pointerInsideChart);
+        return paintPlot(canvas, canvas, key, null, interaction);
     }
 
-    /// Renders into an existing canvas, reusing {@code precomputedAuto} when supplied by the caller.
-    static ChartLayout renderInto(Canvas canvas, CartesianPlotModel model, Rect area, Theme theme,
-                                  FontFallbackChain fonts, Locale locale, ChartViewState viewState,
-                                  ChartTool activeTool, boolean showExportPdf, int hoveredModeBarIndex,
-                                  boolean pointerInsideChart,
-                                  @Nullable CartesianPlotModel.AutoRanges precomputedAuto) {
-        Objects.requireNonNull(canvas, "canvas");
-        Objects.requireNonNull(model, "model");
-        Objects.requireNonNull(area, "area");
-        Objects.requireNonNull(theme, "theme");
-        Objects.requireNonNull(fonts, "fonts");
-        Objects.requireNonNull(locale, "locale");
-        Objects.requireNonNull(viewState, "viewState");
+    /// Pointer feedback and toolbar state drawn independently of the static viewport.
+    @NotNullByDefault
+    private record Interaction(ChartViewState view, ChartTool tool, int hoveredButton, boolean inside) {}
+
+    /// Inputs that affect the retained traces, legend, labels and hit geometry.
+    @NotNullByDefault
+    record PlotKey(CartesianPlotModel model, Rect area, Theme theme, FontFallbackChain fonts,
+                   Locale locale, ChartViewState view, boolean showExportPdf) {
+        /// Transient pointer coordinates do not affect the static layers.
+        PlotKey {
+            if (view.hoverX() != null || view.hoverY() != null) view = view.withHover(null, null);
+            if (view.boxZoomRect() != null) view = view.withBoxZoomRect(null);
+        }
+    }
+
+    /// A single viewport's vector commands, split at the interaction layer to preserve paint order.
+    @NotNullByDefault
+    static final class Plot {
+        /// Layout and rendering inputs excluding pointer state.
+        final PlotKey key;
+        /// Card, legend, clipped grid and traces.
+        private final DisplayList background;
+        /// Axis spines, labels and color bars above the crosshair.
+        private DisplayList axes = DisplayList.EMPTY;
+        /// Geometry populated while recording the two layers.
+        private @Nullable ChartLayout layout;
+
+        /// Records the static paths and glyphs once per viewport.
+        Plot(PlotKey key, @Nullable CartesianPlotModel.AutoRanges auto) {
+            this.key = key;
+            background = DisplayList.record(back -> axes = DisplayList.record(front ->
+                    layout = paintPlot(back, front, key, auto, null)));
+        }
+
+        /// Emits the cached layers with fresh pointer feedback and tool state.
+        ChartLayout draw(Canvas canvas, ChartViewState view, ChartTool tool, int hoveredButton, boolean inside) {
+            var geometry = Objects.requireNonNull(layout);
+            if (geometry.plotRect.isEmpty()) return geometry;
+            canvas.drawDisplayList(background);
+            var interaction = new Interaction(view, tool, hoveredButton, inside);
+            var matches = paintFeedback(canvas, key, geometry, interaction);
+            canvas.drawDisplayList(axes);
+            paintControls(canvas, key, geometry, interaction, matches);
+            return geometry;
+        }
+    }
+
+    /// Draws plot content and foreground axes into separate streams or a single export canvas.
+    private static ChartLayout paintPlot(Canvas canvas, Canvas axes, PlotKey key,
+                                         @Nullable CartesianPlotModel.AutoRanges precomputedAuto,
+                                         @Nullable Interaction interaction) {
+        var area = key.area();
+        var model = key.model();
+        var theme = key.theme();
+        var fonts = key.fonts();
+        var locale = key.locale();
+        var viewState = key.view();
+        boolean showExportPdf = key.showExportPdf();
 
         float w = Math.max(0f, area.width());
         float h = Math.max(0f, area.height());
@@ -457,57 +503,22 @@ public final class ChartRenderer {
                 paintLineAnnotation(plot, layout, ann, engine, fonts, palette);
             }
 
-            // Active box-zoom or box-select marquee rectangle.
-            @Nullable Rect boxZoom = viewState.boxZoomRect();
-            if (boxZoom != null && !boxZoom.isEmpty()) {
-                plot.fillRect(boxZoom, Brush.solid(ChartChrome.withAlpha(palette.selectionFill(), 0.35f)));
-                var marqueePath = Path.builder().addRect(boxZoom).build();
-                Stroke marqueeStroke = activeTool == ChartTool.BOX_SELECT
-                        ? Stroke.width(1.25f).dashed(4f, 3f) : Stroke.width(1.2f);
-                plot.strokePath(marqueePath, marqueeStroke, Brush.solid(palette.accent()));
-            }
-
-            // Hover crosshair & matched point highlights.
-            var hoverMatches = List.<HoverMatch>of();
-            if (viewState.showInteractiveOverlays() && model.showCrosshair() && viewState.hoverX() != null) {
-                double hx = viewState.hoverX();
-                if (Double.isFinite(hx)) {
-                    hoverMatches = findHoverMatches(model, viewState, layout, hx, viewState.hoverY(), locale, palette);
-                    float px = (float) layout.xToScreen(hx);
-                    if (Float.isFinite(px) && px >= plotRect.x() && px <= plotRect.maxX()) {
-                        var crossPath = Path.builder();
-                        crossPath.moveTo(px, plotRect.y());
-                        crossPath.lineTo(px, plotRect.maxY());
-                        plot.strokePath(crossPath.build(),
-                                Stroke.width(1f).dashed(4f, 3f),
-                                Brush.solid(ChartChrome.withAlpha(palette.textSecondary(), 0.55f)));
-                    }
-                    for (var match : hoverMatches) {
-                        plot.fillCircle(match.px, match.py, 5.5f, Brush.solid(ChartChrome.withAlpha(match.color, 0.25f)));
-                        plot.fillCircle(match.px, match.py, 3.5f, Brush.solid(match.color));
-                        plot.strokeCircle(match.px, match.py, 3.5f, 1.5f, Brush.solid(palette.surface()));
-                    }
-                }
-            }
-
             // Store computed stats via thread-local scratch slots.
             scratch.stats = new ChartRenderStats(totalDataPoints, renderedVertices, visibleTraces);
-            scratch.hoverMatches = hoverMatches;
         });
 
-        // Retrieve stats and hover matches safely.
         var scratch = SCRATCH.get();
         ChartRenderStats stats = scratch.stats;
-        List<HoverMatch> hoverMatches = scratch.hoverMatches;
         scratch.stats = ChartRenderStats.EMPTY;
-        scratch.hoverMatches = List.of();
+
+        var matches = interaction == null ? List.<HoverMatch>of() : paintFeedback(canvas, key, layout, interaction);
 
         // Draw crisp axis spines and tick labels.
         var spineBrush = Brush.solid(palette.border());
-        canvas.fillRect(new Rect(plotRect.x(), plotRect.maxY(), plotRect.width(), 1f), spineBrush);
-        canvas.fillRect(new Rect(plotRect.x() - 1f, plotRect.y(), 1f, plotRect.height() + 1f), spineBrush);
+        axes.fillRect(new Rect(plotRect.x(), plotRect.maxY(), plotRect.width(), 1f), spineBrush);
+        axes.fillRect(new Rect(plotRect.x() - 1f, plotRect.y(), 1f, plotRect.height() + 1f), spineBrush);
         if (y2Spec != null && y2Range != null) {
-            canvas.fillRect(new Rect(plotRect.maxX(), plotRect.y(), 1f, plotRect.height() + 1f), spineBrush);
+            axes.fillRect(new Rect(plotRect.maxX(), plotRect.y(), 1f, plotRect.height() + 1f), spineBrush);
         }
 
         // X-axis ticks & labels.
@@ -516,13 +527,13 @@ public final class ChartRenderer {
             if (!tick.major()) continue;
             float px = (float) layout.xToScreen(tick.value());
             if (!Float.isFinite(px) || px < plotRect.x() - 1f || px > plotRect.maxX() + 1f) continue;
-            canvas.fillRect(new Rect(px - 0.5f, plotRect.maxY(), 1f, 4f), spineBrush);
+            axes.fillRect(new Rect(px - 0.5f, plotRect.maxY(), 1f, 4f), spineBrush);
             if (!tick.label().isEmpty()) {
                 var tl = shape(engine, fonts, tick.label(), TICK_SIZE, palette.textSecondary());
                 float tw = tl.extent().width();
                 float lx = Math.clamp(px - tw * 0.5f, 2f, Math.max(2f, w - tw - 2f));
                 if (lx > lastLabelEnd + 6f) {
-                    canvas.drawGlyphRuns(tl.glyphRuns(), lx, plotRect.maxY() + 6f, Brush.solid(palette.textSecondary()));
+                    axes.drawGlyphRuns(tl.glyphRuns(), lx, plotRect.maxY() + 6f, Brush.solid(palette.textSecondary()));
                     lastLabelEnd = lx + tw;
                 }
             }
@@ -534,10 +545,10 @@ public final class ChartRenderer {
             if (!tick.major()) continue;
             float py = (float) layout.yToScreen(tick.value(), YAxisSlot.PRIMARY);
             if (!Float.isFinite(py) || py < plotRect.y() - 1f || py > plotRect.maxY() + 1f) continue;
-            canvas.fillRect(new Rect(plotRect.x() - 4f, py - 0.5f, 4f, 1f), spineBrush);
+            axes.fillRect(new Rect(plotRect.x() - 4f, py - 0.5f, 4f, 1f), spineBrush);
             @Nullable var tl = yTickLayouts[i];
             if (tl != null) {
-                canvas.drawGlyphRuns(tl.glyphRuns(), plotRect.x() - 7f - tl.extent().width(),
+                axes.drawGlyphRuns(tl.glyphRuns(), plotRect.x() - 7f - tl.extent().width(),
                         py - tl.extent().height() * 0.5f, Brush.solid(palette.textSecondary()));
             }
         }
@@ -549,10 +560,10 @@ public final class ChartRenderer {
                 if (!tick.major()) continue;
                 float py = (float) layout.yToScreen(tick.value(), YAxisSlot.SECONDARY);
                 if (!Float.isFinite(py) || py < plotRect.y() - 1f || py > plotRect.maxY() + 1f) continue;
-                canvas.fillRect(new Rect(plotRect.maxX(), py - 0.5f, 4f, 1f), spineBrush);
+                axes.fillRect(new Rect(plotRect.maxX(), py - 0.5f, 4f, 1f), spineBrush);
                 @Nullable var tl = y2TickLayouts[i];
                 if (tl != null) {
-                    canvas.drawGlyphRuns(tl.glyphRuns(), plotRect.maxX() + 7f,
+                    axes.drawGlyphRuns(tl.glyphRuns(), plotRect.maxX() + 7f,
                             py - tl.extent().height() * 0.5f, Brush.solid(palette.textSecondary()));
                 }
             }
@@ -561,14 +572,14 @@ public final class ChartRenderer {
         // Axis titles.
         if (!model.xAxis().title().isEmpty()) {
             var xt = shape(engine, fonts, model.xAxis().title(), AXIS_TITLE_SIZE, palette.textSecondary());
-            canvas.drawGlyphRuns(xt.glyphRuns(), plotRect.centerX() - xt.extent().width() * 0.5f,
+            axes.drawGlyphRuns(xt.glyphRuns(), plotRect.centerX() - xt.extent().width() * 0.5f,
                     plotRect.maxY() + xTickH + 3f, Brush.solid(palette.textSecondary()));
         }
         if (!model.yAxis().title().isEmpty()) {
             var yt = shape(engine, fonts, model.yAxis().title(), AXIS_TITLE_SIZE, palette.textSecondary());
             float cx = OUTER_PAD + 7f;
             float cy = plotRect.centerY();
-            canvas.withTransform(new Affine(0f, 1f, cx, -1f, 0f, cy), c ->
+            axes.withTransform(new Affine(0f, 1f, cx, -1f, 0f, cy), c ->
                     c.drawGlyphRuns(yt.glyphRuns(), -yt.extent().width() * 0.5f,
                             -yt.extent().height() * 0.5f, Brush.solid(palette.textSecondary())));
         }
@@ -576,7 +587,7 @@ public final class ChartRenderer {
             var y2t = shape(engine, fonts, y2Spec.title(), AXIS_TITLE_SIZE, palette.textSecondary());
             float cx = w - OUTER_PAD - legendRightReserve - colorBarReserve - 7f;
             float cy = plotRect.centerY();
-            canvas.withTransform(new Affine(0f, -1f, cx, 1f, 0f, cy), c ->
+            axes.withTransform(new Affine(0f, -1f, cx, 1f, 0f, cy), c ->
                     c.drawGlyphRuns(y2t.glyphRuns(), -y2t.extent().width() * 0.5f,
                             -y2t.extent().height() * 0.5f, Brush.solid(palette.textSecondary())));
         }
@@ -585,25 +596,69 @@ public final class ChartRenderer {
         if (colorBarTrace != null) {
             Rect barRect = ExtendedTracePainter.colorBarRect(plotRect, y2Spec != null ? y2Reserve : 4f);
             if (colorBarTrace instanceof HeatmapTrace ht) {
-                ExtendedTracePainter.paintColorBar(canvas, barRect, ht, engine, fonts, locale, palette);
+                ExtendedTracePainter.paintColorBar(axes, barRect, ht, engine, fonts, locale, palette);
             } else if (colorBarTrace instanceof ContourTrace ct) {
-                ExtendedTracePainter.paintColorBar(canvas, barRect, ct.effectiveZMin(), ct.effectiveZMax(),
+                ExtendedTracePainter.paintColorBar(axes, barRect, ct.effectiveZMin(), ct.effectiveZMax(),
                         ct.colorScale(), ct.colorBarTitle(), null, engine, fonts, locale, palette);
             }
         }
 
-        // Unified hover tooltip card.
-        if (viewState.showInteractiveOverlays() && model.showCrosshair() && viewState.hoverX() != null && !hoverMatches.isEmpty()) {
-            paintTooltipCard(canvas, model, layout, viewState.hoverX(), hoverMatches, engine, fonts, locale, palette, w, h);
-        }
-
-        // Floating ModeBar.
-        if (!modeBarButtons.isEmpty()) {
-            paintModeBar(canvas, modeBarButtons, activeTool, hoveredModeBarIndex, pointerInsideChart, palette, theme);
-        }
-
+        if (interaction != null) paintControls(canvas, key, layout, interaction, matches);
         return new ChartLayout(area, plotRect, xRange, yRange, y2Range,
                 model.xAxis(), model.yAxis(), y2Spec, legendHits, modeBarButtons, stats, naturalLeft, naturalRight);
+    }
+
+    /// Draws transient marks under the axis spines and returns matches for the tooltip.
+    private static List<HoverMatch> paintFeedback(Canvas canvas, PlotKey key, ChartLayout layout, Interaction interaction) {
+        var view = interaction.view();
+        var palette = key.theme().palette();
+        var bounds = layout.plotRect;
+        @Nullable Rect box = view.boxZoomRect();
+        @Nullable Double hx = view.hoverX();
+        boolean hover = view.showInteractiveOverlays() && key.model().showCrosshair() && hx != null && Double.isFinite(hx);
+        var matches = hover ? findHoverMatches(key.model(), view, layout, hx, view.hoverY(), key.locale(), palette)
+                : List.<HoverMatch>of();
+        if (hover || box != null) {
+            canvas.withClip(bounds, plot -> {
+                if (box != null && !box.isEmpty()) {
+                    plot.fillRect(box, Brush.solid(ChartChrome.withAlpha(palette.selectionFill(), 0.35f)));
+                    var marquee = interaction.tool() == ChartTool.BOX_SELECT
+                            ? Stroke.width(1.25f).dashed(4f, 3f) : Stroke.width(1.2f);
+                    plot.strokePath(Path.builder().addRect(box).build(), marquee, Brush.solid(palette.accent()));
+                }
+                if (hover) {
+                    float px = (float) layout.xToScreen(hx);
+                    if (Float.isFinite(px) && px >= bounds.x() && px <= bounds.maxX()) {
+                        var crossPath = Path.builder();
+                        crossPath.moveTo(px, bounds.y());
+                        crossPath.lineTo(px, bounds.maxY());
+                        plot.strokePath(crossPath.build(), Stroke.width(1f).dashed(4f, 3f),
+                                Brush.solid(ChartChrome.withAlpha(palette.textSecondary(), 0.55f)));
+                    }
+                    for (var match : matches) {
+                        plot.fillCircle(match.px, match.py, 5.5f, Brush.solid(ChartChrome.withAlpha(match.color, 0.25f)));
+                        plot.fillCircle(match.px, match.py, 3.5f, Brush.solid(match.color));
+                        plot.strokeCircle(match.px, match.py, 3.5f, 1.5f, Brush.solid(palette.surface()));
+                    }
+                }
+            });
+        }
+        return matches;
+    }
+
+    /// Draws the tooltip and toolbar over the axes.
+    private static void paintControls(Canvas canvas, PlotKey key, ChartLayout layout, Interaction interaction,
+                                      List<HoverMatch> matches) {
+        var palette = key.theme().palette();
+        @Nullable Double hx = interaction.view().hoverX();
+        if (hx != null && !matches.isEmpty()) {
+            paintTooltipCard(canvas, key.model(), layout, hx, matches, ChartChrome.textEngine(), key.fonts(),
+                    key.locale(), palette, key.area().width(), key.area().height());
+        }
+        if (!layout.modeBarButtons.isEmpty()) {
+            paintModeBar(canvas, layout.modeBarButtons, interaction.tool(), interaction.hoveredButton(),
+                    interaction.inside(), palette, key.theme());
+        }
     }
 
     /// Per-thread reusable scratch slots avoiding lambda capture arrays and race conditions across concurrent exports.
@@ -614,8 +669,6 @@ public final class ChartRenderer {
     private static final class FrameScratch {
         /// Stats collected for the current render pass.
         ChartRenderStats stats = ChartRenderStats.EMPTY;
-        /// Hover matches collected for the current render pass.
-        List<HoverMatch> hoverMatches = List.of();
         /// Reusable index buffers for dual-bound area band decimation.
         final DataDecimator.IndexBuffer upperIndexBuf = new DataDecimator.IndexBuffer(2048);
         final DataDecimator.IndexBuffer lowerIndexBuf = new DataDecimator.IndexBuffer(2048);
