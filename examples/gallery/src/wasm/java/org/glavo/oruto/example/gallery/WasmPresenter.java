@@ -3,6 +3,7 @@ package org.glavo.oruto.example.gallery;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.host.SurfacePresenter;
+import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
 import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.render.gpu.GpuImageResolver;
@@ -25,6 +26,8 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private final CpuSurfacePresenter cpu;
     /// Same glyph outlines as software presentation.
     private final GpuRenderResources resources;
+    /// Owns the external surfaces mounted by this window.
+    private @Nullable WindowHostSession session;
     /// Browser device, if negotiated.
     private @Nullable GpuDevice device;
     /// Scene encoder for this device generation.
@@ -34,10 +37,18 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Shares the application's retirement tracker with the GPU atlas.
     WasmPresenter(RenderResources fonts, ResourceLifecycleTracker tracker, @Nullable GpuDevice device) {
-        cpu = new CpuSurfacePresenter(fonts, 1);
-        resources = new GpuRenderResources(GpuImageResolver.EMPTY, fonts.glyphs()::emitOutline);
+        cpu = new CpuSurfacePresenter(new RenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
+                id -> GallerySurfaces.image(session, id)), 1);
+        resources = new GpuRenderResources(GpuImageResolver.EMPTY, fonts.glyphs()::emitOutline, fonts.colors(),
+                id -> GallerySurfaces.texture(session, id, true));
         this.device = device;
         if (device != null) renderer = new GpuRenderer(device, tracker);
+    }
+
+    /// Attaches the window before its first presentation.
+    void attach(WindowHostSession session) {
+        this.session = session;
+        session.addCloseListener(this::close);
     }
 
     /// Forwards rectangular repaint requests.
@@ -50,6 +61,7 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         if (device == null || renderer == null) return cpu.present(surface, scene, damage);
         try {
             if (device.isLost()) throw new GpuDeviceLostException("Canvas device lost");
+            if (session != null) session.drainRetiredExternal3d(device.deviceGeneration());
             var size = surface.metrics().physicalSize();
             if (chain == null) {
                 chain = device.createSwapchain(surface, size.width(), size.height(), FramePacingConfig.DEFAULT);
@@ -74,7 +86,7 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         renderer = null;
         device = null;
         try (batches; swapchain; adapter) {
-            // Resources close in reverse order.
+            if (session != null && adapter != null) session.releaseExternal3dResources(adapter.deviceGeneration());
         }
     }
 
@@ -87,6 +99,7 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     /// Releases all presentation resources with the window.
     @Override public void close() {
         closeGpu();
+        session = null;
         cpu.hibernate();
     }
 }

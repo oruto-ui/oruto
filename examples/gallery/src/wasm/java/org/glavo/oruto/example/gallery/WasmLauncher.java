@@ -72,7 +72,7 @@ final class WasmLauncher {
                 var presenter = new WasmPresenter(resources, tracker, device);
                 var session = new WindowHostSession(canvas.host(), canvas.window(), ui,
                         presenter, tracker, RenderThreadingMode.INLINE);
-                session.addCloseListener(presenter::close);
+                presenter.attach(session);
                 mount.accept(session, FontFallbackChain.of(new FontEntry(id, face)));
             } catch (RuntimeException | Error failure) {
                 canvas.close();

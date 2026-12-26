@@ -1,7 +1,7 @@
 // Capture the application's swap chain before the browser presents each submitted frame.
 probe.install = () => {
     if (!navigator.gpu || !window.GPUCanvasContext) throw new Error("WebGPU is unavailable in this browser.");
-    const state = probe.gpu = {draws: 0, frames: 0, pending: new Set()};
+    const state = probe.gpu = {draws: 0, indexed: 0, frames: 0, pending: new Set()};
     let current;
     probe.status = () => JSON.stringify({
         stage: state.stage, renderer: document.getElementById("oruto")?.dataset.renderer,
@@ -30,6 +30,7 @@ probe.install = () => {
         const draw = GPURenderPassEncoder.prototype[name];
         GPURenderPassEncoder.prototype[name] = function (...args) {
             state.draws++;
+            if (name === "drawIndexed") state.indexed++;
             return draw.apply(this, args);
         };
     }
@@ -74,8 +75,15 @@ probe.install = () => {
             for (let y = 20; y < 500; y += 5) for (let x = 240; x < 940; x += 5) {
                 hash = Math.imul(hash, 31) + data[offset(x, y) + red] | 0;
             }
+            // Exclude the axes, legend, color bar and controls surrounding the surface.
+            let colored = 0;
+            for (let y = 370; y < 600; y += 5) for (let x = 440; x < 840; x += 5) {
+                const i = offset(x, y);
+                if (Math.abs(data[i + 2] - data[i]) > 30) colored++;
+            }
             const bottom = offset(90, height / scale - 60);
-            state.latest = {frame, width, height, ink, hash, controls: selected(88), collections: selected(132),
+            state.latest = {frame, width, height, ink, hash, colored, indexed: state.indexed,
+                controls: selected(88), collections: selected(132),
                 charts: selected(176), graphics: selected(220), overview: selected(264),
                 handle: green(292, 250), moved: green(320, 174),
                 tone: data[bottom + red], alpha: data[bottom + 3]};
@@ -136,6 +144,12 @@ async function probe(canvas, _context, frame) {
         click(canvas, y);
         await waitFor("WebGPU " + name, () => ready() && state.latest[name]
             && state.latest.hash !== previous && state.draws > draws);
+        if (name === "charts") {
+            const before = state.indexed;
+            click(canvas, 98, 1010);
+            await waitFor("indexed 3D chart surface", () => ready() && state.latest.charts
+                && state.latest.indexed > before && state.latest.colored > 100);
+        }
         if (name === "graphics") {
             if (!state.latest.handle) throw new Error("Missing WebGPU curve handle.");
             pointer(canvas, "pointerdown", 292, 250);
@@ -182,5 +196,13 @@ async function probe(canvas, _context, frame) {
     if (document.activeElement !== editor) throw new Error("Lost active editor while changing renderers.");
     click(replacement, 132);
     await waitFor("CPU navigation after device loss", () => cpuSelected(132));
+    replacement.style.width = "1100px";
+    replacement.style.height = "760px";
+    await waitFor("restored CPU size", () => cpuSelected(132) && replacement.width === first.width);
+    click(replacement, 176);
+    await waitFor("CPU charts", () => cpuSelected(176));
+    click(replacement, 98, 1010);
+    await waitFor("software 3D surface", () => cpuSelected(176)
+        && probe.hasSoftwareSurface(replacement.getContext("2d")));
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
 }

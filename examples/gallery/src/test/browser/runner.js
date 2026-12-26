@@ -18,6 +18,16 @@
     window.addEventListener("error", event => report(event.error?.stack ?? event.message));
     window.addEventListener("unhandledrejection", event => report(event.reason?.stack ?? String(event.reason)));
     setTimeout(() => report("Gallery probe timed out."), 55000);
+    // Require the selected 3D tab as well as a filled plot, since the previous tab also has colored lines.
+    probe.hasSoftwareSurface = context => {
+        const scale = devicePixelRatio;
+        const [r, , b] = context.getImageData(1000 * scale, 110 * scale, 1, 1).data;
+        if (b <= r + 60) return false;
+        const pixels = context.getImageData(440 * scale, 370 * scale, 400 * scale, 230 * scale).data;
+        let colored = 0;
+        for (let i = 0; i < pixels.length; i += 4) if (Math.abs(pixels[i + 2] - pixels[i]) > 30) colored++;
+        return colored > 10000 * scale * scale;
+    };
     probe.install?.();
 
     const frame = () => new Promise(resolve => requestAnimationFrame(resolve));

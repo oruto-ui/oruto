@@ -116,7 +116,11 @@ async function probe(canvas, context, frame) {
         click(y);
         await waitFor(page, () => selected(y));
         pages.add(workspace());
-        if (page === "Charts") await exportChart();
+        if (page === "Charts") {
+            await exportChart();
+            click(98, 1010);
+            await waitFor("software 3D surface", () => probe.hasSoftwareSurface(context));
+        }
         if (page === "Graphics") await graphics();
     }
     if (pages.size !== rooms.length + 1) throw new Error("Expected distinct gallery rooms.");
