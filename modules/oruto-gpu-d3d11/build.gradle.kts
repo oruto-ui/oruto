@@ -31,7 +31,7 @@ tasks.test {
 }
 
 val dxbcDirectory = layout.buildDirectory.dir("generated/resources/dxbc")
-val precompileDxbc by tasks.registering(JavaExec::class) {
+val precompileDxbc = tasks.register<JavaExec>("precompileDxbc") {
     onlyIf("D3DCompiler is a Windows system library") { System.getProperty("os.name").startsWith("Windows") }
     classpath = files(tasks.compileJava.flatMap { it.destinationDirectory }, configurations.runtimeClasspath)
     mainClass.set("org.glavo.oruto.gpu.d3d11.internal.Pipelines")

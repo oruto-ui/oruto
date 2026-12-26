@@ -15,7 +15,7 @@ tasks.test {
     jvmArgs("--add-exports", internals)
 }
 
-val macosLiveSmoke by tasks.registering(JavaExec::class) {
+val macosLiveSmoke = tasks.register<JavaExec>("macosLiveSmoke") {
     onlyIf("Requires macOS") { System.getProperty("os.name").lowercase().contains("mac") }
     classpath = testPath
     mainModule.set("org.glavo.oruto.platform.macos.tests")

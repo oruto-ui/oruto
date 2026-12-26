@@ -22,7 +22,7 @@ tasks.test {
 }
 
 val livePath = files(tasks.jar, sourceSets.test.get().output, configurations.testRuntimeClasspath)
-val wkWebViewLiveTest by tasks.registering(JavaExec::class) {
+val wkWebViewLiveTest = tasks.register<JavaExec>("wkWebViewLiveTest") {
     onlyIf("Requires AppKit") { System.getProperty("os.name").startsWith("Mac") }
     classpath = livePath
     mainModule.set("org.glavo.oruto.webview.system.tests")
