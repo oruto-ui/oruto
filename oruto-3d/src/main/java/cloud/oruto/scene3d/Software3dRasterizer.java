@@ -552,13 +552,10 @@ public final class Software3dRasterizer {
     /// Converts premultiplied linear RGBA to sRGB and either writes or Porter-Duff SRC_OVER blends into {@link #pixels}.
     private void writePixel(int idx, float pr, float pg, float pb, float pa, boolean blend) {
         float a = Math.clamp(pa, 0f, 1f);
-        if (!blend) {
-            float sr = Math.clamp(Color.linearToSrgb(Math.max(0f, pr)), 0f, 1f);
-            float sg = Math.clamp(Color.linearToSrgb(Math.max(0f, pg)), 0f, 1f);
-            float sb = Math.clamp(Color.linearToSrgb(Math.max(0f, pb)), 0f, 1f);
-            pixels[idx] = (Math.round(sr * 255f) << 24)
-                    | (Math.round(sg * 255f) << 16)
-                    | (Math.round(sb * 255f) << 8)
+        if (!blend || a == 1) {
+            pixels[idx] = (Color.linearToSrgb8(pr) << 24)
+                    | (Color.linearToSrgb8(pg) << 16)
+                    | (Color.linearToSrgb8(pb) << 8)
                     | Math.round(a * 255f);
             return;
         }

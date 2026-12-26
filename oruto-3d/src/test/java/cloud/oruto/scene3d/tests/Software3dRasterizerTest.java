@@ -51,4 +51,14 @@ class Software3dRasterizerTest {
             for (int pixel : frame(Color.TRANSPARENT, node)) assertEquals(128, pixel & 255);
         }
     }
+
+    /// Opaque output matches the analytic transfer, including channel saturation.
+    @Test
+    void opaqueTransfer() {
+        var color = Color.linearSrgb(0.18f, 0.5f, 1.2f, 1);
+        for (boolean blend : new boolean[]{false, true}) {
+            var node = Node3d.of("opaque", quad(false), material(color, blend), Mat4.IDENTITY);
+            for (int pixel : frame(Color.WHITE, node)) assertEquals(color.toPremultipliedRgba8(), pixel);
+        }
+    }
 }
