@@ -106,6 +106,19 @@ final class TileBins {
         }
     }
 
+    /// Whether the initial damage omits at least one output tile.
+    boolean partial() {
+        return left > 0 || top > 0 || right < pitch || bottom < rows;
+    }
+
+    /// Bounds all selected tiles and their inputs before preparing expensive geometry and resources.
+    void plan(Commands t) {
+        bounds(t);
+        backdrop.propagate();
+        roundDamage();
+        backdrop.inputs(left, top, right, bottom);
+    }
+
     /// Adds each command only where it contributes to the output or to a needed backdrop.
     void build(Commands t, boolean partial) {
         bounds(t);

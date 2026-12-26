@@ -25,6 +25,7 @@ import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.TriangleMesh;
 import cloud.oruto.scene.geometry.PathFlattener;
 import cloud.oruto.scene.geometry.StrokeExpander;
+import cloud.oruto.scene.tree.SceneNode;
 import java.util.Arrays;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -37,6 +38,8 @@ final class Commands extends CommandTable {
     int width, height;
     /// Physical pixels that may contribute to the output, including complete dirty tiles.
     private int workL, workT, workR, workB;
+    /// True while measuring backdrop dependencies without preparing draw operands.
+    private boolean planning;
     /// Custom glyph artwork may affect pixels beyond recorded run or fragment bounds.
     private boolean localGlyphs;
     /// Enclosing device bounds, four integers per clip. Disabled for backdrop dependencies.
@@ -90,7 +93,7 @@ final class Commands extends CommandTable {
 
     /// Shares transformed vertices within an indexed draw and skips unused sparse input ranges.
     @Override public void drawTriangleMesh(TriangleMesh mesh) {
-        if (!visible(mesh.bounds())) return;
+        if (!visible(mesh.bounds(), 0, 0, 0)) return;
         @Nullable var source = mesh.textureId() == null ? null : resources.images().resolve(mesh.textureId());
         if (mesh.textureId() != null && source == null) return;
         int n = mesh.triangleCount() * 3, base = vertexCount;
@@ -143,11 +146,13 @@ final class Commands extends CommandTable {
         var radii = bounds.normalizedRadii();
         int i = box(GLASS, r.x(), r.y(), r.width(), r.height(), radii.topLeft(), radii.topRight(),
                 radii.bottomRight(), radii.bottomLeft(), 0, 1);
-        color(i, spec.tint());
         float blur = spec.blurRadius() * scale[i];
         float bend = spec.refractionStrength() * scale[i], dispersion = spec.dispersion() * scale[i];
-        effect(i, bend, dispersion, blur, Math.max(6, Math.min(w[i], h[i]) * 0.30f) * scale[i]);
-        opacity[i] = spec.rimHighlight();
+        if (!planning) {
+            color(i, spec.tint());
+            effect(i, bend, dispersion, blur, Math.max(6, Math.min(w[i], h[i]) * 0.30f) * scale[i]);
+            opacity[i] = spec.rimHighlight();
+        }
         // Each fractional pass can reach one whole texel beyond its truncated radius.
         double reach = Math.ceil((double) bend + dispersion);
         if (blur > 0.05f) {
@@ -192,6 +197,30 @@ final class Commands extends CommandTable {
         workB = Math.min(height, bins.bottom * 32);
     }
 
+    /// Collects only filters, layers and clips to bound the sources of a partial redraw.
+    void limitBackdrop(SceneNode root, TileBins bins) {
+        planning = true;
+        try {
+            visit(root);
+        } finally {
+            planning = false;
+        }
+        bins.plan(this);
+        workL = (int) bins.backdrop.x0;
+        workT = (int) bins.backdrop.y0;
+        workR = (int) bins.backdrop.x1;
+        workB = (int) bins.backdrop.y1;
+        // An isolated filter may read beyond its parent clip. Keep clip tightening disabled.
+        count = linearSize = 0;
+    }
+
+    /// Conservatively includes vector clips and transformed lenses without flattening their outlines.
+    private void fullBounds(int i) {
+        left[i] = top[i] = 0;
+        right[i] = width;
+        bottom[i] = height;
+    }
+
     /// Saves the enclosing work rectangle, intersecting only conservative device bounds.
     private void intersect(int i) {
         if (workDepth < 0) return;
@@ -209,7 +238,7 @@ final class Commands extends CommandTable {
     /// Recorded bounds include all finite writes except custom, dynamically resolved artwork.
     @Override
     protected boolean visible(Rect bounds) {
-        return !localGlyphs || visible(bounds, 0, 0, 0);
+        return planning || !localGlyphs || visible(bounds, 0, 0, 0);
     }
 
     /// Tests local control bounds after stroke expansion and baseline translation.
@@ -219,7 +248,7 @@ final class Commands extends CommandTable {
 
     /// Accounts for the LCD fringe, grid fitting and rounding at clip boundaries.
     private boolean visible(double x, double y, double w, double h, double pad) {
-        if (workL >= workR || workT >= workB) return false;
+        if (planning || workL >= workR || workT >= workB) return false;
         double cx = x + w * 0.5, cy = y + h * 0.5;
         double hw = w * 0.5 + pad, hh = h * 0.5 + pad;
         double mid = matrix[m] * cx + matrix[m+1] * cy + matrix[m+2];
@@ -246,9 +275,14 @@ final class Commands extends CommandTable {
         return i;
     }
 
+    /// Clip and lens bounds participate in damage propagation outside the tentative work window.
+    private boolean fullWindow(int i) {
+        return glyphSize[i] > 0 || (workDepth < 0 && (kind(i) == CLIP || kind(i) == GLASS));
+    }
+
     /// Starts device-space path collection.
     private void start(int i) {
-        if (glyphSize[i] > 0) lines.reset(0, 0, width, height);
+        if (fullWindow(i)) lines.reset(0, 0, width, height);
         else lines.reset(workL, workT, workR, workB);
         flat.begin(matrix[m], matrix[m+1], matrix[m+2], matrix[m+3], matrix[m+4], matrix[m+5],
                 0.003f, true, lines);
@@ -285,12 +319,15 @@ final class Commands extends CommandTable {
     /// Resolves path geometry independently of its brush or use as a clip.
     private void path(int i, Path path, @Nullable Stroke stroke, FillRule rule) {
         if (paths == null) paths = new PathCache();
-        if (paths.restore(path, stroke, rule, matrix, m, workL, workT, workR, workB, this, i)) return;
+        boolean full = fullWindow(i);
+        int l = full ? 0 : workL, t = full ? 0 : workT;
+        int r = full ? width : workR, b = full ? height : workB;
+        if (paths.restore(path, stroke, rule, matrix, m, l, t, r, b, this, i)) return;
         start(i);
         if (stroke == null) path.forEach(flat);
         else expander.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
         finish(i, rule);
-        paths.store(path, stroke, rule, matrix, m, workL, workT, workR, workB, this, i);
+        paths.store(path, stroke, rule, matrix, m, l, t, r, b, this, i);
     }
 
     /// A convex box contains a tile intersection if it contains all four corners.
@@ -341,6 +378,10 @@ final class Commands extends CommandTable {
         boolean nonUniform = Math.abs(Math.abs(matrix[m]) - Math.abs(matrix[m + 4]))
                 > 1e-5 * Math.max(Math.abs(matrix[m]), Math.abs(matrix[m + 4]));
         if (matrix[m + 1] != 0 || matrix[m + 3] != 0 || (stroke > 0 && nonUniform)) {
+            if (planning) {
+                fullBounds(i);
+                return i;
+            }
             int l = left[i], t = top[i], r = right[i], bot = bottom[i];
             start(i);
             contour(i, stroke/2);
@@ -373,7 +414,9 @@ final class Commands extends CommandTable {
     @Override
     public void pushPathClip(Path path, FillRule fillRule) {
         int i = command(CLIP);
-        if (visible(path.controlBounds(), 0, 0, 0)) {
+        if (planning) {
+            fullBounds(i);
+        } else if (workDepth < 0 || visible(path.controlBounds(), 0, 0, 0)) {
             path(i, path, null, fillRule);
         } else {
             left[i] = top[i] = right[i] = bottom[i] = 0;
@@ -509,7 +552,7 @@ final class Commands extends CommandTable {
     /// Draws positioned glyphs at a local origin.
     @Override
     public void drawGlyphRun(GlyphRun run, float x, float y, Brush brush) {
-        if (localGlyphs && !visible(run.bounds(), x, y, 0)) return;
+        if (planning || (localGlyphs && !visible(run.bounds(), x, y, 0))) return;
         float size = glyphSize(run);
         boolean upright = matrix[m] > 0 && matrix[m+4] > 0 && matrix[m+1] == 0 && matrix[m+3] == 0
                 && run.orientation() == GlyphOrientation.HORIZONTAL_0;

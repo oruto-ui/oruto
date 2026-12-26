@@ -84,6 +84,21 @@ final class BackdropPlan {
         }
     }
 
+    /// Bounds the union of input windows for a conservative, tile-aligned output rectangle.
+    void inputs(int l, int a, int r, int b) {
+        x0 = Math.min(width, l * 32.0);
+        y0 = Math.min(height, a * 32.0);
+        x1 = Math.min(width, r * 32.0);
+        y1 = Math.min(height, b * 32.0);
+        for (int i = count - 1; i >= 0; i--) {
+            if (x0 >= right[i] || x1 <= left[i] || y0 >= bottom[i] || y1 <= top[i]) continue;
+            x0 = Math.max(0, x0 - reach[i]);
+            x1 = Math.min(width, x1 + reach[i]);
+            y0 = Math.max(0, y0 - reach[i]);
+            y1 = Math.min(height, y1 + reach[i]);
+        }
+    }
+
     /// Extends only tiles that sample the filter output, including through a later effect.
     int prepare(TileBins bins) {
         if (count == 0) return 0;

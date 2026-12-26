@@ -77,6 +77,63 @@ class EarlyCullingTest {
         assertEquals(255, alpha(data, 51, 6));
     }
 
+    /// The coarse backdrop pass visits no resources and keeps sources beyond the dirty tile.
+    @Test
+    void filtersLimitSourceWork() {
+        for (boolean layer : new boolean[]{false, true}) {
+            var list = DisplayList.record(c -> {
+                c.drawGlyphRun(RUN, 26, 3, WHITE);
+                c.drawGlyphRun(RUN, 87, 21, WHITE);
+                c.drawImage(IMAGE, new Rect(1, 50, 9, 4));
+                if (layer) {
+                    c.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, new Rect(32, 0, 20, 24), 12), v -> {});
+                } else {
+                    c.drawOpticalGlass(RoundedRect.of(32, 0, 20, 24, 3),
+                            OpticalGlassSpec.liquid(0, 12, 0, 0, Color.TRANSPARENT));
+                }
+                c.drawOpticalGlass(RoundedRect.of(80, 78, 12, 12, 3),
+                        OpticalGlassSpec.liquid(0, 15, 0, 0, Color.TRANSPARENT));
+            });
+            var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
+            int[] calls = new int[2];
+            var resources = new RenderResources(id -> {
+                calls[0]++;
+                return null;
+            }, (font, id, size, sink) -> {
+                calls[1]++;
+                return glyph(font, id, size, sink);
+            });
+            var renderer = new CpuRenderer();
+            byte[] expected = new byte[96 * 96 * 4], actual = new byte[expected.length];
+            renderer.render(scene, target(MemorySegment.ofArray(expected), 96, 96), resources);
+            calls[0] = calls[1] = 0;
+            renderer.render(scene, target(MemorySegment.ofArray(actual), 96, 96), resources, new Rect(40, 10, 1, 1));
+            assertArrayEquals(new int[]{0, 1}, calls);
+            for (int y = 0; y < 32; y++) {
+                for (int x = 32; x < 64; x++) assertEquals(alpha(expected, x, y), alpha(actual, x, y));
+            }
+        }
+    }
+
+    /// Reusing a clipped fill must not shrink the same path when it bounds a backdrop layer.
+    @Test
+    void backdropClipPreservesDamageBounds() {
+        var path = Path.builder().addRect(new Rect(2, 2, 8, 8)).addRect(new Rect(83, 83, 10, 10)).build();
+        var list = DisplayList.record(c -> {
+            c.fillRect(new Rect(0, 0, 96, 96), WHITE);
+            c.fillPath(path, FillRule.NON_ZERO, Brush.solid(Color.BLACK));
+            c.withClip(path, FillRule.NON_ZERO, v ->
+                    v.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, null, 9), b -> {}));
+        });
+        var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
+        var renderer = new CpuRenderer();
+        byte[] data = new byte[96 * 96 * 4];
+        var output = target(MemorySegment.ofArray(data), 96, 96);
+        renderer.render(scene, output, RenderResources.EMPTY, new Rect(42, 31, 1, 1));
+        assertEquals(255, alpha(data, 42, 32));
+        assertEquals(0, alpha(data, 42, 72));
+    }
+
     /// A dynamic glyph can supply a backdrop filter absent from the recorded scene.
     @Test
     void retainsDynamicBackdropInputs() {
