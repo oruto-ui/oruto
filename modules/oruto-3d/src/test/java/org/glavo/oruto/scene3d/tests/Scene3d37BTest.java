@@ -253,6 +253,30 @@ class Scene3d37BTest {
         }
     }
 
+    /// Selecting software explicitly must produce the same RGBA bytes as the lazy fallback.
+    @Test void softwareViewportMatchesFallback() {
+        var controller = new OrbitCameraController(Vec3.ZERO, 6.0f, 0f, 0f, 45f);
+        var viewport = Viewport3D.orbit(controller, camera ->
+                new Scene3d(camera, LightRig3d.STUDIO_DEFAULT, Color.argb8(0xff3274a8), List.of()));
+        try (var runtime = new UiRuntime()) {
+            runtime.configureViewport(new Size(65, 40), 1f, Color.WHITE);
+            runtime.mount(viewport, Environment.empty());
+            runtime.commitFrame(1_000_000L);
+            var channel = viewport.surfaceChannel();
+            assertNotNull(channel.frame3d());
+            var fallback = Objects.requireNonNull(channel.pixelFrame());
+            viewport.preferHardwareGpu(false);
+            runtime.commitFrame(2_000_000L);
+            assertNull(channel.frame3d());
+            var pixels = Objects.requireNonNull(channel.pixelFrame());
+            assertFalse(pixels.pixels().isNative());
+            assertEquals(-1L, fallback.pixels().mismatch(pixels.pixels()));
+            viewport.preferHardwareGpu(true);
+            runtime.commitFrame(3_000_000L);
+            assertNotNull(channel.frame3d());
+        }
+    }
+
     /// Tests Viewport3D orbit drag, scroll zoom, double-click reset, ray pick callback, and zero idle wakeups.
     @Test
     void viewport3dInteractionAndIdleBudget() {

@@ -35,7 +35,6 @@ import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.gpu.GpuTexture;
 import org.glavo.oruto.spi.gpu.GpuTextureFormat;
 import org.glavo.oruto.spi.surface.CursorShape;
-import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteOrder;
 import java.util.List;
@@ -362,7 +361,8 @@ public final class Viewport3D extends Widget implements OverlayPainter {
             if (preferHardwareGpu) {
                 channel.submit3d(physW, physH, producer, () -> rasterizeFallback(scene, physW, physH));
             } else {
-                submitSoftwarePixels(scene, physW, physH);
+                channel.submitPixels(physW, physH, physW * 4, GpuTextureFormat.RGBA8_UNORM, true,
+                        rasterizePixels(scene, physW, physH), List.of());
             }
         }
         return channel.viewRevision();
@@ -386,6 +386,13 @@ public final class Viewport3D extends Widget implements OverlayPainter {
 
     /// Rasterizes {@code scene} through the software Z-buffer into an immutable {@link ExternalPixelFrame}.
     private ExternalPixelFrame rasterizeFallback(Scene3d scene, int width, int height) {
+        var pixels = rasterizePixels(scene, width, height);
+        return new ExternalPixelFrame(channel.viewRevision(), width, height, width * 4,
+                GpuTextureFormat.RGBA8_UNORM, true, pixels, List.of());
+    }
+
+    /// Supplies RGBA bytes for both forced software rendering and lazy fallback.
+    private MemorySegment rasterizePixels(Scene3d scene, int width, int height) {
         int[] pixels;
         synchronized (softwareLock) {
             pixels = software.render(scene, width, height);
@@ -394,20 +401,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
             for (int i = 0; i < pixels.length; i++) pixels[i] = Integer.reverseBytes(pixels[i]);
         }
-        return new ExternalPixelFrame(channel.viewRevision(), width, height, width * 4,
-                GpuTextureFormat.RGBA8_UNORM, true, MemorySegment.ofArray(pixels), List.of());
-    }
-
-    /// Forces immediate software Z-buffer rendering into {@link #channel}.
-    private void submitSoftwarePixels(Scene3d scene, int width, int height) {
-        long byteSize = (long) width * height * 4L;
-        try (var arena = Arena.ofConfined()) {
-            MemorySegment seg = arena.allocate(byteSize, 8);
-            synchronized (softwareLock) {
-                software.render(scene, width, height, seg);
-            }
-            channel.submitPixels(width, height, width * 4, GpuTextureFormat.RGBA8_UNORM, true, seg, List.of());
-        }
+        return MemorySegment.ofArray(pixels);
     }
 
     /// Handles orbit, pan, zoom, double-click reset, and primary click ray picking.
