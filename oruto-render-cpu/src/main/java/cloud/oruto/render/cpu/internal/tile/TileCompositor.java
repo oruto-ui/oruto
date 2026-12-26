@@ -393,10 +393,42 @@ final class TileCompositor {
     /// Normalization distance for the radial bend.
     private float lensExtent;
 
-    /// Clamped horizontal sample addresses per column.
-    private int[] glassColumns = new int[0];
+    /// Exclusive end and four horizontal tap offsets per contiguous range.
+    private int[] glassRuns = new int[0];
     /// Fractional parts of the two horizontal offsets.
     private float[] glassWeights = new float[0];
+
+    /// Partitions the row where clamping or float rounding changes the sampling weights.
+    private int glassRanges(float r) {
+        if (glassRuns.length < width * 5) {
+            glassRuns = new int[width * 5];
+            glassWeights = new float[width * 2];
+        }
+        int count = 0;
+        for (int x = 0; x < width; x++) {
+            float xm = Math.clamp(x - r, 0f, width - 1f);
+            float xp = Math.clamp(x + r, 0f, width - 1f);
+            float fxm = xm - (int) xm, fxp = xp - (int) xp;
+            int lo = ((int) xm - x) * 4, hi = ((int) xp - x) * 4;
+            int lo1 = (int) xm == width - 1 ? lo : lo + 4;
+            int hi1 = (int) xp == width - 1 ? hi : hi + 4;
+            int last = count * 5 - 5;
+            if (count == 0 || glassRuns[last + 1] != lo || glassRuns[last + 2] != lo1
+                    || glassRuns[last + 3] != hi || glassRuns[last + 4] != hi1
+                    || glassWeights[count * 2 - 2] != fxm || glassWeights[count * 2 - 1] != fxp) {
+                last += 5;
+                glassRuns[last + 1] = lo;
+                glassRuns[last + 2] = lo1;
+                glassRuns[last + 3] = hi;
+                glassRuns[last + 4] = hi1;
+                glassWeights[count * 2] = fxm;
+                glassWeights[count * 2 + 1] = fxp;
+                count++;
+            }
+            glassRuns[last] = (x + 1) * 4;
+        }
+        return count;
+    }
 
     /// Multi-pass separable [1, 2, 1] / 4 snapshot matching the GPU tent schedule.
     private void snapshot(float radius) {
@@ -408,31 +440,20 @@ final class TileCompositor {
         }
         if (scratch2.length < channels) scratch2 = new float[channels];
         int stride = width * 4;
-        if (glassColumns.length < stride) {
-            glassColumns = new int[stride];
-            glassWeights = new float[2 * width];
-        }
         for (float weight : OpticalGlassSpec.glassBlurSchedule(radius)) {
             float r = radius * weight;
-            for (int x = 0; x < width; x++) {
-                float xm = Math.clamp(x - r, 0f, width - 1f);
-                float xp = Math.clamp(x + r, 0f, width - 1f);
-                glassColumns[4 * x] = (int) xm * 4;
-                glassColumns[4 * x + 1] = Math.min((int) xm + 1, width - 1) * 4;
-                glassColumns[4 * x + 2] = (int) xp * 4;
-                glassColumns[4 * x + 3] = Math.min((int) xp + 1, width - 1) * 4;
-                glassWeights[2 * x] = xm - (int) xm;
-                glassWeights[2 * x + 1] = xp - (int) xp;
-            }
+            int count = glassRanges(r);
             for (int row = 0; row < channels; row += stride) {
-                for (int x = 0; x < stride; x += 4) {
-                    int pm0 = row + glassColumns[x], pm1 = row + glassColumns[x + 1];
-                    int pp0 = row + glassColumns[x + 2], pp1 = row + glassColumns[x + 3];
-                    float fxm = glassWeights[x / 2], fxp = glassWeights[x / 2 + 1];
-                    for (int k = 0; k < 4; k++) {
-                        float left = source[pm0 + k] * (1f - fxm) + source[pm1 + k] * fxm;
-                        float right = source[pp0 + k] * (1f - fxp) + source[pp1 + k] * fxp;
-                        scratch2[row + x + k] = (source[row + x + k] * 2f + left + right) * 0.25f;
+                int p = row;
+                for (int j = 0; j < count; j++) {
+                    int k = j * 5, end = row + glassRuns[k];
+                    int lm = glassRuns[k + 1], lm1 = glassRuns[k + 2];
+                    int lp = glassRuns[k + 3], lp1 = glassRuns[k + 4];
+                    float fm = glassWeights[2 * j], fp = glassWeights[2 * j + 1];
+                    for (; p < end; p++) {
+                        float left = source[p + lm] * (1f - fm) + source[p + lm1] * fm;
+                        float right = source[p + lp] * (1f - fp) + source[p + lp1] * fp;
+                        scratch2[p] = (source[p] * 2f + left + right) * 0.25f;
                     }
                 }
             }
