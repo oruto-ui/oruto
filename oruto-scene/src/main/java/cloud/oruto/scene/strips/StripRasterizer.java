@@ -118,8 +118,8 @@ public final class StripRasterizer {
                 if (cursor < left) emit(cursor, top, left, 1, winding);
                 for (int i = 0; i < 4; i++) Arrays.fill(area, i * 4, i * 4 + 4, winding[i]);
                 do {
-                    int index = (int) bins.keys[item++];
-                    int lane = bins.lane[index];
+                    int fragment = (int) bins.keys[item++];
+                    int index = fragment >>> 2, lane = fragment & 3;
                     double l = bins.lo[index] - left, r = bins.hi[index] - left, h = bins.height[index];
                     winding[lane] += h;
                     for (int col = 0; col < 4; col++) {

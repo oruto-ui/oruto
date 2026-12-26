@@ -7,12 +7,10 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Splits edges at scanline and four-column boundaries, then sorts by microtile.
 @NotNullByDefault
 final class TileBinner {
-    /// Row-major microtile and fragment index.
+    /// Row-major microtile, fragment index and two-bit scanline within the band.
     long[] keys = new long[256];
     /// Horizontal limits and signed vertical extent of each trapezoid.
     double[] lo = new double[256], hi = new double[256], height = new double[256];
-    /// Scanline within the four-row band.
-    int[] lane = new int[256];
     /// Initial winding per scanline.
     double[] backdrop = new double[64];
     /// Live fragments and row pitch in tiles.
@@ -78,13 +76,11 @@ final class TileBinner {
             lo = Arrays.copyOf(lo, n);
             hi = Arrays.copyOf(hi, n);
             height = Arrays.copyOf(height, n);
-            lane = Arrays.copyOf(lane, n);
         }
         int tile = (row >>> 2) * pitch + ((int) l >>> 2);
-        keys[size] = ((long) tile << 32) | size;
+        keys[size] = ((long) tile << 32) | ((long) size << 2) | (row & 3);
         lo[size] = l;
         hi[size] = r;
-        height[size] = h;
-        lane[size++] = row & 3;
+        height[size++] = h;
     }
 }
