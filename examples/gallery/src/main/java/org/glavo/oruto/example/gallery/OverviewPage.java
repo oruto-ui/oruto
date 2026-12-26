@@ -85,24 +85,6 @@ final class OverviewPage {
                 .children(hero, quickBar, roomsHeader, row1, row2, row3, row4);
     }
 
-    /// Shows only destinations available in the single-canvas application.
-    static Widget browser(GalleryState state) {
-        var m = state.messages();
-        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                buildHero(state),
-                GalleryComponents.sectionHeader(m.ovShowcaseTitle(), null, null),
-                roomCard(state, GalleryState.PAGE_CONTROLS, GalleryIcons.Icon.CONTROLS,
-                        m.navControls(), m.ovCardControls(), null, GalleryComponents.Tone.ACCENT),
-                roomCard(state, GalleryState.PAGE_COLLECTIONS, GalleryIcons.Icon.COLLECTIONS,
-                        m.navCollections(), m.ovCardCollections(), m.itemCount(GalleryState.CATALOG_SIZE),
-                        GalleryComponents.Tone.POSITIVE),
-                roomCard(state, GalleryState.PAGE_CHARTS, GalleryIcons.Icon.CHARTS,
-                        m.navCharts(), m.chSubtitle(), null, GalleryComponents.Tone.ACCENT),
-                roomCard(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS,
-                        m.navGraphics(), "Drag curve handles and the glass lens or compare motion presets.",
-                        null, GalleryComponents.Tone.INFORMATIVE));
-    }
-
     /// Builds the compact Spectrum 2 hero banner with animated ambient background and action controls.
     private static Widget buildHero(GalleryState state) {
         var m = state.messages();

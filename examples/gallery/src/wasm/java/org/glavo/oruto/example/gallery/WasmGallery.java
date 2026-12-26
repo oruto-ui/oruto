@@ -1,33 +1,28 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.Stack;
-import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.text.FontFallbackChain;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.ToastHost;
+import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
+import org.glavo.oruto.spi.surface.WindowSurface;
+import org.glavo.oruto.widgets.Modal;
 import org.glavo.oruto.widgets.ToastRequest;
-import org.glavo.oruto.widgets.theme.ControlStyle;
-import org.glavo.oruto.widgets.theme.ControlVariant;
-import org.glavo.oruto.widgets.theme.Theme;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import org.graalvm.webimage.api.JS;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Consumer;
 
-/// Single-canvas presentation of gallery rooms with an application-supplied font chain.
+/// Browser services for the shared gallery.
 @NotNullByDefault
 public final class WasmGallery {
     /// No instances.
@@ -38,87 +33,116 @@ public final class WasmGallery {
         WasmLauncher.launch();
     }
 
-    /// Mounts the gallery on an existing inline session and leaves scheduling to the host.
-    static void mount(WindowHostSession session, FontFallbackChain fonts, WasmPresenter presenter) {
+    /// Resolves Automatic using the browser's preferred language.
+    @JS.Coerce
+    @JS("return navigator.language || 'en';")
+    private static native String language();
+
+    /// Adopts the canvas as the primary window and mounts the same rooms as the desktop application.
+    static void mount(WindowHostSession session, WindowSurface window, DemoFonts fonts,
+                      WasmPresenter presenter, ResourceLifecycleTracker tracker) {
         var state = new GalleryState();
-        state.selectLanguage(Locale.ENGLISH);
-        state.page.set(GalleryState.PAGE_CONTROLS);
-        var environment = Environment.empty().with(TextWidget.FONTS, fonts)
-                .with(Environment.LOCALE, state.messages().locale())
-                .with(Theme.KEY, Theme.dynamic(state.theme));
-        session.setBackgroundColor(state.theme.peek().palette().canvas());
-        session.mount(ToastHost.of(state.toasts, content(state, fonts, presenter)), environment);
-    }
-
-    /// Keeps transient controls within the window and retains model state across room changes.
-    private static Widget content(GalleryState state, FontFallbackChain fonts, WasmPresenter presenter) {
-        var overlays = ControlsPage.overlays(state);
-        var workspace = Switch.of(state.page, page -> {
-            if (page == GalleryState.PAGE_COLLECTIONS) return CollectionsPage.build(state);
-            var room = switch (page) {
-                case GalleryState.PAGE_CONTROLS -> ControlsPage.build(state, overlays, null,
-                        owner -> overlays.preview().open());
-                case GalleryState.PAGE_CHARTS -> ChartsPage.build(state, scene ->
-                        WasmChartExport.download(scene, fonts, state));
-                case GalleryState.PAGE_GRAPHICS -> GraphicsPage.browser(state);
-                default -> OverviewPage.browser(state);
-            };
-            return ScrollView.of(Box.create().style(s -> s.paddingInline(24).paddingBlock(20)).child(room))
-                    .fitWidth(true);
-        });
-        var body = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(rail(state, presenter), GalleryComponents.divider(true), FlexItem.grow(1).applyTo(workspace));
-        var canvas = Box.create().child(body)
-                .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(state.theme.get().palette().canvas())));
-        return Stack.create().children(canvas, overlays.reset(), overlays.apply(), overlays.drawer(), overlays.preview());
-    }
-
-    /// Navigation stays mounted when the room changes.
-    private static Widget rail(GalleryState state, WasmPresenter presenter) {
-        var m = state.messages();
-        var title = Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(GalleryIcons.brandEmblem(26), GalleryComponents.text(m.appTitle(), 17, 700, false));
-        var theme = ActionButton.of(m.menuTheme(), () -> state.setAppearance(
-                state.theme.peek().appearance() == ThemeAppearance.DARK ? ThemeAppearance.LIGHT : ThemeAppearance.DARK))
-                .bindLabel(() -> state.theme.get().appearance() == ThemeAppearance.DARK ? m.light() : m.dark());
-        theme.testTag("gallery.theme");
-        var renderer = ActionButton.of("Use WebGPU", () -> {
-            if (presenter.backend() == WasmPresenter.Backend.WEBGPU) {
+        state.displayLocale(() -> Locale.forLanguageTag(language()));
+        var host = session.platformHost();
+        var manager = new WindowManager(host, tracker, surface -> {
+            throw new UnsupportedOperationException("The gallery owns a single browser canvas.");
+        }, RenderThreadingMode.INLINE);
+        var environment = GalleryShell.environment(state, fonts);
+        manager.baseEnvironment(environment);
+        var descriptor = new WindowDescriptor(state.messages().appTitle(), window.metrics().logicalSize(), true, false);
+        manager.adopt("gallery", true, descriptor, window, session, presenter, false, null);
+        var utility = new CaptureUtility(host, window, fonts, tracker, false, state);
+        utility.attach(session, Runnable::run, () -> state.page.set(GalleryState.PAGE_DESKTOP));
+        session.addCloseListener(utility::close);
+        var picker = new BrowserFonts(state, session, fonts);
+        var choices = List.of(BackendOption.of("webgpu"), BackendOption.of("cpu"));
+        var renderers = new GalleryShell.Renderers(id -> choices, option -> {
+            if (!option.gpu()) {
                 presenter.useCpu();
             } else {
                 presenter.requestWebGpu(() -> {
                     if (presenter.backend() == WasmPresenter.Backend.CPU) {
-                        state.toasts.show(ToastRequest.warning("WebGPU unavailable. Using CPU rendering."));
+                        state.toasts.show(ToastRequest.warning(state.messages().switchFailed(option.label())));
                     }
                 });
             }
-        }).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
-                .bindLabel(() -> switch (presenter.backend()) {
-                    case WEBGPU -> "Use CPU";
-                    case REQUESTING -> "Starting WebGPU…";
-                    case CPU -> "Use WebGPU";
-                });
-        renderer.testTag("gallery.renderer");
-        var items = Column.create().gap(4).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                Box.create().height(48).child(title),
-                navigation(state, GalleryState.PAGE_CONTROLS, GalleryIcons.Icon.CONTROLS, m.navControls()),
-                navigation(state, GalleryState.PAGE_COLLECTIONS, GalleryIcons.Icon.COLLECTIONS, m.navCollections()),
-                navigation(state, GalleryState.PAGE_CHARTS, GalleryIcons.Icon.CHARTS, m.navCharts()),
-                navigation(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS, m.navGraphics()),
-                navigation(state, GalleryState.PAGE_OVERVIEW, GalleryIcons.Icon.OVERVIEW, m.navOverview()),
-                Box.create().height(40).child(theme),
-                FlexItem.grow(1).applyTo(Box.create()),
-                Box.create().height(40).child(renderer),
-                GalleryComponents.badge(() -> presenter.backend() == WasmPresenter.Backend.WEBGPU
-                        ? "WasmGC · WebGPU" : "WasmGC · CPU", GalleryComponents.Tone.INFORMATIVE));
-        return Box.create().width(218).child(items).style(s -> s.paddingInline(12).paddingBlock(16)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(state.theme.get().palette().surface())));
+        });
+        state.backendId.set(backendId(presenter));
+        var shell = new GalleryShell(state, session, window, fonts, utility, new WasmNoteFiles(state, session),
+                new GalleryShell.FontActions(picker.active, picker::open, picker::load), renderers, null,
+                () -> GraphicsPage.browser(state), scene -> WasmChartExport.download(scene, fonts, state));
+        var root = Stack.create().children(shell.view(), picker.modal);
+        session.setBackgroundColor(state.theme.peek().palette().canvas());
+        session.mount(root, environment.with(WindowManager.CURRENT, manager));
+        GalleryShell.observe(root, state, fonts, session, manager, picker.modal::close);
+        root.mountScope().effect(() -> {
+            String id = backendId(presenter);
+            if (!id.equals(state.backendId.peek())) {
+                session.runtime().scheduleAfterCommit(() -> state.backendId.set(id));
+            }
+        });
     }
 
-    /// Uses the same selected state and navigation skin as the desktop gallery.
-    private static Widget navigation(GalleryState state, int page, GalleryIcons.Icon icon, String label) {
-        var selected = Signal.computed(() -> state.page.get() == page);
-        return Box.create().height(40).child(new GalleryComponents.NavItem(selected, icon, label,
-                () -> state.page.set(page), "gallery.page." + page));
+    /// The software presenter remains active during an adapter request.
+    private static String backendId(WasmPresenter presenter) {
+        return presenter.backend() == WasmPresenter.Backend.WEBGPU ? "webgpu" : "cpu";
+    }
+
+    /// Reuses the font picker inside a focus-trapping modal on the single canvas.
+    @NotNullByDefault
+    private static final class BrowserFonts {
+        /// Current preferences and text.
+        private final GalleryState state;
+        /// Rejects late file callbacks after the canvas closes.
+        private final WindowHostSession session;
+        /// Font catalog shared by all rooms.
+        private final DemoFonts fonts;
+        /// Trigger highlighted while the picker is open.
+        private final Signal<@Nullable Widget> active = Signal.of(null);
+        /// Content for the current trigger.
+        private @Nullable Widget content;
+        /// Inline substitute for the host popup.
+        private final Modal modal = Modal.of(() -> Objects.requireNonNull(content)).framed(false)
+                .maxWidth(360).maxHeight(408);
+
+        /// Binds the picker to the lifetime of this window.
+        BrowserFonts(GalleryState state, WindowHostSession session, DemoFonts fonts) {
+            this.state = state;
+            this.session = session;
+            this.fonts = fonts;
+        }
+
+        /// Displays the catalog for the given UI, editor or specimen selector.
+        void open(Widget owner, FontPicker.Mode mode, ReadableSignal<String> selected, Consumer<String> onSelect) {
+            var view = FontPicker.buildPopupContent(state, fonts, mode, selected, onSelect,
+                    () -> load(onSelect), modal::close, () -> session.runtime().scheduleAfterCommit(() -> {
+                        if (active.peek() == owner) {
+                            active.set(null);
+                            content = null;
+                        }
+                    }));
+            content = Box.create().size(360, 408).child(view.root());
+            active.set(owner);
+            modal.title(state.messages().menuFont()).open();
+        }
+
+        /// Reads local fonts only after an explicit file selection.
+        void load(Consumer<String> onLoaded) {
+            WasmFilePicker.open(".ttf,.otf,.ttc,.otc", (name, bytes) -> {
+                if (session.runtime().isClosed()) return;
+                session.runtime().runEventBatch(() -> {
+                    try {
+                        var families = fonts.loadFontBytes(bytes, name);
+                        state.fontCatalogRevision.inc();
+                        onLoaded.accept(families.getFirst());
+                        state.notifyUser(state.messages().fontLoaded(families.getFirst(), families.size()));
+                    } catch (RuntimeException _) {
+                        state.notifyUser(state.messages().fontLoadFailed(name));
+                    }
+                });
+            }, () -> {}, name -> {
+                if (!session.runtime().isClosed()) state.notifyUser(state.messages().fontLoadFailed(name));
+            });
+        }
     }
 }

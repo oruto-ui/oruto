@@ -19,6 +19,7 @@ async function probe(canvas, context, frame) {
     }
 
     async function waitFor(label, condition) {
+        probe.status = () => label;
         const deadline = performance.now() + 20000;
         while (!condition()) {
             if (performance.now() > deadline) {
@@ -28,9 +29,9 @@ async function probe(canvas, context, frame) {
         }
     }
 
-    function press(code, key, keyCode) {
+    function press(code, key, keyCode, options = {}) {
         for (const type of ["keydown", "keyup"]) {
-            canvas.dispatchEvent(new KeyboardEvent(type, {code, key, keyCode, cancelable: true}));
+            document.activeElement.dispatchEvent(new KeyboardEvent(type, {code, key, keyCode, cancelable: true, ...options}));
         }
     }
 
@@ -43,53 +44,55 @@ async function probe(canvas, context, frame) {
         }));
     }
 
-    function click(y) {
-        pointer("pointerdown", y);
-        pointer("pointerup", y);
+    function click(y, x = 90) {
+        pointer("pointerdown", y, x);
+        pointer("pointerup", y, x);
     }
 
     canvas.style.width = "1000px";
     canvas.style.height = "620px";
-    await waitFor("initial frame", () => ready() && selected(88));
-    const label = context.getImageData(275 * scale, 136 * scale, 125 * scale, 19 * scale).data;
+    const {overview, controls, collections} = probe.rooms;
+    await waitFor("initial frame", () => ready() && selected(overview));
+    canvas.focus();
+    press("KeyK", "k", 75, {ctrlKey: true});
+    await waitFor("command palette", () => document.activeElement instanceof HTMLInputElement);
+    press("ArrowDown", "ArrowDown", 40);
+    press("Enter", "Enter", 13);
+    await waitFor("keyboard navigation before pointer input", () => selected(controls));
+    const label = context.getImageData(275 * scale, 180 * scale, 125 * scale, 19 * scale).data;
     let ink = 0;
     for (let i = 0; i < label.length; i += 4) if (label[i] < 120 && label[i + 3] === 255) ink++;
     if (ink < 30) throw new Error("Project name did not render.");
 
-    canvas.focus();
-    press("Tab", "Tab", 9);
-    press("Tab", "Tab", 9);
-    press("Space", " ", 32);
-    await waitFor("keyboard navigation before pointer input", () => selected(132));
     canvas.blur();
-    pointer("pointerdown", 88);
-    pointer("pointermove", 88, -10);
-    pointer("pointerup", 88, -10);
+    pointer("pointerdown", collections);
+    pointer("pointermove", collections, -10);
+    pointer("pointerup", collections, -10);
     await frame();
     await frame();
-    if (!selected(132)) throw new Error("Releasing outside activated a page.");
+    if (!selected(controls)) throw new Error("Releasing outside activated a page.");
 
-    click(88);
-    await waitFor("pointer navigation", () => selected(88));
+    click(collections);
+    await waitFor("pointer navigation", () => selected(collections));
     if (document.activeElement !== canvas) throw new Error("Pointer did not focus the canvas.");
     const { width, height } = canvas;
     canvas.style.width = "1062px";
     canvas.style.height = "700px";
     await waitFor("resized frame", () => canvas.width !== width && canvas.height !== height
-        && ready() && selected(88));
-    click(308);
+        && ready() && selected(collections));
+    click(22, canvas.clientWidth - 58);
     await waitFor("repaint across transfer bands", () => pixel(90, 610)[0] < 100);
     press("Space", " ", 32);
     await waitFor("Space activation after resize", () => pixel(90, 610)[0] > 200);
 
     window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
-    click(132);
-    await waitFor("input after page cache suspension", () => selected(132));
+    click(controls);
+    await waitFor("input after page cache suspension", () => selected(controls));
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
-    click(88);
+    click(collections);
     await frame();
     await frame();
-    if (!selected(132)) throw new Error("Closed canvas still accepts input.");
+    if (!selected(controls)) throw new Error("Closed canvas still accepts input.");
 
     for (const [path, diagnostic] of [
         ["missing-font", "NotoSansMongolian-Regular.ttf (HTTP 404)"],

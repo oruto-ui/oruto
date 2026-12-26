@@ -10,10 +10,11 @@ async function probe(canvas, context, frame) {
     }
 
     async function waitFor(label, ready) {
+        probe.status = () => label;
         const deadline = performance.now() + 20000;
         while (!ready()) {
             if (performance.now() > deadline) {
-                const rail = [88, 132, 176, 220, 264, 350].map(y => pixel(13, y).join(","));
+                const rail = Object.values(probe.rooms).map(y => pixel(13, y).join(","));
                 throw new Error(`Expected ${label} at ${canvas.width}x${canvas.height}, rail: ${rail.join(" | ")}`);
             }
             await frame();
@@ -35,7 +36,7 @@ async function probe(canvas, context, frame) {
     }
 
     // Intercept the download request so the smoke test never saves a file on the host.
-    async function exportChart() {
+    async function captureDownload(y, x) {
         let download;
         const capture = event => {
             const link = event.target;
@@ -45,22 +46,57 @@ async function probe(canvas, context, frame) {
         };
         document.addEventListener("click", capture, true);
         try {
-            click(188, 1033);
-            await waitFor("chart download", () => download !== undefined);
-            const blob = await download.blob;
-            if (download.name !== "oruto-chart-export.pdf" || blob.type !== "application/pdf") {
-                throw new Error("Incorrect chart download metadata.");
-            }
-            const bytes = new Uint8Array(await blob.arrayBuffer());
-            // Decode one byte per code unit to validate the cross-reference offset.
-            const pdf = new TextDecoder("latin1").decode(bytes);
-            const trailer = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(pdf);
-            if (!pdf.startsWith("%PDF-") || !trailer || !pdf.startsWith("xref", Number(trailer[1]))
-                || !pdf.includes("/FontFile2") || !pdf.includes("/ToUnicode")) {
-                throw new Error(`Invalid chart PDF (${bytes.length} bytes).`);
-            }
+            click(y, x);
+            await waitFor("download", () => download !== undefined);
+            return {name: download.name, blob: await download.blob};
         } finally {
             document.removeEventListener("click", capture, true);
+        }
+    }
+
+    async function exportChart() {
+        const download = await captureDownload(243, 1029);
+        const blob = download.blob;
+        if (download.name !== "oruto-chart-export.pdf" || blob.type !== "application/pdf") {
+            throw new Error("Incorrect chart download metadata.");
+        }
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        // Decode one byte per code unit to validate the cross-reference offset.
+        const pdf = new TextDecoder("latin1").decode(bytes);
+        const trailer = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(pdf);
+        if (!pdf.startsWith("%PDF-") || !trailer || !pdf.startsWith("xref", Number(trailer[1]))
+            || !pdf.includes("/FontFile2") || !pdf.includes("/ToUnicode")) {
+            throw new Error(`Invalid chart PDF (${bytes.length} bytes).`);
+        }
+    }
+
+    // Exercise the actual File to Wasm transfer and download without native dialogs.
+    async function editorFiles() {
+        const text = JSON.stringify({title: "Oruto \u4e2d\u6587 \u00e9"});
+        const original = HTMLInputElement.prototype.click;
+        let picked = false;
+        HTMLInputElement.prototype.click = function () {
+            if (this.type !== "file") return original.call(this);
+            const data = new DataTransfer();
+            data.items.add(new File([text], "example.json", {type: "application/json"}));
+            this.files = data.files;
+            picked = true;
+            queueMicrotask(() => this.dispatchEvent(new Event("change")));
+        };
+        try {
+            click(117, 274);
+            await waitFor("file picker", () => picked);
+            await waitFor("short document", () => {
+                const pixels = context.getImageData(310, 175, 380, 170).data;
+                for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 180) return false;
+                return true;
+            });
+        } finally {
+            HTMLInputElement.prototype.click = original;
+        }
+        const {name, blob} = await captureDownload(117, 339);
+        if (name !== "oruto-studio.json" || await blob.text() !== text) {
+            throw new Error("The browser editor did not preserve UTF-8 content.");
         }
     }
 
@@ -69,21 +105,21 @@ async function probe(canvas, context, frame) {
             const [r, g, b] = pixel(x, y);
             return g > b + 20 && g > r + 60;
         };
-        if (!green(292, 250)) throw new Error("Missing curve handle.");
-        pointer("pointerdown", 292, 250);
-        pointer("pointermove", 320, 174);
-        pointer("pointerup", 320, 174);
-        await waitFor("dragged curve", () => green(320, 174) && !green(292, 250));
-        click(313, 590);
-        await waitFor("reset curve", () => green(292, 250));
-        const lensArea = () => context.getImageData(600, 520, 90, 70).data;
+        await waitFor("curve handle", () => green(295, 296));
+        pointer("pointerdown", 295, 296);
+        pointer("pointermove", 320, 230);
+        pointer("pointerup", 320, 230);
+        await waitFor("dragged curve", () => green(320, 230) && !green(295, 296));
+        click(360, 589);
+        await waitFor("reset curve", () => green(295, 296));
+        const lensArea = () => context.getImageData(600, 568, 90, 70).data;
         const before = lensArea();
-        pointer("pointerdown", 660, 559);
-        pointer("pointermove", 858, 540);
-        pointer("pointerup", 858, 540);
+        pointer("pointerdown", 660, 605);
+        pointer("pointermove", 858, 585);
+        pointer("pointerup", 858, 585);
         await waitFor("dragged glass lens", () => lensArea().some((value, i) => value !== before[i]));
-        click(303, 799);
-        await waitFor("smooth motion preset", () => green(799, 142));
+        click(349, 799);
+        await waitFor("smooth motion preset", () => pixel(799, 190)[2] < 160 && pixel(799, 190)[0] < 10);
     }
 
     // Ignore the rail when comparing pages, so navigation alone cannot satisfy the test.
@@ -100,43 +136,65 @@ async function probe(canvas, context, frame) {
 
     canvas.style.width = "1100px";
     canvas.style.height = "760px";
-    await waitFor("Controls", () => canvas.width === 1100 && canvas.height === 760 && selected(88));
+    const {overview, controls} = probe.rooms;
+    await waitFor("Overview", () => canvas.width === 1100 && canvas.height === 760 && selected(overview));
+    const pages = new Set([workspace()]);
+    // The active language chip and the writing-mode action move with the localized shell.
+    const accent = (x, y) => pixel(x, y)[2] > pixel(x, y)[0] + 60;
+    click(224, 347);
+    await waitFor("Chinese overview", () => accent(328, 226) && !accent(260, 226));
+    click(227, 277);
+    await waitFor("English overview", () => accent(260, 226) && !accent(328, 226));
+    click(226, 1030);
+    await waitFor("font picker", () => document.activeElement instanceof HTMLInputElement);
+    press("Escape", "Escape", 27);
+    await waitFor("dismissed font picker", () => document.activeElement === canvas);
+    // The shared hero links to Controls as well as the navigation rail.
+    click(124, 858);
+    await waitFor("Explore Controls", () => selected(controls));
+    pages.add(workspace());
 
     // Turn off live configuration sync, then check its state after leaving the form.
     const syncEnabled = () => {
-        const [r, , b] = pixel(680, 282);
+        const [r, , b] = pixel(680, 328);
         return b > r + 60;
     };
     if (!syncEnabled()) throw new Error("Expected live configuration sync to start enabled.");
-    click(282, 689);
+    click(328, 689);
     await waitFor("sync disabled", () => !syncEnabled());
-    const pages = new Set([workspace()]);
-    const rooms = [["Collections", 132], ["Charts", 176], ["Graphics", 220], ["Overview", 264]];
-    for (const [page, y] of rooms) {
+    for (const [page, y] of Object.entries(probe.rooms)) {
+        if (page === "overview" || page === "controls") continue;
         click(y);
         await waitFor(page, () => selected(y));
         pages.add(workspace());
-        if (page === "Charts") {
+        if (page === "charts") {
             await exportChart();
-            click(98, 1010);
+            click(143, 1010);
             await waitFor("software 3D surface", () => probe.hasSoftwareSurface(context));
         }
-        if (page === "Graphics") await graphics();
+        if (page === "graphics") await graphics();
+        if (page === "editor") await editorFiles();
+        if (page === "webview") {
+            await waitFor("offscreen WebView", () => {
+                const [r, g, b] = pixel(815, 210);
+                return r < 50 && g < 65 && b < 90 && b > r + 10 && pixel(655, 361)[2] > 210;
+            });
+        }
     }
-    if (pages.size !== rooms.length + 1) throw new Error("Expected distinct gallery rooms.");
-    click(308);
-    await waitFor("dark theme", () => pixel(90, 350)[0] < 100);
-    click(308);
-    await waitFor("light theme", () => pixel(90, 350)[0] > 200);
-    click(88);
-    await waitFor("return to Controls", () => selected(88));
+    if (pages.size !== Object.keys(probe.rooms).length) throw new Error("Expected distinct gallery rooms.");
+    click(22, canvas.clientWidth - 58);
+    await waitFor("dark theme", () => pixel(90, 550)[0] < 100);
+    click(22, canvas.clientWidth - 58);
+    await waitFor("light theme", () => pixel(90, 550)[0] > 200);
+    click(controls);
+    await waitFor("return to Controls", () => selected(controls));
     if (syncEnabled()) throw new Error("Lost the form state while navigating.");
-    click(282, 689);
+    click(328, 689);
     await waitFor("sync enabled", syncEnabled);
 
     // Sample the project name away from the caret and validation border.
     function nameInk() {
-        const data = context.getImageData(285, 136, 120, 19).data;
+        const data = context.getImageData(285, 180, 120, 19).data;
         let ink = 0;
         for (let i = 0; i < data.length; i += 4) if (data[i] < 120) ink++;
         return ink;
@@ -151,7 +209,7 @@ async function probe(canvas, context, frame) {
         document.activeElement.dispatchEvent(new KeyboardEvent("keyup", event));
     }
 
-    click(145, 320);
+    click(190, 320);
     press("KeyA", "a", 65, {ctrlKey: true});
     press("Backspace", "Backspace", 8);
     await waitFor("empty project name", () => nameInk() < 10);
@@ -213,7 +271,7 @@ async function probe(canvas, context, frame) {
     editor.blur();
     composition("end", "Late commit");
     await waitFor("cancel on blur", () => nameInk() < 10);
-    click(145, 320);
+    click(190, 320);
     await frame();
     if (nameInk() >= 10) throw new Error("Blur committed preedit text.");
     window.dispatchEvent(new PageTransitionEvent("pagehide"));

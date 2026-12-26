@@ -35,11 +35,13 @@ const executable = findBrowser();
 const runner = readFileSync(new URL("./runner.js", import.meta.url), "utf8");
 const probe = readFileSync(new URL(probePath, import.meta.url), "utf8");
 const html = readFileSync(join(root, "index.html"), "utf8");
-const page = html.replace(/<script\b/i, tag => `<script>${probe}\n${runner}</script>${tag}`);
+const page = html.replace(/<script\b/i, tag => `<script data-probe="${basename(probePath)}">${probe}\n${runner}</script>${tag}`);
 const font = "NotoSansMongolian-Regular.ttf";
-let fontRequests = 0;
+const fonts = [font, "fonts/GallerySansCJK-Regular.ttf", "fonts/GallerySansArabic-Regular.ttf",
+    "fonts/GalleryEmoji-Regular.ttf"];
+const fontRequests = new Set();
 const files = new Map([
-    ["/" + font, ["font/ttf", readFileSync(join(root, font))]],
+    ...fonts.map(path => ["/" + path, ["font/ttf", readFileSync(join(root, path))]]),
     ["/index.html", ["text/html; charset=utf-8", page]],
     ["/webgpu.js", ["text/javascript", readFileSync(join(root, "webgpu.js"))]],
     ["/oruto-shaders.json", ["application/json", readFileSync(join(root, "oruto-shaders.json"))]],
@@ -70,7 +72,10 @@ const server = createServer((request, response) => {
     const path = request.url.split("?")[0];
     const file = files.get(path);
     if (request.method !== "GET" || !file) return response.writeHead(404).end();
-    if (path === "/" + font) fontRequests++;
+    if (fonts.includes(path.slice(1))) {
+        if (fontRequests.has(path)) result.reject(new Error("Duplicate font request: " + path));
+        fontRequests.add(path);
+    }
     response.writeHead(200, { "Content-Type": file[0] }).end(file[1]);
 });
 
@@ -91,7 +96,7 @@ try {
     browser.once("exit", code => fail(`Browser exited before reporting a result (${code}).`));
     timeout = setTimeout(() => fail("Timed out waiting for the browser."), 60000);
     await result.promise;
-    if (fontRequests !== 1) throw new Error("Expected one external font request, got " + fontRequests);
+    if (fontRequests.size !== fonts.length) throw new Error("Missing gallery font request.");
     console.log(`Oruto gallery ${probePath} passed at ${scale}x`);
 } finally {
     clearTimeout(timeout);

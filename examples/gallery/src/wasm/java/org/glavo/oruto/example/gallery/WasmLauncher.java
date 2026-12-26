@@ -1,24 +1,21 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.scene.OutlineAdapter;
 import org.glavo.oruto.font.FontException;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
 import org.glavo.oruto.platform.wasm.WasmResources;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.RenderResources;
-import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
-import org.glavo.oruto.text.FontEntry;
-import org.glavo.oruto.text.FontFallbackChain;
 import org.graalvm.webimage.api.JS;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import java.lang.foreign.MemorySegment;
+import java.util.ArrayList;
+import java.util.List;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Single-canvas bootstrap for the browser-local gallery.
 @NotNullByDefault
@@ -26,9 +23,28 @@ final class WasmLauncher {
     /// No instances.
     private WasmLauncher() {}
 
-    /// Loads the font before negotiating a renderer and mounting the gallery.
+    /// Stable fallback order independent of response timing.
+    private static final @Unmodifiable List<String> FONTS = List.of("NotoSansMongolian-Regular.ttf",
+            "fonts/GallerySansCJK-Regular.ttf", "fonts/GallerySansArabic-Regular.ttf", "fonts/GalleryEmoji-Regular.ttf");
+
+    /// Loads application fonts before negotiating a renderer and mounting the gallery.
     static void launch() {
-        WasmResources.fetch("NotoSansMongolian-Regular.ttf", WasmLauncher::open, WasmLauncher::loadFailed);
+        loadNext(new ArrayList<>());
+    }
+
+    /// Stops on the first missing or malformed asset.
+    private static void loadNext(List<FontFace> faces) {
+        String path = FONTS.get(faces.size());
+        WasmResources.fetch(path, bytes -> {
+            try {
+                faces.add(FontFace.parse(MemorySegment.ofArray(bytes)));
+            } catch (FontException _) {
+                loadFailed("Invalid font data. Check " + path + ".");
+                return;
+            }
+            if (faces.size() < FONTS.size()) loadNext(faces);
+            else open(List.copyOf(faces));
+        }, WasmLauncher::loadFailed);
     }
 
     /// Displays a failed font request in place of the canvas.
@@ -46,20 +62,11 @@ final class WasmLauncher {
     @JS("return new URLSearchParams(location.search).get('renderer') === 'cpu';")
     private static native boolean softwareOnly();
 
-    /// Keeps the same face registered for layout and outline rendering.
-    private static void open(byte[] bytes) {
-        FontFace face;
-        try {
-            face = FontFace.parse(MemorySegment.ofArray(bytes));
-        } catch (FontException _) {
-            loadFailed("Invalid font data. Check the deployed font file.");
-            return;
-        }
-        var id = new FontResourceId(1);
+    /// Shares the font manager between shaping, painting and export.
+    private static void open(@Unmodifiable List<FontFace> faces) {
         var tracker = new ResourceLifecycleTracker();
-        tracker.registerBorrowed(ResourceKey.of(id), () -> {});
-        var resources = new RenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) ->
-                id.equals(font) && face.emitOutline(glyph, size, true, new OutlineAdapter(sink)));
+        var fonts = new DemoFonts(faces, tracker);
+        var resources = fonts.resources(ImageResourceResolver.EMPTY);
         var canvas = WasmCanvas.open("oruto");
         var ui = new UiRuntime();
         var presenter = new WasmPresenter(canvas, resources, tracker);
@@ -68,7 +75,8 @@ final class WasmLauncher {
                 var session = new WindowHostSession(canvas.host(), canvas.window(), ui,
                         presenter, tracker, RenderThreadingMode.INLINE);
                 presenter.attach(session);
-                WasmGallery.mount(session, FontFallbackChain.of(new FontEntry(id, face)), presenter);
+                session.addCloseListener(fonts::close);
+                WasmGallery.mount(session, canvas.window(), fonts, presenter, tracker);
             } catch (RuntimeException | Error failure) {
                 canvas.close();
                 throw failure;

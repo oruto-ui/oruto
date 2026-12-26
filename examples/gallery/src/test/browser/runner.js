@@ -1,6 +1,7 @@
 // Injected before the gallery launcher so startup errors reach the smoke runner.
 (() => {
     let reported = false;
+    const name = document.currentScript?.dataset.probe ?? "gallery";
     const diagnostics = [];
     for (const method of ["log", "warn", "error"]) {
         const original = console[method];
@@ -12,22 +13,27 @@
     function report(message) {
         if (reported) return;
         reported = true;
-        const body = message === "PASS" ? message : [message, probe.status?.(), ...diagnostics].join("\n");
+        const body = message === "PASS" ? message : [name, message, probe.status?.(), ...diagnostics].join("\n");
         fetch("/result", { method: "POST", body });
     }
     window.addEventListener("error", event => report(event.error?.stack ?? event.message));
     window.addEventListener("unhandledrejection", event => report(event.reason?.stack ?? String(event.reason)));
     setTimeout(() => report("Gallery probe timed out."), 55000);
+    // Logical centers in the standard-density shared gallery shell.
+    probe.rooms = {overview: 102, controls: 166, typography: 202, collections: 266, editor: 302,
+        graphics: 366, webview: 402, desktop: 438, charts: 474};
     // Require the selected 3D tab as well as a filled plot, since the previous tab also has colored lines.
     probe.hasSoftwareSurface = context => {
         const scale = devicePixelRatio;
-        const [r, , b] = context.getImageData(1000 * scale, 110 * scale, 1, 1).data;
+        const [r, , b] = context.getImageData(1000 * scale, 157 * scale, 1, 1).data;
         if (b <= r + 60) return false;
         const pixels = context.getImageData(440 * scale, 370 * scale, 400 * scale, 230 * scale).data;
         let colored = 0;
         for (let i = 0; i < pixels.length; i += 4) if (Math.abs(pixels[i + 2] - pixels[i]) > 30) colored++;
         return colored > 10000 * scale * scale;
     };
+    // Geometry probes use one language independently of the machine running Chromium.
+    Object.defineProperty(navigator, "language", {configurable: true, value: "en-US"});
     probe.install?.();
 
     const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
