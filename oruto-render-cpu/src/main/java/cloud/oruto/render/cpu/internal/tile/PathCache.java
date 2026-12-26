@@ -17,7 +17,7 @@ final class PathCache {
     /// Bounds descriptor and alpha storage even when a frame contains large outlines.
     private static final int STRIPS = 1 << 17;
     /// Retained strip ranges independent of paint, clip masks and frame resources.
-    private final StripRasterizer stored = new StripRasterizer();
+    final StripRasterizer stored = new StripRasterizer();
     /// One-based chains indexed by immutable path identity and exact affine coefficients.
     private final int[] buckets = new int[LIMIT];
     /// Preceding entry in the same bucket, or zero.
@@ -32,6 +32,8 @@ final class PathCache {
     private double[] transforms = new double[64 * 6];
     /// Work windows used to clip edges before binning.
     private int[] windows = new int[64 * 4];
+    /// Physical coverage bounds for each retained range.
+    private int[] bounds = new int[64 * 4];
     /// Start offsets with one exclusive sentinel.
     private int[] offsets = new int[65];
     /// Ranges read or inserted by the preceding frame.
@@ -66,6 +68,7 @@ final class PathCache {
                 rules[j] = rules[i];
                 System.arraycopy(transforms, i * 6, transforms, j * 6, 6);
                 System.arraycopy(windows, i * 4, windows, j * 4, 4);
+                System.arraycopy(bounds, i * 4, bounds, j * 4, 4);
                 offsets[j + 1] = offsets[j] + (offsets[i + 1] - offsets[i]);
             }
             int slot = bucket(Objects.requireNonNull(paths[j]), transforms, j * 6);
@@ -95,19 +98,26 @@ final class PathCache {
         rules = Arrays.copyOf(rules, capacity);
         transforms = Arrays.copyOf(transforms, capacity * 6);
         windows = Arrays.copyOf(windows, capacity * 4);
+        bounds = Arrays.copyOf(bounds, capacity * 4);
         offsets = Arrays.copyOf(offsets, capacity + 1);
     }
 
-    /// Appends coverage only on an exact geometry and work-window match.
+    /// Refers to a stable range on an exact geometry and work-window match.
     boolean restore(Path path, @Nullable Stroke stroke, FillRule rule, double[] matrix, int m,
-                    int l, int t, int r, int b, StripRasterizer output) {
+                    int l, int t, int r, int b, Commands output, int command) {
         for (int i = buckets[bucket(path, matrix, m)] - 1; i >= 0; i = next[i] - 1) {
             if (paths[i] != path || strokes[i] != stroke || rules[i] != rule) continue;
             int w = i * 4;
             if (windows[w] != l || windows[w + 1] != t || windows[w + 2] != r || windows[w + 3] != b) continue;
             if (!Arrays.equals(matrix, m, m + 6, transforms, i * 6, i * 6 + 6)) continue;
             live[i] = true;
-            output.append(stored, offsets[i], offsets[i + 1]);
+            output.retained[command] = true;
+            output.first[command] = offsets[i];
+            output.last[command] = offsets[i + 1];
+            output.left[command] = bounds[w];
+            output.top[command] = bounds[w + 1];
+            output.right[command] = bounds[w + 2];
+            output.bottom[command] = bounds[w + 3];
             return true;
         }
         return false;
@@ -115,8 +125,9 @@ final class PathCache {
 
     /// Retains only small immutable inputs and their bounded coverage.
     void store(Path path, @Nullable Stroke stroke, FillRule rule, double[] matrix, int m,
-               int l, int t, int r, int b, StripRasterizer source, int first) {
-        int n = source.size() - first;
+               int l, int t, int r, int b, Commands source, int command) {
+        int first = source.first[command];
+        int n = source.last[command] - first;
         if (n == 0 || n > STRIPS / 4 || path.verbCount() > 1024 || (stroke != null && stroke.dashCount() > 128)) return;
         if (count == LIMIT || stored.size() + n > STRIPS) {
             full = true;
@@ -137,7 +148,11 @@ final class PathCache {
         windows[w + 1] = t;
         windows[w + 2] = r;
         windows[w + 3] = b;
-        stored.append(source, first, source.size());
+        bounds[w] = source.left[command];
+        bounds[w + 1] = source.top[command];
+        bounds[w + 2] = source.right[command];
+        bounds[w + 3] = source.bottom[command];
+        stored.append(source.strips, first, first + n);
         offsets[count] = stored.size();
     }
 }

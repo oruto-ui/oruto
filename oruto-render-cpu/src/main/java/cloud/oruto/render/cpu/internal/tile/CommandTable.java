@@ -32,6 +32,8 @@ abstract class CommandTable extends SceneTraversal {
     int[] first = new int[64];
     /// End of coverage descriptors or index of the matching layer end.
     int[] last = new int[64];
+    /// Coverage offsets refer to the retained path store for the duration of this frame.
+    boolean[] retained = new boolean[64];
     /// Physical radius for one backdrop box pass or total lens reach.
     int[] radius = new int[64];
     /// Inverse transform first horizontal coefficient.
@@ -113,6 +115,7 @@ abstract class CommandTable extends SceneTraversal {
             bottom = Arrays.copyOf(bottom, capacity);
             first = Arrays.copyOf(first, capacity);
             last = Arrays.copyOf(last, capacity);
+            retained = Arrays.copyOf(retained, capacity);
             radius = Arrays.copyOf(radius, capacity);
             a = Arrays.copyOf(a, capacity);
             b = Arrays.copyOf(b, capacity);
@@ -150,6 +153,7 @@ abstract class CommandTable extends SceneTraversal {
         }
         kind[count] = tag;
         lcd[count] = false;
+        retained[count] = false;
         first[count] = -1;
         border[count] = 0;
         return count++;

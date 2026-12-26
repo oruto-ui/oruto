@@ -26,6 +26,7 @@ import cloud.oruto.scene.TriangleMesh;
 import cloud.oruto.scene.geometry.PathFlattener;
 import cloud.oruto.scene.geometry.StrokeExpander;
 import java.util.Arrays;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -288,19 +289,20 @@ final class Commands extends CommandTable {
         }
     }
 
+    /// Selects the retained or transient strip storage for the current command.
+    StripRasterizer coverageSource(int i) {
+        return retained[i] ? Objects.requireNonNull(paths).stored : strips;
+    }
+
     /// Resolves path geometry independently of its brush or use as a clip.
     private void path(int i, Path path, @Nullable Stroke stroke, FillRule rule) {
         if (paths == null) paths = new PathCache();
-        first[i] = strips.size();
-        if (paths.restore(path, stroke, rule, matrix, m, workL, workT, workR, workB, strips)) {
-            stripBounds(i);
-            return;
-        }
+        if (paths.restore(path, stroke, rule, matrix, m, workL, workT, workR, workB, this, i)) return;
         start(i);
         if (stroke == null) path.forEach(flat);
         else expander.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
         finish(i, rule);
-        paths.store(path, stroke, rule, matrix, m, workL, workT, workR, workB, strips, first[i]);
+        paths.store(path, stroke, rule, matrix, m, workL, workT, workR, workB, this, i);
     }
 
     /// A convex box contains a tile intersection if it contains all four corners.

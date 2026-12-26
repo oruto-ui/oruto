@@ -706,7 +706,7 @@ final class TileCompositor {
 
     /// Composites sparse vector coverage without first clearing and expanding a tile mask.
     private void vector(int i, int l, int a, int r, int b, float @Nullable [] mask) {
-        var strips = t.strips;
+        var strips = t.coverageSource(i);
         var paint = t.paint[i];
         float[] rgba = paint.samples, dst = layers[layer];
         boolean constant = rgba.length == 4;
@@ -784,7 +784,7 @@ final class TileCompositor {
             int stride = width * 3 + 2;
             if (subpixels.length < stride * height) subpixels = new float[stride * height];
             t.strips.copy(t.first[i], t.last[i], x0 * 3 - 1, y0, stride, height, subpixels);
-        } else if (vector) t.strips.copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
+        } else if (vector) t.coverageSource(i).copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
         if (tag == IMAGE) {
             sampler.bind(t, i);
             if (!vector && mask == null && sampler.blit(t, i, l, a, r - l, b - a, layers[layer],
