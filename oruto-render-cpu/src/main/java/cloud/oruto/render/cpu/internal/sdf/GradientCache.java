@@ -44,6 +44,8 @@ public final class GradientCache {
     private final @Nullable Entry[] buckets = new Entry[32];
     /// Fast reuse for consecutive draws such as a glyph run.
     private @Nullable Entry last;
+    /// Two premultiplied endpoints in the interpolation space.
+    private final float[] endpoints = new float[8];
     /// Generation for the current render call.
     private long frame;
 
@@ -80,7 +82,7 @@ public final class GradientCache {
     }
 
     /// Builds a 1025-sample table, converting each pair of stops once per interval.
-    private static void ramp(float[] samples, @Unmodifiable List<ColorStop> stops, GradientInterpolation mode) {
+    private void ramp(float[] samples, @Unmodifiable List<ColorStop> stops, GradientInterpolation mode) {
         int index = 0, i = 0;
         while (i <= 1024) {
             float t = i / 1024f;
@@ -102,30 +104,29 @@ public final class GradientCache {
         }
     }
 
-    /// Interpolates premultiplied channels so transparent stops never bleed their tint.
-    private static void interval(float[] samples, int first, int end, ColorStop a, ColorStop b,
-                                 GradientInterpolation mode) {
-        float la = a.color().alpha(), ra = b.color().alpha();
-        float l0, l1, l2, r0, r1, r2;
-        if (mode == GradientInterpolation.OKLAB) {
-            var l = a.color().toOklab();
-            var r = b.color().toOklab();
-            l0 = l.l() * la;
-            l1 = l.a() * la;
-            l2 = l.b() * la;
-            r0 = r.l() * ra;
-            r1 = r.a() * ra;
-            r2 = r.b() * ra;
-        } else {
-            var l = mode == GradientInterpolation.SRGB ? a.color().toSrgb() : a.color().toLinearSrgb();
-            var r = mode == GradientInterpolation.SRGB ? b.color().toSrgb() : b.color().toLinearSrgb();
-            l0 = l.c0() * la;
-            l1 = l.c1() * la;
-            l2 = l.c2() * la;
-            r0 = r.c0() * ra;
-            r1 = r.c1() * ra;
-            r2 = r.c2() * ra;
+    /// Converts a gradient stop directly into reusable endpoint storage.
+    private void endpoint(int offset, Color color, GradientInterpolation mode) {
+        switch (mode) {
+            case LINEAR_SRGB -> BrushEvaluator.storeLinear(endpoints, offset, color);
+            case SRGB -> BrushEvaluator.store(endpoints, offset, color.toSrgb());
+            case OKLAB -> {
+                var lab = color.toOklab();
+                float alpha = color.alpha();
+                endpoints[offset] = lab.l() * alpha;
+                endpoints[offset + 1] = lab.a() * alpha;
+                endpoints[offset + 2] = lab.b() * alpha;
+                endpoints[offset + 3] = alpha;
+            }
         }
+    }
+
+    /// Interpolates premultiplied channels so transparent stops never bleed their tint.
+    private void interval(float[] samples, int first, int end, ColorStop a, ColorStop b,
+                          GradientInterpolation mode) {
+        endpoint(0, a.color(), mode);
+        endpoint(4, b.color(), mode);
+        float l0 = endpoints[0], l1 = endpoints[1], l2 = endpoints[2], la = endpoints[3];
+        float r0 = endpoints[4], r1 = endpoints[5], r2 = endpoints[6], ra = endpoints[7];
         for (int i = first; i < end; i++) {
             float u = (i / 1024f - a.offset()) / (b.offset() - a.offset());
             float alpha = Math.clamp(la + u * (ra - la), 0f, 1f);
