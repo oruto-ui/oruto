@@ -518,18 +518,24 @@ public final class TilePipeline {
                 if (mask[p] == 0) continue;
                 double lx = t.a[i]*(x+0.5)+px, ly = t.d[i]*(x+0.5)+py;
                 double u = lx-t.x[i], v = ly-t.y[i];
+                float cov;
                 if (t.lcd[i]) {
                     int center = (y - y0) * (width * 3 + 2) + (x - x0) * 3 + 1;
-                    var ink = t.paint[i].samples;
-                    for (int channel = 0; channel < 3; channel++) {
-                        int tap = center + (t.order == SubpixelLayout.RGB_HORIZONTAL ? channel : 2 - channel);
-                        float amount = SubpixelLayout.filter(subpixels, tap) * (mask[p] / 255);
-                        int offset = p * 4 + channel;
-                        dst[offset] += (ink[channel] - dst[offset] * ink[3]) * amount;
+                    if (dst[p * 4 + 3] == 1) {
+                        var ink = t.paint[i].samples;
+                        for (int channel = 0; channel < 3; channel++) {
+                            int tap = center + (t.order == SubpixelLayout.RGB_HORIZONTAL ? channel : 2 - channel);
+                            float amount = SubpixelLayout.filter(subpixels, tap) * (mask[p] / 255);
+                            int offset = p * 4 + channel;
+                            dst[offset] += (ink[channel] - dst[offset] * ink[3]) * amount;
+                        }
+                        continue;
                     }
-                    continue;
+                    // Earlier layers can erase an opaque background. Recover scalar coverage before blending.
+                    cov = (subpixels[center] + subpixels[center + 1] + subpixels[center + 2]) / 3;
+                } else {
+                    cov = vector ? coverage[p] : box(i, u, v);
                 }
-                float cov = vector ? coverage[p] : box(i, u, v);
                 if (tag == SHADOW) cov = shadow(i, u, v, cov);
                 if (t.glyphSize[i] > 0 && cov > 0 && cov < 1) {
                     float strength = glyphStrength;

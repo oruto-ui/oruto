@@ -80,6 +80,22 @@ final class DualSourceLcdRenderTest {
                 render(SubpixelLayout.RGB_HORIZONTAL, GlyphHintingMode.NONE, 1, Color.TRANSPARENT));
     }
 
+    /// Only opaque destination pixels can use independent channel coverage.
+    @Test void clearedBackgroundUsesScalarCoverage() {
+        var text = tape();
+        var list = DisplayList.record(c -> {
+            c.withLayer(LayerSpec.blend(BlendMode.CLEAR), v -> {});
+            c.drawDisplayList(text);
+        });
+        var reference = render(SubpixelLayout.NONE, GlyphHintingMode.NONE, 1, Color.BLACK, list);
+        int center = (8 * 32 + 5) * 4;
+        assertEquals(255, reference[center + 3] & 255);
+        for (var layout : java.util.List.of(SubpixelLayout.RGB_HORIZONTAL, SubpixelLayout.BGR_HORIZONTAL)) {
+            var result = render(layout, GlyphHintingMode.NONE, 1, Color.BLACK, list);
+            for (int i = 0; i < result.length; i++) assertEquals(reference[i] & 255, result[i] & 255, 1);
+        }
+    }
+
     @Test void verticalHinting() {
         int edge = (3 * 32 + 5) * 4;
         var raw = render(SubpixelLayout.NONE, GlyphHintingMode.NONE, 1, Color.BLACK);
