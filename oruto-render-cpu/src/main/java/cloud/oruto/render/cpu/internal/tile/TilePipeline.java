@@ -611,6 +611,42 @@ public final class TilePipeline {
         }
     }
 
+    /// Composites sparse vector coverage without first clearing and expanding a tile mask.
+    private void vector(int i, int l, int a, int r, int b, float @Nullable [] mask) {
+        var strips = t.strips;
+        var paint = t.paint[i];
+        float[] rgba = paint.samples, dst = layers[layer];
+        boolean constant = rgba.length == 4;
+        int last = t.last[i];
+        for (int k = strips.next(t.first[i], last, l, a, r, b); k < last;
+             k = strips.next(k + 1, last, l, a, r, b)) {
+            int start = Math.max(l, strips.left(k)), end = Math.min(r, strips.right(k));
+            int top = strips.top(k), bottom = Math.min(b, top + 4);
+            int stride = strips.alphaPitch(k), offset = strips.alphaOffset(k);
+            for (int y = Math.max(a, top); y < bottom; y++) {
+                int p = (y - y0) * width + start - x0;
+                int s = offset + (y - top) * stride;
+                int repeated = stride == 1 ? strips.alphaByte(s) : -1;
+                if (repeated == 0) continue;
+                if (repeated == 255 && constant && rgba[3] == 1 && mask == null) {
+                    solid(dst, rgba, start, y, end, y + 1);
+                    continue;
+                }
+                double dx = t.b[i] * (y + 0.5) + t.c[i], dy = t.e[i] * (y + 0.5) + t.f[i];
+                s += start - strips.left(k);
+                for (int x = start; x < end; x++, p++, s++) {
+                    int value = repeated < 0 ? strips.alphaByte(s) : repeated;
+                    if (value == 0) continue;
+                    float cov = value / 255f;
+                    if (mask != null) cov *= mask[p];
+                    if (cov == 0) continue;
+                    int q = constant ? 0 : paint.index(t.a[i] * (x + 0.5) + dx, t.d[i] * (x + 0.5) + dy);
+                    Blender.over(dst, p * 4, rgba, q, cov);
+                }
+            }
+        }
+    }
+
     /// Evaluates one command only over its intersection with the active clip.
     private void draw(int i) {
         int tag = t.kind[i], k = clip*4;
@@ -640,6 +676,10 @@ public final class TilePipeline {
         }
         if (tag == GLYPHS) {
             glyphs(i, l, a, r, b, mask);
+            return;
+        }
+        if (tag == VECTOR && t.glyphSize[i] == 0) {
+            vector(i, l, a, r, b, mask);
             return;
         }
         if (tag == GLASS) {

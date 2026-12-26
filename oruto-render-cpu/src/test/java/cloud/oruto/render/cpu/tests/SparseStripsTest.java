@@ -1,11 +1,15 @@
 package cloud.oruto.render.cpu.tests;
 
 import cloud.oruto.base.color.ColorSpace;
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.RoundedRect;
 import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.image.*;
 import cloud.oruto.scene.strips.*;
 import cloud.oruto.scene.FillRule;
+import cloud.oruto.scene.Gradient;
+import cloud.oruto.scene.DisplayList;
 import cloud.oruto.scene.Path;
 import cloud.oruto.scene.Stroke;
 import cloud.oruto.scene.geometry.PathFlattener;
@@ -82,6 +86,20 @@ class SparseStripsTest {
                 }
             }
         }
+    }
+
+    /// A transformed, clipped paint uses the same coverage as rendering through a path mask.
+    @Test
+    void directVectorPaint() {
+        var p = Path.builder().addRect(new Rect(0.25f, 3.25f, 77, 63.5f)).build();
+        var clip = RoundedRect.of(3, 5, 80, 74, 10);
+        var matrix = Affine.skew(0.2f, 0.1f);
+        var paint = Gradient.linearOklab(5, 7, 90, 42, Color.WHITE, Color.BLACK);
+        var direct = DisplayList.record(c -> c.withClip(clip, v -> v.withTransform(matrix,
+                s -> s.fillPath(p, FillRule.NON_ZERO, paint))));
+        var masked = DisplayList.record(c -> c.withClip(clip, v -> v.withTransform(matrix,
+                s -> s.withClip(p, FillRule.NON_ZERO, t -> t.fillRect(new Rect(-20, -20, 150, 150), paint)))));
+        assertArrayEquals(RenderFixtures.render(masked), RenderFixtures.render(direct));
     }
 
     /// Integrates raster coverage.

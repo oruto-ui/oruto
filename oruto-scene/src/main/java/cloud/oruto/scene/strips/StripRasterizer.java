@@ -38,6 +38,11 @@ public final class StripRasterizer {
         return used;
     }
 
+    /// Returns an unsigned coverage byte within the live packed prefix.
+    public int alphaByte(int index) {
+        return alphas[java.util.Objects.checkIndex(index, used)] & 255;
+    }
+
     /// Copies the packed sample prefix without exposing mutable storage.
     public void copyAlphasTo(MemorySegment destination, long dstOffset) {
         MemorySegment.copy(alphas, 0, destination, ValueLayout.JAVA_BYTE, dstOffset, used);
