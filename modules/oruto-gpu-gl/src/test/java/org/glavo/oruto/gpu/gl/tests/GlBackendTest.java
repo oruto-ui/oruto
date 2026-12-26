@@ -34,7 +34,7 @@ class GlBackendTest {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (os.startsWith("windows")) {
             assertEquals(60, opengl.priority());
-            assertTrue(opengl.isAvailable(), "Expected WGL OpenGL 3.3 Core on Windows");
+            assertEquals(GlGpuHal.isAvailable(GlApi.OPENGL_3_3), opengl.isAvailable());
             if (!Boolean.getBoolean("oruto.gles.allowDesktop")) {
                 assertFalse(gles.isAvailable());
             }

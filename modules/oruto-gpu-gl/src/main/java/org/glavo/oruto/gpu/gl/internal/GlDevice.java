@@ -6,6 +6,7 @@ import org.glavo.oruto.shader.ui.OrutoUiShaders;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.resource.QueueKey;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
+import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.Surface;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -128,12 +129,12 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
 
     /// Opens a live logical OpenGL 3.3 Core or OpenGL ES 3.0 device.
     public static GlDevice open(GlApi api) {
-        return open(api, 0);
+        return open(api, null);
     }
 
-    /// Opens on a borrowed GBM device, or the default platform for zero.
-    public static GlDevice open(GlApi api, long gbmDevice) {
-        var platform = gbmDevice == 0 ? createPlatform(api) : new EglPlatform(api, gbmDevice);
+    /// Opens on a borrowed EGL display connection or the default platform.
+    public static GlDevice open(GlApi api, @Nullable NativeHandleCapability target) {
+        var platform = target == null ? createPlatform(api) : new EglPlatform(api, target);
         try {
             platform.makeDeviceContextCurrent();
             return new GlDevice(api, platform);

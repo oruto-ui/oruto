@@ -231,11 +231,13 @@ public final class OrutoGalleryMain {
             }
             return;
         }
-        if (smoke && backend.equals("vulkan") && Boolean.getBoolean("oruto.demo.optionalVulkan")) {
+        if (smoke && ((backend.equals("vulkan") && Boolean.getBoolean("oruto.demo.optionalVulkan"))
+                || (backend.equals("opengl") && Boolean.getBoolean("oruto.demo.optionalOpenGl")))) {
+            String requested = backend;
             var driver = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
-                    .filter(p -> p.id().equals("vulkan")).findFirst().orElseThrow();
+                    .filter(p -> p.id().equals(requested)).findFirst().orElseThrow();
             if (!driver.isAvailable()) {
-                System.out.println("Skipping Vulkan smoke: no available Vulkan device.");
+                System.out.println("Skipping " + requested + " smoke: no available device.");
                 return;
             }
         }

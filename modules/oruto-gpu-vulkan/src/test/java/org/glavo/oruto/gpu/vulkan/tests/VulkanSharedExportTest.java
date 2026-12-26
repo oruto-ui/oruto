@@ -4,6 +4,7 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.spi.external.ExternalSharedFrame;
+import org.glavo.oruto.spi.external.SharedTextureImportCapability;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.*;
@@ -25,30 +26,45 @@ class VulkanSharedExportTest {
         try (var device = (VulkanDevice) VulkanGpuHal.createDefault()) {
             var cap = device.queryCapability(SharedTextureExportCapability.class);
             assertNotNull(cap);
-            var imports = device.queryCapability(org.glavo.oruto.spi.external.SharedTextureImportCapability.class);
+            var imports = device.queryCapability(SharedTextureImportCapability.class);
             assertNotNull(imports);
-            assertEquals(cap.supportsSharedExport(), imports.supportsSharedImport());
             assertEquals(SharedTextureHandleKind.LINUX_DMA_BUF_FD, cap.handleKind());
+            assertEquals(cap.handleKind(), imports.handleKind());
+            // Import-only adapters must reject invalid descriptors before consuming a file descriptor.
+            var invalid = new SharedTextureDescriptor(cap.handleKind(), -1, 64, 64,
+                    GpuTextureFormat.BGRA8_UNORM, 0x34325241, 256);
+            if (imports.supportsSharedImport()) {
+                assertThrows(IllegalArgumentException.class, () -> imports.importSharedTexture(invalid));
+            } else {
+                assertThrows(UnsupportedOperationException.class, () -> imports.importSharedTexture(invalid));
+            }
             if (!cap.supportsSharedExport()) {
-                assertThrows(UnsupportedOperationException.class, () -> imports.importSharedTexture(
-                        new SharedTextureDescriptor(cap.handleKind(), 1, 64, 64, GpuTextureFormat.BGRA8_UNORM, 0, 256)));
                 assertThrows(UnsupportedOperationException.class, () ->
                         cap.createSharedRenderTarget(64, 64, GpuTextureFormat.BGRA8_UNORM, "Disabled"));
-                return;
+            } else {
+                verifyExport(device, cap, imports);
             }
-            try (var renderer = new GpuRenderer(device);
-                 var target = cap.createSharedRenderTarget(256, 160, GpuTextureFormat.BGRA8_UNORM, "Export")) {
-                renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GpuRenderResources.EMPTY, null);
-                var desc = target.descriptor();
+            assertEquals(0, device.liveHandleCount());
+        }
+    }
+
+    /// Checks the exported descriptor even when the device cannot import it back.
+    private static void verifyExport(VulkanDevice device, SharedTextureExportCapability cap,
+                                     SharedTextureImportCapability imports) {
+        try (var renderer = new GpuRenderer(device);
+             var target = cap.createSharedRenderTarget(256, 160, GpuTextureFormat.BGRA8_UNORM, "Export")) {
+            renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GpuRenderResources.EMPTY, null);
+            var desc = target.descriptor();
+            assertEquals(cap.handleKind(), desc.kind());
+            assertTrue(desc.handleValue() >= 0);
+            assertEquals(0x34325241, desc.nativeFormatCode());
+            assertTrue(desc.rowStrideBytes() >= 1024);
+            if (imports.supportsSharedImport()) {
                 try (var imported = imports.importSharedTexture(desc)) {
                     assertEquals(desc, imported.descriptor());
                     assertEquals(256, imported.texture().width());
                     assertTrue((imported.texture().usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0);
                 }
-                assertEquals(cap.handleKind(), desc.kind());
-                assertTrue(desc.handleValue() >= 0);
-                assertEquals(0x34325241, desc.nativeFormatCode());
-                assertTrue(desc.rowStrideBytes() >= 1024);
                 var pixels = MemorySegment.ofArray(new byte[160 * 1024]);
                 var source = new GpuExternalSurface.SharedSurface(new ExternalSharedFrame(1, desc, true, null));
                 var empty = GpuRenderResources.EMPTY;
@@ -67,7 +83,6 @@ class VulkanSharedExportTest {
                 assertEquals(0, pixels.get(ValueLayout.JAVA_BYTE, 3));
                 assertEquals(-1, pixels.get(ValueLayout.JAVA_BYTE, 1024 * 40 + 163));
             }
-            assertEquals(0, device.liveHandleCount());
         }
     }
 

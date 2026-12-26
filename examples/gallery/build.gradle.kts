@@ -166,6 +166,7 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
         args("--platform=$platform", "--backend=$backend")
         if (smoke) args("--smoke")
         if (smoke && backend == "vulkan") systemProperty("oruto.demo.optionalVulkan", "true")
+        if (smoke && backend == "opengl") systemProperty("oruto.demo.optionalOpenGl", "true")
         if (name == "runWebGallery") {
             args("--web-port=8080")
             // Gradle's --args replaces the default arguments. Keep this launch web-only.

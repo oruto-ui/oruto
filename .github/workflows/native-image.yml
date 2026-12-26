@@ -28,21 +28,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            label: windows
-            ext: .exe
-          - os: ubuntu-latest
-            label: linux
-            ext: ''
-          - os: macos-latest
-            label: macos
-            ext: ''
-    if: >-
-      github.event_name == 'push' ||
-      inputs.platforms == 'all' ||
-      inputs.platforms == matrix.label
-    runs-on: ${{ matrix.os }}
+        label: >-
+          ${{ fromJSON((github.event_name == 'push' || inputs.platforms == 'all')
+              && '["windows", "linux", "macos"]' || format('[{0}]', toJSON(inputs.platforms))) }}
+    runs-on: ${{ matrix.label == 'linux' && 'ubuntu' || matrix.label }}-latest
+    env:
+      BIN: examples/gallery/build/native/oruto-gallery${{ matrix.label == 'windows' && '.exe' || '' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -66,13 +57,12 @@ jobs:
       - name: Smoke test native binary (PNG frames + vector PDF)
         shell: bash
         run: |
-          BIN="examples/gallery/build/native/oruto-gallery${{ matrix.ext }}"
           test -f "$BIN"
           OUT_DIR="$(mktemp -d)"
-          START_MS=$(date +%s%3N || date +%s000)
+          START_MS=$(node -p 'Date.now()')
           "$BIN" --platform=headless --backend=cpu --export-frames="$OUT_DIR/frames" --export-count=2 --export-size=320x200
           "$BIN" --platform=headless --backend=cpu --preview-page=0 --export-pdf="$OUT_DIR/overview.pdf"
-          END_MS=$(date +%s%3N || date +%s000)
+          END_MS=$(node -p 'Date.now()')
           test -s "$OUT_DIR/overview.pdf"
           SIZE_BYTES=$(wc -c < "$BIN")
           ELAPSED_MS=$((END_MS - START_MS))
@@ -85,5 +75,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: oruto-gallery-${{ matrix.label }}
-          path: examples/gallery/build/native/oruto-gallery${{ matrix.ext }}
+          path: ${{ env.BIN }}
           if-no-files-found: error

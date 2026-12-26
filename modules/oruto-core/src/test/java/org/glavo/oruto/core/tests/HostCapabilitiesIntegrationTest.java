@@ -22,6 +22,7 @@ import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -177,8 +178,10 @@ final class HostCapabilitiesIntegrationTest {
             var focus = session.runtime().focusManager();
             assertTrue(focus.requestFocus(new FocusTarget(field), true));
             field.select(1, 4);
+            boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
+            int primary = mac ? KeyEvent.META : KeyEvent.CTRL;
             Consumer<Integer> shortcut = key ->
-                    session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, key, 0, null, KeyEvent.CTRL, 0));
+                    session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, key, 0, null, primary, 0));
             shortcut.accept(67);
             assertEquals("ell", host.data.getText());
             shortcut.accept(88);

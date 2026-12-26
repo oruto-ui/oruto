@@ -78,12 +78,14 @@ final class MockBus implements AutoCloseable {
                 while (socket.isOpen()) {
                     var request = DbusCodec.read(socket);
                     switch (request.member()) {
-                        case "AddMatch", "RemoveMatch" -> reply(request);
+                        case "AddMatch", "RemoveMatch" -> {
+                            if ((request.flags() & DbusMessage.NO_REPLY_EXPECTED) == 0) reply(request);
+                        }
                         default -> messages.add(request);
                     }
                 }
             } catch (java.io.EOFException | java.net.SocketException ignored) {
-                // Client closed (Windows AF_UNIX may reset when peer closes with an unread RemoveMatch reply).
+                // The client closed the connection.
             }
         } catch (Throwable e) {
             if (!closing) failure = e;

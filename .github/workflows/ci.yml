@@ -60,18 +60,19 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y weston xvfb xauth dbus libwayland-client0 libxcb1 \
-            libxkbcommon0 mesa-vulkan-drivers fonts-dejavu-core
+            libxkbcommon0 libwayland-egl1 libegl1 libgles2 libgl1-mesa-dri mesa-vulkan-drivers fonts-dejavu-core
           chmod +x gradlew
           echo "XDG_RUNTIME_DIR=$(mktemp -d)" >> "$GITHUB_ENV"
           driver=$(find /usr/share/vulkan/icd.d -name 'lvp*.json' -print -quit)
           test -f "$driver"
           echo "VK_DRIVER_FILES=$driver" >> "$GITHUB_ENV"
       - name: Full checks with X11 and D-Bus
-        run: dbus-run-session -- xvfb-run -a ./gradlew check --configuration-cache
-      - name: Wayland and Vulkan under Weston
+        # EGL probes close the last X11 connection before opening the actual device.
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" ./gradlew check --configuration-cache
+      - name: Wayland and GLES under Weston
         run: |
           export WAYLAND_DISPLAY=wayland-oruto
-          weston --backend=headless-backend.so --socket=wayland-oruto --idle-time=0 &
+          weston --backend=headless --socket=wayland-oruto --idle-time=0 &
           compositor=$!
           trap 'kill "$compositor" || true; wait "$compositor" || true' EXIT
           for attempt in {1..100}; do
@@ -80,4 +81,5 @@ jobs:
             sleep 0.1
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
-          dbus-run-session -- ./gradlew :oruto-platform-xdg:test :examples:gallery:xdgGallerySmoke --rerun-tasks
+          dbus-run-session -- ./gradlew :oruto-platform-xdg:test :examples:gallery:xdgGallerySmoke \
+            :examples:gallery:xdgGlesGallerySmoke --rerun-tasks

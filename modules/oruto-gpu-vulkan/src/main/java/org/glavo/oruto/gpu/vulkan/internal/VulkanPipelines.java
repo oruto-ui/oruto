@@ -63,6 +63,8 @@ final class VulkanPipelines implements AutoCloseable {
     private final long linear;
     /// Vulkan pipeline cache handle.
     private long cache;
+    /// Actual byte count returned by a successful cache export, or -1 before one succeeds.
+    long exportedCacheBytes = -1;
     /// Lazily initialized 3D mesh shader bundle, descriptor layout, pipeline layout, passes, and pipelines.
     private @org.jetbrains.annotations.Nullable ShaderBundle meshShaders;
     private final Map<String, Long> meshModules = new HashMap<>();
@@ -132,7 +134,11 @@ final class VulkanPipelines implements AutoCloseable {
             var bytes = a.allocate(length, 8);
             result = d.vk.call(GET_PIPELINE_CACHE_DATA, d.handle, cache, size, bytes);
             if (result == -4) d.check(result);
-            if (result == 0) file.save(bytes.asSlice(0, size.get(JAVA_LONG, 0)));
+            if (result != 0) return;
+            // The first query gives an upper bound. Some drivers return less than a complete header.
+            exportedCacheBytes = size.get(JAVA_LONG, 0);
+            if (exportedCacheBytes < 32 || exportedCacheBytes > length) return;
+            file.save(bytes.asSlice(0, exportedCacheBytes));
         }
     }
 

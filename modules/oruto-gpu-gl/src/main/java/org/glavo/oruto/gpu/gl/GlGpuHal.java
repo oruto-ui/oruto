@@ -4,7 +4,6 @@ import org.glavo.oruto.gpu.gl.internal.GlDevice;
 import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.gpu.GpuHal;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
-import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -36,11 +35,14 @@ public final class GlGpuHal implements GpuHal {
         return GlDevice.open(api);
     }
 
-    /// GBM contexts must share the scanout device's EGL display from the outset.
+    /// EGL contexts must use the same native display as their presentation surface.
     @Override public GpuDevice createDevice(Surface target) {
         @Nullable var handles = target.queryCapability(NativeHandleCapability.class);
-        if (handles == null || handles.nativeSurfaceKind() != NativeSurfaceKind.GBM_SURFACE) return createDevice();
-        return GlDevice.open(api, handles.nativeDisplayHandle());
+        if (handles == null) return createDevice();
+        return switch (handles.nativeSurfaceKind()) {
+            case GBM_SURFACE, XCB_WINDOW, WAYLAND_SURFACE -> GlDevice.open(api, handles);
+            default -> createDevice();
+        };
     }
 
     /// Stable identifier matching the corresponding provider.

@@ -130,7 +130,11 @@ public final class DbusConnection implements AutoCloseable {
         return call(BUS, ROOT, BUS, "AddMatch", match).<Runnable>thenApply(reply -> {
             if (reply.type() != 2) throw new IllegalStateException(reply.errorName());
             return () -> {
-                if (listeners.remove(observer)) call(BUS, ROOT, BUS, "RemoveMatch", match);
+                if (listeners.remove(observer)) {
+                    // Removal may be immediately followed by disconnect. No reply is consumed.
+                    send(new DbusMessage(1, DbusMessage.NO_REPLY_EXPECTED, next(), 0, "", BUS,
+                            ROOT, BUS, "RemoveMatch", "", List.of(match)));
+                }
             };
         }).whenComplete((_, failure) -> {
             if (failure != null) listeners.remove(observer);
@@ -212,7 +216,7 @@ public final class DbusConnection implements AutoCloseable {
 
     /// Addresses the return to the caller's unique name.
     private void respond(DbusMessage request, String error, List<DbusValue> values) {
-        if ((request.flags() & 1) == 0) {
+        if ((request.flags() & DbusMessage.NO_REPLY_EXPECTED) == 0) {
             send(new DbusMessage(error.isEmpty() ? 2 : 3, 0, next(), request.serial(), "", request.sender(),
                     "", "", "", error.isEmpty() ? "" : BUS + ".Error." + error, values));
         }

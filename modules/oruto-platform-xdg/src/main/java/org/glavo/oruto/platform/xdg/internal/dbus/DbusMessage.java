@@ -9,6 +9,9 @@ import java.util.List;
 public record DbusMessage(int type, int flags, int serial, int replySerial, String sender, String destination,
                           String path, String iface, String member, String errorName,
                           @Unmodifiable List<DbusValue> body) {
+    /// Method-call flag suppressing both success and error replies.
+    public static final int NO_REPLY_EXPECTED = 1;
+
     /// Keeps the message stable across asynchronous dispatch.
     public DbusMessage {
         body = List.copyOf(body);

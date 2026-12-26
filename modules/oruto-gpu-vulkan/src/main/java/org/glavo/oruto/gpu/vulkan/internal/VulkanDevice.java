@@ -202,6 +202,9 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     /// Number of outstanding API handles, excluding device internals.
     public int liveHandleCount() { return live.size(); }
 
+    /// Number of pipeline cache bytes reported by the driver on close, or -1 if export did not succeed.
+    public long exportedCacheBytes() { return pipelines.exportedCacheBytes; }
+
     /// Stable queue generation.
     @Override public long deviceGeneration() { return key.deviceGeneration(); }
 

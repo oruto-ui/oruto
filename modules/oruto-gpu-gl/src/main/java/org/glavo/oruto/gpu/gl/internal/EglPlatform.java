@@ -47,7 +47,7 @@ public final class EglPlatform implements GlPlatform {
     private static final Linker LINKER = Linker.nativeLinker();
 
     private final GlApi api;
-    /// Borrowed GBM device or zero for the default platform.
+    /// Borrowed GBM device or zero for other platforms.
     private final long gbmDevice;
     /// Native format query for GBM.
     private final MethodHandle eglGetConfigAttrib;
@@ -80,13 +80,16 @@ public final class EglPlatform implements GlPlatform {
 
     /// Opens an EGL context for the requested OpenGL / GLES profile.
     static EglPlatform open(GlApi api) {
-        return new EglPlatform(api, 0);
+        return new EglPlatform(api, null);
     }
 
-    /// Initializes `libEGL.so.1`, selects a headless surfaceless or PBuffer display, and creates the context.
-    /// Opens the device context on the target display.
-    EglPlatform(GlApi api, long gbmDevice) {
-        this.gbmDevice = gbmDevice;
+    /// Opens the context on the target's native connection, or a default display for offscreen work.
+    EglPlatform(GlApi api, @Nullable NativeHandleCapability target) {
+        if (target != null && target.nativeDisplayHandle() == 0) {
+            throw new IllegalArgumentException("Missing native display handle");
+        }
+        gbmDevice = target != null && target.nativeSurfaceKind() == NativeSurfaceKind.GBM_SURFACE
+                ? target.nativeDisplayHandle() : 0;
         this.api = api;
         var global = Arena.global();
         var egl = SymbolLookup.libraryLookup("libEGL.so.1", global);
@@ -118,15 +121,21 @@ public final class EglPlatform implements GlPlatform {
         eglSwapInterval = bind(egl, "eglSwapInterval", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
         eglGetProcAddress = bind(egl, "eglGetProcAddress", FunctionDescriptor.of(ADDRESS, ADDRESS));
 
-        // When a graphical desktop session is active, prefer EGL_DEFAULT_DISPLAY so window surfaces match;
-        // otherwise prefer Mesa Surfaceless display for headless CI.
-        boolean hasDesktop = notBlank(System.getenv("WAYLAND_DISPLAY")) || notBlank(System.getenv("DISPLAY"));
+        boolean x11 = notBlank(System.getenv("DISPLAY"));
+        boolean wayland = notBlank(System.getenv("WAYLAND_DISPLAY"));
+        boolean platformOverride = notBlank(System.getenv("EGL_PLATFORM"));
         if (gbmDevice != 0) {
             var nativeDisplay = MemorySegment.ofAddress(gbmDevice);
             if (eglGetPlatformDisplay != null) display = callPlatformDisplay(EGL_PLATFORM_GBM_KHR, nativeDisplay);
             if (display.address() == 0) display = callGetDisplay(nativeDisplay);
-        } else if (hasDesktop) {
-            display = callGetDisplay(MemorySegment.NULL);
+        } else if (target != null) {
+            display = windowDisplay(target);
+        } else if (x11 || wayland || platformOverride) {
+            // Mesa's default platform may be X11 even in a Wayland-only session.
+            if (wayland && !x11 && !platformOverride) {
+                display = callPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, MemorySegment.NULL);
+            }
+            if (display.address() == 0) display = callGetDisplay(MemorySegment.NULL);
             if (display.address() == 0 && eglGetPlatformDisplay != null) {
                 display = callPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, MemorySegment.NULL);
             }
@@ -151,8 +160,9 @@ public final class EglPlatform implements GlPlatform {
             if (!callBindAPI(eglApi)) {
                 throw new UnsupportedOperationException("eglBindAPI failed for " + api);
             }
-            config = gbmDevice != 0 ? chooseGbmConfig(local) : chooseConfig(local, display, EGL_PBUFFER_BIT);
-            if (gbmDevice == 0 && config.address() == 0) {
+            config = gbmDevice != 0 ? chooseGbmConfig(local)
+                    : chooseConfig(local, display, target == null ? EGL_PBUFFER_BIT : EGL_WINDOW_BIT);
+            if (target == null && config.address() == 0) {
                 config = chooseConfig(local, display, 0);
             }
             if (config.address() == 0) {
@@ -300,6 +310,16 @@ public final class EglPlatform implements GlPlatform {
 
     @Override public String platformName() { return "EGL"; }
 
+    /// EGL identifies displays by the connection, even for two connections to the same server.
+    private MemorySegment windowDisplay(NativeHandleCapability handles) {
+        int platform = switch (handles.nativeSurfaceKind()) {
+            case WAYLAND_SURFACE -> EGL_PLATFORM_WAYLAND_KHR;
+            case XCB_WINDOW -> EGL_PLATFORM_XCB_EXT;
+            default -> throw new UnsupportedOperationException("Unsupported EGL surface kind: " + handles.nativeSurfaceKind());
+        };
+        return callPlatformDisplay(platform, MemorySegment.ofAddress(handles.nativeDisplayHandle()));
+    }
+
     @Override public NativeSurface createSurface(Surface window, int width, int height, FramePacingConfig pacing) {
         @Nullable var handles = window.queryCapability(NativeHandleCapability.class);
         if (handles == null || handles.nativeHandle() == 0 || handles.nativeDisplayHandle() == 0) {
@@ -324,12 +344,7 @@ public final class EglPlatform implements GlPlatform {
             throw new UnsupportedOperationException("EGL platform window extensions unavailable");
         }
         var kind = handles.nativeSurfaceKind();
-        var nativeDisplay = MemorySegment.ofAddress(handles.nativeDisplayHandle());
-        var winDisplay = switch (kind) {
-            case WAYLAND_SURFACE -> callPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, nativeDisplay);
-            case XCB_WINDOW -> callPlatformDisplay(EGL_PLATFORM_XCB_EXT, nativeDisplay);
-            default -> throw new UnsupportedOperationException("Unsupported EGL surface kind: " + kind);
-        };
+        var winDisplay = windowDisplay(handles);
         if (winDisplay.address() == 0) {
             throw new IllegalStateException("eglGetPlatformDisplay failed for " + kind);
         }
