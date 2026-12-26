@@ -166,8 +166,7 @@ final class GlyphMasks implements LineSegmentSink {
         if (strips.size() == 0) l = a = 0;
         int stride = lcd ? 3 * (r - l) + 2 : r - l;
         int length = stride * (b - a);
-        if (length > MAX_BYTES) return null;
-        @Nullable Mask mask = slot < 0 ? pending : entries[slot];
+        @Nullable Mask mask = slot < 0 || length > MAX_BYTES ? pending : entries[slot];
         if (mask == null) entries[slot] = mask = new Mask();
         mask.dx = l - ORIGIN;
         mask.dy = a - ORIGIN;
@@ -192,7 +191,7 @@ final class GlyphMasks implements LineSegmentSink {
         return mask;
     }
 
-    /// Keeps the same fractional coverage when a full bucket prevents mask retention.
+    /// Copies the current glyph at its device origin without retaining a mask.
     void copyPending(StripRasterizer output, int x, int y) {
         output.appendTranslated(strips, (x - ORIGIN) * (pending.lcd ? 3 : 1), y - ORIGIN);
     }

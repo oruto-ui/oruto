@@ -192,6 +192,22 @@ class GlyphMaskTest {
         }
     }
 
+    /// A visible mask larger than one cache slot is rasterized just once per frame.
+    @Test
+    void oversizedMask() {
+        var run = GlyphRun.of(FONT, 56, new int[]{1}, new float[1], new float[1], new Rect(0, -56, 76, 57));
+        var list = DisplayList.record(c -> c.drawGlyphRun(run, 8, 64, WHITE));
+        var provider = new Outlines();
+        provider.extra = 72;
+        var renderer = new CpuRenderer();
+        byte[] expected = draw(renderer, list, provider::emitOutline);
+        provider.calls = 0;
+        for (int i = 1; i <= 2; i++) {
+            assertArrayEquals(expected, draw(renderer, list, provider));
+            assertEquals(i, provider.calls);
+        }
+    }
+
     /// Missing outlines are retried and live fonts can invalidate cached results.
     @Test
     void lifetimeAndVariations() {
