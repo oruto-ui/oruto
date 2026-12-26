@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
@@ -120,6 +121,13 @@ final class SceneBatcher extends SceneTraversal {
 
     /// Records the scene in device coordinates, preserving pixels outside partial damage.
     long render(Scene scene, GpuTexture destination, GpuRenderResources services, @Nullable Rect damage) {
+        return render(scene, null, destination, services, damage);
+    }
+
+    /// Records a sampled scene.
+    long render(Scene scene, @Nullable EvaluatedPose pose, GpuTexture destination, GpuRenderResources services,
+                @Nullable Rect damage) {
+        setPose(pose);
         resources = services;
         displayScale = scene.scaleFactor();
         opaqueTarget = scene.backgroundColor().alpha() == 1 ? destination : null;
@@ -159,6 +167,7 @@ final class SceneBatcher extends SceneTraversal {
 
     /// Drops references to borrowed targets and ends scratch reservations.
     void release() {
+        setPose(null);
         target = null;
         opaqueTarget = null;
         resources = GpuRenderResources.EMPTY;
@@ -764,6 +773,11 @@ final class SceneBatcher extends SceneTraversal {
             super.beginLayer(node);
             return;
         }
+        if (pose != null && !pose.isEmpty()) {
+            Rect r = node.localBounds(pose);
+            pushLayer(effectiveOpacity(node), node.spec().blendMode(), true, r.x(), r.y(), r.width(), r.height(), 0);
+            return;
+        }
         if (layerCount == layers.length) {
             layers = Arrays.copyOf(layers, layerCount * 2);
             bounds = Arrays.copyOf(bounds, layerCount * 2);
@@ -774,7 +788,7 @@ final class SceneBatcher extends SceneTraversal {
             layers[i] = node;
         }
         Rect r = bounds[i];
-        pushLayer(node.spec().opacity(), node.spec().blendMode(), true, r.x(), r.y(), r.width(), r.height(),
+        pushLayer(effectiveOpacity(node), node.spec().blendMode(), true, r.x(), r.y(), r.width(), r.height(),
                 node.spec().backdropBlurRadius());
     }
 

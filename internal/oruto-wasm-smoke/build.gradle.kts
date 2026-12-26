@@ -9,7 +9,7 @@ dependencies {
 val entryPoint = "org.glavo.oruto.wasm.smoke.RenderSmoke"
 val applicationClasspath = sourceSets.main.get().runtimeClasspath
 
-val jvmSmoke by tasks.registering(JavaExec::class) {
+val jvmSmoke = tasks.register<JavaExec>("jvmSmoke") {
     group = "verification"
     description = "Verify the reference frames on the JVM."
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
@@ -19,7 +19,7 @@ val jvmSmoke by tasks.registering(JavaExec::class) {
 
 tasks.check { dependsOn(jvmSmoke) }
 
-val buildWebImage by tasks.registering(BuildWebImageTask::class) {
+val buildWebImage = tasks.register<BuildWebImageTask>("buildWebImage") {
     group = "distribution"
     description = "Compile the render smoke test to WasmGC using GraalVM Web Image."
     classpath.from(applicationClasspath)

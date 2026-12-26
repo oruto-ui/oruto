@@ -44,6 +44,8 @@ public final class SceneDelta {
             bytes += 64;
             if (op instanceof ScenePatchOp.EditNode edit) {
                 bytes += estimate(edit.before()) + estimate(edit.after());
+            } else if (op instanceof ScenePatchOp.UpdateCompositionTracks tracks) {
+                bytes += 8L * (tracks.before().size() + tracks.after().size());
             }
         }
         estimatedBytes = bytes;

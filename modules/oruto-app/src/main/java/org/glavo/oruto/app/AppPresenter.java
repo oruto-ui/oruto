@@ -1,5 +1,6 @@
 package org.glavo.oruto.app;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.core.host.PresentationMetrics;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
@@ -37,6 +38,12 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class AppPresenter implements SurfacePresenter, AutoCloseable {
+    /// Reports whether the selected backend depends on platform dispatch.
+    @Override public boolean supportsIndependentPresentation(Surface surface) {
+        return surface.supportsIndependentPresentation()
+                || (surface != window || fallback == null) && surface.supportsIndependentSoftwarePresentation();
+    }
+
     /// UI thread that owns the exposed reactive backend signals.
     private final Thread ownerThread = Thread.currentThread();
     /// Primary surface eligible for GPU swapchain presentation.
@@ -64,7 +71,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Attached window session used to resolve external pixel, shared, and 3D frames.
     private volatile @Nullable WindowHostSession session;
     /// Optional automatic CPU fallback handler for native GPU surfaces.
-    private @Nullable FallbackSurfacePresenter fallback;
+    private volatile @Nullable FallbackSurfacePresenter fallback;
     /// Shared GPU atlas cache owned while a GPU device generation is open.
     private @Nullable PagedAtlasCache atlas;
     /// Lazily opened GPU device generation.
@@ -103,7 +110,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         });
         this.gpuResources = AppRenderResources.gpu(resources, this::externalTexture);
         this.fallback = hal != null && remote == null
-                ? new FallbackSurfacePresenter(this::presentGpu, this::recover) : null;
+                ? new FallbackSurfacePresenter((SurfacePresenter.Sampled) this::presentGpu, (SurfacePresenter.Sampled) this::recover) : null;
     }
 
     /// Attaches the owning {@link WindowHostSession} so external pixel, shared, and 3D surfaces resolve cleanly.
@@ -205,9 +212,9 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private final ThreadLocal<@Nullable PresentationMetrics> metrics = new ThreadLocal<>();
 
     /// Publishes counters only after a successful CPU submission.
-    private boolean presentCpu(Surface surface, Scene scene, @Nullable DamageRegion damage) {
+    private boolean presentCpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose, @Nullable DamageRegion damage) {
         var presenter = cpu.get();
-        if (!presenter.present(surface, scene, damage)) return false;
+        if (!presenter.present(surface, scene, pose, damage)) return false;
         metrics.set(PresentationMetrics.from(presenter.lastRenderStats()));
         return true;
     }
@@ -219,16 +226,29 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Preserves disjoint damage through the presentation chain.
     @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
+        return present(surface, scene, null, logicalDamage);
+    }
+
+    /// Presents sampled values with the default submission identity.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                     @Nullable DamageRegion logicalDamage) {
+        return present(surface, scene, pose, logicalDamage, scene.commitVersion());
+    }
+
+    /// Preserves the submission identity across backend boundaries.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                     @Nullable DamageRegion logicalDamage, long presentationId) {
         metrics.remove();
-        if (surface != window) return presentCpu(surface, scene, logicalDamage);
+        if (surface != window) return presentCpu(surface, scene, pose, logicalDamage);
         if (surface.metrics().physicalSize().isEmpty()) return false;
-        if (remote != null) return presentRemote(remote, scene, logicalDamage);
-        if (fallback == null) return presentCpu(surface, scene, logicalDamage);
-        return fallback.present(surface, scene, logicalDamage);
+        if (remote != null) return presentRemote(remote, scene, pose, logicalDamage, presentationId);
+        if (fallback == null) return presentCpu(surface, scene, pose, logicalDamage);
+        return fallback.present(surface, scene, pose, logicalDamage, presentationId);
     }
 
     /// Presents through negotiated browser remote WebGPU/WebGL2, falling back to raster PNG on loss.
-    private boolean presentRemote(RemoteGpuCapability capability, Scene scene, @Nullable DamageRegion damage) {
+    private boolean presentRemote(RemoteGpuCapability capability, Scene scene, @Nullable EvaluatedPose pose,
+                               @Nullable DamageRegion damage, long presentationId) {
         if (device == null && !capability.isRemoteGpuReady()) publishBackend("raster");
         if (device != null && (device.isLost() || !capability.isRemoteGpuReady())) {
             closeGpu();
@@ -239,22 +259,23 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             try {
                 if (device == null) {
                     @Nullable var factory = capability.createRemoteGpuHal();
-                    if (factory == null) return presentCpu(window, scene, null);
+                    if (factory == null) return presentCpu(window, scene, pose, null);
                     openGpu(factory);
                     var caps = Objects.requireNonNull(device).capabilities();
                     publishBackend(remoteBackendId(caps));
                     damage = null;
                 }
-                return submitGpu(scene, damage == null ? null : damage.bounds());
+                return submitGpu(scene, pose, damage, presentationId);
             } catch (GpuDeviceLostException lost) {
-                return recover(window, scene, null);
+                return recover(window, scene, pose, null, presentationId);
             }
         }
-        return presentCpu(window, scene, damage);
+        return presentCpu(window, scene, pose, damage);
     }
 
     /// Opens the GPU device generation on first frame and submits the scene.
-    private boolean presentGpu(Surface surface, Scene scene, @Nullable Rect damage) {
+    private boolean presentGpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                               @Nullable DamageRegion damage, long presentationId) {
         if (chain == null) {
             try {
                 openGpu(Objects.requireNonNull(hal));
@@ -262,7 +283,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                 return false;
             }
         }
-        return submitGpu(scene, damage);
+        return submitGpu(scene, pose, damage, presentationId);
     }
 
     /// Allocates a device, atlas cache, renderer, and swapchain for the current physical size.
@@ -291,7 +312,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Submits the latest scene to the active swapchain, resizing between frames when necessary.
-    private boolean submitGpu(Scene scene, @Nullable Rect damage) {
+    private boolean submitGpu(Scene scene, @Nullable EvaluatedPose pose,
+                               @Nullable DamageRegion damage, long presentationId) {
         var swapchain = Objects.requireNonNull(chain);
         var size = window.metrics().physicalSize();
         if (size.width() != swapchain.width() || size.height() != swapchain.height()) {
@@ -302,11 +324,13 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                 swapchain.width() / scene.scaleFactor(), swapchain.height() / scene.scaleFactor())).isEmpty()) {
             return true;
         }
-        return Objects.requireNonNull(renderer).renderToSwapchain(scene, swapchain, gpuResources, damage) != null;
+        return Objects.requireNonNull(renderer).renderToSwapchain(scene, pose, swapchain, gpuResources,
+                damage == null ? null : damage.bounds(), presentationId) != null;
     }
 
     /// Releases failed GPU state and paints the replacement software frame cleanly.
-    private boolean recover(Surface surface, Scene scene, @Nullable Rect damage) {
+    private boolean recover(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                               @Nullable DamageRegion damage, long presentationId) {
         closeGpu();
         if (remote == null) {
             hal = null;
@@ -316,7 +340,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         } else {
             publishBackend("raster");
         }
-        return presentCpu(surface, scene, null);
+        return presentCpu(surface, scene, pose, null);
     }
 
     /// Releases GPU resources and trims software scratch buffers on hibernation.

@@ -34,6 +34,9 @@ public final class SceneDeltaEngine {
         Header before = header(base);
         Header after = header(target);
         if (!before.equals(after)) edits.add(new UpdateSceneHeader(before, after));
+        if (!base.compositionTracks().equals(target.compositionTracks())) {
+            edits.add(new UpdateCompositionTracks(base.compositionTracks(), target.compositionTracks()));
+        }
         if (base.root() != target.root()) {
             var oldTree = new Tree(base);
             var newTree = new Tree(target);
@@ -63,6 +66,7 @@ public final class SceneDeltaEngine {
             return snapshot(earlier.viewGeneration(), earlier.baseVersion(), apply(earlier.fullSnapshot(), later), records);
         }
         @Nullable UpdateSceneHeader header = null;
+        @Nullable UpdateCompositionTracks tracks = null;
         @Nullable SetRoot root = null;
         var changes = new LinkedHashMap<NodeKey, EditNode>();
         for (var delta : List.of(earlier, later)) {
@@ -70,6 +74,8 @@ public final class SceneDeltaEngine {
                 switch (operation) {
                     case UpdateSceneHeader h ->
                             header = header == null ? h : new UpdateSceneHeader(header.before(), h.after());
+                    case UpdateCompositionTracks t ->
+                            tracks = tracks == null ? t : new UpdateCompositionTracks(tracks.before(), t.after());
                     case SetRoot r -> root = root == null ? r : new SetRoot(root.before(), r.after());
                     case EditNode edit -> changes.merge(edit.key(), edit, (first, last) ->
                             new EditNode(first.key(), first.before(), last.after()));
@@ -77,6 +83,7 @@ public final class SceneDeltaEngine {
             }
         }
         var edits = new ArrayList<ScenePatchOp>();
+        if (tracks != null && !tracks.before().equals(tracks.after())) edits.add(tracks);
         if (header != null && !header.before().equals(header.after())) edits.add(header);
         if (root != null && !root.before().equals(root.after())) edits.add(root);
         for (var change : changes.values()) {
@@ -94,9 +101,14 @@ public final class SceneDeltaEngine {
         if (base.commitVersion() != delta.baseVersion()) {
             throw new IllegalArgumentException("Unexpected scene base version");
         }
+        var tracks = base.compositionTracks();
         Header settings = header(base);
         @Nullable Tree tree = null;
         for (var operation : delta.operations()) {
+            if (operation instanceof UpdateCompositionTracks t) {
+                tracks = t.after();
+                continue;
+            }
             if (operation instanceof UpdateSceneHeader h) {
                 settings = h.after();
                 continue;
@@ -111,7 +123,7 @@ public final class SceneDeltaEngine {
         }
         SceneNode root = tree == null ? base.root() : tree.build(tree.root);
         return Scene.of(delta.targetVersion(), settings.viewportSize(), settings.scaleFactor(),
-                settings.backgroundColor(), root);
+                settings.backgroundColor(), root, tracks);
     }
 
     /// Extracts the frame properties independent of content and version.
@@ -141,9 +153,9 @@ public final class SceneDeltaEngine {
                     for (var child : group.children()) children.add(visit(child, counts));
                     yield new Group(children);
                 }
-                case TransformNode n -> new Transform(n.transform(), visit(n.child(), counts));
+                case TransformNode n -> new Transform(n.transform(), n.compositionSlot(), visit(n.child(), counts));
                 case ClipNode n -> new Clip(n.clip(), visit(n.child(), counts));
-                case LayerNode n -> new Layer(n.spec(), visit(n.child(), counts));
+                case LayerNode n -> new Layer(n.spec(), n.compositionSlot(), visit(n.child(), counts));
                 case ScrollNode n -> new Scroll(n.viewport(), n.scrollX(), n.scrollY(), visit(n.child(), counts));
                 case DisplayListNode n -> new Picture(n.offset(), n.displayList());
             };
@@ -161,9 +173,9 @@ public final class SceneDeltaEngine {
                     for (var child : group.children()) children.add(build(child));
                     yield new GroupNode(id, children);
                 }
-                case Transform n -> new TransformNode(id, n.transform(), build(n.child()));
+                case Transform n -> new TransformNode(id, n.transform(), build(n.child()), n.compositionSlot());
                 case Clip n -> new ClipNode(id, n.clip(), build(n.child()));
-                case Layer n -> new LayerNode(id, n.spec(), build(n.child()));
+                case Layer n -> new LayerNode(id, n.spec(), build(n.child()), n.compositionSlot());
                 case Scroll n -> new ScrollNode(id, n.viewport(), n.scrollX(), n.scrollY(), build(n.child()));
                 case Picture n -> new DisplayListNode(id, n.offset(), n.displayList());
             };

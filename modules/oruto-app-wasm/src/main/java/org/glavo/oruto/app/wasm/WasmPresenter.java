@@ -1,5 +1,6 @@
 package org.glavo.oruto.app.wasm;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.app.AppRenderResources;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
@@ -27,6 +28,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.Consumer;
 
 /// Inline presentation with a full repaint after each renderer change.
+@SuppressWarnings("exports")
 @NotNullByDefault
 public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     /// Backend in use or pending negotiation.
@@ -195,8 +197,20 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Browser GPU frames are transient. The software backend retains disjoint dirty regions.
     @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
+        return present(surface, scene, null, damage);
+    }
+
+    /// Uses commit identity for direct presentations.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                     @Nullable DamageRegion damage) {
+        return present(surface, scene, pose, damage, scene.commitVersion());
+    }
+
+    /// Delivers sampled callbacks to the active canvas backend.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                     @Nullable DamageRegion damage, long presentationId) {
         if (!readyToPresent) return true;
-        if (device == null || renderer == null) return presentCpu(surface, scene, damage);
+        if (device == null || renderer == null) return presentCpu(surface, scene, pose, damage);
         try {
             if (device.isLost()) throw new GpuDeviceLostException("Canvas device lost");
             if (session != null) session.drainRetiredExternal3d(device.deviceGeneration());
@@ -208,22 +222,23 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             } else if (damage != null && damage.isEmpty()) {
                 return true;
             }
-            return renderer.renderToSwapchain(scene, chain, resources, null) != null;
+            return renderer.renderToSwapchain(scene, pose, chain, resources, null, presentationId) != null;
         } catch (GpuDeviceLostException lost) {
             boolean tryGl = automatic && backend.peek() == Backend.WEBGPU;
             useCpu();
             if (tryGl) request(Backend.WEBGL2, () -> {});
-            return presentCpu(surface, scene, damage);
+            return presentCpu(surface, scene, pose, damage);
         }
     }
 
     /// The new canvas must receive all pixels before it can accept damage updates.
-    private boolean presentCpu(Surface surface, Scene scene, @Nullable DamageRegion damage) {
+    private boolean presentCpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                               @Nullable DamageRegion damage) {
         if (cpu == null) {
             cpu = new CpuSurfacePresenter(software, 1);
             cpu.configureText(order, hinting);
         }
-        boolean presented = cpu.present(surface, scene, repaint ? null : damage);
+        boolean presented = cpu.present(surface, scene, pose, repaint ? null : damage);
         if (presented) repaint = false;
         return presented;
     }

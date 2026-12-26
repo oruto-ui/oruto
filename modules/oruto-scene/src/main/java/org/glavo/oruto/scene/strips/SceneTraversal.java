@@ -1,5 +1,6 @@
 package org.glavo.oruto.scene.strips;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.resource.GlyphRun;
@@ -15,6 +16,19 @@ import org.jetbrains.annotations.Nullable;
 /// Synchronous scene playback shared by both renderers. Translation stays double until projection.
 @NotNullByDefault
 public abstract class SceneTraversal implements DisplayListSink {
+    /// Borrowed for one synchronous traversal.
+    protected @Nullable EvaluatedPose pose;
+
+    /// Installs or releases the current composition sample.
+    protected final void setPose(@Nullable EvaluatedPose pose) {
+        this.pose = pose;
+    }
+
+    /// Resolves layer alpha for this traversal.
+    protected final float effectiveOpacity(LayerNode node) {
+        return node.effectiveOpacity(pose);
+    }
+
     /// Creates a traversal with reusable matrix storage.
     protected SceneTraversal() {}
 
@@ -59,8 +73,14 @@ public abstract class SceneTraversal implements DisplayListSink {
                 for (int i = 0; i < children.size(); i++) visit(children.get(i));
             }
             case TransformNode n -> {
-                var t = n.transform();
-                pushTransform(t.m00(), t.m01(), t.m02(), t.m10(), t.m11(), t.m12());
+                int index = pose == null || n.compositionSlot() == 0 ? -1 : pose.indexOf(n.compositionSlot());
+                if (index >= 0 && pose.isTransform(index)) {
+                    pushTransform(pose.m00(index), pose.m01(index), pose.m02(index),
+                            pose.m10(index), pose.m11(index), pose.m12(index));
+                } else {
+                    var t = n.transform();
+                    pushTransform(t.m00(), t.m01(), t.m02(), t.m10(), t.m11(), t.m12());
+                }
                 visit(n.child());
                 popTransform();
             }
@@ -111,7 +131,7 @@ public abstract class SceneTraversal implements DisplayListSink {
     protected void beginLayer(LayerNode node) {
         var spec = node.spec();
         var rect = Objects.requireNonNullElse(spec.bounds(), Rect.EMPTY);
-        pushLayer(spec.opacity(), spec.blendMode(), spec.bounds() != null, rect.x(), rect.y(),
+        pushLayer(effectiveOpacity(node), spec.blendMode(), spec.bounds() != null, rect.x(), rect.y(),
                 rect.width(), rect.height(), spec.backdropBlurRadius());
     }
 

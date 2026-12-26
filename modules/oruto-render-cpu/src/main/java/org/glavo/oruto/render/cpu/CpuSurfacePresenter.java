@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.cpu;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
@@ -55,6 +56,12 @@ public final class CpuSurfacePresenter {
 
     /// Renders and submits disjoint tile runs to a retained software frame.
     public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
+        return present(surface, scene, null, logicalDamage);
+    }
+
+    /// Presents a borrowed sample to the software frame.
+    public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                           @Nullable DamageRegion logicalDamage) {
         var capability = surface.queryCapability(SoftwarePresentCapability.class);
         if (capability == null) return false;
         int width = Math.round(scene.viewportSize().width() * scene.scaleFactor());
@@ -66,7 +73,7 @@ public final class CpuSurfacePresenter {
             var target = CpuRenderTarget.of(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
                     format, scene.backgroundColor().alpha() == 1f ? CpuAlphaMode.OPAQUE : CpuAlphaMode.PREMULTIPLIED,
                     ColorSpace.SRGB);
-            renderer.render(scene, target, resources, logicalDamage);
+            renderer.render(scene, pose, target, resources, logicalDamage);
             frame.presentExact(renderer.lastRenderedPhysicalDamageRegion());
             var stats = renderer.lastRenderStats();
             lastStats = new CpuRenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),

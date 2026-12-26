@@ -1,5 +1,9 @@
 package org.glavo.oruto.core.scene;
 
+import org.glavo.oruto.scene.composition.*;
+import org.glavo.oruto.scene.tree.TransformNode;
+import org.glavo.oruto.core.environment.Environment;
+import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.core.widgets.RichTextWidget;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.resource.GlyphRun;
@@ -61,7 +65,12 @@ public final class SceneProjector {
     @NotNullByDefault
     private record Entry(SceneNode node, Rect bounds, float scale, @Nullable Consumer<Canvas> paint,
                          DisplayList tape, @Nullable Consumer<Canvas> foregroundPaint,
-                         DisplayList foregroundTape) {}
+                         DisplayList foregroundTape, @Unmodifiable List<CompositionTrack> tracks) {}
+
+    /// Reused during single-writer projection.
+    private final CompositionTrackTable.Builder tracks = new CompositionTrackTable.Builder();
+    /// Host timestamp for all newly projected bindings.
+    private long nowNanos;
 
     /// Most recent accepted projection for each live mount.
     private final Map<Widget, Entry> retained = new IdentityHashMap<>();
@@ -104,7 +113,15 @@ public final class SceneProjector {
     /// Produces a candidate scene with an optional non-hit-testable top overlay (such as a drag preview).
     public Scene stage(@Nullable Widget root, long version, Size viewport, float scale, Color background,
                        @Nullable Consumer<Canvas> topOverlay) {
+        return stage(root, version, viewport, scale, background, topOverlay, System.nanoTime());
+    }
+
+    /// Projects all independent motion against one host timestamp.
+    public Scene stage(@Nullable Widget root, long version, Size viewport, float scale, Color background,
+                       @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos) {
         staged.clear();
+        tracks.clear();
+        nowNanos = frameTimeNanos;
         failure = null;
         try {
             var order = new PaintOrder();
@@ -117,7 +134,7 @@ public final class SceneProjector {
                             new DisplayListNode(Long.MAX_VALUE, new Point(0, 0), overlayList)));
                 }
             }
-            return Scene.of(version, viewport, scale, background, node);
+            return Scene.of(version, viewport, scale, background, node, tracks.build());
         } catch (RuntimeException | Error ex) {
             staged.clear();
             throw ex;
@@ -156,9 +173,11 @@ public final class SceneProjector {
         @Nullable Entry prior = retained.get(widget);
         if (prior != null && !widget.subtreePaintDirty()
                 && bounds.equals(prior.bounds()) && scale == prior.scale()) {
+            for (int i = 0; i < prior.tracks().size(); i++) tracks.add(prior.tracks().get(i));
             return prior.node();
         }
 
+        int start = tracks.size();
         long id = widget.nodeId();
         @Nullable Consumer<Canvas> paint = drawing(widget, bounds, scale);
         DisplayList tape = DisplayList.EMPTY;
@@ -235,8 +254,40 @@ public final class SceneProjector {
         }
         float opacity = widget.presented(OPACITY);
         if (opacity != 1) result = new LayerNode(id, LayerSpec.opacity(opacity), result);
-        staged.put(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape));
+        @Nullable var binding = widget.projectedComposition(bounds, nowNanos);
+        if (binding != null) {
+            boolean reduced = widget.environment().get(Environment.REDUCED_MOTION);
+            @Nullable var transform = binding.transformTrack();
+            if (transform != null) {
+                var node = new TransformNode(taggedId(id, 5), Affine.IDENTITY, result, transform.slotId());
+                if (reduced) {
+                    result = new TransformNode(node.nodeId(), node.effectiveTransform(endpoint(transform)), result);
+                } else {
+                    tracks.add(transform);
+                    result = node;
+                }
+            }
+            @Nullable var fade = binding.opacityTrack();
+            if (fade != null) {
+                var node = new LayerNode(taggedId(id, 6), LayerSpec.opacity(1), result, fade.slotId());
+                if (reduced) {
+                    result = new LayerNode(node.nodeId(), LayerSpec.opacity(node.effectiveOpacity(endpoint(fade))), result);
+                } else {
+                    tracks.add(fade);
+                    result = node;
+                }
+            }
+        }
+        staged.put(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
+                tracks.snapshotFrom(start)));
         return result;
+    }
+
+    /// Freezes repeating effects at their origin and resolves finite transitions immediately.
+    private static EvaluatedPose endpoint(CompositionTrack track) {
+        long time = track.startTimeNanos();
+        if (track.repeat() == CompositionRepeat.ONCE) time += track.durationNanos();
+        return EvaluatedPose.sample(new CompositionTrackTable.Builder().add(track).build(), time);
     }
 
     /// Captures drawing inputs in local coordinates, without retaining a widget in the scene.

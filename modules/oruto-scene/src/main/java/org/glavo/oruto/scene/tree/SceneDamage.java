@@ -1,5 +1,6 @@
 package org.glavo.oruto.scene.tree;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.Rect;
@@ -24,32 +25,41 @@ public final class SceneDamage {
 
     /// Tracks separate viewport changes, including dependent backdrops in paint order.
     public static DamageRegion computeDamageRegion(Scene previous, Scene current) {
+        return computeDamageRegion(previous, null, current, null);
+    }
+
+    /// Compares two presentations, including changes under retained subtrees.
+    public static DamageRegion computeDamageRegion(Scene previous, @Nullable EvaluatedPose previousPose,
+                                                   Scene current, @Nullable EvaluatedPose currentPose) {
+        var before = previousPose == null ? EvaluatedPose.EMPTY : previousPose;
+        var after = currentPose == null ? EvaluatedPose.EMPTY : currentPose;
         var size = current.viewportSize();
         var viewport = new Rect(0, 0, size.width(), size.height());
         if (!size.equals(previous.viewportSize()) || previous.scaleFactor() != current.scaleFactor()
                 || !previous.backgroundColor().equals(current.backgroundColor())) {
             return DamageRegion.of(viewport);
         }
-        if (previous.root() == current.root() || viewport.isEmpty()) {
+        if (before.valuesEqual(after)) after = before;
+        if (viewport.isEmpty() || (previous.root() == current.root() && before == after)) {
             return DamageRegion.EMPTY;
         }
         var world = new Space(1, 0, 0, 0, 1, 0, viewport);
         var damage = DamageRegion.builder();
-        compare(previous.root(), current.root(), world, damage);
-        if (!damage.isEmpty() && current.hasBackdropEffects()) lenses(current.root(), world, damage);
+        compare(previous.root(), current.root(), world, before, after, damage);
+        if (!damage.isEmpty() && current.hasBackdropEffects()) lenses(current.root(), world, after, damage);
         return damage.build().intersect(viewport);
     }
 
     /// An unchanged lens or blurred layer still depends on earlier siblings. Propagate in paint order.
-    private static void lenses(SceneNode node, Space space, DamageRegion.Builder damage) {
+    private static void lenses(SceneNode node, Space space, EvaluatedPose pose, DamageRegion.Builder damage) {
         if (space.clip.isEmpty()) return;
         switch (node) {
             case GroupNode group -> {
                 var children = group.children();
-                for (int i = 0; i < children.size(); i++) lenses(children.get(i), space, damage);
+                for (int i = 0; i < children.size(); i++) lenses(children.get(i), space, pose, damage);
             }
-            case TransformNode n -> lenses(n.child(), space.transform(n.transform()), damage);
-            case ClipNode n -> lenses(n.child(), space.clip(n.clip().bounds()), damage);
+            case TransformNode n -> lenses(n.child(), space.transform(n, pose), pose, damage);
+            case ClipNode n -> lenses(n.child(), space.clip(n.clip().bounds()), pose, damage);
             case LayerNode n -> {
                 var inner = space.clip(n.spec().bounds());
                 float blur = n.spec().backdropBlurRadius();
@@ -60,11 +70,11 @@ public final class SceneDamage {
                             inner.clip.width() + 2 * hx, inner.clip.height() + 2 * hy);
                     if (damage.intersects(halo)) damage.add(inner.clip);
                 }
-                lenses(n.child(), inner, damage);
+                lenses(n.child(), inner, pose, damage);
             }
             case ScrollNode n -> {
                 var v = n.viewport();
-                lenses(n.child(), space.clip(v).translate(v.x() - n.scrollX(), v.y() - n.scrollY()), damage);
+                lenses(n.child(), space.clip(v).translate(v.x() - n.scrollX(), v.y() - n.scrollY()), pose, damage);
             }
             case DisplayListNode n -> {
                 var list = n.displayList();
@@ -85,32 +95,38 @@ public final class SceneDamage {
         }
     }
 
-    /// Descends through unchanged spatial state so a leaf edit does not dirty its siblings.
-    private static void compare(SceneNode old, SceneNode next, Space space, DamageRegion.Builder damage) {
-        if (old == next || space.clip.isEmpty()) {
+    /// The two presentations share a coordinate space until a decorator changes.
+    /// At that point each subtree is projected separately with its own pose.
+    private static void compare(SceneNode old, SceneNode next, Space space, EvaluatedPose before,
+                                EvaluatedPose after, DamageRegion.Builder damage) {
+        if (space.clip.isEmpty() || (old == next && before == after)) {
             return;
         }
         if (old.nodeId() == next.nodeId()) {
             if (old instanceof GroupNode a && next instanceof GroupNode b) {
-                compareChildren(a, b, space, damage);
+                compareChildren(a, b, space, before, after, damage);
                 return;
             }
-            if (old instanceof TransformNode a && next instanceof TransformNode b && a.transform().equals(b.transform())) {
-                compare(a.child(), b.child(), space.transform(a.transform()), damage);
+            if (old instanceof TransformNode a && next instanceof TransformNode b
+                    && a.transform().equals(b.transform()) && a.compositionSlot() == b.compositionSlot()
+                    && (a.compositionSlot() == 0 || !after.hasSlotChanged(a.compositionSlot(), before))) {
+                compare(a.child(), b.child(), space.transform(a, before), before, after, damage);
                 return;
             }
             if (old instanceof ClipNode a && next instanceof ClipNode b && a.clip().equals(b.clip())) {
-                compare(a.child(), b.child(), space.clip(a.clip().bounds()), damage);
+                compare(a.child(), b.child(), space.clip(a.clip().bounds()), before, after, damage);
                 return;
             }
-            if (old instanceof LayerNode a && next instanceof LayerNode b && a.spec().equals(b.spec())) {
-                compare(a.child(), b.child(), space.clip(a.spec().bounds()), damage);
+            if (old instanceof LayerNode a && next instanceof LayerNode b
+                    && a.spec().equals(b.spec()) && a.compositionSlot() == b.compositionSlot()
+                    && (a.compositionSlot() == 0 || !after.hasSlotChanged(a.compositionSlot(), before))) {
+                compare(a.child(), b.child(), space.clip(a.spec().bounds()), before, after, damage);
                 return;
             }
             if (old instanceof ScrollNode a && next instanceof ScrollNode b
                     && a.viewport().equals(b.viewport()) && a.scrollX() == b.scrollX() && a.scrollY() == b.scrollY()) {
                 var v = a.viewport();
-                compare(a.child(), b.child(), space.clip(v).translate(v.x() - a.scrollX(), v.y() - a.scrollY()), damage);
+                compare(a.child(), b.child(), space.clip(v).translate(v.x() - a.scrollX(), v.y() - a.scrollY()), before, after, damage);
                 return;
             }
             if (old instanceof DisplayListNode a && next instanceof DisplayListNode b && a.offset().equals(b.offset())) {
@@ -122,92 +138,94 @@ public final class SceneDamage {
                 }
             }
         }
-        extent(old, space, damage);
-        extent(next, space, damage);
+        extent(old, space, before, damage);
+        extent(next, space, after, damage);
     }
 
     /// Compares stable paint order without building per-group lookup tables.
-    private static void compareChildren(GroupNode old, GroupNode next, Space space, DamageRegion.Builder damage) {
+    private static void compareChildren(GroupNode old, GroupNode next, Space space, EvaluatedPose before,
+                                        EvaluatedPose after, DamageRegion.Builder damage) {
         int size = old.children().size();
         if (size != next.children().size()) {
-            matchChildren(old, next, space, damage);
+            matchChildren(old, next, space, before, after, damage);
             return;
         }
         for (int i = 0; i < size; i++) {
             if (old.children().get(i).nodeId() != next.children().get(i).nodeId()) {
-                matchChildren(old, next, space, damage);
+                matchChildren(old, next, space, before, after, damage);
                 return;
             }
         }
         for (int i = 0; i < size; i++) {
             var a = old.children().get(i);
             var b = next.children().get(i);
-            if (a != b) {
-                compare(a, b, space, damage);
+            if (a != b || before != after) {
+                compare(a, b, space, before, after, damage);
             }
         }
     }
 
     /// Matches surviving siblings by ID, ignoring shifts due only to insertions and removals.
-    private static void matchChildren(GroupNode old, GroupNode next, Space space, DamageRegion.Builder damage) {
-        var before = new HashMap<Long, SceneNode>();
-        var after = new HashMap<Long, SceneNode>();
+    private static void matchChildren(GroupNode old, GroupNode next, Space space, EvaluatedPose before,
+                                      EvaluatedPose after, DamageRegion.Builder damage) {
+        var priorNodes = new HashMap<Long, SceneNode>();
+        var nextNodes = new HashMap<Long, SceneNode>();
         for (var child : old.children()) {
-            if (before.put(child.nodeId(), child) != null) {
-                extent(old, space, damage);
-                extent(next, space, damage);
+            if (priorNodes.put(child.nodeId(), child) != null) {
+                extent(old, space, before, damage);
+                extent(next, space, after, damage);
                 return;
             }
         }
         for (var child : next.children()) {
-            if (after.put(child.nodeId(), child) != null) {
-                extent(old, space, damage);
-                extent(next, space, damage);
+            if (nextNodes.put(child.nodeId(), child) != null) {
+                extent(old, space, before, damage);
+                extent(next, space, after, damage);
                 return;
             }
         }
         var order = new ArrayList<Long>();
         for (var child : old.children()) {
-            if (after.containsKey(child.nodeId())) {
+            if (nextNodes.containsKey(child.nodeId())) {
                 order.add(child.nodeId());
             } else {
-                extent(child, space, damage);
+                extent(child, space, before, damage);
             }
         }
         int index = 0;
         for (var child : next.children()) {
-            @Nullable SceneNode prior = before.get(child.nodeId());
+            @Nullable SceneNode prior = priorNodes.get(child.nodeId());
             if (prior == null) {
-                extent(child, space, damage);
+                extent(child, space, after, damage);
             } else if (order.get(index++) != child.nodeId()) {
                 // Paint order affects overlap even when geometry is unchanged.
-                extent(prior, space, damage);
-                extent(child, space, damage);
+                extent(prior, space, before, damage);
+                extent(child, space, after, damage);
             } else {
-                compare(prior, child, space, damage);
+                compare(prior, child, space, before, after, damage);
             }
         }
     }
 
     /// Projects each changed subtree before union so offscreen leaves cannot bridge a clip.
-    private static void extent(SceneNode node, Space space, DamageRegion.Builder damage) {
+    private static void extent(SceneNode node, Space space, EvaluatedPose pose, DamageRegion.Builder damage) {
         if (space.clip.isEmpty()) {
             return;
         }
         switch (node) {
             case GroupNode group -> {
                 for (var child : group.children()) {
-                    extent(child, space, damage);
+                    extent(child, space, pose, damage);
                 }
             }
-            case TransformNode n -> extent(n.child(), space.transform(n.transform()), damage);
-            case ClipNode n -> extent(n.child(), space.clip(n.clip().bounds()), damage);
+            case TransformNode n -> extent(n.child(), space.transform(n, pose), pose, damage);
+            case ClipNode n -> extent(n.child(), space.clip(n.clip().bounds()), pose, damage);
             case LayerNode n -> {
                 var spec = n.spec();
                 var inner = space.clip(spec.bounds());
                 if (spec.backdropBlurRadius() > 0 || altersBackdropWhenTransparent(spec.blendMode())) {
                     damage.add(inner.clip);
-                } else extent(n.child(), inner, damage);
+                } else extent(n.child(), inner, pose, damage);
             }
             case ScrollNode n -> damage.add(space.project(n.viewport()));
             case DisplayListNode n -> damage.add(n.displayList().hasUnboundedWrites() ? space.clip
@@ -232,7 +250,14 @@ public final class SceneDamage {
         }
 
         /// Maps child coordinates directly to the viewport.
-        Space transform(Affine t) {
+        Space transform(TransformNode node, EvaluatedPose pose) {
+            int i = node.compositionSlot() == 0 ? -1 : pose.indexOf(node.compositionSlot());
+            if (i >= 0 && pose.isTransform(i)) {
+                return new Space(a * pose.m00(i) + b * pose.m10(i), a * pose.m01(i) + b * pose.m11(i),
+                        tx + a * pose.m02(i) + b * pose.m12(i), c * pose.m00(i) + d * pose.m10(i),
+                        c * pose.m01(i) + d * pose.m11(i), ty + c * pose.m02(i) + d * pose.m12(i), clip);
+            }
+            Affine t = node.transform();
             return new Space(a * t.m00() + b * t.m10(), a * t.m01() + b * t.m11(),
                     tx + a * t.m02() + b * t.m12(), c * t.m00() + d * t.m10(),
                     c * t.m01() + d * t.m11(), ty + c * t.m02() + d * t.m12(), clip);

@@ -14,6 +14,15 @@ import org.jetbrains.annotations.Nullable;
 /// Retained surface with per-viewer delivery and demand-driven paint scheduling.
 @NotNullByDefault
 abstract class WebSurface implements Surface, HibernationCapability, CursorCapability, DropTargetCapability {
+    /// Frame submission is independent of the UI event loop.
+    @Override public boolean supportsIndependentPresentation() { return true; }
+
+    /// Sampling period for independent animation ticks.
+    @Override public long compositionIntervalNanos() {
+        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps())
+                : 16_666_667L;
+    }
+
     /// Host owning the event thread.
     final WebPlatformHost host;
     /// Stable routing identifier within the host.

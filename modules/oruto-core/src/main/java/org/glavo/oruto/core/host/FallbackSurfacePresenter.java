@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.tree.Scene;
@@ -13,6 +14,11 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class FallbackSurfacePresenter implements SurfacePresenter {
+    /// Reports whether the selected backend depends on platform dispatch.
+    @Override public boolean supportsIndependentPresentation(Surface surface) {
+        return (degraded ? fallback : primary).supportsIndependentPresentation(surface);
+    }
+
     /// Preferred backend.
     private final SurfacePresenter primary;
     /// Standby backend.
@@ -54,15 +60,27 @@ public final class FallbackSurfacePresenter implements SurfacePresenter {
 
     /// Preserves disjoint damage through the presentation chain.
     @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
+        return present(surface, scene, null, logicalDamage);
+    }
+
+    /// Presents sampled values with the default submission identity.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                     @Nullable DamageRegion logicalDamage) {
+        return present(surface, scene, pose, logicalDamage, scene.commitVersion());
+    }
+
+    /// Preserves the submission identity across backend boundaries.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                     @Nullable DamageRegion logicalDamage, long presentationId) {
         if (!degraded) {
             try {
-                if (primary.present(surface, scene, logicalDamage)) return true;
+                if (primary.present(surface, scene, pose, logicalDamage, presentationId)) return true;
             } catch (GpuDeviceLostException lost) {
                 // A lost generation cannot accept further submissions.
             }
             degraded = true;
             logicalDamage = null;
         }
-        return fallback.present(surface, scene, logicalDamage);
+        return fallback.present(surface, scene, pose, logicalDamage, presentationId);
     }
 }

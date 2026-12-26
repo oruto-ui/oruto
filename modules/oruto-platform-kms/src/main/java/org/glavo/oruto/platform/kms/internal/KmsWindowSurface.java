@@ -14,6 +14,15 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 final class KmsWindowSurface implements WindowSurface, DisplayTopologyCapability, SoftwarePresentCapability,
         NativeHandleCapability, PostSwapBuffersCapability, CursorCapability, HibernationCapability {
+    /// Frame submission is independent of the UI event loop.
+    @Override public boolean supportsIndependentPresentation() { return true; }
+
+    /// Sampling period for independent animation ticks.
+    @Override public long compositionIntervalNanos() {
+        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps())
+                : 1_000_000_000L / Math.max(1, scanout.display.selection.mode().refresh());
+    }
+
     /// No callbacks before the client attaches.
     private static final SurfaceEventListener EMPTY = new Detached();
 

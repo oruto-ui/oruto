@@ -13,6 +13,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePresentCapability {
+    /// Frame submission is independent of the UI event loop.
+    @Override public boolean supportsIndependentPresentation() { return true; }
+
+    /// Sampling policy for dedicated consumers.
+    private volatile FramePacingConfig pacing = FramePacingConfig.DEFAULT;
+
+    /// Sampling period for independent animation ticks.
+    @Override public long compositionIntervalNanos() {
+        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps())
+                : 16_666_667L;
+    }
+
     /// Optional adapter for headless embedding tests.
     private @Nullable NativeViewHostCapability slots;
 
@@ -77,7 +89,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     /// Attaches the UI writer.
     @Override public void setEventListener(@Nullable SurfaceEventListener value) { listener = value; }
     /// Virtual time is paced by the caller.
-    @Override public void setFramePacing(FramePacingConfig config) {}
+    @Override public void setFramePacing(FramePacingConfig config) { pacing = config; }
     /// Headless surfaces have no caption.
     @Override public void setTitle(String title) {}
     /// Maps visibility to presentation availability.

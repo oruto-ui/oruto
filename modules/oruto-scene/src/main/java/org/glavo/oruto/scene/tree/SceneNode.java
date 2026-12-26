@@ -1,5 +1,7 @@
 package org.glavo.oruto.scene.tree;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
+import org.jetbrains.annotations.Nullable;
 import org.glavo.oruto.base.geometry.Rect;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -12,4 +14,9 @@ public sealed interface SceneNode permits GroupNode, TransformNode, ClipNode, La
 
     /// Conservative extent in parent coordinates.
     Rect localBounds();
+
+    /// Conservative extent including sampled descendant transforms.
+    default Rect localBounds(@Nullable EvaluatedPose pose) {
+        return localBounds();
+    }
 }

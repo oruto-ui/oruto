@@ -1,5 +1,6 @@
 package org.glavo.oruto.devtools;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.core.host.PresentationMetrics;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
@@ -12,6 +13,11 @@ import org.jetbrains.annotations.*;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class DevToolsPresenter implements SurfacePresenter {
+    /// Reports whether the selected backend depends on platform dispatch.
+    @Override public boolean supportsIndependentPresentation(Surface surface) {
+        return delegate.supportsIndependentPresentation(surface);
+    }
+
     /// Real presenter and shared telemetry.
     private final SurfacePresenter delegate;
     /// Session history.
@@ -46,15 +52,27 @@ public final class DevToolsPresenter implements SurfacePresenter {
 
     /// Preserves individual rectangles through the instrumentation layer.
     @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
-        if (!enabled) return delegate.present(surface, scene, logicalDamage);
+        return present(surface, scene, null, logicalDamage);
+    }
+
+    /// Presents sampled values with the default submission identity.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                     @Nullable DamageRegion logicalDamage) {
+        return present(surface, scene, pose, logicalDamage, scene.commitVersion());
+    }
+
+    /// Preserves the submission identity across backend boundaries.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                     @Nullable DamageRegion logicalDamage, long presentationId) {
+        if (!enabled) return delegate.present(surface, scene, pose, logicalDamage, presentationId);
         long start = System.nanoTime();
         if (delay > 0) {
             try { Thread.sleep(delay); }
             catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         }
-        boolean success = delegate.present(surface, scene, logicalDamage);
+        boolean success = delegate.present(surface, scene, pose, logicalDamage, presentationId);
         if (success && enabled) {
-            telemetry.present(scene, logicalDamage, lastPresentationMetrics(), System.nanoTime() - start, flash);
+            telemetry.present(scene, logicalDamage, lastPresentationMetrics(), System.nanoTime() - start, flash, presentationId);
             // Dedicated presentation can finish after the UI has already gone idle.
             if (flash && telemetry.flashing()) surface.requestWakeup();
         }

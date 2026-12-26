@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.render.cpu.CpuRenderStats;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
@@ -78,6 +79,13 @@ public final class TilePipeline {
     /// Renders a retained tree or a single immutable fragment.
     public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
                        CpuRenderTarget target, RenderResources resources, @Nullable DamageRegion damage) {
+        render(scene, list, clear, factor, target, resources, null, damage);
+    }
+
+    /// Renders with the same sample for backdrop planning and drawing.
+    public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
+                       CpuRenderTarget target, RenderResources resources, @Nullable EvaluatedPose pose,
+                       @Nullable DamageRegion damage) {
         long start = System.nanoTime();
         if (damage != null && damage.isEmpty()) {
             lastDamageRegion = IntDamageRegion.EMPTY;
@@ -87,6 +95,7 @@ public final class TilePipeline {
             return;
         }
         bins.packed = !target.pixelFormat().hasAlpha();
+        t.usePose(pose);
         t.order = clear.alpha() == 1 ? order : SubpixelLayout.NONE;
         try {
             boolean hasText = scene != null ? !scene.fontDependencies().isEmpty()
@@ -133,6 +142,7 @@ public final class TilePipeline {
             lastTotalTiles = bins.pitch * bins.rows;
             lastRenderNanos = System.nanoTime() - start;
         } finally {
+            t.usePose(null);
             output.release();
             t.release();
             for (@Nullable var compositor : compositors) {

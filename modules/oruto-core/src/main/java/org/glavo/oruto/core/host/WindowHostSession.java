@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.spi.surface.PresentationCapabilities;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.spi.external.*;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
@@ -238,7 +239,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         clipboard = host.queryCapability(ClipboardCapability.class);
         ime = surface.queryCapability(ImeInputCapability.class);
         @Nullable var bridge = surface.queryCapability(AccessibilityCapability.class);
-        pump = new FramePump(surface, presenter, tracker, mode);
+        pump = new FramePump(surface, presenter, tracker, mode, false, host::nanoTime,
+                surface.compositionIntervalNanos(), () -> true);
+        pump.setActive(active);
         @Nullable HostAccessibility createdAccessibility = null;
         @Nullable Runnable powerUnsub = null;
         @Nullable Runnable appearanceUnsub = null;
@@ -339,6 +342,23 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Last successfully presented version, readable from any thread.
     public long presentedCommitVersion() {
         return pump.presented();
+    }
+
+    /// Number of successful presentations, including independent animation frames.
+    public long presentationCount() {
+        return pump.presentationCount();
+    }
+
+    /// Identity of the last successful presentation.
+    public long lastPresentationId() {
+        return pump.lastPresentationId();
+    }
+
+    /// Actual scheduling independence of this session.
+    public PresentationCapabilities presentationCapabilities() {
+        if (mode == RenderThreadingMode.INLINE) return PresentationCapabilities.INLINE_ONLY;
+        return presenter.supportsIndependentPresentation(surface) ? PresentationCapabilities.FULLY_INDEPENDENT
+                : PresentationCapabilities.DEDICATED_RASTER;
     }
 
     /// Number of queued frames superseded before rendering.
@@ -468,7 +488,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 }
             }
         }
-        if (active && ui.hasPendingWork()) surface.requestWakeup();
+        if (active && (ui.hasPendingWork() || mode == RenderThreadingMode.INLINE
+                && pump.hasActiveCompositionWork(host.nanoTime()))) surface.requestWakeup();
         return result;
     }
 
@@ -803,15 +824,16 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public void onLifecycleChanged(SurfaceLifecycleState state) {
         whenIdle(() -> {
             active = state == SurfaceLifecycleState.ACTIVE;
+            if (active) pump.invalidateDamage();
             if (!active) router.reset();
             if (state == SurfaceLifecycleState.CLOSED) close();
             if (state == SurfaceLifecycleState.HIBERNATED && !hibernated) {
                 hibernated = true;
                 pump.hibernate();
             }
+            pump.setActive(active);
             if (active) hibernated = false;
             if (active) {
-                pump.invalidateDamage();
                 ui.requestCommit(DirtyDomain.PAINT);
                 surface.requestWakeup();
             }
@@ -824,7 +846,13 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         whenIdle(() -> {
             if (!active) return;
             long before = ui.commitVersion();
-            commit();
+            if (ui.hasPendingWork()) {
+                commit();
+            } else if (mode == RenderThreadingMode.INLINE && pump.hasActiveCompositionWork(host.nanoTime())) {
+                pump.tickComposition(host.nanoTime());
+                if (pump.hasActiveCompositionWork(host.nanoTime())) surface.requestWakeup();
+                return;
+            }
             if (ui.commitVersion() == before && ui.lastScene() != null && pump.presented() == 0) {
                 pump.republishIfUnpresented(Objects.requireNonNull(ui.lastScene()));
             }

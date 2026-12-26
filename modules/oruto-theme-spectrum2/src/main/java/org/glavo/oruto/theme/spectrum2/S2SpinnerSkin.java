@@ -1,5 +1,6 @@
 package org.glavo.oruto.theme.spectrum2;
 
+import org.glavo.oruto.widgets.WholeControlRotationSkin;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.*;
@@ -13,7 +14,7 @@ import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 
 /// Circular progress track with a rotating round-capped arc.
 @NotNullByDefault
-final class S2SpinnerSkin implements ControlSkin<Spinner> {
+final class S2SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationSkin {
     /// Normalized arc shared by every frame and density.
     private static final Path ARC = arc();
 

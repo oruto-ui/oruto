@@ -1,5 +1,7 @@
 package org.glavo.oruto.scene.tree;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
+import org.jetbrains.annotations.Nullable;
 import org.glavo.oruto.base.geometry.Rect;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -17,9 +19,15 @@ public record GroupNode(long nodeId, @Unmodifiable List<SceneNode> children) imp
     /// Returns the conservative extent in parent coordinates.
     @Override
     public Rect localBounds() {
+        return localBounds(null);
+    }
+
+    /// Returns the conservative extent under sampled transforms.
+    @Override
+    public Rect localBounds(@Nullable EvaluatedPose pose) {
         Rect result = Rect.EMPTY;
         for (var child : children) {
-            result = result.union(child.localBounds());
+            result = result.union(child.localBounds(pose));
         }
         return result;
     }

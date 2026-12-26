@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
@@ -39,6 +40,11 @@ import org.jetbrains.annotations.Nullable;
 /// Flattens a scene into ordered device-space commands and shared strip ranges.
 @NotNullByDefault
 final class Commands extends CommandTable {
+    /// Borrows a sample for planning and rasterization.
+    void usePose(@Nullable EvaluatedPose sample) {
+        setPose(sample);
+    }
+
     /// Device target dimensions.
     int width, height;
     /// Physical pixels that may contribute to the output, including complete dirty tiles.

@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.cpu;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.color.Color;
@@ -59,7 +60,13 @@ public final class CpuRenderer {
 
     /// Repaints only tiles touched by the region and dependent filters. Null repaints everything.
     public void render(Scene scene, CpuRenderTarget target, RenderResources resources, @Nullable DamageRegion logicalDamage) {
-        pipeline.render(scene, null, scene.backgroundColor(), scene.scaleFactor(), target, resources, logicalDamage);
+        render(scene, null, target, resources, logicalDamage);
+    }
+
+    /// Renders sampled decorators with exact logical damage.
+    public void render(Scene scene, @Nullable EvaluatedPose pose, CpuRenderTarget target, RenderResources resources,
+                       @Nullable DamageRegion logicalDamage) {
+        pipeline.render(scene, null, scene.backgroundColor(), scene.scaleFactor(), target, resources, pose, logicalDamage);
     }
 
     /// Exact pixels written by the last partial update, or null after a full repaint.

@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
@@ -24,6 +25,43 @@ public interface SurfacePresenter {
         return present(surface, scene, logicalDamage == null ? null : logicalDamage.bounds());
     }
 
+    /// Borrows the pose for the duration of this call.
+    default boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                            @Nullable DamageRegion logicalDamage) {
+        return present(surface, scene, logicalDamage);
+    }
+
+    /// Identifies an individual submission independently of the logical commit.
+    default boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                            @Nullable DamageRegion logicalDamage, long presentationId) {
+        return present(surface, scene, pose, logicalDamage);
+    }
+
+    /// Adapter for backends that consume sampled presentations.
+    @FunctionalInterface
+    @NotNullByDefault
+    interface Sampled extends SurfacePresenter {
+        /// Uses the commit identity for legacy calls.
+        @Override default boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
+            return present(surface, scene, null, damage == null ? null : DamageRegion.of(damage));
+        }
+
+        /// Uses the commit identity when no submission ID was supplied.
+        @Override default boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                          @Nullable DamageRegion damage) {
+            return present(surface, scene, pose, damage, scene.commitVersion());
+        }
+
+        /// Submits one sampled presentation.
+        @Override boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                  @Nullable DamageRegion damage, long presentationId);
+    }
+
+    /// Whether this backend can complete presentation without the UI loop.
+    default boolean supportsIndependentPresentation(Surface surface) {
+        return surface.supportsIndependentPresentation();
+    }
+
     /// Optional counters on the presenting thread.
     default @Nullable PresentationMetrics lastPresentationMetrics() { return null; }
 
@@ -38,6 +76,17 @@ public interface SurfacePresenter {
             /// Forwards all changed rectangles.
             @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
                 return cpu.present(surface, scene, damage);
+            }
+
+            /// Preserves sampled decorators.
+            @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                             @Nullable DamageRegion damage) {
+                return cpu.present(surface, scene, pose, damage);
+            }
+
+            /// Uses the software path even when the surface also hosts native swapchains.
+            @Override public boolean supportsIndependentPresentation(Surface surface) {
+                return surface.supportsIndependentSoftwarePresentation();
             }
 
             /// Reports physical work from the software backend.

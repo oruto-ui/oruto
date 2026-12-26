@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.gpu.tests;
 
+import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.FontResourceId;
@@ -94,6 +95,30 @@ class PagedAtlasAndLayerPoolTest {
                 assertEquals(1, d.textures);
             }
             assertEquals(1, d.textures);
+        }
+    }
+
+    /// An implicit layer must follow sampled child geometry and alpha after cache warmup.
+    @Test void animatedLayer() {
+        var ink = DisplayList.record(c -> c.fillRect(new Rect(10, 20, 30, 40), Brush.solid(Color.WHITE)));
+        var moving = new TransformNode(1, Affine.IDENTITY, new DisplayListNode(1, Point.ZERO, ink), 1);
+        var layer = new LayerNode(1, LayerSpec.opacity(.8f), moving, 2);
+        var linear = new CompositionCurve.Linear();
+        var tracks = new CompositionTrackTable.Builder()
+                .add(new TranslationTrack(1, 0, 0, 200, 0, 0, 10, linear, CompositionRepeat.ONCE))
+                .add(new OpacityTrack(2, 0, 1, 0, 10, linear, CompositionRepeat.ONCE)).build();
+        var scene = Scene.of(1, new Size(256, 128), 1, Color.BLACK, layer, tracks);
+        try (var device = new RecordingGpuDevice(); var renderer = new GpuRenderer(device)) {
+            var target = device.target(256, 128);
+            renderer.renderToTexture(scene, target, GpuRenderResources.EMPTY, null);
+            float origin = device.lane(1, 0);
+            renderer.renderToTexture(scene, EvaluatedPose.sample(tracks, 5), target, GpuRenderResources.EMPTY, null);
+            assertEquals(GpuPipelineKind.LAYER_COMPOSITE, device.encoder.kinds[1]);
+            assertEquals(origin + 100, device.lane(1, 0));
+            assertEquals(.5f, device.lane(1, 8));
+            renderer.renderToTexture(scene, target, GpuRenderResources.EMPTY, null);
+            assertEquals(origin, device.lane(1, 0));
+            assertEquals(.8f, device.lane(1, 8));
         }
     }
 

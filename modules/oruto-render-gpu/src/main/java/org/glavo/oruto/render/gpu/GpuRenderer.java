@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.GlyphHintingMode;
 
@@ -63,9 +64,15 @@ public final class GpuRenderer implements AutoCloseable {
     /// Submits the affected region and returns the latest queue fence. Null damage redraws everything.
     public long renderToTexture(Scene scene, GpuTexture target, GpuRenderResources resources,
                                 @Nullable Rect logicalDamage) {
+        return renderToTexture(scene, null, target, resources, logicalDamage);
+    }
+
+    /// Draws a borrowed sample into a texture.
+    public long renderToTexture(Scene scene, @Nullable EvaluatedPose pose, GpuTexture target,
+                                GpuRenderResources resources, @Nullable Rect logicalDamage) {
         if (closed) throw new IllegalStateException("Renderer closed");
         try {
-            return submit(scene, target, resources, logicalDamage, false);
+            return submit(scene, pose, target, resources, logicalDamage, false);
         } catch (GpuDeviceLostException lost) {
             invalidate(lost);
             throw lost;
@@ -73,7 +80,7 @@ public final class GpuRenderer implements AutoCloseable {
     }
 
     /// Serializes uploads and submission for users of the same atlas.
-    private long submit(Scene scene, GpuTexture target, GpuRenderResources resources, @Nullable Rect damage,
+    private long submit(Scene scene, @Nullable EvaluatedPose pose, GpuTexture target, GpuRenderResources resources, @Nullable Rect damage,
                         boolean forceSubmit) {
         if (device.isLost()) throw new GpuDeviceLostException("GPU device lost");
         tracker.signalQueueFence(device.primaryQueue(), device.completedFence());
@@ -81,7 +88,7 @@ public final class GpuRenderer implements AutoCloseable {
         synchronized (batcher.atlas) {
             batcher.atlas.beginFrame();
             try {
-                long fence = batcher.render(scene, target, resources, damage);
+                long fence = batcher.render(scene, pose, target, resources, damage);
                 if (forceSubmit && !batcher.lastSubmitted()) {
                     try (var encoder = device.beginFrame()) {
                         encoder.beginRenderPass(target, GpuLoadOp.load(),
@@ -101,6 +108,18 @@ public final class GpuRenderer implements AutoCloseable {
     /// Presents a borrowed backbuffer. A temporarily unavailable swapchain returns null.
     public @Nullable PresentationFeedback renderToSwapchain(Scene scene, GpuSwapchain swapchain,
                                                            GpuRenderResources resources, @Nullable Rect logicalDamage) {
+        return renderToSwapchain(scene, null, swapchain, resources, logicalDamage);
+    }
+
+    /// Presents a sampled scene using its commit version as the default identifier.
+    public @Nullable PresentationFeedback renderToSwapchain(Scene scene, @Nullable EvaluatedPose pose,
+            GpuSwapchain swapchain, GpuRenderResources resources, @Nullable Rect logicalDamage) {
+        return renderToSwapchain(scene, pose, swapchain, resources, logicalDamage, scene.commitVersion());
+    }
+
+    /// Associates presentation feedback with a submission independently of the device fence.
+    public @Nullable PresentationFeedback renderToSwapchain(Scene scene, @Nullable EvaluatedPose pose,
+            GpuSwapchain swapchain, GpuRenderResources resources, @Nullable Rect logicalDamage, long presentationId) {
         if (closed) throw new IllegalStateException("Renderer closed");
         int prevW = swapchain.width(), prevH = swapchain.height();
         @Nullable Rect effectiveDamage = logicalDamage;
@@ -115,8 +134,8 @@ public final class GpuRenderer implements AutoCloseable {
             @Nullable GpuTexture target = swapchain.acquireNextBackbuffer();
             if (target == null) return null;
             boolean resized = target.width() != prevW || target.height() != prevH;
-            submit(scene, target, resources, !resized && swapchain.retainsPreviousFrame() ? effectiveDamage : null, true);
-            return swapchain.present(scene.commitVersion());
+            submit(scene, pose, target, resources, !resized && swapchain.retainsPreviousFrame() ? effectiveDamage : null, true);
+            return swapchain.present(presentationId);
         } catch (GpuDeviceLostException lost) {
             invalidate(lost);
             throw lost;

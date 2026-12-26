@@ -25,6 +25,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /// Browser and application faces shared by startup, layout and the font picker.
+@SuppressWarnings("exports")
 @NotNullByDefault
 public final class WasmFontCatalog {
     /// Limits speculative reads when the system has no recognizable UI font.

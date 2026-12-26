@@ -43,8 +43,18 @@ abstract class Indicator<C extends Indicator<C>> extends SpectrumControl<C> impl
         return SemanticRole.PROGRESS_BAR;
     }
 
-    /// Stops when disabled, detached, or reduced motion is active.
+    /// Requests UI ticks only for skins that need to paint each phase.
     @Override public boolean isActive() {
+        return motionEnabled() && !usesIndependentRotation();
+    }
+
+    /// Whether the current skin accepts an outer rotation.
+    boolean usesIndependentRotation() {
+        return false;
+    }
+
+    /// Stops when disabled, detached, or reduced motion is active.
+    final boolean motionEnabled() {
         return cycles && isMounted() && !isEffectivelyDisabled()
                 && !environment().get(Environment.REDUCED_MOTION)
                 && theme().motion() != org.glavo.oruto.widgets.theme.ThemeMotion.REDUCED;
@@ -52,7 +62,7 @@ abstract class Indicator<C extends Indicator<C>> extends SpectrumControl<C> impl
 
     /// Current cycle progress for replacement skins.
     public final float phase() {
-        return phase;
+        return usesIndependentRotation() ? 0 : phase;
     }
 
     /// Completes one cycle per second.

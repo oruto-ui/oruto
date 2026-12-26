@@ -1,5 +1,6 @@
 package org.glavo.oruto.scene.sync;
 
+import org.glavo.oruto.scene.composition.CompositionTrackTable;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.Point;
@@ -18,6 +19,10 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public sealed interface ScenePatchOp {
+    /// Replaces all animation descriptors independently of node edits.
+    @NotNullByDefault
+    record UpdateCompositionTracks(CompositionTrackTable before, CompositionTrackTable after) implements ScenePatchOp {}
+
     /// Frame metadata shared by all nodes.
     @NotNullByDefault
     record Header(Size viewportSize, float scaleFactor, Color backgroundColor) {}
@@ -54,7 +59,12 @@ public sealed interface ScenePatchOp {
 
     /// Local affine mapping.
     @NotNullByDefault
-    record Transform(Affine transform, NodeKey child) implements NodeData {}
+    record Transform(Affine transform, long compositionSlot, NodeKey child) implements NodeData {
+        /// Describes a static decorator.
+        public Transform(Affine transform, NodeKey child) {
+            this(transform, 0, child);
+        }
+    }
 
     /// Local clipping shape.
     @NotNullByDefault
@@ -62,7 +72,12 @@ public sealed interface ScenePatchOp {
 
     /// Isolated compositing parameters.
     @NotNullByDefault
-    record Layer(LayerSpec spec, NodeKey child) implements NodeData {}
+    record Layer(LayerSpec spec, long compositionSlot, NodeKey child) implements NodeData {
+        /// Describes a static decorator.
+        public Layer(LayerSpec spec, NodeKey child) {
+            this(spec, 0, child);
+        }
+    }
 
     /// Viewport and double-precision content origin.
     @NotNullByDefault

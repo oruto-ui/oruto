@@ -1,5 +1,7 @@
 package org.glavo.oruto.scene.tree;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
+import org.jetbrains.annotations.Nullable;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.ClipShape;
 import java.util.Objects;
@@ -18,6 +20,12 @@ public record ClipNode(long nodeId, ClipShape clip, SceneNode child) implements 
     /// Returns the conservative extent in parent coordinates.
     @Override
     public Rect localBounds() {
-        return child.localBounds().intersect(clip.bounds());
+        return localBounds(null);
+    }
+
+    /// Returns the conservative extent under sampled transforms.
+    @Override
+    public Rect localBounds(@Nullable EvaluatedPose pose) {
+        return child.localBounds(pose).intersect(clip.bounds());
     }
 }

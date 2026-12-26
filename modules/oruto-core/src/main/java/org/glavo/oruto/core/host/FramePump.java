@@ -1,5 +1,8 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
+import java.util.function.LongSupplier;
+import java.util.function.BooleanSupplier;
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
 import java.util.concurrent.FutureTask;
 import org.glavo.oruto.base.geometry.DamageRegion;
@@ -48,8 +51,40 @@ final class FramePump implements AutoCloseable {
     private @Unmodifiable Set<ResourceKey> pins = Set.of();
     /// Highest commit version submitted to the channel or inline presenter, guarded by this monitor.
     private long publishedVersion = -1;
+    /// Pending delta leases use commit versions in a separate namespace.
+    private final ConsumerId pendingConsumer = new ConsumerId(NEXT_ID.incrementAndGet());
+    /// Monotonic host time.
+    private final LongSupplier clock;
+    /// Mirror demand, checked independently of primary commits.
+    private final BooleanSupplier demand;
+    /// Time between samples, in nanoseconds.
+    private final long compositionIntervalNanos;
+    /// Earliest next render-side sample.
+    private long nextTickNanos;
+    /// Submission identity on this consumer.
+    private long nextPresentationId;
+    /// Successful submissions, including composition ticks.
+    private volatile long presentedFrameCount;
+    /// Latest successful submission identity.
+    private volatile long lastPresentationId;
+    /// Current presentation permission.
+    private volatile boolean surfaceActive = true;
+    /// Last reconstructed snapshot, retained for incremental delivery.
+    private @Nullable Scene base;
+    /// Resources held across independent samples, guarded by this monitor.
+    private @Unmodifiable Set<ResourceKey> renderBasePins = Set.of();
+    /// A suspended mirror must reacquire its base before submitting again.
+    private boolean basePinned;
     /// Last successful presentation, confined to the presenter thread.
-    private @Nullable Scene previous;
+    private @Nullable Scene lastPresentedScene;
+    /// Sample corresponding to the retained pixels.
+    private @Nullable EvaluatedPose lastPresentedPose;
+    /// Alternating workspaces keep the previous presentation intact during comparison.
+    private EvaluatedPose.Workspace scratch = new EvaluatedPose.Workspace();
+    /// Workspace backing the previous sample.
+    private EvaluatedPose.Workspace retained = new EvaluatedPose.Workspace();
+    /// True until a final sample has been delivered or proven visually redundant.
+    private boolean ticking;
     /// One UI writer may request a synchronous barrier after its last publication.
     private volatile boolean trimming;
     /// A fresh browser baseline is needed even without a new commit.
@@ -73,6 +108,16 @@ final class FramePump implements AutoCloseable {
     /// Mirror workers share the native consumer ID allocator.
     FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode,
               boolean mirror) {
+        this(surface, presenter, tracker, mode, mirror, System::nanoTime, surface.compositionIntervalNanos(), () -> true);
+    }
+
+    /// Configures host time, pacing and optional viewer demand.
+    FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode,
+              boolean mirror, LongSupplier clock, long intervalNanos, BooleanSupplier demand) {
+        if (intervalNanos <= 0) throw new IllegalArgumentException("Nonpositive composition interval");
+        this.clock = clock;
+        this.demand = demand;
+        compositionIntervalNanos = intervalNanos;
         this.surface = surface;
         this.presenter = presenter;
         this.tracker = tracker;
@@ -80,7 +125,7 @@ final class FramePump implements AutoCloseable {
             channel = null;
             worker = null;
         } else {
-            var mailbox = new SlowConsumerChannel(consumer, surface.surfaceGeneration(), 1 << 20, tracker);
+            var mailbox = new SlowConsumerChannel(pendingConsumer, surface.surfaceGeneration(), 1 << 20, tracker);
             channel = mailbox;
             worker = Thread.ofPlatform().name((mirror ? "Oruto-Mirror-" : "Oruto-Render-") + consumer.value()).unstarted(() -> drain(mailbox));
             worker.start();
@@ -90,28 +135,52 @@ final class FramePump implements AutoCloseable {
     /// Advances logical pins even while the surface is occluded.
     void publish(Scene scene, boolean active) {
         checkFailure();
-        var next = new HashSet<ResourceKey>();
-        for (var id : scene.imageDependencies()) next.add(ResourceKey.of(id));
-        for (var id : scene.fontDependencies()) next.add(ResourceKey.of(id));
-        @Unmodifiable Set<ResourceKey> currentPins;
+        var next = dependencies(scene);
         synchronized (this) {
             if (!pins.equals(next)) {
                 tracker.replaceScenePins(pins, next);
-                pins = Set.copyOf(next);
+                pins = next;
             }
-            currentPins = pins;
-            if (active && scene.commitVersion() > publishedVersion) {
-                publishedVersion = scene.commitVersion();
-            }
+            if (active && scene.commitVersion() > publishedVersion) publishedVersion = scene.commitVersion();
         }
         if (!active) return;
         if (channel == null) {
-            tracker.applyFrameLease(consumer, scene.commitVersion(), currentPins);
-            render(scene);
+            install(scene, next);
+            render(scene, clock.getAsLong(), false);
         } else {
             channel.publish(scene, List.of());
             LockSupport.unpark(worker);
         }
+    }
+
+    /// Resolves both resource namespaces once per snapshot.
+    private static @Unmodifiable Set<ResourceKey> dependencies(Scene scene) {
+        if (scene.imageDependencies().isEmpty() && scene.fontDependencies().isEmpty()) return Set.of();
+        var next = new HashSet<ResourceKey>();
+        for (var id : scene.imageDependencies()) next.add(ResourceKey.of(id));
+        for (var id : scene.fontDependencies()) next.add(ResourceKey.of(id));
+        return Set.copyOf(next);
+    }
+
+    /// Acquires the new base before retiring the old one or its mailbox lease.
+    private synchronized void install(Scene scene, Set<ResourceKey> resources) {
+        base = scene;
+        ticking = false;
+        basePinned = surfaceActive;
+        replaceBasePins(basePinned ? resources : Set.of());
+    }
+
+    /// Transitions base ownership atomically with respect to mirror suspension.
+    private synchronized void replaceBasePins(Set<ResourceKey> resources) {
+        if (renderBasePins.equals(resources)) return;
+        tracker.replaceScenePins(renderBasePins, resources);
+        renderBasePins = Set.copyOf(resources);
+    }
+
+    /// Enables scheduling. Reactivation waits for a fresh commit or explicit mirror replay.
+    void setActive(boolean active) {
+        surfaceActive = active;
+        LockSupport.unpark(worker);
     }
 
     /// Re-presents the latest scene if nothing has been presented yet without duplicating channel versions.
@@ -119,7 +188,7 @@ final class FramePump implements AutoCloseable {
         checkFailure();
         if (stopping || presented > 0) return;
         if (channel == null) {
-            previous = null;
+            clearDamage();
             publish(scene, true);
         } else if (scene.commitVersion() > publishedVersion) {
             publish(scene, true);
@@ -132,6 +201,10 @@ final class FramePump implements AutoCloseable {
     /// Drops logical pins while in-flight frames retain their own leases.
     synchronized void suspendMirror() {
         replay = false;
+        if (!surfaceActive) return;
+        surfaceActive = false;
+        basePinned = false;
+        replaceBasePins(Set.of());
         trimming = true;
         releasePins();
         LockSupport.unpark(worker);
@@ -140,6 +213,8 @@ final class FramePump implements AutoCloseable {
     /// A negotiation change can require another full draw of the same commit.
     synchronized void mirror(Scene scene, boolean refresh) {
         if (scene.commitVersion() < enqueued) return;
+        refresh |= !surfaceActive;
+        surfaceActive = true;
         trimming = false;
         if (refresh) replay = true;
         if (scene.commitVersion() > enqueued) {
@@ -152,23 +227,23 @@ final class FramePump implements AutoCloseable {
     }
 
     /// Reacquires a completed commit only if no newer frame is queued.
-    private synchronized boolean replay(SlowConsumerChannel mailbox, Scene scene) {
+    private synchronized boolean replay(SlowConsumerChannel mailbox) {
         if (!replay || mailbox.hasPending()) return false;
         replay = false;
-        previous = null;
-        tracker.applyFrameLease(consumer, scene.commitVersion(), pins);
+        clearDamage();
+        basePinned = true;
+        replaceBasePins(pins);
         return true;
     }
 
     /// Parks between requests and drains pending work on shutdown.
     private void drain(SlowConsumerChannel mailbox) {
         try {
-            @Nullable Scene base = null;
             while (true) {
                 var delta = mailbox.poll();
                 if (delta == null) {
-                    if (replay && base != null && replay(mailbox, base)) {
-                        render(base);
+                    if (replay && base != null && replay(mailbox)) {
+                        render(base, clock.getAsLong(), false);
                         continue;
                     }
                     var task = barrier;
@@ -191,16 +266,32 @@ final class FramePump implements AutoCloseable {
                         continue;
                     }
                     if (stopping && !mailbox.hasPending()) return;
-                    LockSupport.park(this);
+                    if (!surfaceActive || base == null || !ticking || resetDamage) {
+                        LockSupport.park(this);
+                        continue;
+                    }
+                    if (!demand.getAsBoolean()) {
+                        suspendMirror();
+                        continue;
+                    }
+                    long now = clock.getAsLong();
+                    long delay = nextTickNanos - now;
+                    if (delay > 0) {
+                        LockSupport.parkNanos(this, delay);
+                    } else if (!mailbox.hasPending() && !stopping && barrier == null && !trimming) {
+                        render(base, now, true);
+                    }
                     continue;
                 }
-                base = base == null ? Objects.requireNonNull(delta.fullSnapshot()) : SceneDeltaEngine.apply(base, delta);
+                Scene next = base == null ? Objects.requireNonNull(delta.fullSnapshot()) : SceneDeltaEngine.apply(base, delta);
+                install(next, dependencies(next));
+                tracker.markFrameSuperseded(pendingConsumer, delta.targetVersion());
                 if (replay || resetDamage) {
                     replay = false;
                     resetDamage = false;
-                    previous = null;
+                    clearDamage();
                 }
-                render(base);
+                render(next, clock.getAsLong(), false);
             }
         } catch (Throwable cause) {
             synchronized (this) {
@@ -210,26 +301,78 @@ final class FramePump implements AutoCloseable {
         }
     }
 
-    /// The presenter returns only after the software buffer is no longer in use.
-    private void render(Scene scene) {
-        long version = scene.commitVersion();
-        tracker.markFrameSubmitted(consumer, version, queue, version);
+    /// Discards the damage baseline after a failed presentation or backend reset.
+    private void clearDamage() {
+        lastPresentedScene = null;
+        lastPresentedPose = null;
+    }
+
+    /// Includes the first tick past a finite endpoint until its pixels have been delivered.
+    boolean hasActiveCompositionWork(long nowNanos) {
+        return surfaceActive && base != null && ticking;
+    }
+
+    /// Samples an inline presentation callback without entering a UI phase.
+    boolean tickComposition(long nowNanos) {
+        if (worker != null || !hasActiveCompositionWork(nowNanos)) return false;
+        return render(Objects.requireNonNull(base), nowNanos, true);
+    }
+
+    /// Leases resources while the base still holds them, even if a mirror disconnects concurrently.
+    private synchronized long acquire() {
+        if (!surfaceActive || !basePinned) return 0;
+        long id = ++nextPresentationId;
+        tracker.applyFrameLease(consumer, id, renderBasePins);
+        return id;
+    }
+
+    /// Presents a single sample and retires its lease independently of the commit version.
+    private boolean render(Scene scene, long now, boolean tick) {
+        if (!surfaceActive) return false;
+        var pose = scratch.sample(scene.compositionTracks(), now);
+        nextTickNanos = now + compositionIntervalNanos;
+        ticking = pose.hasActiveAnimations();
+        @Nullable DamageRegion damage = lastPresentedScene == null ? null
+                : SceneDamage.computeDamageRegion(lastPresentedScene, lastPresentedPose, scene, pose);
+        // New commits also deliver hit-test and mirror versions, even for unchanged pixels.
+        if (tick && damage != null && damage.isEmpty()) return false;
+        long pid = acquire();
+        if (pid == 0) return false;
         boolean success = false;
         try {
-            @Nullable DamageRegion damage = previous == null ? null : SceneDamage.computeDamageRegion(previous, scene);
+            tracker.markFrameSubmitted(consumer, pid, queue, pid);
             synchronized (presenter) {
-                success = presenter.present(surface, scene, damage);
+                success = presenter.present(surface, scene, pose, damage, pid);
             }
+            return success;
         } finally {
-            previous = success ? scene : null;
             if (success) {
-                tracker.markFramePresented(consumer, version);
-                presented = version;
+                lastPresentedScene = scene;
+                lastPresentedPose = pose;
+                var old = retained;
+                retained = scratch;
+                scratch = old;
+                tracker.markFramePresented(consumer, pid);
+                presented = scene.commitVersion();
+                lastPresentationId = pid;
+                presentedFrameCount++;
             } else {
-                tracker.markFrameAborted(consumer, version);
+                clearDamage();
+                ticking = scene.hasCompositionTracks();
+                tracker.markFrameAborted(consumer, pid);
             }
-            tracker.signalQueueFence(queue, version);
+            tracker.signalQueueFence(queue, pid);
         }
+    }
+
+    /// Number of successful physical submissions.
+    long presentationCount() {
+        return presentedFrameCount;
+    }
+
+    /// Last successful submission identity, including gaps due to failed attempts.
+    long lastPresentationId() {
+        return lastPresentationId;
     }
 
     /// Drains published frames before mutating presenter state on its owning thread.
@@ -240,14 +383,14 @@ final class FramePump implements AutoCloseable {
         }
         if (worker == null) {
             synchronized (presenter) {
-                previous = null;
+                clearDamage();
                 action.run();
             }
             return;
         }
         var task = new FutureTask<Void>(() -> {
             synchronized (presenter) {
-                previous = null;
+                clearDamage();
                 action.run();
             }
         }, null);
@@ -275,18 +418,21 @@ final class FramePump implements AutoCloseable {
 
     /// Drains published work and trims resources on the presenter thread.
     void hibernate() {
-        runBarrier(presenter::hibernate);
+        runBarrier(this::trim);
     }
 
     /// Forces the next submission to repaint the full surface rather than reusing prior damage.
     void invalidateDamage() {
-        if (worker == null) previous = null;
+        if (worker == null) clearDamage();
         else resetDamage = true;
     }
 
     /// Retains the delta base but forces full damage after reactivation.
     private void trim() {
-        previous = null;
+        ticking = false;
+        basePinned = false;
+        replaceBasePins(Set.of());
+        clearDamage();
         synchronized (presenter) {
             presenter.hibernate();
         }
@@ -326,7 +472,10 @@ final class FramePump implements AutoCloseable {
             if (interrupted) Thread.currentThread().interrupt();
             Objects.requireNonNull(channel).close();
         }
-        previous = null;
+        clearDamage();
+        base = null;
+        basePinned = false;
+        replaceBasePins(Set.of());
         checkFailure();
     }
 

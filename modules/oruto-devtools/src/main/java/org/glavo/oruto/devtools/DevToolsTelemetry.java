@@ -46,6 +46,14 @@ public final class DevToolsTelemetry {
     private final ArrayDeque<Flash> highlights = new ArrayDeque<>();
     /// High water marks.
     private long latest, presented;
+    /// Last successful submission, independent of commit versions.
+    private long lastPresentationId;
+
+    /// Last successful submission including independent animation frames.
+    public synchronized long lastPresentationId() {
+        return lastPresentationId;
+    }
+
     /// Latest unscaled UI time.
     private long now;
 
@@ -71,6 +79,13 @@ public final class DevToolsTelemetry {
     /// Records logical coverage separately from measured tile and transfer counts.
     synchronized void present(Scene scene, @Nullable DamageRegion damage, @Nullable PresentationMetrics metrics,
                               long elapsed, boolean flash) {
+        present(scene, damage, metrics, elapsed, flash, scene.commitVersion());
+    }
+
+    /// Associates a submission with its logical commit.
+    synchronized void present(Scene scene, @Nullable DamageRegion damage, @Nullable PresentationMetrics metrics,
+                              long elapsed, boolean flash, long presentationId) {
+        lastPresentationId = presentationId;
         long version = scene.commitVersion();
         int index = (int) version & 63;
         @Nullable Frame frame = frames[index];

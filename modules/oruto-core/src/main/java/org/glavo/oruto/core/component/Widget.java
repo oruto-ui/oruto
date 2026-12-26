@@ -1,5 +1,8 @@
 package org.glavo.oruto.core.component;
 
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.scene.composition.CompositionTrack;
+import org.glavo.oruto.scene.composition.OpacityTrack;
 import org.glavo.oruto.core.dnd.DragSourceHandler;
 import org.glavo.oruto.core.dnd.WidgetDropHandler;
 import org.glavo.oruto.core.focus.*;
@@ -194,6 +197,37 @@ public abstract class Widget implements LayoutParticipant {
     /// Children in retained order.
     public final @Unmodifiable List<Widget> children() {
         return children;
+    }
+
+    /// Application-provided visual transitions.
+    private @Nullable CompositionBinding animation;
+
+    /// Replaces the visual transform without affecting layout or hit testing. Null removes it.
+    public final void animateTransform(@Nullable CompositionTrack transform) {
+        checkMutation();
+        animation = new CompositionBinding(transform, animation == null ? null : animation.opacityTrack());
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Replaces the outer alpha multiplier. Null removes it.
+    public final void animateOpacity(@Nullable OpacityTrack opacity) {
+        checkMutation();
+        animation = new CompositionBinding(animation == null ? null : animation.transformTrack(), opacity);
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Supplies skin-specific visual motion in parent coordinates.
+    protected @Nullable CompositionBinding compositionBinding(Rect bounds, long nowNanos) {
+        return null;
+    }
+
+    /// Resolves application overrides and skin motion for projection.
+    public final @Nullable CompositionBinding projectedComposition(Rect bounds, long nowNanos) {
+        @Nullable var skin = compositionBinding(bounds, nowNanos);
+        if (animation == null) return skin;
+        if (skin == null) return animation;
+        return new CompositionBinding(animation.transformTrack() == null ? skin.transformTrack() : animation.transformTrack(),
+                animation.opacityTrack() == null ? skin.opacityTrack() : animation.opacityTrack());
     }
 
     /// Inherited snapshot. Mounted bindings observe changes to the root environment.

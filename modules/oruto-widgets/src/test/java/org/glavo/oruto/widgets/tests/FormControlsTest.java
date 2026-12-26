@@ -150,7 +150,7 @@ final class FormControlsTest {
             long next = host.runtime().commitVersion() + 1;
             assertEquals(next, host.awaitCommit(next).commitVersion());
             assertEquals(.75, host.requireByTestTag("bar").valueNow());
-            assertEquals(2, host.runtime().activeTickers());
+            assertEquals(1, host.runtime().activeTickers());
             assertTrue(host.renderPng(RenderResources.EMPTY).length > 128);
         }
     }

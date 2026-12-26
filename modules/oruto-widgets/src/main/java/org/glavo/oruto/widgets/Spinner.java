@@ -1,5 +1,8 @@
 package org.glavo.oruto.widgets;
 
+import org.glavo.oruto.core.component.CompositionBinding;
+import org.glavo.oruto.scene.composition.*;
+import org.jetbrains.annotations.Nullable;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.layout.*;
@@ -11,6 +14,37 @@ import org.jetbrains.annotations.NotNullByDefault;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Spinner extends Indicator<Spinner> {
+    /// Stable decorator for this mount.
+    private long slot;
+    /// Origin retained across unrelated commits.
+    private long rotationStartNanos;
+    /// Whether the last projection enabled whole-control rotation.
+    private boolean rotating;
+
+    /// Assigns a fresh identity on each mount.
+    @Override protected void onMount() {
+        super.onMount();
+        slot = CompositionSlot.allocate().id();
+        rotating = false;
+    }
+
+    /// Custom skins retain UI-driven phase updates unless they opt in.
+    @Override boolean usesIndependentRotation() {
+        return motionEnabled() && skin() instanceof WholeControlRotationSkin;
+    }
+
+    /// Starts a new cycle only when motion becomes enabled.
+    @Override protected @Nullable CompositionBinding compositionBinding(Rect bounds, long nowNanos) {
+        if (!usesIndependentRotation()) {
+            rotating = false;
+            return null;
+        }
+        if (!rotating) rotationStartNanos = nowNanos;
+        rotating = true;
+        return new CompositionBinding(new RotationTrack(slot, bounds.centerX(), bounds.centerY(), 0, (float) Math.TAU,
+                rotationStartNanos, 1_000_000_000L, new CompositionCurve.Linear(), CompositionRepeat.LOOP), null);
+    }
+
     /// Creates a spinner driven by the mount's frame clock.
     public Spinner() {
         super(new Skin(), true);
@@ -23,7 +57,7 @@ public final class Spinner extends Indicator<Spinner> {
 
     /// Rotating arc with a stationary track.
     @NotNullByDefault
-    private static final class Skin implements ControlSkin<Spinner> {
+    private static final class Skin implements ControlSkin<Spinner>, WholeControlRotationSkin {
         /// Prebuilt unit-radius quarter-turn arc centered at the origin.
         private static final Path UNIT_ARC = buildUnitArc();
 

@@ -23,6 +23,15 @@ public interface Surface extends CapabilityProvider, AutoCloseable {
     /// Current geometry and device scale.
     SurfaceMetrics metrics();
 
+    /// Whether delivery can complete without servicing platform messages.
+    default boolean supportsIndependentPresentation() { return false; }
+
+    /// Whether software frames can be delivered independently.
+    default boolean supportsIndependentSoftwarePresentation() { return supportsIndependentPresentation(); }
+
+    /// Preferred render-side sampling period, defaulting to 60 Hz.
+    default long compositionIntervalNanos() { return 16_666_667L; }
+
     /// Updates presentation scheduling.
     void setFramePacing(FramePacingConfig config);
 

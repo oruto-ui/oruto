@@ -6,6 +6,7 @@ module org.glavo.oruto.scene {
     requires transitive org.glavo.oruto.spi;
 
     exports org.glavo.oruto.scene;
+    exports org.glavo.oruto.scene.composition;
     exports org.glavo.oruto.scene.geometry;
     exports org.glavo.oruto.scene.tree;
     exports org.glavo.oruto.scene.sync;

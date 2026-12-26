@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.Rect;
@@ -13,6 +14,11 @@ import java.util.function.BooleanSupplier;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCloseable {
+    /// Reports whether the selected backend depends on platform dispatch.
+    @Override public boolean supportsIndependentPresentation(Surface surface) {
+        return primary.supportsIndependentPresentation(surface);
+    }
+
     /// Native owner and corresponding browser target.
     private final Surface source, destination;
     /// Independent rendering state for each consumer.
@@ -52,7 +58,19 @@ public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCl
 
     /// Preserves disjoint damage through the presentation chain.
     @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
-        boolean result = primary.present(surface, scene, damage);
+        return present(surface, scene, null, damage);
+    }
+
+    /// Presents sampled values with the default submission identity.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                     @Nullable DamageRegion damage) {
+        return present(surface, scene, pose, damage, scene.commitVersion());
+    }
+
+    /// Preserves the submission identity across backend boundaries.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                     @Nullable DamageRegion damage, long presentationId) {
+        boolean result = primary.present(surface, scene, pose, damage, presentationId);
         if (surface == source) {
             latest = scene;
             if (viewers.getAsBoolean()) publish(false);
@@ -80,9 +98,21 @@ public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCl
 
                 /// Delivers sparse mirror updates independently of the primary frame.
                 @Override public boolean present(Surface surface, Scene frame, @Nullable DamageRegion damage) {
+                    return present(surface, frame, null, damage);
+                }
+
+                /// Presents sampled values with the default submission identity.
+                @Override public boolean present(Surface surface, Scene frame, @Nullable EvaluatedPose pose,
+                                                 @Nullable DamageRegion damage) {
+                    return present(surface, frame, pose, damage, frame.commitVersion());
+                }
+
+                /// Preserves the submission identity across backend boundaries.
+                @Override public boolean present(Surface surface, Scene frame, @Nullable EvaluatedPose pose,
+                                                 @Nullable DamageRegion damage, long presentationId) {
                     if (!viewers.getAsBoolean()) return false;
                     try {
-                        return mirror.present(surface, frame, damage);
+                        return mirror.present(surface, frame, pose, damage, presentationId);
                     } catch (RuntimeException failure) {
                         System.getLogger(getClass().getName()).log(System.Logger.Level.WARNING, "Mirror frame failed", failure);
                         return false;
@@ -90,7 +120,8 @@ public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCl
                 }
 
                 @Override public void hibernate() { mirror.hibernate(); }
-            }, tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD, true);
+            }, tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD, true, System::nanoTime,
+                    destination.compositionIntervalNanos(), viewers);
         }
         pump.mirror(scene, refresh);
     }

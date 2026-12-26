@@ -1,5 +1,6 @@
 package org.glavo.oruto.scene.tree;
 
+import org.glavo.oruto.scene.composition.CompositionTrackTable;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.FontResourceId;
@@ -14,6 +15,8 @@ import org.jetbrains.annotations.Unmodifiable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Scene {
+    /// Independent animation descriptors.
+    private final CompositionTrackTable compositionTracks;
     /// Nonnegative commit version.
     private final long commitVersion;
     /// Viewport dimensions in logical units.
@@ -32,7 +35,9 @@ public final class Scene {
     private final @Unmodifiable Set<FontResourceId> fontDependencies;
 
     /// Collects dependencies once, including clipped and scrolled content.
-    private Scene(long commitVersion, Size viewportSize, float scaleFactor, Color backgroundColor, SceneNode root) {
+    private Scene(long commitVersion, Size viewportSize, float scaleFactor, Color backgroundColor, SceneNode root,
+                  CompositionTrackTable compositionTracks) {
+        this.compositionTracks = Objects.requireNonNull(compositionTracks);
         if (commitVersion < 0 || !Float.isFinite(scaleFactor) || scaleFactor <= 0) {
             throw new IllegalArgumentException("Invalid commit version or scale factor");
         }
@@ -77,7 +82,23 @@ public final class Scene {
     /// Creates a snapshot with a positive finite scale and a nonnegative version.
     public static Scene of(long commitVersion, Size viewportSize, float scaleFactor,
                            Color backgroundColor, SceneNode root) {
-        return new Scene(commitVersion, viewportSize, scaleFactor, backgroundColor, root);
+        return new Scene(commitVersion, viewportSize, scaleFactor, backgroundColor, root, CompositionTrackTable.EMPTY);
+    }
+
+    /// Creates a snapshot with independent animation descriptors.
+    public static Scene of(long commitVersion, Size viewportSize, float scaleFactor, Color backgroundColor,
+                           SceneNode root, CompositionTrackTable compositionTracks) {
+        return new Scene(commitVersion, viewportSize, scaleFactor, backgroundColor, root, compositionTracks);
+    }
+
+    /// Independent animation descriptors.
+    public CompositionTrackTable compositionTracks() {
+        return compositionTracks;
+    }
+
+    /// Whether the snapshot has any animation descriptors.
+    public boolean hasCompositionTracks() {
+        return !compositionTracks.isEmpty();
     }
 
     /// Nonnegative commit version.

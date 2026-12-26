@@ -22,6 +22,15 @@ import static java.lang.foreign.ValueLayout.*;
 /// Common HWND lifecycle and input dispatch for primary windows and owned popups.
 @NotNullByDefault
 abstract class Win32Surface implements Surface, NativeHandleCapability, HibernationCapability {
+    /// Software blits complete without platform message dispatch.
+    @Override public boolean supportsIndependentSoftwarePresentation() { return true; }
+
+    /// Sampling period for independent animation ticks.
+    @Override public long compositionIntervalNanos() {
+        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps())
+                : 16_666_667L;
+    }
+
     /// Current client cursor and shell drop registration.
     private final WindowDesktop desktop = new WindowDesktop(this);
     /// Stable identity independent of HWND reuse.
