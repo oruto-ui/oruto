@@ -144,4 +144,20 @@ class Software3dRasterizerTest {
         assertEquals(0xffffffff, frame(Color.BLACK, near, white)[0]);
         assertEquals(0xff0000ff, frame(Color.BLACK, blue, white, near)[0]);
     }
+
+    /// Reusing a scene must still use the new aspect and the current frame's clear color.
+    @Test
+    void preparationLifetime() {
+        var renderer = new Software3dRasterizer();
+        var node = Node3d.of("quad", quad(false), material(Color.WHITE, false), Mat4.IDENTITY);
+        var scene = new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));
+        int[] square = renderer.render(scene, 8, 8);
+        int[] wide = renderer.render(scene, 16, 8);
+        assertEquals(0x000000ff, wide[0]);
+        assertEquals(0xffffffff, wide[5]);
+        assertArrayEquals(wide, renderer.render(scene, 16, 8));
+        var empty = new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.TRANSPARENT, List.of());
+        assertArrayEquals(new int[128], renderer.render(empty, 16, 8));
+        assertArrayEquals(square, renderer.render(scene, 8, 8));
+    }
 }

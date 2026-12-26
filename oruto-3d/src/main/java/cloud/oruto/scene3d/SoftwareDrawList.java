@@ -1,0 +1,143 @@
+package cloud.oruto.scene3d;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.scene3d.math.Aabb;
+import cloud.oruto.scene3d.math.Mat4;
+import cloud.oruto.scene3d.math.Vec3;
+import cloud.oruto.spi.gpu.GpuDepthState;
+import java.lang.ref.WeakReference;
+import java.util.Arrays;
+import java.util.List;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Reusable visibility and shading data for one immutable scene and viewport aspect.
+@NotNullByDefault
+final class SoftwareDrawList {
+    /// The renderer does not own the meshes, textures or user data of a previous frame.
+    private @Nullable WeakReference<Scene3d> prepared;
+    /// Camera projection aspect used by the cached matrices.
+    private float preparedAspect;
+    /// Number of visible node indices.
+    int count;
+    /// Packed premultiplied sRGB clear color.
+    int clear;
+    /// Frame-invariant linear lighting colors.
+    Color key = Color.BLACK, sky = Color.BLACK, ground = Color.BLACK;
+    /// Directions used by two-sided shading and specular lighting.
+    Vec3 view = Vec3.UNIT_Z, half = Vec3.UNIT_Z;
+    /// Linear base color indexed by scene node.
+    @Nullable Color[] tints = new Color[16];
+    /// Opaque indices at the front and depth-sorted translucent indices at the back.
+    long[] order = new long[16];
+    /// Clip transforms indexed by scene node, including the current viewport aspect.
+    @Nullable Mat4[] transforms = new Mat4[16];
+    /// Conservative normalized depth intervals for reorderable opaque nodes.
+    private float[] near = new float[16], far = new float[16];
+
+    /// Rebuilds only when the scene snapshot or projection changes.
+    void prepare(Scene3d scene, float aspect) {
+        if (prepared != null && prepared.refersTo(scene) && preparedAspect == aspect) return;
+        prepared = null;
+        clear = scene.backgroundColor().toPremultipliedRgba8();
+        Camera3d camera = scene.camera();
+        Mat4 vp = camera.viewProjectionMatrix(aspect);
+        Vec3 camPos = camera.position();
+
+        List<Node3d> nodes = scene.nodes();
+        int opaque = 0, translucent = nodes.size();
+        if (order.length < nodes.size()) {
+            order = new long[nodes.size()];
+            transforms = new Mat4[nodes.size()];
+            tints = new Color[nodes.size()];
+            near = new float[nodes.size()];
+            far = new float[nodes.size()];
+        }
+        for (int i = 0; i < nodes.size(); i++) {
+            Node3d node = nodes.get(i);
+            if (!node.visible() || node.mesh().indexCount() == 0) continue;
+            var mvp = vp.multiply(node.transform());
+            if (outside(node.mesh().bounds(), mvp, i)) continue;
+            transforms[i] = mvp;
+            tints[i] = node.material().baseColor().toLinearSrgb();
+            if (node.material().transparent()) {
+                float distance = distanceSquared(node, camPos);
+                // Nonnegative float bits sort by distance. The original index breaks ties stably.
+                order[--translucent] = ((long) ~Float.floatToIntBits(distance) << 32) | i;
+            } else {
+                int at = opaque;
+                if (GpuDepthState.READ_WRITE_LESS.equals(node.material().depthState())) {
+                    // A bounded insertion window avoids quadratic sorting on large node lists.
+                    int start = Math.max(0, opaque - 64);
+                    while (at > start && far[i] + 1e-5f < near[(int) order[at - 1]]) {
+                        order[at] = order[at - 1];
+                        at--;
+                    }
+                } else {
+                    // Disabled testing, overlays and custom comparisons are ordering barriers.
+                    near[i] = Float.NEGATIVE_INFINITY;
+                }
+                order[at] = i;
+                opaque++;
+            }
+        }
+        Arrays.sort(order, translucent, nodes.size());
+        System.arraycopy(order, translucent, order, opaque, nodes.size() - translucent);
+        count = opaque + nodes.size() - translucent;
+
+        LightRig3d lights = scene.lights();
+        key = lights.keyColor().toLinearSrgb();
+        sky = lights.ambientSky().toLinearSrgb();
+        ground = lights.ambientGround().toLinearSrgb();
+        Vec3 lightDir = lights.keyDirection();
+        Vec3 vdRaw = camera.position().sub(camera.target()).normalized();
+        view = vdRaw.lengthSquared() < 0.5f ? Vec3.UNIT_Z : vdRaw;
+        half = lightDir.add(view).normalized();
+        preparedAspect = aspect;
+        prepared = new WeakReference<>(scene);
+    }
+
+    /// Bounds a clip-space coordinate over an axis-aligned mesh box.
+    private static float bound(Aabb box, float a, float b, float c, float d, boolean high) {
+        Vec3 lo = box.min(), hi = box.max();
+        return a * ((a >= 0) == high ? hi.x() : lo.x())
+                + b * ((b >= 0) == high ? hi.y() : lo.y())
+                + c * ((c >= 0) == high ? hi.z() : lo.z()) + d;
+    }
+
+    /// Matches world-box center sorting without constructing intermediate boxes for affine transforms.
+    private static float distanceSquared(Node3d node, Vec3 eye) {
+        var m = node.transform();
+        var b = node.mesh().bounds();
+        if (m.m30 == 0 && m.m31 == 0 && m.m32 == 0 && m.m33 == 1 && !b.isEmpty()) {
+            float x = (bound(b, m.m00, m.m01, m.m02, m.m03, false)
+                    + bound(b, m.m00, m.m01, m.m02, m.m03, true)) * 0.5f - eye.x();
+            float y = (bound(b, m.m10, m.m11, m.m12, m.m13, false)
+                    + bound(b, m.m10, m.m11, m.m12, m.m13, true)) * 0.5f - eye.y();
+            float z = (bound(b, m.m20, m.m21, m.m22, m.m23, false)
+                    + bound(b, m.m20, m.m21, m.m22, m.m23, true)) * 0.5f - eye.z();
+            float d = x * x + y * y + z * z;
+            if (Float.isFinite(d)) return d;
+        }
+        return node.worldBounds().center().sub(eye).lengthSquared();
+    }
+
+    /// Rejects boxes wholly outside the canonical clip volume, including nodes behind the eye.
+    private boolean outside(Aabb box, Mat4 m, int i) {
+        float w = bound(box, m.m30, m.m31, m.m32, m.m33, true);
+        if (w <= 1e-5f) return true;
+        // Leave contacts and rounding-sensitive cases to per-primitive clipping.
+        float limit = w + 8 * Math.ulp(w);
+        float maxZ = bound(box, m.m20, m.m21, m.m22, m.m23, true);
+        float minZ = bound(box, m.m20, m.m21, m.m22, m.m23, false);
+        if (maxZ < 0 || minZ > limit
+                || bound(box, m.m00, m.m01, m.m02, m.m03, true) < -limit
+                || bound(box, m.m00, m.m01, m.m02, m.m03, false) > limit
+                || bound(box, m.m10, m.m11, m.m12, m.m13, true) < -limit
+                || bound(box, m.m10, m.m11, m.m12, m.m13, false) > limit) return true;
+        float minW = bound(box, m.m30, m.m31, m.m32, m.m33, false);
+        near[i] = minZ <= 0 ? 0 : minZ / w;
+        far[i] = minW <= 1e-5f ? 1 : Math.min(1, maxZ / minW);
+        return false;
+    }
+}
