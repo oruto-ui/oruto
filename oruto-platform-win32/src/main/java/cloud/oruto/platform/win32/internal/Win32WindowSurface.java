@@ -65,22 +65,20 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
             switch (placement) {
                 case WindowInitialPlacement.Standard s when s.kind() == WindowInitialPlacement.Kind.SYSTEM_DEFAULT -> {}
                 case WindowInitialPlacement.Standard s when s.kind() == WindowInitialPlacement.Kind.CENTER_PRIMARY -> {
-                    monitor = MonitorFromPoint.exactPointer(packPoint(0, 0), 1);
+                    monitor = MonitorFromPoint.exactPointer(temp.allocate(Win32Abi.POINT_LAYOUT), 1);
                     dpi = monitorDpi(monitor, temp, systemDpi);
                 }
                 case WindowInitialPlacement.Standard _ -> {
-                    var cursor = temp.allocate(8, 4);
-                    long pt = GetCursorPos.exactInt(cursor) != 0
-                            ? packPoint(cursor.get(JAVA_INT, 0), cursor.get(JAVA_INT, 4))
-                            : packPoint(0, 0);
-                    monitor = MonitorFromPoint.exactPointer(pt, 1);
+                    var cursor = temp.allocate(Win32Abi.POINT_LAYOUT);
+                    if (GetCursorPos.exactInt(cursor) == 0) cursor.fill((byte) 0);
+                    monitor = MonitorFromPoint.exactPointer(cursor, 1);
                     dpi = monitorDpi(monitor, temp, systemDpi);
                 }
                 case WindowInitialPlacement.Explicit explicit -> {
                     float sysScale = systemDpi / 96f;
                     int estX = Math.round(explicit.logicalOrigin().x() * sysScale);
                     int estY = Math.round(explicit.logicalOrigin().y() * sysScale);
-                    monitor = MonitorFromPoint.exactPointer(packPoint(estX, estY), 1);
+                    monitor = MonitorFromPoint.exactPointer(temp.allocateFrom(JAVA_INT, estX, estY), 1);
                     dpi = monitorDpi(monitor, temp, systemDpi);
                 }
             }
@@ -280,7 +278,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         var request = pendingReset;
         if (request != null) request.run();
         try (var arena = Arena.ofConfined()) {
-            PeekMessageW.exactInt(arena.allocate(48, 8), NULL, 0, 0, 0);
+            PeekMessageW.exactInt(arena.allocate(Win32Abi.CURRENT.msg), NULL, 0, 0, 0);
         }
     }
 

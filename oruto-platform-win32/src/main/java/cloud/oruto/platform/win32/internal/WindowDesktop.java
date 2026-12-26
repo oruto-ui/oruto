@@ -60,11 +60,11 @@ public final class WindowDesktop implements CursorCapability, DropTargetCapabili
         window.requireLive();
         current = java.util.Objects.requireNonNull(shape);
         try (var arena = Arena.ofConfined()) {
-            var point = arena.allocate(8, 8);
+            var point = arena.allocate(Win32Abi.POINT_LAYOUT);
             if (GetCursorPos.exactInt(point) == 0) return;
             long capture = GetCapture.pointer().address();
             if (capture != window.hwnd.address()
-                    && WindowFromPoint.pointer(point.get(JAVA_LONG, 0)).address() != window.hwnd.address()) return;
+                    && WindowFromPoint.pointer(point).address() != window.hwnd.address()) return;
             if (capture == window.hwnd.address()) {
                 setCursorMessage(1);
                 return;

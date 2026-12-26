@@ -27,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 import static cloud.oruto.platform.win32.internal.Call.*;
+import static cloud.oruto.platform.win32.internal.Win32Abi.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
@@ -169,13 +170,15 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         try {
             var method = MethodHandles.lookup().findVirtual(Win32EventLoop.class, "procedure",
                     MethodType.methodType(long.class, MemorySegment.class, int.class, long.class, long.class));
-            var stub = Linker.nativeLinker().upcallStub(method.bindTo(this), PROCEDURE, arena);
-            var wc = arena.allocate(80, 8);
-            wc.set(JAVA_INT, 0, 80);
-            wc.set(ADDRESS, 8, stub);
-            wc.set(ADDRESS, 24, instance);
-            wc.set(ADDRESS, 40, LoadCursorW.handle(NULL, MemorySegment.ofAddress(32512)));
-            wc.set(ADDRESS, 64, className);
+            var stub = Linker.nativeLinker().upcallStub(MethodHandles.explicitCastArguments(
+                    method.bindTo(this), PROCEDURE.toMethodType()), PROCEDURE, arena);
+            var layout = CURRENT.wndClass;
+            var wc = arena.allocate(layout);
+            wc.set(JAVA_INT, 0, (int) layout.byteSize());
+            wc.set(ADDRESS, offset(layout, "lpfnWndProc"), stub);
+            wc.set(ADDRESS, offset(layout, "hInstance"), instance);
+            wc.set(ADDRESS, offset(layout, "hCursor"), LoadCursorW.handle(NULL, MemorySegment.ofAddress(32512)));
+            wc.set(ADDRESS, offset(layout, "lpszClassName"), className);
             RegisterClassExW.check(wc);
         } catch (NoSuchMethodException | IllegalAccessException failure) {
             throw new IllegalStateException(failure);
@@ -282,6 +285,10 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
 
     /// Guards even nested entries during CreateWindowExW and DestroyWindow.
     private long procedure(MemorySegment hwnd, int message, long wParam, long lParam) {
+        if (CURRENT.ptrSize == 4) {
+            wParam &= 0xffff_ffffL;
+            lParam &= 0xffff_ffffL;
+        }
         callbackDepth++;
         try {
             if (message == 0x0218 && hwnd.address() == monitorWindow.address() && (wParam == 10 || wParam == 0x8013)) {
@@ -439,7 +446,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private void serviceMessages(MemorySegment msg, int last) {
         for (int n = 0; n < SYSTEM_BURST && !exitRequested; n++) {
             if (PeekMessageW.exactInt(msg, NULL, 0, last, 1) == 0) return;
-            if (msg.get(JAVA_INT, 8) == 0x0012) { // WM_QUIT bypasses the filter.
+            if (msg.get(JAVA_INT, CURRENT.ptrSize) == 0x0012) { // WM_QUIT bypasses the filter.
                 exitRequested = true;
                 return;
             }
@@ -455,7 +462,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         if (running || closed) throw new IllegalStateException("Cannot enter message pump");
         running = true;
         try (var temp = Arena.ofConfined()) {
-            var msg = temp.allocate(48, 8);
+            var msg = temp.allocate(CURRENT.msg);
             while (!exitRequested) {
                 if (!frames.isEmpty()) {
                     // Let user32 dispatch pending input and activation work without a message range filter.
@@ -466,7 +473,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                 int status = GetMessageW.exactInt(msg, NULL, 0, 0);
                 if (status < 0) throw new IllegalStateException("GetMessageW failed");
                 if (status == 0) break;
-                boolean task = msg.get(JAVA_INT, 8) == WAKEUP && msg.get(ADDRESS, 0).address() == mailbox.address();
+                boolean task = msg.get(JAVA_INT, CURRENT.ptrSize) == WAKEUP && msg.get(ADDRESS, 0).address() == mailbox.address();
                 TranslateMessage.exactInt(msg);
                 DispatchMessageW.exactLong(msg);
                 if (task && frames.isEmpty()) serviceMessages(msg, SYSTEM_LAST);
@@ -504,7 +511,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         if (appearance != null) appearance.setListener(null);
         for (var window : windows.values().toArray(Win32Surface[]::new)) window.close();
         try (var temp = Arena.ofConfined()) {
-            var msg = temp.allocate(48, 8);
+            var msg = temp.allocate(CURRENT.msg);
             while (PeekMessageW.exactInt(msg, mailbox, 0, 0, 1) != 0) {
                 DispatchMessageW.exactLong(msg);
             }

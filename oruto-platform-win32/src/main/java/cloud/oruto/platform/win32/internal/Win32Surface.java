@@ -246,8 +246,8 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             case 0x00A0 -> { // WM_NCMOUSEMOVE
                 if (!ncTracking) {
                     try (var temp = Arena.ofConfined()) {
-                        var req = temp.allocate(24, 8);
-                        req.set(JAVA_INT, 0, 24);
+                        var req = temp.allocate(Win32Abi.CURRENT.track);
+                        req.set(JAVA_INT, 0, (int) req.byteSize());
                         req.set(JAVA_INT, 4, 0x12); // TME_NONCLIENT | TME_LEAVE
                         req.set(ADDRESS, 8, hwnd);
                         ncTracking = TrackMouseEvent.number(req) != 0;
@@ -269,7 +269,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     /// Validates the update region even if a client callback fails.
     final void paint(MemorySegment target) {
         try (var temp = Arena.ofConfined()) {
-            var paint = temp.allocate(72, 8);
+            var paint = temp.allocate(Win32Abi.CURRENT.paint);
             var dc = BeginPaint.handle(target, paint);
             try {
                 if (target.address() != presentationHandle().address()) return;

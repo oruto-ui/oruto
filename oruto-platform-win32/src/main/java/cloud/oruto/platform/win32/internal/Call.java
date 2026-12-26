@@ -7,6 +7,8 @@ import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import static cloud.oruto.platform.win32.internal.Win32Abi.*;
 import java.util.LinkedHashSet;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -15,7 +17,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 import static java.lang.foreign.ValueLayout.*;
 
-/// Win64 calling conventions. Descriptors are portable to build hosts without Windows libraries.
+/// Windows calling conventions. Descriptors are portable to build hosts without Windows libraries.
 @NotNullByDefault
 enum Call {
     /// Locks the current window station's clipboard.
@@ -75,13 +77,13 @@ enum Call {
     /// Reads a registered format name.
     GetClipboardFormatNameW(JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT),
     /// Creates a movable memory object.
-    GlobalAlloc(ADDRESS, JAVA_INT, JAVA_LONG),
+    GlobalAlloc(ADDRESS, JAVA_INT, PTR_INT),
     /// Pins a memory object.
     GlobalLock(ADDRESS, ADDRESS),
     /// Unpins a memory object.
     GlobalUnlock(JAVA_INT, ADDRESS),
     /// Measures an allocation in bytes.
-    GlobalSize(JAVA_LONG, ADDRESS),
+    GlobalSize(PTR_INT, ADDRESS),
     /// Disposes memory before ownership transfer.
     GlobalFree(ADDRESS, ADDRESS),
     /// Returns the calling thread identifier.
@@ -99,7 +101,7 @@ enum Call {
     /// Binds the calling thread to a desktop before creating windows.
     SetThreadDesktop(JAVA_INT, ADDRESS),
     /// Publishes a UI Automation provider for WM_GETOBJECT.
-    UiaReturnRawElementProvider(JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_LONG, ADDRESS),
+    UiaReturnRawElementProvider(PTR_INT, ADDRESS, PTR_INT, PTR_INT, ADDRESS),
     /// Retrieves the default HWND provider.
     UiaHostProviderFromHwnd(JAVA_INT, ADDRESS, ADDRESS),
     /// Broadcasts a provider event.
@@ -137,7 +139,7 @@ enum Call {
     /// Destroys a window on its owner thread.
     DestroyWindow(JAVA_INT, ADDRESS),
     /// Implements default system message behavior.
-    DefWindowProcW(JAVA_LONG, ADDRESS, JAVA_INT, JAVA_LONG, JAVA_LONG),
+    DefWindowProcW(PTR_INT, ADDRESS, JAVA_INT, PTR_INT, PTR_INT),
     /// Blocks waiting for a thread message.
     GetMessageW(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT),
     /// Removes a queued message without blocking.
@@ -145,9 +147,9 @@ enum Call {
     /// Generates character messages.
     TranslateMessage(JAVA_INT, ADDRESS),
     /// Routes a message to the native callback.
-    DispatchMessageW(JAVA_LONG, ADDRESS),
+    DispatchMessageW(PTR_INT, ADDRESS),
     /// Queues a message without waiting.
-    PostMessageW(JAVA_INT, ADDRESS, JAVA_INT, JAVA_LONG, JAVA_LONG),
+    PostMessageW(JAVA_INT, ADDRESS, JAVA_INT, PTR_INT, PTR_INT),
     /// Terminates the current message pump.
     PostQuitMessage(null, JAVA_INT),
     /// Sets a window's visual state.
@@ -159,7 +161,7 @@ enum Call {
     /// Applies physical outer bounds.
     SetWindowPos(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT),
     /// Delivers a synchronous message to a host window.
-    SendMessageW(JAVA_LONG, ADDRESS, JAVA_INT, JAVA_LONG, JAVA_LONG),
+    SendMessageW(PTR_INT, ADDRESS, JAVA_INT, PTR_INT, PTR_INT),
     /// Borrows the current input method context.
     ImmGetContext(ADDRESS, ADDRESS),
     /// Returns a borrowed input method context.
@@ -203,14 +205,14 @@ enum Call {
     ScreenToClient(JAVA_INT, ADDRESS, ADDRESS),
     /// Selects a window's nearest monitor.
     MonitorFromWindow(ADDRESS, ADDRESS, JAVA_INT),
-    /// Selects the monitor containing a packed screen-space `POINT`.
-    MonitorFromPoint(ADDRESS, JAVA_LONG, JAVA_INT),
+    /// Selects the monitor containing a screen-space `POINT`.
+    MonitorFromPoint(ADDRESS, POINT_LAYOUT, JAVA_INT),
     /// Retrieves a window with the specified relationship to a given window.
     GetWindow(ADDRESS, ADDRESS, JAVA_INT),
     /// Reads the physical monitor work area.
     GetMonitorInfoW(JAVA_INT, ADDRESS, ADDRESS),
     /// Enumerates attached monitors.
-    EnumDisplayMonitors(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG),
+    EnumDisplayMonitors(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, PTR_INT),
     /// Effective monitor DPI.
     GetDpiForMonitor(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS),
     /// Outer window coordinates.
@@ -250,9 +252,9 @@ enum Call {
     /// Distinguishes an empty paint region from a failed copy.
     GetClipBox(JAVA_INT, ADDRESS, ADDRESS),
     /// Schedules a deferred capped frame request.
-    SetTimer(JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, ADDRESS),
+    SetTimer(PTR_INT, ADDRESS, PTR_INT, JAVA_INT, ADDRESS),
     /// Retires a window-local timer.
-    KillTimer(JAVA_INT, ADDRESS, JAVA_LONG),
+    KillTimer(JAVA_INT, ADDRESS, PTR_INT),
     /// Sets the cursor for the active input queue.
     SetCursor(ADDRESS, ADDRESS),
     /// Gets the mouse position on the desktop.
@@ -272,15 +274,15 @@ enum Call {
     /// Native context menu.
     CreatePopupMenu(ADDRESS),
     /// Appends a command.
-    AppendMenuW(JAVA_INT, ADDRESS, JAVA_INT, JAVA_LONG, ADDRESS),
+    AppendMenuW(JAVA_INT, ADDRESS, JAVA_INT, PTR_INT, ADDRESS),
     /// Activates the popup owner.
     SetForegroundWindow(JAVA_INT, ADDRESS),
     /// Returns the selected command.
     TrackPopupMenuEx(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS),
     /// Releases a popup menu.
     DestroyMenu(JAVA_INT, ADDRESS),
-    /// Finds the topmost window under a packed Win64 POINT.
-    WindowFromPoint(ADDRESS, JAVA_LONG),
+    /// Finds the topmost window under a Windows POINT.
+    WindowFromPoint(ADDRESS, POINT_LAYOUT),
     /// Reads a registry value with type constraints.
     RegGetValueW(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// Opens the system font link registry key for enumeration.
@@ -310,10 +312,10 @@ enum Call {
     /// Resolves an initial directory as a shell item.
     SHCreateItemFromParsingName(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
 
-    /// Win64 MONITORENUMPROC callback signature.
-    static final FunctionDescriptor MONITOR = FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG);
+    /// Windows MONITORENUMPROC callback signature.
+    static final FunctionDescriptor MONITOR = FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, PTR_INT);
     /// Window procedure.
-    static final FunctionDescriptor PROCEDURE = FunctionDescriptor.of(JAVA_LONG, ADDRESS, JAVA_INT, JAVA_LONG, JAVA_LONG);
+    static final FunctionDescriptor PROCEDURE = FunctionDescriptor.of(PTR_INT, ADDRESS, JAVA_INT, PTR_INT, PTR_INT);
 
     /// Exact layout shared by the native linker and AOT metadata.
     private final FunctionDescriptor descriptor;
@@ -362,7 +364,9 @@ enum Call {
             var handles = new MethodHandle[calls.length];
             for (var call : calls) {
                 if ((call == GetDpiForMonitor || call.name().startsWith("HidP_")) && symbols.find(call.name()).isEmpty()) continue;
-                handles[call.ordinal()] = linker.downcallHandle(symbols.find(call.name()).orElseThrow(), call.descriptor);
+                var nativeCall = linker.downcallHandle(symbols.find(call.name()).orElseThrow(), call.descriptor);
+                handles[call.ordinal()] = ADDRESS.byteSize() == 8 ? nativeCall
+                        : MethodHandles.explicitCastArguments(nativeCall, signature(call.descriptor, JAVA_LONG).toMethodType());
             }
             return handles;
         }
@@ -396,7 +400,8 @@ enum Call {
 
     /// Invokes a function returning a pointer-sized integer.
     long result(Object... arguments) {
-        return (long) invoke(arguments);
+        long value = (long) invoke(arguments);
+        return this == GlobalSize && ADDRESS.byteSize() == 4 ? Integer.toUnsignedLong((int) value) : value;
     }
 
     /// Requires a nonzero Win32 success code.
@@ -416,16 +421,30 @@ enum Call {
         return value;
     }
 
+    /// Replaces only pointer-sized scalars. Native pointers keep their address carrier.
+    private static FunctionDescriptor signature(FunctionDescriptor shape, MemoryLayout width) {
+        var args = shape.argumentLayouts().stream().map(a -> a.equals(PTR_INT) ? width : a).toArray(MemoryLayout[]::new);
+        var result = shape.returnLayout().orElse(null);
+        return result == null ? FunctionDescriptor.ofVoid(args)
+                : FunctionDescriptor.of(result.equals(PTR_INT) ? width : result, args);
+    }
+
+    /// Both data models share one architecture-independent Native Image manifest.
+    private static void add(java.util.Set<String> entries, FunctionDescriptor shape) {
+        entries.add(entry(signature(shape, JAVA_LONG)));
+        entries.add(entry(signature(shape, JAVA_INT)));
+    }
+
     /// Produces the canonical GraalVM metadata from the actual FFM contracts.
     static String metadata() {
         var downcalls = new LinkedHashSet<String>();
-        for (var call : values()) downcalls.add(entry(call.descriptor));
+        for (var call : values()) add(downcalls, call.descriptor);
         downcalls.add(entry(Win32XInput.STATE));
         downcalls.add(entry(Win32XInput.BATTERY));
         for (var method : DialogMethod.values()) downcalls.add(entry(method.signature));
         var upcalls = new LinkedHashSet<String>();
-        upcalls.add(entry(PROCEDURE));
-        upcalls.add(entry(MONITOR));
+        add(upcalls, PROCEDURE);
+        add(upcalls, MONITOR);
         for (var method : UiaMethod.values()) {
             upcalls.add(entry(method.signature));
             downcalls.add(entry(method.signature));
@@ -443,9 +462,13 @@ enum Call {
 
     /// Maps exact Java layouts to canonical C names on Windows.
     private static String type(MemoryLayout layout) {
+        if (layout instanceof java.lang.foreign.StructLayout group) {
+            return group.memberLayouts().stream().map(Call::type).map(t -> t.substring(1, t.length() - 1))
+                    .collect(Collectors.joining(", ", "\"struct(", ")\""));
+        }
+        if (layout instanceof java.lang.foreign.ValueLayout.OfInt) return "\"int\"";
         if (layout.equals(ADDRESS)) return "\"void*\"";
         if (layout.equals(JAVA_BYTE)) return "\"char\"";
-        if (layout.equals(JAVA_INT)) return "\"int\"";
         if (layout.equals(JAVA_LONG)) return "\"long long\"";
         if (layout.equals(JAVA_SHORT)) return "\"short\"";
         if (layout.equals(JAVA_DOUBLE)) return "\"double\"";
@@ -458,13 +481,8 @@ enum Call {
                 .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
     }
 
-    /// Packs a Win32 `POINT` passed by value into one 64-bit register.
-    static long packPoint(int x, int y) {
-        return (x & 0xFFFF_FFFFL) | ((long) y << 32);
-    }
-
     /// Fixed signature for `MonitorFromPoint(POINT, DWORD)`.
-    MemorySegment exactPointer(long a0, int a1) {
+    MemorySegment exactPointer(MemorySegment a0, int a1) {
         try {
             return (MemorySegment) Libraries.EXACT[ordinal()].invokeExact(a0, a1);
         } catch (Throwable failure) {

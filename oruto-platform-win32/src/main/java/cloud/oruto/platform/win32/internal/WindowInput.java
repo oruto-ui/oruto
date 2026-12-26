@@ -120,8 +120,8 @@ final class WindowInput {
                 if (buttons != 0 && (wParam & MOUSE_BUTTONS) == 0) cancel(listener);
                 if (!tracking) {
                     try (var temp = Arena.ofConfined()) {
-                        var request = temp.allocate(24, 8);
-                        request.set(JAVA_INT, 0, 24);
+                        var request = temp.allocate(Win32Abi.CURRENT.track);
+                        request.set(JAVA_INT, 0, (int) request.byteSize());
                         request.set(JAVA_INT, 4, 2);
                         request.set(ADDRESS, 8, window.hwnd);
                         tracking = TrackMouseEvent.number(request) != 0;

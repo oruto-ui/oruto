@@ -42,7 +42,8 @@ final class Win32Displays implements DisplayTopologyCapability {
             // Keep the callback signature constant so Native Image can resolve the target at build time.
             var callback = MethodHandles.lookup().findVirtual(Win32Displays.class, "monitor",
                     MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class, long.class));
-            var stub = Linker.nativeLinker().upcallStub(callback.bindTo(this), MONITOR, arena);
+            var stub = Linker.nativeLinker().upcallStub(MethodHandles.explicitCastArguments(
+                    callback.bindTo(this), MONITOR.toMethodType()), MONITOR, arena);
             if (EnumDisplayMonitors.number(NULL, NULL, stub, 0L) == 0)
                 throw new IllegalStateException("Monitor enumeration failed", failure);
         } catch (NoSuchMethodException | IllegalAccessException error) {
