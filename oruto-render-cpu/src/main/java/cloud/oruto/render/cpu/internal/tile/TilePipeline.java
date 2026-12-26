@@ -214,22 +214,14 @@ public final class TilePipeline {
         return Math.min(t.border[i] * t.scale[i], Sdf.cover(0.5 - distance * t.scale[i]));
     }
 
+    /// Scanline integration state for the active shadow.
+    private final Sdf.Shadow shadow = new Sdf.Shadow();
+
     /// Subtracts the original box for outer shadows and confines inner shadows to it.
     private float shadow(int i, double u, double v, float original) {
         boolean inner = t.inset[i];
         if (inner ? original == 0 : original == 1) return 0;
-        double pad = inner ? -t.spread[i] : t.spread[i];
-        double w = t.w[i] + 2 * pad, h = t.h[i] + 2 * pad;
-        double tl = Math.max(0, t.tl[i] + pad), tr = Math.max(0, t.tr[i] + pad);
-        double br = Math.max(0, t.br[i] + pad), bl = Math.max(0, t.bl[i] + pad);
-        double scale = 1.0;
-        if (tl + tr > w) scale = Math.min(scale, w / (tl + tr));
-        if (bl + br > w) scale = Math.min(scale, w / (bl + br));
-        if (tl + bl > h) scale = Math.min(scale, h / (tl + bl));
-        if (tr + br > h) scale = Math.min(scale, h / (tr + br));
-        scale = Math.max(0, scale);
-        float blurred = Sdf.blur(u - t.ox[i] + pad, v - t.oy[i] + pad, w, h,
-                tl * scale, tr * scale, br * scale, bl * scale, t.blur[i] * 0.5, t.scale[i]);
+        float blurred = shadow.coverage(u - t.ox[i], v - t.oy[i]);
         return inner ? (1 - blurred) * original : blurred * (1 - original);
     }
 
@@ -567,6 +559,10 @@ public final class TilePipeline {
             t.strips.copy(t.first[i], t.last[i], x0 * 3 - 1, y0, stride, height, subpixels);
         } else if (vector) t.strips.copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
         if (tag == IMAGE) sampler.bind(t, i);
+        if (tag == SHADOW) {
+            shadow.prepare(t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
+                    t.inset[i] ? -t.spread[i] : t.spread[i], t.blur[i] * 0.5, t.scale[i]);
+        }
         float glyphStrength = 0f;
         boolean fixedGlyphStrength = false;
         if (t.glyphSize[i] > 0 && t.paint[i].samples.length == 4) {

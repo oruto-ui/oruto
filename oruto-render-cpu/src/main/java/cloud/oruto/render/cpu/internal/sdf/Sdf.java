@@ -67,28 +67,92 @@ public final class Sdf {
         return y >= r ? 0 : r - Math.sqrt(Math.max(0, y*(2*r-y)));
     }
 
-    /// Integrates horizontal Gaussian spans with vertical quadrature near curved edges.
-    public static float blur(double x, double y, double w, double h, double tl, double tr,
-                             double br, double bl, double sigma, double scale) {
-        if (w <= 0 || h <= 0) return 0;
-        double d = distance(x, y, w, h, tl, tr, br, bl);
-        if (sigma == 0) return cover(0.5 - d*scale);
-        if (d >= 4*sigma) return 0;
-        if (d <= -4*sigma) return 1;
-        double lo = Math.max(0, y - 4*sigma), hi = Math.min(h, y + 4*sigma);
-        double vertical = cdf((h-y)/sigma) - cdf(-y/sigma);
-        if ((lo >= Math.max(tl, tr) && h-hi >= Math.max(bl, br))
-                || (x >= Math.max(tl, bl) + 4*sigma && w-x >= Math.max(tr, br) + 4*sigma)) {
-            return cover(vertical * (cdf((w-x)/sigma) - cdf(-x/sigma)));
+    /// Scanline workspace for a rounded shadow with signed spread.
+    @NotNullByDefault
+    public static final class Shadow {
+        /// Normalized silhouette in local coordinates.
+        private double w, h, tl, tr, br, bl;
+        /// Signed spread, Gaussian deviation and device scale.
+        private double pad, sigma, scale;
+        /// Local row and its integration limits.
+        private double row, lo, hi;
+        /// Whether corners are outside the vertical integration band.
+        private boolean straight;
+        /// Cached vertical coverage for the unrounded span.
+        private double vertical;
+        /// Whether the corner quadrature has been sampled for this row.
+        private boolean sampled;
+        /// Horizontal limits and weights of the eight Gaussian slices.
+        private final double[] left = new double[8], right = new double[8], weight = new double[8];
+
+        /// Creates reusable storage for one active shadow.
+        public Shadow() {}
+
+        /// Prepares the spread-adjusted silhouette for subsequent coverage queries.
+        public void prepare(double width, double height, double ul, double ur, double lr, double ll,
+                            double spread, double deviation, double deviceScale) {
+            pad = spread;
+            sigma = deviation;
+            scale = deviceScale;
+            w = width + 2 * pad;
+            h = height + 2 * pad;
+            tl = Math.max(0, ul + pad);
+            tr = Math.max(0, ur + pad);
+            br = Math.max(0, lr + pad);
+            bl = Math.max(0, ll + pad);
+            double k = 1;
+            if (tl + tr > w) k = Math.min(k, w / (tl + tr));
+            if (bl + br > w) k = Math.min(k, w / (bl + br));
+            if (tl + bl > h) k = Math.min(k, h / (tl + bl));
+            if (tr + br > h) k = Math.min(k, h / (tr + br));
+            k = Math.max(0, k);
+            tl *= k;
+            tr *= k;
+            br *= k;
+            bl *= k;
+            row = Double.NaN;
         }
-        double sum = 0, prev = cdf((lo-y)/sigma);
-        for (int i = 0; i < 8; i++) {
-            double v = lo + (hi-lo)*(i+0.5)/8;
-            double l = inset(tl, v) + inset(bl, h-v), r = w - inset(tr, v) - inset(br, h-v);
-            double next = cdf((lo + (hi-lo)*(i+1)/8 - y)/sigma);
-            sum += (next-prev) * (cdf((r-x)/sigma) - cdf((l-x)/sigma));
-            prev = next;
+
+        /// Computes corner slices only for rows and columns where rounding matters.
+        private void sample() {
+            double prev = cdf((lo - row) / sigma);
+            for (int i = 0; i < 8; i++) {
+                double v = lo + (hi - lo) * (i + 0.5) / 8;
+                left[i] = inset(tl, v) + inset(bl, h - v);
+                right[i] = w - inset(tr, v) - inset(br, h - v);
+                double next = cdf((lo + (hi - lo) * (i + 1) / 8 - row) / sigma);
+                weight[i] = next - prev;
+                prev = next;
+            }
+            sampled = true;
         }
-        return cover(sum);
+
+        /// Returns Gaussian coverage at an offset-corrected local position.
+        public float coverage(double u, double v) {
+            if (w <= 0 || h <= 0) return 0;
+            double x = u + pad, y = v + pad;
+            double d = distance(x, y, w, h, tl, tr, br, bl);
+            if (sigma == 0) return cover(0.5 - d * scale);
+            if (d >= 4 * sigma) return 0;
+            if (d <= -4 * sigma) return 1;
+            if (y != row) {
+                row = y;
+                lo = Math.max(0, y - 4 * sigma);
+                hi = Math.min(h, y + 4 * sigma);
+                straight = lo >= Math.max(tl, tr) && h - hi >= Math.max(bl, br);
+                vertical = -1;
+                sampled = false;
+            }
+            if (straight || (x >= Math.max(tl, bl) + 4 * sigma && w - x >= Math.max(tr, br) + 4 * sigma)) {
+                if (vertical < 0) vertical = cdf((h - y) / sigma) - cdf(-y / sigma);
+                return cover(vertical * (cdf((w - x) / sigma) - cdf(-x / sigma)));
+            }
+            if (!sampled) sample();
+            double sum = 0;
+            for (int i = 0; i < 8; i++) {
+                sum += weight[i] * (cdf((right[i] - x) / sigma) - cdf((left[i] - x) / sigma));
+            }
+            return cover(sum);
+        }
     }
 }
