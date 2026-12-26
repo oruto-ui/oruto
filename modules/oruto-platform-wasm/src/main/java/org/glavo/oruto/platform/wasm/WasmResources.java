@@ -1,6 +1,7 @@
 package org.glavo.oruto.platform.wasm;
 
 import org.graalvm.webimage.api.JS;
+import org.graalvm.webimage.api.JSObject;
 import org.graalvm.webimage.api.JSString;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -19,7 +20,12 @@ public final class WasmResources {
     public static void fetch(String url, Consumer<byte[]> onLoad, Consumer<String> onError) {
         Objects.requireNonNull(onLoad);
         Objects.requireNonNull(onError);
-        request(JSString.of(Objects.requireNonNull(url)),
+        read(request(JSString.of(Objects.requireNonNull(url))), onLoad, onError);
+    }
+
+    /// Copies a browser promise's ArrayBuffer into a caller-owned byte array.
+    static void read(JSObject promise, Consumer<byte[]> onLoad, Consumer<String> onError) {
+        transfer(promise,
                 data -> onLoad.accept(data.asString().getBytes(StandardCharsets.ISO_8859_1)),
                 error -> onError.accept(error.asString()));
     }
@@ -48,12 +54,18 @@ public final class WasmResources {
             """)
     private static native void save(String filename, String mimeType, byte[] data);
 
-    /// Carries each octet in one code unit, bounding the argument count of fromCharCode.
-    @JS(args = {"url", "loaded", "failed"}, value = """
-            fetch(url).then(response => {
+    /// Rejects non-success responses before reading their contents.
+    @JS(args = {"url"}, value = """
+            return fetch(url).then(response => {
                 if (!response.ok) throw new Error(url + " (HTTP " + response.status + ")");
                 return response.arrayBuffer();
-            }).then(buffer => {
+            });
+            """)
+    private static native JSObject request(JSString url);
+
+    /// Carries each octet in one code unit, bounding the argument count of fromCharCode.
+    @JS(args = {"promise", "loaded", "failed"}, value = """
+            promise.then(buffer => {
                 const bytes = new Uint8Array(buffer);
                 const parts = [];
                 for (let i = 0; i < bytes.length; i += 8192)
@@ -61,5 +73,5 @@ public final class WasmResources {
                 return parts.join("");
             }).then(loaded, error => failed(String(error)));
             """)
-    private static native void request(JSString url, Consumer<JSString> loaded, Consumer<JSString> failed);
+    private static native void transfer(JSObject promise, Consumer<JSString> loaded, Consumer<JSString> failed);
 }
