@@ -105,7 +105,7 @@ class AotMetadataGuardrailsTest {
     void everyNativeBackendDeclaresForeignMetadata() throws IOException {
         Path root = repoRoot();
         String[] dirs = System.getProperty("oruto.backends").split(File.pathSeparator);
-        assertEquals(10, dirs.length, "Expected 10 native backend modules");
+        assertEquals(11, dirs.length, "Expected 11 native backend modules");
         for (String dir : dirs) {
             Path classesDir = Path.of(dir);
             String moduleName = readModuleName(classesDir);
