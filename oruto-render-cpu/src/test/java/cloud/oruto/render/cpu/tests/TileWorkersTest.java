@@ -1,0 +1,111 @@
+package cloud.oruto.render.cpu.tests;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.color.ColorSpace;
+import cloud.oruto.base.geometry.*;
+import cloud.oruto.render.cpu.*;
+import cloud.oruto.scene.*;
+import cloud.oruto.scene.tree.DisplayListNode;
+import cloud.oruto.scene.tree.Scene;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import static cloud.oruto.render.cpu.tests.RenderFixtures.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Ensures helper lanes preserve serial output and respect borrowed segment ownership.
+@NotNullByDefault
+class TileWorkersTest {
+    /// Large enough to share work, with partial tiles on both axes.
+    private static final int W = 385, H = 267;
+
+    /// Exercises independent layer stacks, vector paths, shadows, text and image sampling.
+    @Test
+    void sharedAndConfinedTargets() {
+        assertThrows(IllegalArgumentException.class, () -> new CpuRenderer(0));
+        var scene = cards(5);
+        var resources = CpuRendererSceneTest.resources();
+        var reference = MemorySegment.ofArray(new byte[480 * 240 * 4]);
+        new CpuRenderer(1).render(scene, target(reference, 480, 240), resources);
+        var renderer = new CpuRenderer(4);
+        try (var shared = Arena.ofShared(); var confined = Arena.ofConfined()) {
+            for (var data : new MemorySegment[]{shared.allocate(reference.byteSize()),
+                    confined.allocate(reference.byteSize()), MemorySegment.ofArray(new byte[480 * 240 * 4])}) {
+                var dst = target(data, 480, 240);
+                for (int i = 0; i < 4; i++) {
+                    data.fill((byte) i);
+                    renderer.render(scene, dst, resources);
+                    assertEquals(-1, reference.mismatch(data));
+                }
+                renderer.trimScratchMemory();
+            }
+        }
+    }
+
+    /// Shared filtering rectangles have a single owner even with non-aligned damage.
+    @Test
+    void sharedFilters() {
+        var list = DisplayList.record(c -> {
+            c.fillRect(new Rect(0, 0, W, H), Gradient.linear(0, 0, W, H, Color.WHITE, Color.BLACK));
+            c.withLayer(new LayerSpec(0.7f, BlendMode.SRC_OVER, new Rect(21, 16, 278, 144), 11), v ->
+                    v.fillRect(new Rect(78, 32, 56, 105), WHITE));
+            c.drawOpticalGlass(RoundedRect.of(102, 84, 231, 137, 5),
+                    OpticalGlassSpec.liquid(3, 12, 2, 0.2f, Color.TRANSPARENT));
+        });
+        var scene = Scene.of(1, new Size(W, H), 1, Color.WHITE, new DisplayListNode(1, Point.ZERO, list));
+        var serial = new CpuRenderer(1);
+        var parallel = new CpuRenderer(4);
+        int stride = W * 4 + 7;
+        byte[] expected = new byte[stride * H], actual = new byte[stride * H];
+        var a = CpuRenderTarget.of(MemorySegment.ofArray(expected), W, H, stride, CpuPixelFormat.BGRA8_UNORM,
+                CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+        var b = CpuRenderTarget.of(MemorySegment.ofArray(actual), W, H, stride, CpuPixelFormat.BGRA8_UNORM,
+                CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+        for (var damage : new Rect[]{new Rect(0, 0, W, H), new Rect(66, 3, 290, 202), new Rect(32, 20, 1, 1)}) {
+            a.segment().fill((byte) 123);
+            b.segment().fill((byte) 123);
+            serial.render(scene, a, RenderResources.EMPTY, damage);
+            parallel.render(scene, b, RenderResources.EMPTY, damage);
+            assertArrayEquals(expected, actual);
+        }
+    }
+
+    /// Source memory can be confined even when the destination is globally accessible.
+    @Test
+    void confinedSource() {
+        var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, W, H)));
+        var owner = Thread.currentThread();
+        try (var arena = Arena.ofConfined()) {
+            var source = new ImageView(arena.allocate(4).fill((byte) 255), 1, 1, 4, CpuPixelFormat.RGBA8_UNORM,
+                    CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+            var resources = new RenderResources(id -> {
+                assertSame(owner, Thread.currentThread());
+                return source;
+            }, GlyphOutlineResolver.EMPTY);
+            var data = new byte[W * H * 4];
+            new CpuRenderer(4).renderDisplayList(list, Color.BLACK, 1,
+                    target(MemorySegment.ofArray(data), W, H), resources);
+            for (byte b : data) assertEquals(255, b & 255);
+        }
+    }
+
+    /// Reading from the same backing array as the target retains serial processing order.
+    @Test
+    void aliasing() {
+        var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(32, 0, W - 32, H),
+                new Rect(0, 0, W - 32, H), ImageSampling.LINEAR, 1));
+        var initial = new byte[W * H * 4];
+        new java.util.Random(9242).nextBytes(initial);
+        assertArrayEquals(alias(initial.clone(), list, 1), alias(initial.clone(), list, 8));
+    }
+
+    /// Renders a shifted source from the same storage.
+    private static byte[] alias(byte[] bytes, DisplayList list, int lanes) {
+        var data = MemorySegment.ofArray(bytes);
+        var view = new ImageView(data, W, H, W * 4, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
+        new CpuRenderer(lanes).renderDisplayList(list, Color.BLACK, 1, target(data, W, H),
+                new RenderResources(id -> view, GlyphOutlineResolver.EMPTY));
+        return bytes;
+    }
+}

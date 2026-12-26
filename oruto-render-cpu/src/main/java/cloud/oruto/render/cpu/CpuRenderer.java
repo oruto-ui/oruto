@@ -8,11 +8,13 @@ import cloud.oruto.base.geometry.IntRect;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.render.cpu.internal.tile.TilePipeline;
 import cloud.oruto.scene.DisplayList;
+import cloud.oruto.scene.raster.RasterWorkers;
 import cloud.oruto.scene.tree.Scene;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Reusable single-threaded CPU renderer with linear-light image reconstruction.
+/// Reusable synchronous CPU renderer. Calls on one instance must not overlap.
+/// Large draws can use helper threads when all borrowed segments allow concurrent access.
 /// Bicubic image draws use an area prefilter on axes reduced by at least a factor of two.
 @SuppressWarnings("exports")
 @NotNullByDefault
@@ -20,10 +22,20 @@ public final class CpuRenderer {
     /// Reusable high-water workspaces.
     private SubpixelLayout order = SubpixelLayout.NONE;
     private GlyphHintingMode hinting = GlyphHintingMode.NONE;
-    private TilePipeline pipeline = new TilePipeline();
+    /// Requested maximum concurrency including the caller.
+    private final int parallelism;
+    /// Mutable scratch storage retained until trimmed.
+    private TilePipeline pipeline;
 
-    /// Creates a renderer with independent scratch storage.
+    /// Uses up to four rendering threads, bounded by the available processors.
     public CpuRenderer() {
+        this(RasterWorkers.recommended());
+    }
+
+    /// Requests a positive thread count, capped at eight. One confines all work to the caller.
+    public CpuRenderer(int parallelism) {
+        this.parallelism = parallelism;
+        pipeline = new TilePipeline(parallelism);
     }
 
     /// Redraws a scene without external resources.
@@ -55,7 +67,7 @@ public final class CpuRenderer {
 
     /// Releases retained frame storage between rendering sessions.
     public void trimScratchMemory() {
-        pipeline = new TilePipeline();
+        pipeline = new TilePipeline(parallelism);
         pipeline.configureText(order, hinting);
     }
 
