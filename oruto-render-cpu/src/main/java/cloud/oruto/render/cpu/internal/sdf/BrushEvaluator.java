@@ -90,55 +90,72 @@ public final class BrushEvaluator {
         samples[i + 3] = a;
     }
 
-    /// Builds a 1025-sample table only when the immutable gradient changes.
+    /// Builds a 1025-sample table, converting each pair of stops once per interval.
     private void ramp(@Unmodifiable List<ColorStop> stops, GradientInterpolation mode) {
         if (samples.length < 4100) samples = new float[4100];
-        int index = 0;
-        for (int i = 0; i <= 1024; i++) {
+        int index = 0, i = 0;
+        while (i <= 1024) {
             float t = i / 1024f;
             while (index + 1 < stops.size() && stops.get(index + 1).offset() <= t) index++;
             var a = stops.get(index);
             if (index + 1 == stops.size() || t <= a.offset()) {
-                store(i * 4, a.color().toLinearSrgb());
+                // Exact stops use their original color, including the last of coincident stops.
+                int end = index + 1 == stops.size() ? 1025 : (int) (a.offset() * 1024) + 1;
+                if (index + 1 < stops.size()) end = Math.min(end, (int) Math.ceil(stops.get(index + 1).offset() * 1024));
+                storeLinear(i * 4, a.color());
+                for (int k = i + 1; k < end; k++) System.arraycopy(samples, i * 4, samples, k * 4, 4);
+                i = end;
+            } else {
+                var b = stops.get(index + 1);
+                int end = (int) Math.ceil(b.offset() * 1024);
+                interval(i, end, a, b, mode);
+                i = end;
+            }
+        }
+    }
+
+    /// Interpolates premultiplied channels so transparent stops never bleed their tint.
+    private void interval(int first, int end, ColorStop a, ColorStop b, GradientInterpolation mode) {
+        float la = a.color().alpha(), ra = b.color().alpha();
+        float l0, l1, l2, r0, r1, r2;
+        if (mode == GradientInterpolation.OKLAB) {
+            var l = a.color().toOklab();
+            var r = b.color().toOklab();
+            l0 = l.l() * la;
+            l1 = l.a() * la;
+            l2 = l.b() * la;
+            r0 = r.l() * ra;
+            r1 = r.a() * ra;
+            r2 = r.b() * ra;
+        } else {
+            var l = mode == GradientInterpolation.SRGB ? a.color().toSrgb() : a.color().toLinearSrgb();
+            var r = mode == GradientInterpolation.SRGB ? b.color().toSrgb() : b.color().toLinearSrgb();
+            l0 = l.c0() * la;
+            l1 = l.c1() * la;
+            l2 = l.c2() * la;
+            r0 = r.c0() * ra;
+            r1 = r.c1() * ra;
+            r2 = r.c2() * ra;
+        }
+        for (int i = first; i < end; i++) {
+            float u = (i / 1024f - a.offset()) / (b.offset() - a.offset());
+            float alpha = Math.clamp(la + u * (ra - la), 0f, 1f);
+            int p = i * 4;
+            if (alpha <= 1e-8f) {
+                samples[p] = samples[p + 1] = samples[p + 2] = samples[p + 3] = 0;
                 continue;
             }
-            var b = stops.get(index + 1);
-            float u = (t - a.offset()) / (b.offset() - a.offset());
+            float c0 = l0 + u * (r0 - l0);
+            float c1 = l1 + u * (r1 - l1);
+            float c2 = l2 + u * (r2 - l2);
             if (mode == GradientInterpolation.OKLAB) {
-                var l = a.color().toOklab();
-                var r = b.color().toOklab();
-                float la = a.color().alpha(), ra = b.color().alpha();
-                float alpha = Math.clamp(la + u * (ra - la), 0f, 1f);
-                if (alpha <= 1e-8f) {
-                    samples[i * 4] = samples[i * 4 + 1] = samples[i * 4 + 2] = samples[i * 4 + 3] = 0;
-                } else {
-                    float L = (l.l() * la + u * (r.l() * ra - l.l() * la)) / alpha;
-                    float A = (l.a() * la + u * (r.a() * ra - l.a() * la)) / alpha;
-                    float B = (l.b() * la + u * (r.b() * ra - l.b() * la)) / alpha;
-                    store(i * 4, Color.oklab(L, A, B, alpha));
-                }
+                store(p, Color.oklab(c0 / alpha, c1 / alpha, c2 / alpha, alpha));
             } else {
                 boolean encoded = mode == GradientInterpolation.SRGB;
-                var l = encoded ? a.color().toSrgb() : a.color().toLinearSrgb();
-                var r = encoded ? b.color().toSrgb() : b.color().toLinearSrgb();
-                float la = l.alpha(), ra = r.alpha();
-                float alpha = Math.clamp(la + u * (ra - la), 0f, 1f);
-                if (alpha <= 1e-8f) {
-                    samples[i * 4] = samples[i * 4 + 1] = samples[i * 4 + 2] = samples[i * 4 + 3] = 0;
-                } else {
-                    // Interpolate in premultiplied alpha so transparent stops never bleed RGB tint.
-                    float c0 = (l.c0() * la + u * (r.c0() * ra - l.c0() * la));
-                    float c1 = (l.c1() * la + u * (r.c1() * ra - l.c1() * la));
-                    float c2 = (l.c2() * la + u * (r.c2() * ra - l.c2() * la));
-                    if (encoded) {
-                        store(i * 4, Color.of(l.space(), c0 / alpha, c1 / alpha, c2 / alpha, alpha).toLinearSrgb());
-                    } else {
-                        samples[i * 4] = c0;
-                        samples[i * 4 + 1] = c1;
-                        samples[i * 4 + 2] = c2;
-                        samples[i * 4 + 3] = alpha;
-                    }
-                }
+                samples[p] = encoded ? Color.srgbToLinear(c0 / alpha) * alpha : c0;
+                samples[p + 1] = encoded ? Color.srgbToLinear(c1 / alpha) * alpha : c1;
+                samples[p + 2] = encoded ? Color.srgbToLinear(c2 / alpha) * alpha : c2;
+                samples[p + 3] = alpha;
             }
         }
     }

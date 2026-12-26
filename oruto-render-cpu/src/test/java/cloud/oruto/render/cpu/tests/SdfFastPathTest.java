@@ -83,6 +83,27 @@ class SdfFastPathTest {
         }
     }
 
+    /// Hard edges select the last stop at the exact offset and transparent stops contribute no tint.
+    @Test
+    void gradientBoundaries() {
+        var red = Color.srgb(1, 0, 0);
+        var blue = Color.srgb(0, 0, 1);
+        var stops = List.of(new ColorStop(0.25f, red), new ColorStop(0.5f, red),
+                new ColorStop(0.5f, blue), new ColorStop(0.75f, Color.srgb(1, 0, 0, 0)));
+        for (var mode : GradientInterpolation.values()) {
+            var gradient = Gradient.linear(new Point(0.5f, 0), new Point(64.5f, 0), stops, GradientSpread.CLAMP, mode);
+            var data = render(DisplayList.record(c -> c.fillRect(new Rect(0, 0, 80, 1), gradient)));
+            assertEquals(255, data[0] & 255);
+            assertEquals(255, data[31 * 4] & 255);
+            assertEquals(255, data[32 * 4 + 2] & 255);
+            assertEquals(0, data[40 * 4] & 255);
+            assertEquals(255, data[40 * 4 + 2] & 255);
+            assertEquals(128, alpha(data, 40, 0));
+            assertEquals(0, alpha(data, 48, 0));
+            assertEquals(0, alpha(data, 79, 0));
+        }
+    }
+
     /// Asymmetric large radii must respect the maximum of edge and all corner-quadrant signed distances.
     @Test
     void asymmetricLargeCornerRadii() {
