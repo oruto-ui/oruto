@@ -15,7 +15,7 @@ jwebserver -p 8000 -d "$PWD/examples/gallery/build/web"
 
 Open [localhost:8000](http://localhost:8000/) in a browser with WasmGC and WebAssembly exception handling. Use a viewport of at least 980 × 600 CSS pixels. Deploy the whole `build/web` directory including the TrueType font and its license. Serve the `.js.wasm` module as `application/wasm`.
 
-Try Controls, Collections, Charts and Overview. Toggle a form setting, browse the catalog and return to Controls to see the retained state. The sidebar switches between light and dark themes.
+Try Controls, Collections, Charts, Graphics & Motion and Overview. Drag a curve handle or the glass lens and compare motion presets. Toggle a form setting, browse the catalog and return to Controls to see the retained state. The sidebar switches between light and dark themes.
 
 The browser gallery uses one English-language window and one bundled font. Dialogs stay on the canvas. The inspector and PDF export require the desktop application. Text fields accept direct keystrokes and native browser composition. While editing, a temporary DOM input tracks the caret for the IME candidate window. Password fields disable composition and selection sharing.
 

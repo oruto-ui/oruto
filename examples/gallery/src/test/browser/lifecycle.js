@@ -77,7 +77,7 @@ async function probe(canvas, context, frame) {
     canvas.style.height = "700px";
     await waitFor("resized frame", () => canvas.width !== width && canvas.height !== height
         && ready() && selected(88));
-    click(264);
+    click(308);
     await waitFor("repaint across transfer bands", () => pixel(90, 610)[0] < 100);
     press("Space", " ", 32);
     await waitFor("Space activation after resize", () => pixel(90, 610)[0] > 200);

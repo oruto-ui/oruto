@@ -102,6 +102,9 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Graphics, optical glass, interactive Bezier vectors, stress benchmark, springs, and image codecs page.
 @NotNullByDefault
 final class GraphicsPage {
+    /// Logical height of the vector canvas and its adjacent motion preview.
+    private static final float VECTOR_HEIGHT = 180f;
+
     /// Utility container only.
     private GraphicsPage() {}
 
@@ -125,11 +128,21 @@ final class GraphicsPage {
                 FlexItem.grow(1).applyTo(vectorLabCard(state)),
                 FlexItem.grow(1).applyTo(benchmarkCard(state)));
         var botRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
-                FlexItem.grow(1).applyTo(motionCard(state)),
+                FlexItem.grow(1).applyTo(motionCard(state, 92f)),
                 FlexItem.grow(1).applyTo(imageCodecCard(state, imageStore)));
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(header, meshCard, scene3dCard, svgCard, midRow, botRow);
+    }
+
+    /// Interactive graphics and animation examples that need only the browser's CPU canvas.
+    static Widget browser(GalleryState state) {
+        var previews = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(FlexItem.grow(1).applyTo(vectorLabCard(state)),
+                        FlexItem.grow(1).applyTo(motionCard(state, VECTOR_HEIGHT)));
+        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(GalleryComponents.pageHeader(state.messages().grTitle(), null, null),
+                        previews, opticalGlassCard(state));
     }
 
     /// Card featuring an interactive hardware/software Z-buffered 3D viewport with intersecting geometry and picking.
@@ -430,7 +443,7 @@ final class GraphicsPage {
     }
 
     /// Card demonstrating interruptible SpringSpec and TweenTransition style animations.
-    private static Widget motionCard(GalleryState state) {
+    private static Widget motionCard(GalleryState state, float stageHeight) {
         var m = state.messages();
         var caption = TextWidget.bind(() -> switch (state.motionPreset.get()) {
             case 1 -> m.grMotSmoothDesc();
@@ -439,7 +452,7 @@ final class GraphicsPage {
             default -> m.grMotBouncyDesc();
         }).maxLines(1);
 
-        var stage = Box.create().height(92f).child(Stack.create().alignment(Alignment.CENTER).children(caption));
+        var stage = Box.create().height(stageHeight).child(Stack.create().alignment(Alignment.CENTER).children(caption));
         stage.style(s -> s
                 .transition(StyleKey.BACKGROUND, new SpringTransition(SpringSpec.BOUNCY))
                 .transition(StyleKey.CORNER_RADII, new SpringTransition(SpringSpec.BOUNCY))
@@ -1161,7 +1174,7 @@ final class GraphicsPage {
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 360f;
-            var size = limits.constrain(new Size(w, 180f));
+            var size = limits.constrain(new Size(w, VECTOR_HEIGHT));
             return LayoutMetrics.of(size.width(), size.height());
         }
 

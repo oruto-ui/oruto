@@ -13,21 +13,47 @@ async function probe(canvas, context, frame) {
         const deadline = performance.now() + 20000;
         while (!ready()) {
             if (performance.now() > deadline) {
-                const rail = [88, 132, 176, 220, 350].map(y => pixel(13, y).join(","));
+                const rail = [88, 132, 176, 220, 264, 350].map(y => pixel(13, y).join(","));
                 throw new Error(`Expected ${label} at ${canvas.width}x${canvas.height}, rail: ${rail.join(" | ")}`);
             }
             await frame();
         }
     }
 
-    function click(y, x = 90) {
+    function pointer(type, x, y) {
         const rect = canvas.getBoundingClientRect();
-        for (const type of ["pointerdown", "pointerup"]) {
-            canvas.dispatchEvent(new PointerEvent(type, {
-                pointerType: "mouse", pointerId: 1, isPrimary: true, bubbles: true, cancelable: true,
-                button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: rect.left + x, clientY: rect.top + y
-            }));
-        }
+        canvas.dispatchEvent(new PointerEvent(type, {
+            pointerType: "mouse", pointerId: 1, isPrimary: true, bubbles: true, cancelable: true,
+            button: type === "pointermove" ? -1 : 0, buttons: type === "pointerup" ? 0 : 1,
+            clientX: rect.left + x, clientY: rect.top + y
+        }));
+    }
+
+    function click(y, x = 90) {
+        pointer("pointerdown", x, y);
+        pointer("pointerup", x, y);
+    }
+
+    async function graphics() {
+        const green = (x, y) => {
+            const [r, g, b] = pixel(x, y);
+            return g > b + 20 && g > r + 60;
+        };
+        if (!green(292, 250)) throw new Error("Missing curve handle.");
+        pointer("pointerdown", 292, 250);
+        pointer("pointermove", 320, 174);
+        pointer("pointerup", 320, 174);
+        await waitFor("dragged curve", () => green(320, 174) && !green(292, 250));
+        click(313, 590);
+        await waitFor("reset curve", () => green(292, 250));
+        const lensArea = () => context.getImageData(600, 520, 90, 70).data;
+        const before = lensArea();
+        pointer("pointerdown", 660, 559);
+        pointer("pointermove", 858, 540);
+        pointer("pointerup", 858, 540);
+        await waitFor("dragged glass lens", () => lensArea().some((value, i) => value !== before[i]));
+        click(303, 799);
+        await waitFor("smooth motion preset", () => green(799, 142));
     }
 
     // Ignore the rail when comparing pages, so navigation alone cannot satisfy the test.
@@ -55,15 +81,17 @@ async function probe(canvas, context, frame) {
     click(282, 689);
     await waitFor("sync disabled", () => !syncEnabled());
     const pages = new Set([workspace()]);
-    for (const [page, y] of [["Collections", 132], ["Charts", 176], ["Overview", 220]]) {
+    const rooms = [["Collections", 132], ["Charts", 176], ["Graphics", 220], ["Overview", 264]];
+    for (const [page, y] of rooms) {
         click(y);
         await waitFor(page, () => selected(y));
         pages.add(workspace());
+        if (page === "Graphics") await graphics();
     }
-    if (pages.size !== 4) throw new Error("Expected four distinct gallery rooms.");
-    click(264);
+    if (pages.size !== rooms.length + 1) throw new Error("Expected distinct gallery rooms.");
+    click(308);
     await waitFor("dark theme", () => pixel(90, 350)[0] < 100);
-    click(264);
+    click(308);
     await waitFor("light theme", () => pixel(90, 350)[0] > 200);
     click(88);
     await waitFor("return to Controls", () => selected(88));

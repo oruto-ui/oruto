@@ -58,6 +58,7 @@ public final class WasmGallery {
                         owner -> overlays.preview().open());
                 case GalleryState.PAGE_CHARTS -> ChartsPage.build(state, scene ->
                         state.toasts.show(ToastRequest.info("PDF export requires the desktop gallery.")));
+                case GalleryState.PAGE_GRAPHICS -> GraphicsPage.browser(state);
                 default -> OverviewPage.browser(state);
             };
             return ScrollView.of(Box.create().style(s -> s.paddingInline(24).paddingBlock(20)).child(room))
@@ -84,6 +85,7 @@ public final class WasmGallery {
                 navigation(state, GalleryState.PAGE_CONTROLS, GalleryIcons.Icon.CONTROLS, m.navControls()),
                 navigation(state, GalleryState.PAGE_COLLECTIONS, GalleryIcons.Icon.COLLECTIONS, m.navCollections()),
                 navigation(state, GalleryState.PAGE_CHARTS, GalleryIcons.Icon.CHARTS, m.navCharts()),
+                navigation(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS, m.navGraphics()),
                 navigation(state, GalleryState.PAGE_OVERVIEW, GalleryIcons.Icon.OVERVIEW, m.navOverview()),
                 Box.create().height(40).child(theme),
                 FlexItem.grow(1).applyTo(Box.create()),
