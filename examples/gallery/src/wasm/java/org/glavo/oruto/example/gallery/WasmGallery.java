@@ -18,6 +18,9 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.ToastHost;
+import org.glavo.oruto.widgets.ToastRequest;
+import org.glavo.oruto.widgets.theme.ControlStyle;
+import org.glavo.oruto.widgets.theme.ControlVariant;
 import org.glavo.oruto.widgets.theme.Theme;
 import org.glavo.oruto.widgets.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -32,11 +35,11 @@ public final class WasmGallery {
 
     /// Leaves input and paint scheduling to the browser.
     public static void main(String[] args) {
-        WasmLauncher.launch(WasmGallery::mount);
+        WasmLauncher.launch();
     }
 
     /// Mounts the gallery on an existing inline session and leaves scheduling to the host.
-    private static void mount(WindowHostSession session, FontFallbackChain fonts) {
+    static void mount(WindowHostSession session, FontFallbackChain fonts, WasmPresenter presenter) {
         var state = new GalleryState();
         state.selectLanguage(Locale.ENGLISH);
         state.page.set(GalleryState.PAGE_CONTROLS);
@@ -44,11 +47,11 @@ public final class WasmGallery {
                 .with(Environment.LOCALE, state.messages().locale())
                 .with(Theme.KEY, Theme.dynamic(state.theme));
         session.setBackgroundColor(state.theme.peek().palette().canvas());
-        session.mount(ToastHost.of(state.toasts, content(state, fonts)), environment);
+        session.mount(ToastHost.of(state.toasts, content(state, fonts, presenter)), environment);
     }
 
     /// Keeps transient controls within the window and retains model state across room changes.
-    private static Widget content(GalleryState state, FontFallbackChain fonts) {
+    private static Widget content(GalleryState state, FontFallbackChain fonts, WasmPresenter presenter) {
         var overlays = ControlsPage.overlays(state);
         var workspace = Switch.of(state.page, page -> {
             if (page == GalleryState.PAGE_COLLECTIONS) return CollectionsPage.build(state);
@@ -64,14 +67,14 @@ public final class WasmGallery {
                     .fitWidth(true);
         });
         var body = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(rail(state), GalleryComponents.divider(true), FlexItem.grow(1).applyTo(workspace));
+                .children(rail(state, presenter), GalleryComponents.divider(true), FlexItem.grow(1).applyTo(workspace));
         var canvas = Box.create().child(body)
                 .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(state.theme.get().palette().canvas())));
         return Stack.create().children(canvas, overlays.reset(), overlays.apply(), overlays.drawer(), overlays.preview());
     }
 
     /// Navigation stays mounted when the room changes.
-    private static Widget rail(GalleryState state) {
+    private static Widget rail(GalleryState state, WasmPresenter presenter) {
         var m = state.messages();
         var title = Row.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(GalleryIcons.brandEmblem(26), GalleryComponents.text(m.appTitle(), 17, 700, false));
@@ -79,6 +82,23 @@ public final class WasmGallery {
                 state.theme.peek().appearance() == ThemeAppearance.DARK ? ThemeAppearance.LIGHT : ThemeAppearance.DARK))
                 .bindLabel(() -> state.theme.get().appearance() == ThemeAppearance.DARK ? m.light() : m.dark());
         theme.testTag("gallery.theme");
+        var renderer = ActionButton.of("Use WebGPU", () -> {
+            if (presenter.backend() == WasmPresenter.Backend.WEBGPU) {
+                presenter.useCpu();
+            } else {
+                presenter.requestWebGpu(() -> {
+                    if (presenter.backend() == WasmPresenter.Backend.CPU) {
+                        state.toasts.show(ToastRequest.warning("WebGPU unavailable. Using CPU rendering."));
+                    }
+                });
+            }
+        }).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
+                .bindLabel(() -> switch (presenter.backend()) {
+                    case WEBGPU -> "Use CPU";
+                    case REQUESTING -> "Starting WebGPU…";
+                    case CPU -> "Use WebGPU";
+                });
+        renderer.testTag("gallery.renderer");
         var items = Column.create().gap(4).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 Box.create().height(48).child(title),
                 navigation(state, GalleryState.PAGE_CONTROLS, GalleryIcons.Icon.CONTROLS, m.navControls()),
@@ -88,7 +108,9 @@ public final class WasmGallery {
                 navigation(state, GalleryState.PAGE_OVERVIEW, GalleryIcons.Icon.OVERVIEW, m.navOverview()),
                 Box.create().height(40).child(theme),
                 FlexItem.grow(1).applyTo(Box.create()),
-                GalleryComponents.staticBadge("WasmGC", GalleryComponents.Tone.INFORMATIVE));
+                Box.create().height(40).child(renderer),
+                GalleryComponents.badge(() -> presenter.backend() == WasmPresenter.Backend.WEBGPU
+                        ? "WasmGC · WebGPU" : "WasmGC · CPU", GalleryComponents.Tone.INFORMATIVE));
         return Box.create().width(218).child(items).style(s -> s.paddingInline(12).paddingBlock(16)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(state.theme.get().palette().surface())));
     }

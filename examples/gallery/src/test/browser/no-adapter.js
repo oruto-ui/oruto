@@ -3,12 +3,15 @@ probe.install = () => {
     probe.requests = 0;
     const gpu = navigator.gpu ?? {};
     if (!navigator.gpu) Object.defineProperty(navigator, "gpu", {value: gpu});
-    Object.defineProperty(gpu, "requestAdapter", {value: async () => {
-        probe.requests++;
-        return null;
+    Object.defineProperty(gpu, "requestAdapter", {value: () => {
+        if (++probe.requests === 2) {
+            probe.retry = Promise.withResolvers();
+            return probe.retry.promise;
+        }
+        return Promise.resolve(null);
     }});
     probe.status = () => JSON.stringify({
-        adapterRequests: probe.requests, renderer: document.getElementById("oruto")?.dataset.renderer,
+        stage: probe.stage, adapterRequests: probe.requests, renderer: document.getElementById("oruto")?.dataset.renderer,
         alert: document.querySelector('[role="alert"]')?.textContent
     });
 };
@@ -16,29 +19,55 @@ probe.install = () => {
 async function probe(_canvas, _context, frame) {
     if (new URLSearchParams(location.search).has("renderer")) throw new Error("Expected the default renderer.");
     const scale = devicePixelRatio;
-    async function waitForPage(y) {
+    let original;
+    async function waitFor(stage, ready) {
+        probe.stage = stage;
         const deadline = performance.now() + 15000;
         while (performance.now() < deadline) {
             const canvas = document.getElementById("oruto");
+            if (original && (canvas !== original || canvas.dataset.renderer !== "cpu")) {
+                throw new Error("An unsuccessful WebGPU retry displaced the CPU canvas.");
+            }
+            if (probe.requests > 2) throw new Error("Unexpected additional adapter request.");
             if (canvas?.dataset.renderer === "cpu" && canvas.width > 1) {
                 if (!probe.requests) throw new Error("Automatic selection skipped requestAdapter.");
-                const context = canvas.getContext("2d");
-                const [r, , b, a] = context.getImageData(13 * scale, y * scale, 1, 1).data;
-                if (a === 255 && b > r + 60) return canvas;
+                if (ready(canvas)) return canvas;
             }
             await frame();
         }
-        throw new Error("Missing CPU page at navigation position " + y);
+        throw new Error("Timed out waiting for " + stage);
     }
 
-    const canvas = await waitForPage(88);
-    const rect = canvas.getBoundingClientRect();
-    for (const type of ["pointerdown", "pointerup"]) {
-        canvas.dispatchEvent(new PointerEvent(type, {
-            pointerType: "mouse", pointerId: 1, isPrimary: true, bubbles: true, cancelable: true,
-            button: 0, buttons: type === "pointerdown" ? 1 : 0, clientX: rect.left + 90, clientY: rect.top + 132
-        }));
+    function selected(canvas, y) {
+        const [r, , b, a] = canvas.getContext("2d").getImageData(13 * scale, y * scale, 1, 1).data;
+        return a === 255 && b > r + 60;
     }
-    await waitForPage(132);
+
+    function click(y) {
+        const rect = original.getBoundingClientRect();
+        for (const type of ["pointerdown", "pointerup"]) {
+            original.dispatchEvent(new PointerEvent(type, {
+                pointerType: "mouse", pointerId: 1, isPrimary: true, bubbles: true, cancelable: true,
+                button: 0, buttons: type === "pointerdown" ? 1 : 0, clientX: rect.left + 90, clientY: rect.top + y
+            }));
+        }
+    }
+
+    original = await waitFor("initial CPU Controls", canvas => selected(canvas, 88));
+    if (probe.requests !== 1) throw new Error("Expected one automatic adapter request.");
+    click(original.clientHeight - 60);
+    await waitFor("manual adapter request", () => probe.retry !== undefined);
+    // A second click must not start another negotiation.
+    click(original.clientHeight - 60);
+    click(132);
+    await waitFor("CPU navigation during negotiation", canvas => selected(canvas, 132));
+
+    // Release the adapter request only after a new CPU frame has been presented.
+    probe.retry.resolve(null);
+    await frame();
+    await frame();
+    if (!selected(original, 132)) throw new Error("Failed retry reset the selected page.");
+    click(88);
+    await waitFor("CPU navigation after failed retry", canvas => selected(canvas, 88));
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
 }

@@ -2,8 +2,11 @@ package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
+import org.glavo.oruto.platform.wasm.WasmCanvas;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
 import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.render.gpu.GpuImageResolver;
@@ -19,9 +22,28 @@ import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Inline presentation with a single transition to a full software repaint on device loss.
+/// Inline presentation with a full repaint after each renderer change.
 @NotNullByDefault
 final class WasmPresenter implements SurfacePresenter, AutoCloseable {
+    /// Renderer selection observed by the navigation rail.
+    @NotNullByDefault
+    enum Backend {
+        /// Software presentation.
+        CPU,
+        /// An outstanding request keeps the current software frame interactive.
+        REQUESTING,
+        /// Hardware presentation for the current device generation.
+        WEBGPU
+    }
+
+    /// Owns the current DOM canvas and browser event loop.
+    private final WasmCanvas canvas;
+    /// Shared across successive device generations.
+    private final ResourceLifecycleTracker tracker;
+    /// Renderer state displayed by the gallery.
+    private final Signal<Backend> backend = Signal.of(Backend.CPU);
+    /// The first software frame on a new canvas has no retained pixels.
+    private boolean repaint = true;
     /// Software path also used when the browser declines the adapter request.
     private final CpuSurfacePresenter cpu;
     /// Same glyph outlines as software presentation.
@@ -36,13 +58,50 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private @Nullable GpuSwapchain chain;
 
     /// Shares the application's retirement tracker with the GPU atlas.
-    WasmPresenter(RenderResources fonts, ResourceLifecycleTracker tracker, @Nullable GpuDevice device) {
+    WasmPresenter(WasmCanvas canvas, RenderResources fonts, ResourceLifecycleTracker tracker) {
+        this.canvas = canvas;
+        this.tracker = tracker;
         cpu = new CpuSurfacePresenter(new RenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
                 id -> GallerySurfaces.image(session, id)), 1);
         resources = new GpuRenderResources(GpuImageResolver.EMPTY, fonts.glyphs()::emitOutline, fonts.colors(),
                 id -> GallerySurfaces.texture(session, id, true));
-        this.device = device;
-        if (device != null) renderer = new GpuRenderer(device, tracker);
+    }
+
+    /// Current backend or pending negotiation.
+    Backend backend() { return backend.get(); }
+
+    /// Requests a new device at startup or while the software renderer remains available.
+    void requestWebGpu(Runnable ready) {
+        if (backend.peek() != Backend.CPU) return;
+        backend.set(Backend.REQUESTING);
+        canvas.requestWebGpu("./", adapter -> {
+            if (adapter == null) {
+                backend.set(Backend.CPU);
+            } else {
+                cpu.hibernate();
+                device = adapter;
+                renderer = new GpuRenderer(adapter, tracker);
+                backend.set(Backend.WEBGPU);
+            }
+            ready.run();
+            redraw();
+        }, this::redraw);
+    }
+
+    /// Retires the current GPU generation and schedules a full software frame.
+    void useCpu() {
+        if (device == null) return;
+        closeGpu();
+        repaint = true;
+        backend.set(Backend.CPU);
+        redraw();
+    }
+
+    /// Wakes the browser even when the scene itself did not change.
+    private void redraw() {
+        if (session == null) return;
+        session.runtime().requestCommit(DirtyDomain.PAINT);
+        canvas.window().requestWakeup();
     }
 
     /// Attaches the window before its first presentation.
@@ -58,7 +117,7 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// WebGPU canvas textures are transient. The software backend retains disjoint dirty regions.
     @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
-        if (device == null || renderer == null) return cpu.present(surface, scene, damage);
+        if (device == null || renderer == null) return presentCpu(surface, scene, damage);
         try {
             if (device.isLost()) throw new GpuDeviceLostException("Canvas device lost");
             if (session != null) session.drainRetiredExternal3d(device.deviceGeneration());
@@ -72,9 +131,16 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             }
             return renderer.renderToSwapchain(scene, chain, resources, null) != null;
         } catch (GpuDeviceLostException lost) {
-            closeGpu();
-            return cpu.present(surface, scene, (DamageRegion) null);
+            useCpu();
+            return presentCpu(surface, scene, damage);
         }
+    }
+
+    /// The new canvas must receive all pixels before it can accept damage updates.
+    private boolean presentCpu(Surface surface, Scene scene, @Nullable DamageRegion damage) {
+        boolean presented = cpu.present(surface, scene, repaint ? null : damage);
+        if (presented) repaint = false;
+        return presented;
     }
 
     /// Drops GPU resources after retiring the device so no pending fence can block collection.
