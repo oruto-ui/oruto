@@ -187,9 +187,53 @@ final class TileCompositor {
                     layer--;
                 }
                 case GLASS -> glass(i, entry, x, y, w, h);
+                case BOX -> {
+                    int last = bins.next[entry] < 0 || pixels != 1024 || !unmasked[clip] || t.paint[i].opaque()
+                            ? -1 : overlays(entry);
+                    if (last < 0) draw(i);
+                    else entry = last;
+                }
                 default -> draw(i);
             }
         }
+    }
+
+    /// Consecutive full-tile tints can share a conversion to four contiguous channel planes.
+    /// Returns the last consumed entry, or -1 if the ordinary draw loop should continue.
+    private int overlays(int first) {
+        int k = clip * 4;
+        if (bounds[k] != x0 || bounds[k + 1] != y0 || bounds[k + 2] != x0 + width
+                || bounds[k + 3] != y0 + height) return -1;
+        int end = first, count = 0;
+        while (end >= 0) {
+            int i = bins.index[end];
+            if (i < 0 || t.kind(i) != BOX || t.first[i] >= 0 || t.border[i] != 0
+                    || t.paint[i].samples.length != 4 || t.paint[i].opaque() || t.scale[i] == 0
+                    || !t.interior(i, x0, y0, x0 + width, y0 + height)) break;
+            count++;
+            end = bins.next[end];
+        }
+        if (count < 4) return -1;
+        if (scratch.length < channels) scratch = new float[channels];
+        float[] dst = layers[layer];
+        for (int p = 0; p < 1024; p++) {
+            scratch[p] = dst[p * 4];
+            scratch[p + 1024] = dst[p * 4 + 1];
+            scratch[p + 2048] = dst[p * 4 + 2];
+            scratch[p + 3072] = dst[p * 4 + 3];
+        }
+        int last = first;
+        for (int entry = first; entry != end; entry = bins.next[entry]) {
+            Blender.tint(scratch, t.paint[bins.index[entry]].samples);
+            last = entry;
+        }
+        for (int p = 0; p < 1024; p++) {
+            dst[p * 4] = scratch[p];
+            dst[p * 4 + 1] = scratch[p + 1024];
+            dst[p * 4 + 2] = scratch[p + 2048];
+            dst[p * 4 + 3] = scratch[p + 3072];
+        }
+        return last;
     }
 
     /// Returns exact box intersection area or signed-distance coverage.

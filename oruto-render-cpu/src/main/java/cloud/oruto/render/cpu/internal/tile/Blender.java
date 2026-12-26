@@ -19,6 +19,17 @@ final class Blender {
         dst[p+3] = 1 - (1-dst[p+3])*remaining;
     }
 
+    /// Composites a constant tint over the four contiguous planes of a 32 by 32 tile.
+    static void tint(float[] dst, float[] paint) {
+        float r = paint[0], g = paint[1], b = paint[2], remaining = 1 - paint[3];
+        for (int p = 0; p < 1024; p++) {
+            dst[p] = r + dst[p] * remaining;
+            dst[p + 1024] = g + dst[p + 1024] * remaining;
+            dst[p + 2048] = b + dst[p + 2048] * remaining;
+            dst[p + 3072] = 1 - (1 - dst[p + 3072]) * remaining;
+        }
+    }
+
     /// Applies the layer result through the outer clip exactly once.
     static void layer(float[] dst, float[] src, int p, float opacity, BlendMode mode, float mask) {
         layer(dst, p, src, p, opacity, mode, mask);

@@ -46,6 +46,27 @@ class OpaqueCoverageTest {
         }
     }
 
+    /// Full translucent overlays must preserve the order and rounding of the individual draws.
+    @Test
+    void planarOverlays() {
+        var rect = new Rect(0, 0, 96, 96);
+        var gradient = Gradient.linear(0, 0, 96, 80, Color.srgb(0.25f, 0.65f, 1, 0.3f), Color.BLACK);
+        for (int n : new int[]{3, 4, 5, 11}) {
+            var list = DisplayList.record(c -> {
+                c.fillRect(rect, gradient);
+                for (int i = 0; i < n; i++)
+                    c.fillRect(rect, Brush.solid(Color.srgb(0.3f, i / 11f, 0.5f, (i + 1) / 31f)));
+                c.fillRect(new Rect(9, 29, 72, 24), Brush.solid(Color.srgb(0.4f, 0.6f, 0.8f, 0.75f)));
+            });
+            var split = DisplayList.record(c -> {
+                for (int x = 0; x < 96; x += 8) {
+                    c.withClip(new Rect(x, 0, 8, 96), v -> v.drawDisplayList(list));
+                }
+            });
+            assertArrayEquals(render(split), render(list));
+        }
+    }
+
     /// Open scopes, fractional boundaries and filters must preserve the destination they read.
     @Test
     void nestedDrawsAndPartialTiles() {
