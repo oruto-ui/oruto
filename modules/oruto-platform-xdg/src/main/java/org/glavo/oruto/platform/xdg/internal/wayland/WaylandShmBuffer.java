@@ -24,12 +24,15 @@ final class WaylandShmBuffer implements AutoCloseable {
     final int width, height;
     /// True until the compositor releases the slot.
     boolean busy;
+    /// Changes since this particular mapping was last attached.
+    IntDamageRegion pending;
 
     /// Creates a one-buffer pool and releases the pool after buffer construction.
     WaylandShmBuffer(WaylandHost host, int width, int height, Runnable released) {
         this.host = host;
         this.width = width;
         this.height = height;
+        pending = IntDamageRegion.of(new IntRect(0, 0, width, height));
         int bytes = Math.multiplyExact(Math.multiplyExact(width, height), 4);
         int fd = open(host.libc);
         try {
@@ -75,11 +78,13 @@ final class WaylandShmBuffer implements AutoCloseable {
         }
     }
 
-    /// Refreshes the complete alternate buffer while limiting display damage separately.
-    void attach(MemorySegment surface, MemorySegment pixels) {
-        MemorySegment.copy(pixels, 0, mapping, 0, mapping.byteSize());
+    /// Refreshes only the pixels missing from this free slot.
+    long attach(MemorySegment surface, MemorySegment pixels) {
+        long bytes = XdgSurface.copyPixels(pixels, mapping, width, pending);
         host.request(surface, 1, buffer, 0, 0);
         busy = true;
+        pending = IntDamageRegion.EMPTY;
+        return bytes;
     }
 
     /// Releases the client's memory independently of compositor ownership.

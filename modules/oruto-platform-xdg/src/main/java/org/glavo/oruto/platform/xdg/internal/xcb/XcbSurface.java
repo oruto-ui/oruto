@@ -56,11 +56,18 @@ abstract class XcbSurface extends XdgSurface {
     @Override public NativeSurfaceKind nativeSurfaceKind() { return NativeSurfaceKind.XCB_WINDOW; }
 
     /// Packs damage into ZPixmap stripes bounded by the server's maximum request size.
-    @Override protected void presentPixels(MemorySegment pixels, int width, int height, IntRect damage) {
-        if (damage.isEmpty()) return;
+    @Override protected long presentPixels(MemorySegment pixels, int width, int height, IntDamageRegion area) {
+        if (area.isEmpty()) return 0;
         int depth = u8(api.screen, 38);
         if (depth != 24 && depth != 32) throw new UnsupportedOperationException("XCB needs a 32-bpp visual");
         int max = Math.min(api.maxBytes, 1 << 20);
+        for (var damage : area.rects()) upload(pixels, width, damage, depth, max);
+        api.request("flush");
+        return 0;
+    }
+
+    /// Uploads a single rectangle within the server's maximum request length.
+    private void upload(MemorySegment pixels, int width, IntRect damage, int depth, int max) {
         try (var a = Arena.ofConfined()) {
             boolean direct = pixels.isNative() && damage.width() == width && 4L * width <= max;
             var scratch = direct ? MemorySegment.NULL
@@ -83,7 +90,6 @@ abstract class XcbSurface extends XdgSurface {
                 x += w;
             }
         }
-        api.request("flush");
     }
 
     /// Selects a display-cached cursor.

@@ -38,8 +38,8 @@ abstract class WaylandSurface extends XdgSurface {
     private int bufferScale = 1;
     /// Buffer currently in use and its alternate.
     private final List<WaylandShmBuffer> buffers = new ArrayList<>();
-    /// Whether a later repaint is waiting for a release.
-    private boolean waiting;
+    /// Surface changes not yet committed because both slots were busy.
+    private IntDamageRegion waiting = IntDamageRegion.EMPTY;
     /// Size committed on xdg_surface.configure.
     @Nullable Size pending;
     /// Whether the shell has acknowledged its first size.
@@ -118,35 +118,37 @@ abstract class WaylandSurface extends XdgSurface {
     @Override public long nativeHandle() { return surface.address(); }
 
     /// Uses a compositor-owned copy only after wl_buffer.release.
-    @Override protected void presentPixels(MemorySegment pixels, int width, int height, IntRect damage) {
-        if (!configured) return;
+    @Override protected long presentPixels(MemorySegment pixels, int width, int height, IntDamageRegion damage) {
+        if (!configured) return 0;
         boolean integerScale = viewport.address() == 0 && host.version(surface) >= 3;
         int scale = integerScale ? Math.max(1, Math.round(metrics().scaleFactor())) : 1;
-        if (integerScale && (width % scale != 0 || height % scale != 0)) return;
+        if (integerScale && (width % scale != 0 || height % scale != 0)) return 0;
         if (!buffers.isEmpty() && (buffers.getFirst().width != width || buffers.getFirst().height != height)) trim();
         @Nullable WaylandShmBuffer free = null;
-        for (var b : buffers) if (!b.busy) { free = b; break; }
+        for (var b : buffers) {
+            b.pending = b.pending.unionBounded(damage);
+            if (free == null && !b.busy) free = b;
+        }
+        waiting = waiting.unionBounded(damage);
+        if (waiting.isEmpty()) return 0;
         if (free == null && buffers.size() < 2) {
             free = new WaylandShmBuffer(host, width, height, () -> {
-                if (waiting && !isClosed()) {
-                    waiting = false;
-                    repaint();
-                }
+                if (!waiting.isEmpty() && !isClosed()) flushWaiting();
             });
             buffers.add(free);
         }
-        if (free == null) {
-            waiting = true;
-            return;
-        }
-        free.attach(surface, pixels);
+        if (free == null) return 0;
+        long bytes = free.attach(surface, pixels);
         if (integerScale && bufferScale != scale) {
             host.request(surface, 8, scale);
             bufferScale = scale;
         }
-        if (host.version(surface) >= 4) host.request(surface, 9, damage.x(), damage.y(), damage.width(), damage.height());
-        else host.request(surface, 2, 0, 0, width, height);
+        if (host.version(surface) >= 4) {
+            for (var r : waiting.rects()) host.request(surface, 9, r.x(), r.y(), r.width(), r.height());
+        } else host.request(surface, 2, 0, 0, width, height);
         host.request(surface, 6);
+        waiting = IntDamageRegion.EMPTY;
+        return bytes;
     }
 
     /// Changes the pointer shape for the currently entered surface.
@@ -167,7 +169,7 @@ abstract class WaylandSurface extends XdgSurface {
 
     /// Releases all client mappings.
     @Override protected void trim() {
-        waiting = false;
+        waiting = IntDamageRegion.EMPTY;
         for (var buffer : buffers) buffer.close();
         buffers.clear();
     }

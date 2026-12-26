@@ -224,7 +224,23 @@ public abstract class XdgSurface implements Surface, SoftwarePresentCapability, 
     /// Retires native objects on the platform thread.
     protected abstract void destroy();
     /// Sends physical damage using a complete retained image.
-    protected abstract void presentPixels(MemorySegment pixels, int width, int height, IntRect damage);
+    protected abstract long presentPixels(MemorySegment pixels, int width, int height, IntDamageRegion damage);
+
+    /// Copies packed BGRA bands between equally sized images and reports the transferred bytes.
+    public static long copyPixels(MemorySegment source, MemorySegment target, int width, IntDamageRegion area) {
+        long bytes = area.totalPixels() * 4L;
+        if (bytes == target.byteSize()) {
+            MemorySegment.copy(source, 0, target, 0, bytes);
+        } else {
+            for (var r : area.rects()) {
+                for (int y = r.y(); y < r.bottom(); y++) {
+                    long offset = ((long) y * width + r.x()) * 4L;
+                    MemorySegment.copy(source, offset, target, offset, r.width() * 4L);
+                }
+            }
+        }
+        return bytes;
+    }
 
     /// Retains committed pixels separately from a potentially aborted write.
     @NotNullByDefault
@@ -238,7 +254,7 @@ public abstract class XdgSurface implements Surface, SoftwarePresentCapability, 
         /// Full extent.
         final IntRect bounds;
         /// Accumulated pending presentation.
-        IntRect pending = IntRect.EMPTY;
+        IntDamageRegion pending = IntDamageRegion.EMPTY;
         /// No baseline yet.
         boolean first = true;
 
@@ -269,17 +285,24 @@ public abstract class XdgSurface implements Surface, SoftwarePresentCapability, 
     }
 
     /// Coalesces worker submissions while preserving the full latest image.
-    private synchronized void flush(Storage image) {
-        if (storage != image || image.pending.isEmpty() || state != SurfaceLifecycleState.ACTIVE) return;
+    private synchronized long flush(Storage image) {
+        if (storage != image || image.pending.isEmpty() || state != SurfaceLifecycleState.ACTIVE) return 0;
         var damage = image.pending;
-        image.pending = IntRect.EMPTY;
-        presentPixels(image.pixels, image.bounds.width(), image.bounds.height(), damage);
+        image.pending = IntDamageRegion.EMPTY;
+        return presentPixels(image.pixels, image.bounds.width(), image.bounds.height(), damage);
     }
 
-    /// Replays committed pixels after a native expose or buffer release.
+    /// Retries deferred compositor damage without requesting a full expose.
+    protected final synchronized void flushWaiting() {
+        if (storage == null || storage.first || state != SurfaceLifecycleState.ACTIVE) return;
+        if (!storage.pending.isEmpty()) flush(storage);
+        else presentPixels(storage.pixels, storage.bounds.width(), storage.bounds.height(), IntDamageRegion.EMPTY);
+    }
+
+    /// Replays committed pixels after a native expose.
     protected final synchronized void repaint() {
         if (storage == null || storage.first) { requestWakeup(); return; }
-        storage.pending = storage.bounds;
+        storage.pending = IntDamageRegion.of(storage.bounds);
         flush(storage);
     }
 
@@ -312,22 +335,27 @@ public abstract class XdgSurface implements Surface, SoftwarePresentCapability, 
         @Override public long frameId() { return number; }
         /// Submits the entire extent.
         @Override public void present() { present((IntRect) null); }
-        /// Publishes only changed rows to the display thread.
+        /// Bytes copied synchronously for this submission.
+        private long synced;
+        /// Includes inline compositor copies when available.
+        @Override public long lastSyncedBytes() { return synced; }
+        /// Publishes a single changed rectangle.
         @Override public void present(@Nullable IntRect damage) {
+            present(damage == null ? null : IntDamageRegion.of(damage));
+        }
+        /// Publishes only changed rows to the display thread.
+        @Override public void present(@Nullable IntDamageRegion damage) {
             synchronized (XdgSurface.this) {
                 if (writer != this || presented) throw new IllegalStateException("Inactive frame");
                 presented = true;
                 if (storage != image) return;
-                var area = damage == null || image.first ? image.bounds : damage.intersect(image.bounds);
+                var area = damage == null || image.first ? IntDamageRegion.of(image.bounds) : damage.intersect(image.bounds);
                 if (area.isEmpty()) return;
                 image.first = false;
-                for (int y = area.y(); y < area.y() + area.height(); y++) {
-                    long offset = (long) y * strideBytes() + area.x() * 4L;
-                    MemorySegment.copy(image.writable, offset, image.pixels, offset, area.width() * 4L);
-                }
+                synced = copyPixels(image.writable, image.pixels, width(), area);
                 boolean queued = !image.pending.isEmpty();
-                image.pending = image.pending.union(area);
-                if (loop.isPlatformThread()) flush(image);
+                image.pending = image.pending.unionBounded(area);
+                if (loop.isPlatformThread()) synced += flush(image);
                 else if (!queued) loop.post(() -> flush(image));
             }
         }
