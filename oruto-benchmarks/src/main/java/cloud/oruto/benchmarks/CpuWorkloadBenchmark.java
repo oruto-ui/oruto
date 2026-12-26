@@ -111,6 +111,10 @@ public class CpuWorkloadBenchmark {
         }
         c.fillRoundedRect(RoundedRect.of(14, 14, 1252, 692, 32), Brush.solid(Color.WHITE));
     });
+    /// Repeated paths with distinct device-space translations.
+    private final DisplayList icons = icons(24);
+    /// More distinct placements than the bounded path cache can hold at once.
+    private final DisplayList crowded = icons(16);
     /// A dense indexed grid with shared edges.
     private final DisplayList mesh = triangles();
     /// Unchanged content under the moving caret.
@@ -138,6 +142,18 @@ public class CpuWorkloadBenchmark {
         }
         return new ImageView(MemorySegment.ofArray(pixels), width, height, width * 4,
                 CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+    }
+
+    /// Repeats one icon across the viewport at a fixed physical pitch.
+    private static DisplayList icons(int pitch) {
+        var path = Path.builder().addRoundedRect(RoundedRect.of(0.25f, 0.5f, pitch - 2, pitch - 2, 6)).build();
+        var brush = Brush.solid(Color.srgb(0.3f, 0.4f, 0.6f));
+        return DisplayList.record(c -> {
+            for (int y = 0; y + pitch <= 720; y += pitch) {
+                for (int x = 0; x + pitch <= 1280; x += pitch)
+                    c.withTransform(Affine.translate(x, y), v -> v.fillPath(path, FillRule.NON_ZERO, brush));
+            }
+        });
     }
 
     /// Records a grid whose cells each use two indexed triangles.
@@ -236,6 +252,20 @@ public class CpuWorkloadBenchmark {
     @Benchmark
     public CpuRenderTarget coveredPage() {
         renderer.renderDisplayList(covered, Color.WHITE, 1, page, resources);
+        return page;
+    }
+
+    /// Repaints 1590 translated vector paths.
+    @Benchmark
+    public CpuRenderTarget translatedIcons() {
+        renderer.renderDisplayList(icons, Color.WHITE, 1, page, resources);
+        return page;
+    }
+
+    /// Repaints 3600 paths while exercising the cache limit.
+    @Benchmark
+    public CpuRenderTarget crowdedIcons() {
+        renderer.renderDisplayList(crowded, Color.WHITE, 1, page, resources);
         return page;
     }
 
