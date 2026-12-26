@@ -457,7 +457,7 @@ public abstract class Widget implements LayoutParticipant {
             handle.bind(null);
         }
         pseudoStateMask &= ~(PseudoState.FOCUS_WITHIN.mask() | PseudoState.FOCUSED.mask() | PseudoState.FOCUS_VISIBLE.mask()
-                | PseudoState.HOVERED.mask() | PseudoState.PRESSED.mask());
+                | PseudoState.HOVERED.mask() | PseudoState.PRESSED.mask() | PseudoState.EDITED.mask());
     }
 
     /// Toggles one pseudo state and schedules resolution on a change.

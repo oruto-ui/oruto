@@ -62,6 +62,8 @@ public final class FocusManager {
     private final BiConsumer<Widget, Boolean> restore;
     /// Current widget or subpart.
     private @Nullable FocusTarget focused;
+    /// Captures navigation steps for the current target only.
+    private boolean editing;
     /// Keyboard modality survives focus restoration.
     private boolean visible;
     /// Optional host hook for native text connections.
@@ -83,6 +85,51 @@ public final class FocusManager {
     public @Nullable FocusTarget currentFocus() {
         runtime.checkThread();
         return focused;
+    }
+
+    /// Whether navigation steps currently edit the focused value.
+    public boolean isEditing() {
+        runtime.checkThread();
+        return editing;
+    }
+
+    /// Starts editing an enabled, unblocked target that accepts adjustments.
+    public boolean enterEditMode() {
+        runtime.checkThread();
+        @Nullable var target = focused;
+        @Nullable var snapshot = runtime.lastHitTestSnapshot();
+        if (guarded() || target == null || snapshot == null
+                || snapshot.isBlocked(target.widget(), target.partId())
+                || !enabled(snapshot, target.widget(), target.partId())
+                || !(target.widget() instanceof FocusEditable editable)
+                || !editable.supportsEditMode(target.partId())) return false;
+        if (!editing) {
+            setEditing(target, true);
+            if (focusListener != null) focusListener.run();
+        }
+        return true;
+    }
+
+    /// Leaves edit mode without moving focus.
+    public boolean exitEditMode() {
+        runtime.checkThread();
+        if (!editing) return false;
+        setEditing(Objects.requireNonNull(focused), false);
+        if (focusListener != null) focusListener.run();
+        return true;
+    }
+
+    /// Updates the active part before notifying focus observers.
+    private void setEditing(FocusTarget target, boolean active) {
+        var widget = target.widget();
+        if (target.partId() != null && widget instanceof Control<?, ?> control) {
+            control.setPartPseudoState(target.partId(), PseudoState.EDITED, active);
+        } else {
+            widget.setPseudoState(PseudoState.EDITED, active);
+            widget.markDirty(DirtyDomain.PAINT);
+            widget.markDirty(DirtyDomain.SEMANTICS);
+        }
+        editing = active;
     }
 
     /// Includes the ancestor itself.
@@ -210,6 +257,11 @@ public final class FocusManager {
             right--;
         }
         boolean guarded = guarded();
+        if (old != null && moved && editing) {
+            // Retiring mounts clear transient widget and part states during teardown.
+            if (retiring) editing = false;
+            else setEditing(old, false);
+        }
         if (old != null && moved && !retiring) flags(old, false, false);
         if (next != null) {
             if (retiring) restore.accept(next.widget(), ring);

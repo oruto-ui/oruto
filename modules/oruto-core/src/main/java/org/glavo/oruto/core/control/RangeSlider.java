@@ -9,6 +9,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusEditable;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.HitTestSnapshot;
@@ -39,7 +40,20 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Two ordered values with independently focusable, draggable thumbs.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class RangeSlider extends Control<RangeSlider, ControlBehavior<RangeSlider>> {
+public final class RangeSlider extends Control<RangeSlider, ControlBehavior<RangeSlider>> implements FocusEditable {
+    /// Only individual thumbs are adjustable.
+    @Override public boolean supportsEditMode(@Nullable PartId part) {
+        return part == LOWER_THUMB || part == UPPER_THUMB;
+    }
+
+    /// Shares accessibility quantization and crossing behavior.
+    @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+        if (!supportsEditMode(part) || isDisabled() || isPartDisabled(part)) return false;
+        var action = delta >= 0 ? SemanticAction.INCREMENT : SemanticAction.DECREMENT;
+        for (long i = Math.abs((long) delta); i > 0; i--) BEHAVIOR.perform(this, part, action, null);
+        return true;
+    }
+
     /// Default pointer feedback for this control.
     private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.GRAB).build();
     /// Shared stateless interaction handler.
@@ -380,7 +394,10 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
             if (radius == 0) return;
             boolean down = (state & PseudoState.PRESSED.mask()) != 0;
             boolean hover = (state & PseudoState.HOVERED.mask()) != 0;
-            if ((state & PseudoState.FOCUS_VISIBLE.mask()) != 0 && !disabled) {
+            if ((state & PseudoState.EDITED.mask()) != 0 && !disabled) {
+                canvas.strokeCircle(box.centerX(), box.centerY(), radius + 2.5f, 2.5f, Brush.solid(accent));
+                canvas.strokeCircle(box.centerX(), box.centerY(), radius + 0.75f, 1f, Brush.solid(ringColor));
+            } else if ((state & PseudoState.FOCUS_VISIBLE.mask()) != 0 && !disabled) {
                 canvas.strokeCircle(box.centerX(), box.centerY(), radius + 1.5f, 1.5f, Brush.solid(ringColor));
             }
             var fill = disabled ? Color.srgb(0.55f, 0.6f, 0.7f, 0.6f)

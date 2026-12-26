@@ -11,6 +11,7 @@ import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.focus.FocusDirection;
+import org.glavo.oruto.core.focus.FocusEditable;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.style.PseudoState;
 import java.util.ArrayList;
@@ -545,6 +546,7 @@ public final class InputDispatcher {
     /// Semantic cancel needs to distinguish consumed keys from merely delivered ones.
     private boolean keyEvent(KeyEvent event, boolean requireConsumption) {
         if (event.action() == KeyAction.DOWN && event.physicalKey() == PhysicalKey.ESCAPE) {
+            if (runtime.focusManager().exitEditMode()) return true;
             dismissHints();
             if (runtime.dragManager().cancelOnEscape()) return true;
         }
@@ -654,9 +656,29 @@ public final class InputDispatcher {
             traverse(context, Widget::deliverNavigation);
             if (context.isDefaultPrevented()) return true;
         } finally { context.end(); }
+        manager.validateFocus();
+        focus = manager.currentFocus();
+        if (manager.isEditing()) {
+            if (focus != null && focus.widget() instanceof FocusEditable editable) {
+                return switch (event.action()) {
+                    case STEP_NEXT, RIGHT, UP -> editable.handleEditStep(focus.partId(), 1);
+                    case STEP_PREV, LEFT, DOWN -> editable.handleEditStep(focus.partId(), -1);
+                    case CONFIRM, CANCEL -> manager.exitEditMode();
+                    default -> false;
+                };
+            }
+            manager.exitEditMode();
+        }
         return switch (event.action()) {
+            case STEP_NEXT -> manager.moveFocusNext(FocusOrigin.ENCODER);
+            case STEP_PREV -> manager.moveFocusPrevious(FocusOrigin.ENCODER);
             case UP, DOWN, LEFT, RIGHT -> manager.moveFocusDirection(FocusDirection.valueOf(event.action().name()), FocusOrigin.GAMEPAD);
-            case CONFIRM -> focus == null ? manager.moveFocusNext(FocusOrigin.GAMEPAD) : activate(PhysicalKey.ENTER, event);
+            case CONFIRM -> {
+                if (focus == null) yield manager.moveFocusNext(FocusOrigin.GAMEPAD);
+                if (focus.widget() instanceof FocusEditable editable && editable.supportsEditMode(focus.partId()))
+                    yield manager.enterEditMode();
+                yield activate(PhysicalKey.ENTER, event);
+            }
             case CANCEL -> {
                 boolean handled = activate(PhysicalKey.ESCAPE, event);
                 if (!handled && target instanceof TextInputClient) manager.clearFocus();

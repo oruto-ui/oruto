@@ -29,5 +29,9 @@ public enum UiNavigationAction {
     /// Open the main menu.
     MENU,
     /// Open the alternate view.
-    VIEW
+    VIEW,
+    /// Previous stop or one counter-clockwise adjustment.
+    STEP_PREV,
+    /// Next stop or one clockwise adjustment.
+    STEP_NEXT
 }

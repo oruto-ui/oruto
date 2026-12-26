@@ -4,6 +4,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusEditable;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
@@ -22,7 +23,19 @@ import java.util.function.*;
 /// Single-value slider. A zero step enables continuous motion.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class Slider extends SpectrumControl<Slider> {
+public final class Slider extends SpectrumControl<Slider> implements FocusEditable {
+    /// The enabled slider edits as a single stop.
+    @Override public boolean supportsEditMode(@Nullable PartId part) {
+        return part == null && !isEffectivelyDisabled();
+    }
+
+    /// Applies steps using the configured keyboard increment.
+    @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+        if (!supportsEditMode(part)) return false;
+        move(delta);
+        return true;
+    }
+
     private final double min, max, step;
     private final ReadableSignal<Double> source;
     private final @Nullable Signal<Double> local;
@@ -93,7 +106,7 @@ public final class Slider extends SpectrumControl<Slider> {
     @Override public Double semanticValueMax() { return max; }
     @Override public Double semanticValueNow() { return value(); }
     @Override public boolean isOverlay() {
-        return bubble && (pointer >= 0 || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0);
+        return bubble && (pointer >= 0 || (pseudoStateMask() & (PseudoState.FOCUS_VISIBLE.mask() | PseudoState.EDITED.mask())) != 0);
     }
 
     private boolean vertical() { return environment().get(Environment.WRITING_MODE).isVertical(); }

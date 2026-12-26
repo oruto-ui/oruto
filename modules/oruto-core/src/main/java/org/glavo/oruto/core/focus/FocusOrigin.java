@@ -6,10 +6,12 @@ import org.jetbrains.annotations.*;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public enum FocusOrigin {
-    POINTER, KEYBOARD, GAMEPAD, PROGRAMMATIC, ACCESSIBILITY, WINDOW_RESTORE;
+    POINTER, KEYBOARD, GAMEPAD, PROGRAMMATIC, ACCESSIBILITY, WINDOW_RESTORE,
+    /// Sequential rotary navigation.
+    ENCODER;
 
     /// Window restoration uses the saved ring state instead.
     public boolean showsFocusRing() {
-        return this == KEYBOARD || this == GAMEPAD || this == ACCESSIBILITY;
+        return this == KEYBOARD || this == GAMEPAD || this == ENCODER || this == ACCESSIBILITY;
     }
 }

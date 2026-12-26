@@ -118,6 +118,14 @@ public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Cont
     /// Draws keyboard focus ring without overflowing clipped origins.
     final void ring(Canvas canvas, Rect bounds, float radius, @Nullable PartId part) {
         int state = part == null ? pseudoStateMask() : partPseudoStateMask(part);
+        if ((state & PseudoState.EDITED.mask()) != 0 && !isEffectivelyDisabled()) {
+            var outer = bounds.outset(3, 3);
+            canvas.strokeRoundedRect(RoundedRect.of(outer.x(), outer.y(), outer.width(), outer.height(), radius + 3),
+                    2.5f, Brush.solid(current.palette().accent()));
+            canvas.strokeRoundedRect(RoundedRect.of(bounds.x(), bounds.y(), bounds.width(), bounds.height(), radius),
+                    1f, Brush.solid(current.palette().surfaceElevated()));
+            return;
+        }
         if ((state & PseudoState.FOCUS_VISIBLE.mask()) == 0) return;
         var m = current.metrics();
         float offset = m.focusRingOffset() + m.focusRingWidth() / 2;
