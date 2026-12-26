@@ -486,7 +486,12 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                     dragPointerId = -1;
                 }
                 activeBoxZoom = null;
-                markDirty(DirtyDomain.PAINT);
+                panStartX = panStartY = panStartY2 = null;
+                // Removing a captured chart delivers CANCEL inside structural reconciliation.
+                switch (runtime().currentPhase()) {
+                    case IDLE, EVENT_BATCH, POST_COMMIT_EFFECTS -> markDirty(DirtyDomain.PAINT);
+                    default -> {}
+                }
             }
             case SCROLL -> {
                 if (!layout.plotRect.contains(lx, ly)) return;

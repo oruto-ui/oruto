@@ -240,6 +240,21 @@ final class Charts36ATest {
         assertTrue(Float.isFinite(dl.bounds().width()) && Float.isFinite(dl.bounds().height()));
     }
 
+    /// Closing a chart mid-drag cancels its capture during tree reconciliation.
+    @Test void unmountDuringBoxZoom() {
+        try (var app = host()) {
+            var x = DoubleColumn.range(0, 1, 10);
+            var chart = CartesianChart.of(CartesianPlotModel.builder().addTrace(LineTrace.of("Data", x, x)).build());
+            app.mount(ChartTestSupport.withEnv(chart));
+            app.commit();
+            var bounds = ChartTestSupport.bounds(app, chart);
+            float cx = bounds.centerX(), cy = bounds.centerY();
+            ChartTestSupport.pointer(app, PointerAction.DOWN, cx, cy, 0, 1, 1, 1_000_000_000L);
+            ChartTestSupport.pointer(app, PointerAction.MOVE, cx + 50, cy + 50, 0, 0, 1, 1_020_000_000L);
+            assertSame(chart, requireNonNull(app.runtime().inputDispatcher().capturedTarget(1)).widget());
+        }
+    }
+
     /// Verifies wheel zoom, double-click reset, box zoom, Escape cancel, pan, legend toggle/isolate, and multi-chart sync.
     @Test void interactiveGesturesLegendAndLinkedSync() {
         try (var app = host()) {
