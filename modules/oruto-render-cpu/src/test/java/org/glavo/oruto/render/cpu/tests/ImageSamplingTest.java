@@ -55,7 +55,7 @@ class ImageSamplingTest {
         var renderer = new CpuRenderer();
         int stride = 39 * 4;
         var data = new byte[2 * stride];
-        for (var order : CpuPixelFormat.values()) {
+        for (var order : new CpuPixelFormat[]{CpuPixelFormat.RGBA8_UNORM, CpuPixelFormat.BGRA8_UNORM}) {
             int red = order == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
             for (var mode : CpuAlphaMode.values()) {
                 for (var space : new ColorSpace[]{ColorSpace.LINEAR_SRGB, ColorSpace.SRGB}) {
@@ -126,7 +126,7 @@ class ImageSamplingTest {
         new java.util.Random(425).nextBytes(source);
         var renderer = new CpuRenderer();
         for (var space : new ColorSpace[]{ColorSpace.SRGB, ColorSpace.LINEAR_SRGB}) {
-            for (var layout : CpuPixelFormat.values()) {
+            for (var layout : new CpuPixelFormat[]{CpuPixelFormat.RGBA8_UNORM, CpuPixelFormat.BGRA8_UNORM}) {
                 var image = new ImageView(MemorySegment.ofArray(source), w, h, stride, layout, CpuAlphaMode.OPAQUE, space);
                 var resources = new RenderResources(id -> image, GlyphOutlineResolver.EMPTY);
                 var result = new byte[w * h * 4];

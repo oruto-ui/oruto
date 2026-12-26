@@ -33,6 +33,7 @@ class OpaqueCoverageTest {
             var clipped = DisplayList.record(c -> c.withClip(bounds, v -> v.drawDisplayList(list)));
             for (var mode : CpuAlphaMode.values()) {
                 for (var order : CpuPixelFormat.values()) {
+                    if (!order.hasAlpha() && mode != CpuAlphaMode.OPAQUE) continue;
                     for (var space : new ColorSpace[]{ColorSpace.LINEAR_SRGB, ColorSpace.SRGB}) {
                         var a = CpuRenderTarget.of(MemorySegment.ofArray(data), w, h, stride, order, mode, space);
                         var b = CpuRenderTarget.of(MemorySegment.ofArray(reference), w, h, stride, order, mode, space);

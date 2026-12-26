@@ -11,6 +11,7 @@ public record ImageView(MemorySegment segment, int width, int height, int stride
                         CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace) {
     /// Validates the span and restricts access to reads.
     public ImageView {
+        if (!pixelFormat.hasAlpha()) throw new IllegalArgumentException("Source images require 4-byte RGBA/BGRA format");
         CpuRenderTarget.validate(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace);
         segment = segment.asReadOnly();
     }

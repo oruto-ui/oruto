@@ -16,6 +16,12 @@ final class TileOutput {
     private static final Thread PROBE = Thread.ofPlatform().inheritInheritableThreadLocals(false).unstarted(() -> {});
     /// Original pixel extent and byte distance between output rows.
     int width, height, stride;
+    /// Packed output layout.
+    CpuPixelFormat format = CpuPixelFormat.RGBA8_UNORM;
+    /// Ordered dithering on low precision targets.
+    boolean dither;
+    /// Physical output bounds after propagating damage.
+    int left, right, top, bottom;
     /// Red byte offset in a four-byte pixel.
     int red;
     /// Transfer function of the stored channels.
@@ -28,8 +34,8 @@ final class TileOutput {
     long offset;
     /// Reusable packed rows owned by the renderer.
     private MemorySegment staging = MemorySegment.NULL;
-    /// Selected physical rows and first destination byte in each row.
-    private int top, bottom, leftBytes;
+    /// First destination byte in each selected row.
+    private int leftBytes;
 
     /// Checks whether a second thread can borrow a segment without reading any of its contents.
     static boolean shared(MemorySegment segment) {
@@ -40,18 +46,28 @@ final class TileOutput {
     boolean bind(CpuRenderTarget target, TileBins bins, boolean parallel) {
         width = target.width();
         height = target.height();
-        red = target.pixelFormat() == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
+        format = target.pixelFormat();
+        dither = target.dither();
+        int bpp = format.bytesPerPixel();
+        red = format == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
         srgb = target.colorSpace() == ColorSpace.SRGB;
         alpha = target.alphaMode();
         storage = target.segment();
         stride = target.strideBytes();
         offset = 0;
-        if (!parallel || shared(storage)) return parallel;
-
+        left = bins.left * 32;
+        right = (int) Math.min(width, bins.right * 32L);
         top = bins.top * 32;
         bottom = (int) Math.min(height, bins.bottom * 32L);
-        leftBytes = bins.left * 128;
-        int bytes = Math.min(width, bins.right * 32) * 4 - leftBytes;
+        if (!format.hasAlpha()) {
+            left = Math.clamp((int) Math.floor(bins.backdrop.x0), 0, width);
+            right = Math.clamp((int) Math.ceil(bins.backdrop.x1), 0, width);
+            top = Math.clamp((int) Math.floor(bins.backdrop.y0), 0, height);
+            bottom = Math.clamp((int) Math.ceil(bins.backdrop.y1), 0, height);
+        }
+        if (!parallel || shared(storage)) return parallel;
+        leftBytes = left * bpp;
+        int bytes = right * bpp - leftBytes;
         long size = (long) bytes * (bottom - top);
         if (size > LIMIT || !storage.isAccessibleBy(Thread.currentThread())) return false;
         if (staging.byteSize() < size) staging = MemorySegment.ofArray(new byte[(int) size]);

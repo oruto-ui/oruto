@@ -1,5 +1,7 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
+import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import org.glavo.oruto.render.cpu.internal.sdf.Sdf;
@@ -60,7 +62,7 @@ final class TileCompositor {
         int tile = y * bins.pitch + x;
         if (bins.backdrop.owner(tile) != tile) return;
         int w = bins.backdrop.width(tile), h = bins.backdrop.height(tile);
-        if (bins.backdrop.margin(tile) == 0 && uniform(target, tile, x * 32, y * 32, w, h)) return;
+        if (target.format.hasAlpha() && bins.backdrop.margin(tile) == 0 && uniform(target, tile, x * 32, y * 32, w, h)) return;
         renderTile(x * 32, y * 32, tile, w, h);
         write(target, x * 32, y * 32, w, h);
     }
@@ -1084,15 +1086,54 @@ final class TileCompositor {
         }
     }
 
+    /// Centered thresholds in units of one output code.
+    private static final float @Unmodifiable [] BAYER4 = thresholds();
+
+    /// Builds a zero-mean 4 by 4 Bayer matrix.
+    private static float @Unmodifiable [] thresholds() {
+        float[] matrix = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+        for (int i = 0; i < matrix.length; i++) matrix[i] = (matrix[i] + 0.5f) / 16 - 0.5f;
+        return matrix;
+    }
+
+    /// Quantizes in the destination transfer space.
+    private static int quantize(float linear, boolean srgb, int max, float dither) {
+        float value = Math.clamp(linear, 0f, 1f);
+        if (srgb) value = Color.linearToSrgb(value);
+        return Math.clamp(Math.round(value * max + dither), 0, max);
+    }
+
+    /// Keeps dither phase anchored to the physical display across damage and tile boundaries.
+    private void packedRow(TileOutput target, float[] data, int p, int x, int y, int bytes) {
+        for (int i = 0; i < bytes; x++, p += 4) {
+            float d = target.dither ? BAYER4[((y & 3) << 2) | (x & 3)] : 0;
+            if (target.format == CpuPixelFormat.RGB565) {
+                int packed = quantize(data[p], target.srgb, 31, d) << 11
+                        | quantize(data[p + 1], target.srgb, 63, d) << 5
+                        | quantize(data[p + 2], target.srgb, 31, d);
+                row[i++] = (byte) packed;
+                row[i++] = (byte) (packed >>> 8);
+            } else {
+                float luma = 0.2126f * data[p] + 0.7152f * data[p + 1] + 0.0722f * data[p + 2];
+                row[i++] = (byte) quantize(luma, target.srgb, 255, d);
+            }
+        }
+    }
+
     /// Copies only the central output rectangle to the borrowed strided target.
     private void write(TileOutput target, int x, int y, int w, int h) {
-        int bytes = Math.min(w, target.width - x) * 4;
+        int bpp = target.format.bytesPerPixel();
+        int end = Math.min(x + w, target.right);
+        x = Math.max(x, target.left);
+        if (end <= x) return;
+        int bytes = (end - x) * bpp;
         if (row.length < bytes) row = new byte[bytes];
         var data = layers[0];
-        for (int j = y; j < Math.min(y + h, target.height); j++) {
+        for (int j = Math.max(y, target.top); j < Math.min(y + h, target.bottom); j++) {
             int p = 4 * ((j - y0) * width + x - x0);
-            encodeRow(target, data, p, bytes);
-            MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, target.offset + (long) j * target.stride + x * 4L, bytes);
+            if (bpp == 4) encodeRow(target, data, p, bytes);
+            else packedRow(target, data, p, x, j, bytes);
+            MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, target.offset + (long) j * target.stride + (long) x * bpp, bytes);
         }
     }
 }

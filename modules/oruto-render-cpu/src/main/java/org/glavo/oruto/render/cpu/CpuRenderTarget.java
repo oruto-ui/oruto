@@ -24,9 +24,16 @@ public final class CpuRenderTarget {
     /// Transfer curve for stored RGB.
     private final ColorSpace colorSpace;
 
+    /// Ordered dithering for reduced precision outputs.
+    private final boolean dither;
+
+    /// Whether ordered dithering was requested.
+    public boolean dither() { return dither; }
+
     /// Validates the packed span before borrowing it.
     private CpuRenderTarget(MemorySegment segment, int width, int height, int strideBytes,
-                        CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace) {
+                        CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace, boolean dither) {
+        this.dither = dither;
         validate(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace);
         if (segment.isReadOnly()) throw new IllegalArgumentException("Read-only target");
         this.segment = segment;
@@ -43,7 +50,9 @@ public final class CpuRenderTarget {
                         CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace) {
         Objects.requireNonNull(pixelFormat);
         Objects.requireNonNull(alphaMode);
-        if (width <= 0 || height <= 0 || strideBytes < 4L * width || segment.byteSize() < (long) strideBytes * height) {
+        if (!pixelFormat.hasAlpha() && alphaMode != CpuAlphaMode.OPAQUE)
+            throw new IllegalArgumentException("Opaque alpha mode required for " + pixelFormat);
+        if (width <= 0 || height <= 0 || strideBytes < (long) pixelFormat.bytesPerPixel() * width || segment.byteSize() < (long) strideBytes * height) {
             throw new IllegalArgumentException("Invalid pixel storage");
         }
         if (colorSpace != ColorSpace.SRGB && colorSpace != ColorSpace.LINEAR_SRGB) {
@@ -51,10 +60,17 @@ public final class CpuRenderTarget {
         }
     }
 
-    /// Wraps storage without taking ownership.
+    /// Borrows storage with dithering enabled by default only for RGB565.
     public static CpuRenderTarget of(MemorySegment segment, int width, int height, int strideBytes,
                         CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace) {
-        return new CpuRenderTarget(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace);
+        return of(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace,
+                pixelFormat == CpuPixelFormat.RGB565);
+    }
+
+    /// Wraps storage with explicit ordered dithering for RGB565 or luminance output.
+    public static CpuRenderTarget of(MemorySegment segment, int width, int height, int strideBytes,
+                        CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace, boolean dither) {
+        return new CpuRenderTarget(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace, dither);
     }
 
     /// Borrowed writable storage.

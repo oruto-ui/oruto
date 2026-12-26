@@ -42,6 +42,9 @@ final class TileBins {
         left = top = 0;
         right = pitch;
         bottom = rows;
+        backdrop.x0 = backdrop.y0 = 0;
+        backdrop.x1 = t.width;
+        backdrop.y1 = t.height;
         if (damage != null) {
             int fringe = t.order != SubpixelLayout.NONE && scale < 1.5f ? 1 : 0;
             backdrop.x0 = damage.x() * (double) scale - fringe;

@@ -90,17 +90,18 @@ public final class TilePipeline {
             }
             background.prepare(clear, t.gradients);
             bins.build(t, damage != null);
-            if (!lastDamageFull) {
-                lastDamageLeft = Math.min(target.width(), bins.left * 32);
-                lastDamageTop = Math.min(target.height(), bins.top * 32);
-                lastDamageRight = Math.min(target.width(), bins.right * 32);
-                lastDamageBottom = Math.min(target.height(), bins.bottom * 32);
-            }
             int count = (bins.right - bins.left) * (bins.bottom - bins.top);
             // A thumbnail can read millions of samples in just a few output tiles.
             boolean small = count < 128 && t.largeReduction;
             boolean parallel = workers.parallelism() > 1 && count >= (small ? 2 : 64) && independent(target);
-            if (output.bind(target, bins, parallel)) {
+            boolean useWorkers = output.bind(target, bins, parallel);
+            if (!lastDamageFull) {
+                lastDamageLeft = output.left;
+                lastDamageTop = output.top;
+                lastDamageRight = output.right;
+                lastDamageBottom = output.bottom;
+            }
+            if (useWorkers) {
                 next.set(0);
                 chunk = small ? 1 : 8;
                 workers.run(small ? count : Math.ceilDiv(count, 32));
