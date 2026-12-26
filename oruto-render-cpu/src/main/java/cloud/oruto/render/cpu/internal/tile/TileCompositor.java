@@ -109,6 +109,10 @@ final class TileCompositor {
         if (!bins.covered[tile]) solid(layers[0], background.samples, x0, y0, x0 + width, y0 + height);
         for (int entry = bins.head[tile]; entry >= 0; entry = bins.next[entry]) {
             int i = bins.index[entry];
+            if (i < 0) {
+                triangle(~i);
+                continue;
+            }
             switch (t.kind[i]) {
                 case UNCLIP -> clip--;
                 case LAYER -> {
@@ -287,10 +291,15 @@ final class TileCompositor {
     }
 
     /// Interpolates straight UVs and linear premultiplied colors.
-    private void triangle(int i, int l, int top, int r, int bottom, float @Nullable [] mask) {
+    private void triangle(int face) {
+        int[] data = t.faces;
+        int i = data[face], k = clip * 4;
+        int l = Math.max(bounds[k], data[face + 4]), r = Math.min(bounds[k + 2], data[face + 6]);
+        int top = Math.max(bounds[k + 1], data[face + 5]), bottom = Math.min(bounds[k + 3], data[face + 7]);
+        if (l >= r || top >= bottom || t.scale[i] == 0) return;
+        float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
         float[] v = t.vertices;
-        int first = t.first[i];
-        int a = t.corners[first], b = t.corners[first + 1], c = t.corners[first + 2];
+        int a = data[face + 1], b = data[face + 2], c = data[face + 3];
         double area = edge(v, a, b, v[c], v[c+1]);
         if (area == 0) return;
         if (area < 0) {
@@ -632,10 +641,6 @@ final class TileCompositor {
             if (masks[clip] == null || masks[clip].length < pixels) masks[clip] = new float[pixels];
             else Arrays.fill(masks[clip], 0, pixels, 0);
         } else if (l >= r || a >= b || t.scale[i] == 0) return;
-        if (tag == MESH) {
-            triangle(i, l, a, r, b, mask);
-            return;
-        }
         if (tag == GLYPHS) {
             glyphs(i, l, a, r, b, mask);
             return;

@@ -63,10 +63,10 @@ final class Commands extends CommandTable {
     float[] vertices = new float[0];
     /// Live vertex count in {@link #vertices} (8 floats per vertex).
     private int vertexCount;
-    /// Offsets of indexed position, UV and color data for each triangle.
-    int[] corners = new int[0];
-    /// Live corner offsets in this frame.
-    private int cornerCount;
+    /// Command, three vertex offsets and four half-open bounds per triangle.
+    int[] faces = new int[0];
+    /// Size of the live triangle prefix in integers.
+    private int faceSize;
     /// Active layer command indices for O(1) push/pop pairing.
     private int[] layerStack = new int[16];
     /// Current depth in {@link #layerStack}.
@@ -95,36 +95,47 @@ final class Commands extends CommandTable {
         int n = mesh.triangleCount() * 3, base = vertexCount;
         int size = Math.multiplyExact(Math.addExact(vertexCount, Math.min(n, mesh.vertexCount())), 8);
         if (vertices.length < size) vertices = Arrays.copyOf(vertices, Math.max(size, vertices.length * 2));
-        int end = Math.addExact(cornerCount, n);
-        if (corners.length < end) corners = Arrays.copyOf(corners, Math.max(end, corners.length * 2));
+        int end = Math.addExact(faceSize, Math.multiplyExact(mesh.triangleCount(), 8));
+        if (faces.length < end) faces = Arrays.copyOf(faces, Math.max(end, faces.length * 2));
         boolean indexed = mesh.vertexCount() <= n;
         if (indexed) {
             for (int j = 0; j < mesh.vertexCount(); j++) vertex(mesh, j);
         }
+        int i = command(MESH);
+        first[i] = faceSize;
+        last[i] = end;
+        image[i] = source;
+        sampling[i] = mesh.sampling();
+        sx[i] = sy[i] = 0;
+        sw[i] = source == null ? 0 : source.width();
+        sh[i] = source == null ? 0 : source.height();
+        opacity[i] = mesh.opacity();
+        mode[i] = mesh.blendMode();
+        left[i] = width;
+        top[i] = height;
+        right[i] = bottom[i] = 0;
         for (int j = 0; j < n; j += 3) {
-            int i = command(MESH);
-            first[i] = cornerCount;
-            image[i] = source;
-            sampling[i] = mesh.sampling();
-            sx[i] = sy[i] = 0;
-            sw[i] = source == null ? 0 : source.width();
-            sh[i] = source == null ? 0 : source.height();
-            opacity[i] = mesh.opacity();
-            mode[i] = mesh.blendMode();
-            left[i] = width;
-            top[i] = height;
-            right[i] = bottom[i] = 0;
+            int l = width, r = 0, a = height, b = 0;
+            faces[faceSize++] = i;
             for (int k = 0; k < 3; k++) {
                 int id = mesh.index(j + k);
                 int p = (indexed ? base + id : vertexCount) * 8;
                 if (!indexed) vertex(mesh, id);
-                corners[cornerCount++] = p;
+                faces[faceSize++] = p;
                 float px = vertices[p], py = vertices[p + 1];
-                left[i] = Math.min(left[i], (int) Math.floor(px));
-                top[i] = Math.min(top[i], (int) Math.floor(py));
-                right[i] = Math.max(right[i], (int) Math.ceil(px));
-                bottom[i] = Math.max(bottom[i], (int) Math.ceil(py));
+                l = Math.min(l, (int) Math.floor(px));
+                a = Math.min(a, (int) Math.floor(py));
+                r = Math.max(r, (int) Math.ceil(px));
+                b = Math.max(b, (int) Math.ceil(py));
             }
+            faces[faceSize++] = l;
+            faces[faceSize++] = a;
+            faces[faceSize++] = r;
+            faces[faceSize++] = b;
+            left[i] = Math.min(left[i], l);
+            top[i] = Math.min(top[i], a);
+            right[i] = Math.max(right[i], r);
+            bottom[i] = Math.max(bottom[i], b);
         }
     }
 
@@ -160,7 +171,7 @@ final class Commands extends CommandTable {
         workB = height;
         localGlyphs = !resources.colors().mayDrawOutsideRun();
         workDepth = -1;
-        count = vertexCount = cornerCount = layerDepth = 0;
+        count = vertexCount = faceSize = layerDepth = 0;
         strips.reset();
         gradients.begin();
         @Nullable Object key = resources.glyphs().glyphCacheKey();

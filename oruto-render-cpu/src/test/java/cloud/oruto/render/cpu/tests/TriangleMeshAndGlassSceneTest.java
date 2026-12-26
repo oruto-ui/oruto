@@ -68,6 +68,24 @@ class TriangleMeshAndGlassSceneTest {
         }
     }
 
+    /// A shared filter region visits each translucent triangle once, in submission order.
+    @Test void overlappingFaces() {
+        float[] xy = {0, 0, 96, 0, 48, 96, 0, 96, 48, 0, 96, 96};
+        int[] colors = {0xff0000ff, 0xff0000ff, 0xff0000ff, 0xffff0000, 0xffff0000, 0xffff0000};
+        var both = TriangleMesh.of(xy, null, colors, new int[]{0, 1, 2, 3, 4, 5}, null,
+                ImageSampling.NEAREST, BlendMode.SRC_OVER, 0.5f);
+        var list = DisplayList.record(c -> {
+            c.withClip(new Rect(2, 2, 92, 92), v -> v.drawTriangleMesh(both));
+            c.withLayer(new LayerSpec(1, BlendMode.DST_OVER, null, 4), v -> {});
+        });
+        var pixels = RenderFixtures.render(list);
+        int p = (48 * 96 + 48) * 4;
+        // Both colors are locally constant inside the blur footprint.
+        assertEquals(85, pixels[p] & 255, 1);
+        assertEquals(170, pixels[p + 2] & 255, 1);
+        assertEquals(239, pixels[p + 3] & 255, 1);
+    }
+
     /// Records the texture and all pixels needed by a displaced sample.
     @Test void dependencies() {
         var id = new ImageResourceId(42);

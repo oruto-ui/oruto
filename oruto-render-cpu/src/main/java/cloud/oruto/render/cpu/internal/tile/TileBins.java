@@ -14,7 +14,9 @@ final class TileBins {
     int[] head = new int[64];
     /// True if the first command overwrites the entire tile with an opaque solid.
     boolean[] covered = new boolean[64];
-    /// Parallel command and link columns.
+    /// Live entries retained across all selected tiles.
+    private int used;
+    /// Commands use nonnegative indices. A complemented index denotes a compact mesh face.
     int[] index = new int[256], next = new int[256];
     /// Tile grid pitch and dirty rectangle in tile units.
     int pitch, left, top, right, bottom;
@@ -116,7 +118,8 @@ final class TileBins {
             Arrays.fill(head, y * pitch + left, y * pitch + right, -1);
             Arrays.fill(covered, y * pitch + left, y * pitch + right, false);
         }
-        int used = 0, scope = 0;
+        used = 0;
+        int scope = 0;
         for (int i = t.count - 1; i >= 0; i--) {
             int kind = t.kind[i];
             // Cut only between root-level draws so no clip or layer can be left unpaired.
@@ -124,33 +127,45 @@ final class TileBins {
             if (kind == LAYER || kind == CLIP) scope--;
             boolean opaque = scope == 0 && kind == BOX && t.first[i] < 0 && t.border[i] == 0
                     && t.scale[i] > 0 && t.paint[i].samples.length == 4 && t.paint[i].samples[3] == 1;
-            int l = Math.max(left, (int) (((long) cmdL[i] - max) >> 5));
-            int r = Math.min(right, (int) (((long) cmdR[i] + max + 31) >> 5));
-            int a = Math.max(top, (int) (((long) cmdT[i] - max) >> 5));
-            int b = Math.min(bottom, (int) (((long) cmdB[i] + max + 31) >> 5));
-            if (l >= r || a >= b) continue;
-            for (int y = a; y < b; y++) {
-                for (int x = l; x < r; x++) {
-                    int tile = y * pitch + x;
-                    if (covered[tile]) continue;
-                    if (max != 0) {
-                        long h = backdrop.margin(tile);
-                        if (x * 32 - h >= cmdR[i] || x * 32 + h + 32 <= cmdL[i]
-                                || y * 32 - h >= cmdB[i] || y * 32 + h + 32 <= cmdT[i]) continue;
-                        tile = backdrop.owner(tile);
-                        if (head[tile] >= 0 && index[head[tile]] == i) continue;
-                    }
-                    if (used == index.length) {
-                        index = Arrays.copyOf(index, used * 2);
-                        next = Arrays.copyOf(next, used * 2);
-                    }
-                    index[used] = i;
-                    next[used] = head[tile];
-                    head[tile] = used++;
-                    if (opaque && backdrop.margin(tile) == 0 && t.interior(i, x * 32, y * 32,
-                            Math.min(t.width, x * 32 + 32), Math.min(t.height, y * 32 + 32))) {
-                        covered[tile] = true;
-                    }
+            if (kind == MESH) {
+                for (int p = t.last[i] - 8; p >= t.first[i]; p -= 8) {
+                    add(t, ~p, Math.max(t.faces[p + 4], cmdL[i]), Math.max(t.faces[p + 5], cmdT[i]),
+                            Math.min(t.faces[p + 6], cmdR[i]), Math.min(t.faces[p + 7], cmdB[i]), max, false);
+                }
+            } else {
+                add(t, i, cmdL[i], cmdT[i], cmdR[i], cmdB[i], max, opaque);
+            }
+        }
+    }
+
+    /// Inserts one command or triangle into the intersecting tile chains.
+    private void add(Commands t, int i, int x0, int y0, int x1, int y1, int max, boolean opaque) {
+        int l = Math.max(left, (int) (((long) x0 - max) >> 5));
+        int r = Math.min(right, (int) (((long) x1 + max + 31) >> 5));
+        int a = Math.max(top, (int) (((long) y0 - max) >> 5));
+        int b = Math.min(bottom, (int) (((long) y1 + max + 31) >> 5));
+        if (l >= r || a >= b) return;
+        for (int y = a; y < b; y++) {
+            for (int x = l; x < r; x++) {
+                int tile = y * pitch + x;
+                if (covered[tile]) continue;
+                if (max != 0) {
+                    long h = backdrop.margin(tile);
+                    if (x * 32 - h >= x1 || x * 32 + h + 32 <= x0
+                            || y * 32 - h >= y1 || y * 32 + h + 32 <= y0) continue;
+                    tile = backdrop.owner(tile);
+                    if (head[tile] >= 0 && index[head[tile]] == i) continue;
+                }
+                if (used == index.length) {
+                    index = Arrays.copyOf(index, used * 2);
+                    next = Arrays.copyOf(next, used * 2);
+                }
+                index[used] = i;
+                next[used] = head[tile];
+                head[tile] = used++;
+                if (opaque && backdrop.margin(tile) == 0 && t.interior(i, x * 32, y * 32,
+                        Math.min(t.width, x * 32 + 32), Math.min(t.height, y * 32 + 32))) {
+                    covered[tile] = true;
                 }
             }
         }
