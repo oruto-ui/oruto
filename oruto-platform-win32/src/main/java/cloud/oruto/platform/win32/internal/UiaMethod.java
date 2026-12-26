@@ -12,7 +12,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 import static java.lang.foreign.ValueLayout.*;
 
-/// Native Win64 COM slot signatures, shared by providers and local callers.
+/// Native Win32 COM slot signatures, shared by providers and local callers.
 @NotNullByDefault
 @SuppressWarnings("restricted")
 public enum UiaMethod {
@@ -67,11 +67,21 @@ public enum UiaMethod {
     /// small change.
     SMALL_CHANGE(ADDRESS, ADDRESS),
     /// find.
-    FIND(ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS),
+    FIND(ADDRESS, ADDRESS, JAVA_INT, variant(ADDRESS.byteSize()), ADDRESS),
     /// realize.
     REALIZE(ADDRESS);
 
-    /// Win64 passes the 24-byte VARIANT in FindItemByProperty by reference.
+    /// Win64 passes a 24-byte VARIANT indirectly, x86 passes 16 bytes on the stack.
+    private static MemoryLayout variant(long width) {
+        return width == 8 ? ADDRESS : MemoryLayout.structLayout(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
+    }
+
+    /// Describes FindItemByProperty for either Native Image target.
+    static FunctionDescriptor findSignature(int width) {
+        return FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, variant(width), ADDRESS);
+    }
+
+    /// The slot's native calling convention.
     final FunctionDescriptor signature;
 
     /// All provider slots return HRESULT or ULONG.
@@ -102,8 +112,8 @@ public enum UiaMethod {
 
     /// Reads one method pointer from the provider vtable.
     private static MemorySegment entry(MemorySegment self, int slot) {
-        var table = self.reinterpret(8).get(ADDRESS, 0);
-        return table.reinterpret(8L * (slot + 1)).getAtIndex(ADDRESS, slot);
+        var table = self.reinterpret(ADDRESS.byteSize()).get(ADDRESS, 0);
+        return table.reinterpret(ADDRESS.byteSize() * (slot + 1)).getAtIndex(ADDRESS, slot);
     }
 
     /// Invokes a prelinked automation method.

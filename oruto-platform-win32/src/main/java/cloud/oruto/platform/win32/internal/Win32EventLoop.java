@@ -145,7 +145,6 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
 
     /// Registers the callback before constructing the private HWND_MESSAGE window.
     public Win32EventLoop() {
-        if (ADDRESS.byteSize() != 8) throw new UnsupportedOperationException("Win64 is required");
         try {
             // A process that already selected its DPI context can refuse this request.
             SetProcessDpiAwarenessContext.number(MemorySegment.ofAddress(-4));

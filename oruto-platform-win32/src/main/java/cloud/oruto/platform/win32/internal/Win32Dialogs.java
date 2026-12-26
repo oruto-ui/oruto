@@ -128,13 +128,13 @@ record Win32Dialogs(Win32EventLoop loop) implements FileDialogCapability {
         }
         var filters = request.filters();
         if (!filters.isEmpty() && request.mode() != FileDialogMode.SELECT_DIRECTORY) {
-            var types = arena.allocate(filters.size() * 16L, 8);
+            var types = arena.allocate(Win32Abi.CURRENT.filter, filters.size());
             long offset = 0;
             for (var filter : filters) {
                 types.set(ADDRESS, offset, arena.allocateFrom(filter.description(), UTF_16LE));
                 var pattern = "*." + String.join(";*.", filter.extensions());
-                types.set(ADDRESS, offset + 8, arena.allocateFrom(pattern, UTF_16LE));
-                offset += 16;
+                types.set(ADDRESS, offset + ADDRESS.byteSize(), arena.allocateFrom(pattern, UTF_16LE));
+                offset += Win32Abi.CURRENT.filter.byteSize();
             }
             SET_TYPES.call(dialog, filters.size(), types);
             var firstExtensions = filters.getFirst().extensions();

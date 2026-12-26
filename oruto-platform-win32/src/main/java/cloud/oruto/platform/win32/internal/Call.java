@@ -446,6 +446,14 @@ enum Call {
         add(upcalls, PROCEDURE);
         add(upcalls, MONITOR);
         for (var method : UiaMethod.values()) {
+            if (method == UiaMethod.FIND) {
+                for (int width : new int[]{8, 4}) {
+                    var find = entry(UiaMethod.findSignature(width));
+                    upcalls.add(find);
+                    downcalls.add(find);
+                }
+                continue;
+            }
             upcalls.add(entry(method.signature));
             downcalls.add(entry(method.signature));
         }

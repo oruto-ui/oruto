@@ -6,7 +6,7 @@ import java.lang.foreign.MemorySegment;
 import java.util.*;
 import static java.lang.foreign.ValueLayout.*;
 
-/// Win64 Raw Input identity and HID logical ranges.
+/// Win32 Raw Input identity and HID logical ranges.
 @NotNullByDefault
 public final class Win32HidMapper {
     /// Shared immutable mappings.

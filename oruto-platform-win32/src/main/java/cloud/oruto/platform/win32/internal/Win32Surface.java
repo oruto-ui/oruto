@@ -350,7 +350,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         return NativeSurfaceKind.WIN32_HWND;
     }
 
-    /// Win64 HWND, or zero after close.
+    /// Win32 HWND, or zero after close.
     @Override
     public final long nativeHandle() {
         return state == SurfaceLifecycleState.CLOSED ? 0 : presentationHandle().address();

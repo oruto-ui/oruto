@@ -69,7 +69,8 @@
       {"returnType": "int", "parameterTypes": ["int", "char", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "int", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "double", "double", "void*"]},
-      {"returnType": "int", "parameterTypes": ["void*", "double"]}
+      {"returnType": "int", "parameterTypes": ["void*", "double"]},
+      {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "struct(int, int, int, int)", "void*"]}
     ],
     "upcalls": [
       {"returnType": "long long", "parameterTypes": ["void*", "int", "long long", "long long"]},
@@ -82,7 +83,8 @@
       {"returnType": "int", "parameterTypes": ["void*", "int", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "double", "double", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "double"]},
-      {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "void*", "void*"]}
+      {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "void*", "void*"]},
+      {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "struct(int, int, int, int)", "void*"]}
     ]
   }
 }

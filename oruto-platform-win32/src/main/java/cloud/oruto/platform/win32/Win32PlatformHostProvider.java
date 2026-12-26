@@ -1,6 +1,7 @@
 package cloud.oruto.platform.win32;
 
 import cloud.oruto.spi.host.*;
+import java.lang.foreign.ValueLayout;
 import java.util.Map;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -24,7 +25,7 @@ public final class Win32PlatformHostProvider implements PlatformHostProvider {
     /// Checks compatibility before opening any device or window.
     @Override public boolean isAvailable() {
         return System.getProperty("os.name", "").startsWith("Windows")
-                && System.getProperty("os.arch", "").endsWith("64")
+                && (ValueLayout.ADDRESS.byteSize() == 4 || ValueLayout.ADDRESS.byteSize() == 8)
                 && !Thread.currentThread().isVirtual()
                 && !"Services".equalsIgnoreCase(System.getenv("SESSIONNAME"))
                 && System.getenv("SSH_CONNECTION") == null

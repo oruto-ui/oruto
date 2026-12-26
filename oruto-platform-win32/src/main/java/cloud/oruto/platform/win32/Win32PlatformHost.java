@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Owns a Win64 message pump and its windows on the creating platform thread.
+/// Owns a Win32 message pump and its windows on the creating platform thread.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class Win32PlatformHost implements PlatformHost {
@@ -28,7 +28,7 @@ public final class Win32PlatformHost implements PlatformHost {
     /// Font discovery incurs no cost until requested.
     private @Nullable SystemFontProvider fonts;
 
-    /// Requires a 64-bit Windows platform thread and native access for this module.
+    /// Requires a Windows platform thread and native access for this module.
     public Win32PlatformHost() {
         if (!System.getProperty("os.name").startsWith("Windows")) {
             throw new UnsupportedOperationException("The Win32 backend requires Windows");

@@ -195,7 +195,7 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
         if (method == UiaMethod.RELEASE) return peer.release();
         if (method == UiaMethod.QUERY) {
             var iid = pointer(args[1], 16);
-            var out = pointer(args[2], 8);
+            var out = pointer(args[2], ADDRESS.byteSize());
             for (var type : UiaInterface.values()) {
                 if (iid.mismatch(type.iid) == -1) {
                     peer.provide(type, out);
@@ -270,9 +270,10 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
             var out = switch (method) {
                 case FOCUS -> NULL;
                 case BOUNDS -> pointer(args[1], 32);
-                case PROPERTY -> pointer(args[2], 24).fill((byte) 0);
+                case PROPERTY -> pointer(args[2], 8 + 2 * ADDRESS.byteSize()).fill((byte) 0);
                 case OPTIONS, READ_ONLY -> pointer(args[1], 4);
-                default -> pointer(args[args.length - 1], 8).fill((byte) 0);
+                case NUMBER, MINIMUM, MAXIMUM, LARGE_CHANGE, SMALL_CHANGE -> pointer(args[1], 8);
+                default -> pointer(args[args.length - 1], ADDRESS.byteSize()).fill((byte) 0);
             };
             if (method == UiaMethod.PATTERN) {
                 int pattern = (int) args[1];
@@ -360,7 +361,7 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
     /// Finds a virtual row by decimal AutomationId without forcing realization.
     private int find(long listId, Object[] args, MemorySegment out) {
         if ((int) args[2] != 30011) return 0x80070057;
-        var variant = pointer(args[3], 24);
+        var variant = pointer(args[3], 8 + 2 * ADDRESS.byteSize());
         int index;
         if (variant.get(JAVA_SHORT, 0) == 3) {
             index = variant.get(JAVA_INT, 8);
@@ -412,7 +413,7 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
         return SysAllocStringLen.handle(arena.allocateFrom(value, StandardCharsets.UTF_16LE), value.length());
     }
 
-    /// Marshals a UIA property as a zero-initialized Win64 VARIANT.
+    /// Marshals a UIA property as a zero-initialized VARIANT.
     private static void property(Arena arena, A11yNodeSnapshot node, int id, MemorySegment out) {
         if (id == 30003) {
             out.set(JAVA_SHORT, 0, (short) 3);

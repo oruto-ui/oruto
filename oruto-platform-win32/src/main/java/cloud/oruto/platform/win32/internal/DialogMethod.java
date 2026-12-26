@@ -43,8 +43,8 @@ enum DialogMethod {
     /// Resolves the requested dialog slot.
     @SuppressWarnings("restricted")
     private static MemorySegment entry(MemorySegment self, int slot) {
-        var table = self.reinterpret(8).get(ADDRESS, 0);
-        return table.reinterpret(8L * (slot + 1)).getAtIndex(ADDRESS, slot);
+        var table = self.reinterpret(ADDRESS.byteSize()).get(ADDRESS, 0);
+        return table.reinterpret(ADDRESS.byteSize() * (slot + 1)).getAtIndex(ADDRESS, slot);
     }
 
     /// Invokes a prelinked vtable entry with an exact ABI.

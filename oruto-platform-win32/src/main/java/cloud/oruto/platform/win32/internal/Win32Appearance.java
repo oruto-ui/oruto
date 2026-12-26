@@ -30,9 +30,10 @@ final class Win32Appearance implements SystemAppearanceCapability {
             boolean dark = RegGetValueW.number(MemorySegment.ofAddress(0x80000001), key,
                     arena.allocateFrom("AppsUseLightTheme", UTF_16LE), 0x10, NULL, value,
                     arena.allocateFrom(JAVA_INT, 4)) == 0 && value.get(JAVA_INT, 0) == 0;
-            var contrast = arena.allocate(16, 8);
-            contrast.set(JAVA_INT, 0, 16);
-            boolean high = SystemParametersInfoW.number(0x42, 16, contrast, 0) != 0
+            var contrast = arena.allocate(Win32Abi.CURRENT.contrast);
+            int size = (int) contrast.byteSize();
+            contrast.set(JAVA_INT, 0, size);
+            boolean high = SystemParametersInfoW.number(0x42, size, contrast, 0) != 0
                     && (contrast.get(JAVA_INT, 4) & 1) != 0;
             boolean reduced = SystemParametersInfoW.number(0x1042, 0, value, 0) != 0 && value.get(JAVA_INT, 0) == 0;
             return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, high, reduced);
