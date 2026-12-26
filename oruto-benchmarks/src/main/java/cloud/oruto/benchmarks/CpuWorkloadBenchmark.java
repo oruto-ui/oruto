@@ -330,6 +330,45 @@ public class CpuWorkloadBenchmark {
         return retained;
     }
 
+    /// A fixed lens either samples the caret or occupies a remote corner of the document.
+    @State(Scope.Thread)
+    @NotNullByDefault
+    public static class FilteredCaret {
+        /// True places the lens on the moving caret.
+        @Param({"false", "true"})
+        public boolean nearby;
+        /// Successive snapshots with the same lens.
+        private Scene first, second;
+        /// Logical damage supplied to the renderer.
+        private Rect dirty;
+
+        /// Adds a shared foreground effect to a retained scene.
+        private static Scene filtered(Scene scene, SceneNode lens) {
+            return Scene.of(scene.commitVersion(), scene.viewportSize(), scene.scaleFactor(), scene.backgroundColor(),
+                    new GroupNode(20, List.of(scene.root(), lens)));
+        }
+
+        /// Initializes the selected backdrop before timing the first partial update.
+        @Setup
+        public void setup(CpuWorkloadBenchmark page) {
+            var list = DisplayList.record(c -> c.drawOpticalGlass(RoundedRect.of(0, 0, 152, 64, 24),
+                    OpticalGlassSpec.liquid(2, 12, 2, 0.6f, Color.TRANSPARENT)));
+            var lens = new DisplayListNode(21, nearby ? new Point(1896, 1056) : new Point(60, 36), list);
+            first = filtered(page.before, lens);
+            second = filtered(page.after, lens);
+            dirty = SceneDamage.computeDamage(first, second);
+            page.renderer.render(first, page.retained, page.resources);
+        }
+    }
+
+    /// Repaints damaged document tiles with a foreground backdrop filter.
+    @Benchmark
+    public CpuRenderTarget filteredCaretDamage4k(FilteredCaret state) {
+        alternate = !alternate;
+        renderer.render(alternate ? state.second : state.first, retained, resources, state.dirty);
+        return retained;
+    }
+
     /// Repaints localized optical glass.
     @Benchmark
     public CpuRenderTarget localGlass() {
