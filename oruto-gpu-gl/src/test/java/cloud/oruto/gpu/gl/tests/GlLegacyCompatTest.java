@@ -29,6 +29,16 @@ class GlLegacyCompatTest {
         }
     }
 
+    /// A driver must honor both the requested version and profile.
+    @Test void coreContext() {
+        assertFalse(GlBindings.supportsCore(1, 1, 0));
+        assertFalse(GlBindings.supportsCore(2, 1, 0));
+        assertFalse(GlBindings.supportsCore(3, 2, 1));
+        assertFalse(GlBindings.supportsCore(4, 6, 2));
+        assertTrue(GlBindings.supportsCore(3, 3, 1));
+        assertTrue(GlBindings.supportsCore(4, 0, 1));
+    }
+
     /// Buffer lengths and offsets use the signed native pointer carrier.
     @Test void bufferLayout() {
         assertEquals(ValueLayout.ADDRESS.byteSize() == 8 ? ValueLayout.JAVA_LONG : ValueLayout.JAVA_INT,

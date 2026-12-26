@@ -228,6 +228,7 @@ public final class GlBindings {
         glGetString = req(platform, "glGetString", ptrInt);
         glGetStringi = req(platform, "glGetStringi", ptrIntInt);
         glGetIntegerv = req(platform, "glGetIntegerv", voidIntPtr);
+        if (platform instanceof WglPlatform) requireCoreContext();
         glEnable = req(platform, "glEnable", voidInt);
         glDisable = req(platform, "glDisable", voidInt);
         glViewport = req(platform, "glViewport", voidIntIntIntInt);
@@ -328,6 +329,23 @@ public final class GlBindings {
         glProgramBinary = opt(platform, "glProgramBinary",
                 FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT));
         glProgramParameteri = opt(platform, "glProgramParameteri", voidIntIntInt);
+    }
+
+    /// Rejects drivers that return an older or compatibility context despite the WGL request.
+    private void requireCoreContext() {
+        try (var arena = java.lang.foreign.Arena.ofConfined()) {
+            var info = arena.allocate(JAVA_INT, 3);
+            getIntegerv(0x821B, info); // GL_MAJOR_VERSION
+            getIntegerv(0x821C, info.asSlice(4)); // GL_MINOR_VERSION
+            getIntegerv(0x9126, info.asSlice(8)); // GL_CONTEXT_PROFILE_MASK
+            if (!supportsCore(info.get(JAVA_INT, 0), info.get(JAVA_INT, 4), info.get(JAVA_INT, 8)))
+                throw new UnsupportedOperationException("WGL requires OpenGL 3.3 Core");
+        }
+    }
+
+    /// Requires at least OpenGL 3.3 and the core profile bit.
+    public static boolean supportsCore(int major, int minor, int profileMask) {
+        return (major > 3 || (major == 3 && minor >= 3)) && (profileMask & 1) != 0;
     }
 
     /// WGL commands use APIENTRY, including pointers obtained directly from the driver.
