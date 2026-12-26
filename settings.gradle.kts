@@ -26,7 +26,7 @@ includeIn(
     "oruto-charts", "oruto-3d", "oruto-devtools", "oruto-webview", "oruto-webview-system",
     "oruto-test", "oruto-app", "oruto-bom", "oruto-win32-abi",
     "oruto-platform-macos", "oruto-platform-xdg", "oruto-platform-kms",
-    "oruto-platform-win32", "oruto-platform-web",
+    "oruto-platform-win32", "oruto-platform-web", "oruto-platform-wasm",
     "oruto-gpu-d3d11", "oruto-gpu-vulkan", "oruto-gpu-metal", "oruto-gpu-gl",
     "oruto-tui", "oruto-tui-native", "oruto-output-spout"
 )

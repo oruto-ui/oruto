@@ -1,0 +1,196 @@
+package org.glavo.oruto.platform.wasm;
+
+import org.glavo.oruto.base.geometry.IntSize;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.spi.output.RawFrameSink;
+import org.glavo.oruto.spi.surface.*;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Objects;
+
+/// Browser canvas with CSS-pixel input, device-pixel RGBA output and no native popups.
+/// The embedding page owns the title, pointer capture and event subscriptions.
+@NotNullByDefault
+@SuppressWarnings("exports")
+public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCapability {
+    /// Owning browser and frame scheduler.
+    private final WasmPlatformHost host;
+    /// Unique identity for this window on the canvas.
+    private final long id;
+    /// Device-pixel backing store.
+    private final CanvasFrames frames;
+    /// Logical and physical canvas dimensions.
+    private SurfaceMetrics metrics;
+    /// Client callbacks on the browser thread.
+    private @Nullable SurfaceEventListener listener;
+    /// Whether the page allows presentation.
+    private boolean visible = true;
+    /// Presentation availability, including zero-sized canvases.
+    private SurfaceLifecycleState state;
+    /// At least one paint request is outstanding.
+    private boolean dirty;
+    /// Browser refresh pacing or an optional lower cap.
+    private FramePacingConfig pacing = FramePacingConfig.DEFAULT;
+    /// Whether a previous paint contributes to the current rate limit.
+    private boolean painted;
+    /// Start time of the last paint.
+    private long lastPaint;
+
+    /// Starts at one physical pixel per CSS pixel.
+    WasmWindowSurface(WasmPlatformHost host, long id, Size size, RawFrameSink sink) {
+        this.host = host;
+        this.id = id;
+        frames = new CanvasFrames(host, sink);
+        metrics = dimensions(size, 1);
+        state = availability();
+    }
+
+    /// Rounds each physical axis consistently with the CPU presenter.
+    private static SurfaceMetrics dimensions(Size size, float scale) {
+        return new SurfaceMetrics(size, new IntSize(Math.round(size.width() * scale),
+                Math.round(size.height() * scale)), scale, Rect.EMPTY);
+    }
+
+    /// Host-local identity.
+    @Override public long surfaceId() { return id; }
+
+    /// The canvas binding is stable for the life of this surface.
+    @Override public long surfaceGeneration() { return 1; }
+
+    /// Current canvas dimensions and device pixel ratio.
+    @Override public SurfaceMetrics metrics() { return metrics; }
+
+    /// Whether the canvas accepts input and paint.
+    @Override public SurfaceLifecycleState lifecycleState() { return state; }
+
+    /// Exposes the synchronous software presenter.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == SoftwarePresentCapability.class ? type.cast(this) : null;
+    }
+
+    /// Replaces the event receiver. Closed windows ignore late attachments.
+    @Override public void setEventListener(@Nullable SurfaceEventListener listener) {
+        host.checkThread();
+        if (state == SurfaceLifecycleState.CLOSED) return;
+        this.listener = listener;
+        if (listener == null) dirty = false;
+        else host.wakeUp();
+    }
+
+    /// Browser refresh is the upper bound even when uncapped.
+    @Override public void setFramePacing(FramePacingConfig config) {
+        host.checkThread();
+        pacing = Objects.requireNonNull(config);
+        painted = false;
+        host.wakeUp();
+    }
+
+    /// The embedding page controls its own title.
+    @Override public void setTitle(String title) { host.checkThread(); }
+
+    /// Separate popup canvases are unsupported.
+    @Override public PopupSurface createPopup(PopupAnchor anchor, Size logicalSize) {
+        throw new UnsupportedOperationException("Canvas popups are unavailable");
+    }
+
+    /// Updates layout and pixel density atomically, ignoring redundant or late callbacks.
+    public void resize(Size size, float scaleFactor) {
+        host.checkThread();
+        if (state == SurfaceLifecycleState.CLOSED) return;
+        var next = dimensions(size, scaleFactor);
+        if (next.equals(metrics)) return;
+        metrics = next;
+        frames.release();
+        updateAvailability();
+        if (listener != null) listener.onMetricsChanged(metrics);
+        requestWakeup();
+    }
+
+    /// Pauses paint and input while the canvas is hidden.
+    @Override public void setVisible(boolean visible) {
+        host.checkThread();
+        if (state == SurfaceLifecycleState.CLOSED) return;
+        this.visible = visible;
+        updateAvailability();
+    }
+
+    /// Hidden or empty canvases cannot present.
+    private SurfaceLifecycleState availability() {
+        return visible && !metrics.physicalSize().isEmpty() ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED;
+    }
+
+    /// Drops stale frames on suspension and redraws after resuming.
+    private void updateAvailability() {
+        var next = availability();
+        if (state == next) return;
+        state = next;
+        painted = dirty = false;
+        if (next == SurfaceLifecycleState.OCCLUDED) frames.release();
+        if (listener != null) listener.onLifecycleChanged(next);
+        if (next == SurfaceLifecycleState.ACTIVE) requestWakeup();
+    }
+
+    /// Forwards a logical pointer event timestamped on the host clock.
+    public void pointer(HostPointerEvent event) {
+        host.checkThread();
+        if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onPointerEvent(event);
+    }
+
+    /// Forwards a key or committed text sample on the host clock.
+    public void key(HostKeyEvent event) {
+        host.checkThread();
+        if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onKeyEvent(event);
+    }
+
+    /// Forwards a browser focus transition.
+    public void setFocused(boolean focused) {
+        host.checkThread();
+        if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onFocusChanged(focused);
+    }
+
+    /// Coalesces all outstanding paint requests until the next eligible frame.
+    @Override public void requestWakeup() {
+        host.checkThread();
+        if (state != SurfaceLifecycleState.ACTIVE) return;
+        dirty = true;
+        host.wakeUp();
+    }
+
+    /// Whether to keep the browser frame scheduler awake.
+    boolean needsPaint() {
+        return state == SurfaceLifecycleState.ACTIVE && listener != null
+                && (dirty || pacing.mode() == FramePacingMode.CONTINUOUS_VSYNC);
+    }
+
+    /// Delivers one paint, deferring a reentrant request until the next frame.
+    void paint() {
+        long now = host.nanoTime();
+        if (painted && pacing.mode() == FramePacingMode.CAPPED && now - lastPaint < 1_000_000_000L / pacing.maxFps()) return;
+        lastPaint = now;
+        painted = true;
+        dirty = false;
+        if (listener != null) listener.onPaintRequested();
+    }
+
+    /// Leases the current canvas extent only. Resize, suspension and close invalidate outstanding writes.
+    @Override public @Nullable SoftwareFrame acquireFrame(int width, int height) {
+        host.checkThread();
+        var size = metrics.physicalSize();
+        if (state != SurfaceLifecycleState.ACTIVE || width != size.width() || height != size.height()) return null;
+        return frames.acquire(size);
+    }
+
+    /// Retires the canvas, stops input and delivers one final lifecycle event.
+    @Override public void close() {
+        host.checkThread();
+        if (state == SurfaceLifecycleState.CLOSED) return;
+        state = SurfaceLifecycleState.CLOSED;
+        frames.release();
+        host.releaseWindow();
+        @Nullable var receiver = listener;
+        listener = null;
+        if (receiver != null) receiver.onLifecycleChanged(state);
+    }
+}

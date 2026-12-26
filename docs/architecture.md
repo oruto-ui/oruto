@@ -40,7 +40,7 @@
 ├───────────────────────────────────┬─────────────────────────────────────┤
 │  CPU Rasterizer (oruto-render-cpu)│ GPU Batcher (oruto-render-gpu)      │
 ├───────────────────────────────────┴─────────────────────────────────────┤
-│  Hosts & Backends: platform-{win32,macos,xdg,kms,web}                   │
+│  Hosts & Backends: platform-{win32,macos,xdg,kms,web,wasm}              │
 │    gpu-{d3d11,vulkan,metal,gl} | tui-native | output-spout | webview-*  │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Foundation & Portable SPIs (oruto-base, oruto-spi)                     │
@@ -52,7 +52,7 @@
 Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, and `:examples:chat`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, or `./gradlew :oruto-tui:runTuiDemo`.
 
 ```text
-Core & Linker-Free (26 modules guarded by :oruto-arch-checks):
+Core & Linker-Free (27 modules guarded by :oruto-arch-checks):
   base
   i18n             (standalone; build-time MF2/Fluent codegen + CLDR 48 plurals)
   spi              ──► base
@@ -76,6 +76,7 @@ Core & Linker-Free (26 modules guarded by :oruto-arch-checks):
   app              ──► base, spi, font, text, image, scene, core, widgets, svg, render-cpu, render-gpu
   tui              ──► base, spi, font, text, scene, core, widgets
   platform-web     ──► spi, image, shader
+  platform-wasm    ──► spi
   examples/common  ──► i18n, app
   examples/chat    ──► examples/common
   examples/gallery ──► core, i18n, widgets, theme-spectrum2, charts, 3d, print,
@@ -98,7 +99,7 @@ Native FFM Backends (11 modules guarded by :oruto-arch-checks):
 Supporting & Internal Projects:
   win32-abi        (Windows x86 stdcall calling-convention helper)
   bom              (Gradle platform BOM aligning all published modules)
-  internal/oruto-arch-checks, internal/oruto-benchmarks
+  internal/oruto-arch-checks, internal/oruto-benchmarks, internal/oruto-wasm-smoke
 
 Planned Optional Modules:
   webview-jcef     ──► webview     (JVM-only JBR/jcefmaven OSR bridge; outside AOT/desktop-free set)
@@ -116,7 +117,8 @@ Planned Optional Modules:
 | **Linux/FreeBSD Console (`platform-kms`) & Terminals (`tui`)** | Java 25 JVM | DRM/KMS (`libdrm`/GBM/EGL) and ANSI/VT cell-diff (`tui-native`) | **Tier 1** |
 | **Standalone Native Binaries, BSD, Windows `ARM64`, macOS `x64`** | GraalVM 25 `native-image` / JVM | Zero-reflection FFM + `reachability-metadata.json` | **Tier 2** |
 | **32-Bit & Older Desktop Windows / macOS Fallbacks** | Java 25 JVM (`stdcall` FFM on Win32 x86) | `oruto-win32-abi` + classic OS API probes + `render-cpu` / OpenGL 3.3 WGL | **Tier 2** |
-| **Mobile (`Android`), Browser (`WasmGC`), Embedded (`SDL3`)** | ART / WasmGC / Embedded JVM | Pluggable SPI adapters | **Tier 3** *(Planned)* |
+| **Browser-local (`platform-wasm`)** | WasmGC and JavaScript | Single canvas, inline CPU rendering | **Tier 3** *(Experimental)* |
+| **Mobile (`Android`), Embedded (`SDL3`)** | ART / Embedded JVM | Pluggable SPI adapters | **Tier 3** *(Planned)* |
 
 ---
 
@@ -240,4 +242,4 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 - **Typography**: Apple AAT, OT-SVG, OpenType `BASE`, and expanded language dictionaries and shaping conformance tests.
 - **Graphics & Output**: HDR surface promotion, `ColorManagementPolicy.EXACT_BYPASS`, planar `NV12`/`P010` YUV underlays, `DisplayMedium` (`E_PAPER` / high-ambient projection), and macOS `Syphon` / Linux `PipeWire` shared-texture outputs.
 - **Desktop & Focus**: Cross-boundary `NativeViewHost` focus handoff, general `FocusPolicy.NEVER_ACTIVATE`, external-caret IME overlays, `MediaSessionHost` (SMTC / NowPlaying / MPRIS2), OS autofill/WebAuthn, and foldable `ViewportSafeGeometry`.
-- **Tier-3 Targets**: Android, WasmGC, and SDL3 SPI adapters.
+- **Tier-3 Targets**: Android and SDL3 SPI adapters.
