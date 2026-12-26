@@ -241,10 +241,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         @Nullable var tools = desktop == null ? null : desktop.tools();
         var host = session.platformHost();
         var overlays = ControlsPage.overlays(state);
-        var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.followSystem.get(),
-                state.themePack.get(), state.effectiveAppearance.get(), state.s2Accent.get(),
-                state.density.get(), state.uiFontFamily.get(),
-                state.backendId.get(), tools != null && tools.state().open().get(), state.verticalRl()));
+        var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.uiFontFamily.get(),
+                state.backendId.get()));
         var menus = Switch.of(checks, current -> buildMenuBar(m, current));
         var launcher = launcher(m, overlays.reset()::open);
         var controls = headerControls(tools, m, launcher);
@@ -329,36 +327,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
     /// Preferences that invalidate the immutable menu descriptors.
     @NotNullByDefault
-    private record MenuChecks(boolean automatic, boolean followSystem, GalleryState.ThemePack pack,
-                              Spectrum2Appearance appearance, Spectrum2Accent accent,
-                              Density density, String family, String backend, boolean inspector, boolean verticalRl) {}
-
-    /// Groups pack, appearance and available accent choices under View.
-    private MenuItem themeMenu(StudioMessages m, MenuChecks checks) {
-        var items = new ArrayList<MenuItem>();
-        for (var pack : GalleryState.ThemePack.values()) {
-            items.add(MenuItem.checkbox(pack.label(m), "", checks.pack() == pack, () -> state.themePack.set(pack)));
-        }
-        items.add(MenuItem.separator());
-        items.add(MenuItem.checkbox(m.followSystem(), "", checks.followSystem(), this::followSystem));
-        boolean spectrum = checks.pack() == GalleryState.ThemePack.SPECTRUM2;
-        for (var appearance : Spectrum2Appearance.values()) {
-            if (!spectrum && appearance == Spectrum2Appearance.DARKEST) continue;
-            items.add(MenuItem.checkbox(GalleryState.appearanceLabel(appearance, m), "",
-                    !checks.followSystem() && checks.appearance() == appearance,
-                    () -> state.selectAppearance(appearance)));
-        }
-        if (spectrum) {
-            var accents = new ArrayList<MenuItem>();
-            for (var accent : Spectrum2Accent.values()) {
-                accents.add(MenuItem.checkbox(GalleryState.accentLabel(accent, m), "",
-                        checks.accent() == accent, () -> state.selectAccent(accent)));
-            }
-            items.add(MenuItem.separator());
-            items.add(MenuItem.submenu(m.ctColorPicker(), accents));
-        }
-        return MenuItem.submenu(m.menuTheme(), items);
-    }
+    private record MenuChecks(boolean automatic, String family, String backend) {}
 
     /// Marks the automatic choice independently of the resolved locale.
     private MenuItem languageItem(String label, @Nullable Locale locale, MenuChecks checks) {
@@ -368,7 +337,6 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
     /// Builds the application menus for the current locale and preferences.
     private MenuBar buildMenuBar(StudioMessages m, MenuChecks checks) {
-        @Nullable var tools = desktop == null ? null : desktop.tools();
         var viewItems = new ArrayList<MenuItem>();
         viewItems.add(MenuItem.submenu(m.menuLanguage(), List.of(
                 languageItem(m.menuAutomatic(), null, checks),
@@ -378,8 +346,6 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 languageItem("日本語", Locale.JAPANESE, checks),
                 languageItem("العربية", Locale.forLanguageTag("ar"), checks),
                 languageItem("ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ", Locale.forLanguageTag("mn-Mong"), checks))));
-        viewItems.add(MenuItem.checkbox(m.menuChineseVertical(), "", checks.verticalRl(),
-                () -> state.setChineseVertical(!state.verticalRl())));
         viewItems.add(MenuItem.submenu(m.menuFont(), List.of(
                 MenuItem.checkbox(m.fontSystemDefault(), "", checks.family().equals("system-ui"),
                         () -> state.selectUiFont("system-ui")),
@@ -396,18 +362,6 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     state.page.set(GalleryState.PAGE_TYPOGRAPHY);
                 })),
                 MenuItem.of(m.fontBrowseAll(), () -> state.page.set(GalleryState.PAGE_TYPOGRAPHY)))));
-        viewItems.add(themeMenu(m, checks));
-        viewItems.add(MenuItem.submenu(m.menuDensity(), List.of(
-                MenuItem.checkbox(m.compact(), "", checks.density() == Density.COMPACT,
-                        () -> state.density.set(Density.COMPACT)),
-                MenuItem.checkbox(m.comfortable(), "", checks.density() == Density.COMFORTABLE,
-                        () -> state.density.set(Density.COMFORTABLE)),
-                MenuItem.checkbox(m.touch(), "", checks.density() == Density.TOUCH,
-                        () -> state.density.set(Density.TOUCH)))));
-        if (tools != null) {
-            viewItems.add(MenuItem.separator());
-            viewItems.add(MenuItem.checkbox(m.menuDevtools(), "", checks.inspector(), () -> tools.setOpen(!tools.isOpen())));
-        }
         if (desktop != null) {
             viewItems.add(MenuItem.separator());
             viewItems.add(MenuItem.of(m.mwOpen(), () -> state.openSyncedInspector.run()));
@@ -643,7 +597,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 GalleryIcons.paint(canvas, icon.get(), bounds, tint, stroke), name, action).size(ControlSize.S);
     }
 
-    /// Window commands reuse the same state transitions as the menu bar.
+    /// Provides searchable commands for navigation, preferences and window actions.
     private CommandPalette launcher(StudioMessages m, Runnable reset) {
         var commands = new ArrayList<CommandItem>();
         var pages = List.of(m.navOverview(), m.navControls(), m.navTypography(), m.navCollections(),

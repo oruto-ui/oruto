@@ -18,6 +18,15 @@ async function probe(canvas, context, frame) {
     const menu = host.querySelector('[role="menubar"]');
     const explore = named("Explore Controls");
     if (!menu || explore?.role !== "button") throw new Error("Missing navigation semantics.");
+    const view = named("View");
+    if (!view || !named("Appearance") || !named("Density")) throw new Error("Missing title bar actions.");
+    view.click();
+    const menuItems = () => Array.from(host.querySelectorAll('[role="menuitem"]'), el => el.getAttribute("aria-label"));
+    await waitFor("View menu", () => menuItems().includes("Language"));
+    const items = menuItems();
+    if (items.length !== 2 || !items.includes("Font")) throw new Error("Unexpected View menu: " + items);
+    view.click();
+    await waitFor("closed View menu", () => !menuItems().length);
     explore.click();
     await waitFor("form", () => named("Live configuration sync") && !explore.isConnected);
     if (named("All optional modules").getAttribute("aria-checked") !== "mixed") {
