@@ -101,7 +101,7 @@ public final class TilePipeline {
             for (int y = bins.top; y < bins.bottom; y++) {
                 for (int x = bins.left; x < bins.right; x++) {
                     int tile = y * bins.pitch + x;
-                    renderTile(x * 32, y * 32, bins.head[tile], bins.backdrop.margin(tile));
+                    renderTile(x * 32, y * 32, tile);
                     write(target, x*32, y*32);
                 }
             }
@@ -133,7 +133,8 @@ public final class TilePipeline {
     }
 
     /// Renders an independent tile, including all neighboring samples needed for the central output.
-    private void renderTile(int x, int y, int first, int halo) {
+    private void renderTile(int x, int y, int tile) {
+        int halo = bins.backdrop.margin(tile);
         x0 = Math.max(0, x - halo);
         y0 = Math.max(0, y - halo);
         width = (int) Math.min(t.width, (long) x + 32 + halo) - x0;
@@ -144,14 +145,8 @@ public final class TilePipeline {
         layer = clip = 0;
         ensure();
         fullMask();
-        float[] dst = layers[0], color = background.samples;
-        for (int p = 0; p < channels; p += 4) {
-            dst[p] = color[0];
-            dst[p+1] = color[1];
-            dst[p+2] = color[2];
-            dst[p+3] = color[3];
-        }
-        for (int entry = first; entry >= 0; entry = bins.next[entry]) {
+        if (!bins.covered[tile]) solid(layers[0], background.samples, x0, y0, x0 + width, y0 + height);
+        for (int entry = bins.head[tile]; entry >= 0; entry = bins.next[entry]) {
             int i = bins.index[entry];
             switch (t.kind[i]) {
                 case UNCLIP -> clip--;
@@ -230,19 +225,6 @@ public final class TilePipeline {
         if (inner ? original == 0 : original == 1) return 0;
         float blurred = shadow.coverage(u - t.ox[i], v - t.oy[i]);
         return inner ? (1 - blurred) * original : blurred * (1 - original);
-    }
-
-    /// A convex box contains a tile intersection if it contains all four corners.
-    private boolean interior(int i, int l, int a, int r, int b) {
-        double u = t.a[i]*l+t.c[i]-t.x[i], v = t.e[i]*a+t.f[i]-t.y[i];
-        double s = t.a[i]*r+t.c[i]-t.x[i], z = t.e[i]*b+t.f[i]-t.y[i];
-        double pad = t.border[i] == 0 ? 0 : t.border[i]/2 + 0.5/t.scale[i];
-        return inside(i, u, v, pad) && inside(i, s, v, pad) && inside(i, u, z, pad) && inside(i, s, z, pad);
-    }
-
-    /// Tests the interior excluding any stroked boundary.
-    private boolean inside(int i, double u, double v, double pad) {
-        return Sdf.distance(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i]) <= -pad;
     }
 
     /// Paints fully covered spans without evaluating the distance field per pixel.
@@ -596,7 +578,7 @@ public final class TilePipeline {
             unmasked[clip] = true;
             if (l >= r || a >= b || t.scale[i] == 0) return;
             if (mask == null && t.first[i] < 0 && l == x0 && a == y0 && r == x0 + width && b == y0 + height
-                    && interior(i, l, a, r, b)) return;
+                    && t.interior(i, l, a, r, b)) return;
             unmasked[clip] = false;
             if (masks[clip] == null || masks[clip].length < pixels) masks[clip] = new float[pixels];
             else Arrays.fill(masks[clip], 0, pixels, 0);
@@ -615,7 +597,7 @@ public final class TilePipeline {
             snapshot(t.blur[i]);
         }
         boolean vector = t.first[i] >= 0;
-        if (!vector && (tag == BOX || tag == SHADOW && !t.inset[i]) && interior(i, l, a, r, b)) {
+        if (!vector && (tag == BOX || tag == SHADOW && !t.inset[i]) && t.interior(i, l, a, r, b)) {
             if (tag == BOX && t.border[i] == 0) fill(i, l, a, r, b, mask);
             return;
         }

@@ -12,6 +12,8 @@ import static cloud.oruto.render.cpu.internal.tile.CommandTable.*;
 final class TileBins {
     /// Per-tile chain head.
     int[] head = new int[64];
+    /// True if the first command overwrites the entire tile with an opaque solid.
+    boolean[] covered = new boolean[64];
     /// Parallel command and link columns.
     int[] index = new int[256], next = new int[256];
     /// Tile grid pitch and dirty rectangle in tile units.
@@ -30,7 +32,10 @@ final class TileBins {
         pitch = Math.ceilDiv(t.width, 32);
         rows = Math.ceilDiv(t.height, 32);
         int size = Math.multiplyExact(rows, pitch);
-        if (size > head.length) head = new int[size];
+        if (size > head.length) {
+            head = new int[size];
+            covered = new boolean[size];
+        }
         backdrop.reset(t.width, t.height);
         left = top = 0;
         right = pitch;
@@ -107,9 +112,18 @@ final class TileBins {
             roundDamage();
         }
         int max = backdrop.prepare(this);
-        for (int y = top; y < bottom; y++) Arrays.fill(head, y * pitch + left, y * pitch + right, -1);
-        int used = 0;
+        for (int y = top; y < bottom; y++) {
+            Arrays.fill(head, y * pitch + left, y * pitch + right, -1);
+            Arrays.fill(covered, y * pitch + left, y * pitch + right, false);
+        }
+        int used = 0, scope = 0;
         for (int i = t.count - 1; i >= 0; i--) {
+            int kind = t.kind[i];
+            // Cut only between root-level draws so no clip or layer can be left unpaired.
+            if (kind == END || kind == UNCLIP) scope++;
+            if (kind == LAYER || kind == CLIP) scope--;
+            boolean opaque = scope == 0 && kind == BOX && t.first[i] < 0 && t.border[i] == 0
+                    && t.scale[i] > 0 && t.paint[i].samples.length == 4 && t.paint[i].samples[3] == 1;
             int l = Math.max(left, (int) (((long) cmdL[i] - max) >> 5));
             int r = Math.min(right, (int) (((long) cmdR[i] + max + 31) >> 5));
             int a = Math.max(top, (int) (((long) cmdT[i] - max) >> 5));
@@ -118,6 +132,7 @@ final class TileBins {
             for (int y = a; y < b; y++) {
                 for (int x = l; x < r; x++) {
                     int tile = y * pitch + x;
+                    if (covered[tile]) continue;
                     if (max != 0) {
                         long h = backdrop.margin(tile);
                         if (x * 32 - h >= cmdR[i] || x * 32 + h + 32 <= cmdL[i]
@@ -130,6 +145,10 @@ final class TileBins {
                     index[used] = i;
                     next[used] = head[tile];
                     head[tile] = used++;
+                    if (opaque && backdrop.margin(tile) == 0 && t.interior(i, x * 32, y * 32,
+                            Math.min(t.width, x * 32 + 32), Math.min(t.height, y * 32 + 32))) {
+                        covered[tile] = true;
+                    }
                 }
             }
         }

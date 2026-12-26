@@ -12,6 +12,7 @@ import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.render.cpu.CpuRenderTarget;
 import cloud.oruto.render.cpu.ImageView;
 import cloud.oruto.render.cpu.RenderResources;
+import cloud.oruto.render.cpu.internal.sdf.Sdf;
 import cloud.oruto.scene.strips.LineBuffer;
 import cloud.oruto.scene.strips.StripRasterizer;
 import cloud.oruto.scene.BlendMode;
@@ -248,6 +249,19 @@ final class Commands extends CommandTable {
             top[i] = Math.min(top[i], strips.top(k));
             bottom[i] = Math.max(bottom[i], strips.top(k) + 4);
         }
+    }
+
+    /// A convex box contains a tile intersection if it contains all four corners.
+    boolean interior(int i, int l, int top, int r, int bottom) {
+        double u = a[i]*l+c[i]-x[i], v = e[i]*top+f[i]-y[i];
+        double s = a[i]*r+c[i]-x[i], z = e[i]*bottom+f[i]-y[i];
+        double pad = border[i] == 0 ? 0 : border[i]/2 + 0.5/scale[i];
+        return inside(i, u, v, pad) && inside(i, s, v, pad) && inside(i, u, z, pad) && inside(i, s, z, pad);
+    }
+
+    /// Tests the interior excluding any stroked boundary.
+    private boolean inside(int i, double u, double v, double pad) {
+        return Sdf.distance(u, v, w[i], h[i], tl[i], tr[i], br[i], bl[i]) <= -pad;
     }
 
     /// Appends one edge of a rounded shape.
