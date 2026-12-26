@@ -19,11 +19,13 @@ import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.PopupSession;
 import org.glavo.oruto.core.host.RenderThreadingMode;
+import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowClosePolicy;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Column;
@@ -107,6 +109,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -116,7 +119,8 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Spectrum 2 desktop application shell hosting the 9-room Oruto Gallery showcase.
 @NotNullByDefault
-final class OrutoShowcase {
+@SuppressWarnings("exports")
+public final class OrutoShowcase {
     /// Persistent gallery model shared across pages, theme updates, locale changes, and hot remounts.
     private final GalleryState state;
     /// Host capture, pin, tray, shortcut, and telemetry services.
@@ -174,7 +178,17 @@ final class OrutoShowcase {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker, host.queryCapability(SystemFontProvider.class))) {
             showWindow(host, preview, exportPdf, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools,
-                    mirrorConfig, tracker, fonts);
+                    mirrorConfig, tracker, fonts, null);
+        }
+    }
+
+    /// Runs a synchronous driver against a mounted gallery with bundled assets and no native window.
+    public static void runHeadless(VirtualOutputHost host, int page, BiConsumer<UiRuntime, RenderResources> driver)
+            throws IOException {
+        var tracker = new ResourceLifecycleTracker();
+        try (var fonts = new DemoFonts(tracker)) {
+            showWindow(host, null, null, page, null, null, "cpu", "raster", true, false,
+                    null, tracker, fonts, Objects.requireNonNull(driver));
         }
     }
 
@@ -183,7 +197,8 @@ final class OrutoShowcase {
                                    @Nullable ThemeAppearance previewTheme, @Nullable String previewFont,
                                    String backend, String webMode, boolean smoke, boolean devtools,
                                    @Nullable WebMirrorConfig mirrorConfig,
-                                   ResourceLifecycleTracker tracker, DemoFonts fonts) throws IOException {
+                                   ResourceLifecycleTracker tracker, DemoFonts fonts,
+                                   @Nullable BiConsumer<UiRuntime, RenderResources> driver) throws IOException {
         var galleryDescriptor = new WindowDescriptor("Oruto Gallery", new Size(1240, 820), true, true);
         var window = host.createWindow(galleryDescriptor);
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
@@ -197,7 +212,7 @@ final class OrutoShowcase {
         @Nullable var remote = accelerate ? window.queryCapability(RemoteGpuCapability.class) : null;
         var state = new GalleryState();
         state.interactive = !smoke && !headlessExport;
-        if (headlessExport) {
+        if (headlessExport || driver != null) {
             state.page.set(Math.clamp(previewPage, 0, GalleryState.PAGE_COUNT - 1));
             if (previewTheme != null) {
                 state.followSystem.set(false);
@@ -357,6 +372,10 @@ final class OrutoShowcase {
             });
             if (tools != null) {
                 app.state.registerReloadState(tools.reload().registry(), root.mountScope());
+            }
+            if (driver != null) {
+                driver.accept(runtime, fonts.resources(imageStore));
+                return;
             }
             if (smoke && OrutoGalleryMain.isI18nSmoke()) {
                 boolean fullRoundTrip = !"auto".equalsIgnoreCase(System.getProperty("oruto.i18nSmoke", ""));

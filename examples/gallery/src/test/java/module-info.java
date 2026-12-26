@@ -1,6 +1,7 @@
 /// Public discovery contracts.
 open module org.glavo.oruto.example.gallery.tests {
     requires static org.jetbrains.annotations;
+    requires org.glavo.oruto.test;
     requires org.junit.jupiter.api;
     requires org.glavo.oruto.base;
     requires org.glavo.oruto.spi;

@@ -2,6 +2,10 @@ plugins {
     id("oruto.example-app")
 }
 
+dependencies {
+    testImplementation(project(":oruto-test"))
+}
+
 exampleApp {
     mainModule.set("org.glavo.oruto.example.chat")
     mainClass.set("org.glavo.oruto.example.chat.ChatAppMain")

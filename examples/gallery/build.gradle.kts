@@ -23,6 +23,7 @@ val generateI18n = tasks.register<GenerateI18nTask>("generateI18n") {
 sourceSets.main { java.srcDir(generateI18n) }
 
 dependencies {
+    testImplementation(project(":oruto-test"))
     i18nCompiler(project(":oruto-i18n"))
     implementation(project(":oruto-i18n"))
     implementation(project(":oruto-devtools"))
@@ -53,6 +54,8 @@ val shadowJar = tasks.register<ShadowJar>("shadowJar") {
 }
 
 tasks.test {
+    // Keep bundled fonts in the same JPMS module as DemoFonts.
+    classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
     jvmArgumentProviders.add(GalleryJarArgumentProvider(shadowJar.flatMap { it.archiveFile }))
 }
 
