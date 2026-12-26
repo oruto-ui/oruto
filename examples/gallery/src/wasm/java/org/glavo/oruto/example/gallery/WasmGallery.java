@@ -34,7 +34,8 @@ public final class WasmGallery {
 
     /// Adopts the canvas as the primary window and mounts the same rooms as the desktop application.
     static void mount(GalleryState state, WindowHostSession session, WindowSurface window, DemoFonts fonts,
-                      WasmFontCatalog catalog, WasmPresenter presenter, ResourceLifecycleTracker tracker) {
+                      WasmFontCatalog catalog, WasmPresenter presenter, ResourceLifecycleTracker tracker,
+                      DemoImageStore images) {
         state.refreshText = () -> presenter.configureText(state.lcd.peek(), state.hinting.peek());
         var host = session.platformHost();
         var manager = new WindowManager(host, tracker, surface -> {
@@ -54,9 +55,10 @@ public final class WasmGallery {
                     state.toasts.show(ToastRequest.warning(state.messages().switchFailed(option.label()))));
         });
         state.backendId.set(backendId(presenter));
+        var graphics = new WasmGraphics(state, session, images);
         var shell = new GalleryShell(state, session, window, fonts, utility, new WasmNoteFiles(state, session),
                 new GalleryShell.FontActions(picker.active, picker::open, picker::load), renderers, null,
-                () -> GraphicsPage.browser(state), scene -> WasmChartExport.download(scene, fonts, state));
+                graphics::build, scene -> WasmChartExport.download(scene, fonts, images, state));
         var root = Stack.create().children(shell.view(), picker.modal);
         session.setBackgroundColor(state.theme.peek().palette().canvas());
         session.mount(root, environment.with(WindowManager.CURRENT, manager));

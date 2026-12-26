@@ -83,14 +83,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             cpus.add(presenter);
             return presenter;
         });
-        resources = new GpuRenderResources(id -> {
-            @Nullable var image = data.images().resolve(id);
-            if (image == null) return null;
-            var format = image.pixelFormat() == CpuPixelFormat.RGBA8_UNORM
-                    ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.BGRA8_UNORM;
-            return new GpuImageData(image.segment(), image.width(), image.height(), image.strideBytes(),
-                    format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
-        }, new GpuOutlines(data.glyphs()),
+        resources = new GpuRenderResources(DemoImageStore.gpuImages(data.images()), new GpuOutlines(data.glyphs()),
                 data.colors(), this::externalTexture);
         fallback = hal != null ? new FallbackSurfacePresenter(this::gpu, this::recover) : null;
     }

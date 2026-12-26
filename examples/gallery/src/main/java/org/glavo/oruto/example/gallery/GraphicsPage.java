@@ -8,6 +8,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.BooleanSignal;
+import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
@@ -121,24 +122,23 @@ final class GraphicsPage {
 
     /// Adds the desktop image codec demo.
     static Widget build(GalleryState state, DemoImageStore imageStore) {
-        return build(state, PdfExportOptions.DEFAULT, imageCodecCard(state, imageStore));
+        return build(state, PdfExportOptions.DEFAULT, imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset())));
     }
 
-    /// Uses the canvas renderer's 3D fallback and exports SVG without native zlib.
-    static Widget browser(GalleryState state) {
-        return build(state, new PdfExportOptions(false, true, false), null);
+    /// Uses browser PNG decoding and exports without native zlib.
+    static Widget browser(GalleryState state, DemoImageStore images,
+                          ReadableSignal<DemoImageStore.@Nullable CodecAsset> png) {
+        return build(state, new PdfExportOptions(false, true, false), imageCodecCard(state, images, png));
     }
 
-    /// Keeps the same card order on hosts with and without a gallery image store.
-    private static Widget build(GalleryState state, PdfExportOptions pdfOptions,
-                                @Nullable Widget codecCard) {
+    /// Shares card layout across renderers.
+    private static Widget build(GalleryState state, PdfExportOptions pdfOptions, Widget codecCard) {
         var midRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
                 FlexItem.grow(1).applyTo(vectorLabCard(state)),
                 FlexItem.grow(1).applyTo(benchmarkCard(state)));
         var motion = motionCard(state);
-        var bottom = codecCard == null ? motion :
-                Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
-                        FlexItem.grow(1).applyTo(motion), FlexItem.grow(1).applyTo(codecCard));
+        var bottom = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
+                FlexItem.grow(1).applyTo(motion), FlexItem.grow(1).applyTo(codecCard));
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(GalleryComponents.pageHeader(state.messages().grTitle(), null, null),
                         opticalGlassCard(state), viewport3dCard(state),
@@ -498,23 +498,26 @@ final class GraphicsPage {
                         stage, buttons));
     }
 
-    /// Card showcasing built-in pure-Java PNG and QOI codecs decoded lazily into ImageWidget.
-    private static Widget imageCodecCard(GalleryState state, DemoImageStore imageStore) {
+    /// Shows QOI while an asynchronous PNG sample is pending.
+    private static Widget imageCodecCard(GalleryState state, DemoImageStore imageStore,
+                                         ReadableSignal<DemoImageStore.@Nullable CodecAsset> png) {
         var m = state.messages();
-        imageStore.ensureCodecDemoImages();
+        var qoi = imageStore.qoiAsset();
+        var selected = Signal.computed(() -> {
+            @Nullable var sample = png.get();
+            return sample != null && state.imageFormat.get().equals(ImageFormat.PNG) ? sample : qoi;
+        });
         var metaBadge = GalleryComponents.badge(() -> {
-            var asset = state.imageFormat.get().equals(ImageFormat.QOI)
-                    ? imageStore.qoiAsset() : imageStore.pngAsset();
+            var asset = selected.get();
             return m.grImgMeta(asset.format().id().toUpperCase(java.util.Locale.ROOT),
                     asset.encodedBytes(), asset.decodeMicros());
         }, GalleryComponents.Tone.INFORMATIVE);
 
         var preview = Switch.of(
-                Signal.computed(() -> state.imageFormat.get().id() + ":"
+                Signal.computed(() -> selected.get().id() + ":"
                         + state.imageFit.get().name() + ":" + state.imageSampling.get().name()),
                 ignored -> {
-                    var asset = state.imageFormat.peek().equals(ImageFormat.QOI)
-                            ? imageStore.qoiAsset() : imageStore.pngAsset();
+                    var asset = selected.peek();
                     var image = ImageWidget.of(asset.id(),
                                     new Size(DemoImageStore.ARTWORK_WIDTH, DemoImageStore.ARTWORK_HEIGHT))
                             .fit(state.imageFit.peek())
@@ -525,9 +528,9 @@ final class GraphicsPage {
         var frame = GalleryComponents.subtlePanel(preview);
 
         var formats = Flex.create(FlexDirection.INLINE).gap(6f).children(
-                new GalleryComponents.FilterChip(Signal.computed(() -> state.imageFormat.get().equals(ImageFormat.PNG)),
+                new GalleryComponents.FilterChip(Signal.computed(() -> selected.get().format().equals(ImageFormat.PNG)),
                         "PNG", () -> state.imageFormat.set(ImageFormat.PNG)),
-                new GalleryComponents.FilterChip(Signal.computed(() -> state.imageFormat.get().equals(ImageFormat.QOI)),
+                new GalleryComponents.FilterChip(Signal.computed(() -> selected.get().format().equals(ImageFormat.QOI)),
                         "QOI", () -> state.imageFormat.set(ImageFormat.QOI)));
 
         var fitSelect = ComboBox.controlled(List.of(ImageFit.values()), ImageFit::name, state.imageFit, state.imageFit::set);
@@ -536,14 +539,14 @@ final class GraphicsPage {
                 on -> state.imageSampling.set(on ? ImageSampling.NEAREST : ImageSampling.LINEAR));
 
         var controls = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(formats, fitSelect, nearest);
+                .children(fitSelect, nearest);
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.grImageTitle(), null, metaBadge),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 frame),
-                        controls));
+                        formats, controls));
     }
 
     /// Builds a deep-space cosmic nebula mesh displaced gently by animation phase.

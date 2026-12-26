@@ -12,6 +12,9 @@ import org.glavo.oruto.render.cpu.CpuAlphaMode;
 import org.glavo.oruto.render.cpu.CpuPixelFormat;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
 import org.glavo.oruto.render.cpu.ImageView;
+import org.glavo.oruto.render.gpu.GpuImageData;
+import org.glavo.oruto.render.gpu.GpuImageResolver;
+import org.glavo.oruto.spi.gpu.GpuTextureFormat;
 import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import java.lang.foreign.MemorySegment;
@@ -61,33 +64,44 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
         return owned != null ? owned : fallback.resolve(id);
     }
 
-    /// Lazily encodes and decodes the Spectrum showcase artwork via built-in PNG and QOI codecs.
-    synchronized void ensureCodecDemoImages() {
-        if (pngAsset != null && qoiAsset != null) return;
-        byte[] raw = generateArtworkPixels();
-        var codecs = ImageCodecRegistry.withBuiltins();
+    /// Adapts the CPU snapshots for texture uploads on any GPU backend.
+    static GpuImageResolver gpuImages(ImageResourceResolver images) {
+        return id -> {
+            @Nullable var image = images.resolve(id);
+            if (image == null) return null;
+            var format = image.pixelFormat() == CpuPixelFormat.RGBA8_UNORM
+                    ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.BGRA8_UNORM;
+            return new GpuImageData(image.segment(), image.width(), image.height(), image.strideBytes(),
+                    format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
+        };
+    }
+
+    /// Returns the desktop PNG sample, encoding it only on first use.
+    synchronized CodecAsset pngAsset() {
+        if (pngAsset == null) pngAsset = sample(ImageFormat.PNG, PNG_ARTWORK_ID);
+        return pngAsset;
+    }
+
+    /// Returns the shared pure Java QOI sample.
+    synchronized CodecAsset qoiAsset() {
+        if (qoiAsset == null) qoiAsset = sample(ImageFormat.QOI, QOI_ARTWORK_ID);
+        return qoiAsset;
+    }
+
+    /// Registers the browser-decoded sample in straight RGBA order.
+    CodecAsset browserPng(byte[] pixels, int encodedBytes, long decodeMicros) {
+        pin(PNG_ARTWORK_ID, new ImageView(MemorySegment.ofArray(pixels), ARTWORK_WIDTH, ARTWORK_HEIGHT,
+                ARTWORK_WIDTH * 4, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB));
+        return new CodecAsset(PNG_ARTWORK_ID, ImageFormat.PNG, encodedBytes, decodeMicros);
+    }
+
+    /// Creates one sample without requiring other codecs to run on this host.
+    private CodecAsset sample(ImageFormat format, ImageResourceId id) {
         try (var source = PixelBuffer.wrapBorrowed(
-                MemorySegment.ofArray(raw), ARTWORK_WIDTH, ARTWORK_HEIGHT, ARTWORK_WIDTH * 4,
+                MemorySegment.ofArray(generateArtworkPixels()), ARTWORK_WIDTH, ARTWORK_HEIGHT, ARTWORK_WIDTH * 4,
                 PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB)) {
-            pngAsset = roundTrip(codecs, ImageFormat.PNG, source, PNG_ARTWORK_ID);
-            qoiAsset = roundTrip(codecs, ImageFormat.QOI, source, QOI_ARTWORK_ID);
+            return roundTrip(ImageCodecRegistry.withBuiltins(), format, source, id);
         }
-    }
-
-    /// Returns the PNG sample metadata after ensuring lazy initialization.
-    CodecAsset pngAsset() {
-        ensureCodecDemoImages();
-        CodecAsset asset = pngAsset;
-        if (asset == null) throw new IllegalStateException("PNG sample was not initialized");
-        return asset;
-    }
-
-    /// Returns the QOI sample metadata after ensuring lazy initialization.
-    CodecAsset qoiAsset() {
-        ensureCodecDemoImages();
-        CodecAsset asset = qoiAsset;
-        if (asset == null) throw new IllegalStateException("QOI sample was not initialized");
-        return asset;
     }
 
     /// Encodes the source buffer, times decoding, and pins the resulting CPU snapshot.
@@ -110,14 +124,19 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
                 pixelFormat == PixelFormat.BGRA8_UNORM ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM,
                 alphaMode == AlphaMode.PREMULTIPLIED ? CpuAlphaMode.PREMULTIPLIED : CpuAlphaMode.STRAIGHT,
                 ColorSpace.SRGB);
-        images.put(id, view);
-        tracker.registerBorrowed(ResourceKey.of(id), () -> images.remove(id));
-        tracker.pin(ResourceKey.of(id));
+        pin(id, view);
         return new CodecAsset(id, format, encoded.length, micros);
     }
 
+    /// Holds a snapshot until the session releases its pin.
+    private void pin(ImageResourceId id, ImageView view) {
+        images.put(id, view);
+        tracker.registerBorrowed(ResourceKey.of(id), () -> images.remove(id));
+        tracker.pin(ResourceKey.of(id));
+    }
+
     /// Renders a deterministic geometric Spectrum artwork directly into an RGBA8 pixel array.
-    private static byte[] generateArtworkPixels() {
+    static byte[] generateArtworkPixels() {
         int w = ARTWORK_WIDTH;
         int h = ARTWORK_HEIGHT;
         byte[] pixels = new byte[w * h * 4];

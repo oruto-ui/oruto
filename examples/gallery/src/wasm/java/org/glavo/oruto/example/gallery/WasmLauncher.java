@@ -119,7 +119,8 @@ final class WasmLauncher {
         catalog.publish(fonts);
         fonts.updateLocalMetadata(family, face);
         enableCanvas();
-        var resources = fonts.resources(ImageResourceResolver.EMPTY);
+        var images = new DemoImageStore(tracker, ImageResourceResolver.EMPTY);
+        var resources = fonts.resources(images);
         var canvas = WasmCanvas.open("oruto");
         var ui = new UiRuntime();
         var presenter = new WasmPresenter(canvas, resources, tracker);
@@ -129,7 +130,8 @@ final class WasmLauncher {
                         presenter, tracker, RenderThreadingMode.INLINE);
                 presenter.attach(session);
                 session.addCloseListener(fonts::close);
-                WasmGallery.mount(state, session, canvas.window(), fonts, catalog, presenter, tracker);
+                session.addCloseListener(images::close);
+                WasmGallery.mount(state, session, canvas.window(), fonts, catalog, presenter, tracker, images);
             } catch (RuntimeException | Error failure) {
                 canvas.close();
                 throw failure;

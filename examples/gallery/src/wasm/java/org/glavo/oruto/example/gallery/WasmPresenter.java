@@ -9,7 +9,6 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
 import org.glavo.oruto.render.cpu.RenderResources;
-import org.glavo.oruto.render.gpu.GpuImageResolver;
 import org.glavo.oruto.render.gpu.GpuRenderer;
 import org.glavo.oruto.render.gpu.GpuRenderResources;
 import org.glavo.oruto.scene.GlyphHintingMode;
@@ -77,7 +76,7 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         this.tracker = tracker;
         cpu = new CpuSurfacePresenter(new RenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
                 id -> GallerySurfaces.image(session, id)), 1);
-        resources = new GpuRenderResources(GpuImageResolver.EMPTY, fonts.glyphs()::emitOutline, fonts.colors(),
+        resources = new GpuRenderResources(DemoImageStore.gpuImages(fonts.images()), fonts.glyphs()::emitOutline, fonts.colors(),
                 id -> GallerySurfaces.texture(session, id, true));
     }
 

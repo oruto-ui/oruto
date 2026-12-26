@@ -22,6 +22,12 @@
     // Logical centers in the standard-density shared gallery shell.
     probe.rooms = {overview: 102, controls: 166, typography: 202, collections: 266, editor: 302,
         graphics: 366, webview: 402, desktop: 438, charts: 474};
+    // Sample the sun and the wave independently to catch flipped textures and channel swaps.
+    probe.artwork = pixel => {
+        const [r, g, b] = pixel(905, 515);
+        const [wr, wg, wb] = pixel(800, 582);
+        return r > 210 && g > 100 && g < 200 && b < 190 && wr < 90 && wg > 125 && wb > 145;
+    };
     probe.scrollGraphics = canvas => {
         const rect = canvas.getBoundingClientRect();
         canvas.dispatchEvent(new WheelEvent("wheel", {clientX: rect.left + 254, clientY: rect.top + 400,

@@ -159,15 +159,21 @@ async function probe(canvas, context, frame) {
         pointer("pointerup", 858, 295);
         await waitFor("dragged glass lens", () => lensArea().some((value, i) => value !== before[i]));
         probe.scrollGraphics(canvas);
-        await waitFor("curve handle", () => green(295, 411));
-        pointer("pointerdown", 295, 411);
-        pointer("pointermove", 320, 340);
-        pointer("pointerup", 320, 340);
-        await waitFor("dragged curve", () => green(320, 340) && !green(295, 411));
-        click(474, 589);
-        await waitFor("reset curve", () => green(295, 411));
-        click(682, 369);
-        await waitFor("smooth motion preset", () => pixel(380, 602)[2] < 160 && pixel(380, 602)[0] < 10);
+        await waitFor("curve handle", () => green(295, 312));
+        const active = x => pixel(x, 640)[2] > pixel(x, 640)[0] + 80;
+        await waitFor("browser PNG", () => active(695) && probe.artwork(pixel));
+        click(640, 758);
+        await waitFor("Java QOI", () => active(746) && !active(695) && probe.artwork(pixel));
+        click(640, 705);
+        await waitFor("restored PNG", () => active(695) && probe.artwork(pixel));
+        pointer("pointerdown", 295, 312);
+        pointer("pointermove", 320, 264);
+        pointer("pointerup", 320, 264);
+        await waitFor("dragged curve", () => green(320, 264) && !green(295, 312));
+        click(375, 589);
+        await waitFor("reset curve", () => green(295, 312));
+        click(583, 369);
+        await waitFor("smooth motion preset", () => pixel(380, 503)[2] < 160 && pixel(380, 503)[0] < 10);
     }
 
     // Ignore the rail when comparing pages, so navigation alone cannot satisfy the test.

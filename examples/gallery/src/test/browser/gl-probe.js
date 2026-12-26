@@ -38,7 +38,8 @@ probe.install = () => {
             if (Math.abs(data[i + 2] - data[i]) > 30) colored++;
         }
         state.frames++;
-        state.latest = {width, height, ink, colored, tone: data[offset(90, 540)], surface: selected(157, 1000),
+        const artwork = probe.artwork((x, y) => data.subarray(offset(x, y), offset(x, y) + 3));
+        state.latest = {artwork, width, height, ink, colored, tone: data[offset(90, 540)], surface: selected(157, 1000),
             ...Object.fromEntries(Object.entries(probe.rooms).map(([name, y]) => [name, selected(y)]))};
     };
 };
@@ -78,6 +79,10 @@ async function probe(original, _context, frame) {
         click(y);
         await waitFor(name, () => ready() && state.latest[name]);
         if (name === "controls" && state.latest.ink < 30) throw new Error("Missing WebGL2 text");
+        if (name === "graphics") {
+            probe.scrollGraphics(canvas());
+            await waitFor("WebGL2 image", () => state.latest.artwork);
+        }
         if (name === "webview") await waitFor("iframe", () => document.querySelector("iframe")?.getClientRects().length);
     }
     const before = state.indexed;

@@ -91,9 +91,13 @@ probe.install = () => {
                 if (Math.abs(data[i + 2] - data[i]) > 30) colored++;
             }
             const rail = offset(90, 540);
-            state.latest = {frame, width, height, ink, hash, colored, indexed, surface: selected(157, 1000),
+            const artwork = probe.artwork((x, y) => {
+                const i = offset(x, y);
+                return [data[i + red], data[i + 1], data[i + 2 - red]];
+            });
+            state.latest = {artwork, frame, width, height, ink, hash, colored, indexed, surface: selected(157, 1000),
                 ...Object.fromEntries(Object.entries(probe.rooms).map(([name, y]) => [name, selected(y)])),
-                handle: green(295, 411), moved: green(320, 340), gpu3d: selected(575, 618),
+                handle: green(295, 312), moved: green(320, 264), gpu3d: selected(575, 618),
                 tone: data[rail + red], alpha: data[rail + 3]};
         }).catch(error => state.error = String(error)).finally(() => {
             buffer.destroy();
@@ -177,10 +181,10 @@ async function probe(canvas, _context, frame) {
             click(canvas, 575, 628);
             await waitFor("restored hardware viewport", () => state.latest.gpu3d && state.latest.indexed > before);
             probe.scrollGraphics(canvas);
-            await waitFor("WebGPU curve handle", () => state.latest.handle);
-            pointer(canvas, "pointerdown", 295, 411);
-            pointer(canvas, "pointermove", 320, 340);
-            pointer(canvas, "pointerup", 320, 340);
+            await waitFor("WebGPU image and curve handle", () => state.latest.artwork && state.latest.handle);
+            pointer(canvas, "pointerdown", 295, 312);
+            pointer(canvas, "pointermove", 320, 264);
+            pointer(canvas, "pointerup", 320, 264);
             await waitFor("updated WebGPU curve", () => state.latest.moved && !state.latest.handle);
         }
     }

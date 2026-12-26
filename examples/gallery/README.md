@@ -48,7 +48,7 @@ Files are read on demand, including [packaged script fallbacks](src/wasm/fonts/R
 ### Gallery features
 
 - **Code Editor** opens a user-selected UTF-8 file and saves a snapshot as a download. File drops require the desktop application.
-- **Graphics & Motion** includes optical glass, the interactive 3D viewport, SVG Studio, vector controls, rendering benchmarks and motion presets. The image codec demo requires the desktop application.
+- **Graphics & Motion** includes optical glass, the interactive 3D viewport, SVG Studio, vector controls, rendering benchmarks and motion presets. Image Codecs displays the same artwork through the browser PNG codec and the Java QOI codec on CPU, WebGPU and WebGL2.
 - **WebView & Hybrid** opens an interactive Markdown preview in a sandboxed iframe on both Web and Wasm. Edit the document or toggle a preview task to update the other pane. Switch to **Offscreen OSR** for the composited demo.
 - Separate inspector windows and OS integration such as screen capture and system tray actions require desktop support.
 - **Charts** supports depth-tested 3D rendering and a single-page PDF download with embedded font subsets. Browser exports skip stream compression to avoid native zlib.
