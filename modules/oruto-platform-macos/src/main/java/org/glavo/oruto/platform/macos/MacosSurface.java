@@ -239,6 +239,7 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     }
     /// Updates the window's native decoration.
     @Override public void setTitlebarMode(TitlebarMode value) {
+        if (state == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Surface closed");
         if (!responds(window, "setTitlebarAppearsTransparent:") || !responds(window, "setTitleVisibility:")) {
             mode = TitlebarMode.SYSTEM;
             return;
@@ -248,11 +249,16 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
         msg("vl",window,"setStyleMask:",merged ? style|32768L : style);
         set(window,"setTitlebarAppearsTransparent:",merged);
         msg("vl",window,"setTitleVisibility:",merged ? 1L : 0L);
+        // Resolve close, miniaturize and zoom after changing the style, which can rebuild the title bar.
+        for (long kind = 0; kind < 3; kind++) {
+            var button = (MemorySegment) msg("pl", window, "standardWindowButton:", kind);
+            if (button.address() != 0) set(button, "setHidden:", merged);
+        }
     }
     /// Current decoration policy.
     @Override public TitlebarMode titlebarMode() { return mode; }
-    /// Preserves native traffic lights at the leading edge.
-    @Override public Rect captionControlsInset() { return mode==TitlebarMode.MERGED ? new Rect(0,0,80,28) : Rect.EMPTY; }
+    /// Merged captions own all three buttons.
+    @Override public Rect captionControlsInset() { return Rect.EMPTY; }
     /// Sets caption hit testing.
     @Override public void setHitTestHandler(@Nullable BiFunction<Float,Float,NonClientHitRegion> handler) { hit = handler; }
     /// Selects floating or normal window level.

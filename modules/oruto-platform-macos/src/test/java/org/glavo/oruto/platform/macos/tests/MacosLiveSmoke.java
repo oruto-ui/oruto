@@ -38,15 +38,42 @@ public final class MacosLiveSmoke {
         bridge.clearApplicationMenu();
     }
 
+    /// Matches the host and widget both selecting merged mode before the widget is removed.
+    private static void checkTitlebar(WindowSurface surface, boolean supportsMerged) {
+        var title = Objects.requireNonNull(surface.queryCapability(TitlebarCapability.class));
+        var parent = Objects.requireNonNull(surface.queryCapability(NativeViewHostCapability.class));
+        var window = ptr(MemorySegment.ofAddress(parent.parentNativeHandle()), "window");
+        assertWindowButtonsHidden(window, false);
+        title.setTitlebarMode(TitlebarMode.MERGED);
+        title.setTitlebarMode(TitlebarMode.MERGED);
+        assertEquals(supportsMerged ? TitlebarMode.MERGED : TitlebarMode.SYSTEM, title.titlebarMode());
+        assertEquals(Rect.EMPTY, title.captionControlsInset());
+        assertWindowButtonsHidden(window, supportsMerged);
+        title.setTitlebarMode(TitlebarMode.SYSTEM);
+        assertEquals(TitlebarMode.SYSTEM, title.titlebarMode());
+        assertWindowButtonsHidden(window, false);
+    }
+
+    /// Checks the actual close, miniaturize and zoom buttons of a decorated window.
+    private static void assertWindowButtonsHidden(MemorySegment window, boolean hidden) {
+        for (long kind = 0; kind < 3; kind++) {
+            var button = (MemorySegment) msg("pl", window, "standardWindowButton:", kind);
+            assertNotEquals(0L, button.address(), "Missing window button " + kind);
+            assertEquals(hidden, flag(button, "isHidden"), "Window button " + kind);
+        }
+    }
+
     /// A retained NSWindow must no longer reference the closed surface's callback receiver.
     private static void checkWindowTeardown(MacosPlatformHost host, WindowDescriptor descriptor) {
         var surface = host.createWindow(descriptor);
         var parent = Objects.requireNonNull(surface.queryCapability(NativeViewHostCapability.class));
         var view = MemorySegment.ofAddress(parent.parentNativeHandle());
+        var title = Objects.requireNonNull(surface.queryCapability(TitlebarCapability.class));
         var window = ptr(ptr(view, "window"), "retain");
         try {
             assertEquals(view.address(), ptr(window, "contentView").address());
             surface.close();
+            assertThrows(IllegalStateException.class, () -> title.setTitlebarMode(TitlebarMode.SYSTEM));
             assertNotEquals(view.address(), ptr(window, "contentView").address());
             assertNotEquals(view.address(), ptr(window, "firstResponder").address());
         } finally {
@@ -103,9 +130,7 @@ public final class MacosLiveSmoke {
                 assertNotNull(w.queryCapability(SoftwarePresentCapability.class));
                 var version = MacosVersion.current();
                 if (!version.isAtLeast(10, 11)) assertNull(w.queryCapability(NativeHandleCapability.class));
-                var title = Objects.requireNonNull(w.queryCapability(TitlebarCapability.class));
-                title.setTitlebarMode(TitlebarMode.MERGED);
-                assertEquals(version.isAtLeast(10, 10) ? TitlebarMode.MERGED : TitlebarMode.SYSTEM, title.titlebarMode());
+                checkTitlebar(w, version.isAtLeast(10, 10));
                 if (!version.isAtLeast(10, 10)) {
                     assertNull(host.queryCapability(org.glavo.oruto.spi.tray.TrayCapability.class));
                     assertNull(w.queryCapability(org.glavo.oruto.spi.a11y.AccessibilityCapability.class));
