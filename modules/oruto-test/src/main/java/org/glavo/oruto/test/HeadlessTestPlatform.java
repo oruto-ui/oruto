@@ -11,6 +11,8 @@ import org.glavo.oruto.core.control.EditApplyResult;
 import org.glavo.oruto.core.control.TextEditTransaction;
 import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.UiNavigationEvent;
+import org.glavo.oruto.spi.controller.UiNavigationAction;
 import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -52,7 +54,11 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     /// Upper bound on each virtual animation step.
     private static final long STEP = 16_000_000L;
     /// Headless UI writer.
-    private final UiRuntime runtime = new UiRuntime();
+    private final UiRuntime runtime;
+    /// Whether this driver owns the mounted runtime.
+    private final boolean owned;
+    /// Assets used for automatic frame checks.
+    private final RenderResources resources;
     /// Kept active for the lifetime of the host.
     private final SemanticsBus.Subscription subscription;
     /// Reuses scratch memory across golden captures.
@@ -63,14 +69,30 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     private long now;
 
     /// Enables semantic projection before the first mount.
-    private HeadlessTestPlatform(Size size, float scale, Color background) {
-        runtime.configureViewport(size, scale, background);
+    private HeadlessTestPlatform(UiRuntime runtime, RenderResources resources, boolean owned) {
+        this.runtime = runtime;
+        this.resources = resources;
+        this.owned = owned;
+        now = runtime.frameTimeNanos();
         subscription = runtime.semanticsBus().subscribe(patch -> {});
     }
 
     /// Starts at zero virtual nanoseconds without opening a window.
     public static HeadlessTestPlatform create(Size viewportSize, float scaleFactor, Color backgroundColor) {
-        return new HeadlessTestPlatform(viewportSize, scaleFactor, backgroundColor);
+        var runtime = new UiRuntime();
+        runtime.configureViewport(viewportSize, scaleFactor, backgroundColor);
+        return new HeadlessTestPlatform(runtime, RenderResources.EMPTY, true);
+    }
+
+    /// Borrows a mounted, idle headless session on its writer thread. The caller retains ownership.
+    public static HeadlessTestPlatform attach(UiRuntime runtime, RenderResources resources) {
+        Objects.requireNonNull(runtime.lastScene(), "Expected a mounted session");
+        return new HeadlessTestPlatform(runtime, Objects.requireNonNull(resources), false);
+    }
+
+    /// Rasterizes and releases a frame using the attached application assets.
+    public void renderFrame() {
+        renderPixels(resources).close();
     }
 
     /// Exposes the host for custom batch, ticker and diagnostic operations.
@@ -238,6 +260,12 @@ public final class HeadlessTestPlatform implements AutoCloseable {
         pointer(x, y, kind, PointerAction.MOVE);
     }
 
+    /// Routes a single controller or rotary intent at the current virtual time.
+    public void sendNavigation(UiNavigationAction action) {
+        runtime.inputDispatcher().dispatch(new UiNavigationEvent(action, false, 1, now));
+        commit();
+    }
+
     /// Sends one key press and release to the live focus target.
     public void pressKey(PhysicalKey key, int modifiers, @Nullable String text) {
         runtime.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, text, modifiers, now));
@@ -280,14 +308,14 @@ public final class HeadlessTestPlatform implements AutoCloseable {
         }
     }
 
-    /// Retires the mounted tree and all retained render resources.
+    /// Releases driver resources and retires the tree only for an owned runtime.
     @Override
     public void close() {
         try {
             subscription.close();
         } finally {
             try {
-                runtime.close();
+                if (owned) runtime.close();
             } finally {
                 renderer.trimScratchMemory();
             }
