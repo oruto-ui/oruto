@@ -3,6 +3,7 @@ package org.glavo.oruto.platform.wasm;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.ime.ImeEventKind;
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.HostPointerAction;
@@ -36,6 +37,8 @@ public final class WasmCanvas implements AutoCloseable {
     private final WasmPlatformHost host;
     /// Window receiving DOM input.
     private final WasmWindowSurface window;
+    /// Keyboard and editor binding for this canvas.
+    private final WasmIme ime;
     /// Removes the DOM listeners and observers.
     private final JSObject detach;
     /// Prevents callbacks during teardown.
@@ -53,7 +56,9 @@ public final class WasmCanvas implements AutoCloseable {
         host = new WasmPlatformHost(() -> (long) (now() * 1_000_000), WasmCanvas::schedule, this::present);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
-        detach = listen(element, this::dispatch);
+        ime = new WasmIme(element, this::dispatch);
+        window.bindIme(ime);
+        detach = listen(element, ime.binding, this::dispatch);
     }
 
     /// Returns the browser-driven host. Return from main after mounting the UI.
@@ -80,6 +85,8 @@ public final class WasmCanvas implements AutoCloseable {
             case "resize" -> resize();
             case "focus" -> window.setFocused(event.get("focused", Boolean.class));
             case "close" -> close();
+            case "ime" -> ime.accept(ImeEventKind.valueOf(event.get("kind", String.class)),
+                    event.get("text", String.class));
             case "pointer" -> window.pointer(new HostPointerEvent(event.get("id", Integer.class),
                     HostPointerKind.valueOf(event.get("kind", String.class)),
                     HostPointerAction.valueOf(event.get("action", String.class)),
@@ -193,11 +200,11 @@ public final class WasmCanvas implements AutoCloseable {
     private static native void put(JSObject output, int width, int height, int bandWidth, int bandHeight,
                                    int x, int y, int w, int h, int[] data);
 
-    /// Observes canvas state and input, including printable keys outside IME composition.
-    @JS(args = {"canvas", "dispatch"}, value = """
+    /// Observes canvas state and pointer input.
+    @JS(args = {"canvas", "keyboard", "dispatch"}, value = """
             const controller = new AbortController();
             const options = {signal: controller.signal};
-            const resize = () => dispatch({type: "resize"});
+            const resize = () => { keyboard.place(); dispatch({type: "resize"}); };
             const observer = new ResizeObserver(resize);
             observer.observe(canvas);
             const watchScale = () => {
@@ -214,7 +221,8 @@ public final class WasmCanvas implements AutoCloseable {
                 pointercancel: "CANCEL", pointerenter: "ENTER", pointerleave: "LEAVE", wheel: "SCROLL"};
             const pointer = e => {
                 if (e.type === "pointerdown") {
-                    canvas.focus({preventScroll: true});
+                    e.preventDefault();
+                    keyboard.focus();
                     if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
                 }
                 if (e.type === "wheel") e.preventDefault();
@@ -230,20 +238,7 @@ public final class WasmCanvas implements AutoCloseable {
                     buttons: e.buttons, modifiers: modifiers(e)});
             };
             for (const type of Object.keys(actions)) canvas.addEventListener(type, pointer, options);
-            for (const type of ["focus", "blur"]) canvas.addEventListener(type,
-                () => dispatch({type: "focus", focused: type === "focus"}), options);
-            for (const type of ["keydown", "keyup"]) canvas.addEventListener(type, e => {
-                if (e.isComposing || e.keyCode === 229 || e.key === "Dead" || e.key === "Process") return;
-                if (e.code === "Space") e.preventDefault();
-                const down = type === "keydown";
-                const printable = !e.metaKey && ((!e.ctrlKey && !e.altKey) || e.getModifierState("AltGraph"))
-                    && /^[^\\p{C}\\p{Zl}\\p{Zp}]$/u.test(e.key);
-                // Browsers may report AltGr as Ctrl+Alt, which would trigger shortcuts in text fields.
-                dispatch({type: "key", action: down ? (e.repeat ? "REPEAT" : "DOWN") : "UP",
-                    code: /^Key[A-Z]$/.test(e.code) ? e.code.charCodeAt(3) : e.code === "Space" ? 32 : e.keyCode,
-                    text: down && printable ? e.key : "", modifiers: printable ? +e.shiftKey : modifiers(e)});
-            }, options);
             return () => { observer.disconnect(); controller.abort(); };
             """)
-    private static native JSObject listen(JSObject canvas, Consumer<JSObject> dispatch);
+    private static native JSObject listen(JSObject canvas, JSObject keyboard, Consumer<JSObject> dispatch);
 }

@@ -7,6 +7,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.wasm.WasmPlatformHost;
 import org.glavo.oruto.platform.wasm.WasmWindowSurface;
 import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.ime.ImeInputCapability;
 import org.glavo.oruto.spi.surface.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -144,6 +145,7 @@ class WasmPlatformHostTest implements SurfaceEventListener {
 
     /// Input stays in logical coordinates and stops when hidden or closed.
     @Test void input() {
+        assertNull(window.queryCapability(ImeInputCapability.class));
         var pointer = new HostPointerEvent(7, HostPointerKind.TOUCH, HostPointerAction.DOWN,
                 3.5f, 4, 0, 0, 1, 1, 0, 123);
         var key = new HostKeyEvent(HostKeyAction.DOWN, 65, 0, "a", 0, 456);

@@ -3,6 +3,7 @@ package org.glavo.oruto.platform.wasm;
 import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.spi.ime.ImeInputCapability;
 import org.glavo.oruto.spi.output.RawFrameSink;
 import org.glavo.oruto.spi.surface.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -25,6 +26,8 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     private SurfaceMetrics metrics;
     /// Client callbacks on the browser thread.
     private @Nullable SurfaceEventListener listener;
+    /// Browser editing is available only on a DOM-backed surface.
+    private @Nullable WasmIme ime;
     /// Whether the page allows presentation.
     private boolean visible = true;
     /// Presentation availability, including zero-sized canvases.
@@ -65,8 +68,12 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     /// Whether the canvas accepts input and paint.
     @Override public SurfaceLifecycleState lifecycleState() { return state; }
 
-    /// Exposes the synchronous software presenter.
+    /// Attaches the browser editor before the first session is mounted.
+    void bindIme(WasmIme ime) { this.ime = ime; }
+
+    /// Exposes software presentation and optional browser editing.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == ImeInputCapability.class && ime != null) return type.cast(ime);
         return type == SoftwarePresentCapability.class ? type.cast(this) : null;
     }
 
@@ -127,7 +134,10 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         if (state == next) return;
         state = next;
         painted = dirty = false;
-        if (next == SurfaceLifecycleState.OCCLUDED) frames.release();
+        if (next == SurfaceLifecycleState.OCCLUDED) {
+            frames.release();
+            if (ime != null) ime.cancelComposition();
+        }
         if (listener != null) listener.onLifecycleChanged(next);
         if (next == SurfaceLifecycleState.ACTIVE) requestWakeup();
     }
@@ -187,6 +197,10 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         host.checkThread();
         if (state == SurfaceLifecycleState.CLOSED) return;
         state = SurfaceLifecycleState.CLOSED;
+        if (ime != null) {
+            ime.close();
+            ime = null;
+        }
         frames.release();
         host.releaseWindow();
         @Nullable var receiver = listener;

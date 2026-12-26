@@ -81,11 +81,11 @@ async function probe(canvas, context, frame) {
 
     function press(code, key, keyCode, options = {}, repeats = 0) {
         const event = {code, key, keyCode, cancelable: true, ...options};
-        canvas.dispatchEvent(new KeyboardEvent("keydown", event));
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", event));
         for (let i = 0; i < repeats; i++) {
-            canvas.dispatchEvent(new KeyboardEvent("keydown", {...event, repeat: true}));
+            document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {...event, repeat: true}));
         }
-        canvas.dispatchEvent(new KeyboardEvent("keyup", event));
+        document.activeElement.dispatchEvent(new KeyboardEvent("keyup", event));
     }
 
     click(145, 320);
@@ -101,4 +101,58 @@ async function probe(canvas, context, frame) {
     press("KeyA", "a", 65, {ctrlKey: true});
     press("Backspace", "Backspace", 8);
     await waitFor("removed project name", () => nameInk() < 10);
+
+    // Dispatch native editing events to the proxy that receives the platform IME.
+    const editor = document.activeElement;
+    if (!(editor instanceof HTMLInputElement)) throw new Error("Missing browser editor.");
+    function composition(type, data = "") {
+        editor.dispatchEvent(new CompositionEvent("composition" + type, {data, bubbles: true}));
+    }
+
+    function input(inputType, data) {
+        editor.value = data;
+        editor.dispatchEvent(new InputEvent("input", {inputType, data, bubbles: true}));
+    }
+
+    async function selection(type) {
+        press("KeyA", "a", 65, {ctrlKey: true});
+        await frame();
+        await frame();
+        const clipboardData = new DataTransfer();
+        editor.dispatchEvent(new ClipboardEvent(type, {clipboardData, bubbles: true, cancelable: true}));
+        return clipboardData.getData("text/plain");
+    }
+
+    composition("start");
+    composition("update", "Preedit");
+    await waitFor("visible preedit", () => nameInk() > 15);
+    composition("end");
+    await waitFor("cancelled composition", () => nameInk() < 10);
+
+    const committed = "Oruto \u00e9\u182e";
+    composition("start");
+    composition("update", "Oruto");
+    composition("end", committed);
+    input("insertCompositionText", committed);
+    await waitFor("committed text", () => nameInk() > 15);
+    const copied = await selection("copy");
+    if (copied !== committed) throw new Error("Unexpected composition result: " + copied);
+    if (await selection("cut") !== committed) throw new Error("Cut lost the selection.");
+    await waitFor("cut project name", () => nameInk() < 10);
+    input("insertFromPaste", "Pasted");
+    await waitFor("pasted project name", () => nameInk() > 15);
+    if (await selection("cut") !== "Pasted") throw new Error("Paste lost the original text.");
+    await waitFor("empty field before blur", () => nameInk() < 10);
+
+    composition("start");
+    composition("update", "Cancelled");
+    await waitFor("preedit before blur", () => nameInk() > 15);
+    editor.blur();
+    composition("end", "Late commit");
+    await waitFor("cancel on blur", () => nameInk() < 10);
+    click(145, 320);
+    await frame();
+    if (nameInk() >= 10) throw new Error("Blur committed preedit text.");
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    if (document.querySelector("input, textarea")) throw new Error("Canvas leaked a browser editor.");
 }
