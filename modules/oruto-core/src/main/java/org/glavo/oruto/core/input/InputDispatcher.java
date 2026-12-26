@@ -175,6 +175,18 @@ public final class InputDispatcher {
         return capture == null ? null : capture.target;
     }
 
+    /// Deferred until traversal finishes so cancellation can reuse the route cursor.
+    private @Nullable Widget dragClaim;
+
+    /// Claims the current move for an ancestor after cancelling the pressed child.
+    public void claimPointerDrag(Widget receiver) {
+        runtime.checkThread();
+        if (!(pending instanceof PointerEvent event) || event.action() != PointerAction.MOVE)
+            throw new IllegalStateException("A drag requires a pointer move");
+        if (pointer.currentTarget() != receiver) throw new IllegalArgumentException("Expected current receiver");
+        dragClaim = receiver;
+    }
+
     /// Captures subsequent samples, including those outside the original hit box.
     public void setPointerCapture(int pointerId, Widget widget, @Nullable PartId partId) {
         var phase = runtime.currentPhase();
@@ -482,6 +494,15 @@ public final class InputDispatcher {
         pointer.begin(event, target, part);
         try {
             traverse(pointer, Widget::deliverPointer);
+            if (dragClaim != null) {
+                var receiver = dragClaim;
+                dragClaim = null;
+                @Nullable var previous = capture(event.pointerId());
+                if (previous != null && previous.target.widget() != receiver) abort(previous);
+                setPointerCapture(event.pointerId(), receiver, null);
+                lastPointerDefaultPrevented = true;
+                return true;
+            }
             boolean stopped = pointer.isPropagationStopped();
             if (defaults && (event.action() == PointerAction.DOWN || event.action() == PointerAction.UP)) {
                 for (@Nullable Widget w = target; w != null; w = w.parent()) {
@@ -536,6 +557,7 @@ public final class InputDispatcher {
             lastPointerDefaultPrevented = pointer.isDefaultPrevented();
             return stopped || pointer.isPropagationStopped();
         } finally {
+            dragClaim = null;
             pointer.end();
         }
     }
