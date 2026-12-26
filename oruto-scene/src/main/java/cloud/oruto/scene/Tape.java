@@ -69,6 +69,8 @@ final class Tape {
     @Nullable Rect clip;
     /// Union of visible drawing extents.
     Rect bounds = Rect.EMPTY;
+    /// Whether any command can affect the entire enclosing clip.
+    boolean unboundedWrites;
     /// Local source area read by backdrop lenses.
     Rect lensArea = Rect.EMPTY;
     /// Maximum local blur radius of an unclipped backdrop blur layer, or zero if none.

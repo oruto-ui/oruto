@@ -29,6 +29,8 @@ public final class DisplayList {
     private final Object @Unmodifiable [] refs;
     /// Conservative local extent of recorded draws.
     private final Rect bounds;
+    /// Whether a layer can modify the background outside the recorded geometry.
+    private final boolean unboundedWrites;
     /// Source area sampled by optical glass in this fragment.
     private final Rect lensArea;
     /// Maximum blur radius of any unclipped backdrop blur layer inside this fragment.
@@ -44,6 +46,7 @@ public final class DisplayList {
         floats = Arrays.copyOf(tape.floats, tape.scalars);
         refs = Arrays.copyOf(tape.refs, tape.references);
         bounds = tape.bounds;
+        unboundedWrites = tape.unboundedWrites;
         lensArea = tape.lensArea;
         unboundedLensRadius = tape.unboundedLensRadius;
         images = Set.copyOf(tape.images);
@@ -67,9 +70,14 @@ public final class DisplayList {
         return ops.length;
     }
 
-    /// Conservative bounds after transforms and clips.
+    /// Bounds of finite draws after transforms and clips. See [#hasUnboundedWrites()].
     public Rect bounds() {
         return bounds;
+    }
+
+    /// Whether writes may extend to the enclosing clip regardless of [#bounds()].
+    public boolean hasUnboundedWrites() {
+        return unboundedWrites;
     }
 
     /// Conservative backdrop dependencies, including nested fragments.

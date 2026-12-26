@@ -158,6 +158,33 @@ class SceneTest {
         assertEquals(new Rect(0, 0, 100, 80), SceneDamage.computeDamage(before, after));
     }
 
+    /// Adding or removing an unbounded layer must repaint its whole destination, even for an empty body.
+    @Test
+    void unboundedDisplayListWrites() {
+        var viewport = new Rect(0, 0, 100, 80);
+        var clip = new Rect(7, 9, 40, 20);
+        var empty = new DisplayListNode(1, Point.ZERO, DisplayList.EMPTY);
+        for (var spec : List.of(LayerSpec.blend(BlendMode.CLEAR), LayerSpec.blend(BlendMode.SRC),
+                LayerSpec.blend(BlendMode.DST_IN), new LayerSpec(1, BlendMode.SRC_OVER, null, 6))) {
+            var child = DisplayList.record(c -> c.withLayer(spec, v -> {}));
+            var nested = DisplayList.record(c -> c.withTransform(Affine.translate(200, 100),
+                    v -> v.drawDisplayList(child)));
+            var layer = new DisplayListNode(1, Point.ZERO, nested);
+            assertTrue(nested.hasUnboundedWrites());
+            assertEquals(viewport, SceneDamage.computeDamage(scene(empty), scene(layer)));
+            assertEquals(viewport, SceneDamage.computeDamage(scene(layer), scene(empty)));
+            var bounded = DisplayList.record(c -> c.withClip(clip, v -> v.drawDisplayList(child)));
+            assertFalse(bounded.hasUnboundedWrites());
+            assertEquals(clip, bounded.bounds());
+            assertFalse(bounded.hasUnboundedLens());
+            if (spec.backdropBlurRadius() > 0) assertEquals(clip.outset(6, 6), bounded.lensArea());
+            var externalClip = new ClipNode(2, new RectClip(clip), layer);
+            assertEquals(clip, SceneDamage.computeDamage(scene(externalClip), scene(empty)));
+        }
+        var over = DisplayList.record(c -> c.withOpacity(0.5f, v -> {}));
+        assertFalse(over.hasUnboundedWrites());
+    }
+
     /// Clipped unbounded backdrop blur layers report their clip bounds and preserve unclipped halo detection.
     @Test
     void clippedBackdropBlurAndUnclippedLensHalo() {

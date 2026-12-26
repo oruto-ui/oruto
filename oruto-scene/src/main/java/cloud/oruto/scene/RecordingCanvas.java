@@ -128,6 +128,23 @@ final class RecordingCanvas implements Canvas {
         };
     }
 
+    /// Records a write covering the enclosing clip, which may only be known during replay.
+    private void includeClip() {
+        if (tape.clip == null) tape.unboundedWrites = true;
+        else if (!tape.clip.isEmpty()) tape.bounds = tape.bounds.union(tape.clip);
+    }
+
+    /// Limits an unbounded blur to the current clip, retaining its sampling margin.
+    private void includeBlur(float blur) {
+        float hx = (Math.abs(tape.transform.m00()) + Math.abs(tape.transform.m01())) * blur;
+        float hy = (Math.abs(tape.transform.m10()) + Math.abs(tape.transform.m11())) * blur;
+        if (tape.clip == null) {
+            tape.unboundedLensRadius = Math.max(tape.unboundedLensRadius, Math.max(hx, hy));
+        } else if (!tape.clip.isEmpty()) {
+            tape.lensArea = tape.lensArea.union(tape.clip.outset(hx, hy));
+        }
+    }
+
     /// Constrains child extents to explicit layer bounds.
     @Override
     public void withLayer(LayerSpec spec, Consumer<Canvas> body) {
@@ -137,7 +154,7 @@ final class RecordingCanvas implements Canvas {
         @Nullable Rect limit = bounded ? visible(box) : tape.clip;
         if (spec.backdropBlurRadius() > 0 || altersBackdropWhenTransparent(spec.blendMode())) {
             if (bounded) include(box);
-            else if (tape.clip != null && !tape.clip.isEmpty()) tape.bounds = tape.bounds.union(tape.clip);
+            else includeClip();
         }
         if (spec.backdropBlurRadius() > 0) {
             float blur = spec.backdropBlurRadius();
@@ -145,15 +162,8 @@ final class RecordingCanvas implements Canvas {
                 if (!box.isEmpty()) {
                     tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(box.outset(blur, blur)));
                 }
-            } else if (tape.clip == null) {
-                float scale = Math.max(
-                        Math.abs(tape.transform.m00()) + Math.abs(tape.transform.m01()),
-                        Math.abs(tape.transform.m10()) + Math.abs(tape.transform.m11()));
-                tape.unboundedLensRadius = Math.max(tape.unboundedLensRadius, blur * scale);
-            } else if (!tape.clip.isEmpty()) {
-                float hx = (Math.abs(tape.transform.m00()) + Math.abs(tape.transform.m01())) * blur;
-                float hy = (Math.abs(tape.transform.m10()) + Math.abs(tape.transform.m11())) * blur;
-                tape.lensArea = tape.lensArea.union(tape.clip.outset(hx, hy));
+            } else {
+                includeBlur(blur);
             }
         }
         tape.emit(PUSH_LAYER | (bounded ? FLAG : 0), spec.opacity(), box.x(), box.y(),
@@ -303,15 +313,11 @@ final class RecordingCanvas implements Canvas {
     public void drawDisplayList(DisplayList child) {
         check();
         if (!child.isEmpty()) {
+            if (child.hasUnboundedWrites()) includeClip();
             include(child.bounds());
             if (!child.lensArea().isEmpty())
                 tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(child.lensArea()));
-            if (child.unboundedLensRadius() > 0) {
-                float scale = Math.max(
-                        Math.abs(tape.transform.m00()) + Math.abs(tape.transform.m01()),
-                        Math.abs(tape.transform.m10()) + Math.abs(tape.transform.m11()));
-                tape.unboundedLensRadius = Math.max(tape.unboundedLensRadius, child.unboundedLensRadius() * scale);
-            }
+            if (child.hasUnboundedLens()) includeBlur(child.unboundedLensRadius());
             tape.emit(DRAW_DISPLAY_LIST);
             tape.ref(child);
             tape.images.addAll(child.imageDependencies());

@@ -195,7 +195,8 @@ public final class SceneDamage {
                 yield extent(n.child(), inner);
             }
             case ScrollNode n -> space.project(n.viewport());
-            case DisplayListNode n -> space.translate(n.offset().x(), n.offset().y()).project(n.displayList().bounds());
+            case DisplayListNode n -> n.displayList().hasUnboundedWrites() ? space.clip
+                    : space.translate(n.offset().x(), n.offset().y()).project(n.displayList().bounds());
         };
     }
 
