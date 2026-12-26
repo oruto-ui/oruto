@@ -70,7 +70,7 @@ class SdfFastPathTest {
     /// Axis-aligned ramps reuse one row or one column without changing gradient coordinates.
     @Test
     void constantGradientAxes() {
-        var stops = List.of(new ColorStop(0, Color.BLACK), new ColorStop(1, Color.WHITE));
+        @Unmodifiable List<ColorStop> stops = List.of(new ColorStop(0, Color.BLACK), new ColorStop(1, Color.WHITE));
         for (var spread : GradientSpread.values()) {
             for (var end : List.of(Point.ZERO, new Point(24, 0), new Point(0, -17))) {
                 var paint = Gradient.linear(Point.ZERO, end, stops, spread, GradientInterpolation.OKLAB);
@@ -86,7 +86,7 @@ class SdfFastPathTest {
     /// A translucent ramp must blend each row with its own destination even when samples repeat.
     @Test
     void translucentGradientAxes() {
-        var stops = List.of(new ColorStop(0, Color.TRANSPARENT), new ColorStop(0.5f, Color.WHITE),
+        @Unmodifiable List<ColorStop> stops = List.of(new ColorStop(0, Color.TRANSPARENT), new ColorStop(0.5f, Color.WHITE),
                 new ColorStop(1, Color.srgb(0.25f, 0.8f, 0.7f, 0.35f)));
         var area = new Rect(2, 7, 89, 86);
         var backdrop = Gradient.linear(0, 0, 96, 96, Color.BLACK, Color.TRANSPARENT);
@@ -110,7 +110,7 @@ class SdfFastPathTest {
     /// Incremental rows must resolve repeated seams and hard-stop ties like the direct projection.
     @Test
     void steppedGradientBoundaries() {
-        var stops = List.of(new ColorStop(0, Color.BLACK), new ColorStop(0.5f, Color.WHITE),
+        @Unmodifiable List<ColorStop> stops = List.of(new ColorStop(0, Color.BLACK), new ColorStop(0.5f, Color.WHITE),
                 new ColorStop(0.5f, Color.BLACK), new ColorStop(1, Color.WHITE));
         var rect = new Rect(0, 0, 96, 96);
         var reference = Path.builder().addRect(rect).build();
@@ -128,7 +128,7 @@ class SdfFastPathTest {
     /// Stepped rows preserve premultiplied alpha and partial clip coverage at gradient seams.
     @Test
     void translucentGradientBoundaries() {
-        var stops = List.of(new ColorStop(0, Color.TRANSPARENT), new ColorStop(0.5f, Color.WHITE),
+        @Unmodifiable List<ColorStop> stops = List.of(new ColorStop(0, Color.TRANSPARENT), new ColorStop(0.5f, Color.WHITE),
                 new ColorStop(0.5f, Color.BLACK), new ColorStop(1, Color.srgb(1, 0, 0, 0.4f)));
         var area = new Rect(0, 0, 96, 96);
         var clip = RoundedRect.of(3.5f, 1.25f, 92, 86, 22);
@@ -181,7 +181,7 @@ class SdfFastPathTest {
     /// Distinguishes all interpolation spaces and spread policies at pixel centers.
     @Test
     void gradients() {
-        var stops = List.of(new ColorStop(0, Color.BLACK), new ColorStop(1, Color.WHITE));
+        @Unmodifiable List<ColorStop> stops = List.of(new ColorStop(0, Color.BLACK), new ColorStop(1, Color.WHITE));
         for (var mode : GradientInterpolation.values()) {
             int mid = switch (mode) {
                 case SRGB -> 55;
@@ -205,7 +205,7 @@ class SdfFastPathTest {
     void gradientBoundaries() {
         var red = Color.srgb(1, 0, 0);
         var blue = Color.srgb(0, 0, 1);
-        var stops = List.of(new ColorStop(0.25f, red), new ColorStop(0.5f, red),
+        @Unmodifiable List<ColorStop> stops = List.of(new ColorStop(0.25f, red), new ColorStop(0.5f, red),
                 new ColorStop(0.5f, blue), new ColorStop(0.75f, Color.srgb(1, 0, 0, 0)));
         for (var mode : GradientInterpolation.values()) {
             var gradient = Gradient.linear(new Point(0.5f, 0), new Point(64.5f, 0), stops, GradientSpread.CLAMP, mode);

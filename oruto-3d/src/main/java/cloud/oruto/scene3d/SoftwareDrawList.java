@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Reusable visibility and shading data for one immutable scene and viewport aspect.
 @NotNullByDefault
@@ -49,7 +50,7 @@ final class SoftwareDrawList {
         Mat4 vp = camera.viewProjectionMatrix(aspect);
         Vec3 camPos = camera.position();
 
-        List<Node3d> nodes = scene.nodes();
+        @Unmodifiable List<Node3d> nodes = scene.nodes();
         int opaque = 0, translucent = nodes.size();
         if (order.length < nodes.size()) {
             order = new long[nodes.size()];

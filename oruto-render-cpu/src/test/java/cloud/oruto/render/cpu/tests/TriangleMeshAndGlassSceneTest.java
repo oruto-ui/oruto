@@ -70,8 +70,8 @@ class TriangleMeshAndGlassSceneTest {
 
     /// A shared filter region visits each translucent triangle once, in submission order.
     @Test void overlappingFaces() {
-        float[] xy = {0, 0, 96, 0, 48, 96, 0, 96, 48, 0, 96, 96};
-        int[] colors = {0xff0000ff, 0xff0000ff, 0xff0000ff, 0xffff0000, 0xffff0000, 0xffff0000};
+        float @Unmodifiable [] xy = {0, 0, 96, 0, 48, 96, 0, 96, 48, 0, 96, 96};
+        int @Unmodifiable [] colors = {0xff0000ff, 0xff0000ff, 0xff0000ff, 0xffff0000, 0xffff0000, 0xffff0000};
         var both = TriangleMesh.of(xy, null, colors, new int[]{0, 1, 2, 3, 4, 5}, null,
                 ImageSampling.NEAREST, BlendMode.SRC_OVER, 0.5f);
         var list = DisplayList.record(c -> {

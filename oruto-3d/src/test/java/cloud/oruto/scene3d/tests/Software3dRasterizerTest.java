@@ -15,6 +15,7 @@ import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -61,7 +62,7 @@ class Software3dRasterizerTest {
     /// Bilinear taps straddle the repeat seam at integral UVs, including a one-texel axis.
     @Test
     void textureRepeatSeam() {
-        byte[] samples = {20, 0, 0, -1, 60, 0, 0, -1, 100, 0, 0, -1};
+        byte @Unmodifiable [] samples = {20, 0, 0, -1, 60, 0, 0, -1, 100, 0, 0, -1};
         for (boolean horizontal : new boolean[]{true, false}) {
             var texture = Texture3d.ofRgba8(horizontal ? 3 : 1, horizontal ? 1 : 3, samples, GpuFilterMode.LINEAR);
             var paint = Material3d.DEFAULT_UNLIT.toBuilder().albedoTexture(texture).build();
@@ -224,7 +225,7 @@ class Software3dRasterizerTest {
         var paint = Material3d.builder().transparent(true).cullMode(GpuCullMode.NONE).albedoTexture(texture)
                 .alphaCutoff(0.1f).build();
         var sphere = Primitives3d.uvSphere(0.92f, 36, 28);
-        var nodes = List.of(
+        @Unmodifiable List<Node3d> nodes = List.of(
                 Node3d.of("wall", quad(false), Material3d.DEFAULT_LIT, Mat4.translation(0, 0, -0.2f)),
                 Node3d.of("front", sphere, paint, Mat4.translation(0.25f, 0, 0.4f)),
                 Node3d.of("back", sphere, paint, Mat4.translation(-0.2f, -0.1f, 0)));
