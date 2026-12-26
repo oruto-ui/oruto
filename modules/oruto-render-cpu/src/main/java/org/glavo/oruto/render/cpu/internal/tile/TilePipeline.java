@@ -1,5 +1,8 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
+import org.glavo.oruto.render.cpu.CpuRenderStats;
+import org.glavo.oruto.base.geometry.DamageRegion;
+import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
@@ -39,10 +42,12 @@ public final class TilePipeline {
     /// Requested LCD configuration for opaque destinations.
     private SubpixelLayout order = SubpixelLayout.NONE;
 
-    /// Exclusive physical bounds of the last partial tile submission.
-    private int lastDamageLeft, lastDamageTop, lastDamageRight, lastDamageBottom;
-    /// Full presentation is distinct from an empty dirty rectangle.
-    private boolean lastDamageFull;
+    /// Last partial submission, null for an unrestricted redraw.
+    private @Nullable IntDamageRegion lastDamageRegion;
+    /// Counts retained without allocating a record on the render path.
+    private int lastDamageRects, lastDirtyTiles, lastTotalTiles;
+    /// Elapsed rendering time before presentation.
+    private long lastRenderNanos;
 
     /// Creates a pipeline with a fixed upper bound on concurrent compositors.
     public TilePipeline(int parallelism) {
@@ -53,20 +58,35 @@ public final class TilePipeline {
 
     /// Materializes a rectangle only for callers that request presentation metadata.
     public @Nullable IntRect lastRenderedPhysicalDamage() {
-        if (lastDamageFull) return null;
-        if (lastDamageLeft >= lastDamageRight || lastDamageTop >= lastDamageBottom) return IntRect.EMPTY;
-        return new IntRect(lastDamageLeft, lastDamageTop, lastDamageRight - lastDamageLeft,
-                lastDamageBottom - lastDamageTop);
+        return lastDamageRegion == null ? null : lastDamageRegion.bounds();
+    }
+
+    /// Exact physical coverage of the last update.
+    public @Nullable IntDamageRegion lastRenderedPhysicalDamageRegion() { return lastDamageRegion; }
+
+    /// Snapshots the most recent render counters.
+    public CpuRenderStats lastRenderStats() {
+        return new CpuRenderStats(lastDamageRects, lastDirtyTiles, lastTotalTiles, lastRenderNanos, 0);
+    }
+
+    /// Renders a single logical rectangle.
+    public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
+                       CpuRenderTarget target, RenderResources resources, @Nullable Rect damage) {
+        render(scene, list, clear, factor, target, resources, damage == null ? null : DamageRegion.of(damage));
     }
 
     /// Renders a retained tree or a single immutable fragment.
     public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
-                       CpuRenderTarget target, RenderResources resources, @Nullable Rect damage) {
-        lastDamageFull = damage == null;
+                       CpuRenderTarget target, RenderResources resources, @Nullable DamageRegion damage) {
+        long start = System.nanoTime();
         if (damage != null && damage.isEmpty()) {
-            lastDamageLeft = lastDamageTop = lastDamageRight = lastDamageBottom = 0;
+            lastDamageRegion = IntDamageRegion.EMPTY;
+            lastDamageRects = lastDirtyTiles = 0;
+            lastTotalTiles = Math.multiplyExact(Math.ceilDiv(target.width(), 32), Math.ceilDiv(target.height(), 32));
+            lastRenderNanos = System.nanoTime() - start;
             return;
         }
+        bins.packed = !target.pixelFormat().hasAlpha();
         t.order = clear.alpha() == 1 ? order : SubpixelLayout.NONE;
         try {
             boolean hasText = scene != null ? !scene.fontDependencies().isEmpty()
@@ -90,28 +110,28 @@ public final class TilePipeline {
             }
             background.prepare(clear, t.gradients);
             bins.build(t, damage != null);
-            int count = (bins.right - bins.left) * (bins.bottom - bins.top);
+            int count = bins.dirtyCount;
+            output.damage = damage == null ? null : bins.packed ? bins.packedDamage
+                    : count == 0 ? IntDamageRegion.EMPTY
+                    : IntDamageRegion.fromTileBitmap(bins.dirtyBits, bins.pitch, bins.rows, target.width(), target.height());
             // A thumbnail can read millions of samples in just a few output tiles.
             boolean small = count < 128 && t.largeReduction;
             boolean parallel = workers.parallelism() > 1 && count >= (small ? 2 : 64) && independent(target);
             boolean useWorkers = output.bind(target, bins, parallel);
-            if (!lastDamageFull) {
-                lastDamageLeft = output.left;
-                lastDamageTop = output.top;
-                lastDamageRight = output.right;
-                lastDamageBottom = output.bottom;
-            }
             if (useWorkers) {
                 next.set(0);
                 chunk = small ? 1 : 8;
                 workers.run(small ? count : Math.ceilDiv(count, 32));
-                output.present(target);
+                output.present(target, bins);
             } else {
                 var compositor = Objects.requireNonNull(compositors[0]);
-                for (int y = bins.top; y < bins.bottom; y++) {
-                    for (int x = bins.left; x < bins.right; x++) compositor.render(output, x, y);
-                }
+                paintRange(compositor, 0, count);
             }
+            lastDamageRegion = output.damage;
+            lastDamageRects = damage == null ? 1 : damage.size();
+            lastDirtyTiles = count;
+            lastTotalTiles = bins.pitch * bins.rows;
+            lastRenderNanos = System.nanoTime() - start;
         } finally {
             output.release();
             t.release();
@@ -138,17 +158,26 @@ public final class TilePipeline {
     private void paint(int lane) {
         @Nullable var compositor = compositors[lane];
         if (compositor == null) compositors[lane] = compositor = new TileCompositor(t, bins, background);
-        int columns = bins.right - bins.left;
-        int count = columns * (bins.bottom - bins.top);
-        for (int first; (first = next.getAndAdd(chunk)) < count;) {
-            int y = bins.top + first / columns, x = bins.left + first % columns;
-            int end = Math.min(first + chunk, count);
+        int count = bins.dirtyCount;
+        for (int first; (first = next.getAndAdd(chunk)) < count;)
+            paintRange(compositor, first, Math.min(first + chunk, count));
+    }
+
+    /// Uses a dense walk for full frames and packed work indices for sparse frames.
+    private void paintRange(TileCompositor compositor, int first, int end) {
+        if (!bins.fullFrame) {
             for (int i = first; i < end; i++) {
-                compositor.render(output, x, y);
-                if (++x == bins.right) {
-                    x = bins.left;
-                    y++;
-                }
+                int tile = bins.dirtyTiles[i];
+                compositor.render(output, tile % bins.pitch, tile / bins.pitch);
+            }
+            return;
+        }
+        int y = first / bins.pitch, x = first % bins.pitch;
+        for (int i = first; i < end; i++) {
+            compositor.render(output, x, y);
+            if (++x == bins.pitch) {
+                x = 0;
+                y++;
             }
         }
     }

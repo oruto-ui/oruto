@@ -1,5 +1,8 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
+import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.base.geometry.IntDamageRegion;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.SubpixelLayout;
 import java.util.Arrays;
@@ -21,7 +24,23 @@ final class TileBins {
     /// Tile grid pitch and dirty rectangle in tile units.
     int pitch, left, top, right, bottom;
     /// Number of tile rows.
-    private int rows;
+    int rows;
+    /// Row-major membership for partial updates.
+    long[] dirtyBits = new long[4];
+    /// Append-only during filter propagation, sorted before rendering.
+    int[] dirtyTiles = new int[64];
+    /// Number of selected outputs.
+    int dirtyCount;
+    /// All tiles can be visited without consulting membership.
+    boolean fullFrame;
+    /// Single-rectangle updates retain sub-tile filter precision.
+    boolean single;
+    /// Preserve sub-tile damage on reduced-precision displays.
+    boolean packed;
+    /// Exact clips for packed output.
+    IntDamageRegion packedDamage = IntDamageRegion.EMPTY;
+    /// Current physical extent for clipping.
+    private int width, height;
     /// Sampling requirements in physical pixels.
     final BackdropPlan backdrop = new BackdropPlan();
     /// Per-command physical limits including all enclosing clips.
@@ -29,8 +48,45 @@ final class TileBins {
     /// Indices of enclosing clips, with the root viewport at depth zero.
     private int[] clips = new int[16];
 
-    /// Computes whole output tiles, including filter fringes on removed glyphs.
+    /// Tests membership in the current selection.
+    boolean isDirty(int tile) {
+        return fullFrame || (dirtyBits[tile >>> 6] & (1L << tile)) != 0;
+    }
+
+    /// Adds one tile without duplicating already selected work.
+    void markDirtyTile(int tile) {
+        if (isDirty(tile)) return;
+        dirtyBits[tile >>> 6] |= 1L << tile;
+        if (dirtyCount == dirtyTiles.length) dirtyTiles = Arrays.copyOf(dirtyTiles, dirtyCount * 2);
+        dirtyTiles[dirtyCount++] = tile;
+        fullFrame = dirtyCount == pitch * rows;
+    }
+
+    /// Adds a clamped half-open range in tile coordinates.
+    void markTileRect(int l, int a, int r, int b) {
+        if (fullFrame || l >= r || a >= b) return;
+        left = Math.min(left, l);
+        top = Math.min(top, a);
+        right = Math.max(right, r);
+        bottom = Math.max(bottom, b);
+        for (int y = a; y < b; y++) {
+            for (int x = l; x < r; x++) markDirtyTile(y * pitch + x);
+        }
+    }
+
+    /// Restores row-major order without scanning clean tiles.
+    void rebuildDirtyList() {
+        if (dirtyCount == 0) left = top = right = bottom = 0;
+        else if (!fullFrame) Arrays.sort(dirtyTiles, 0, dirtyCount);
+    }
+
+    /// Selects a single logical rectangle.
     void select(Commands t, float scale, @Nullable Rect damage) {
+        select(t, scale, damage == null ? null : DamageRegion.of(damage));
+    }
+
+    /// Selects dirty outputs including horizontal LCD fringes.
+    void select(Commands t, float scale, @Nullable DamageRegion damage) {
         pitch = Math.ceilDiv(t.width, 32);
         rows = Math.ceilDiv(t.height, 32);
         int size = Math.multiplyExact(rows, pitch);
@@ -38,29 +94,50 @@ final class TileBins {
             head = new int[size];
             covered = new boolean[size];
         }
+        width = t.width;
+        height = t.height;
+        packedDamage = IntDamageRegion.EMPTY;
         backdrop.reset(t.width, t.height);
-        left = top = 0;
-        right = pitch;
-        bottom = rows;
-        backdrop.x0 = backdrop.y0 = 0;
-        backdrop.x1 = t.width;
-        backdrop.y1 = t.height;
-        if (damage != null) {
-            int fringe = t.order != SubpixelLayout.NONE && scale < 1.5f ? 1 : 0;
-            backdrop.x0 = damage.x() * (double) scale - fringe;
-            backdrop.y0 = damage.y() * (double) scale;
-            backdrop.x1 = damage.maxX() * (double) scale + fringe;
-            backdrop.y1 = damage.maxY() * (double) scale;
-            roundDamage();
+        single = damage != null && damage.size() == 1;
+        fullFrame = damage == null;
+        if (damage == null) {
+            left = top = 0;
+            right = pitch;
+            bottom = rows;
+            dirtyCount = size;
+            return;
         }
+        int words = Math.ceilDiv(size, 64);
+        if (dirtyBits.length < words) dirtyBits = new long[words];
+        else Arrays.fill(dirtyBits, 0, words, 0L);
+        left = pitch;
+        top = rows;
+        right = bottom = dirtyCount = 0;
+        int fringe = t.order != SubpixelLayout.NONE && scale < 1.5f ? 1 : 0;
+        for (var rect : damage.rects()) {
+            double l = rect.x() * (double) scale - fringe, a = rect.y() * (double) scale;
+            double r = rect.maxX() * (double) scale + fringe, b = rect.maxY() * (double) scale;
+            if (single) {
+                backdrop.x0 = l;
+                backdrop.y0 = a;
+                backdrop.x1 = r;
+                backdrop.y1 = b;
+            }
+            markPixels(l, a, r, b);
+        }
+        rebuildDirtyList();
     }
 
-    /// Rounds outward only after collecting physical output dependencies.
-    private void roundDamage() {
-        left = Math.clamp((int) Math.floor(backdrop.x0 / 32), 0, pitch);
-        top = Math.clamp((int) Math.floor(backdrop.y0 / 32), 0, rows);
-        right = Math.clamp((int) Math.ceil(backdrop.x1 / 32), 0, pitch);
-        bottom = Math.clamp((int) Math.ceil(backdrop.y1 / 32), 0, rows);
+    /// Rounds physical changes outward to whole output tiles.
+    void markPixels(double l, double a, double r, double b) {
+        if (packed) {
+            int x = Math.clamp((int) Math.floor(l), 0, width), y = Math.clamp((int) Math.floor(a), 0, height);
+            int endX = Math.clamp((int) Math.ceil(r), 0, width), endY = Math.clamp((int) Math.ceil(b), 0, height);
+            if (x >= endX || y >= endY) return;
+            packedDamage = packedDamage.union(new IntRect(x, y, endX - x, endY - y));
+        }
+        markTileRect(Math.clamp((int) Math.floor(l / 32), 0, pitch), Math.clamp((int) Math.floor(a / 32), 0, rows),
+                Math.clamp((int) Math.ceil(r / 32), 0, pitch), Math.clamp((int) Math.ceil(b / 32), 0, rows));
     }
 
     /// Matches each push and pop to identical limits, even for isolated child content.
@@ -111,28 +188,30 @@ final class TileBins {
 
     /// Whether the initial damage omits at least one output tile.
     boolean partial() {
-        return left > 0 || top > 0 || right < pitch || bottom < rows;
+        return !fullFrame;
     }
 
     /// Bounds all selected tiles and their inputs before preparing expensive geometry and resources.
     void plan(Commands t) {
         bounds(t);
-        backdrop.propagate();
-        roundDamage();
+        backdrop.propagate(this);
         backdrop.inputs(left, top, right, bottom);
     }
 
     /// Adds each command only where it contributes to the output or to a needed backdrop.
     void build(Commands t, boolean partial) {
         bounds(t);
-        if (partial) {
-            backdrop.propagate();
-            roundDamage();
-        }
+        if (partial) backdrop.propagate(this);
         int max = backdrop.prepare(this);
-        for (int y = top; y < bottom; y++) {
-            Arrays.fill(head, y * pitch + left, y * pitch + right, -1);
-            Arrays.fill(covered, y * pitch + left, y * pitch + right, false);
+        if (fullFrame) {
+            Arrays.fill(head, 0, dirtyCount, -1);
+            Arrays.fill(covered, 0, dirtyCount, false);
+        } else {
+            for (int k = 0; k < dirtyCount; k++) {
+                int tile = dirtyTiles[k];
+                head[tile] = -1;
+                covered[tile] = false;
+            }
         }
         used = 0;
         int scope = 0;
@@ -176,7 +255,7 @@ final class TileBins {
         for (int y = a; y < b; y++) {
             for (int x = l; x < r; x++) {
                 int tile = y * pitch + x;
-                if (covered[tile]) continue;
+                if (!isDirty(tile) || covered[tile]) continue;
                 long h = backdrop.margin(tile);
                 if (max == 0) {
                     if (h != 0) continue;

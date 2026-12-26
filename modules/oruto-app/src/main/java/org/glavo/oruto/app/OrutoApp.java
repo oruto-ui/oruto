@@ -172,7 +172,7 @@ public final class OrutoApp {
             var segment = MemorySegment.ofArray(pixels);
             var target = CpuRenderTarget.of(segment, w, h, stride,
                     CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
-            new CpuRenderer().render(scene, target, assets.renderResources(), null);
+            new CpuRenderer().render(scene, target, assets.renderResources());
             try (var buffer = PixelBuffer.wrapBorrowed(segment, w, h, stride,
                     PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
                  var out = Files.newOutputStream(path)) {

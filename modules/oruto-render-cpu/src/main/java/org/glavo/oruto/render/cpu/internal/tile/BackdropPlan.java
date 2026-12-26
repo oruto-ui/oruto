@@ -77,7 +77,30 @@ final class BackdropPlan {
     }
 
     /// Adds only changed samples that can reach the output of each successive filter.
-    void propagate() {
+    void propagate(TileBins bins) {
+        if (count == 0) return;
+        if (bins.single) {
+            propagateRect();
+            bins.markPixels(x0, y0, x1, y1);
+        } else {
+            for (int i = 0; i < count && !bins.fullFrame; i++) {
+                // Only earlier effects feed this pass. Its own newly marked tiles must not feed back.
+                int inputs = bins.dirtyCount;
+                long h = reach[i];
+                for (int j = 0; j < inputs; j++) {
+                    int tile = bins.dirtyTiles[j];
+                    long x = (tile % bins.pitch) * 32L, y = (tile / bins.pitch) * 32L;
+                    long l = Math.max(left[i], x - h), r = Math.min(right[i], x + 32 + h);
+                    long a = Math.max(top[i], y - h), b = Math.min(bottom[i], y + 32 + h);
+                    if (l < r && a < b) bins.markPixels(l, a, r, b);
+                }
+            }
+        }
+        bins.rebuildDirtyList();
+    }
+
+    /// Preserves the original sub-tile sample bounds for a single change.
+    private void propagateRect() {
         for (int i = 0; i < count; i++) {
             int h = reach[i];
             double l = Math.max(left[i], x0 - h), r = Math.min(right[i], x1 + h);
@@ -109,9 +132,8 @@ final class BackdropPlan {
     int prepare(TileBins bins) {
         if (count == 0) return 0;
         if (margin.length < bins.head.length) margin = new int[bins.head.length];
-        for (int y = bins.top; y < bins.bottom; y++) {
-            Arrays.fill(margin, y * bins.pitch + bins.left, y * bins.pitch + bins.right, 0);
-        }
+        if (bins.fullFrame) Arrays.fill(margin, 0, bins.dirtyCount, 0);
+        else for (int i = 0; i < bins.dirtyCount; i++) margin[bins.dirtyTiles[i]] = 0;
         int max = 0;
         for (int i = count - 1; i >= 0; i--) {
             int l = Math.max(bins.left, (int) (((long) left[i] - max) >> 5));
@@ -121,6 +143,7 @@ final class BackdropPlan {
             for (int y = a; y < b; y++) {
                 for (int x = l; x < r; x++) {
                     int tile = y * bins.pitch + x;
+                    if (!bins.isDirty(tile)) continue;
                     long h = margin[tile];
                     if (x * 32 - h >= right[i] || x * 32 + h + 32 <= left[i]
                             || y * 32 - h >= bottom[i] || y * 32 + h + 32 <= top[i]) continue;
@@ -153,20 +176,21 @@ final class BackdropPlan {
             extent = new byte[margin.length];
         }
         int pitch = bins.pitch;
-        for (int y = bins.top; y < bins.bottom; y++)
-            Arrays.fill(owner, y * pitch + bins.left, y * pitch + bins.right, -1);
+        if (bins.fullFrame) Arrays.fill(owner, 0, bins.dirtyCount, -1);
+        else for (int i = 0; i < bins.dirtyCount; i++) owner[bins.dirtyTiles[i]] = -1;
         for (int y = bins.top; y < bins.bottom; y++) {
             for (int x = bins.left; x < bins.right; x++) {
                 int tile = y * pitch + x, h = margin[tile];
-                if (h == 0 || owner[tile] >= 0) continue;
+                if (!bins.isDirty(tile) || h == 0 || owner[tile] >= 0) continue;
                 int limit = h < 16 ? 2 : h < 64 ? 4 : 8;
                 int cols = 1, rows = 1;
-                while (cols < limit && x + cols < bins.right && owner[tile + cols] < 0 && margin[tile + cols] == h)
+                while (cols < limit && x + cols < bins.right && bins.isDirty(tile + cols)
+                        && owner[tile + cols] < 0 && margin[tile + cols] == h)
                     cols++;
                 outer: while (rows < limit && y + rows < bins.bottom) {
                     int row = tile + rows * pitch;
                     for (int i = row; i < row + cols; i++) {
-                        if (owner[i] >= 0 || margin[i] != h) break outer;
+                        if (!bins.isDirty(i) || owner[i] >= 0 || margin[i] != h) break outer;
                     }
                     rows++;
                 }

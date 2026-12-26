@@ -1122,6 +1122,17 @@ final class TileCompositor {
 
     /// Copies only the central output rectangle to the borrowed strided target.
     private void write(TileOutput target, int x, int y, int w, int h) {
+        if (!target.format.hasAlpha() && target.damage != null && target.damage.size() > 1) {
+            for (var clip : target.damage.rects()) {
+                int l = Math.max(x, clip.x()), a = Math.max(y, clip.y());
+                int r = Math.min(x + w, clip.right()), b = Math.min(y + h, clip.bottom());
+                if (l < r && a < b) writeRect(target, l, a, r - l, b - a);
+            }
+        } else writeRect(target, x, y, w, h);
+    }
+
+    /// Encodes one contiguous portion of the central output.
+    private void writeRect(TileOutput target, int x, int y, int w, int h) {
         int bpp = target.format.bytesPerPixel();
         int end = Math.min(x + w, target.right);
         x = Math.max(x, target.left);

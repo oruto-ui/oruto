@@ -1,5 +1,7 @@
 package org.glavo.oruto.render.cpu;
 
+import org.glavo.oruto.base.geometry.DamageRegion;
+import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
@@ -46,7 +48,7 @@ public final class CpuRenderer {
 
     /// Redraws the complete target.
     public void render(Scene scene, CpuRenderTarget target, RenderResources resources) {
-        render(scene, target, resources, null);
+        render(scene, target, resources, (DamageRegion) null);
     }
 
     /// Repaints intersecting tiles, expanding logical damage for backdrop sampling.
@@ -55,14 +57,27 @@ public final class CpuRenderer {
         pipeline.render(scene, null, scene.backgroundColor(), scene.scaleFactor(), target, resources, logicalDamage);
     }
 
+    /// Repaints only tiles touched by the region and dependent filters. Null repaints everything.
+    public void render(Scene scene, CpuRenderTarget target, RenderResources resources, @Nullable DamageRegion logicalDamage) {
+        pipeline.render(scene, null, scene.backgroundColor(), scene.scaleFactor(), target, resources, logicalDamage);
+    }
+
+    /// Exact pixels written by the last partial update, or null after a full repaint.
+    public @Nullable IntDamageRegion lastRenderedPhysicalDamageRegion() {
+        return pipeline.lastRenderedPhysicalDamageRegion();
+    }
+
+    /// Returns the most recent frame statistics.
+    public CpuRenderStats lastRenderStats() { return pipeline.lastRenderStats(); }
+
     /// Draws a standalone fragment at the requested physical scale.
     public void renderDisplayList(DisplayList displayList, Color backgroundColor, float scaleFactor,
                                   CpuRenderTarget target, RenderResources resources) {
-        pipeline.render(null, displayList, backgroundColor, scaleFactor, target, resources, null);
+        pipeline.render(null, displayList, backgroundColor, scaleFactor, target, resources, (DamageRegion) null);
     }
 
     /// Physical writes from the last successful render, or null for a full repaint.
-    @Nullable IntRect lastRenderedPhysicalDamage() {
+    public @Nullable IntRect lastRenderedPhysicalDamage() {
         return pipeline.lastRenderedPhysicalDamage();
     }
 

@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
+import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.render.cpu.CpuAlphaMode;
 import org.glavo.oruto.render.cpu.CpuPixelFormat;
@@ -22,6 +23,8 @@ final class TileOutput {
     boolean dither;
     /// Physical output bounds after propagating damage.
     int left, right, top, bottom;
+    /// Exact writes for partial presentation, including any clean gaps.
+    @org.jetbrains.annotations.Nullable IntDamageRegion damage;
     /// Red byte offset in a four-byte pixel.
     int red;
     /// Transfer function of the stored channels.
@@ -59,11 +62,12 @@ final class TileOutput {
         right = (int) Math.min(width, bins.right * 32L);
         top = bins.top * 32;
         bottom = (int) Math.min(height, bins.bottom * 32L);
-        if (!format.hasAlpha()) {
-            left = Math.clamp((int) Math.floor(bins.backdrop.x0), 0, width);
-            right = Math.clamp((int) Math.ceil(bins.backdrop.x1), 0, width);
-            top = Math.clamp((int) Math.floor(bins.backdrop.y0), 0, height);
-            bottom = Math.clamp((int) Math.ceil(bins.backdrop.y1), 0, height);
+        if (damage != null) {
+            var box = damage.bounds();
+            left = box.x();
+            right = box.right();
+            top = box.y();
+            bottom = box.bottom();
         }
         if (!parallel || shared(storage)) return parallel;
         leftBytes = left * bpp;
@@ -78,8 +82,19 @@ final class TileOutput {
     }
 
     /// Publishes completed rows on the owner thread, preserving padding and undamaged pixels.
-    void present(CpuRenderTarget target) {
+    void present(CpuRenderTarget target, TileBins bins) {
         if (storage != staging) return;
+        if (damage != null && (!bins.fullFrame || damage.size() > 1)) {
+            int bpp = format.bytesPerPixel();
+            for (var run : damage.rects()) {
+                int x = run.x() * bpp;
+                for (int y = run.y(); y < run.bottom(); y++) {
+                    MemorySegment.copy(staging, (long) (y - top) * stride + x - leftBytes,
+                            target.segment(), (long) y * target.strideBytes() + x, (long) run.width() * bpp);
+                }
+            }
+            return;
+        }
         long dst = (long) top * target.strideBytes() + leftBytes;
         if (target.strideBytes() == stride) {
             MemorySegment.copy(staging, 0, target.segment(), dst, (long) stride * (bottom - top));
@@ -93,5 +108,6 @@ final class TileOutput {
     /// Releases borrowed output storage when every lane has returned.
     void release() {
         storage = MemorySegment.NULL;
+        damage = null;
     }
 }
