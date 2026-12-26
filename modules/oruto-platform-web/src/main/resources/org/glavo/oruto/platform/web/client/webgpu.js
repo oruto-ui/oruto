@@ -199,6 +199,32 @@ export class WebGpuRenderer {
             commands.copyTextureToTexture({texture: source.texture}, {texture: copy.texture}, size);
             return copy.view;
         };
+        // Canvas views and the current uniform buffer are stable only within this batch.
+        // Texture objects distinguish resources even when a handle is recycled.
+        const groups = new Map();
+        const bindGroup = (source, auxiliary, filter0, filter1, feedback, advanced) => {
+            let byAuxiliary;
+            if (feedback === null) {
+                const filters = (filter0 << 8) | filter1;
+                let bySource = groups.get(filters);
+                if (!bySource) groups.set(filters, bySource = new Map());
+                byAuxiliary = bySource.get(source);
+                if (!byAuxiliary) bySource.set(source, byAuxiliary = new Map());
+                const cached = byAuxiliary.get(auxiliary);
+                if (cached) return cached;
+            }
+            const sample = image => image === target ? feedback : image === null ? this.empty : image.view;
+            const group = device.createBindGroup({layout: this.layout, entries: [
+                {binding: 0, resource: {buffer: this.uniforms, size: 32}},
+                {binding: 1, resource: sample(source)},
+                {binding: 2, resource: sample(auxiliary)},
+                {binding: 3, resource: advanced ? feedback : this.empty},
+                {binding: 4, resource: this.samplers[filter0]},
+                {binding: 5, resource: this.samplers[filter1]}
+            ]});
+            byAuxiliary?.set(auxiliary, group);
+            return group;
+        };
         const draw = () => {
             const kind = reader.byte(), blend = reader.byte();
             const {buffer} = buffers.get(reader.uint()), first = reader.uint(), instances = reader.uint();
@@ -212,15 +238,9 @@ export class WebGpuRenderer {
             const suspend = advanced || source === target || auxiliary === target;
             if (suspend) pass.end();
             const feedback = suspend ? snapshot(target) : null;
-            const sample = image => image === target ? feedback : image === null ? this.empty : image.view;
-            const views = [sample(source), sample(auxiliary), advanced ? feedback : this.empty,
-                this.samplers[filter0], this.samplers[filter1]];
             if (suspend) start("load");
             this.data.set([...params, viewport[2], viewport[3], 0, 0], offset / 4);
-            const group = device.createBindGroup({layout: this.layout, entries: [
-                {binding: 0, resource: {buffer: this.uniforms, size: 32}},
-                ...views.map((resource, index) => ({binding: index + 1, resource}))
-            ]});
+            const group = bindGroup(source, auxiliary, filter0, filter1, feedback, advanced);
             pass.setPipeline(this.pipeline(kind, blend, target.format));
             pass.setBindGroup(0, group, [offset]);
             pass.setVertexBuffer(0, buffer, first, instances * 64);
