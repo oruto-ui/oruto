@@ -18,6 +18,8 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
     private final WindowHostSession session;
     /// Image snapshots shared by all presenters.
     private final DemoImageStore images;
+    /// Downloads the currently displayed sample.
+    private final WasmPdfExport pdf;
     /// Browser PNG sample once decoded.
     private final Signal<DemoImageStore.@Nullable CodecAsset> png = Signal.of(null);
     /// Suppresses duplicate requests while the sample is being built.
@@ -27,10 +29,11 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
     private int request;
 
     /// Binds the browser codecs to one gallery window.
-    WasmGraphics(GalleryState state, WindowHostSession session, DemoImageStore images) {
+    WasmGraphics(GalleryState state, WindowHostSession session, DemoImageStore images, WasmPdfExport pdf) {
         this.state = state;
         this.session = session;
         this.images = images;
+        this.pdf = pdf;
     }
 
     /// Starts the browser PNG round trip on first visit.
@@ -74,6 +77,11 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
     @Override public void reset() {
         request++;
         images.setImported(null);
+    }
+
+    /// Exports the full image independently of preview cropping and scaling.
+    @Override public void export(DemoImageStore.CodecAsset asset) {
+        pdf.image(asset);
     }
 
     /// Identifies supported raster containers by signature, regardless of the file extension.

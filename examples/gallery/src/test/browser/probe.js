@@ -168,6 +168,12 @@ async function probe(canvas, context, frame) {
                 return color[channel] > 210 && color[(channel + 1) % 3] < 50 && color[(channel + 2) % 3] < 50;
             });
         }
+        const {name, blob} = await captureDownload(638, 910);
+        const pdf = await blob.text();
+        if (name !== "oruto-image.pdf" || blob.type !== "application/pdf" || !pdf.includes("/Subtype /Image")
+                || !pdf.includes("/Width 24") || !pdf.includes("/Height 12") || !pdf.includes("%%EOF")) {
+            throw new Error("Missing full-resolution image in PDF");
+        }
         click(638, 709);
         await waitFor("sample after import", () => probe.artwork(pixel));
     }

@@ -133,6 +133,9 @@ final class GraphicsPage {
 
         /// Cancels pending imports and releases any local image.
         void reset();
+
+        /// Downloads the current snapshot at its intrinsic resolution.
+        void export(DemoImageStore.CodecAsset asset);
     }
 
     /// Uses browser PNG decoding and exports without native zlib.
@@ -549,7 +552,9 @@ final class GraphicsPage {
                         "QOI", () -> showSample.accept(ImageFormat.QOI)));
 
         var formats = actions == null ? samples : Flex.create(FlexDirection.INLINE).gap(8f).children(
-                samples, ActionButton.of(m.edOpen(), actions::open).size(ControlSize.S).variant(ControlVariant.SECONDARY));
+                samples, ActionButton.of(m.edOpen(), actions::open).size(ControlSize.S).variant(ControlVariant.SECONDARY),
+                ActionButton.of(m.pdfExportDlg(), () -> actions.export(selected.peek()))
+                        .size(ControlSize.S).variant(ControlVariant.SECONDARY));
 
         var fitSelect = ComboBox.controlled(List.of(ImageFit.values()), ImageFit::name, state.imageFit, state.imageFit::set);
         var nearest = ToggleSwitch.controlled(m.grImgNearest(),

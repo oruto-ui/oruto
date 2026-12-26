@@ -55,10 +55,11 @@ public final class WasmGallery {
                     state.toasts.show(ToastRequest.warning(state.messages().switchFailed(option.label()))));
         });
         state.backendId.set(backendId(presenter));
-        var graphics = new WasmGraphics(state, session, images);
+        var pdf = new WasmPdfExport(state, fonts, images);
+        var graphics = new WasmGraphics(state, session, images, pdf);
         var shell = new GalleryShell(state, session, window, fonts, utility, new WasmNoteFiles(state, session),
                 new GalleryShell.FontActions(picker.active, picker::open, picker::load), renderers, null,
-                graphics::build, scene -> WasmChartExport.download(scene, fonts, images, state));
+                graphics::build, pdf::chart);
         var root = Stack.create().children(shell.view(), picker.modal);
         session.setBackgroundColor(state.theme.peek().palette().canvas());
         session.mount(root, environment.with(WindowManager.CURRENT, manager));
