@@ -1,0 +1,214 @@
+package cloud.oruto.benchmarks;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.base.color.ColorSpace;
+import cloud.oruto.base.geometry.Affine;
+import cloud.oruto.base.geometry.Point;
+import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.base.geometry.RoundedRect;
+import cloud.oruto.base.geometry.Size;
+import cloud.oruto.base.resource.FontResourceId;
+import cloud.oruto.base.resource.GlyphRun;
+import cloud.oruto.base.resource.ImageResourceId;
+import cloud.oruto.render.cpu.*;
+import cloud.oruto.scene.*;
+import cloud.oruto.scene.tree.*;
+import java.lang.foreign.MemorySegment;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.TimeUnit;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.openjdk.jmh.annotations.*;
+
+/// Measures raster work with deterministic resources and persistent destinations.
+@State(Scope.Thread)
+@BenchmarkMode(Mode.AverageTime)
+@OutputTimeUnit(TimeUnit.MILLISECONDS)
+@Warmup(iterations = 2, time = 2)
+@Measurement(iterations = 3, time = 2)
+@Fork(1)
+@NotNullByDefault
+public class CpuWorkloadBenchmark {
+    /// Single render thread for each trial.
+    private final CpuRenderer renderer = new CpuRenderer();
+    /// Full-page destination.
+    private final CpuRenderTarget page = target(1280, 720, CpuAlphaMode.OPAQUE);
+    /// Persistent 4K destination for the caret.
+    private final CpuRenderTarget retained = target(3840, 2160, CpuAlphaMode.OPAQUE);
+    /// Window with a translucent background.
+    private final CpuRenderTarget translucent = target(1280, 720, CpuAlphaMode.PREMULTIPLIED);
+    /// Square rotation destination.
+    private final CpuRenderTarget square = target(512, 512, CpuAlphaMode.OPAQUE);
+    /// Image handles map to stable views throughout the trial.
+    private final ImageView picture = image(1920, 1080), icon = image(512, 512);
+    /// Synthetic letterforms isolate outline rendering from platform font discovery.
+    private final RenderResources resources = new RenderResources(id -> id.value() == 1 ? picture : icon,
+            (font, id, size, sink) -> {
+                float width = 5 + id % 5;
+                sink.moveTo(0, 0);
+                sink.lineTo(0, -size);
+                sink.cubicTo(width, -size, width, -size / 2, width / 2, -size / 2);
+                sink.lineTo(width, 0);
+                sink.closePath();
+                return true;
+            });
+    /// Repeated glyphs at four horizontal phases.
+    private final DisplayList text = paragraphs();
+    /// Two disjoint lenses over a patterned background.
+    private final DisplayList glass = effects(false);
+    /// Two bounded blurred layers over the same background.
+    private final DisplayList blur = effects(true);
+    /// Bilinear minification of premultiplied sRGB.
+    private final DisplayList scaled = DisplayList.record(c ->
+            c.drawImage(new ImageResourceId(1), new Rect(0, 0, 1280, 720)));
+    /// Bilinear rotation across source rows.
+    private final DisplayList rotated = DisplayList.record(c ->
+            c.withTransform(new Affine(0, -1, 512, 1, 0, 0), v ->
+                    v.drawImage(new ImageResourceId(2), new Rect(0, 0, 512, 512))));
+    /// The same ramp is reused by many commands, alternating between two palettes.
+    private final DisplayList light = gradients(Color.WHITE), dark = gradients(Color.BLACK);
+    /// Unchanged content under the moving caret.
+    private final SceneNode document = document();
+    /// Both frames share the document by identity.
+    private final Scene before = caret(0), after = caret(1);
+    /// Logical union of the two caret positions.
+    private final Rect damage = SceneDamage.computeDamage(before, after);
+    /// Selects the next prebuilt frame.
+    private boolean alternate;
+
+    /// Allocates a heap-backed sRGB surface.
+    private static CpuRenderTarget target(int width, int height, CpuAlphaMode alpha) {
+        return CpuRenderTarget.of(MemorySegment.ofArray(new byte[width * height * 4]), width, height, width * 4,
+                CpuPixelFormat.RGBA8_UNORM, alpha, ColorSpace.SRGB);
+    }
+
+    /// Generates valid premultiplied pixels with varied alpha and high-frequency detail.
+    private static ImageView image(int width, int height) {
+        byte[] pixels = new byte[width * height * 4];
+        new Random(42).nextBytes(pixels);
+        for (int p = 0; p < pixels.length; p += 4) {
+            int alpha = pixels[p + 3] & 255;
+            for (int c = 0; c < 3; c++) pixels[p + c] = (byte) (((pixels[p + c] & 255) * alpha + 127) / 255);
+        }
+        return new ImageView(MemorySegment.ofArray(pixels), width, height, width * 4,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+    }
+
+    /// Records 36 lines of 100 glyphs.
+    private static DisplayList paragraphs() {
+        int[] ids = new int[100];
+        float[] x = new float[100];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = 1 + i % 26;
+            x[i] = i * 12.25f;
+        }
+        var run = GlyphRun.of(new FontResourceId(1), 14, ids, x, new float[100], new Rect(0, -14, 1225, 14));
+        var ink = Brush.solid(Color.BLACK);
+        return DisplayList.record(c -> {
+            for (int y = 16; y < 720; y += 20) c.drawGlyphRun(run, 12, y, ink);
+        });
+    }
+
+    /// Separates the filter footprints by several hundred pixels.
+    private static DisplayList effects(boolean backdrop) {
+        return DisplayList.record(c -> {
+            c.fillRect(new Rect(0, 0, 1280, 720), Gradient.linear(0, 0, 1280, 720, Color.WHITE, Color.BLACK));
+            for (int x = 0; x < 1280; x += 40) c.fillRect(new Rect(x, 0, 7, 720), Brush.solid(Color.WHITE));
+            for (int x : new int[]{80, 920}) {
+                var lens = RoundedRect.of(x, 160, 236, 88, 44);
+                if (backdrop) {
+                    c.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, lens.bounds(), 12), v -> {});
+                } else {
+                    c.drawOpticalGlass(lens, OpticalGlassSpec.liquid(1.2f, 28, 4, 0.94f, Color.argb8(0x06e6f0ff)));
+                }
+            }
+        });
+    }
+
+    /// Records 48 patches sharing a linear-light ramp.
+    private static DisplayList gradients(Color color) {
+        var paint = Gradient.linear(Point.ZERO, new Point(160, 120),
+                List.of(new ColorStop(0, color), new ColorStop(1, Color.srgb(0.2f, 0.4f, 0.7f))),
+                GradientSpread.REFLECT, GradientInterpolation.LINEAR_SRGB);
+        return DisplayList.record(c -> {
+            for (int y = 0; y < 720; y += 120) {
+                for (int x = 0; x < 1280; x += 160) c.fillRect(new Rect(x, y, 152, 112), paint);
+            }
+        });
+    }
+
+    /// Tiles a 4K document with nine independently positioned pages.
+    private SceneNode document() {
+        var children = new java.util.ArrayList<SceneNode>();
+        for (int y = 0; y < 2160; y += 720) {
+            for (int x = 0; x < 3840; x += 1280) {
+                children.add(new DisplayListNode(10 + children.size(), new Point(x, y), text));
+            }
+        }
+        return new GroupNode(2, children);
+    }
+
+    /// Moves a thin caret across a tile boundary.
+    private Scene caret(int index) {
+        var bar = DisplayList.record(c -> c.fillRect(new Rect(0, 0, 2, 18), Brush.solid(Color.BLACK)));
+        var overlay = new DisplayListNode(3, new Point(1918 + index * 3, 1080), bar);
+        return Scene.of(index, new Size(3840, 2160), 1, Color.WHITE, new GroupNode(1, List.of(document, overlay)));
+    }
+
+    /// Initializes the retained frame outside measurement.
+    @Setup
+    public void setup() {
+        renderer.render(before, retained, resources);
+    }
+
+    /// Repaints repeated outlines on an opaque page.
+    @Benchmark
+    public CpuRenderTarget textPage() {
+        renderer.renderDisplayList(text, Color.WHITE, 1, page, resources);
+        return page;
+    }
+
+    /// Repaints only the damaged tiles over the text document.
+    @Benchmark
+    public CpuRenderTarget caretDamage4k() {
+        alternate = !alternate;
+        renderer.render(alternate ? after : before, retained, resources, damage);
+        return retained;
+    }
+
+    /// Repaints localized optical glass.
+    @Benchmark
+    public CpuRenderTarget localGlass() {
+        renderer.renderDisplayList(glass, Color.WHITE, 1, page, resources);
+        return page;
+    }
+
+    /// Repaints localized background blur.
+    @Benchmark
+    public CpuRenderTarget localBlur() {
+        renderer.renderDisplayList(blur, Color.WHITE, 1, page, resources);
+        return page;
+    }
+
+    /// Samples a rotated image.
+    @Benchmark
+    public CpuRenderTarget rotatedImage() {
+        renderer.renderDisplayList(rotated, Color.WHITE, 1, square, resources);
+        return square;
+    }
+
+    /// Resamples a translucent image and writes premultiplied sRGB.
+    @Benchmark
+    public CpuRenderTarget scaledImage() {
+        renderer.renderDisplayList(scaled, Color.TRANSPARENT, 1, translucent, resources);
+        return translucent;
+    }
+
+    /// Alternates immutable gradients without allocating new scenes.
+    @Benchmark
+    public CpuRenderTarget animatedGradients() {
+        alternate = !alternate;
+        renderer.renderDisplayList(alternate ? light : dark, Color.WHITE, 1, page, resources);
+        return page;
+    }
+}
