@@ -314,6 +314,7 @@ public final class Software3dRasterizer {
         float r0 = polyA[o0 + 9], g0 = polyA[o0 + 10], b0 = polyA[o0 + 11], a0 = polyA[o0 + 12];
         float dr = polyA[o1 + 9] - r0, dg = polyA[o1 + 10] - g0, db = polyA[o1 + 11] - b0, da = polyA[o1 + 12] - a0;
 
+        int previous = -1;
         for (int s = 0; s <= steps; s++) {
             float f = (float) s / steps;
             int px = (int) Math.floor(x0 + dx * f);
@@ -322,12 +323,15 @@ public final class Software3dRasterizer {
             float z = ndcZ0 + (ndcZ1 - ndcZ0) * f;
             if (z < 0f || z > 1f) continue;
             int idx = py * width + px;
+            if (idx == previous) continue;
             if (depth.testEnabled() && !passesDepth(z, zBuffer[idx], depth.compareOp())) continue;
             float ct = t0 + (t1 - t0) * f;
             float r = r0 + dr * ct;
             float g = g0 + dg * ct;
             float b = b0 + db * ct;
             float a = a0 + da * ct;
+            if (a < mat.alphaCutoff()) continue;
+            previous = idx;
             if (depth.writeEnabled()) zBuffer[idx] = z;
             writePixel(idx, r * a, g * a, b * a, a, blend);
         }

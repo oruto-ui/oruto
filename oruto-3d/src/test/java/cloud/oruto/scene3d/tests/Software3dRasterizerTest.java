@@ -83,4 +83,18 @@ class Software3dRasterizerTest {
         for (int pixel : frame(clear, node)) assertEquals(expected, pixel);
         for (int pixel : frame(Color.BLACK, node)) assertEquals(0xbc0000ff, pixel);
     }
+
+    /// A projected subpixel line covers a pixel once and honors the material's alpha test.
+    @Test
+    void shortLines() {
+        var b = Mesh3d.builder(GpuTopology.LINES);
+        var color = Color.srgb(1, 0, 0, 0.5f);
+        b.vertex(new Vec3(0.01f, 0, 0), Vec3.UNIT_Z, 0, 0, color);
+        b.vertex(new Vec3(0.02f, 0, 0), Vec3.UNIT_Z, 0, 0, color);
+        b.line(0, 1);
+        var node = Node3d.of("line", b.build(), material(Color.WHITE, true), Mat4.IDENTITY);
+        assertEquals(0x80000080, frame(Color.TRANSPARENT, node)[36]);
+        var cutout = Material3d.builder().lit(false).alphaCutoff(0.6f).build();
+        assertEquals(0, frame(Color.TRANSPARENT, node.withMaterial(cutout))[36]);
+    }
 }
