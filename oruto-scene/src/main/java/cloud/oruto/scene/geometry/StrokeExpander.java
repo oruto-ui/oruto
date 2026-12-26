@@ -167,17 +167,25 @@ public final class StrokeExpander implements LineSegmentSink {
         out.lineTo((float) x, (float) y);
     }
 
+    /// Starts a closed outline at its first join or continues an open one.
+    private void vertex(double x, double y, boolean start) {
+        if (start) out.moveTo((float) x, (float) y);
+        else line(x, y);
+    }
+
     /// Joins successive left offsets. The reverse traversal covers the other side.
-    private void join(double x, double y, double u, double v, double nx, double ny, double available) {
+    private void join(double x, double y, double u, double v, double nx, double ny, double available, boolean start) {
         double cross = u * ny - v * nx, dot = u * nx + v * ny;
+        if (cross >= 0 && 1 + dot > 0 && 2 * radius * cross <= available * (1 + dot)) {
+            // Stop both offsets at their intersection instead of tracing short edges twice.
+            double scale = radius / (1 + dot);
+            vertex(x + (u + nx) * scale, y + (v + ny) * scale, start);
+            return;
+        }
+        vertex(x + u * radius, y + v * radius, start);
         if (cross > 0) {
-            // Trim overlap on smooth bends. Beyond half the shorter segment the vertex prevents a bowtie.
-            if (1 + dot > 0 && 2 * radius * cross <= available * (1 + dot)) {
-                double scale = radius / (1 + dot);
-                line(x + (u + nx) * scale, y + (v + ny) * scale);
-            } else {
-                line(x, y);
-            }
+            // Very wide strokes need the original vertex to keep the inner contour from flipping.
+            line(x, y);
         } else if (style.join() == LineJoin.ROUND && dot < 1) {
             double angle = Math.acos(Math.max(-1, dot));
             if (angle <= 2 * step && dot > -0.5) {
@@ -216,8 +224,7 @@ public final class StrokeExpander implements LineSegmentSink {
     /// Walks one side, then the end cap or closing corner.
     private void side(Points p, int dir, boolean closed) {
         int i = dir == 1 ? 0 : p.size - 1;
-        double u = 0, v = 0, firstX = 0, firstY = 0;
-        double previousLength = 0, firstLength = 0;
+        int previous = p.size - 1;
         double extension = !closed && style.cap() == LineCap.SQUARE ? radius : 0;
         int edges = closed ? p.size : p.size - 1;
         for (int edge = 0; edge < edges; edge++) {
@@ -225,30 +232,22 @@ public final class StrokeExpander implements LineSegmentSink {
             if (j == p.size) j = 0;
             else if (j < 0) j = p.size - 1;
             int index = dir == 1 ? i : j;
-            double x = p.x[i], y = p.y[i], length = lengths[index];
-            double nx = dir * normalX[index], ny = dir * normalY[index];
-            if (edge == 0) {
-                firstX = nx;
-                firstLength = length;
-                firstY = ny;
-                double px = x + radius * nx - extension * ny, py = y + radius * ny + extension * nx;
-                if (closed || dir == 1) out.moveTo((float) px, (float) py);
-                else line(px, py);
+            double x = p.x[i], y = p.y[i], nx = dir * normalX[index], ny = dir * normalY[index];
+            if (edge == 0 && !closed) {
+                vertex(x + radius * nx - extension * ny, y + radius * ny + extension * nx, dir == 1);
             } else {
-                join(x, y, u, v, nx, ny, Math.min(previousLength, length));
+                join(x, y, dir * normalX[previous], dir * normalY[previous], nx, ny,
+                        Math.min(lengths[previous], lengths[index]), edge == 0);
             }
-            double ext = edge == edges - 1 ? extension : 0;
-            line(p.x[j] + radius * nx + ext * ny, p.y[j] + radius * ny - ext * nx);
-            u = nx;
-            previousLength = length;
-            v = ny;
+            previous = index;
             i = j;
         }
         if (closed) {
-            join(p.x[i], p.y[i], u, v, firstX, firstY, Math.min(previousLength, firstLength));
             out.closePath();
-        } else if (style.cap() == LineCap.ROUND) {
-            arc(p.x[i], p.y[i], u, v, Math.PI);
+        } else {
+            double u = dir * normalX[previous], v = dir * normalY[previous];
+            line(p.x[i] + radius * u + extension * v, p.y[i] + radius * v - extension * u);
+            if (style.cap() == LineCap.ROUND) arc(p.x[i], p.y[i], u, v, Math.PI);
         }
     }
 

@@ -47,6 +47,25 @@ class StrokeExpanderTest {
         assertNotEquals(expand(open, Stroke.width(2).joinBevel()), expand(open, Stroke.width(2)));
     }
 
+    /// The inner corner reaches the offset intersection without doubling back at either tip.
+    @Test
+    void trimmedInnerCorner() {
+        var b = Path.builder();
+        b.moveTo(0, 0);
+        b.lineTo(10, 0);
+        b.lineTo(10, 10);
+        var expected = Path.builder();
+        expected.moveTo(0, 1);
+        expected.lineTo(9, 1);
+        expected.lineTo(9, 10);
+        expected.lineTo(11, 10);
+        expected.lineTo(11, 0);
+        expected.lineTo(10, -1);
+        expected.lineTo(0, -1);
+        expected.closePath();
+        assertEquals(expected.build(), expand(b.build(), Stroke.width(2).joinBevel()));
+    }
+
     /// Isolated points produce only round or square caps.
     @Test
     void points() {
