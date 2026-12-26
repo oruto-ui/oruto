@@ -20,7 +20,10 @@ class GbmEglTest {
         assertEquals(0, EglPlatform.visualRank(42, 8));
         var handoffs = new java.util.ArrayList<NativeSurfaceKind>();
         PostSwapBuffersCapability hook = () -> handoffs.add(NativeSurfaceKind.GBM_SURFACE);
-        hook.postSwapBuffers();
+        EglPlatform.finishSwap(0, null);
+        assertThrows(IllegalStateException.class, () -> EglPlatform.finishSwap(0, hook));
+        assertTrue(handoffs.isEmpty());
+        EglPlatform.finishSwap(1, hook);
         assertEquals(java.util.List.of(NativeSurfaceKind.GBM_SURFACE), handoffs);
     }
 }

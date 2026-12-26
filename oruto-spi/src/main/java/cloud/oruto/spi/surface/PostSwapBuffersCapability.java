@@ -8,4 +8,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 public interface PostSwapBuffersCapability {
     /// Submits the newly swapped front buffer for display on the presentation thread.
     void postSwapBuffers();
+
+    /// Releases host locks on the swapchain's buffers before its native window surface is destroyed.
+    default void beforeSwapchainClose() {}
 }

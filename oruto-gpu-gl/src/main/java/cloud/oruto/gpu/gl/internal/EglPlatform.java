@@ -380,6 +380,13 @@ public final class EglPlatform implements GlPlatform {
         }
     }
 
+    /// Only a successful swap transfers buffer ownership to the scanout host.
+    public static void finishSwap(int result, @Nullable PostSwapBuffersCapability postSwap) {
+        if (postSwap == null) return;
+        if (result == 0) throw new IllegalStateException("GBM swap failed");
+        postSwap.postSwapBuffers();
+    }
+
     /// EGL window presentation surface (with optional `wl_egl_window`).
     @NotNullByDefault
     private final class EglSurface implements NativeSurface {
@@ -430,10 +437,7 @@ public final class EglPlatform implements GlPlatform {
             }
             try {
                 int ok = (int) eglSwapBuffers.invokeExact(surfDisplay, eglSurface);
-                if (postSwap != null) {
-                    if (ok == 0) throw new IllegalStateException("GBM swap failed");
-                    postSwap.postSwapBuffers();
-                }
+                finishSwap(ok, postSwap);
             } catch (Throwable t) {
                 throw rethrow(t);
             }
@@ -445,7 +449,11 @@ public final class EglPlatform implements GlPlatform {
             if (!closed && currentSurfaceAddr == eglSurface.address()) {
                 makeDeviceContextCurrent();
             }
-            callDestroySurface(surfDisplay, eglSurface);
+            try {
+                if (postSwap != null) postSwap.beforeSwapchainClose();
+            } finally {
+                callDestroySurface(surfDisplay, eglSurface);
+            }
             if (wayland != null && wlWindow.address() != 0) {
                 wayland.destroy(wlWindow);
             }
