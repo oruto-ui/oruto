@@ -2,9 +2,10 @@ package cloud.oruto.platform.kms.internal;
 
 import cloud.oruto.spi.surface.*;
 import java.util.*;
-import org.jetbrains.annotations.Nullable;
-import static cloud.oruto.spi.surface.HostPointerAction.*;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import static cloud.oruto.spi.surface.HostPointerAction.*;
 
 /// Mouse and independent seat-wide contacts in logical surface coordinates.
 @NotNullByDefault

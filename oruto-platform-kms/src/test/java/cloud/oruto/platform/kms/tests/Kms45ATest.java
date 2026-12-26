@@ -1,6 +1,8 @@
 package cloud.oruto.platform.kms.tests;
 
+import cloud.oruto.platform.kms.KmsPlatformHostProvider;
 import cloud.oruto.platform.kms.internal.*;
+import cloud.oruto.spi.host.PlatformHostKind;
 import cloud.oruto.platform.kms.internal.KmsModeSelector.*;
 import java.nio.file.*;
 import java.util.List;
@@ -14,6 +16,15 @@ import static org.junit.jupiter.api.Assertions.*;
 /// ABI and policy tests requiring no device nodes or native libraries.
 @NotNullByDefault
 class Kms45ATest {
+    /// Discovery is safe even when no DRM node or native driver exists.
+    @Test void discovery() {
+        var provider = new KmsPlatformHostProvider();
+        assertEquals("kms", provider.id());
+        assertEquals(PlatformHostKind.NATIVE, provider.kind());
+        assertEquals(40, provider.priority());
+        if (KmsOs.current() == null) assertFalse(provider.isAvailable());
+    }
+
     /// Verifies LP64 field positions against the libdrm and POSIX headers.
     @Test void layouts() {
         assertEquals(32, CREATE.byteSize());

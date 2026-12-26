@@ -11,7 +11,7 @@ dependencies {
             "i18n", "base", "spi", "font", "text", "image", "scene", "svg", "shader", "print",
             "render-cpu", "render-gpu", "core", "widgets", "theme-spectrum2", "charts", "3d", "devtools",
             "webview", "webview-system", "test", "app",
-            "platform-macos", "platform-xdg", "platform-win32", "platform-web",
+            "platform-macos", "platform-xdg", "platform-kms", "platform-win32", "platform-web",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl",
             "output-spout"
         )) {

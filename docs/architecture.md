@@ -47,7 +47,7 @@
 ├───────────────────────────────────┬─────────────────────────────────────┤
 │  CPU Rasterizer (oruto-render-cpu)│ GPU Batcher (oruto-render-gpu)      │
 ├───────────────────────────────────┴─────────────────────────────────────┤
-│  Backends: platform-{win32,macos,xdg,web} × gpu-{d3d11,vulkan,metal,gl} │
+│  Host: platform-{win32,macos,xdg,kms,web} × gpu-{d3d11,vulkan,metal,gl} │
 │            output-{spout,...} × webview-{system,jcef}                   │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Foundation & Portable SPIs (oruto-base, oruto-spi)                     │
@@ -80,7 +80,7 @@ Implemented — Core & Linker-Free (22 modules guarded by :oruto-arch-checks):
   example-chat    ──► example-common
 
 Implemented — Native FFM Backends (9 modules guarded by :oruto-arch-checks):
-  platform-{win32,macos,xdg}     ──► spi  (image where clipboard/tray needs PNG)
+  platform-{win32,macos,xdg,kms} ──► spi  (image where clipboard/tray needs PNG)
   gpu-{d3d11,vulkan,metal,gl}    ──► spi, shader
   output-spout                   ──► spi
   webview-system                 ──► webview
@@ -203,6 +203,14 @@ Focus is governed by a single-writer, commit-synchronized **`FocusManager`** per
 ---
 
 ## 8. Desktop Shell, Hybrid Composition, and Embedded Browsers
+
+### Direct console presentation (`platform-kms`)
+
+On little-endian 64-bit Linux and FreeBSD, `--platform=kms` selects one full-screen DRM output. XDG has higher priority during automatic desktop discovery. Set `ORUTO_KMS_DEVICE` to a card path, `ORUTO_KMS_CONNECTOR` to a connector such as `DP-1`, and `ORUTO_KMS_SCALE` to a positive logical scale to override discovery. The provider's `connector` option overrides the connector environment variable.
+
+The host requires libdrm and access to a modesetting card. With libseat, it suspends input and restores the console on VT changes. Direct access requires device permissions and DRM master. Input uses libinput and optionally xkbcommon. Ctrl+Alt+Backspace requests close. With libseat, Ctrl+Alt+F1 through F12 request a session switch.
+
+CPU presentation uses two mapped XRGB8888 dumb buffers. When GBM is available, open the GL or GLES device with `GpuHal.createDevice(surface)` so EGL uses the same display as the scanout window. The host retains the old buffer through page-flip completion and restores the saved controller before teardown. The console has no separate popup windows or live display reconfiguration.
 
 ### 8.1 Native Desktop Platforms (`platform-win32`, `platform-macos`, `platform-xdg`)
 - **Zero-Bundle FFM & Callback Safety**: Windows (`user32`/`gdi32`/`dwmapi`/`shell32`/`imm32`/`uiautomationcore`/`hid`/`xinput`), macOS (`AppKit`/`Foundation`/`QuartzCore`/`CoreGraphics`/`IOKit`/`GameController`/`Carbon`), and Linux/BSD (`libwayland-client`, `libxcb`, POSIX `poll`/`pipe`/`evdev`/`inotify`, plus a **pure-Java D-Bus client** for XDG Desktop Portals, `StatusNotifierItem`, `FileManager1`, `UPower`, and lazy `AT-SPI2`). Every native upcall is guarded by an outer `Throwable` catch barrier and drains before closing `Arena`s.
