@@ -13,6 +13,7 @@ import org.glavo.oruto.core.scene.OutlineAdapter;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
+import org.glavo.oruto.platform.wasm.WasmResources;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
 import org.glavo.oruto.render.cpu.RenderResources;
@@ -23,9 +24,7 @@ import org.glavo.oruto.text.FontEntry;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.jetbrains.annotations.NotNullByDefault;
 
-import java.io.IOException;
 import java.lang.foreign.MemorySegment;
-import java.util.Objects;
 
 /// An Oruto button whose state, input, layout and pixels live in the browser.
 @NotNullByDefault
@@ -33,9 +32,14 @@ public final class WasmDemo {
     /// No instances.
     private WasmDemo() {}
 
-    /// Mounts once and returns control to the browser.
-    public static void main(String[] args) throws IOException {
-        var face = loadFont();
+    /// Loads the font from the static deployment without blocking the page.
+    public static void main(String[] args) {
+        WasmResources.fetch("NotoSansMongolian-Regular.ttf", WasmDemo::mount, System.err::println);
+    }
+
+    /// Mounts the button once the browser has delivered the font.
+    private static void mount(byte[] fontBytes) {
+        var face = FontFace.parse(MemorySegment.ofArray(fontBytes));
         var id = new FontResourceId(1);
         var tracker = new ResourceLifecycleTracker();
         tracker.registerBorrowed(ResourceKey.of(id), () -> {});
@@ -54,12 +58,5 @@ public final class WasmDemo {
         session.setBackgroundColor(Color.TRANSPARENT);
         session.mount(button);
         session.runtime().focusManager().focusInitial(button, FocusOrigin.PROGRAMMATIC);
-    }
-
-    /// Reads the bundled typeface without a host filesystem.
-    private static FontFace loadFont() throws IOException {
-        try (var stream = Objects.requireNonNull(WasmDemo.class.getResourceAsStream("/NotoSansMongolian-Regular.ttf"))) {
-            return FontFace.parse(MemorySegment.ofArray(stream.readAllBytes()));
-        }
     }
 }

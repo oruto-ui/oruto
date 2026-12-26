@@ -11,7 +11,7 @@ Use JDK 25 for Gradle. Set `GRAALVM_HOME` to an Oracle GraalVM installation with
 jwebserver -p 8000 -d "$PWD/examples/wasm/build/web"
 ```
 
-Open [localhost:8000](http://localhost:8000/) in a browser supporting WasmGC and WebAssembly exception handling. The button changes color when activated. Keep the launcher, `.js.wasm` module and font license together when deploying the directory. Serve the module as `application/wasm`.
+Open [localhost:8000](http://localhost:8000/) in a browser supporting WasmGC and WebAssembly exception handling. The button changes color when activated. Keep the launcher, `.js.wasm` module, external TrueType font and font license together when deploying the directory. Serve the module as `application/wasm`.
 
 ## Verification
 
@@ -27,5 +27,6 @@ The first check validates every pixel of two reference frames on the JVM and in 
 
 - Set the canvas CSS width and height separately from its physical resolution. Use `tabindex="0"` for keyboard input and `touch-action: none` for direct touch handling.
 - Use a single UI thread with inline, single-threaded CPU presentation. Return from `main` after mounting. Close the `WasmCanvas` when replacing it.
+- `WasmResources.fetch` loads the font asynchronously. Mount the UI after the font is available so the first frame includes the label.
 - The Web Image API is a compile-only dependency. The example initializes the Unicode property table at build time because the browser cannot load the JDK's native ZIP library.
 - This path copies damaged pixels to Canvas 2D. Independent popups, IME composition and GPU presentation are outside this example.

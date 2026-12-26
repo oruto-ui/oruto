@@ -10,9 +10,6 @@ dependencies {
 val fonts = rootProject.layout.projectDirectory.dir(
     "examples/common/src/main/resources/org/glavo/oruto/example/common/fonts"
 )
-tasks.processResources {
-    from(fonts) { include("NotoSansMongolian-Regular.ttf") }
-}
 
 val buildWebImage = tasks.register<BuildWebImageTask>("buildWebImage") {
     group = "distribution"
@@ -31,7 +28,7 @@ val webDist = tasks.register<Sync>("webDist") {
     description = "Assemble a static browser application in build/web."
     from(buildWebImage)
     from("src/main/web")
-    from(fonts.file("OFL.txt"))
+    from(fonts) { include("NotoSansMongolian-Regular.ttf", "OFL.txt") }
     into(layout.buildDirectory.dir("web"))
 }
 

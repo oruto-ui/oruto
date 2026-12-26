@@ -32,7 +32,10 @@ const executable = findBrowser();
 const probe = readFileSync(new URL("./probe.js", import.meta.url), "utf8");
 const page = readFileSync(join(root, "index.html"), "utf8")
     .replace(/<script\b/i, tag => `<script>${probe}</script>${tag}`);
+const font = "NotoSansMongolian-Regular.ttf";
+let fontRequests = 0;
 const files = new Map([
+    ["/" + font, ["font/ttf", readFileSync(join(root, font))]],
     ["/index.html", ["text/html; charset=utf-8", page]],
     ["/oruto-wasm.js", ["text/javascript", readFileSync(join(root, "oruto-wasm.js"))]],
     ["/oruto-wasm.js.wasm", ["application/wasm", readFileSync(join(root, "oruto-wasm.js.wasm"))]],
@@ -51,6 +54,7 @@ const server = createServer((request, response) => {
     }
     const file = files.get(request.url);
     if (request.method !== "GET" || !file) return response.writeHead(404).end();
+    if (request.url === "/" + font) fontRequests++;
     response.writeHead(200, { "Content-Type": file[0] }).end(file[1]);
 });
 
@@ -67,6 +71,7 @@ try {
     browser.once("exit", code => result.reject(new Error(`Browser exited before reporting a result (${code}).`)));
     timeout = setTimeout(() => result.reject(new Error("Timed out waiting for the browser.")), 30000);
     await result.promise;
+    if (fontRequests !== 1) throw new Error("Expected one external font request, got " + fontRequests);
     console.log("Oruto browser smoke passed");
 } finally {
     clearTimeout(timeout);
