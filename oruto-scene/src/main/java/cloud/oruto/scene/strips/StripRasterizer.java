@@ -4,6 +4,7 @@ import cloud.oruto.scene.FillRule;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.Arrays;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Frame-local sparse four-row strips with repeated interiors and explicit boundary alpha.
@@ -25,12 +26,12 @@ public final class StripRasterizer {
 
     /// First sample byte relative to the start of the current frame.
     public int alphaOffset(int stripIndex) {
-        return offset[java.util.Objects.checkIndex(stripIndex, count)];
+        return offset[Objects.checkIndex(stripIndex, count)];
     }
 
     /// Bytes per scanline, one for a repeated column or four for a boundary block.
     public int alphaPitch(int stripIndex) {
-        return pitch[java.util.Objects.checkIndex(stripIndex, count)];
+        return pitch[Objects.checkIndex(stripIndex, count)];
     }
 
     /// Number of live coverage bytes.
@@ -40,7 +41,7 @@ public final class StripRasterizer {
 
     /// Returns an unsigned coverage byte within the live packed prefix.
     public int alphaByte(int index) {
-        return alphas[java.util.Objects.checkIndex(index, used)] & 255;
+        return alphas[Objects.checkIndex(index, used)] & 255;
     }
 
     /// Copies the packed sample prefix without exposing mutable storage.
@@ -75,21 +76,50 @@ public final class StripRasterizer {
 
     /// Appends a complete path's strip range, preserving absolute device coordinates.
     public void append(StripRasterizer source, int first, int last) {
-        java.util.Objects.checkFromToIndex(first, last, source.count);
+        Objects.checkFromToIndex(first, last, source.count);
         int n = last - first;
         if (n == 0) return;
         int base = source.offset[first];
         int bytes = (last == source.count ? source.used : source.offset[last]) - base;
         if (count + n > x.length) grow(Math.max(count + n, x.length * 2));
         if (used + bytes > alphas.length) alphas = Arrays.copyOf(alphas, Math.max(used + bytes, alphas.length * 2));
-        System.arraycopy(source.x, first, x, count, n);
-        System.arraycopy(source.y, first, y, count, n);
-        System.arraycopy(source.end, first, end, count, n);
-        System.arraycopy(source.pitch, first, pitch, count, n);
-        System.arraycopy(source.alphas, base, alphas, used, bytes);
-        for (int i = 0; i < n; i++) offset[count + i] = used + (source.offset[first + i] - base);
+        copyRange(source, first, n, base, bytes, count, used);
         used += bytes;
         count += n;
+    }
+
+    /// Keeps selected consecutive path ranges in their original order, compacting storage in place.
+    /// The first count + 1 offsets must partition all live descriptors.
+    public void retain(int[] offsets, boolean[] keep, int count) {
+        if (count < 0 || count >= offsets.length || count > keep.length
+                || offsets[0] != 0 || offsets[count] != this.count)
+            throw new IllegalArgumentException("Invalid strip partition");
+        for (int i = 0; i < count; i++) {
+            if (offsets[i] > offsets[i + 1]) throw new IllegalArgumentException("Unordered strip offsets");
+        }
+        int items = 0, samples = 0;
+        for (int i = 0; i < count; i++) {
+            if (!keep[i]) continue;
+            int first = offsets[i], last = offsets[i + 1];
+            if (first == last) continue;
+            int base = offset[first];
+            int bytes = (last == this.count ? used : offset[last]) - base;
+            if (items != first) copyRange(this, first, last - first, base, bytes, items, samples);
+            items += last - first;
+            samples += bytes;
+        }
+        this.count = items;
+        used = samples;
+    }
+
+    /// Copies into free space or an earlier overlapping range and rebases the packed alpha offsets.
+    private void copyRange(StripRasterizer source, int first, int n, int base, int bytes, int dst, int samples) {
+        System.arraycopy(source.x, first, x, dst, n);
+        System.arraycopy(source.y, first, y, dst, n);
+        System.arraycopy(source.end, first, end, dst, n);
+        System.arraycopy(source.pitch, first, pitch, dst, n);
+        System.arraycopy(source.alphas, base, alphas, samples, bytes);
+        for (int i = 0; i < n; i++) offset[dst + i] = samples + (source.offset[first + i] - base);
     }
 
     /// Extends all descriptor columns together.

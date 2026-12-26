@@ -58,6 +58,39 @@ class SparseStripsTest {
         return d * d / (2 * (end - start)) + Math.max(0, x - end);
     }
 
+    /// In-place retention moves both full boundary blocks and repeated interior spans.
+    @Test
+    void retainCoverage() {
+        var actual = new StripRasterizer();
+        var expected = new StripRasterizer();
+        var lines = new LineBuffer();
+        boolean[] keep = {true, false, true, true, false, true};
+        int[] offsets = new int[keep.length + 1];
+        for (int i = 0; i < keep.length; i++) {
+            var path = Path.builder().addCircle(40, 40, 3 + i * 6).build();
+            lines.reset(0, 0, 96, 96);
+            PathFlattener.flatten(path, Affine.IDENTITY, 0.003f, true, lines);
+            actual.append(lines, FillRule.NON_ZERO);
+            offsets[i + 1] = actual.size();
+            if (keep[i]) expected.append(lines, FillRule.NON_ZERO);
+        }
+        assertThrows(IllegalArgumentException.class, () -> actual.retain(offsets, keep, keep.length - 1));
+        actual.retain(offsets, keep, keep.length);
+        assertEquals(expected.size(), actual.size());
+        assertEquals(expected.alphaByteCount(), actual.alphaByteCount());
+        for (int i = 0; i < actual.size(); i++) {
+            assertEquals(expected.left(i), actual.left(i));
+            assertEquals(expected.right(i), actual.right(i));
+            assertEquals(expected.top(i), actual.top(i));
+            assertEquals(expected.alphaPitch(i), actual.alphaPitch(i));
+            assertEquals(expected.alphaOffset(i), actual.alphaOffset(i));
+        }
+        for (int i = 0; i < actual.alphaByteCount(); i++) assertEquals(expected.alphaByte(i), actual.alphaByte(i));
+        actual.retain(new int[]{0, actual.size()}, new boolean[]{false}, 1);
+        assertEquals(0, actual.size());
+        assertEquals(0, actual.alphaByteCount());
+    }
+
     /// Renders the path into a unit coverage grid.
     private static float[] draw(Path p, Affine matrix, FillRule rule) {
         var lines = new LineBuffer();
