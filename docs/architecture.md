@@ -252,6 +252,7 @@ Embedded content exposes one `Linker`-free, `java.desktop`-free **`oruto-webview
 - **Always-On Static Guardrails (`:oruto-arch-checks`)**: `AotMetadataGuardrailsTest` validates every `META-INF/native-image/cloud.oruto/<module>/reachability-metadata.json` schema/ABI signature/uniqueness, confirms all 9 native FFM backends declare foreign metadata, verifies classpath resources are covered by `resources` globs, and ensures `ServiceLoader` calls use constant `Class` literals with public zero-arg providers in `< 1s` on standard OpenJDK 25.
 - **Regular `./gradlew check` stays fast**: Neither `./gradlew check` nor `.github/workflows/ci.yml` invokes `native-image`.
 - **Opt-In GraalVM 25 Native Binary**: Run `./gradlew :oruto-demo:buildNativeImage -Poruto.native.quick=true -Poruto.native.threads=4` (or `:examples:example-chat:buildNativeImage`) with `GRAALVM_HOME` set, or trigger `.github/workflows/native-image.yml` manually / via `v*` release tags.
+  On Windows, `oruto-demo.exe` launches without a console by default. Add `-Poruto.native.console=true` when building to see `--help` and diagnostics directly in a terminal.
 - **Fast Local `jlink` Bundle (OpenJDK 25)**: Run `./gradlew :oruto-demo:buildJlinkImage` to build a `java.desktop`-free custom runtime (`java.base,java.net.http,jdk.management`) in seconds with launcher scripts using Oruto's compact G1 heap flags.
 
 ### Compact desktop JVM settings

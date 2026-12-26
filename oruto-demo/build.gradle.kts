@@ -151,6 +151,7 @@ tasks.register<BuildNativeImageTask>("buildNativeImage") {
     jarFile.set(shadowJar.flatMap { it.archiveFile })
     outputDir.set(layout.buildDirectory.dir("native"))
     imageName.set("oruto-demo")
+    windowsConsole.set(providers.gradleProperty("oruto.native.console").map { it.toBoolean() }.orElse(false))
     quickBuild.set(providers.gradleProperty("oruto.native.quick").map { it.toBoolean() }.orElse(false))
     gcMode.set(providers.gradleProperty("oruto.native.gc").orElse("serial"))
     threadCount.set(providers.gradleProperty("oruto.native.threads"))

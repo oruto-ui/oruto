@@ -30,6 +30,14 @@ abstract class BuildNativeImageTask : DefaultTask() {
     @get:Input
     abstract val quickBuild: Property<Boolean>
 
+    /** Whether Windows should attach or allocate a console at startup. */
+    @get:Input
+    abstract val windowsConsole: Property<Boolean>
+
+    init {
+        windowsConsole.convention(true)
+    }
+
     @get:Input
     abstract val gcMode: Property<String>
 
@@ -79,9 +87,16 @@ abstract class BuildNativeImageTask : DefaultTask() {
             "--enable-native-access=ALL-UNNAMED",
             "--gc=${gcMode.get()}",
             // Font catalogs and virtual output surfaces close shared arenas at runtime.
-            "-H:+UnlockExperimentalVMOptions", "-H:+SharedArenaSupport", "-H:-UnlockExperimentalVMOptions",
-            "-o", File(dir, imageName.get()).absolutePath
+            "-H:+UnlockExperimentalVMOptions", "-H:+SharedArenaSupport"
         )
+        if (isWindows && !windowsConsole.get()) {
+            // Keep GraalVM's main entry point when the GUI subsystem would otherwise expect WinMain.
+            cmdArgs.add("-H:NativeLinkerOption=/SUBSYSTEM:WINDOWS")
+            cmdArgs.add("-H:NativeLinkerOption=/ENTRY:mainCRTStartup")
+        }
+        cmdArgs.add("-H:-UnlockExperimentalVMOptions")
+        cmdArgs.add("-o")
+        cmdArgs.add(File(dir, imageName.get()).absolutePath)
         if (quickBuild.get()) {
             cmdArgs.add("-Ob")
         }
