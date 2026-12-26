@@ -1,18 +1,17 @@
-package org.glavo.oruto.render.gpu;
+package org.glavo.oruto.scene.strips;
 
 import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.geometry.LineSegmentSink;
-import org.glavo.oruto.scene.strips.LineBuffer;
-import org.glavo.oruto.scene.strips.StripRasterizer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 import java.util.Arrays;
 
 /// Per-renderer coverage for dense strokes, independent of the brush and current attachment.
 @NotNullByDefault
-final class StrokeCoverageCache implements LineSegmentSink {
+public final class StrokeCoverageCache implements LineSegmentSink {
     /// Four slots at up to 20 descriptor bytes and 16 alpha bytes per strip.
     private static final int MAX_STRIPS = 16_384;
     /// Most recently used entry first.
@@ -20,7 +19,7 @@ final class StrokeCoverageCache implements LineSegmentSink {
     /// Original rasterizer input.
     private final LineBuffer lines;
     /// Device extent before applying draw scissors.
-    private int width, height;
+    private int clipLeft, clipTop, clipRight, clipBottom;
     /// Viewport edges that may have discarded part of the expanded stroke.
     private boolean left, top, right, bottom;
 
@@ -39,35 +38,38 @@ final class StrokeCoverageCache implements LineSegmentSink {
         final StripRasterizer mask = new StripRasterizer();
     }
 
-    /// Forwards observed edges to the batcher's normal line buffer.
-    StrokeCoverageCache(LineBuffer lines) {
+    /// Forwards observed edges to the renderer's line buffer.
+    public StrokeCoverageCache(LineBuffer lines) {
         this.lines = lines;
     }
 
     /// Bypasses small paths and limits retained geometry and dash storage.
-    static boolean accepts(Path path, Stroke stroke) {
+    public static boolean accepts(Path path, Stroke stroke) {
         return path.verbCount() >= 256 && path.verbCount() <= 16_384 && stroke.dashCount() <= 128;
     }
 
     /// Records viewport clipping independently of the scissor used to draw the resulting strips.
-    LineSegmentSink observe(int width, int height) {
-        this.width = width;
-        this.height = height;
+    public LineSegmentSink observe(int l, int t, int r, int b) {
+        clipLeft = l;
+        clipTop = t;
+        clipRight = r;
+        clipBottom = b;
         left = top = right = bottom = false;
         return this;
     }
 
     /// Includes joins and caps, even when the rasterizer discards the whole edge.
     @Override public void accept(float ax, float ay, float bx, float by) {
-        left |= ax < 0 || bx < 0;
-        top |= ay < 0 || by < 0;
-        right |= ax > width || bx > width;
-        bottom |= ay > height || by > height;
+        left |= ax < clipLeft || bx < clipLeft;
+        top |= ay < clipTop || by < clipTop;
+        right |= ax > clipRight || bx > clipRight;
+        bottom |= ay > clipBottom || by > clipBottom;
         lines.accept(ax, ay, bx, by);
     }
 
     /// Reuses a sample grid only when the complete visible part has the same subpixel phase.
-    boolean restore(Path path, Stroke stroke, double[] matrix, int m, BatchStream stream, StripRasterizer output) {
+    public boolean restore(Path path, Stroke stroke, double @Unmodifiable [] matrix, int m,
+                           int l, int t, int r, int b, StripRasterizer output) {
         for (int i = 0; i < entries.length; i++) {
             @Nullable Entry entry = entries[i];
             if (entry == null) break;
@@ -82,8 +84,8 @@ final class StrokeCoverageCache implements LineSegmentSink {
             if (dx != (int) dx || dy != (int) dy || a[2] + dx != matrix[m + 2] || a[5] + dy != matrix[m + 5]) {
                 continue;
             }
-            if (stream.left < entry.left + dx || stream.top < entry.top + dy
-                    || stream.right > entry.right + dx || stream.bottom > entry.bottom + dy) continue;
+            if (l < entry.left + dx || t < entry.top + dy
+                    || r > entry.right + dx || b > entry.bottom + dy) continue;
             output.appendTranslated(entry.mask, (int) dx, (int) dy);
             promote(i, entry);
             return true;
@@ -92,7 +94,8 @@ final class StrokeCoverageCache implements LineSegmentSink {
     }
 
     /// Saves a complete range only after successful rasterization.
-    void store(Path path, Stroke stroke, double[] matrix, int m, StripRasterizer source, int first) {
+    public void store(Path path, Stroke stroke, double @Unmodifiable [] matrix, int m,
+                      StripRasterizer source, int first) {
         int count = source.size() - first;
         if (count == 0 || count > MAX_STRIPS) return;
         int last = entries.length - 1;
@@ -101,10 +104,10 @@ final class StrokeCoverageCache implements LineSegmentSink {
         entry.path = path;
         entry.stroke = stroke;
         System.arraycopy(matrix, m, entry.transform, 0, 6);
-        entry.left = left ? 0 : Integer.MIN_VALUE;
-        entry.top = top ? 0 : Integer.MIN_VALUE;
-        entry.right = right ? width : Integer.MAX_VALUE;
-        entry.bottom = bottom ? height : Integer.MAX_VALUE;
+        entry.left = left ? clipLeft : Integer.MIN_VALUE;
+        entry.top = top ? clipTop : Integer.MIN_VALUE;
+        entry.right = right ? clipRight : Integer.MAX_VALUE;
+        entry.bottom = bottom ? clipBottom : Integer.MAX_VALUE;
         entry.mask.reset();
         entry.mask.append(source, first, source.size());
         promote(last, entry);
@@ -118,7 +121,7 @@ final class StrokeCoverageCache implements LineSegmentSink {
     }
 
     /// Releases all retained paths and strip storage on renderer purge.
-    void clear() {
+    public void clear() {
         Arrays.fill(entries, null);
     }
 }

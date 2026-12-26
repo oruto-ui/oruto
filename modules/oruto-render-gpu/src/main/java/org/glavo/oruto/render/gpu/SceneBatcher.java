@@ -362,11 +362,12 @@ final class SceneBatcher extends SceneTraversal {
         if (empty()) return;
         boolean cacheable = StrokeCoverageCache.accepts(path, stroke);
         int first = strips.size();
-        if (cacheable && strokeCache.restore(path, stroke, matrix, m, stream, strips)) {
+        if (cacheable && strokeCache.restore(path, stroke, matrix, m,
+                stream.left, stream.top, stream.right, stream.bottom, strips)) {
             emit(first, brush);
             return;
         }
-        start(cacheable ? strokeCache.observe(width, height) : lines);
+        start(cacheable ? strokeCache.observe(0, 0, width, height) : lines);
         lines.enableAdaptiveSweep(path.verbCount());
         strokes.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
         finish(FillRule.NON_ZERO);

@@ -45,6 +45,27 @@ class PathReuseTest {
         assertArrayEquals(render(list), data);
     }
 
+    /// Dense, translated curves must retain phase and expose new pixels after a clipped render.
+    @Test void denseStrokeWindows() {
+        var builder = Path.builder();
+        builder.moveTo(0, 42);
+        for (int i = 1; i <= 1100; i++) {
+            builder.lineTo(i / 12f, 42 + (i % 2 == 0 ? 1 : -1) * (1 + i % 7));
+        }
+        var path = builder.build();
+        var renderer = new CpuRenderer();
+        var data = new byte[96 * 96 * 4];
+        var dst = target(MemorySegment.ofArray(data), 96, 96);
+        for (float dy : new float[]{0, 5, 5.25f, -4.75f, 35, 0}) {
+            var list = DisplayList.record(c -> c.withTransform(Affine.translate(0, dy),
+                    v -> v.strokePath(path, Stroke.width(1.5f).joinRound(), WHITE)));
+            var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
+            if (dy == 0) renderer.render(scene, dst, RenderResources.EMPTY, new Rect(45, 39, 1, 1));
+            renderer.render(scene, dst);
+            assertArrayEquals(render(list), data);
+        }
+    }
+
     /// A cached partial mask cannot stand in for a subsequent full repaint.
     @Test
     void workWindow() {

@@ -24,10 +24,12 @@ import org.glavo.oruto.scene.SolidBrush;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.TriangleMesh;
+import org.glavo.oruto.scene.geometry.LineSegmentSink;
 import org.glavo.oruto.scene.geometry.PathFlattener;
 import org.glavo.oruto.scene.geometry.StrokeExpander;
 import org.glavo.oruto.scene.strips.LineBuffer;
 import org.glavo.oruto.scene.strips.StripRasterizer;
+import org.glavo.oruto.scene.strips.StrokeCoverageCache;
 import org.glavo.oruto.scene.tree.SceneNode;
 import java.util.Arrays;
 import java.util.Objects;
@@ -62,6 +64,8 @@ final class Commands extends CommandTable {
     final StripRasterizer strips = new StripRasterizer();
     /// Lazily retained immutable path coverage.
     private @Nullable PathCache paths;
+    /// Translation-aware coverage for strokes exceeding the small-path retention budget.
+    private final StrokeCoverageCache denseStrokes = new StrokeCoverageCache(lines);
     /// Positioned glyphs and reusable coverage for stable outline providers.
     @Nullable GlyphMasks glyphs;
     /// True when the active font catalog opts in to reuse.
@@ -309,10 +313,15 @@ final class Commands extends CommandTable {
 
     /// Starts device-space path collection.
     private void start(int i) {
+        start(i, lines);
+    }
+
+    /// Observes unclipped stroke edges when populating a translated coverage entry.
+    private void start(int i, LineSegmentSink sink) {
         if (fullWindow(i)) lines.reset(0, 0, width, height);
         else lines.reset(workL, workT, workR, workB);
         flat.begin(matrix[m], matrix[m+1], matrix[m+2], matrix[m+3], matrix[m+4], matrix[m+5],
-                0.003f, true, lines);
+                0.003f, true, sink);
     }
 
     /// Publishes a range and derives its work bounds from emitted strips.
@@ -345,19 +354,30 @@ final class Commands extends CommandTable {
 
     /// Resolves path geometry independently of its brush or use as a clip.
     private void path(int i, Path path, @Nullable Stroke stroke, FillRule rule) {
-        if (paths == null) paths = new PathCache();
         boolean full = fullWindow(i);
         int l = full ? 0 : workL, t = full ? 0 : workT;
         int r = full ? width : workR, b = full ? height : workB;
-        if (paths.restore(path, stroke, rule, matrix, m, l, t, r, b, this, i)) return;
-        start(i);
+        boolean dense = stroke != null && path.verbCount() > PathCache.MAX_VERBS && StrokeCoverageCache.accepts(path, stroke);
+        if (dense) {
+            first[i] = strips.size();
+            if (denseStrokes.restore(path, stroke, matrix, m, l, t, r, b, strips)) {
+                stripBounds(i);
+                return;
+            }
+            start(i, denseStrokes.observe(l, t, r, b));
+        } else {
+            if (paths == null) paths = new PathCache();
+            if (paths.restore(path, stroke, rule, matrix, m, l, t, r, b, this, i)) return;
+            start(i);
+        }
         if (stroke == null) path.forEach(flat);
         else {
             lines.enableAdaptiveSweep(path.verbCount());
             expander.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
         }
         finish(i, rule);
-        paths.store(path, stroke, rule, matrix, m, l, t, r, b, this, i);
+        if (dense) denseStrokes.store(path, stroke, matrix, m, strips, first[i]);
+        else paths.store(path, stroke, rule, matrix, m, l, t, r, b, this, i);
     }
 
     /// A convex box contains a tile intersection if it contains all four corners.

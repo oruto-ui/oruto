@@ -14,6 +14,8 @@ import org.jetbrains.annotations.Nullable;
 final class PathCache {
     /// Maximum number of retained path and stroke identities.
     private static final int LIMIT = 2048;
+    /// Larger stroke inputs use the dedicated dense coverage cache.
+    static final int MAX_VERBS = 1024;
     /// Bounds descriptor and alpha storage even when a frame contains large outlines.
     private static final int STRIPS = 1 << 17;
     /// Retained strip ranges independent of paint, clip masks and frame resources.
@@ -128,7 +130,7 @@ final class PathCache {
                int l, int t, int r, int b, Commands source, int command) {
         int first = source.first[command];
         int n = source.last[command] - first;
-        if (n == 0 || n > STRIPS / 4 || path.verbCount() > 1024 || (stroke != null && stroke.dashCount() > 128)) return;
+        if (n == 0 || n > STRIPS / 4 || path.verbCount() > MAX_VERBS || (stroke != null && stroke.dashCount() > 128)) return;
         if (count == LIMIT || stored.size() + n > STRIPS) {
             full = true;
             return;
