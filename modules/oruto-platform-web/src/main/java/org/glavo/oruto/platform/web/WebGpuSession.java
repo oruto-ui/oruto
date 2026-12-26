@@ -3,6 +3,7 @@ package org.glavo.oruto.platform.web;
 import org.glavo.oruto.gpu.web.WebGpuDevice;
 import org.glavo.oruto.gpu.web.WebGpuTransport;
 import org.glavo.oruto.platform.web.internal.net.Connection;
+import org.glavo.oruto.platform.web.internal.protocol.WebGpuAssets;
 import org.glavo.oruto.shader.ui.Oruto3dShaders;
 import org.glavo.oruto.shader.ui.OrutoUiShaders;
 import org.glavo.oruto.spi.gpu.*;
@@ -75,13 +76,7 @@ final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
     /// Compiles outside the monitor so the event loop can still remove clients.
     private WebGpuDevice create() {
         var entries = OrutoUiShaders.compileBundle().entries();
-        var names = new ArrayList<String>();
-        for (var kind : GpuPipelineKind.values()) {
-            if (kind == GpuPipelineKind.GLYPH_LCD) continue;
-            String suffix = kind.name().toLowerCase(Locale.ROOT);
-            names.add(entries.get("vs_" + suffix).name());
-            names.add(entries.get("ps_" + suffix).name());
-        }
+        var names = WebGpuAssets.entryNames();
         var bindings = entries.get(names.getFirst()).bindings().stream()
                 .map(b -> Map.of("name", b.name(), "set", b.set(), "binding", b.binding(), "kind", b.kind().name()))
                 .toList();

@@ -15,6 +15,24 @@ dependencies {
     testImplementation(project(":oruto-render-cpu"))
 }
 
+// Compile WGSL outside the Web Image reachability graph.
+val webGpuDirectory = layout.buildDirectory.dir("webgpu")
+val generateWebGpuAssets = tasks.register<JavaExec>("generateWebGpuAssets") {
+    group = "build"
+    description = "Generate the standalone WebGPU module and shaders for browser-local applications."
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("org.glavo.oruto.platform.web.internal.protocol.WebGpuAssets")
+    outputs.dir(webGpuDirectory)
+    args(webGpuDirectory.get().asFile.absolutePath)
+}
+
+configurations.consumable("webGpuAssets") {
+    outgoing.artifact(webGpuDirectory) { builtBy(generateWebGpuAssets) }
+}
+
+tasks.check { dependsOn(generateWebGpuAssets) }
+
 val codecAccess = "--add-exports=org.glavo.oruto.platform.web/org.glavo.oruto.platform.web.internal.protocol=org.glavo.oruto.platform.web.tests"
 tasks.compileTestJava { options.compilerArgs.add(codecAccess) }
 tasks.test {
