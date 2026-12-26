@@ -1,5 +1,6 @@
 package cloud.oruto.scene.strips;
 
+import cloud.oruto.scene.FillRule;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -20,25 +21,28 @@ final class TileBinner {
     /// Stable ordering for fragments that share a microtile.
     private final KeySort order = new KeySort();
 
-    /// Bins each directed edge without allocating fragment objects.
-    void bin(LineBuffer edges) {
+    /// Active boundaries of the requested fill.
+    private final WindingSweep sweep = new WindingSweep();
+
+    /// Bins directed fill boundaries without allocating fragment objects.
+    void bin(LineBuffer edges, FillRule rule) {
         size = 0;
         pitch = Math.ceilDiv(edges.right, 4);
         int n = Math.ceilDiv(edges.maxRow, 4) * 4;
         if (backdrop.length < n) backdrop = new double[n];
         Arrays.fill(backdrop, edges.minRow & ~3, n, 0);
-        for (int i = 0; i < edges.size; i++) {
-            double x = edges.x0[i], y = edges.y0[i], end = edges.y1[i];
-            if (y == end) continue;
-            double slope = (edges.x1[i] - x) / (end - y);
-            double low = Math.min(y, end), high = Math.max(y, end);
-            for (int row = (int) low; row < high; row++) {
-                double a = Math.max(row, low), b = Math.min(row + 1, high);
-                double l = x + (a - y) * slope, r = x + (b - y) * slope;
-                split(row, Math.min(l, r), Math.max(l, r), y < end ? b - a : a - b, edges);
-            }
-        }
+        sweep.emit(edges, rule, this, order);
         order.sort(keys, size);
+    }
+
+    /// Integrates one boundary interval without rounding its endpoints to a new float line.
+    void segment(LineBuffer edges, int i, double slope, double low, double high, int direction) {
+        double x = edges.x0[i], y = edges.y0[i];
+        for (int row = (int) low; row < high; row++) {
+            double a = Math.max(row, low), b = Math.min(row + 1, high);
+            double l = x + (a - y) * slope, r = x + (b - y) * slope;
+            split(row, Math.min(l, r), Math.max(l, r), direction * (b - a), edges);
+        }
     }
 
     /// Advances horizontally by one microtile per DDA step.

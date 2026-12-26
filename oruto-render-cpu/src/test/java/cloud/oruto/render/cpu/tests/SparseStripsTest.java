@@ -102,6 +102,43 @@ class SparseStripsTest {
         assertArrayEquals(RenderFixtures.render(masked), RenderFixtures.render(direct));
     }
 
+    /// Apply the fill rule to each part of a pixel before averaging the filled area.
+    @Test
+    void fractionalWinding() {
+        var rect = new Rect(0.5f, 0, 2, 2);
+        var single = Path.builder().addRect(rect).build();
+        var twice = Path.builder().addRect(rect).addRect(rect).build();
+        assertArrayEquals(draw(single, Affine.IDENTITY, FillRule.NON_ZERO),
+                draw(twice, Affine.IDENTITY, FillRule.NON_ZERO));
+        assertEquals(0, area(draw(twice, Affine.IDENTITY, FillRule.EVEN_ODD)));
+        var overlap = Path.builder().addRect(new Rect(0, 0, 0.75f, 1))
+                .addRect(new Rect(0.25f, 0, 0.75f, 1)).build();
+        assertEquals(1, draw(overlap, Affine.IDENTITY, FillRule.NON_ZERO)[0]);
+        assertEquals(128 / 255f, draw(overlap, Affine.IDENTITY, FillRule.EVEN_ODD)[0]);
+        var crossed = Path.builder();
+        crossed.moveTo(0, 0);
+        crossed.lineTo(1, 1);
+        crossed.lineTo(0, 1);
+        crossed.lineTo(1, 0);
+        crossed.closePath();
+        for (var rule : FillRule.values()) assertEquals(128 / 255f, draw(crossed.build(), Affine.IDENTITY, rule)[0]);
+    }
+
+    /// At y = 16/7 the two diagonals exchange order inside pixel (1, 2).
+    @Test
+    void fractionalCrossing() {
+        var crossed = Path.builder();
+        crossed.moveTo(0, 0);
+        crossed.lineTo(3, 4);
+        crossed.lineTo(0, 4);
+        crossed.lineTo(3, 1);
+        crossed.closePath();
+        for (var rule : FillRule.values()) {
+            var mask = draw(crossed.build(), Affine.IDENTITY, rule);
+            assertEquals(Math.round(255 * 10 / 21f) / 255f, mask[201]);
+        }
+    }
+
     /// Integrates raster coverage.
     private static double area(float[] mask) {
         double sum = 0;

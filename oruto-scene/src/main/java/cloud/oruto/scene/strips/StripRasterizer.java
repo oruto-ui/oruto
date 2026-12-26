@@ -76,7 +76,7 @@ public final class StripRasterizer {
     /// Appends coverage for one filled path.
     public void append(LineBuffer edges, FillRule rule) {
         if (edges.size == 0) return;
-        bins.bin(edges);
+        bins.bin(edges, rule);
         int item = 0;
         for (int top = edges.minRow & ~3; top < edges.maxRow; top += 4) {
             System.arraycopy(bins.backdrop, top, winding, 0, 4);
@@ -87,7 +87,7 @@ public final class StripRasterizer {
                 int column = key - band;
                 if (Integer.compareUnsigned(column, bins.pitch) >= 0) break;
                 int left = column * 4;
-                if (cursor < left) emit(cursor, top, left, 1, winding, rule);
+                if (cursor < left) emit(cursor, top, left, 1, winding);
                 for (int i = 0; i < 4; i++) Arrays.fill(area, i * 4, i * 4 + 4, winding[i]);
                 do {
                     int index = (int) bins.keys[item++];
@@ -98,10 +98,10 @@ public final class StripRasterizer {
                         area[4 * lane + col] += h * integral(col, l, r);
                     }
                 } while (item < bins.size && (int) (bins.keys[item] >>> 32) == key);
-                emit(left, top, Math.min(left + 4, edges.right), 4, area, rule);
+                emit(left, top, Math.min(left + 4, edges.right), 4, area);
                 cursor = left + 4;
             }
-            if (cursor < edges.right) emit(cursor, top, edges.right, 1, winding, rule);
+            if (cursor < edges.right) emit(cursor, top, edges.right, 1, winding);
         }
     }
 
@@ -115,14 +115,12 @@ public final class StripRasterizer {
     }
 
     /// Stores one repeated interior column or a complete boundary microtile.
-    private void emit(int left, int top, int right, int stride, double[] values, FillRule rule) {
+    private void emit(int left, int top, int right, int stride, double[] values) {
         int n = 4 * stride;
         if (used + n > alphas.length) alphas = Arrays.copyOf(alphas, alphas.length * 2);
         int any = 0;
         for (int i = 0; i < n; i++) {
-            double w = values[i];
-            if (rule == FillRule.EVEN_ODD) w -= 2 * Math.rint(w * 0.5);
-            int alpha = (int) Math.round(Math.min(1, Math.abs(w)) * 255);
+            int alpha = (int) Math.round(Math.clamp(values[i], 0, 1) * 255);
             alphas[used + i] = (byte) alpha;
             any |= alpha;
         }
