@@ -23,7 +23,7 @@ final class ImageSampler {
     /// Source limits.
     private int left, top, right, bottom;
     /// Layout and transfer flags.
-    private boolean linear, premultiplied, opaque, nearest;
+    private boolean linear, premultiplied, opaque, nearest, cubic;
     /// Red channel bit offset.
     private int redShift;
     /// Result in premultiplied linear light.
@@ -40,6 +40,7 @@ final class ImageSampler {
             redShift = source.pixelFormat() == CpuPixelFormat.RGBA8_UNORM ? 0 : 16;
         }
         nearest = t.sampling[i] == ImageSampling.NEAREST;
+        cubic = t.sampling[i] == ImageSampling.BICUBIC;
         left = Math.clamp((int)Math.floor(t.sx[i]), 0, source.width()-1);
         top = Math.clamp((int)Math.floor(t.sy[i]), 0, source.height()-1);
         right = Math.clamp((int)Math.ceil(t.sx[i]+t.sw[i])-1, left, source.width()-1);
@@ -97,6 +98,28 @@ final class ImageSampler {
         result[3] += k;
     }
 
+    /// Contributes one row of a separable Catmull-Rom footprint, replicating crop edges.
+    private void cubicRow(int x, int y, float weight, float a, float b, float c, float d) {
+        if (weight == 0) return;
+        tap(Math.max(left, x - 1), y, weight * a);
+        tap(x, y, weight * b);
+        tap(Math.min(right, x + 1), y, weight * c);
+        tap(Math.min(right, x + 2), y, weight * d);
+    }
+
+    /// Reconstructs four premultiplied channels and limits negative-lobe overshoot.
+    private void cubic(int x, int y, float u, float v) {
+        float s = 1 - u, t = 1 - v;
+        float a = -0.5f * u * s * s, b = 1 + u * u * (1.5f * u - 2.5f);
+        float c = 1 + s * s * (1.5f * s - 2.5f), d = -0.5f * s * u * u;
+        cubicRow(x, Math.max(top, y - 1), -0.5f * v * t * t, a, b, c, d);
+        cubicRow(x, y, 1 + v * v * (1.5f * v - 2.5f), a, b, c, d);
+        cubicRow(x, Math.min(bottom, y + 1), 1 + t * t * (1.5f * t - 2.5f), a, b, c, d);
+        cubicRow(x, Math.min(bottom, y + 2), -0.5f * t * v * v, a, b, c, d);
+        float alpha = result[3] = opaque ? 1 : Math.clamp(result[3], 0, 1);
+        for (int i = 0; i < 3; i++) result[i] = Math.clamp(result[i], 0, alpha);
+    }
+
     /// Clamps the filter footprint to the selected source rectangle.
     void sample(double x, double y) {
         Arrays.fill(result, 0);
@@ -109,6 +132,10 @@ final class ImageSampler {
         int l = (int)x, r = Math.min(right, l+1);
         float fx = (float)(x-l), fy = (float)(y-(int)y);
         int a = (int)y, b = Math.min(bottom, a+1);
+        if (cubic) {
+            cubic(l, a, fx, fy);
+            return;
+        }
         tap(l, a, (1-fx)*(1-fy));
         tap(r, a, fx*(1-fy));
         tap(l, b, (1-fx)*fy);

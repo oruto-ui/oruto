@@ -12,7 +12,7 @@ import cloud.oruto.scene.tree.Scene;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Reusable single-threaded CPU renderer. BICUBIC currently uses linear-light bilinear sampling.
+/// Reusable single-threaded CPU renderer with linear-light image reconstruction.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class CpuRenderer {

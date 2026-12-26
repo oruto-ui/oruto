@@ -125,6 +125,35 @@ class ImageSamplingTest {
         }
     }
 
+    /// The two middle Catmull-Rom weights are both 9/16 at the half phase.
+    @Test
+    void cubicFootprint() {
+        var source = new byte[6 * 6 * 4];
+        for (int i = 0; i < 36; i++) {
+            source[i * 4 + 1] = (byte) 255;
+            if (i % 6 == 0 || i % 6 == 5 || i < 6 || i >= 30) source[i * 4 + 3] = (byte) 255;
+        }
+        int p = (2 * 6 + 2) * 4;
+        source[p] = source[p + 3] = (byte) 255;
+        source[p + 1] = 0;
+        var input = new ImageView(MemorySegment.ofArray(source), 6, 6, 24,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+        var resources = new RenderResources(id -> input, GlyphOutlineResolver.EMPTY);
+        var renderer = new CpuRenderer();
+        var output = new byte[7 * 7 * 4];
+        var target = CpuRenderTarget.of(MemorySegment.ofArray(output), 7, 7, 28, CpuPixelFormat.RGBA8_UNORM,
+                CpuAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
+        for (var filter : new ImageSampling[]{ImageSampling.LINEAR, ImageSampling.BICUBIC}) {
+            var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, 7, 7), new Rect(1, 1, 4, 4), filter, 1));
+            renderer.renderDisplayList(list, Color.TRANSPARENT, 1, target, resources);
+            assertEquals(filter == ImageSampling.LINEAR ? 64 : 81, output[24 * 4] & 255);
+            for (int i = 0; i < output.length; i += 4) {
+                assertEquals(output[i], output[i + 3]);
+                assertEquals(0, output[i + 1]);
+            }
+        }
+    }
+
     /// A rotated subregion crosses tile boundaries and visits padded source rows in reverse order.
     @Test
     void rotatedSubregion() {
