@@ -27,6 +27,8 @@ import org.jetbrains.annotations.Nullable;
 public final class Software3dRasterizer {
     /// Floats stored per clipped vertex: clip(4), normal(3), uv(2), color(4).
     private static final int CLIP_STRIDE = 13;
+    /// Upper bound on the combined index count of a run of small meshes.
+    private static final int INSTANCE_INDEX_LIMIT = 65536;
     /// Big-endian unaligned 32-bit layout matching packed {@code 0xRRGGBBAA} RGBA8 bytes.
     private static final ValueLayout.OfInt RGBA_BE = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
 
@@ -40,9 +42,9 @@ public final class Software3dRasterizer {
     private float[] polyB = new float[CLIP_STRIDE * 6];
     /// Transformed attributes shared by indexed triangles in one draw.
     private float[] vertices = new float[0];
-    /// The last projected vertex range belongs to one node of one draw list and viewport.
+    /// The last projected range belongs to a contiguous run in one draw list and viewport.
     private long projectedRevision;
-    /// Node index, or -1 while the scratch vertices contain clip coordinates.
+    /// First node index of the projected run, or -1 while the scratch vertices contain clip coordinates.
     private int projectedIndex = -1;
     /// Physical dimensions used by the perspective divide.
     private int projectedWidth, projectedHeight;
@@ -55,7 +57,7 @@ public final class Software3dRasterizer {
     /// Reusable Liang-Barsky interval {@code [t0, t1]} for line clipping.
     private final float[] clipT = new float[2];
 
-    /// Scheduling and reusable face chains for one projected draw.
+    /// Bounded workers for one projected draw.
     private final RasterWorkers workers;
     /// True when the projected mesh has a complete set of reusable face chains.
     private boolean tiled;
@@ -114,23 +116,44 @@ public final class Software3dRasterizer {
         draws.prepare(scene, (float) width / height);
         Arrays.fill(pixels, 0, count, draws.clear);
         Arrays.fill(zBuffer, 0, count, 1.0f);
-        for (int i = 0; i < draws.count; i++) {
-            int index = (int) draws.order[i];
-            drawNode(index, scene.nodes().get(index), Objects.requireNonNull(draws.tints[index]), width, height);
+        boolean parallel = workers.parallelism() > 1 && count >= 65536;
+        for (int i = 0; i < draws.count;) {
+            var node = scene.nodes().get((int) draws.order[i]);
+            int instances = parallel ? batchSize(scene, i, node) : 1;
+            drawNodes(scene, i, instances, node, width, height, parallel);
+            i += instances;
         }
     }
 
-    /// Transforms and rasterizes one scene node.
-    private void drawNode(int index, Node3d node, Color tint, int width, int height) {
+    /// Counts consecutive instances that can share a mesh, material and tile pass.
+    private int batchSize(Scene3d scene, int start, Node3d first) {
+        Mesh3d mesh = first.mesh();
+        int indices = mesh.indexCount();
+        if (draws.count - start < 8 || mesh.topology() != GpuTopology.TRIANGLES
+                || indices > 1024 || indices < mesh.vertexCount()) return 1;
+        int limit = Math.min(draws.count - start, INSTANCE_INDEX_LIMIT / indices);
+        int n = 1;
+        while (n < limit) {
+            var next = scene.nodes().get((int) draws.order[start + n]);
+            if (next.mesh() != mesh || next.material() != first.material()) break;
+            n++;
+        }
+        return n >= 8 ? n : 1;
+    }
+
+    /// Transforms one node or an ordered run of instances sharing a mesh and material.
+    private void drawNodes(Scene3d scene, int start, int instances, Node3d node, int width, int height,
+                           boolean parallel) {
+        int index = (int) draws.order[start];
         Mesh3d mesh = node.mesh();
         int idxCount = mesh.indexCount();
-
         Material3d mat = node.material();
         if (index == projectedIndex && projectedRevision == draws.revision
                 && projectedWidth == width && projectedHeight == height) {
-            drawProjected(mesh, mat, width, height);
+            drawProjected(mesh, mat, instances, width, height);
             return;
         }
+        Color tint = Objects.requireNonNull(draws.tints[index]);
         int matrix = index * 16;
         float tr = tint.c0(), tg = tint.c1(), tb = tint.c2(), ta = tint.alpha();
 
@@ -146,36 +169,51 @@ public final class Software3dRasterizer {
         }
 
         boolean normals = mat.lit();
-        if (normals) node.transform().writeNormalRows(nrmSeg, 0L);
         int count = mesh.vertexCount();
         // Bound persistent storage and keep sparse or unshared meshes on the streaming path.
         boolean indexed = count <= 262144 && idxCount >= count;
         if (indexed) {
             projectedIndex = -1;
-            if (vertices.length < count * CLIP_STRIDE) vertices = new float[count * CLIP_STRIDE];
+            int total = instances * count;
+            if (vertices.length < total * CLIP_STRIDE) vertices = new float[total * CLIP_STRIDE];
             boolean visible = true;
-            for (int i = 0; i < count; i++) {
-                int p = i * CLIP_STRIDE;
-                loadVertex(mesh, i, matrix, normals, tr, tg, tb, ta, vertices, p);
-                visible &= inFront(vertices, p);
+            for (int j = 0; j < instances; j++) {
+                int id = (int) draws.order[start + j];
+                if (normals) scene.nodes().get(id).transform().writeNormalRows(nrmSeg, 0L);
+                int base = j * count;
+                for (int i = 0; i < count; i++) {
+                    int p = (base + i) * CLIP_STRIDE;
+                    loadVertex(mesh, i, id * 16, normals, tr, tg, tb, ta, vertices, p);
+                    visible &= inFront(vertices, p);
+                }
             }
             if (visible) {
-                project(vertices, count, width, height);
-                tiled = workers.parallelism() > 1 && width * height >= 65536
-                        && tiles.build(mesh, vertices, CLIP_STRIDE, mat.cullMode(), width, height);
+                project(vertices, total, width, height);
+                tiled = parallel && tiles.build(mesh, vertices, CLIP_STRIDE, instances, mat.cullMode(), width, height);
                 projectedIndex = index;
                 projectedRevision = draws.revision;
                 projectedWidth = width;
                 projectedHeight = height;
-                drawProjected(mesh, mat, width, height);
+                drawProjected(mesh, mat, instances, width, height);
                 return;
             }
+        } else if (normals) {
+            node.transform().writeNormalRows(nrmSeg, 0L);
         }
-        for (int i = 0; i < idxCount; i += 3) {
+        for (int j = 0; j < instances; j++) {
+            drawClipped(mesh, mat, width, height, indexed, j * count, (int) draws.order[start + j], tint);
+        }
+    }
+
+    /// Streams one mesh through near clipping from transformed vertices or directly from its source.
+    private void drawClipped(Mesh3d mesh, Material3d mat, int width, int height, boolean indexed, int base,
+                             int index, Color tint) {
+        for (int i = 0; i < mesh.indexCount(); i += 3) {
             for (int j = 0; j < 3; j++) {
                 int id = mesh.indexAt(i + j);
-                if (indexed) System.arraycopy(vertices, id * CLIP_STRIDE, polyA, j * CLIP_STRIDE, CLIP_STRIDE);
-                else loadVertex(mesh, id, matrix, normals, tr, tg, tb, ta, polyA, j * CLIP_STRIDE);
+                if (indexed) System.arraycopy(vertices, (base + id) * CLIP_STRIDE, polyA, j * CLIP_STRIDE, CLIP_STRIDE);
+                else loadVertex(mesh, id, index * 16, mat.lit(), tint.c0(), tint.c1(), tint.c2(), tint.alpha(),
+                        polyA, j * CLIP_STRIDE);
             }
             boolean a = inFront(polyA, 0), b = inFront(polyA, CLIP_STRIDE), c = inFront(polyA, 2 * CLIP_STRIDE);
             if (a && b && c) {
@@ -205,7 +243,7 @@ public final class Software3dRasterizer {
     }
 
     /// Replays prepared face chains or streams the projected triangles in mesh order.
-    private void drawProjected(Mesh3d mesh, Material3d mat, int width, int height) {
+    private void drawProjected(Mesh3d mesh, Material3d mat, int instances, int width, int height) {
         if (tiled) {
             tiles.cursor.set(0);
             tileMesh = mesh;
@@ -218,9 +256,13 @@ public final class Software3dRasterizer {
             }
             return;
         }
-        for (int i = 0; i < mesh.indexCount(); i += 3) {
-            rasterTriangle(vertices, mesh.indexAt(i) * CLIP_STRIDE, mesh.indexAt(i + 1) * CLIP_STRIDE,
-                    mesh.indexAt(i + 2) * CLIP_STRIDE, width, height, mat);
+        for (int j = 0; j < instances; j++) {
+            int base = j * mesh.vertexCount();
+            for (int i = 0; i < mesh.indexCount(); i += 3) {
+                rasterTriangle(vertices, (base + mesh.indexAt(i)) * CLIP_STRIDE,
+                        (base + mesh.indexAt(i + 1)) * CLIP_STRIDE, (base + mesh.indexAt(i + 2)) * CLIP_STRIDE,
+                        width, height, mat);
+            }
         }
     }
 
@@ -235,8 +277,14 @@ public final class Software3dRasterizer {
             int right = Math.min(tiles.width - 1, x + size - 1), bottom = Math.min(tiles.height - 1, y + size - 1);
             for (int ref = tiles.head[tile]; ref >= 0; ref = tiles.next[ref]) {
                 int i = tiles.face[ref];
-                rasterRegion(vertices, mesh.indexAt(i) * CLIP_STRIDE, mesh.indexAt(i + 1) * CLIP_STRIDE,
-                        mesh.indexAt(i + 2) * CLIP_STRIDE, tiles.width, mat, x, y, right, bottom);
+                int base = 0;
+                if (i >= mesh.indexCount()) {
+                    base = (i / mesh.indexCount()) * mesh.vertexCount();
+                    i %= mesh.indexCount();
+                }
+                rasterRegion(vertices, (base + mesh.indexAt(i)) * CLIP_STRIDE,
+                        (base + mesh.indexAt(i + 1)) * CLIP_STRIDE, (base + mesh.indexAt(i + 2)) * CLIP_STRIDE,
+                        tiles.width, mat, x, y, right, bottom);
             }
         }
     }

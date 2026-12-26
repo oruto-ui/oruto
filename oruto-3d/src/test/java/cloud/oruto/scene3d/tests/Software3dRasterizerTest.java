@@ -236,6 +236,51 @@ class Software3dRasterizerTest {
         }
     }
 
+    /// Batched instances preserve per-node normals, clipping, materials and compositing order.
+    @Test
+    void sharedMeshInstances() {
+        var serial = new Software3dRasterizer(1);
+        var parallel = new Software3dRasterizer(4);
+        var mesh = Primitives3d.cube(1);
+        var camera = new PerspectiveCamera(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.UNIT_Y, 0.8f, 0.1f, 100);
+        var glass = Material3d.builder().transparent(true).baseColor(Color.srgb(0.6f, 0.3f, 1, 0.35f)).build();
+        var marker = material(Color.srgb(1, 0, 0), false);
+        for (var paint : List.of(Material3d.DEFAULT_LIT, glass)) {
+            for (boolean clipped : new boolean[]{false, true}) {
+                var nodes = new ArrayList<Node3d>();
+                for (int i = 0; i < 128; i++) {
+                    float x = (i % 16 - 7.5f) * 0.18f, y = (i / 16 - 3.5f) * 0.24f;
+                    var model = Mat4.translation(x, y, i % 3 * 0.05f).multiply(Mat4.rotationY(i * 0.12f))
+                            .multiply(Mat4.scale(0.23f));
+                    if (clipped && i == 36) {
+                        model = Mat4.translation(0, 0, 2.88f).multiply(Mat4.scale(0.08f));
+                    }
+                    nodes.add(Node3d.of("box" + i, mesh, clipped && i == 81 ? marker : paint, model));
+                }
+                var scene = new Scene3d(camera, LightRig3d.STUDIO_DEFAULT, Color.TRANSPARENT, nodes);
+                for (int width : new int[]{389, 389, 411, 96, 389}) {
+                    assertArrayEquals(serial.render(scene, width, 277), parallel.render(scene, width, 277));
+                }
+            }
+        }
+    }
+
+    /// The final instances of a large run must survive splitting the index stream into bounded batches.
+    @Test
+    void largeInstanceRun() {
+        var mesh = Primitives3d.cube(1);
+        var model = Mat4.scale(0.02f);
+        var nodes = new ArrayList<Node3d>();
+        for (int i = 0; i < 2048; i++) {
+            float x = (i % 64 - 31.5f) / 32, y = (i / 64 - 15.5f) / 16;
+            nodes.add(Node3d.of("box" + i, mesh, Material3d.DEFAULT_UNLIT, Mat4.translation(x, y, 0).multiply(model)));
+        }
+        var scene = new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, nodes);
+        var serial = new Software3dRasterizer(1);
+        var parallel = new Software3dRasterizer(4);
+        assertArrayEquals(serial.render(scene, 384, 384), parallel.render(scene, 384, 384));
+    }
+
     /// The last projected range can outlive one frame but cannot cross resizes or a change of scene.
     @Test
     void projectedGeometryLifetime() {

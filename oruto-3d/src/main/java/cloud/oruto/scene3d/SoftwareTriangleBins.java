@@ -17,8 +17,10 @@ final class SoftwareTriangleBins {
     int width, height, pitch;
     /// Nonempty tile indices and their first entries.
     int[] active = new int[0], head = new int[0];
-    /// Index-buffer offset and successor per entry.
+    /// Index-buffer offset across concatenated instances and successor per entry.
     int[] face = new int[256], next = new int[256];
+    /// Number of face references in the current build.
+    private int used;
     /// Number of live tiles.
     int count;
     /// Next unclaimed tile, shared by the caller and helpers.
@@ -54,7 +56,7 @@ final class SoftwareTriangleBins {
     }
 
     /// Bins projected faces in reverse order. False requests the streaming fallback.
-    boolean build(Mesh3d mesh, float[] vertices, int stride, GpuCullMode cull, int w, int h) {
+    boolean build(Mesh3d mesh, float[] vertices, int stride, int instances, GpuCullMode cull, int w, int h) {
         width = w;
         height = h;
         pitch = Math.ceilDiv(w, SIZE);
@@ -65,15 +67,26 @@ final class SoftwareTriangleBins {
         }
         Arrays.fill(head, 0, n, -1);
         count = 0;
-        int used = 0;
+        used = 0;
+        for (int j = instances - 1; j >= 0; j--) {
+            if (!prepend(mesh, vertices, stride, j, cull)) return false;
+        }
+        return count >= 8;
+    }
+
+    /// Prepends one projected instance in reverse triangle order.
+    private boolean prepend(Mesh3d mesh, float[] vertices, int stride, int instance, GpuCullMode cull) {
+        int base = instance * mesh.vertexCount();
+        int offset = instance * mesh.indexCount();
         for (int i = mesh.indexCount() - 3; i >= 0; i -= 3) {
-            int a = mesh.indexAt(i) * stride, b = mesh.indexAt(i + 1) * stride, c = mesh.indexAt(i + 2) * stride;
+            int a = (base + mesh.indexAt(i)) * stride, b = (base + mesh.indexAt(i + 1)) * stride;
+            int c = (base + mesh.indexAt(i + 2)) * stride;
             float x0 = vertices[a], x1 = vertices[b], x2 = vertices[c];
             float y0 = vertices[a + 1], y1 = vertices[b + 1], y2 = vertices[c + 1];
             double area = visibleArea(x0, y0, x1, y1, x2, y2, cull);
             if (area == 0) continue;
-            int l = first(x0, x1, x2, 0), r = last(x0, x1, x2, w - 1);
-            int t = first(y0, y1, y2, 0), btm = last(y0, y1, y2, h - 1);
+            int l = first(x0, x1, x2, 0), r = last(x0, x1, x2, width - 1);
+            int t = first(y0, y1, y2, 0), btm = last(y0, y1, y2, height - 1);
             if (l > r || t > btm) continue;
             boolean large = r - l >= SIZE && btm - t >= SIZE;
             for (int y = t / SIZE; y <= btm / SIZE; y++) {
@@ -94,11 +107,11 @@ final class SoftwareTriangleBins {
                     int tile = y * pitch + x;
                     if (head[tile] < 0) active[count++] = tile;
                     next[used] = head[tile];
-                    face[used] = i;
+                    face[used] = offset + i;
                     head[tile] = used++;
                 }
             }
         }
-        return count >= 8;
+        return true;
     }
 }
