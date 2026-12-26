@@ -74,6 +74,11 @@ public final class BrushEvaluator {
         return opaque;
     }
 
+    /// Whether this span is a candidate for incremental projection.
+    public boolean canStep(int width) {
+        return spread != null && !radial && width >= 8 && width <= 256;
+    }
+
     /// Whether every column samples the same color along a local row.
     public boolean constantAcrossRow() {
         return spread == null || (!radial && dx == 0);
@@ -119,9 +124,9 @@ public final class BrushEvaluator {
         samples[i + 3] = a;
     }
 
-    /// Steps a fully covered opaque linear ramp, falling back for large or ill-conditioned projections.
+    /// Steps a fully covered linear ramp, falling back for large or ill-conditioned projections.
     public boolean copyLinearRow(float[] dst, int p, int left, int right, double sx, double tx, double py) {
-        if (radial || right - left < 8 || right - left > 256) return false;
+        if (!canStep(right - left)) return false;
         double vertical = (py - y) * dy;
         double extent = Math.abs(dx) * (Math.abs(sx) * right + Math.abs(tx) + Math.abs(x));
         if (!(extent + Math.abs(vertical) <= 8192)) return false;
@@ -143,7 +148,7 @@ public final class BrushEvaluator {
             dst[p] = samples[q];
             dst[p + 1] = samples[q + 1];
             dst[p + 2] = samples[q + 2];
-            dst[p + 3] = 1;
+            dst[p + 3] = samples[q + 3];
         }
         return true;
     }

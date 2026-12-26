@@ -125,6 +125,24 @@ class SdfFastPathTest {
         }
     }
 
+    /// Stepped rows preserve premultiplied alpha and partial clip coverage at gradient seams.
+    @Test
+    void translucentGradientBoundaries() {
+        var stops = List.of(new ColorStop(0, Color.TRANSPARENT), new ColorStop(0.5f, Color.WHITE),
+                new ColorStop(0.5f, Color.BLACK), new ColorStop(1, Color.srgb(1, 0, 0, 0.4f)));
+        var area = new Rect(0, 0, 96, 96);
+        var clip = RoundedRect.of(3.5f, 1.25f, 92, 86, 22);
+        var path = Path.builder().addRect(area).build();
+        for (var spread : GradientSpread.values()) {
+            for (var end : List.of(new Point(-9, 9), new Point(1024, 1024), new Point(0.001f, 0.002f))) {
+                var paint = Gradient.linear(Point.ZERO, end, stops, spread, GradientInterpolation.LINEAR_SRGB);
+                var list = DisplayList.record(c -> c.withClip(clip, v -> v.fillRect(area, paint)));
+                var reference = DisplayList.record(c -> c.withClip(clip, v -> v.fillPath(path, FillRule.NON_ZERO, paint)));
+                assertArrayEquals(render(reference), render(list));
+            }
+        }
+    }
+
     /// Thin borders retain their coverage when both edges fall inside one pixel.
     @Test
     void subpixelBorders() {

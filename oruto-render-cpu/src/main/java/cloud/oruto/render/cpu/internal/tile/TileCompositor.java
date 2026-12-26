@@ -331,12 +331,21 @@ final class TileCompositor {
             }
             return;
         }
+        int length = (r - l) * 4;
+        boolean step = brush.canStep(r - l);
+        if (step && scratch.length < length) scratch = new float[length];
         for (int y = a; y < b; y++) {
-            int p = (y-y0)*width+l-x0;
-            double ly = t.yy(i)*(y+0.5)+t.ty[i];
-            for (int x = l; x < r; x++, p++) {
-                double lx = t.xx(i)*(x+0.5)+t.tx[i];
-                Blender.over(dst, p*4, brush.samples, brush.index(lx, ly), mask == null ? 1 : mask[p]);
+            int p = (y - y0) * width + l - x0;
+            double ly = t.yy(i) * (y + 0.5) + t.ty[i];
+            if (step && brush.copyLinearRow(scratch, 0, l, r, t.xx(i), t.tx[i], ly)) {
+                for (int q = 0; q < length; q += 4, p++) {
+                    Blender.over(dst, p * 4, scratch, q, mask == null ? 1 : mask[p]);
+                }
+            } else {
+                for (int x = l; x < r; x++, p++) {
+                    double lx = t.xx(i) * (x + 0.5) + t.tx[i];
+                    Blender.over(dst, p * 4, rgba, brush.index(lx, ly), mask == null ? 1 : mask[p]);
+                }
             }
         }
     }
