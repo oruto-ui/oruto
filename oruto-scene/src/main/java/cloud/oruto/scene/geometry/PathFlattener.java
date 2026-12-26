@@ -132,10 +132,24 @@ public final class PathFlattener implements PathSink {
         if (!open) start();
         double x0 = x, y0 = y, x1 = a * cx + b * cy + c, y1 = d * cx + e * cy + f;
         double x2 = a * px + b * py + c, y2 = d * px + e * py + f;
-        int n = count(0.25 * Math.hypot(x0 - 2 * x1 + x2, y0 - 2 * y1 + y2));
-        for (int i = 1; i < n; i++) {
-            double t = (double) i / n, s = 1 - t;
-            emit(s * s * x0 + 2 * s * t * x1 + t * t * x2, s * s * y0 + 2 * s * t * y1 + t * t * y2);
+        double qx = x0 - 2 * x1 + x2, qy = y0 - 2 * y1 + y2;
+        int n = count(0.25 * Math.sqrt(qx * qx + qy * qy));
+        if (n > 1) {
+            double h = 1.0 / n;
+            double dx = h * (2 * (x1 - x0) + h * qx), dy = h * (2 * (y1 - y0) + h * qy);
+            double ddx = 2 * h * h * qx, ddy = 2 * h * h * qy;
+            for (int i = 1; i < n; i++) {
+                if ((i & 63) == 0) {
+                    double t = (double) i / n, s = 1 - t;
+                    emit(s * s * x0 + 2 * s * t * x1 + t * t * x2, s * s * y0 + 2 * s * t * y1 + t * t * y2);
+                    dx = h * (2 * (x1 - x0) + (2 * t + h) * qx);
+                    dy = h * (2 * (y1 - y0) + (2 * t + h) * qy);
+                } else {
+                    emit(x + dx, y + dy);
+                    dx += ddx;
+                    dy += ddy;
+                }
+            }
         }
         emit(x2, y2);
     }
@@ -147,12 +161,33 @@ public final class PathFlattener implements PathSink {
         double x0 = x, y0 = y, x1 = a * ax + b * ay + c, y1 = d * ax + e * ay + f;
         double x2 = a * bx + b * by + c, y2 = d * bx + e * by + f;
         double x3 = a * px + b * py + c, y3 = d * px + e * py + f;
-        int n = count(0.75 * Math.max(Math.hypot(x0 - 2 * x1 + x2, y0 - 2 * y1 + y2),
-                Math.hypot(x1 - 2 * x2 + x3, y1 - 2 * y2 + y3)));
-        for (int i = 1; i < n; i++) {
-            double t = (double) i / n, s = 1 - t;
-            emit(s*s*s*x0 + 3*s*s*t*x1 + 3*s*t*t*x2 + t*t*t*x3,
-                    s*s*s*y0 + 3*s*s*t*y1 + 3*s*t*t*y2 + t*t*t*y3);
+        double qx = x0 - 2 * x1 + x2, qy = y0 - 2 * y1 + y2;
+        double rx = x1 - 2 * x2 + x3, ry = y1 - 2 * y2 + y3;
+        int n = count(0.75 * Math.sqrt(Math.max(qx * qx + qy * qy, rx * rx + ry * ry)));
+        if (n > 1) {
+            double h = 1.0 / n, ux = rx - qx, uy = ry - qy;
+            double dddx = 6 * h * h * h * ux, dddy = 6 * h * h * h * uy;
+            // Restart forward differences periodically to bound accumulated error on long curves.
+            for (int base = 0; base < n; base += 64) {
+                double t = (double) base / n, s = 1 - t;
+                if (base != 0) {
+                    emit(s*s*s*x0 + 3*s*s*t*x1 + 3*s*t*t*x2 + t*t*t*x3,
+                            s*s*s*y0 + 3*s*s*t*y1 + 3*s*t*t*y2 + t*t*t*y3);
+                }
+                double a = 3 * (2 * t + h), b = 3 * t * (t + h) + h * h;
+                double dx = h * (3 * (x1 - x0) + a * qx + b * ux);
+                double dy = h * (3 * (y1 - y0) + a * qy + b * uy);
+                double ddx = 6 * h * h * (qx + (t + h) * ux);
+                double ddy = 6 * h * h * (qy + (t + h) * uy);
+                int limit = Math.min(base + 64, n);
+                for (int i = base + 1; i < limit; i++) {
+                    emit(x + dx, y + dy);
+                    dx += ddx;
+                    dy += ddy;
+                    ddx += dddx;
+                    ddy += dddy;
+                }
+            }
         }
         emit(x3, y3);
     }

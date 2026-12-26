@@ -37,6 +37,29 @@ class PathFlattenerTest {
         }
     }
 
+    /// Long curves retain their chord count and pass through each sampled position.
+    @Test
+    void longCurves() {
+        for (boolean cubic : new boolean[]{true, false}) {
+            var path = Path.builder();
+            path.moveTo(0, 0);
+            if (cubic) path.cubicTo(0, 8192, 8192, -8192, 8192, 0);
+            else path.quadTo(4096, 8192, 8192, 0);
+            var points = new ArrayList<float[]>();
+            PathFlattener.flatten(path.build(), Affine.IDENTITY, 0.003f, false,
+                    (x, y, u, v) -> points.add(new float[]{u, v}));
+            int n = (int) Math.ceil(Math.sqrt((cubic ? 0.75 * Math.hypot(8192, 24576) : 4096) / 0.003f));
+            assertEquals(n, points.size());
+            for (int i = 1; i <= n; i++) {
+                double t = (double) i / n;
+                double x = 8192 * (cubic ? t * t * (3 - 2 * t) : t);
+                double y = 8192 * t * (1 - t) * (cubic ? 3 * (1 - 2 * t) : 2);
+                assertEquals(x, points.get(i - 1)[0], 0.0003);
+                assertEquals(y, points.get(i - 1)[1], 0.0003);
+            }
+        }
+    }
+
     /// Filling implicitly closes open contours.
     @Test
     void closure() {
