@@ -14,7 +14,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Reusable synchronous CPU renderer. Calls on one instance must not overlap.
-/// Large draws can use helper threads when all borrowed segments allow concurrent access.
+/// Large draws can use helpers with shared source images. Caller-confined targets use
+/// a temporary buffer for up to 32 MiB of output, with larger writes confined to the caller.
 /// Bicubic image draws use an area prefilter on axes reduced by at least a factor of two.
 @SuppressWarnings("exports")
 @NotNullByDefault

@@ -33,8 +33,8 @@ public final class TilePipeline {
     private final RasterWorkers workers;
     /// First dirty tile not yet claimed in row-major order.
     private final AtomicInteger next = new AtomicInteger();
-    /// Destination borrowed until all helpers return.
-    private @Nullable CpuRenderTarget output;
+    /// Direct or caller-staged output for the selected tiles.
+    private final TileOutput output = new TileOutput();
     /// Requested LCD configuration for opaque destinations.
     private SubpixelLayout order = SubpixelLayout.NONE;
 
@@ -90,18 +90,19 @@ public final class TilePipeline {
                 lastDamageBottom = Math.min(target.height(), bins.bottom * 32);
             }
             int count = (bins.right - bins.left) * (bins.bottom - bins.top);
-            if (workers.parallelism() > 1 && count >= 64 && independent(target)) {
-                output = target;
+            boolean parallel = workers.parallelism() > 1 && count >= 64 && independent(target);
+            if (output.bind(target, bins, parallel)) {
                 next.set(0);
                 workers.run(Math.ceilDiv(count, 32));
+                output.present(target);
             } else {
                 var compositor = Objects.requireNonNull(compositors[0]);
                 for (int y = bins.top; y < bins.bottom; y++) {
-                    for (int x = bins.left; x < bins.right; x++) compositor.render(target, x, y);
+                    for (int x = bins.left; x < bins.right; x++) compositor.render(output, x, y);
                 }
             }
         } finally {
-            output = null;
+            output.release();
             t.release();
             for (@Nullable var compositor : compositors) {
                 if (compositor != null) compositor.release();
@@ -109,33 +110,21 @@ public final class TilePipeline {
         }
     }
 
-    /// Source and destination aliasing requires the serial visit order.
+    /// Confined sources require the calling thread, aliased sources require serial visit order.
     private boolean independent(CpuRenderTarget target) {
         @Nullable ImageView previous = null;
         for (int i = 0; i < t.count; i++) {
             @Nullable var image = t.image[i];
             if (image == null || image == previous) continue;
-            if (image.segment().asOverlappingSlice(target.segment()).isPresent()) return false;
+            if (!TileOutput.shared(image.segment())
+                    || image.segment().asOverlappingSlice(target.segment()).isPresent()) return false;
             previous = image;
-        }
-        return true;
-    }
-
-    /// Leaves confined image memory and targets entirely to the calling thread.
-    private boolean accessible(CpuRenderTarget target) {
-        var thread = Thread.currentThread();
-        if (!target.segment().isAccessibleBy(thread)) return false;
-        for (int i = 0; i < t.count; i++) {
-            @Nullable var image = t.image[i];
-            if (image != null && !image.segment().isAccessibleBy(thread)) return false;
         }
         return true;
     }
 
     /// Small contiguous chunks balance empty regions, dense text and expensive shared filters.
     private void paint(int lane) {
-        var target = Objects.requireNonNull(output);
-        if (lane != 0 && !accessible(target)) return;
         @Nullable var compositor = compositors[lane];
         if (compositor == null) compositors[lane] = compositor = new TileCompositor(t, bins, background);
         int columns = bins.right - bins.left;
@@ -144,7 +133,7 @@ public final class TilePipeline {
             int y = bins.top + first / columns, x = bins.left + first % columns;
             int end = Math.min(first + 8, count);
             for (int i = first; i < end; i++) {
-                compositor.render(target, x, y);
+                compositor.render(output, x, y);
                 if (++x == bins.right) {
                     x = bins.left;
                     y++;

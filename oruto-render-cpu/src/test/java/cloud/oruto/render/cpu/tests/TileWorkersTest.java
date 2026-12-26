@@ -71,6 +71,37 @@ class TileWorkersTest {
         }
     }
 
+    /// A reused staging buffer must preserve nonzero row and column origins and all stride padding.
+    @Test
+    void stagedSubrectangles() {
+        int stride = W * 4 + 11;
+        var list = DisplayList.record(c -> {
+            c.fillRect(new Rect(0, 0, W, H), Gradient.linearOklab(0, 0, W, H,
+                    Color.srgb(0.5f, 0.4f, 0.3f, 0.35f), Color.WHITE));
+            c.drawOpticalGlass(RoundedRect.of(210, 142, 111, 86, 10),
+                    OpticalGlassSpec.liquid(2, 6, 1, 0.3f, Color.TRANSPARENT));
+        });
+        var scene = Scene.of(1, new Size(W, H), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
+        var serial = new CpuRenderer(1);
+        var parallel = new CpuRenderer(4);
+        var expected = MemorySegment.ofArray(new byte[stride * H]);
+        try (var arena = Arena.ofConfined()) {
+            var actual = arena.allocate(expected.byteSize());
+            for (var mode : CpuAlphaMode.values()) {
+                var a = CpuRenderTarget.of(expected, W, H, stride, CpuPixelFormat.BGRA8_UNORM, mode, ColorSpace.SRGB);
+                var b = CpuRenderTarget.of(actual, W, H, stride, CpuPixelFormat.BGRA8_UNORM, mode, ColorSpace.SRGB);
+                for (var rect : new Rect[]{new Rect(0, 0, W, H), new Rect(65, 33, 310, 230),
+                        new Rect(1, 37, 310, 213), new Rect(160, 160, 5, 5)}) {
+                    expected.fill((byte) 42);
+                    actual.fill((byte) 42);
+                    serial.render(scene, a, RenderResources.EMPTY, rect);
+                    parallel.render(scene, b, RenderResources.EMPTY, rect);
+                    assertEquals(-1, expected.mismatch(actual), mode + " " + rect);
+                }
+            }
+        }
+    }
+
     /// Source memory can be confined even when the destination is globally accessible.
     @Test
     void confinedSource() {

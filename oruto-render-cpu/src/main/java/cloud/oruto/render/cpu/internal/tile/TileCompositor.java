@@ -3,9 +3,6 @@ package cloud.oruto.render.cpu.internal.tile;
 import cloud.oruto.scene.SubpixelLayout;
 
 import cloud.oruto.base.color.Color;
-import cloud.oruto.base.color.ColorSpace;
-import cloud.oruto.render.cpu.CpuPixelFormat;
-import cloud.oruto.render.cpu.CpuRenderTarget;
 import cloud.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import cloud.oruto.render.cpu.internal.sdf.Sdf;
 import cloud.oruto.scene.OpticalGlassSpec;
@@ -59,7 +56,7 @@ final class TileCompositor {
     }
 
     /// Composites a tile or its entire shared filtering rectangle.
-    void render(CpuRenderTarget target, int x, int y) {
+    void render(TileOutput target, int x, int y) {
         int tile = y * bins.pitch + x;
         if (bins.backdrop.owner(tile) != tile) return;
         int w = bins.backdrop.width(tile), h = bins.backdrop.height(tile);
@@ -810,20 +807,20 @@ final class TileCompositor {
     }
 
     /// Copies only the central output rectangle to the borrowed strided target.
-    private void write(CpuRenderTarget target, int x, int y, int w, int h) {
-        int red = target.pixelFormat() == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
-        boolean srgb = target.colorSpace() == ColorSpace.SRGB;
-        int bytes = Math.min(w, target.width() - x) * 4;
+    private void write(TileOutput target, int x, int y, int w, int h) {
+        int red = target.red;
+        boolean srgb = target.srgb;
+        int bytes = Math.min(w, target.width - x) * 4;
         if (row.length < bytes) row = new byte[bytes];
         var data = layers[0];
-        for (int j = y; j < Math.min(y + h, target.height()); j++) {
+        for (int j = y; j < Math.min(y + h, target.height); j++) {
             int p = 4 * ((j - y0) * width + x - x0);
-            switch (target.alphaMode()) {
+            switch (target.alpha) {
                 case OPAQUE -> opaqueRow(data, p, bytes, red, srgb);
                 case PREMULTIPLIED -> associatedRow(data, p, bytes, red, srgb);
                 case STRAIGHT -> straightRow(data, p, bytes, red, srgb);
             }
-            MemorySegment.copy(row, 0, target.segment(), JAVA_BYTE, (long) j * target.strideBytes() + x * 4L, bytes);
+            MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, target.offset + (long) j * target.stride + x * 4L, bytes);
         }
     }
 }

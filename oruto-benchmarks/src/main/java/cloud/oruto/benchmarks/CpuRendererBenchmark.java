@@ -135,7 +135,7 @@ public class CpuRendererBenchmark {
         return large;
     }
 
-    /// Identical UI wall with a shared native arena.
+    /// Identical UI wall with a caller-confined native arena.
     @Benchmark
     public CpuRenderTarget renderUiCards1080pOffHeap() {
         renderer.render(cards, nativeTarget);
