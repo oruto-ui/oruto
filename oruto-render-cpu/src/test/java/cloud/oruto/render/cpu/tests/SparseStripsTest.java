@@ -139,6 +139,34 @@ class SparseStripsTest {
         }
     }
 
+    /// Restricting scanlines and columns preserves the original edge equations and winding.
+    @Test
+    void clippedWorkWindow() {
+        var path = Path.builder();
+        path.moveTo(-180, -130);
+        path.cubicTo(310.75f, 7.25f, -18.25f, 27.25f, -50, 205);
+        path.lineTo(130, -97.125f);
+        path.lineTo(74, 100);
+        path.lineTo(-102, 87);
+        path.closePath();
+        var p = path.build();
+        var lines = new LineBuffer();
+        var strips = new StripRasterizer();
+        for (var rule : FillRule.values()) {
+            var full = draw(p, Affine.IDENTITY, rule);
+            for (int top = 1; top < 80; top += 3) {
+                lines.reset(17, top, 76, top + 17);
+                PathFlattener.flatten(p, Affine.IDENTITY, 0.01f, true, lines);
+                strips.reset();
+                strips.append(lines, rule);
+                var mask = new float[59 * 17];
+                strips.copy(0, strips.size(), 17, top, 59, 17, mask);
+                for (int i = 0; i < mask.length; i++)
+                    assertEquals(full[(top + i / 59) * 100 + 17 + i % 59], mask[i]);
+            }
+        }
+    }
+
     /// Integrates raster coverage.
     private static double area(float[] mask) {
         double sum = 0;

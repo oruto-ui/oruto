@@ -4,7 +4,7 @@ import cloud.oruto.scene.geometry.LineSegmentSink;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Vertically clipped edges, retaining winding contributions left of the viewport.
+/// Windowed edges retaining winding contributions left of the viewport.
 @NotNullByDefault
 public final class LineBuffer implements LineSegmentSink, cloud.oruto.scene.GlyphBlueZones {
     /// Creates an empty buffer. Call reset before collecting edges.
@@ -42,14 +42,21 @@ public final class LineBuffer implements LineSegmentSink, cloud.oruto.scene.Glyp
             x1 = Arrays.copyOf(x1, n);
             y1 = Arrays.copyOf(y1, n);
         }
-        double slope = ((double) bx - ax) / ((double) by - ay);
         float u = Math.clamp(ay, top, bottom), v = Math.clamp(by, top, bottom);
         minRow = Math.min(minRow, (int)Math.min(u, v));
         maxRow = Math.max(maxRow, (int)Math.ceil(Math.max(u, v)));
-        x0[size] = (float) (ax + (u - (double) ay) * slope);
-        y0[size] = u;
-        x1[size] = (float) (bx + (v - (double) by) * slope);
-        y1[size++] = v;
+        // Defer clipping to integration so a smaller work window never rounds a new endpoint.
+        if (hint && (u != ay || v != by)) {
+            double slope = ((double) bx - ax) / ((double) by - ay);
+            ax = (float) (ax + (u - (double) ay) * slope);
+            bx = (float) (bx + (v - (double) by) * slope);
+            ay = u;
+            by = v;
+        }
+        x0[size] = ax;
+        y0[size] = ay;
+        x1[size] = bx;
+        y1[size++] = by;
     }
 
     private final VerticalAutoHinter hinter = new VerticalAutoHinter();

@@ -227,8 +227,9 @@ final class Commands extends CommandTable {
     }
 
     /// Starts device-space path collection.
-    private void start() {
-        lines.reset(0, 0, width, height);
+    private void start(int i) {
+        if (glyphSize[i] > 0) lines.reset(0, 0, width, height);
+        else lines.reset(workL, workT, workR, workB);
         flat.begin(matrix[m], matrix[m+1], matrix[m+2], matrix[m+3], matrix[m+4], matrix[m+5],
                 0.003f, true, lines);
     }
@@ -300,7 +301,7 @@ final class Commands extends CommandTable {
                 > 1e-5 * Math.max(Math.abs(matrix[m]), Math.abs(matrix[m + 4]));
         if (matrix[m + 1] != 0 || matrix[m + 3] != 0 || (stroke > 0 && nonUniform)) {
             int l = left[i], t = top[i], r = right[i], bot = bottom[i];
-            start();
+            start(i);
             contour(i, stroke/2);
             if (stroke > 0) contour(i, -stroke/2);
             finish(i, FillRule.EVEN_ODD);
@@ -332,7 +333,7 @@ final class Commands extends CommandTable {
     public void pushPathClip(Path path, FillRule fillRule) {
         int i = command(CLIP);
         if (visible(path.controlBounds(), 0, 0, 0)) {
-            start();
+            start(i);
             path.forEach(flat);
             finish(i, fillRule);
         } else {
@@ -427,7 +428,7 @@ final class Commands extends CommandTable {
     public void fillPath(Path path, FillRule fillRule, Brush brush) {
         if (!visible(path.controlBounds(), 0, 0, 0)) return;
         int i = command(VECTOR);
-        start();
+        start(i);
         path.forEach(flat);
         finish(i, fillRule);
         color(i, brush);
@@ -438,7 +439,7 @@ final class Commands extends CommandTable {
     public void strokePath(Path path, Stroke stroke, Brush brush) {
         if (!visible(path.controlBounds(), 0, 0, stroke.conservativeOutset())) return;
         int i = command(VECTOR);
-        start();
+        start(i);
         expander.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
         finish(i, FillRule.NON_ZERO);
         color(i, brush);
@@ -533,7 +534,7 @@ final class Commands extends CommandTable {
             glyphSize[i] = size;
             pushGlyph(run, px, py);
             lcd[i] = subpixel;
-            start();
+            start(i);
             if (hinted) resources.glyphs().beginHinting(run.fontId(), size, (float) matrix[m+5], lines);
             boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();

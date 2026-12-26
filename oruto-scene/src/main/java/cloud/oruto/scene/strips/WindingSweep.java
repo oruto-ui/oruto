@@ -56,11 +56,11 @@ final class WindingSweep {
                 i++;
             } while (i < lines.size && lines.x0[i] == lines.x1[i - 1] && lines.y0[i] == lines.y1[i - 1]
                     && (down ? lines.y0[i] < lines.y1[i] : lines.y0[i] > lines.y1[i]));
-            float low = down ? y : lines.y1[i - 1];
+            float low = Math.max(lines.top, down ? y : lines.y1[i - 1]);
             starts[count] = ((long) Float.floatToIntBits(low == 0 ? 0 : low) << 32) | count;
             edge[count] = down ? first : i - 1;
             step[count] = down ? 1 : -1;
-            end[count] = down ? lines.y1[i - 1] : y;
+            end[count] = Math.min(lines.bottom, down ? lines.y1[i - 1] : y);
             left[count] = l;
             right[count] = r;
             direction[count] = 0;
