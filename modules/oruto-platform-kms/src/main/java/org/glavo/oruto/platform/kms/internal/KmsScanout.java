@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.kms.internal;
 
+import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandles;
@@ -47,8 +48,8 @@ final class KmsScanout implements AutoCloseable {
     private long serial;
     /// Cookie received by the most recent callback.
     private long completed;
-    /// CPU pixels to propagate to the next back buffer.
-    private @Nullable IntRect damage;
+    /// Actual CPU copy traffic during the last submission.
+    private long syncedBytes;
     /// Whether scanout is permitted.
     private boolean active = true;
     /// Available cursor image, if supported.
@@ -112,37 +113,41 @@ final class KmsScanout implements AutoCloseable {
         }
     }
 
-    /// Returns the non-scanning buffer with the previous frame's changes applied.
+    /// Leases a non-scanning buffer without copying pixels that may be overwritten.
     synchronized KmsDumbBuffer acquire() {
         if (closed || !active) throw new IllegalStateException("Inactive scanout");
         awaitFlip();
-        while (buffers.size() < 2) buffers.add(new KmsDumbBuffer(fd, width, height, false));
-        var a = buffers.getFirst();
-        var b = buffers.getLast();
-        var back = front == a.fb ? b : a;
-        var source = back == a ? b : a;
-        if (front == source.fb) {
-            @Nullable var rect = damage;
-            if (rect == null) {
-                for (int row = 0; row < height; row++)
-                    MemorySegment.copy(source.pixels, (long) row * source.pitch, back.pixels, (long) row * back.pitch, width * 4L);
-            } else {
-                for (int row = rect.y(); row < rect.bottom(); row++)
-                    MemorySegment.copy(source.pixels, (long) row * source.pitch + rect.x() * 4L,
-                            back.pixels, (long) row * back.pitch + rect.x() * 4L, rect.width() * 4L);
-            }
-        }
-        damage = null;
-        return back;
+        for (var buffer : buffers) if (buffer.fb != front) return buffer;
+        var buffer = new KmsDumbBuffer(fd, width, height, false);
+        if (front != 0) buffer.pending = IntDamageRegion.of(new IntRect(0, 0, width, height));
+        buffers.add(buffer);
+        return buffer;
     }
 
-    /// Submits a mapped buffer without channel conversion.
-    synchronized void present(KmsDumbBuffer buffer, @Nullable IntRect dirty) {
+    /// Synchronizes the back buffer immediately before submitting its framebuffer.
+    synchronized void present(KmsDumbBuffer buffer, @Nullable IntDamageRegion dirty) {
+        syncedBytes = 0;
         if (closed || !active) return;
         awaitFlip();
+        var bounds = new IntRect(0, 0, width, height);
+        var repaint = dirty == null ? IntDamageRegion.of(bounds) : dirty.intersect(bounds);
+        if (front != 0 && repaint.isEmpty()) return;
+        @Nullable KmsDumbBuffer other = buffers.size() < 2 ? null
+                : buffer == buffers.getFirst() ? buffers.getLast() : buffers.getFirst();
+        var pending = IntDamageRegion.EMPTY;
+        if (other != null && other.fb == front) {
+            var result = KmsBufferSync.prepare(other.pixels, other.pitch, other.pending,
+                    buffer.pixels, buffer.pitch, buffer.pending, bounds, repaint);
+            syncedBytes = result.copiedBytes();
+            pending = result.frontPending();
+        } else if (other != null) pending = other.pending.unionBounded(repaint);
         submit(buffer.fb, NULL);
-        damage = dirty == null ? null : dirty.intersect(new IntRect(0, 0, width, height));
+        buffer.pending = IntDamageRegion.EMPTY;
+        if (other != null) other.pending = pending;
     }
+
+    /// Bytes copied during the last software presentation.
+    synchronized long lastSyncedBytes() { return syncedBytes; }
 
     /// Locks the just-swapped BO until a later flip replaces it.
     synchronized void swap() {
@@ -277,7 +282,7 @@ final class KmsScanout implements AutoCloseable {
         if (cursor != null) cursor.close();
         cursor = null;
         front = 0;
-        damage = null;
+        syncedBytes = 0;
     }
 
     /// Restores before removing any registration or GBM lock.

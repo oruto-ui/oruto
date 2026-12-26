@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.kms.internal;
 
+import org.glavo.oruto.base.geometry.IntDamageRegion;
 import java.lang.foreign.*;
 import java.util.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -12,6 +13,8 @@ import static java.lang.foreign.ValueLayout.*;
 /// A mapped XRGB8888 scanout buffer or ARGB8888 cursor image.
 @NotNullByDefault
 final class KmsDumbBuffer implements AutoCloseable {
+    /// Changes displayed by the other framebuffer since this one was current.
+    IntDamageRegion pending = IntDamageRegion.EMPTY;
     /// Mapping lifetime, shared with the renderer.
     private final Arena arena = Arena.ofShared();
     /// Owning DRM descriptor.

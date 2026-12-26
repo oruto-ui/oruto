@@ -192,11 +192,22 @@ final class KmsWindowSurface implements WindowSurface, DisplayTopologyCapability
         @Override public void present() { present((IntRect) null); }
         /// Submits a single frame with optional damage.
         @Override public void present(@Nullable IntRect dirty) {
+            present(dirty == null ? null : IntDamageRegion.of(dirty));
+        }
+        /// Copy traffic for this lease only.
+        private long synced;
+        /// Captures the completed submission before another lease can start.
+        @Override public long lastSyncedBytes() { return synced; }
+        /// Submits the exact set of completed writes.
+        @Override public void present(@Nullable IntDamageRegion dirty) {
             synchronized (KmsWindowSurface.this) {
                 if (submitted || writer != this) throw new IllegalStateException("Inactive software frame");
                 if (state == SurfaceLifecycleState.ACTIVE) {
                     scanout.present(storage, dirty);
+                    synced = scanout.lastSyncedBytes();
                     if (!loop.isPlatformThread()) loop.wakeUp();
+                } else {
+                    storage.pending = IntDamageRegion.of(new IntRect(0, 0, width(), height()));
                 }
                 submitted = true;
             }
@@ -204,7 +215,10 @@ final class KmsWindowSurface implements WindowSurface, DisplayTopologyCapability
         /// Returns the writer slot.
         @Override public void close() {
             synchronized (KmsWindowSurface.this) {
-                if (writer == this) writer = null;
+                if (writer != this) return;
+                // An aborted render can have overwritten arbitrary pixels.
+                if (!submitted) storage.pending = IntDamageRegion.of(new IntRect(0, 0, width(), height()));
+                writer = null;
             }
         }
     }
