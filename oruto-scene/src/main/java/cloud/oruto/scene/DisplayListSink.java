@@ -73,6 +73,12 @@ public interface DisplayListSink {
     /// Draws positioned glyphs at a local origin.
     void drawGlyphRun(GlyphRun run, float x, float y, Brush brush);
 
+    /// Whether flattened playback should enter this child in the current drawing state.
+    /// Reference playback always delivers the child through [#drawDisplayList(DisplayList)].
+    default boolean shouldReplay(DisplayList child) {
+        return true;
+    }
+
     /// References an immutable child fragment.
     void drawDisplayList(DisplayList child);
 

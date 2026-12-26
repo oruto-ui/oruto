@@ -88,6 +88,28 @@ class DisplayListTest {
                 List.of("drawGlyphRun", RUN, 2f, 10f, WHITE), draw, List.of("popTransform")), sink.events);
     }
 
+    /// Rejecting one child retains sibling operands, scopes and reference playback.
+    @Test
+    void filteredFragments() {
+        var box = new Rect(1, 2, 3, 4);
+        var first = DisplayList.record(c -> c.fillRect(box, WHITE));
+        var second = DisplayList.record(c -> c.drawGlyphRun(RUN, 2, 10, WHITE));
+        var parent = DisplayList.record(c -> c.withClip(box, v -> {
+            v.drawDisplayList(first);
+            v.drawDisplayList(second);
+            v.fillRect(box, WHITE);
+        }));
+        var sink = new TraceSink();
+        sink.excluded = first;
+        parent.replay(sink);
+        assertEquals(List.of("drawDisplayList", first), sink.events.get(1));
+        sink.events.clear();
+        parent.replayFlattened(sink);
+        assertEquals(List.of(List.of("pushRectClip", 1f, 2f, 3f, 4f),
+                List.of("drawGlyphRun", RUN, 2f, 10f, WHITE), List.of("fillRect", 1f, 2f, 3f, 4f, WHITE),
+                List.of("popClip")), sink.events);
+    }
+
     /// Exceptions restore state and every escaped handle expires.
     @Test
     void scopes() {

@@ -7,6 +7,7 @@ import cloud.oruto.scene.*;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Captures raw callback arguments for ordered assertions.
@@ -14,6 +15,15 @@ import org.jetbrains.annotations.Unmodifiable;
 final class TraceSink implements DisplayListSink {
     /// Ordered events including scope boundaries.
     final List<@Unmodifiable List<?>> events = new ArrayList<>();
+
+    /// Optional child excluded only during flattened playback.
+    @Nullable DisplayList excluded;
+
+    /// Rejects the selected child by identity.
+    @Override
+    public boolean shouldReplay(DisplayList child) {
+        return child != excluded;
+    }
 
     /// Concatenates a local transform.
     @Override

@@ -154,7 +154,7 @@ public final class DisplayList {
                         sink.drawDisplayList(child);
                     } else if (depth == 0) {
                         throw new IllegalStateException("Display list nesting exceeds 128");
-                    } else {
+                    } else if (sink.shouldReplay(child)) {
                         child.play(sink, depth - 1);
                     }
                 }
