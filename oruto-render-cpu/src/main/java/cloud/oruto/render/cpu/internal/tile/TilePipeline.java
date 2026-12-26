@@ -34,7 +34,7 @@ public final class TilePipeline {
     private final TileBins bins = new TileBins();
     /// Background color conversion.
     private final BrushEvaluator background = new BrushEvaluator();
-    /// Image row staging.
+    /// Image sampling state.
     private final ImageSampler sampler = new ImageSampler();
     /// Tile-local layers, one linear RGBA plane per active level.
     private float[] @Nullable [] layers = new float[8][];
