@@ -111,6 +111,9 @@ final class WasmWebGpu implements WebGpuTransport, AutoCloseable {
         }
     }
 
+    /// A retired generation may be replaced by another request.
+    boolean isClosed() { return closed; }
+
     /// The device and transport share a single lifetime.
     @Override public void release(WebGpuDevice device) {
         if (closed) return;

@@ -76,6 +76,9 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     /// Keeps the GPU generation scoped to this surface, including pending requests.
     void bindGpu(WasmWebGpu gpu) { this.gpu = gpu; }
 
+    /// Retained CPU damage and outstanding leases cannot cross a context change.
+    void releaseSoftwareFrames() { frames.release(); }
+
     /// Exposes software presentation and optional browser editing.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == ImeInputCapability.class && ime != null) return type.cast(ime);

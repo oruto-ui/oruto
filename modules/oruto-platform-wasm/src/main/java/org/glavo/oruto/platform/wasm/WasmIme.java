@@ -33,8 +33,8 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
     }
 
     /// Moves keyboard focus and listeners to a fresh canvas without disturbing an active editor.
-    @JS(args = {"input"}, value = "return input.replaceCanvas();")
-    static native JSObject replaceCanvas(JSObject input);
+    @JS(args = {"input", "next"}, value = "input.replaceCanvas(next);")
+    static native void replaceCanvas(JSObject input, JSObject next);
 
     /// Replaces the active editor callback.
     @Override public void setListener(@Nullable Consumer<ImeEvent> listener) {
@@ -186,16 +186,22 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
             const input = {
                 focus, cancel, place,
                 position(left, top) { x = left; y = top; place(); },
-                replaceCanvas() {
+                replaceCanvas(next) {
                     const focused = document.activeElement === canvas;
-                    const next = canvas.cloneNode(true);
+                    // Attributes may have changed while the detached WebGPU context was being configured.
+                    for (const name of next.getAttributeNames()) {
+                        if (!canvas.hasAttribute(name) && name !== "data-renderer") next.removeAttribute(name);
+                    }
+                    for (const {name, value} of canvas.attributes) {
+                        if (name !== "data-renderer") next.setAttribute(name, value);
+                    }
                     canvasEvents.abort();
                     canvas.replaceWith(next);
                     canvas = next;
                     canvasEvents = new AbortController();
                     listen(canvas, {signal: canvasEvents.signal});
                     if (focused) focus();
-                    return next;
+                    place();
                 },
                 close() { canvasEvents.abort(); controller.abort(); remove(); input.selection = ""; },
                 configure(active, mode, multiline, correct, capitalize) {

@@ -36,7 +36,7 @@ public final class WasmCanvas implements AutoCloseable {
     private JSObject element;
     /// Canvas-local drawing context and reusable ImageData.
     private @Nullable JSObject output;
-    /// Prevents requesting multiple graphics contexts for the same canvas.
+    /// Last requested GPU generation, including pending negotiation.
     private @Nullable WasmWebGpu gpu;
     /// Single-threaded platform owning this canvas.
     private final WasmPlatformHost host;
@@ -71,19 +71,31 @@ public final class WasmCanvas implements AutoCloseable {
     /// Returns the window associated with this canvas.
     public WasmWindowSurface window() { return window; }
 
-    /// Requests WebGPU once, before the first software frame. The asset directory URL must
-    /// end in a slash and contain webgpu.js and oruto-shaders.json. The callback receives
-    /// null on failure or a ten-second startup timeout and is suppressed after close.
-    /// Request a full repaint on redraw.
-    /// Software fallback replaces a GPU-bound DOM canvas, preserving its attributes and Oruto input.
+    /// Requests WebGPU before mounting or while presenting software frames. The asset directory
+    /// URL must end in a slash and contain webgpu.js and oruto-shaders.json. Only one request or
+    /// live device is allowed. The callback receives null on failure or a ten-second timeout
+    /// and is suppressed after close. Request a full repaint on redraw and after changing devices.
+    ///
+    /// Software presentation remains available while retrying. Changing context types replaces the
+    /// DOM canvas, preserving its attributes and Oruto input. Failed retries leave the canvas intact.
     public void requestWebGpu(String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
         host.checkThread();
         if (closed || window.lifecycleState() == SurfaceLifecycleState.CLOSED
-                || gpu != null || output != null) {
-            throw new IllegalStateException("WebGPU requires a fresh canvas");
+                || (gpu != null && !gpu.isClosed())) {
+            throw new IllegalStateException("Canvas closed or WebGPU already requested");
         }
-        gpu = new WasmWebGpu(window, element, Objects.requireNonNull(baseUrl),
-                Objects.requireNonNull(ready), Objects.requireNonNull(redraw));
+        Objects.requireNonNull(ready);
+        // Validate the next device offscreen so the current canvas stays interactive on failure.
+        boolean replace = output != null || gpu != null;
+        var target = replace ? cloneCanvas(element) : element;
+        gpu = new WasmWebGpu(window, target, Objects.requireNonNull(baseUrl), device -> {
+            if (device != null && replace) {
+                replaceCanvas(target);
+                output = null;
+                window.releaseSoftwareFrames();
+            }
+            ready.accept(device);
+        }, Objects.requireNonNull(redraw));
         window.bindGpu(gpu);
     }
 
@@ -131,9 +143,7 @@ public final class WasmCanvas implements AutoCloseable {
                 gpu.close();
                 // A DOM canvas cannot switch from a WebGPU context to a 2D context.
                 if (!supportsSoftware(element)) {
-                    detach.invoke();
-                    element = WasmIme.replaceCanvas(ime.binding);
-                    detach = listen(element, ime.binding, this::dispatch);
+                    replaceCanvas(cloneCanvas(element));
                 }
             }
             output = createOutput(element);
@@ -194,6 +204,18 @@ public final class WasmCanvas implements AutoCloseable {
     /// Schedules exactly one tick without passing the browser timestamp to Runnable.
     @JS(args = {"tick"}, value = "requestAnimationFrame(() => tick());")
     private static native void schedule(Runnable tick);
+
+    /// Creates a detached canvas without inheriting the previous graphics context.
+    @JS(args = {"canvas"}, value = "return canvas.cloneNode(true);")
+    private static native JSObject cloneCanvas(JSObject canvas);
+
+    /// Moves input and sizing observers with the new presentation context.
+    private void replaceCanvas(JSObject next) {
+        detach.invoke();
+        WasmIme.replaceCanvas(ime.binding, next);
+        element = next;
+        detach = listen(element, ime.binding, this::dispatch);
+    }
 
     /// A failed adapter request normally leaves the original canvas unclaimed.
     @JS.Coerce
