@@ -8,6 +8,7 @@ import cloud.oruto.spi.host.PlatformHostProvider;
 import cloud.oruto.spi.host.RemoteEndpointCapability;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,56 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class OrutoDemoMain {
+    /// Command-line usage for the packaged JAR and native launcher.
+    private static final String HELP = """
+            Usage: oruto-demo [options]
+                   java -jar oruto-demo-all.jar [options]
+
+            With no options, open the gallery on the native desktop if available,
+            otherwise serve it in a browser.
+
+            General:
+              --help                           Print this help and exit.
+              --platform=<name>                auto (default), native-only, win32, macos,
+                                               xdg, web, or headless (for PDF export).
+              --xdg-backend=<name>             auto (default), wayland, or x11.
+              --backend=<name>                 auto (default), cpu, d3d11, vulkan, metal,
+                                               opengl, or gles.
+              --devtools                       Open developer tools on startup.
+              --smoke                          Run a smoke test and exit.
+
+            Browser:
+              --web-mode=<mode>                auto (default), webgpu, webgl2, or raster.
+              --web-host=<host>                Bind address (default 127.0.0.1).
+              --web-port=<port>                TCP port (default 0 for an available port).
+              --web-unix-socket=<path>         Listen on a Unix socket instead of TCP.
+              --web-allowed-origins=<list>     Comma-separated allowed origins.
+              --web-no-auth                    Disable token authentication.
+
+            Native window mirroring:
+              --mirror-web[=mode]              Stream to a browser in interactive (default)
+                                               or observe mode.
+              --mirror-host=<ip>               Bind address (default 127.0.0.1).
+              --mirror-port=<port>             TCP port (default 0 for an available port).
+              --mirror-allowed-origins=<list>  Comma-separated allowed origins.
+
+            Gallery export:
+              --preview=<file>                 Save a PNG preview and exit.
+              --export-pdf=<file>              Save a PDF and exit. Use --platform=headless
+                                               to export without a display.
+              --preview-page=<index>           Zero-based gallery page (default 0).
+              --preview-theme=<theme>          light, dark, or high-contrast.
+              --preview-font=<family>          UI font family for the export.
+
+            Windowless animation (choose one output):
+              --export-frames=<dir>            Write numbered PNG frames.
+              --spout-sender=<name>            Stream via Spout2 (64-bit Windows).
+              --export-size=<width>x<height>   Frame size in pixels (default 640x360).
+              --export-count=<count>           PNG frame count (default 3). Spout2 streams
+                                               continuously unless --smoke is set.
+              --transparent                    Use a transparent background.
+            """;
+
     /// Entry point only.
     private OrutoDemoMain() {}
 
@@ -103,8 +154,12 @@ public final class OrutoDemoMain {
         return null;
     }
 
-    /// Delegates policy to the application, leaving provider discovery side-effect free.
+    /// Prints help before processing other options, or launches the requested demo.
     public static void main(String @Unmodifiable [] args) throws IOException {
+        if (Arrays.asList(args).contains("--help")) {
+            System.out.print(HELP);
+            return;
+        }
         if (HeadlessOutputRunner.run(args)) return;
         String platform = "auto", backend = "auto", webMode = "auto", xdgBackend = "auto";
         @Nullable Path preview = null;
@@ -141,7 +196,7 @@ public final class OrutoDemoMain {
             else if (arg.startsWith("--mirror-port=")) mirrorPort = Integer.parseInt(arg.substring(14));
             else if (arg.startsWith("--mirror-host=")) mirrorHost = arg.substring(14);
             else if (arg.startsWith("--mirror-allowed-origins=")) {
-                mirrorAllowedOrigins = java.util.Arrays.stream(arg.substring(25).split(","))
+                mirrorAllowedOrigins = Arrays.stream(arg.substring(25).split(","))
                         .map(String::strip).filter(s -> !s.isEmpty())
                         .collect(Collectors.toUnmodifiableSet());
             }
