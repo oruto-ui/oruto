@@ -55,7 +55,7 @@ final class OverviewPage {
     static Widget build(GalleryState state, Consumer<@Nullable Locale> selectLocale,
                         ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker) {
         var m = state.messages();
-        var hero = buildHero(state);
+        var hero = buildHero(state, m.ovOpenGraphics(), GalleryState.PAGE_GRAPHICS);
         var quickBar = buildQuickBar(state, selectLocale, activeFontPicker, openFontPicker);
 
         var roomsHeader = GalleryComponents.sectionHeader(m.ovShowcaseTitle(), null, null);
@@ -85,8 +85,23 @@ final class OverviewPage {
                 .children(hero, quickBar, roomsHeader, row1, row2, row3, row4);
     }
 
+    /// Shows only destinations available in the single-canvas application.
+    static Widget browser(GalleryState state) {
+        var m = state.messages();
+        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                buildHero(state, m.navCharts(), GalleryState.PAGE_CHARTS),
+                GalleryComponents.sectionHeader(m.ovShowcaseTitle(), null, null),
+                roomCard(state, GalleryState.PAGE_CONTROLS, GalleryIcons.Icon.CONTROLS,
+                        m.navControls(), m.ovCardControls(), null, GalleryComponents.Tone.ACCENT),
+                roomCard(state, GalleryState.PAGE_COLLECTIONS, GalleryIcons.Icon.COLLECTIONS,
+                        m.navCollections(), m.ovCardCollections(), m.itemCount(GalleryState.CATALOG_SIZE),
+                        GalleryComponents.Tone.POSITIVE),
+                roomCard(state, GalleryState.PAGE_CHARTS, GalleryIcons.Icon.CHARTS,
+                        m.navCharts(), m.chSubtitle(), null, GalleryComponents.Tone.ACCENT));
+    }
+
     /// Builds the compact Spectrum 2 hero banner with animated ambient background and action controls.
-    private static Widget buildHero(GalleryState state) {
+    private static Widget buildHero(GalleryState state, String secondaryLabel, int secondaryPage) {
         var m = state.messages();
         var title = TextWidget.of(m.ovTitle()).maxLines(1)
                 .style(s -> s.fontSize(26f).fontWeight(700).foreground(Color.WHITE));
@@ -104,7 +119,7 @@ final class OverviewPage {
         var controlsBtn = ActionButton.of(m.ovExploreControls(), () -> state.page.set(GalleryState.PAGE_CONTROLS))
                 .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.OUTLINE).size(ControlSize.M);
 
-        var graphicsBtn = ActionButton.of(m.ovOpenGraphics(), () -> state.page.set(GalleryState.PAGE_GRAPHICS))
+        var secondary = ActionButton.of(secondaryLabel, () -> state.page.set(secondaryPage))
                 .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.QUIET).size(ControlSize.M);
 
         var heroTheme = Theme.dynamic(Signal.computed(() -> {
@@ -114,7 +129,7 @@ final class OverviewPage {
         }));
         var actions = new EnvironmentProvider(Environment.empty().with(Theme.KEY, heroTheme),
                 Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(motionBtn, controlsBtn, graphicsBtn));
+                        .children(motionBtn, controlsBtn, secondary));
 
         var leftBlock = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.START)
                 .children(title, subtitle);

@@ -37,6 +37,53 @@ dependencies {
     }
 }
 
+// The browser uses the gallery classes and portable dependencies without native runtime providers.
+val galleryClasses = sourceSets.main.get().output.classesDirs
+val wasm = sourceSets.create("wasm") {
+    compileClasspath += galleryClasses
+    runtimeClasspath += galleryClasses
+}
+configurations.named(wasm.implementationConfigurationName) {
+    extendsFrom(configurations.implementation.get())
+}
+dependencies {
+    add(wasm.implementationConfigurationName, project(":examples:wasm"))
+    add(wasm.compileOnlyConfigurationName, libs.jetbrains.annotations)
+}
+
+tasks.check { dependsOn(wasm.classesTaskName) }
+
+val buildWebImage = tasks.register<BuildWebImageTask>("buildWebImage") {
+    group = "distribution"
+    description = "Compile the browser-local gallery using GraalVM Web Image."
+    classpath.from(wasm.runtimeClasspath)
+    mainClass.set("org.glavo.oruto.example.gallery.WasmGallery")
+    extraArgs.addAll("--add-modules", "org.graalvm.webimage.api")
+    extraArgs.add("--initialize-at-build-time=org.glavo.oruto.text.unicode,org.glavo.oruto.font.TableTag")
+    imageName.set("oruto-gallery")
+    outputDir.set(layout.buildDirectory.dir("web-image"))
+}
+
+val webDist = tasks.register<Sync>("webDist") {
+    group = "distribution"
+    description = "Assemble the browser-local gallery in build/web."
+    from(buildWebImage)
+    from("src/wasm/web")
+    from("src/main/resources/org/glavo/oruto/example/gallery/fonts") {
+        include("NotoSansMongolian-Regular.ttf", "OFL.txt")
+    }
+    into(layout.buildDirectory.dir("web"))
+}
+
+tasks.register<Exec>("browserSmoke") {
+    group = "verification"
+    description = "Exercise the Web Image gallery in headless Chromium."
+    dependsOn(webDist)
+    workingDir(layout.buildDirectory.dir("web"))
+    commandLine("node", rootProject.file("examples/wasm/src/test/browser/smoke.mjs"), ".",
+        "oruto-gallery", file("src/test/browser/probe.js"))
+}
+
 val galleryClass = "org.glavo.oruto.example.gallery.OrutoGalleryMain"
 val galleryPath = files(tasks.jar, configurations.runtimeClasspath)
 val shadowJar = tasks.register<ShadowJar>("shadowJar") {

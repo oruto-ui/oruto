@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Oruto Gallery · WebAssembly</title>
+    <style>
+        body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; color: #142045; background: #f7f8fb; }
+        canvas { display: block; width: 100%; height: 100dvh; min-width: 980px; min-height: 600px; touch-action: none; }
+        canvas:focus { outline: none; }
+        output { position: fixed; inset: 0; display: none; place-content: center; gap: 12px; text-align: center; }
+        output strong { font-size: 1.75rem; letter-spacing: -.04em; }
+        output progress { width: 100%; accent-color: #3259d5; }
+        canvas[width="1"] + output { display: grid; }
+    </style>
+</head>
+<body>
+<canvas id="oruto" tabindex="0" width="1" height="1" role="application" aria-label="Oruto Gallery"></canvas>
+<output><strong>Oruto Gallery</strong><progress aria-label="Loading gallery"></progress></output>
+<script src="oruto-gallery.js"></script>
+</body>
+</html>
