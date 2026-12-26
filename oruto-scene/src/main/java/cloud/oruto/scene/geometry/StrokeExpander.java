@@ -145,10 +145,20 @@ public final class StrokeExpander implements LineSegmentSink {
         if (count > Integer.MAX_VALUE - 3) throw new IllegalArgumentException("Arc exceeds segment range");
         if (angle == Math.PI * 2) count = (count + 3) & ~3;
         else if (angle == Math.PI) count = (count + 1) & ~1;
-        double start = Math.atan2(ny, nx);
+        double cos = Math.cos(angle / count), sin = Math.sin(angle / count);
+        double u = nx, v = ny;
         for (int i = 1; i < count; i++) {
-            double theta = start - angle * i / count;
-            line(x + radius * Math.cos(theta), y + radius * Math.sin(theta));
+            double next = u * cos + v * sin;
+            v = v * cos - u * sin;
+            u = next;
+            if ((i & 255) == 0) {
+                // Bound roundoff even for very large caps at subpixel tolerance.
+                double theta = angle * i / count;
+                double c = Math.cos(theta), s = Math.sin(theta);
+                u = nx * c + ny * s;
+                v = ny * c - nx * s;
+            }
+            line(x + radius * u, y + radius * v);
         }
     }
 
@@ -169,7 +179,14 @@ public final class StrokeExpander implements LineSegmentSink {
                 line(x, y);
             }
         } else if (style.join() == LineJoin.ROUND && dot < 1) {
-            arc(x, y, u, v, Math.acos(Math.max(-1, dot)));
+            double angle = Math.acos(Math.max(-1, dot));
+            if (angle <= 2 * step && dot > -0.5) {
+                // A single intermediate sample lies on the normalized angle bisector.
+                double scale = radius / Math.sqrt(2 + 2 * dot);
+                line(x + (u + nx) * scale, y + (v + ny) * scale);
+            } else {
+                arc(x, y, u, v, angle);
+            }
         } else if (style.join() == LineJoin.MITER && dot > -1
                 && 2 / (1 + dot) <= (double) style.miterLimit() * style.miterLimit()) {
             double scale = radius / (1 + dot);
