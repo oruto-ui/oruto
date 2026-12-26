@@ -1,13 +1,12 @@
 package cloud.oruto.render.cpu;
 
-import cloud.oruto.scene.SubpixelLayout;
-import cloud.oruto.scene.GlyphHintingMode;
-
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.IntRect;
 import cloud.oruto.base.geometry.Rect;
 import cloud.oruto.render.cpu.internal.tile.TilePipeline;
 import cloud.oruto.scene.DisplayList;
+import cloud.oruto.scene.GlyphHintingMode;
+import cloud.oruto.scene.SubpixelLayout;
 import cloud.oruto.scene.raster.RasterWorkers;
 import cloud.oruto.scene.tree.Scene;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -20,8 +19,9 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class CpuRenderer {
-    /// Reusable high-water workspaces.
+    /// Requested physical channel layout, preserved across scratch resets.
     private SubpixelLayout order = SubpixelLayout.NONE;
+    /// Requested grid fitting, preserved across scratch resets.
     private GlyphHintingMode hinting = GlyphHintingMode.NONE;
     /// Requested maximum concurrency including the caller.
     private final int parallelism;

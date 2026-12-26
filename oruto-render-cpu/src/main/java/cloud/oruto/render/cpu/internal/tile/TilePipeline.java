@@ -1,8 +1,5 @@
 package cloud.oruto.render.cpu.internal.tile;
 
-import cloud.oruto.scene.SubpixelLayout;
-import cloud.oruto.scene.GlyphHintingMode;
-
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.IntRect;
 import cloud.oruto.base.geometry.Rect;
@@ -11,6 +8,8 @@ import cloud.oruto.render.cpu.ImageView;
 import cloud.oruto.render.cpu.RenderResources;
 import cloud.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import cloud.oruto.scene.DisplayList;
+import cloud.oruto.scene.GlyphHintingMode;
+import cloud.oruto.scene.SubpixelLayout;
 import cloud.oruto.scene.raster.RasterWorkers;
 import cloud.oruto.scene.tree.Scene;
 import java.util.Objects;

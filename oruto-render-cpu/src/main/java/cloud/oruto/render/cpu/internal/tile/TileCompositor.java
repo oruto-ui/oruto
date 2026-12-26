@@ -1,12 +1,11 @@
 package cloud.oruto.render.cpu.internal.tile;
 
-import cloud.oruto.scene.SubpixelLayout;
-
 import cloud.oruto.base.color.Color;
 import cloud.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import cloud.oruto.render.cpu.internal.sdf.Sdf;
 import cloud.oruto.scene.BlendMode;
 import cloud.oruto.scene.OpticalGlassSpec;
+import cloud.oruto.scene.SubpixelLayout;
 import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
 import java.util.Objects;

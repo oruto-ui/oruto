@@ -1,7 +1,5 @@
 package cloud.oruto.core.font;
 
-import cloud.oruto.scene.GlyphColorResolver;
-import org.jetbrains.annotations.*;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.resource.FontResourceId;
 import cloud.oruto.base.resource.ImageResourceId;
@@ -13,9 +11,11 @@ import cloud.oruto.font.color.GlyphBitmapFormat;
 import cloud.oruto.image.*;
 import cloud.oruto.render.cpu.*;
 import cloud.oruto.scene.DisplayList;
+import cloud.oruto.scene.GlyphColorResolver;
 import cloud.oruto.scene.PathSink;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.*;
 
 /// Font resources shared by CPU, GPU and remote render workers.
 @NotNullByDefault
@@ -142,6 +142,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         return resolve(id, gid, size, foreground, VariationCoordinates.DEFAULT);
     }
 
+    /// Resolves colored artwork at the same design coordinates as the outline.
     @Override public synchronized @Nullable DisplayList resolve(FontResourceId id, int gid, float size,
                                                                Color foreground, VariationCoordinates coords) {
         @Nullable var face = faces.get(id);
@@ -195,6 +196,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         images.clear();
     }
 
+    /// Supplies the selected face's vertical alignment targets in device pixels.
     @Override public void beginHinting(FontResourceId id, float ppem, float baseline,
                                        cloud.oruto.scene.GlyphBlueZones lines) {
         @Nullable var face = faces.get(id);

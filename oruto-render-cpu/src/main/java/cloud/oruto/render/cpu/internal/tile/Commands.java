@@ -1,31 +1,32 @@
 package cloud.oruto.render.cpu.internal.tile;
 
-import cloud.oruto.scene.SubpixelLayout;
-import cloud.oruto.scene.GlyphHintingMode;
-
-import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.color.Color;
 import cloud.oruto.base.geometry.Rect;
-import cloud.oruto.base.resource.GlyphRun;
+import cloud.oruto.base.geometry.RoundedRect;
+import cloud.oruto.base.resource.ExternalSurfaceId;
 import cloud.oruto.base.resource.GlyphOrientation;
+import cloud.oruto.base.resource.GlyphRun;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.render.cpu.CpuRenderTarget;
 import cloud.oruto.render.cpu.ImageView;
 import cloud.oruto.render.cpu.RenderResources;
 import cloud.oruto.render.cpu.internal.sdf.Sdf;
-import cloud.oruto.scene.strips.LineBuffer;
-import cloud.oruto.scene.strips.StripRasterizer;
 import cloud.oruto.scene.BlendMode;
 import cloud.oruto.scene.Brush;
 import cloud.oruto.scene.DisplayList;
 import cloud.oruto.scene.FillRule;
+import cloud.oruto.scene.GlyphHintingMode;
 import cloud.oruto.scene.ImageSampling;
+import cloud.oruto.scene.OpticalGlassSpec;
 import cloud.oruto.scene.Path;
 import cloud.oruto.scene.SolidBrush;
 import cloud.oruto.scene.Stroke;
+import cloud.oruto.scene.SubpixelLayout;
 import cloud.oruto.scene.TriangleMesh;
 import cloud.oruto.scene.geometry.PathFlattener;
 import cloud.oruto.scene.geometry.StrokeExpander;
+import cloud.oruto.scene.strips.LineBuffer;
+import cloud.oruto.scene.strips.StripRasterizer;
 import cloud.oruto.scene.tree.SceneNode;
 import java.util.Arrays;
 import java.util.Objects;
@@ -59,6 +60,14 @@ final class Commands extends CommandTable {
     @Nullable GlyphMasks glyphs;
     /// True when the active font catalog opts in to reuse.
     private boolean cacheGlyphs;
+    /// Requested grid-fitting mode for upright glyphs.
+    GlyphHintingMode hinting = GlyphHintingMode.NONE;
+    /// Physical channel layout for this frame, disabled for transparent clears.
+    SubpixelLayout order = SubpixelLayout.NONE;
+    /// Root scale used for the text rendering thresholds.
+    private float displayScale;
+    /// Isolated layers require scalar glyph coverage.
+    private int isolation;
     /// Curve workspace.
     private final PathFlattener flat = new PathFlattener();
     /// Stroke workspace.
@@ -142,7 +151,7 @@ final class Commands extends CommandTable {
     }
 
     /// Reserves neighboring samples for the entire lens footprint.
-    @Override public void drawOpticalGlass(cloud.oruto.base.geometry.RoundedRect bounds, cloud.oruto.scene.OpticalGlassSpec spec) {
+    @Override public void drawOpticalGlass(RoundedRect bounds, OpticalGlassSpec spec) {
         var r = bounds.bounds();
         var radii = bounds.normalizedRadii();
         int i = box(GLASS, r.x(), r.y(), r.width(), r.height(), radii.topLeft(), radii.topRight(),
@@ -157,7 +166,7 @@ final class Commands extends CommandTable {
         // Each fractional pass can reach one whole texel beyond its truncated radius.
         double reach = Math.ceil((double) bend + dispersion);
         if (blur > 0.05f) {
-            for (float weight : cloud.oruto.scene.OpticalGlassSpec.glassBlurSchedule(blur))
+            for (float weight : OpticalGlassSpec.glassBlurSchedule(blur))
                 reach += Math.ceil(blur * weight);
         }
         radius[i] = (int) Math.min(Math.max(width, height), reach);
@@ -540,7 +549,7 @@ final class Commands extends CommandTable {
     }
 
     /// Uses ordinary image filtering and clip coverage.
-    @Override public void drawExternalSurface(ExternalSurfaceId id, long revision, cloud.oruto.base.geometry.Rect destination,
+    @Override public void drawExternalSurface(ExternalSurfaceId id, long revision, Rect destination,
                              ImageSampling sampling, float opacity) {
         if (!visible(destination, 0, 0, 0)) return;
         image(resources.externals().resolve(id), destination.x(), destination.y(), destination.width(),
@@ -628,9 +637,4 @@ final class Commands extends CommandTable {
             }
         }
     }
-
-    GlyphHintingMode hinting = GlyphHintingMode.NONE;
-    SubpixelLayout order = SubpixelLayout.NONE;
-    private float displayScale;
-    private int isolation;
 }

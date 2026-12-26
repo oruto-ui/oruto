@@ -1,8 +1,5 @@
 package cloud.oruto.render.cpu.tests;
 
-import org.jetbrains.annotations.*;
-import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
 import cloud.oruto.base.color.*;
 import cloud.oruto.base.geometry.*;
 import cloud.oruto.base.resource.*;
@@ -10,9 +7,14 @@ import cloud.oruto.render.cpu.*;
 import cloud.oruto.scene.*;
 import cloud.oruto.scene.tree.*;
 import java.lang.foreign.MemorySegment;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
+/// Checks channel order, grid fitting and scalar coverage on translucent destinations.
 @NotNullByDefault
 final class DualSourceLcdRenderTest {
+    /// Emits a vertical stem with fractional top and bottom edges.
     private static boolean stem(FontResourceId id, int glyph, float size, PathSink sink) {
         sink.moveTo(0, -.25f);
         sink.lineTo(0, -8.25f);
@@ -22,16 +24,19 @@ final class DualSourceLcdRenderTest {
         return true;
     }
 
+    /// Positions a single white stem at a quarter-pixel phase.
     private static DisplayList tape() {
         var run = GlyphRun.of(new FontResourceId(1), 12, new int[]{1}, new float[]{0}, new float[]{0},
                 new Rect(0, -12, 12, 12));
         return DisplayList.record(c -> c.drawGlyphRun(run, 4.25f, 12, Brush.solid(Color.WHITE)));
     }
 
+    /// Renders the test stem on the requested backdrop.
     private static byte[] render(SubpixelLayout order, GlyphHintingMode hint, float scale, Color clear) {
         return render(order, hint, scale, clear, tape());
     }
 
+    /// Returns premultiplied linear RGBA bytes with the selected text settings.
     private static byte[] render(SubpixelLayout order, GlyphHintingMode hint, float scale, Color clear, DisplayList tape) {
         var renderer = new CpuRenderer();
         renderer.configureText(order, hint);
@@ -68,6 +73,7 @@ final class DualSourceLcdRenderTest {
         }
     }
 
+    /// Reversing the layout swaps red and blue only where LCD filtering is enabled.
     @Test void channelsAndFallback() {
         var rgb = render(SubpixelLayout.RGB_HORIZONTAL, GlyphHintingMode.NONE, 1, Color.BLACK);
         var bgr = render(SubpixelLayout.BGR_HORIZONTAL, GlyphHintingMode.NONE, 1, Color.BLACK);
@@ -96,6 +102,7 @@ final class DualSourceLcdRenderTest {
         }
     }
 
+    /// Vertical fitting is limited to low display scales.
     @Test void verticalHinting() {
         int edge = (3 * 32 + 5) * 4;
         var raw = render(SubpixelLayout.NONE, GlyphHintingMode.NONE, 1, Color.BLACK);
@@ -106,6 +113,7 @@ final class DualSourceLcdRenderTest {
                 render(SubpixelLayout.RGB_HORIZONTAL, GlyphHintingMode.AUTO_VERTICAL, 2, Color.BLACK));
     }
 
+    /// Rotation, isolation and vertical layout require scalar coverage.
     @Test void opaqueAndIsolatedInk() {
         var run = GlyphRun.of(new FontResourceId(1), 12, new int[]{1}, new float[]{0}, new float[]{0},
                 new Rect(0, -12, 12, 12));

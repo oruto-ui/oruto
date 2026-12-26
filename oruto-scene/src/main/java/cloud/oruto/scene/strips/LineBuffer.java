@@ -59,7 +59,9 @@ public final class LineBuffer implements LineSegmentSink, cloud.oruto.scene.Glyp
         y1[size++] = by;
     }
 
+    /// Pending stem and blue-zone constraints for the current glyph.
     private final VerticalAutoHinter hinter = new VerticalAutoHinter();
+    /// Whether vertical grid fitting was requested for this batch.
     private boolean hint;
 
     /// Captures stem candidates before horizontal edges are culled.
