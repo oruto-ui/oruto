@@ -136,6 +136,18 @@ public abstract class SceneTraversal implements DisplayListSink {
             z *= factor;
         }
         flat.moveTo(l+u, t);
+        if (pad < 0) {
+            // Opposite winding lets the interior subtract coverage within the same pixel.
+            if (u > 0) flat.cubicTo(l+u-k*u, t, l, t+u-k*u, l, t+u);
+            flat.lineTo(l, bottomEdge-z);
+            if (z > 0) flat.cubicTo(l, bottomEdge-z+k*z, l+z-k*z, bottomEdge, l+z, bottomEdge);
+            flat.lineTo(r-s, bottomEdge);
+            if (s > 0) flat.cubicTo(r-s+k*s, bottomEdge, r, bottomEdge-s+k*s, r, bottomEdge-s);
+            flat.lineTo(r, t+v);
+            if (v > 0) flat.cubicTo(r, t+v-k*v, r-v+k*v, t, r-v, t);
+            flat.closePath();
+            return;
+        }
         flat.lineTo(r-v, t);
         if (v > 0) flat.cubicTo(r-v+k*v, t, r, t+v-k*v, r, t+v);
         flat.lineTo(r, bottomEdge-s);

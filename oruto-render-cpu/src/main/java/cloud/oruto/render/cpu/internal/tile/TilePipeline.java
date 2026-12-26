@@ -212,7 +212,8 @@ public final class TilePipeline {
                     Math.abs(t.a[i]), Math.abs(t.e[i]), distance);
         }
         distance = Math.abs(distance) - t.border[i]*0.5;
-        return Sdf.cover(0.5 - distance*t.scale[i]);
+        // Both edges can cross the same pixel when the border is narrower than a pixel.
+        return Math.min(t.border[i] * t.scale[i], Sdf.cover(0.5 - distance * t.scale[i]));
     }
 
     /// Subtracts the original box for outer shadows and confines inner shadows to it.

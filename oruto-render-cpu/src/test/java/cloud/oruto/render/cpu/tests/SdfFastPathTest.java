@@ -1,6 +1,7 @@
 package cloud.oruto.render.cpu.tests;
 
 import cloud.oruto.base.color.Color;
+import cloud.oruto.base.geometry.Affine;
 import cloud.oruto.base.geometry.CornerRadii;
 import cloud.oruto.base.geometry.Point;
 import cloud.oruto.base.geometry.Rect;
@@ -41,6 +42,22 @@ class SdfFastPathTest {
         assertEquals(0, sum/255.0, 1);
         var edge = render(DisplayList.record(c -> c.strokeRoundedRect(box, 4, WHITE)));
         for (int x = 8; x < 16; x++) assertEquals(x >= 10 && x < 14 ? 255 : 0, alpha(edge, x, 30));
+    }
+
+    /// Thin borders retain their coverage when both edges fall inside one pixel.
+    @Test
+    void subpixelBorders() {
+        var box = RoundedRect.of(10.5f, 5.5f, 20, 20, 3);
+        for (float width : new float[]{0.125f, 0.25f, 0.5f, 1f}) {
+            var direct = render(DisplayList.record(c -> c.strokeRoundedRect(box, width, WHITE)));
+            var skew = render(DisplayList.record(c -> c.withTransform(Affine.skew(1e-6f, 0),
+                    v -> v.strokeRoundedRect(box, width, WHITE))));
+            for (byte[] data : new byte[][]{direct, skew}) {
+                assertEquals(Math.round(255 * width), alpha(data, 10, 15), 1);
+                assertEquals(Math.round(255 * width), alpha(data, 20, 5), 1);
+                assertEquals(0, alpha(data, 20, 15));
+            }
+        }
     }
 
     /// Shadows respect the original silhouette even at partial card opacity.
