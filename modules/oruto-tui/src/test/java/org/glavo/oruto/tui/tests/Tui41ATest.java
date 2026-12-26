@@ -11,6 +11,7 @@ import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.core.widgets.VirtualList;
 import org.glavo.oruto.scene.Brush;
@@ -44,7 +45,6 @@ import org.glavo.oruto.widgets.Checkbox;
 import org.glavo.oruto.widgets.ProgressBar;
 import org.glavo.oruto.widgets.TextField;
 import org.glavo.oruto.widgets.ToggleSwitch;
-import org.glavo.oruto.widgets.theme.Theme;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -251,10 +251,10 @@ class Tui41ATest {
                 var root = Column.create()
                         .style(s -> s.fontSize(TuiMetrics.CELL_HEIGHT_PX))
                         .children(button, checkbox, toggle, progress, field, list);
-                var env = org.glavo.oruto.core.environment.Environment.empty()
-                        .with(Theme.KEY, theme)
+                var env = theme.environment()
                         .with(TextWidget.FONTS, fontChain);
                 session.mount(root, env);
+                assertEquals(theme.palette().textPrimary(), list.presented(StyleKey.FOREGROUND));
 
                 String initialFrame = transport.lastFrameUtf8();
                 screen.feed(initialFrame);

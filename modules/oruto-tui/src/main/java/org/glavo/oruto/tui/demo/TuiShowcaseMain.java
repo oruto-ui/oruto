@@ -10,7 +10,6 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -78,8 +77,7 @@ public final class TuiShowcaseMain {
                 session.setBackgroundColor(theme.palette().canvas());
                 session.setCloseHandler(() -> host.eventLoop().requestExit());
 
-                var env = Environment.empty()
-                        .with(Theme.KEY, theme)
+                var env = theme.environment()
                         .with(TextWidget.FONTS, fontChain);
                 session.mount(buildApp(theme), env);
                 host.eventLoop().runLoop();
