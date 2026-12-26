@@ -120,9 +120,15 @@ public final class MacosObjc {
         static {
             var linker = Linker.nativeLinker();
             var symbols = linker.defaultLookup().or(SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global()));
-            for (var name : List.of("Foundation","CoreGraphics","CoreFoundation","QuartzCore","AppKit","Carbon","IOKit","GameController"))
+            for (var name : List.of("Foundation","CoreGraphics","CoreFoundation","QuartzCore","AppKit","Carbon","IOKit"))
                 symbols = symbols.or(SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name
                         + ".framework/" + name, Arena.global()));
+            try {
+                symbols = symbols.or(SymbolLookup.libraryLookup(
+                        "/System/Library/Frameworks/GameController.framework/GameController", Arena.global()));
+            } catch (IllegalArgumentException ignored) {
+                // Desktop services remain available without game controllers.
+            }
             SYMBOLS = symbols;
             FUNCTIONS.forEach((name, code) -> {
                 if (name.equals("CGDisplayCreateImage") || name.equals("CGWindowListCreateImage")

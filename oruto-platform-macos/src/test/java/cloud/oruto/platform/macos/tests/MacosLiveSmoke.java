@@ -8,6 +8,7 @@ import cloud.oruto.base.geometry.*;
 import java.util.*;
 
 import cloud.oruto.platform.macos.*;
+import cloud.oruto.platform.macos.internal.MacosVersion;
 import static org.junit.jupiter.api.Assertions.*;
 
 import cloud.oruto.core.UiRuntime;
@@ -15,6 +16,7 @@ import cloud.oruto.core.host.*;
 import cloud.oruto.core.widgets.Box;
 import cloud.oruto.render.cpu.CpuSurfacePresenter;
 import cloud.oruto.gpu.metal.MetalGpuHal;
+import cloud.oruto.gpu.metal.MetalGpuHalProvider;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 
@@ -30,11 +32,13 @@ public final class MacosLiveSmoke {
         try (var host=new MacosPlatformHost()) {
             host.setUncaughtUpcallHandler(errors::add);
             assertNotNull(host.queryCapability(SystemAppearanceCapability.class));
-            var controllers = Objects.requireNonNull(host.queryCapability(cloud.oruto.spi.controller.ControllerCapability.class));
-            controllers.setListener(new cloud.oruto.spi.controller.ControllerListener() {});
-            assertFalse(controllers.setRumble(-1, 1, 1, 10));
-            controllers.setListener(null);
-            assertTrue(controllers.connectedControllers().isEmpty());
+            @Nullable var controllers = host.queryCapability(cloud.oruto.spi.controller.ControllerCapability.class);
+            if (controllers != null) {
+                controllers.setListener(new cloud.oruto.spi.controller.ControllerListener() {});
+                assertFalse(controllers.setRumble(-1, 1, 1, 10));
+                controllers.setListener(null);
+                assertTrue(controllers.connectedControllers().isEmpty());
+            }
             var power = Objects.requireNonNull(host.queryCapability(cloud.oruto.spi.host.SystemPowerCapability.class));
             assertNotNull(power.currentPowerState());
             power.setListener(value -> assertNotNull(value));
@@ -63,7 +67,18 @@ public final class MacosLiveSmoke {
                          new ResourceLifecycleTracker(),RenderThreadingMode.INLINE)) {
                 session.mount(Box.create().width(60).height(32));
                 assertTrue(session.presentedCommitVersion()>0);
-                Objects.requireNonNull(w.queryCapability(TitlebarCapability.class)).setTitlebarMode(TitlebarMode.MERGED);
+                assertNotNull(w.queryCapability(SoftwarePresentCapability.class));
+                var version = MacosVersion.current();
+                if (!version.isAtLeast(10, 11)) assertNull(w.queryCapability(NativeHandleCapability.class));
+                var title = Objects.requireNonNull(w.queryCapability(TitlebarCapability.class));
+                title.setTitlebarMode(TitlebarMode.MERGED);
+                assertEquals(version.isAtLeast(10, 10) ? TitlebarMode.MERGED : TitlebarMode.SYSTEM, title.titlebarMode());
+                if (!version.isAtLeast(10, 10)) {
+                    assertNull(host.queryCapability(cloud.oruto.spi.tray.TrayCapability.class));
+                    assertNull(w.queryCapability(cloud.oruto.spi.a11y.AccessibilityCapability.class));
+                    assertFalse(Objects.requireNonNull(w.queryCapability(WindowBackdropCapability.class))
+                            .isBackdropSupported(WindowBackdrop.MICA));
+                }
                 Objects.requireNonNull(w.queryCapability(CursorCapability.class)).setCursor(CursorShape.TEXT);
                 var overlay=Objects.requireNonNull(w.queryCapability(OverlayCapability.class));
                 overlay.setClickThrough(true);
@@ -77,7 +92,9 @@ public final class MacosLiveSmoke {
                 session.commit();
                 assertEquals(SurfaceLifecycleState.ACTIVE,w.lifecycleState());
             }
-            try (var window=host.createWindow(descriptor); var gpu=MetalGpuHal.createDefault()) {
+            if (new MetalGpuHalProvider().isAvailable()) try (var window=host.createWindow(descriptor);
+                                                             var gpu=MetalGpuHal.createDefault()) {
+                assertNotNull(window.queryCapability(NativeHandleCapability.class));
                 var size=window.metrics().physicalSize();
                 try (var chain=gpu.createSwapchain(window,size.width(),size.height(),FramePacingConfig.DEFAULT);
                      var encoder=gpu.beginFrame()) {

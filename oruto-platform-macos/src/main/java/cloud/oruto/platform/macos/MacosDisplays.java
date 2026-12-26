@@ -37,7 +37,8 @@ final class MacosDisplays implements DisplayTopologyCapability {
                 var mapper = new MacosDisplayMapper(height);
                 float scale = (float)(double)msg("d",screen,"backingScaleFactor");
                 long id = number(ptr(ptr(screen,"deviceDescription"),"objectForKey:",str("NSScreenNumber")),"unsignedIntegerValue");
-                next.add(new DisplayInfo(id,text(ptr(screen,"localizedName")),i == 0,mapper.flip(frame),
+                var name = responds(screen, "localizedName") ? text(ptr(screen, "localizedName")) : "Display " + id;
+                next.add(new DisplayInfo(id,name,i == 0,mapper.flip(frame),
                         mapper.flip(rect(screen,"visibleFrame",a)),mapper.physical(frame,scale),scale));
             }
             if (screens.equals(next)) return;

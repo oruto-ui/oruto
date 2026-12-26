@@ -28,12 +28,14 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     final MacosPlatformHost host;
     /// Owned Objective-C objects and borrowed backing layer.
     final MemorySegment window, view, delegate, layer;
+    /// Only CAMetalLayer instances may be borrowed by a GPU swapchain.
+    private final boolean metalBacked;
     /// Stable native storage for aggregate callback results.
     final Arena lifetime = Arena.ofConfined();
     /// Text and pointer routing.
     final MacosInput input;
     /// Native semantic objects.
-    private final MacosAccessibility accessibility;
+    private final @Nullable MacosAccessibility accessibility;
     /// Retained CPU target.
     private final MacosPixels pixels;
     /// Current metrics.
@@ -89,15 +91,16 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
             set(createdView,"setWantsLayer:",true);
             send(createdWindow,"setContentView:",createdView);
             layer = ptr(createdView,"layer");
-            if (layer.address()==0 || (byte)msg("bp",layer,"isKindOfClass:",cls("CAMetalLayer"))==0)
-                throw new IllegalStateException("CAMetalLayer unavailable");
+            if (layer.address() == 0) throw new IllegalStateException("Backing layer unavailable");
+            var metalLayer = cls("CAMetalLayer");
+            metalBacked = metalLayer.address() != 0 && (byte) msg("bp", layer, "isKindOfClass:", metalLayer) != 0;
             createdDelegate = ptr(cls("OrutoWindowDelegate"),"new");
             if (createdDelegate.address()==0) throw new IllegalStateException("OrutoWindowDelegate allocation failed");
             window = createdWindow;
             view = createdView;
             delegate = createdDelegate;
             input = new MacosInput(this);
-            accessibility = new MacosAccessibility(this);
+            accessibility = MacosAccessibility.isSupported() ? new MacosAccessibility(this) : null;
             pixels = new MacosPixels(this);
             metrics = measure();
             MacosClasses.ROUTES.put(view.address(),this);
@@ -155,16 +158,17 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     SurfaceMetrics measure() {
         try (var a = Arena.ofConfined()) {
             var bounds = rect((MemorySegment)msg("R",view,"bounds",a));
-            float scale = (float)(double)msg("d",window,"backingScaleFactor");
-            msg("vd",layer,"setContentsScale:",(double)scale);
+            float scale = responds(window, "backingScaleFactor") ? (float)(double)msg("d",window,"backingScaleFactor") : 1f;
+            if (responds(layer, "setContentsScale:")) msg("vd",layer,"setContentsScale:",(double)scale);
             return new SurfaceMetrics(new Size(bounds.width(),bounds.height()),
                     new IntSize(Math.round(bounds.width()*scale),Math.round(bounds.height()*scale)),scale,Rect.EMPTY);
         }
     }
     /// Routes guarded native callbacks.
     Object dispatch(long receiver, String name, Object[] args) {
-        if (receiver!=view.address() && receiver!=delegate.address() || name.startsWith("accessibility")
-                || name.equals("isAccessibilityElement")) return accessibility.dispatch(receiver,name,args);
+        if (accessibility != null && (receiver!=view.address() && receiver!=delegate.address()
+                || name.startsWith("accessibility") || name.equals("isAccessibilityElement")))
+            return accessibility.dispatch(receiver,name,args);
         switch (name) {
             case "windowShouldClose:" -> { host.loop.post(listener::onCloseRequested); return (byte)0; }
             case "windowDidResize:", "windowDidChangeBackingProperties:" -> {
@@ -195,7 +199,8 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     /// Surface-local capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == ImeInputCapability.class) return type.cast(input.ime);
-        if (type == AccessibilityCapability.class) return type.cast(accessibility.bridge);
+        if (type == AccessibilityCapability.class) return accessibility == null ? null : type.cast(accessibility.bridge);
+        if (type == NativeHandleCapability.class && !metalBacked) return null;
         if (type == SoftwarePresentCapability.class) return type.cast(pixels);
         return type.isInstance(this) ? type.cast(this) : null;
     }
@@ -235,6 +240,10 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     }
     /// Updates the window's native decoration.
     @Override public void setTitlebarMode(TitlebarMode value) {
+        if (!responds(window, "setTitlebarAppearsTransparent:") || !responds(window, "setTitleVisibility:")) {
+            mode = TitlebarMode.SYSTEM;
+            return;
+        }
         mode = value;
         boolean merged = mode==TitlebarMode.MERGED;
         msg("vl",window,"setStyleMask:",merged ? style|32768L : style);
@@ -319,7 +328,7 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
                 transition(SurfaceLifecycleState.CLOSED);
             } finally {
                 listener = NONE;
-                accessibility.close();
+                if (accessibility != null) accessibility.close();
                 applyCursor(false);
                 send(center(),"removeObserver:",view);
                 send(window,"setDelegate:",NULL);

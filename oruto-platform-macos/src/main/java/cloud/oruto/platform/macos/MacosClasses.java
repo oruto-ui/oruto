@@ -79,7 +79,10 @@ final class MacosClasses {
                     }
                     if (name.equals("isFlipped") || name.equals("acceptsFirstResponder"))
                         return (byte)1;
-                    if (name.equals("makeBackingLayer")) return ptr(cls("CAMetalLayer"),"layer");
+                    if (name.equals("makeBackingLayer")) {
+                        var metalLayer = cls("CAMetalLayer");
+                        return ptr(metalLayer.address() != 0 ? metalLayer : cls("CALayer"), "layer");
+                    }
                     surface = ROUTES.get(receiver);
                     if (surface != null) return surface.dispatch(receiver,name,args);
                 } catch (Throwable ex) {
@@ -114,8 +117,8 @@ final class MacosClasses {
         call("objc_registerClassPair",observer);
         var view = subclass("NSView","OrutoContentView");
         call("class_addProtocol",view,lookup("objc_getProtocol","NSTextInputClient"));
-        methods(view,"bpp","isFlipped acceptsFirstResponder hasMarkedText isAccessibilityElement");
-        methods(view,"ppp","makeBackingLayer validAttributesForMarkedText accessibilityChildren");
+        methods(view,"bpp","isFlipped acceptsFirstResponder hasMarkedText");
+        methods(view,"ppp","makeBackingLayer validAttributesForMarkedText");
         methods(view,"vpp","unmarkText viewDidChangeEffectiveAppearance");
         methods(view,"vppp","mouseDown: mouseUp: mouseMoved: mouseDragged: rightMouseDown: rightMouseUp: "
                 + "rightMouseDragged: otherMouseDown: otherMouseUp: otherMouseDragged: mouseEntered: mouseExited: "
@@ -129,13 +132,24 @@ final class MacosClasses {
         methods(view,"lppP","characterIndexForPoint:");
         methods(view,"lppp","draggingEntered: draggingUpdated:");
         methods(view,"bppp","performDragOperation:");
-        methods(view,"pppP","accessibilityHitTest:");
+        boolean accessible = MacosAccessibility.isSupported();
+        if (accessible) {
+            methods(view,"bpp","isAccessibilityElement");
+            methods(view,"ppp","accessibilityChildren");
+            methods(view,"pppP","accessibilityHitTest:");
+        }
         call("objc_registerClassPair",view);
         var delegate = subclass("NSObject","OrutoWindowDelegate");
         methods(delegate,"bppp","windowShouldClose:");
         methods(delegate,"vppp","windowDidResize: windowDidChangeBackingProperties: windowDidBecomeKey: "
                 + "windowDidResignKey: windowDidMiniaturize: windowDidDeminiaturize:");
         call("objc_registerClassPair",delegate);
+        if (accessible) installAccessibility();
+        installed = true;
+    }
+
+    /// Registers semantic elements only when AppKit supplies their superclass.
+    private static void installAccessibility() {
         var ax = subclass("NSAccessibilityElement","OrutoAccessible");
         methods(ax,"ppp","accessibilityRole accessibilityLabel accessibilityValue accessibilityChildren accessibilityParent");
         methods(ax,"bpp","accessibilityPerformPress isAccessibilityFocused isAccessibilityEnabled "
@@ -146,6 +160,5 @@ final class MacosClasses {
         methods(ax,"pppl","accessibilityChildAtIndex:");
         methods(ax,"ppppll","accessibilityArrayAttributeValues:index:maxCount:");
         call("objc_registerClassPair",ax);
-        installed = true;
     }
 }

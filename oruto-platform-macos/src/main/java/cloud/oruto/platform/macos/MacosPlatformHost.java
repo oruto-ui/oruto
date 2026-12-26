@@ -90,7 +90,10 @@ public final class MacosPlatformHost implements PlatformHost {
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (closed) return null;
         if (type == cloud.oruto.spi.tray.TrayCapability.class) {
-            if (tray == null) tray = new MacosTray(this);
+            if (tray == null) {
+                if (!MacosTray.isSupported()) return null;
+                tray = new MacosTray(this);
+            }
             return type.cast(tray);
         }
         if (type == cloud.oruto.spi.shortcut.GlobalShortcutCapability.class) {
@@ -103,7 +106,8 @@ public final class MacosPlatformHost implements PlatformHost {
         }
         if (type == DisplayTopologyCapability.class) return type.cast(displays);
         if (type == cloud.oruto.spi.capture.ScreenCaptureCapability.class) return type.cast(new MacosScreenCapture(displays));
-        if (type == cloud.oruto.spi.controller.ControllerCapability.class) return type.cast(controllers);
+        if (type == cloud.oruto.spi.controller.ControllerCapability.class)
+            return MacosControllers.isSupported() ? type.cast(controllers) : null;
         if (type == SystemPowerCapability.class) return type.cast(desktop.power);
         return type.isInstance(desktop) ? type.cast(desktop) : null;
     }

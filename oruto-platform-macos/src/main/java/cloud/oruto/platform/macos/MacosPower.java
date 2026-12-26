@@ -26,7 +26,7 @@ final class MacosPower implements SystemPowerCapability {
     @Override public SystemPowerState currentPowerState() {
         try (var scope = pool()) {
             var process = ptr(cls("NSProcessInfo"), "processInfo");
-            boolean saver = (byte) msg("bp", process, "respondsToSelector:", sel("isLowPowerModeEnabled")) != 0
+            boolean saver = responds(process, "isLowPowerModeEnabled")
                     && flag(process, "isLowPowerModeEnabled");
             var info = (MemorySegment) call("IOPSCopyPowerSourcesInfo");
             if (info.address() == 0) return new SystemPowerState(PowerSource.UNKNOWN, -1, false, saver);

@@ -53,9 +53,13 @@ final class MacosDesktop implements DesktopLaunchCapability, ClipboardCapability
     /// Refreshes on workspace or view appearance notifications.
     void refresh() {
         var workspace = ptr(cls("NSWorkspace"),"sharedWorkspace");
-        var name = text(ptr(ptr(host.loop.app,"effectiveAppearance"),"name"));
-        var next = MacosAppearanceParser.parse(name,flag(workspace,"accessibilityDisplayShouldIncreaseContrast"),
-                flag(workspace,"accessibilityDisplayShouldReduceMotion"));
+        var name = responds(host.loop.app, "effectiveAppearance")
+                ? text(ptr(ptr(host.loop.app, "effectiveAppearance"), "name")) : "NSAppearanceNameAqua";
+        var next = MacosAppearanceParser.parse(name,
+                responds(workspace, "accessibilityDisplayShouldIncreaseContrast")
+                        && flag(workspace, "accessibilityDisplayShouldIncreaseContrast"),
+                responds(workspace, "accessibilityDisplayShouldReduceMotion")
+                        && flag(workspace, "accessibilityDisplayShouldReduceMotion"));
         if (!next.equals(appearance)) {
             appearance = next;
             if (listener != null) listener.accept(next);

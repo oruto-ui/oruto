@@ -24,6 +24,12 @@ final class MacosTray implements TrayCapability, AutoCloseable {
     /// Live item ownership.
     private final Set<Item> items = new HashSet<>();
 
+    /// Probes the instance method without adding an empty item to the status bar.
+    static boolean isSupported() {
+        var type = cls("NSStatusItem");
+        return type.address() != 0 && (byte) msg("bp", type, "instancesRespondToSelector:", sel("button")) != 0;
+    }
+
     /// Routes native callbacks to this host.
     MacosTray(MacosPlatformHost host) {
         this.host=host;
@@ -45,6 +51,7 @@ final class MacosTray implements TrayCapability, AutoCloseable {
             var item=new Item();
             items.add(item);
             try {
+                if (item.button.address() == 0) throw new UnsupportedOperationException("Status button unavailable");
                 item.setIcon(spec.icon());
                 item.setTooltip(spec.tooltip());
                 item.setMenu(spec.menu());
@@ -74,7 +81,7 @@ final class MacosTray implements TrayCapability, AutoCloseable {
         /// Retained status item.
         final MemorySegment status=ptr((MemorySegment)msg("pd",bar,"statusItemWithLength:",-1d),"retain");
         /// Borrowed button.
-        final MemorySegment button=ptr(status,"button");
+        final MemorySegment button = responds(status, "button") ? ptr(status, "button") : NULL;
         /// Retained menu.
         final MemorySegment menu=ptr(cls("NSMenu"),"new");
         /// Sender routes invalidated on rebuild.

@@ -41,7 +41,7 @@ final class MacosInput {
     }
     /// Extracts plain text from attributed or plain strings.
     private static String plain(MemorySegment value) {
-        return text((byte)msg("bp",value,"respondsToSelector:",sel("string"))!=0 ? ptr(value,"string") : value);
+        return text(responds(value, "string") ? ptr(value,"string") : value);
     }
     /// Returns native carriers matching each installed selector.
     Object dispatch(String name,Object[] args) {
@@ -152,7 +152,7 @@ final class MacosInput {
             if (action==HostPointerAction.ENTER || action==HostPointerAction.LEAVE)
                 surface.applyCursor(action==HostPointerAction.ENTER);
             if (name.equals("mouseDown:") && surface.titlebarMode()==TitlebarMode.MERGED && surface.hit!=null &&
-                    surface.hit.apply(x,y)==NonClientHitRegion.DRAG_AREA) {
+                    surface.hit.apply(x,y)==NonClientHitRegion.DRAG_AREA && responds(surface.window, "performWindowDragWithEvent:")) {
                 send(surface.window,"performWindowDragWithEvent:",event);
                 return;
             }

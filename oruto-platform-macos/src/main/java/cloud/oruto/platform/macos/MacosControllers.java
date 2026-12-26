@@ -30,6 +30,9 @@ final class MacosControllers implements ControllerCapability, AutoCloseable {
     /// Does not touch the framework before subscription.
     MacosControllers(MacosPlatformHost host) { this.host = host; }
 
+    /// Requires a controller class that can enumerate connected devices.
+    static boolean isSupported() { return responds(cls("GCController"), "controllers"); }
+
     /// Guards notification and timer callbacks.
     static void callback(long receiver, boolean tick) {
         @Nullable var service = ROUTES.get(receiver);
@@ -96,12 +99,12 @@ final class MacosControllers implements ControllerCapability, AutoCloseable {
     private void scan() {
         if (listener == null) return;
         var missing = new HashSet<>(pads.keySet());
-        var devices = ptr(cls("GCController"), "controllers");
+        var devices = optional(cls("GCController"), "controllers");
         long count = number(devices, "count");
         try {
             for (long i = 0; i < count && listener != null; i++) {
                 var device = (MemorySegment) msg("pl", devices, "objectAtIndex:", i);
-                if (missing.remove(device.address()) || ptr(device, "extendedGamepad").address() == 0) continue;
+                if (missing.remove(device.address()) || optional(device, "extendedGamepad").address() == 0) continue;
                 var pad = new Pad(++sequence, device);
                 pads.put(device.address(), pad);
                 listener.onConnected(pad.info);
@@ -126,7 +129,7 @@ final class MacosControllers implements ControllerCapability, AutoCloseable {
 
     /// Returns nil for properties introduced by later SDKs.
     private static MemorySegment optional(MemorySegment object, String key) {
-        return (byte) msg("bp", object, "respondsToSelector:", sel(key)) != 0 ? ptr(object, key) : NULL;
+        return responds(object, key) ? ptr(object, key) : NULL;
     }
 
     /// Positional order through GUIDE.

@@ -12,6 +12,9 @@ import static cloud.oruto.platform.macos.internal.MacosStructs.*;
 /// Native accessibility elements are created only for queried semantic nodes.
 @NotNullByDefault
 final class MacosAccessibility implements AutoCloseable {
+    /// Earlier AppKit releases have no element-based accessibility API.
+    static boolean isSupported() { return cls("NSAccessibilityElement").address() != 0; }
+
     /// Native view backing the tree.
     private final MacosSurface surface;
     /// Projection subscription.
@@ -71,7 +74,11 @@ final class MacosAccessibility implements AutoCloseable {
             }
             if (handler==null) return NULL;
             try (var a=Arena.ofConfined()) {
-                var p=msg("PP",surface.window,"convertPointFromScreen:",a,args[2]);
+                var point = (MemorySegment) args[2];
+                var p = responds(surface.window, "convertPointFromScreen:")
+                        ? (MemorySegment) msg("PP", surface.window, "convertPointFromScreen:", a, point)
+                        : ((MemorySegment) msg("RR", surface.window, "convertRectFromScreen:", a,
+                                box(a, at(point, 0), at(point, 1), 0, 0))).asSlice(0, POINT);
                 var q=(MemorySegment)msg("PPp",surface.view,"convertPoint:fromView:",a,p,NULL);
                 return element(handler.hitTest((float)at(q,0),(float)at(q,1)),null);
             }
