@@ -87,6 +87,44 @@ class ImageSamplingTest {
         }
     }
 
+    /// A one-to-one transfer ignores stored alpha, honors padded rows and stops at the crop edges.
+    @Test
+    void opaqueSubregion() {
+        int w = 79, h = 45, stride = 4 * w + 5;
+        var source = new byte[stride * h];
+        new java.util.Random(425).nextBytes(source);
+        var renderer = new CpuRenderer();
+        for (var space : new ColorSpace[]{ColorSpace.SRGB, ColorSpace.LINEAR_SRGB}) {
+            for (var layout : CpuPixelFormat.values()) {
+                var image = new ImageView(MemorySegment.ofArray(source), w, h, stride, layout, CpuAlphaMode.OPAQUE, space);
+                var resources = new RenderResources(id -> image, GlyphOutlineResolver.EMPTY);
+                var result = new byte[w * h * 4];
+                var dst = CpuRenderTarget.of(MemorySegment.ofArray(result), w, h, w * 4, CpuPixelFormat.RGBA8_UNORM,
+                        CpuAlphaMode.PREMULTIPLIED, space);
+                for (var mode : ImageSampling.values()) {
+                    var list = DisplayList.record(c -> c.withTransform(Affine.translate(3, 5), v ->
+                            v.drawImage(IMAGE, new Rect(2, 1, 70, 35), new Rect(6, 3, 70, 35), mode, 1)));
+                    renderer.renderDisplayList(list, Color.TRANSPARENT, 1, dst, resources);
+                    int red = layout == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            int p = (y * w + x) * 4;
+                            if (x < 5 || x >= 75 || y < 6 || y >= 41) {
+                                assertEquals(0, result[p + 3]);
+                                continue;
+                            }
+                            int q = (y - 3) * stride + (x + 1) * 4;
+                            assertEquals(source[q + red], result[p]);
+                            assertEquals(source[q + 1], result[p + 1]);
+                            assertEquals(source[q + 2 - red], result[p + 2]);
+                            assertEquals(255, result[p + 3] & 255);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// A rotated subregion crosses tile boundaries and visits padded source rows in reverse order.
     @Test
     void rotatedSubregion() {

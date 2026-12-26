@@ -703,7 +703,11 @@ public final class TilePipeline {
             if (subpixels.length < stride * height) subpixels = new float[stride * height];
             t.strips.copy(t.first[i], t.last[i], x0 * 3 - 1, y0, stride, height, subpixels);
         } else if (vector) t.strips.copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
-        if (tag == IMAGE) sampler.bind(t, i);
+        if (tag == IMAGE) {
+            sampler.bind(t, i);
+            if (!vector && mask == null && sampler.blit(t, i, l, a, r - l, b - a, layers[layer],
+                    4 * ((a - y0) * width + l - x0), width * 4)) return;
+        }
         if (tag == SHADOW) {
             shadow.prepare(t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
                     t.inset[i] ? -t.spread[i] : t.spread[i], t.blur[i] * 0.5, t.scale[i]);

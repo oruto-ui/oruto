@@ -57,6 +57,33 @@ final class ImageSampler {
         return linear ? (float) Math.min(value, alpha) / alpha : Color.premultipliedSrgb8ToLinear(value, alpha);
     }
 
+    /// Copies an aligned, fully opaque region directly to a premultiplied linear plane.
+    boolean blit(Commands t, int i, int x, int y, int w, int h, float[] dst, int offset, int stride) {
+        if (!opaque || t.opacity[i] != 1 || t.a[i] != 1 || t.e[i] != 1 || t.b[i] != 0 || t.d[i] != 0
+                || t.sw[i] != t.w[i] || t.sh[i] != t.h[i]) return false;
+        double dx = t.x[i] - t.c[i], dy = t.y[i] - t.f[i];
+        if (dx != (int) dx || dy != (int) dy || t.sx[i] != left || t.sy[i] != top
+                || t.sw[i] != right - left + 1 || t.sh[i] != bottom - top + 1) return false;
+        int u = x - (int) dx + left, v = y - (int) dy + top;
+        if (u < left || v < top || u > right - w + 1 || v > bottom - h + 1) return false;
+        var source = Objects.requireNonNull(view);
+        var segment = source.segment();
+        int blue = 16 - redShift;
+        for (int row = 0; row < h; row++) {
+            long src = (long) (v + row) * source.strideBytes() + 4L * u;
+            int q = offset + row * stride;
+            for (int j = 0; j < w; j++, q += 4, src += 4) {
+                int pixel = segment.get(PIXEL, src);
+                int r = pixel >>> redShift & 255, g = pixel >>> 8 & 255, b = pixel >>> blue & 255;
+                dst[q] = linear ? r / 255f : Color.srgb8ToLinear(r);
+                dst[q + 1] = linear ? g / 255f : Color.srgb8ToLinear(g);
+                dst[q + 2] = linear ? b / 255f : Color.srgb8ToLinear(b);
+                dst[q + 3] = 1;
+            }
+        }
+        return true;
+    }
+
     /// Adds one weighted texel.
     private void tap(int x, int y, float weight) {
         if (weight == 0) return;
