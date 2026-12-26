@@ -13,9 +13,6 @@ import org.glavo.oruto.render.cpu.CpuAlphaMode;
 import org.glavo.oruto.render.cpu.CpuPixelFormat;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
 import org.glavo.oruto.render.cpu.ImageView;
-import org.glavo.oruto.render.gpu.GpuImageData;
-import org.glavo.oruto.render.gpu.GpuImageResolver;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
 import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import java.lang.foreign.MemorySegment;
@@ -68,18 +65,6 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     public @Nullable ImageView resolve(ImageResourceId id) {
         @Nullable ImageView owned = images.get(id);
         return owned != null ? owned : fallback.resolve(id);
-    }
-
-    /// Adapts the CPU snapshots for texture uploads on any GPU backend.
-    static GpuImageResolver gpuImages(ImageResourceResolver images) {
-        return id -> {
-            @Nullable var image = images.resolve(id);
-            if (image == null) return null;
-            var format = image.pixelFormat() == CpuPixelFormat.RGBA8_UNORM
-                    ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.BGRA8_UNORM;
-            return new GpuImageData(image.segment(), image.width(), image.height(), image.strideBytes(),
-                    format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
-        };
     }
 
     /// Returns the desktop PNG sample, encoding it only on first use.

@@ -1,6 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.core.host.PresentationMetrics;
+import org.glavo.oruto.app.AppRenderResources;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.GlyphHintingMode;
@@ -36,7 +37,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         @Nullable var attached = session;
         if (attached == null) return null;
         if (device != null) attached.drainRetiredExternal3d(device.deviceGeneration());
-        return GallerySurfaces.texture(attached, id, device != null && device.capabilities().supports3dDepthPass());
+        return AppRenderResources.texture(attached, id, device != null && device.capabilities().supports3dDepthPass());
     }
 
     /// Primary surface, shared with the UI session.
@@ -76,12 +77,11 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         if (hal != null && remote == null) resetSurface();
         cpu = ThreadLocal.withInitial(() -> {
             var presenter = new CpuSurfacePresenter(new RenderResources(
-                    data.images(), data.glyphs(), data.colors(), id -> GallerySurfaces.image(session, id)));
+                    data.images(), data.glyphs(), data.colors(), id -> AppRenderResources.image(session, id)));
             cpus.add(presenter);
             return presenter;
         });
-        resources = new GpuRenderResources(DemoImageStore.gpuImages(data.images()), new GalleryGpuOutlines(data.glyphs()),
-                data.colors(), this::externalTexture);
+        resources = AppRenderResources.gpu(data, this::externalTexture);
         fallback = hal != null ? new FallbackSurfacePresenter(this::gpu, this::recover) : null;
     }
 

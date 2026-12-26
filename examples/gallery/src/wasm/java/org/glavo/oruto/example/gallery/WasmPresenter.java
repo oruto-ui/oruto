@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.app.AppRenderResources;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.Signal;
@@ -75,9 +76,8 @@ final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         this.canvas = canvas;
         this.tracker = tracker;
         cpu = new CpuSurfacePresenter(new RenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
-                id -> GallerySurfaces.image(session, id)), 1);
-        resources = new GpuRenderResources(DemoImageStore.gpuImages(fonts.images()),
-                new GalleryGpuOutlines(fonts.glyphs()), fonts.colors(), id -> GallerySurfaces.texture(session, id, true));
+                id -> AppRenderResources.image(session, id)), 1);
+        resources = AppRenderResources.gpu(fonts, id -> AppRenderResources.texture(session, id, true));
     }
 
     /// Current backend or pending negotiation.

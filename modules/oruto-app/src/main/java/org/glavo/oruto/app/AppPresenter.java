@@ -2,30 +2,19 @@ package org.glavo.oruto.app;
 
 import org.glavo.oruto.core.host.PresentationMetrics;
 import org.glavo.oruto.base.geometry.DamageRegion;
-import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
-import org.glavo.oruto.base.resource.FontResourceId;
-import org.glavo.oruto.base.resource.VariationCoordinates;
 import org.glavo.oruto.core.host.FallbackSurfacePresenter;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.GlyphOutlineResolver;
-import org.glavo.oruto.render.cpu.ImageView;
 import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.render.gpu.GpuExternalSurface;
-import org.glavo.oruto.render.gpu.GpuGlyphOutlineResolver;
-import org.glavo.oruto.render.gpu.GpuImageData;
 import org.glavo.oruto.render.gpu.GpuRenderResources;
 import org.glavo.oruto.render.gpu.GpuRenderer;
 import org.glavo.oruto.render.gpu.PagedAtlasCache;
-import org.glavo.oruto.scene.GlyphBlueZones;
-import org.glavo.oruto.scene.PathSink;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.GpuBackendKind;
 import org.glavo.oruto.spi.gpu.GpuCapabilities;
@@ -33,7 +22,6 @@ import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
 import org.glavo.oruto.spi.gpu.GpuHal;
 import org.glavo.oruto.spi.gpu.GpuSwapchain;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
@@ -109,22 +97,11 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         if (hal != null && remote == null) resetSurface();
         this.cpu = ThreadLocal.withInitial(() -> {
             var presenter = new CpuSurfacePresenter(new RenderResources(
-                    resources.images(), resources.glyphs(), resources.colors(), this::externalImage));
+                    resources.images(), resources.glyphs(), resources.colors(), id -> AppRenderResources.image(session, id)));
             cpus.add(presenter);
             return presenter;
         });
-        this.gpuResources = new GpuRenderResources(
-                id -> {
-                    @Nullable var image = resources.images().resolve(id);
-                    if (image == null) return null;
-                    var format = image.pixelFormat() == CpuPixelFormat.RGBA8_UNORM
-                            ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.BGRA8_UNORM;
-                    return new GpuImageData(image.segment(), image.width(), image.height(),
-                            image.strideBytes(), format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
-                },
-                new OutlinesAdapter(resources.glyphs()),
-                resources.colors(),
-                this::externalTexture);
+        this.gpuResources = AppRenderResources.gpu(resources, this::externalTexture);
         this.fallback = hal != null && remote == null
                 ? new FallbackSurfacePresenter(this::presentGpu, this::recover) : null;
     }
@@ -204,42 +181,12 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         }
     }
 
-    /// Resolves an immutable external pixel frame for CPU rasterization.
-    private @Nullable ImageView externalImage(ExternalSurfaceId id) {
-        @Nullable var attached = session;
-        if (attached == null) return null;
-        @Nullable var frame = attached.resolveExternalPixelFrame(id);
-        if (frame == null) return null;
-        @Nullable var format = switch (frame.format()) {
-            case RGBA8_UNORM -> CpuPixelFormat.RGBA8_UNORM;
-            case BGRA8_UNORM -> CpuPixelFormat.BGRA8_UNORM;
-            default -> null;
-        };
-        return format == null ? null : new ImageView(frame.pixels(), frame.width(), frame.height(),
-                frame.strideBytes(), format,
-                frame.premultipliedAlpha() ? CpuAlphaMode.PREMULTIPLIED : CpuAlphaMode.STRAIGHT,
-                ColorSpace.SRGB);
-    }
-
-    /// Resolves offscreen hardware 3D passes, shared GPU handles, or pixel fallbacks.
+    /// Retires hardware producers before resolving the next external frame.
     private @Nullable GpuExternalSurface externalTexture(ExternalSurfaceId id) {
         @Nullable var attached = session;
-        if (attached == null) return null;
         @Nullable var adapter = device;
-        if (adapter != null) {
-            attached.drainRetiredExternal3d(adapter.deviceGeneration());
-            if (adapter.capabilities().supports3dDepthPass()) {
-                @Nullable var f3d = attached.resolveExternal3dFrame(id);
-                if (f3d != null) {
-                    return new GpuExternalSurface.Rendered3d(f3d.width(), f3d.height(), f3d.revision(),
-                            (dev, enc, col, dep) -> f3d.producer().render(dev, enc, col, dep));
-                }
-            }
-        }
-        @Nullable var shared = attached.resolveExternalSharedFrame(id);
-        if (shared != null) return new GpuExternalSurface.SharedSurface(shared);
-        @Nullable var frame = attached.resolveExternalPixelFrame(id);
-        return frame == null ? null : new GpuExternalSurface.PixelSurface(frame);
+        if (attached != null && adapter != null) attached.drainRetiredExternal3d(adapter.deviceGeneration());
+        return AppRenderResources.texture(attached, id, adapter != null && adapter.capabilities().supports3dDepthPass());
     }
 
     /// Requests a fresh native presentation surface before switching into or out of flip-model ownership.
@@ -421,29 +368,6 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                     // Device loss already retired pending frames.
                 }
             }
-        }
-    }
-
-    /// Bridges CPU glyph outline lookup into the GPU renderer contract.
-    @NotNullByDefault
-    private record OutlinesAdapter(GlyphOutlineResolver source) implements GpuGlyphOutlineResolver {
-        /// Prepares vertical hinting metrics for the active glyph batch.
-        @Override
-        public void beginHinting(FontResourceId id, float ppem, float baseline, GlyphBlueZones lines) {
-            source.beginHinting(id, ppem, baseline, lines);
-        }
-
-        /// Emits default glyph outlines.
-        @Override
-        public boolean emitOutline(FontResourceId id, int glyph, float size, PathSink sink) {
-            return source.emitOutline(id, glyph, size, sink);
-        }
-
-        /// Emits variable-axis glyph outlines.
-        @Override
-        public boolean emitOutline(FontResourceId id, int glyph, float size,
-                                   VariationCoordinates coordinates, PathSink sink) {
-            return source.emitOutline(id, glyph, size, coordinates, sink);
         }
     }
 }
