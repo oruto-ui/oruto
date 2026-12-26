@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    compileOnly(libs.webimage.preview)
     implementation(project(":oruto-platform-wasm"))
     implementation(project(":oruto-core"))
 }

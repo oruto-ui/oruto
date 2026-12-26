@@ -31,8 +31,8 @@ if (!probePath) throw new Error("Usage: node smoke.mjs <web root> <image name> <
 const executable = findBrowser();
 const runner = readFileSync(new URL("./runner.js", import.meta.url), "utf8");
 const probe = readFileSync(probePath, "utf8");
-const page = readFileSync(join(root, "index.html"), "utf8")
-    .replace(/<script\b/i, tag => `<script>${probe}\n${runner}</script>${tag}`);
+const html = readFileSync(join(root, "index.html"), "utf8");
+const page = html.replace(/<script\b/i, tag => `<script>${probe}\n${runner}</script>${tag}`);
 const font = "NotoSansMongolian-Regular.ttf";
 let fontRequests = 0;
 const files = new Map([
@@ -41,6 +41,12 @@ const files = new Map([
     [`/${imageName}.js`, ["text/javascript", readFileSync(join(root, `${imageName}.js`))]],
     [`/${imageName}.js.wasm`, ["application/wasm", readFileSync(join(root, `${imageName}.js.wasm`))]],
 ]);
+
+// A second deployment contains the same application without its font.
+files.set("/missing-font/index.html", ["text/html; charset=utf-8", html]);
+for (const path of [`/${imageName}.js`, `/${imageName}.js.wasm`]) {
+    files.set("/missing-font" + path, files.get(path));
+}
 
 const result = Promise.withResolvers();
 const server = createServer((request, response) => {
