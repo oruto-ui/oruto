@@ -1,12 +1,15 @@
 package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.app.wasm.WasmApplication;
+import org.glavo.oruto.app.wasm.WasmFontCatalog;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.platform.wasm.WasmFontPolicy;
 import org.glavo.oruto.platform.wasm.WasmLocalFonts;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
 import org.graalvm.webimage.api.JS;
 import org.jetbrains.annotations.NotNullByDefault;
+
+import java.util.List;
 
 /// Applies the distribution font policy before creating a canvas or renderer.
 @NotNullByDefault
@@ -19,10 +22,24 @@ final class WasmLauncher {
     @JS("return document.documentElement.dataset.fontPolicy;")
     private static native String fontPolicy();
 
+    /// Declares the gallery's licensed subsets in fallback order.
+    private static WasmFontCatalog catalog(WasmFontPolicy policy) {
+        return new WasmFontCatalog(policy, List.of(
+                bundled("Noto Sans Mongolian", "NotoSansMongolian-Regular"),
+                bundled("Gallery Sans CJK", "GallerySansCJK-Regular"),
+                bundled("Gallery Sans Arabic", "GallerySansArabic-Regular"),
+                bundled("Gallery Emoji", "GalleryEmoji-Regular")), DemoFonts::localFace, DemoFonts::isSymbolFont);
+    }
+
+    /// Resolves a packaged font relative to the distribution root.
+    private static WasmFontCatalog.Source bundled(String family, String name) {
+        return new WasmFontCatalog.Source(family, name, "fonts/" + name + ".ttf");
+    }
+
     /// Never prompts on startup. Optional system access remains available in the font picker.
     static void launch(GalleryState state) {
         var policy = WasmFontPolicy.valueOf(fontPolicy());
-        var catalog = new WasmFontCatalog(policy);
+        var catalog = catalog(policy);
         if (policy.allowsSystemFonts() && WasmLocalFonts.isSupported()) {
             query(state, catalog, false);
         } else if (policy.allowsBundledFonts()) {
@@ -35,19 +52,19 @@ final class WasmLauncher {
 
     /// Keeps explicit permission requests on the initiating browser event stack.
     private static void query(GalleryState state, WasmFontCatalog catalog, boolean prompt) {
-        WasmLocalFonts.query(prompt, entries -> {
-            if (entries.isEmpty() && !catalog.policy.allowsBundledFonts()) {
+        catalog.query(prompt, granted -> {
+            if (!granted && !catalog.policy.allowsBundledFonts()) {
                 requestAccess(state, prompt);
                 return;
             }
-            catalog.install(entries);
             start(state, catalog);
         });
     }
 
     /// Tries authorized UI families first, then the primary application face when available.
     private static void start(GalleryState state, WasmFontCatalog catalog) {
-        catalog.loadPrimary(state.locale.peek(), (family, face) -> open(state, catalog, family, face), () -> {
+        catalog.loadPrimary(state.locale.peek(), "Oruto Gallery 0123456789",
+                (family, face) -> open(state, catalog, family, face), () -> {
             if (!catalog.policy.allowsBundledFonts()) {
                 requestAccess(state, true);
                 return;
@@ -63,7 +80,7 @@ final class WasmLauncher {
         var m = state.messages();
         showPrompt(m.locale().toLanguageTag(), retry ? m.fontAccessFailed() : m.fontAccessRequired(),
                 retry ? m.fontAccessRetry() : m.fontAccess(), retry,
-                () -> query(state, new WasmFontCatalog(WasmFontPolicy.SYSTEM_REQUIRED), true));
+                () -> query(state, catalog(WasmFontPolicy.SYSTEM_REQUIRED), true));
     }
 
     /// Uses browser text for permission instructions before Oruto has any font data.
@@ -114,7 +131,8 @@ final class WasmLauncher {
         try {
             var fonts = new DemoFonts(family, face, app.tracker());
             app.onClose(fonts::close);
-            catalog.publish(fonts);
+            fonts.installBundledFamilies(catalog.bundledFamilies());
+            fonts.installLocalFamilies(catalog.localFamilies());
             fonts.updateLocalMetadata(family, face);
             var images = new DemoImageStore(app.tracker(), ImageResourceResolver.EMPTY);
             app.onClose(images::close);

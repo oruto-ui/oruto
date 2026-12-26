@@ -1,12 +1,12 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.app.wasm.WasmFontCatalog;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.platform.wasm.WasmLocalFonts;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.text.unicode.UnicodeProperties;
 import org.glavo.oruto.widgets.ActionButton;
@@ -148,8 +148,8 @@ final class WasmFontPicker {
         while (candidates.hasNext()) {
             String key = DemoFonts.familyKey(candidates.next());
             @Nullable var face = catalog.face(key);
-            if (face == null || catalog.loaded.contains(key) || fonts.isCustomFamily(key)) continue;
-            if (!catalog.attempted.add(key) && !pending.containsKey(key)) continue;
+            if (face == null || catalog.isLoaded(key) || fonts.isCustomFamily(key)) continue;
+            if (!catalog.beginAutomaticRead(key) && !pending.containsKey(key)) continue;
             read(key, face, success -> {
                 if (success) {
                     var chain = fonts.chain(state.locale.peek());
@@ -172,8 +172,8 @@ final class WasmFontPicker {
                 String key = DemoFonts.familyKey(name);
                 @Nullable var face = catalog.face(key);
                 if (face == null) continue;
-                if (catalog.loaded.contains(key) || pending.containsKey(key)) return;
-                if (!catalog.attempted.add(key)) continue;
+                if (catalog.isLoaded(key) || pending.containsKey(key)) return;
+                if (!catalog.beginAutomaticRead(key)) continue;
                 read(key, face, success -> {
                     if (!success) prefer(stack, locale);
                 });
@@ -212,16 +212,15 @@ final class WasmFontPicker {
     private void requestAccess() {
         if (requesting || !catalog.canRequestAccess()) return;
         requesting = true;
-        WasmLocalFonts.query(true, entries -> {
+        catalog.query(true, granted -> {
             if (session.runtime().isClosed()) return;
             session.runtime().runEventBatch(() -> {
                 requesting = false;
-                if (entries.isEmpty()) {
+                if (!granted) {
                     retry.set(true);
                     state.notifyUser(state.messages().fontAccessFailed());
                 } else {
-                    catalog.install(entries);
-                    catalog.publish(fonts);
+                    fonts.installLocalFamilies(catalog.localFamilies());
                     state.fontCatalogRevision.inc();
                 }
             });
@@ -247,7 +246,7 @@ final class WasmFontPicker {
 
     /// Shares an in-flight read and retains only successfully registered faces.
     private void read(String key, WasmFontCatalog.Source face, Consumer<Boolean> done) {
-        if (catalog.loaded.contains(key)) {
+        if (catalog.isLoaded(key)) {
             done.accept(true);
             return;
         }
@@ -267,7 +266,7 @@ final class WasmFontPicker {
             if (bytes != null && !success) {
                 try {
                     fonts.registerLocalFace(face.family().strip(), face.postScriptName(), bytes);
-                    catalog.loaded.add(key);
+                    catalog.markLoaded(key);
                     state.fontCatalogRevision.inc();
                     success = true;
                 } catch (RuntimeException _) {
