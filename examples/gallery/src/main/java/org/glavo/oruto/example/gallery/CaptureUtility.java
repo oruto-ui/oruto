@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
@@ -451,7 +452,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         for (var font : chain.entries()) ledger.registerBorrowed(ResourceKey.of(font.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(shot.id()), () -> {});
         var cpu = new CpuSurfacePresenter(fonts.resources(id -> id.equals(shot.id()) ? shot.view() : null));
-        var session = new WindowHostSession(host, target, new UiRuntime(), cpu::present, ledger,
+        var session = new WindowHostSession(host, target, new UiRuntime(), SurfacePresenter.cpu(cpu), ledger,
                 RenderThreadingMode.INLINE);
         pin = session;
         try {

@@ -216,7 +216,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
         /// Candidate submission sequence.
         @Override public long frameId() { return number; }
         /// Full presentation.
-        @Override public void present() { present(null); }
+        @Override public void present() { present((IntRect) null); }
         /// Commits damaged pixels before synchronous delivery.
         @Override public void present(@Nullable IntRect damage) {
             synchronized (VirtualOutputSurface.this) {

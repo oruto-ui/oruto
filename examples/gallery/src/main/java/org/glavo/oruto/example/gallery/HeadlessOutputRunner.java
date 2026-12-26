@@ -74,7 +74,7 @@ final class HeadlessOutputRunner {
                         throw new UncheckedIOException(failure);
                     }
                 });
-                render(host, window, new CpuSurfacePresenter()::present, clock, count, transparent);
+                render(host, window, SurfacePresenter.cpu(new CpuSurfacePresenter()), clock, count, transparent);
                 if (window.presentedFrameCount() != count) throw new IllegalStateException("Missing PNG frames");
             } else {
                 stream(host, window, Objects.requireNonNull(sender), clock, smoke ? count : 0, transparent);

@@ -84,7 +84,7 @@ class GpuDeviceLossAndHibernationTest {
             assertEquals(0, d.textures);
             assertEquals(0, tracker.activeResourceCount());
             assertEquals(0, d.completed);
-            assertTrue(presenter.present(surface, scene, null));
+            assertTrue(presenter.present(surface, scene, (Rect) null));
             assertEquals(2, surface.presents);
         }
     }

@@ -1,5 +1,7 @@
 package org.glavo.oruto.example.common;
 
+import org.glavo.oruto.core.host.PresentationMetrics;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.app.AppPresenter;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.host.SurfacePresenter;
@@ -46,6 +48,16 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
     /// Renders one frame for either the primary window or an anchored popup.
     @Override
     public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
+        return present(surface, scene, logicalDamage == null ? null : DamageRegion.of(logicalDamage));
+    }
+
+    /// Reports the most recent work of the selected backend.
+    @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
+        return delegate.lastPresentationMetrics();
+    }
+
+    /// Preserves disjoint damage through the presentation chain.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
         return delegate.present(surface, scene, logicalDamage);
     }
 

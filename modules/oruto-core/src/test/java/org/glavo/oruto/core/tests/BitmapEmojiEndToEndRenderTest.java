@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.tests;
 
+import org.glavo.oruto.base.geometry.Rect;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static org.junit.jupiter.api.Assertions.*;
 import org.glavo.oruto.base.color.Color;
@@ -105,7 +106,7 @@ final class BitmapEmojiEndToEndRenderTest {
                 return view;
             }, manager.outlineResolver(), manager.colorResolver()));
             for (int frame = 1; frame <= 2; frame++) {
-                assertTrue(presenter.present(surface, scene, null));
+                assertTrue(presenter.present(surface, scene, (Rect) null));
                 assertTrue(images.size() >= frame);
                 var data = surface.lastPresentedPixels();
                 int redPixels = 0;

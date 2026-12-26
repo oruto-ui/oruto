@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.cpu;
 
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.tree.Scene;
@@ -18,6 +19,12 @@ public final class CpuSurfacePresenter {
     /// Borrowed resource resolvers.
     private final RenderResources resources;
 
+    /// Snapshot from the last successful presentation.
+    private CpuRenderStats lastStats = CpuRenderStats.EMPTY;
+
+    /// Includes synchronization reported by the surface lease.
+    public CpuRenderStats lastRenderStats() { return lastStats; }
+
     /// Creates a presenter for scenes without external resources.
     public CpuSurfacePresenter() {
         this(RenderResources.EMPTY);
@@ -35,6 +42,11 @@ public final class CpuSurfacePresenter {
 
     /// Returns false if the surface cannot supply a frame. Partial damage requires retained pixels.
     public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
+        return present(surface, scene, logicalDamage == null ? null : DamageRegion.of(logicalDamage));
+    }
+
+    /// Renders and submits disjoint tile runs to a retained software frame.
+    public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
         var capability = surface.queryCapability(SoftwarePresentCapability.class);
         if (capability == null) return false;
         int width = Math.round(scene.viewportSize().width() * scene.scaleFactor());
@@ -47,7 +59,10 @@ public final class CpuSurfacePresenter {
                     format, scene.backgroundColor().alpha() == 1f ? CpuAlphaMode.OPAQUE : CpuAlphaMode.PREMULTIPLIED,
                     ColorSpace.SRGB);
             renderer.render(scene, target, resources, logicalDamage);
-            frame.present(renderer.lastRenderedPhysicalDamage());
+            frame.present(renderer.lastRenderedPhysicalDamageRegion());
+            var stats = renderer.lastRenderStats();
+            lastStats = new CpuRenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
+                    stats.renderNanos(), frame.lastSyncedBytes());
             return true;
         }
     }

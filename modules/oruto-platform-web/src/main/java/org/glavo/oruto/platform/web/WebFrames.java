@@ -120,7 +120,7 @@ final class WebFrames implements SoftwarePresentCapability {
         /// Monotonic identity.
         @Override public long frameId() { return id; }
         /// Submits the entire surface.
-        @Override public void present() { present(null); }
+        @Override public void present() { present((IntRect) null); }
 
         /// Copies only completed rows, never exposing a partial write to a joining tab.
         @Override public void present(@Nullable IntRect damage) {

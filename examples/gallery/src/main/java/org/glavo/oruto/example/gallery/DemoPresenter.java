@@ -1,5 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.host.PresentationMetrics;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.GlyphHintingMode;
 
@@ -245,20 +247,42 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         } else {
             activate("raster");
         }
-        return software().present(surface, scene, null);
+        return presentCpu(surface, scene, null);
     }
 
     /// Submits the latest physical size or skips a minimized window.
     @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-        if (surface != window) return software().present(surface, scene, damage);
+        return present(surface, scene, damage == null ? null : DamageRegion.of(damage));
+    }
+
+    /// Counters belong to the current presentation thread, including popup rendering.
+    private final ThreadLocal<@Nullable PresentationMetrics> metrics = new ThreadLocal<>();
+
+    /// Publishes counters only after a successful CPU submission.
+    private boolean presentCpu(Surface surface, Scene scene, @Nullable DamageRegion damage) {
+        var presenter = software();
+        if (!presenter.present(surface, scene, damage)) return false;
+        metrics.set(PresentationMetrics.from(presenter.lastRenderStats()));
+        return true;
+    }
+
+    /// Reports the most recent work of the selected backend.
+    @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
+        return metrics.get();
+    }
+
+    /// Preserves disjoint damage through the presentation chain.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
+        metrics.remove();
+        if (surface != window) return presentCpu(surface, scene, damage);
         if (surface.metrics().physicalSize().isEmpty()) return false;
         if (remote != null) return browser(remote, scene, damage);
-        if (fallback == null) return software().present(surface, scene, damage);
+        if (fallback == null) return presentCpu(surface, scene, damage);
         return fallback.present(surface, scene, damage);
     }
 
     /// A busy remote swapchain retries after acknowledgement. Only device loss changes backend.
-    private boolean browser(RemoteGpuCapability capability, Scene scene, @Nullable Rect damage) {
+    private boolean browser(RemoteGpuCapability capability, Scene scene, @Nullable DamageRegion damage) {
         if (device == null && !capability.isRemoteGpuReady()) activate("raster");
         if (device != null && (device.isLost() || !capability.isRemoteGpuReady())) {
             closeGpu();
@@ -270,20 +294,20 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             try {
                 if (device == null) {
                     @Nullable var factory = capability.createRemoteGpuHal();
-                    if (factory == null) return software().present(window, scene, null);
+                    if (factory == null) return presentCpu(window, scene, null);
                     open(factory);
                     var caps = Objects.requireNonNull(device).capabilities();
                     activate(remoteBackendId(caps));
                     damage = null;
                     System.out.println("Browser renderer: " + caps.adapterName());
                 }
-                return submit(scene, damage);
+                return submit(scene, damage == null ? null : damage.bounds());
             } catch (GpuDeviceLostException lost) {
                 System.out.println("Browser renderer: Raster PNG (" + lost.getMessage() + ")");
                 return recover(window, scene, null);
             }
         }
-        return software().present(window, scene, damage);
+        return presentCpu(window, scene, damage);
     }
 
     /// Allocates a new device generation for the latest surface extent.

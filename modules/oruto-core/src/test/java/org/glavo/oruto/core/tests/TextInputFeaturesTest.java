@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.tests;
 
+import org.glavo.oruto.base.geometry.Rect;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
@@ -39,7 +40,7 @@ final class TextInputFeaturesTest {
             ui.mount(input);
             for (int frame = 0; frame < 2; frame++) {
                 ui.commitFrame(frame);
-                assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), null));
+                assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
                 var pixels = window.lastPresentedPixels();
                 int darkest = 255;
                 for (int y = 0; y < 32; y++) {

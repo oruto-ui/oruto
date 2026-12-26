@@ -311,7 +311,7 @@ public abstract class XdgSurface implements Surface, SoftwarePresentCapability, 
         /// Monotonic identifier.
         @Override public long frameId() { return number; }
         /// Submits the entire extent.
-        @Override public void present() { present(null); }
+        @Override public void present() { present((IntRect) null); }
         /// Publishes only changed rows to the display thread.
         @Override public void present(@Nullable IntRect damage) {
             synchronized (XdgSurface.this) {

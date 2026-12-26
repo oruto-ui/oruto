@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Point;
@@ -251,7 +252,7 @@ public final class OrutoShowcase {
         app.state.mirroring = mirrorConfig != null;
         app.reflectBackend(browser ? BackendOption.of("raster") : presenter.activeBackendOption());
         var windowManager = new WindowManager(host, tracker,
-                surface -> new CpuSurfacePresenter(fonts.resources(imageStore))::present,
+                surface -> SurfacePresenter.cpu(new CpuSurfacePresenter(fonts.resources(imageStore))),
                 RenderThreadingMode.INLINE);
         windowManager.closePolicy(WindowClosePolicy.EXIT_WHEN_PRIMARY_CLOSED);
         var baseEnv = env.with(Theme.KEY, Theme.dynamic(app.state.theme))
@@ -1167,7 +1168,7 @@ public final class OrutoShowcase {
                             WindowInitialPlacement.CENTER_CURSOR_DISPLAY),
                     self -> SyncedInspectorWindow.build(state, manager, self))
                     .background(state.theme.peek().palette().canvas())
-                    .presenterFactory(surface -> new CpuSurfacePresenter(fonts.resources(imageStore))::present));
+                    .presenterFactory(surface -> SurfacePresenter.cpu(new CpuSurfacePresenter(fonts.resources(imageStore)))));
             inspector.surface().setVisible(true);
             inspector.surface().requestWakeup();
         });

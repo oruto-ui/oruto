@@ -29,7 +29,7 @@ final class CpuSurfacePresenterDamageTest implements Surface, SoftwareFrame {
         var presenter = new CpuSurfacePresenter();
         var group = new GroupNode(1, List.of());
         var scene = Scene.of(1, metrics().logicalSize(), 2, Color.WHITE, group);
-        assertTrue(presenter.present(this, scene, null));
+        assertTrue(presenter.present(this, scene, (Rect) null));
         assertNull(damage);
         var small = new Rect(16, 16, 1, 1);
         presenter.present(this, scene, small);
@@ -49,8 +49,8 @@ final class CpuSurfacePresenterDamageTest implements Surface, SoftwareFrame {
         assertEquals(7, count);
 
         // Zero-sized scenes must return false without acquiring a frame.
-        assertFalse(presenter.present(this, Scene.of(3, new Size(0, 45), 2, Color.WHITE, group), null));
-        assertFalse(presenter.present(this, Scene.of(4, new Size(50, 0), 2, Color.WHITE, group), null));
+        assertFalse(presenter.present(this, Scene.of(3, new Size(0, 45), 2, Color.WHITE, group), (Rect) null));
+        assertFalse(presenter.present(this, Scene.of(4, new Size(50, 0), 2, Color.WHITE, group), (Rect) null));
         assertEquals(7, count);
     }
 

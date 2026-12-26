@@ -2,7 +2,7 @@ package org.glavo.oruto.core.host;
 
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
 import java.util.concurrent.FutureTask;
-import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.scene.sync.SceneDeltaEngine;
 import org.glavo.oruto.scene.sync.SlowConsumerChannel;
 import org.glavo.oruto.scene.tree.Scene;
@@ -216,7 +216,7 @@ final class FramePump implements AutoCloseable {
         tracker.markFrameSubmitted(consumer, version, queue, version);
         boolean success = false;
         try {
-            @Nullable Rect damage = previous == null ? null : SceneDamage.computeDamage(previous, scene);
+            @Nullable DamageRegion damage = previous == null ? null : SceneDamage.computeDamageRegion(previous, scene);
             synchronized (presenter) {
                 success = presenter.present(surface, scene, damage);
             }

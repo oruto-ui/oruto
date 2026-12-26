@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.tree.Scene;
@@ -41,6 +42,16 @@ public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCl
 
     /// Returns native presentation success independently of the mirror.
     @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
+        return present(surface, scene, damage == null ? null : DamageRegion.of(damage));
+    }
+
+    /// Reports the most recent work of the selected backend.
+    @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
+        return primary.lastPresentationMetrics();
+    }
+
+    /// Preserves disjoint damage through the presentation chain.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
         boolean result = primary.present(surface, scene, damage);
         if (surface == source) {
             latest = scene;
@@ -64,6 +75,11 @@ public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCl
         if (pump == null) {
             pump = new FramePump(destination, new SurfacePresenter() {
                 @Override public boolean present(Surface surface, Scene frame, @Nullable Rect damage) {
+                    return present(surface, frame, damage == null ? null : DamageRegion.of(damage));
+                }
+
+                /// Delivers sparse mirror updates independently of the primary frame.
+                @Override public boolean present(Surface surface, Scene frame, @Nullable DamageRegion damage) {
                     if (!viewers.getAsBoolean()) return false;
                     try {
                         return mirror.present(surface, frame, damage);

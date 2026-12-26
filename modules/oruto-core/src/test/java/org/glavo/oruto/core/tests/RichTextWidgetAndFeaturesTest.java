@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.tests;
 
+import org.glavo.oruto.base.geometry.Rect;
 import org.jetbrains.annotations.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -45,7 +46,7 @@ final class RichTextWidgetAndFeaturesTest {
             assertEquals(1, result.decorations().size());
             var window = host.createWindow(new WindowDescriptor("Text", size, false, false));
             var cpu = new CpuSurfacePresenter(new RenderResources(fonts.imageResolver(), fonts.outlineResolver(), fonts.colorResolver()));
-            assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), null));
+            assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
             var pixels = window.lastPresentedPixels();
             assertEquals(255, pixels.get(ValueLayout.JAVA_BYTE, 4 * (100 * 10 + 15)) & 255);
             assertEquals(0, pixels.get(ValueLayout.JAVA_BYTE, 4 * (100 * 10 + 15) + 1) & 255);

@@ -189,7 +189,7 @@ final class KmsWindowSurface implements WindowSurface, DisplayTopologyCapability
         /// Lease sequence.
         @Override public long frameId() { return id; }
         /// Submits full damage.
-        @Override public void present() { present(null); }
+        @Override public void present() { present((IntRect) null); }
         /// Submits a single frame with optional damage.
         @Override public void present(@Nullable IntRect dirty) {
             synchronized (KmsWindowSurface.this) {

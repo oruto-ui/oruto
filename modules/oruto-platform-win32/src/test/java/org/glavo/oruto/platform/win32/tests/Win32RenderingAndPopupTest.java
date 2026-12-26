@@ -66,7 +66,7 @@ class Win32RenderingAndPopupTest {
             ui.commitFrame(host.nanoTime());
             var capability = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));
             assertNull(capability.acquireFrame(0, 10));
-            assertTrue(new CpuSurfacePresenter().present(window, Objects.requireNonNull(ui.lastScene()), null));
+            assertTrue(new CpuSurfacePresenter().present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
             MemorySegment dib;
             try (var frame = Objects.requireNonNull(capability.acquireFrame(25, 10))) {
                 dib = frame.pixels();

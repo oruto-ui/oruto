@@ -54,7 +54,7 @@ class DevToolsDirtyFlashAndIdleQuiescenceTest {
             assertTrue(app.runtime().activeTickers() > 0);
             for (int i = 0; i < 45; i++) {
                 app.advanceTime(Duration.ofMillis(17));
-                tools.presenter().present(surface, app.runtime().lastScene(), null);
+                tools.presenter().present(surface, app.runtime().lastScene(), (Rect) null);
             }
             assertTrue(stats.flashes().isEmpty());
             assertEquals(0, app.runtime().activeTickers());

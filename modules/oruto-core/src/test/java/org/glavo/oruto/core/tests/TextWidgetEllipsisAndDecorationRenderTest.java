@@ -1,4 +1,5 @@
 package org.glavo.oruto.core.tests;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.text.WritingMode;
 
 import org.glavo.oruto.base.color.Color;
@@ -60,7 +61,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
             ui.commitFrame(0);
             var layout = Objects.requireNonNull(label.lastLayoutResult());
             assertEquals(font, layout.glyphRuns().getFirst().fontId());
-            assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), null));
+            assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
             check.accept(layout, window.lastPresentedPixels());
         }
     }
@@ -161,7 +162,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
             var run = layout.glyphRuns().getFirst();
             assertTrue(run.syntheticBold());
             assertEquals(.21255656f, run.syntheticObliqueSkew(), .0001f);
-            assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), null));
+            assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
             var pixels = window.lastPresentedPixels();
             int baseline = Math.round(layout.firstBaseline());
             int bottom = firstOpaque(pixels, width, baseline - 2);
@@ -189,7 +190,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
                 ui.commitFrame(0);
                 var layout = Objects.requireNonNull(label.lastLayoutResult());
                 assertEquals(font, layout.glyphRuns().getFirst().fontId());
-                assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), null));
+                assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
                 var pixels = window.lastPresentedPixels();
                 var stroke = layout.decorations().getFirst();
                 int y = Math.round(stroke.y());

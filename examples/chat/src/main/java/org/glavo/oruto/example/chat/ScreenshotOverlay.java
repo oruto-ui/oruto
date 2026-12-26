@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.chat;
 
+import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Point;
@@ -299,7 +300,7 @@ final class ScreenshotOverlay implements AutoCloseable {
         for (var entry : fontChain.entries()) ledger.registerBorrowed(ResourceKey.of(entry.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(imageId), () -> {});
         var presenter = new CpuSurfacePresenter(ctx.fonts().resources(ctx.images()));
-        var session = new WindowHostSession(ctx.host(), target, new UiRuntime(), presenter::present,
+        var session = new WindowHostSession(ctx.host(), target, new UiRuntime(), SurfacePresenter.cpu(presenter),
                 ledger, RenderThreadingMode.INLINE);
         pins.add(session);
         Runnable closeThis = () -> {

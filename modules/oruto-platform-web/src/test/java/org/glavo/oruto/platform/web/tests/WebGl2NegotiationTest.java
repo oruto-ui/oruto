@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.web.tests;
 
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
@@ -96,7 +97,7 @@ final class WebGl2NegotiationTest {
             var viewer = new ViewerState();
             var ui = new UiRuntime();
             try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
-                    viewer.stream == null ? viewer.cpu.present(surface, scene, null) : viewer.stream.present(scene),
+                    viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 cap.setRemoteGpuStateListener(() -> {
                     viewer.refresh(window, cap);
@@ -169,7 +170,7 @@ final class WebGl2NegotiationTest {
             var viewer = new ViewerState();
             var ui = new UiRuntime();
             try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
-                    viewer.stream == null ? viewer.cpu.present(surface, scene, null) : viewer.stream.present(scene),
+                    viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 cap.setRemoteGpuStateListener(() -> {
                     viewer.refresh(window, cap);

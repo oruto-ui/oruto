@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.tests;
 
+import org.glavo.oruto.base.geometry.Rect;
 import org.jetbrains.annotations.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -61,7 +62,7 @@ final class WebFontUnicodeRangeLazyLoadTest {
             ui.commitFrame(1);
             var presenter = new CpuSurfacePresenter(new RenderResources(manager.imageResolver(),
                     manager.outlineResolver(), manager.colorResolver()));
-            assertTrue(presenter.present(window, Objects.requireNonNull(ui.lastScene()), null));
+            assertTrue(presenter.present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
             var pixels = window.lastPresentedPixels();
             int count = 0;
             for (long p = 3; p < pixels.byteSize(); p += 4) if (pixels.get(ValueLayout.JAVA_BYTE, p) != 0) count++;

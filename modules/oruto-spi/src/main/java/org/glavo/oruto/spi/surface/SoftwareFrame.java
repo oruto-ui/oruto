@@ -1,5 +1,6 @@
 package org.glavo.oruto.spi.surface;
 
+import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
 import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.Nullable;
@@ -34,6 +35,14 @@ public interface SoftwareFrame extends AutoCloseable {
     default void present(@Nullable IntRect physicalDamage) {
         present();
     }
+
+    /// Submits exact physical writes. Null requests a full frame and empty means unchanged.
+    default void present(@Nullable IntDamageRegion physicalDamage) {
+        present(physicalDamage == null ? null : physicalDamage.bounds());
+    }
+
+    /// Bytes synchronized between buffers during the most recent submission.
+    default long lastSyncedBytes() { return 0L; }
 
     /// Releases the lease, discarding an unsubmitted frame.
     @Override

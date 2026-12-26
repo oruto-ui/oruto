@@ -228,7 +228,7 @@ final class DibPresenter implements SoftwarePresentCapability, AutoCloseable {
         /// Copies to the window DC on the presenting thread.
         @Override
         public void present() {
-            present(null);
+            present((IntRect) null);
         }
 
         /// Copies only the clamped dirty rectangle to the window DC, or the full frame when null.

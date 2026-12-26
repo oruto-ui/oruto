@@ -1,5 +1,7 @@
 package org.glavo.oruto.app;
 
+import org.glavo.oruto.core.host.PresentationMetrics;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.ReadableSignal;
@@ -249,15 +251,37 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Presents one frame for the primary window or an anchored popup surface.
     @Override
     public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
-        if (surface != window) return cpu.get().present(surface, scene, logicalDamage);
+        return present(surface, scene, logicalDamage == null ? null : DamageRegion.of(logicalDamage));
+    }
+
+    /// Counters belong to the current presentation thread, including popup rendering.
+    private final ThreadLocal<@Nullable PresentationMetrics> metrics = new ThreadLocal<>();
+
+    /// Publishes counters only after a successful CPU submission.
+    private boolean presentCpu(Surface surface, Scene scene, @Nullable DamageRegion damage) {
+        var presenter = cpu.get();
+        if (!presenter.present(surface, scene, damage)) return false;
+        metrics.set(PresentationMetrics.from(presenter.lastRenderStats()));
+        return true;
+    }
+
+    /// Reports the most recent work of the selected backend.
+    @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
+        return metrics.get();
+    }
+
+    /// Preserves disjoint damage through the presentation chain.
+    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
+        metrics.remove();
+        if (surface != window) return presentCpu(surface, scene, logicalDamage);
         if (surface.metrics().physicalSize().isEmpty()) return false;
         if (remote != null) return presentRemote(remote, scene, logicalDamage);
-        if (fallback == null) return cpu.get().present(surface, scene, logicalDamage);
+        if (fallback == null) return presentCpu(surface, scene, logicalDamage);
         return fallback.present(surface, scene, logicalDamage);
     }
 
     /// Presents through negotiated browser remote WebGPU/WebGL2, falling back to raster PNG on loss.
-    private boolean presentRemote(RemoteGpuCapability capability, Scene scene, @Nullable Rect damage) {
+    private boolean presentRemote(RemoteGpuCapability capability, Scene scene, @Nullable DamageRegion damage) {
         if (device == null && !capability.isRemoteGpuReady()) publishBackend("raster");
         if (device != null && (device.isLost() || !capability.isRemoteGpuReady())) {
             closeGpu();
@@ -268,18 +292,18 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             try {
                 if (device == null) {
                     @Nullable var factory = capability.createRemoteGpuHal();
-                    if (factory == null) return cpu.get().present(window, scene, null);
+                    if (factory == null) return presentCpu(window, scene, null);
                     openGpu(factory);
                     var caps = Objects.requireNonNull(device).capabilities();
                     publishBackend(remoteBackendId(caps));
                     damage = null;
                 }
-                return submitGpu(scene, damage);
+                return submitGpu(scene, damage == null ? null : damage.bounds());
             } catch (GpuDeviceLostException lost) {
                 return recover(window, scene, null);
             }
         }
-        return cpu.get().present(window, scene, damage);
+        return presentCpu(window, scene, damage);
     }
 
     /// Opens the GPU device generation on first frame and submits the scene.
@@ -345,7 +369,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         } else {
             publishBackend("raster");
         }
-        return cpu.get().present(surface, scene, null);
+        return presentCpu(surface, scene, null);
     }
 
     /// Releases GPU resources and trims software scratch buffers on hibernation.
