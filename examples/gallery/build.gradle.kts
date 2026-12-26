@@ -98,7 +98,10 @@ fun browserCheck(name: String, probe: String, scale: String) = tasks.register<Ex
 
 val browserLifecycleSmoke = browserCheck("browserLifecycleSmoke", "lifecycle.js", "1.5")
 val browserFallbackSmoke = browserCheck("browserFallbackSmoke", "no-adapter.js", "1")
-browserCheck("browserWebGpuSmoke", "gpu-probe.js", "1")
+val browserWebGpuHiDpiSmoke = browserCheck("browserWebGpuHiDpiSmoke", "gpu-probe.js", "1.5")
+browserCheck("browserWebGpuSmoke", "gpu-probe.js", "1").configure {
+    dependsOn(browserWebGpuHiDpiSmoke)
+}
 browserCheck("browserSmoke", "probe.js", "1").configure {
     dependsOn(browserLifecycleSmoke, browserFallbackSmoke)
 }
