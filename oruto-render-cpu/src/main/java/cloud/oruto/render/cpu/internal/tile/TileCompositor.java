@@ -393,6 +393,11 @@ final class TileCompositor {
     /// Normalization distance for the radial bend.
     private float lensExtent;
 
+    /// Interior strips in which the normal stencil cannot intersect a rounded corner.
+    private double lensLeft, lensRight, lensTop, lensBottom;
+    /// Whether an axis-aligned unit normal is safe under the inverse transform.
+    private boolean axisNormals;
+
     /// Exclusive end and four horizontal tap offsets per contiguous range.
     private int[] glassRuns = new int[0];
     /// Fractional parts of the two horizontal offsets.
@@ -500,6 +505,12 @@ final class TileCompositor {
         if (vector) t.strips.copy(t.first[i], t.last[i], x0, y0, width, height, coverage);
         lensDet = t.a[i] * t.e[i] - t.b[i] * t.d[i];
         lensExtent = Math.max(Math.max(t.w[i], t.h[i]) * 0.5f * t.scale[i], 1f);
+        double half = 0.5 / t.scale[i];
+        lensLeft = Math.max(t.tl[i], t.bl[i]) + half;
+        lensRight = (double) t.w[i] - Math.max(t.tr[i], t.br[i]) - half;
+        lensTop = Math.max(t.tl[i], t.tr[i]) + half;
+        lensBottom = (double) t.h[i] - Math.max(t.bl[i], t.br[i]) - half;
+        axisNormals = !vector && Math.abs(t.a[i]) >= 1e-4 && Math.abs(t.e[i]) >= 1e-4;
         snapshot(t.blur[i]);
         for (int y = a; y < b; y++) {
             int p = (y - y0) * width + l - x0;
@@ -531,14 +542,24 @@ final class TileCompositor {
         // Outside both the bevel and the 0.85 ± 1.25 pixel rim, only the radial bend remains.
         if (bevelT > 0 || d > -2.1f) {
             double h = 0.5 / t.scale[i];
-            float gx = distance(i, u + h, v) - distance(i, u - h, v);
-            float gy = distance(i, u, v + h) - distance(i, u, v - h);
-            // Transform local SDF gradient to device space via the Jacobian transpose of the inverse affine.
-            nx = (float) (gx * t.a[i] + gy * t.d[i]);
-            ny = (float) (gx * t.b[i] + gy * t.e[i]);
-            float len = Math.max(1e-5f, (float) Math.sqrt(nx * nx + ny * ny));
-            nx /= len;
-            ny /= len;
+            boolean straight = axisNormals && ((u >= lensLeft && u <= lensRight)
+                    || (v >= lensTop && v <= lensBottom));
+            double sx = Math.max(-u, u - t.w[i]), sy = Math.max(-v, v - t.h[i]);
+            // A unique nearest side throughout the stencil has an exact axis normal.
+            if (straight && sx > sy + h && Math.abs(2 * u - t.w[i]) > h) {
+                nx = (2 * u > t.w[i]) == (t.a[i] > 0) ? 1 : -1;
+            } else if (straight && sy > sx + h && Math.abs(2 * v - t.h[i]) > h) {
+                ny = (2 * v > t.h[i]) == (t.e[i] > 0) ? 1 : -1;
+            } else {
+                float gx = distance(i, u + h, v) - distance(i, u - h, v);
+                float gy = distance(i, u, v + h) - distance(i, u, v - h);
+                // Transform local SDF gradient to device space via the Jacobian transpose of the inverse affine.
+                nx = (float) (gx * t.a[i] + gy * t.d[i]);
+                ny = (float) (gx * t.b[i] + gy * t.e[i]);
+                float len = Math.max(1e-5f, (float) Math.sqrt(nx * nx + ny * ny));
+                nx /= len;
+                ny /= len;
+            }
             // Superellipse bevel profile and Snell refraction (IOR 1.52 -> 1/IOR = 0.6578947).
             float t2 = bevelT * bevelT;
             float t4 = t2 * t2;
