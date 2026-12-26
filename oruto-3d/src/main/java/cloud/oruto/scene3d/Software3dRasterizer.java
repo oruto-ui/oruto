@@ -118,42 +118,59 @@ public final class Software3dRasterizer {
 
         int count = mesh.vertexCount();
         // Bound persistent storage and keep sparse or unshared meshes on the streaming path.
-        boolean indexed = count <= 262144 && idxCount >= count * 2;
+        boolean indexed = count <= 262144 && idxCount >= count;
         if (indexed) {
             if (vertices.length < count * CLIP_STRIDE) vertices = new float[count * CLIP_STRIDE];
-            for (int i = 0; i < count; i++)
-                loadVertex(mesh, i, mvp, tr, tg, tb, ta, vertices, i * CLIP_STRIDE);
-        }
-        float[] data = indexed ? vertices : polyA;
-        for (int i = 0; i < idxCount; i += 3) {
-            int i0 = mesh.indexAt(i), i1 = mesh.indexAt(i + 1), i2 = mesh.indexAt(i + 2);
-            int o0 = 0, o1 = CLIP_STRIDE, o2 = CLIP_STRIDE * 2;
-            if (indexed) {
-                o0 = i0 * CLIP_STRIDE;
-                o1 = i1 * CLIP_STRIDE;
-                o2 = i2 * CLIP_STRIDE;
-            } else {
-                loadVertex(mesh, i0, mvp, tr, tg, tb, ta, data, o0);
-                loadVertex(mesh, i1, mvp, tr, tg, tb, ta, data, o1);
-                loadVertex(mesh, i2, mvp, tr, tg, tb, ta, data, o2);
+            boolean visible = true;
+            for (int i = 0; i < count; i++) {
+                int p = i * CLIP_STRIDE;
+                loadVertex(mesh, i, mvp, tr, tg, tb, ta, vertices, p);
+                visible &= inFront(vertices, p);
             }
-
-            boolean a = inFront(data, o0), b = inFront(data, o1), c = inFront(data, o2);
+            if (visible) {
+                project(vertices, count, width, height);
+                drawProjected(mesh, mat, width, height);
+                return;
+            }
+        }
+        for (int i = 0; i < idxCount; i += 3) {
+            for (int j = 0; j < 3; j++) {
+                int id = mesh.indexAt(i + j);
+                if (indexed) System.arraycopy(vertices, id * CLIP_STRIDE, polyA, j * CLIP_STRIDE, CLIP_STRIDE);
+                else loadVertex(mesh, id, mvp, tr, tg, tb, ta, polyA, j * CLIP_STRIDE);
+            }
+            boolean a = inFront(polyA, 0), b = inFront(polyA, CLIP_STRIDE), c = inFront(polyA, 2 * CLIP_STRIDE);
             if (a && b && c) {
-                rasterTriangle(data, o0, o1, o2, width, height, mat);
+                project(polyA, 3, width, height);
+                rasterTriangle(polyA, 0, CLIP_STRIDE, 2 * CLIP_STRIDE, width, height, mat);
                 continue;
             }
             if (!a && !b && !c) continue;
-            if (indexed) {
-                System.arraycopy(data, o0, polyA, 0, CLIP_STRIDE);
-                System.arraycopy(data, o1, polyA, CLIP_STRIDE, CLIP_STRIDE);
-                System.arraycopy(data, o2, polyA, 2 * CLIP_STRIDE, CLIP_STRIDE);
-            }
             int clipped = clipNearPlane(3, polyA, polyB);
             if (clipped < 3) continue;
+            project(polyB, clipped, width, height);
             for (int t = 1; t + 1 < clipped; t++) {
                 rasterTriangle(polyB, 0, t * CLIP_STRIDE, (t + 1) * CLIP_STRIDE, width, height, mat);
             }
+        }
+    }
+
+    /// Replaces clip coordinates with screen position, normalized depth and reciprocal w.
+    private static void project(float[] data, int count, int width, int height) {
+        for (int i = 0; i < count * CLIP_STRIDE; i += CLIP_STRIDE) {
+            float iw = 1f / data[i + 3];
+            data[i] = (data[i] * iw * 0.5f + 0.5f) * width;
+            data[i + 1] = (0.5f - data[i + 1] * iw * 0.5f) * height;
+            data[i + 2] *= iw;
+            data[i + 3] = iw;
+        }
+    }
+
+    /// Shares the perspective divide across all faces referring to each vertex.
+    private void drawProjected(Mesh3d mesh, Material3d mat, int width, int height) {
+        for (int i = 0; i < mesh.indexCount(); i += 3) {
+            rasterTriangle(vertices, mesh.indexAt(i) * CLIP_STRIDE, mesh.indexAt(i + 1) * CLIP_STRIDE,
+                    mesh.indexAt(i + 2) * CLIP_STRIDE, width, height, mat);
         }
     }
 
@@ -337,24 +354,12 @@ public final class Software3dRasterizer {
         return ay == by ? (ax - bx) * sign > 0 : (by - ay) * sign > 0;
     }
 
-    /// Rasterizes one near-clipped triangle with perspective-correct attribute interpolation and Z-buffering.
+    /// Rasterizes one projected triangle with perspective-correct attribute interpolation and Z-buffering.
     private void rasterTriangle(float[] v, int o0, int o1, int o2, int width, int height, Material3d mat) {
         GpuCullMode cull = mat.cullMode();
-        float iw0 = 1f / v[o0 + 3];
-        float iw1 = 1f / v[o1 + 3];
-        float iw2 = 1f / v[o2 + 3];
-
-        float x0 = (v[o0] * iw0 * 0.5f + 0.5f) * width;
-        float y0 = (0.5f - v[o0 + 1] * iw0 * 0.5f) * height;
-        float z0 = v[o0 + 2] * iw0;
-
-        float x1 = (v[o1] * iw1 * 0.5f + 0.5f) * width;
-        float y1 = (0.5f - v[o1 + 1] * iw1 * 0.5f) * height;
-        float z1 = v[o1 + 2] * iw1;
-
-        float x2 = (v[o2] * iw2 * 0.5f + 0.5f) * width;
-        float y2 = (0.5f - v[o2 + 1] * iw2 * 0.5f) * height;
-        float z2 = v[o2 + 2] * iw2;
+        float x0 = v[o0], y0 = v[o0 + 1], z0 = v[o0 + 2], iw0 = v[o0 + 3];
+        float x1 = v[o1], y1 = v[o1 + 1], z1 = v[o1 + 2], iw1 = v[o1 + 3];
+        float x2 = v[o2], y2 = v[o2 + 1], z2 = v[o2 + 2], iw2 = v[o2 + 3];
 
         // Positive area corresponds to CCW front-facing triangles in Y-down screen coordinates.
         double area = ((double) y1 - y0) * ((double) x2 - x0) - ((double) x1 - x0) * ((double) y2 - y0);
