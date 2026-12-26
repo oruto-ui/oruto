@@ -7,6 +7,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
+
 import static java.lang.foreign.ValueLayout.*;
 
 /// Typed LP64 bindings. Descriptor inspection never loads a native library.
@@ -285,14 +286,14 @@ public enum KmsCall {
         return Native.handles.get(library).get(this);
     }
 
-    /// Waits indefinitely, restarting only interrupted calls.
-    static void waitReadable(MemorySegment state, MemorySegment descriptors, int count) {
+    /// Restarts interrupted waits and returns false only on timeout.
+    static boolean waitReadable(MemorySegment state, MemorySegment descriptors, int count, int timeout) {
         try {
             while (true) {
                 int ready = KmsOs.current() == KmsOs.FREEBSD
-                        ? (int) poll.handle().invokeExact(state, descriptors, count, -1)
-                        : (int) poll.handle().invokeExact(state, descriptors, (long) count, -1);
-                if (ready > 0) return;
+                        ? (int) poll.handle().invokeExact(state, descriptors, count, timeout)
+                        : (int) poll.handle().invokeExact(state, descriptors, (long) count, timeout);
+                if (ready >= 0) return ready > 0;
                 int errno = state.get(JAVA_INT, Linker.Option.captureStateLayout().byteOffset(
                         MemoryLayout.PathElement.groupElement("errno")));
                 if (errno != 4) throw new IllegalStateException("poll failed with errno " + errno);

@@ -3,8 +3,8 @@ package cloud.oruto.platform.kms.internal;
 import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
-import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Platform-dependent open flags and shared DRM read/write request encoding.
 @NotNullByDefault

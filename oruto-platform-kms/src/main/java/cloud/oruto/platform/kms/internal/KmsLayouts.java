@@ -1,9 +1,10 @@
 package cloud.oruto.platform.kms.internal;
 
 import java.lang.foreign.MemoryLayout;
+import org.jetbrains.annotations.NotNullByDefault;
+
 import static java.lang.foreign.MemoryLayout.*;
 import static java.lang.foreign.ValueLayout.*;
-import org.jetbrains.annotations.NotNullByDefault;
 
 /// LP64 DRM and poll layouts. Pointer slots use fixed-width storage for off-host tests.
 @NotNullByDefault

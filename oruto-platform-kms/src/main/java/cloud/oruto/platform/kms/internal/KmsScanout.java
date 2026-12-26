@@ -1,0 +1,296 @@
+package cloud.oruto.platform.kms.internal;
+
+import cloud.oruto.base.geometry.IntRect;
+import java.lang.foreign.*;
+import java.lang.invoke.MethodHandles;
+import java.util.*;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import static cloud.oruto.platform.kms.internal.KmsCall.*;
+import static cloud.oruto.platform.kms.internal.KmsLayouts.*;
+import static java.lang.foreign.MemorySegment.NULL;
+import static java.lang.foreign.ValueLayout.*;
+
+/// Serializes both presentation paths and releases old scanout storage only after a flip.
+@NotNullByDefault
+final class KmsScanout implements AutoCloseable {
+    /// Native controller and saved state.
+    final KmsDisplay display;
+    /// Optional EGL target.
+    final @Nullable KmsGbm gbm;
+    /// Physical horizontal extent.
+    final int width;
+    /// Physical vertical extent.
+    final int height;
+    /// Active DRM descriptor.
+    private final int fd;
+    /// Selected controller.
+    private final int crtc;
+    /// libdrm callback table.
+    private final MemorySegment events;
+    /// Backpressure wait descriptor.
+    private final MemorySegment pollfd;
+    /// Native errno scratch.
+    private final MemorySegment errno;
+    /// Lazy double buffer storage.
+    private final List<KmsDumbBuffer> buffers = new ArrayList<>(2);
+    /// Current scanout registration.
+    private int front;
+    /// Current GBM lock, or NULL for software.
+    private MemorySegment frontBo = NULL;
+    /// Queued framebuffer.
+    private int next;
+    /// Queued GBM lock.
+    private MemorySegment nextBo = NULL;
+    /// Unique event cookie for the current flip.
+    private long serial;
+    /// Cookie received by the most recent callback.
+    private long completed;
+    /// CPU pixels to propagate to the next back buffer.
+    private @Nullable IntRect damage;
+    /// Whether scanout is permitted.
+    private boolean active = true;
+    /// Available cursor image, if supported.
+    private @Nullable KmsDumbBuffer cursor;
+    /// Requested cursor visibility.
+    private boolean visible = true;
+    /// Whether the hardware cursor is currently attached.
+    private boolean attached;
+    /// Whether the driver rejected cursor planes.
+    private boolean unsupported;
+    /// Cursor horizontal position.
+    private int x;
+    /// Cursor vertical position.
+    private int y;
+    /// Retirement guard.
+    private boolean closed;
+
+    /// Initializes the event context before allocating any native scanout resources.
+    KmsScanout(Arena arena, KmsDisplay display) {
+        this.display = display;
+        fd = display.fd;
+        crtc = display.selection.crtc();
+        width = display.selection.mode().width();
+        height = display.selection.mode().height();
+        x = width / 2;
+        y = height / 2;
+        events = arena.allocate(EVENTS);
+        events.set(JAVA_INT, 0, 2);
+        events.set(ADDRESS, 16, callback(arena, MethodHandles.lookup(), this, "flipped", FLIP));
+        pollfd = arena.allocate(POLL);
+        pollfd.set(JAVA_INT, 0, fd);
+        pollfd.set(JAVA_SHORT, 4, (short) 1);
+        errno = arena.allocate(Linker.Option.captureStateLayout());
+        gbm = KmsGbm.create(fd, width, height);
+    }
+
+    /// Records completion without reentering the native library from an upcall.
+    private void flipped(int file, int sequence, int seconds, int micros, MemorySegment cookie) {
+        try { completed = cookie.address(); } catch (Throwable ignored) { /* Never unwind through C. */ }
+    }
+
+    /// Whether both front and queued storage are busy.
+    synchronized boolean pending() { return next != 0; }
+
+    /// Drains an event if another thread has not already handled it.
+    synchronized void dispatch() {
+        if (!closed && next != 0 && waitReadable(errno, pollfd, 1, 0)) drain();
+    }
+
+    /// Processes a readable DRM descriptor.
+    private void drain() {
+        if (drmHandleEvent.result(fd, events) != 0) throw new IllegalStateException("DRM event read failed");
+        if (completed == serial) advance();
+    }
+
+    /// Bounds backpressure if the display disappears during a flip.
+    private void awaitFlip() {
+        while (next != 0) {
+            if (!waitReadable(errno, pollfd, 1, 1500)) throw new IllegalStateException("DRM flip timed out");
+            drain();
+        }
+    }
+
+    /// Returns the non-scanning buffer with the previous frame's changes applied.
+    synchronized KmsDumbBuffer acquire() {
+        if (closed || !active) throw new IllegalStateException("Inactive scanout");
+        awaitFlip();
+        while (buffers.size() < 2) buffers.add(new KmsDumbBuffer(fd, width, height, false));
+        var a = buffers.getFirst();
+        var b = buffers.getLast();
+        var back = front == a.fb ? b : a;
+        var source = back == a ? b : a;
+        if (front == source.fb) {
+            @Nullable var rect = damage;
+            if (rect == null) {
+                for (int row = 0; row < height; row++)
+                    MemorySegment.copy(source.pixels, (long) row * source.pitch, back.pixels, (long) row * back.pitch, width * 4L);
+            } else {
+                for (int row = rect.y(); row < rect.bottom(); row++)
+                    MemorySegment.copy(source.pixels, (long) row * source.pitch + rect.x() * 4L,
+                            back.pixels, (long) row * back.pitch + rect.x() * 4L, rect.width() * 4L);
+            }
+        }
+        damage = null;
+        return back;
+    }
+
+    /// Submits a mapped buffer without channel conversion.
+    synchronized void present(KmsDumbBuffer buffer, @Nullable IntRect dirty) {
+        if (closed || !active) return;
+        awaitFlip();
+        submit(buffer.fb, NULL);
+        damage = dirty == null ? null : dirty.intersect(new IntRect(0, 0, width, height));
+    }
+
+    /// Locks the just-swapped BO until a later flip replaces it.
+    synchronized void swap() {
+        if (closed || !active || gbm == null) return;
+        awaitFlip();
+        var bo = gbm_surface_lock_front_buffer.pointer(gbm.surface);
+        if (bo.address() == 0) throw new IllegalStateException("Cannot lock GBM front buffer");
+        try {
+            submit(gbm.framebuffer(bo), bo);
+        } catch (RuntimeException | Error failure) {
+            release(bo);
+            throw failure;
+        }
+    }
+
+    /// Uses a synchronous modeset for initial scanout or drivers without page flips.
+    private void submit(int fb, MemorySegment bo) {
+        boolean queued = front != 0 && drmModePageFlip.result(fd, crtc, fb, 1, MemorySegment.ofAddress(++serial)) == 0;
+        if (!queued) display.show(fb);
+        next = fb;
+        nextBo = bo;
+        if (!queued) {
+            advance();
+            updateCursor();
+        }
+    }
+
+    /// Retires the previous front buffer.
+    private void advance() {
+        release(frontBo);
+        front = next;
+        frontBo = nextBo;
+        next = 0;
+        nextBo = NULL;
+    }
+
+    /// Unlocks a hardware buffer, ignoring the CPU sentinel.
+    private void release(MemorySegment bo) {
+        if (bo.address() != 0 && gbm != null) gbm_surface_release_buffer.run(gbm.surface, bo);
+    }
+
+    /// Moves the cursor plane in physical coordinates.
+    synchronized void move(int px, int py) {
+        x = Math.clamp(px, 0, width - 1);
+        y = Math.clamp(py, 0, height - 1);
+        if (attached) drmModeMoveCursor.result(fd, crtc, x, y);
+    }
+
+    /// Requests or hides the optional arrow plane.
+    synchronized void cursor(boolean show) {
+        visible = show;
+        updateCursor();
+    }
+
+    /// Tries a conventional 64-pixel ARGB plane once per session.
+    private void updateCursor() {
+        if (!active || closed || !visible || front == 0 || unsupported) {
+            if (attached) drmModeSetCursor.result(fd, crtc, 0, 0, 0);
+            attached = false;
+            return;
+        }
+        if (cursor == null) {
+            try {
+                cursor = new KmsDumbBuffer(fd, 64, 64, true);
+                cursor.pixels.fill((byte) 0);
+                for (int row = 0; row < 21; row++) {
+                    for (int col = 0; col <= row / 2; col++) {
+                        boolean edge = col == 0 || col == row / 2 || row == 20;
+                        cursor.pixels.set(JAVA_INT, (long) row * cursor.pitch + col * 4L, edge ? 0xff000000 : -1);
+                    }
+                }
+            } catch (IllegalStateException unavailable) {
+                unsupported = true;
+                return;
+            }
+        }
+        attached = drmModeSetCursor.result(fd, crtc, cursor.handle, 64, 64) == 0;
+        unsupported = !attached;
+        move(x, y);
+    }
+
+    /// Restores the console while the seat is still authorized.
+    synchronized void pause() {
+        if (!active) {
+            display.restore();
+            return;
+        }
+        active = false;
+        // A pending flip must settle before changing the controller route.
+        try {
+            awaitFlip();
+        } finally {
+            updateCursor();
+            display.restore();
+        }
+    }
+
+    /// Reinstalls the last completed frame after a VT switch.
+    synchronized void resume() {
+        if (closed || active) return;
+        if (front != 0) display.show(front);
+        active = true;
+        updateCursor();
+    }
+
+    /// Detaches EGL-owned storage before EGL destroys the window surface.
+    synchronized void retireGpu() {
+        if (closed || gbm == null) return;
+        awaitFlip();
+        if (frontBo.address() != 0) {
+            boolean running = active;
+            pause();
+            release(frontBo);
+            frontBo = NULL;
+            front = 0;
+            active = running;
+        }
+        gbm.retire();
+    }
+
+    /// Retires the current generation while retaining the native display and window.
+    synchronized void hibernate() {
+        pause();
+        retireGpu();
+        retireSoftware();
+    }
+
+    /// Releases idle software buffers and the cursor plane.
+    private void retireSoftware() {
+        for (var buffer : buffers) buffer.close();
+        buffers.clear();
+        if (cursor != null) cursor.close();
+        cursor = null;
+        front = 0;
+        damage = null;
+    }
+
+    /// Restores before removing any registration or GBM lock.
+    @Override public synchronized void close() {
+        if (closed) return;
+        closed = true;
+        try {
+            pause();
+        } finally {
+            release(frontBo);
+            release(nextBo);
+            retireSoftware();
+            if (gbm != null) gbm.close();
+        }
+    }
+}

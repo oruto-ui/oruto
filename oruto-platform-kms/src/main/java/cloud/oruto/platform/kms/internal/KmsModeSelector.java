@@ -3,9 +3,9 @@ package cloud.oruto.platform.kms.internal;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
-import org.jetbrains.annotations.NotNullByDefault;
 
 /// Chooses one usable output without displacing another output's controller.
 @NotNullByDefault
