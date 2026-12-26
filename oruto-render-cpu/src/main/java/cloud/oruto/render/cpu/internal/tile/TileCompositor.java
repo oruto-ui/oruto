@@ -269,6 +269,9 @@ final class TileCompositor {
         return inner ? (1 - blurred) * original : blurred * (1 - original);
     }
 
+    /// Ramp offsets shared by successive rows of a horizontal translucent gradient.
+    private int[] gradientOffsets = new int[32];
+
     /// Paints fully covered spans without evaluating the distance field per pixel.
     private void fill(int i, int l, int a, int r, int b, float @Nullable [] mask) {
         var brush = t.paint[i];
@@ -277,7 +280,7 @@ final class TileCompositor {
         if (rgba.length == 4) {
             if (mask == null) {
                 if (rgba[3] == 1) solid(dst, rgba, 0, l, a, r, b);
-                else overlay(dst, rgba, l, a, r, b);
+                else overlay(dst, rgba, 0, l, a, r, b);
                 return;
             }
             for (int y = a; y < b; y++) {
@@ -287,14 +290,15 @@ final class TileCompositor {
             }
             return;
         }
-        if (mask == null && brush.opaque()) {
-            if (brush.constantAcrossRow()) {
-                for (int y = a; y < b; y++) {
-                    int q = brush.index(0, t.yy(i) * (y + 0.5) + t.ty[i]);
-                    solid(dst, rgba, q, l, y, r, y + 1);
-                }
-                return;
+        if (mask == null && brush.constantAcrossRow()) {
+            for (int y = a; y < b; y++) {
+                int q = brush.index(0, t.yy(i) * (y + 0.5) + t.ty[i]);
+                if (brush.opaque()) solid(dst, rgba, q, l, y, r, y + 1);
+                else overlay(dst, rgba, q, l, y, r, y + 1);
             }
+            return;
+        }
+        if (mask == null && brush.opaque()) {
             int rows = brush.identicalRows() ? a + 1 : b;
             for (int y = a; y < rows; y++) {
                 int p = ((y - y0) * width + l - x0) * 4;
@@ -315,6 +319,18 @@ final class TileCompositor {
             }
             return;
         }
+        if (mask == null && brush.identicalRows() && b - a > 1) {
+            int count = r - l;
+            if (gradientOffsets.length < count) gradientOffsets = new int[count];
+            for (int x = 0; x < count; x++) {
+                gradientOffsets[x] = brush.index(t.xx(i) * (l + x + 0.5) + t.tx[i], 0);
+            }
+            for (int y = a; y < b; y++) {
+                int p = ((y - y0) * width + l - x0) * 4;
+                for (int x = 0; x < count; x++, p += 4) Blender.over(dst, p, rgba, gradientOffsets[x], 1);
+            }
+            return;
+        }
         for (int y = a; y < b; y++) {
             int p = (y-y0)*width+l-x0;
             double ly = t.yy(i)*(y+0.5)+t.ty[i];
@@ -326,8 +342,8 @@ final class TileCompositor {
     }
 
     /// Composites a translucent constant over a fully covered rectangle.
-    private void overlay(float[] dst, float[] rgba, int l, int a, int r, int b) {
-        float red = rgba[0], green = rgba[1], blue = rgba[2], remaining = 1 - rgba[3];
+    private void overlay(float[] dst, float[] rgba, int q, int l, int a, int r, int b) {
+        float red = rgba[q], green = rgba[q + 1], blue = rgba[q + 2], remaining = 1 - rgba[q + 3];
         int start = ((a - y0) * width + l - x0) * 4, stride = width * 4;
         int length = (r - l) * 4;
         if (length == stride) {

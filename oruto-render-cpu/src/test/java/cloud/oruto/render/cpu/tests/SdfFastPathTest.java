@@ -83,6 +83,30 @@ class SdfFastPathTest {
         }
     }
 
+    /// A translucent ramp must blend each row with its own destination even when samples repeat.
+    @Test
+    void translucentGradientAxes() {
+        var stops = List.of(new ColorStop(0, Color.TRANSPARENT), new ColorStop(0.5f, Color.WHITE),
+                new ColorStop(1, Color.srgb(0.25f, 0.8f, 0.7f, 0.35f)));
+        var area = new Rect(2, 7, 89, 86);
+        var backdrop = Gradient.linear(0, 0, 96, 96, Color.BLACK, Color.TRANSPARENT);
+        var reverse = new Affine(-1, 0, 96, 0, -1, 96);
+        for (var spread : GradientSpread.values()) {
+            for (var end : List.of(Point.ZERO, new Point(24, 0), new Point(0, -17))) {
+                var paint = Gradient.linear(Point.ZERO, end, stops, spread, GradientInterpolation.OKLAB);
+                var list = DisplayList.record(c -> {
+                    c.fillRect(area, backdrop);
+                    c.withTransform(reverse, v -> v.fillRect(area, paint));
+                });
+                var clipped = DisplayList.record(c -> {
+                    for (int x = 0; x < 96; x += 8)
+                        c.withClip(new Rect(x, 0, 8, 96), v -> v.drawDisplayList(list));
+                });
+                assertArrayEquals(render(clipped), render(list));
+            }
+        }
+    }
+
     /// Incremental rows must resolve repeated seams and hard-stop ties like the direct projection.
     @Test
     void steppedGradientBoundaries() {
