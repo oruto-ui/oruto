@@ -122,8 +122,15 @@ public final class StripRasterizer {
                     int index = fragment >>> 2, lane = fragment & 3;
                     double l = bins.lo[index] - left, r = bins.hi[index] - left, h = bins.height[index];
                     winding[lane] += h;
-                    for (int col = 0; col < 4; col++) {
-                        area[4 * lane + col] += h * integral(col, l, r);
+                    int p = 4 * lane;
+                    int first = (int) l;
+                    if (r <= first + 1) {
+                        // A fragment confined to one column has a trapezoid there
+                        // and contributes its full signed height to every later column.
+                        area[p + first] += h * (first + 1 - (l + r) * 0.5);
+                        for (int col = first + 1; col < 4; col++) area[p + col] += h;
+                    } else {
+                        for (int col = first; col < 4; col++) area[p + col] += h * integral(col, l, r);
                     }
                 } while (item < bins.size && (int) (bins.keys[item] >>> 32) == key);
                 emit(left, top, Math.min(left + 4, edges.right), 4, area);
