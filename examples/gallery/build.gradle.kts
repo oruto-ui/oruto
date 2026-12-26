@@ -59,7 +59,7 @@ configurations.consumable("wasmArchitectureClasses") {
 tasks.check { dependsOn(wasm.classesTaskName) }
 
 tasks.test {
-    inputs.dir("src/test/fixtures/fonts")
+    inputs.dir("src/wasm/fonts")
 }
 
 val buildWebImage = tasks.register<BuildWebImageTask>("buildWebImage") {
@@ -80,24 +80,54 @@ dependencies {
     webGpuAssets(project(path = ":oruto-platform-web", configuration = "webGpuAssets"))
 }
 
-val webDist = tasks.register<Sync>("webDist") {
-    group = "distribution"
-    description = "Assemble the browser-local gallery in build/web."
-    from(buildWebImage)
-    from(webGpuAssets)
-    from("src/wasm/web")
-    into(layout.buildDirectory.dir("web"))
+val fontPolicies = listOf("SYSTEM_REQUIRED", "SYSTEM_PREFERRED", "BUNDLED_ONLY")
+val webFontPolicy = providers.gradleProperty("oruto.wasm.fontPolicy").orElse("SYSTEM_PREFERRED").get()
+require(webFontPolicy in fontPolicies) {
+    "Invalid oruto.wasm.fontPolicy '$webFontPolicy'. Expected one of ${fontPolicies.joinToString()}."
 }
 
-fun browserCheck(name: String, probe: String, scale: String) = tasks.register<Exec>(name) {
-    group = "verification"
-    description = "Run $probe against the Web Image gallery at ${scale}x scale in headless Chromium."
-    dependsOn(webDist)
-    workingDir(layout.buildDirectory.dir("web"))
-    commandLine("node", file("src/test/browser/smoke.mjs"), ".", probe, scale)
+// All policies share a single Web Image. Keep test distributions separate from the selected release.
+fun webDirectory(policy: String) = if (policy == webFontPolicy) "web" else "web-tests/$policy"
+
+val webDistributions = fontPolicies.associateWith { policy ->
+    val release = policy == webFontPolicy
+    val output = layout.buildDirectory.dir(webDirectory(policy))
+    tasks.register<Sync>(if (release) "webDist" else "testWebDist_$policy") {
+        group = if (release) "distribution" else "verification"
+        description = "Assemble the browser-local gallery with the $policy font policy."
+        inputs.property("fontPolicy", policy)
+        from(buildWebImage)
+        from(webGpuAssets)
+        from("src/wasm/web") {
+            filesMatching("index.html") {
+                filter<org.apache.tools.ant.filters.ReplaceTokens>("tokens" to mapOf("fontPolicy" to policy))
+            }
+        }
+        if (policy != "SYSTEM_REQUIRED") {
+            into("fonts") {
+                from("src/wasm/fonts") { include("*.ttf", "*-OFL.txt") }
+                from("src/main/resources/org/glavo/oruto/example/gallery/fonts") {
+                    include("NotoSansMongolian-Regular.ttf", "OFL.txt")
+                    rename("OFL.txt", "NotoSansMongolian-OFL.txt")
+                }
+            }
+        }
+        into(output)
+    }
 }
+
+fun browserCheck(name: String, probe: String, scale: String, policy: String = "SYSTEM_REQUIRED") =
+    tasks.register<Exec>(name) {
+        group = "verification"
+        description = "Run $probe with $policy at ${scale}x scale in headless Chromium."
+        dependsOn(webDistributions.getValue(policy))
+        workingDir(layout.buildDirectory.dir(webDirectory(policy)))
+        commandLine("node", file("src/test/browser/smoke.mjs"), ".", probe, scale)
+    }
 
 val browserLocalFontsSmoke = browserCheck("browserLocalFontsSmoke", "local-fonts.js", "1")
+val browserPreferredFontsSmoke = browserCheck("browserPreferredFontsSmoke", "preferred-fonts.js", "1", "SYSTEM_PREFERRED")
+val browserBundledFontsSmoke = browserCheck("browserBundledFontsSmoke", "bundled-fonts.js", "1", "BUNDLED_ONLY")
 val browserLifecycleSmoke = browserCheck("browserLifecycleSmoke", "lifecycle.js", "1.5")
 val browserFallbackSmoke = browserCheck("browserFallbackSmoke", "no-adapter.js", "1")
 val browserWebGpuHiDpiSmoke = browserCheck("browserWebGpuHiDpiSmoke", "gpu-probe.js", "1.5")
@@ -105,7 +135,8 @@ browserCheck("browserWebGpuSmoke", "gpu-probe.js", "1").configure {
     dependsOn(browserWebGpuHiDpiSmoke)
 }
 browserCheck("browserSmoke", "probe.js", "1").configure {
-    dependsOn(browserLifecycleSmoke, browserFallbackSmoke, browserLocalFontsSmoke)
+    dependsOn(browserLifecycleSmoke, browserFallbackSmoke, browserLocalFontsSmoke,
+        browserPreferredFontsSmoke, browserBundledFontsSmoke)
 }
 
 val galleryClass = "org.glavo.oruto.example.gallery.OrutoGalleryMain"

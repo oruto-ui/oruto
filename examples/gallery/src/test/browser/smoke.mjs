@@ -35,11 +35,13 @@ const executable = findBrowser();
 const runner = readFileSync(new URL("./runner.js", import.meta.url), "utf8");
 const probe = readFileSync(new URL(probePath, import.meta.url), "utf8");
 const html = readFileSync(join(root, "index.html"), "utf8");
-const page = html.replace(/<script\b/i, tag => `<script data-probe="${basename(probePath)}">${probe}\n${runner}</script>${tag}`);
+const picker = probePath.endsWith("-fonts.js") ? readFileSync(new URL("./font-picker.js", import.meta.url), "utf8") : "";
+const page = html.replace(/<script\b/i, tag =>
+    `<script data-probe="${basename(probePath)}">${probe}\n${picker}\n${runner}</script>${tag}`);
+const policy = basename(probePath) === "preferred-fonts.js" ? "SYSTEM_PREFERRED"
+    : basename(probePath) === "bundled-fonts.js" ? "BUNDLED_ONLY" : "SYSTEM_REQUIRED";
+if (!html.includes(`data-font-policy="${policy}"`)) throw new Error("Expected gallery policy " + policy);
 const fontFile = /\.(?:ttf|otf|ttc|otc|woff2?)$/i;
-for (const path of readdirSync(root, {recursive: true})) {
-    if (fontFile.test(path)) throw new Error("Unexpected font in web distribution: " + path);
-}
 // Only the test server exposes fixtures. The unsupported iframe must never reach the host API.
 const unsupported = html.replace(/<script\b/i, tag =>
     `<script>Object.defineProperty(window, "queryLocalFonts", {value: undefined});</script>${tag}`);
@@ -48,14 +50,34 @@ const files = new Map([
     ["/unsupported.html", ["text/html; charset=utf-8", unsupported]],
     ["/fixture/ui", ["font/ttf", readFileSync(new URL(
         "../../main/resources/org/glavo/oruto/example/gallery/fonts/NotoSansMongolian-Regular.ttf", import.meta.url))]],
-    ["/fixture/cjk", ["font/ttf", readFileSync(new URL("../fixtures/fonts/GallerySansCJK-Regular.ttf", import.meta.url))]],
-    ["/fixture/arabic", ["font/ttf", readFileSync(new URL("../fixtures/fonts/GallerySansArabic-Regular.ttf", import.meta.url))]],
-    ["/fixture/emoji", ["font/ttf", readFileSync(new URL("../fixtures/fonts/GalleryEmoji-Regular.ttf", import.meta.url))]],
+    ["/fixture/cjk", ["font/ttf", readFileSync(new URL("../../wasm/fonts/GallerySansCJK-Regular.ttf", import.meta.url))]],
+    ["/fixture/arabic", ["font/ttf", readFileSync(new URL("../../wasm/fonts/GallerySansArabic-Regular.ttf", import.meta.url))]],
+    ["/fixture/emoji", ["font/ttf", readFileSync(new URL("../../wasm/fonts/GalleryEmoji-Regular.ttf", import.meta.url))]],
     ["/webgpu.js", ["text/javascript", readFileSync(join(root, "webgpu.js"))]],
     ["/oruto-shaders.json", ["application/json", readFileSync(join(root, "oruto-shaders.json"))]],
     [`/${imageName}.js`, ["text/javascript", readFileSync(join(root, `${imageName}.js`))]],
     [`/${imageName}.js.wasm`, ["application/wasm", readFileSync(join(root, `${imageName}.js.wasm`))]],
 ]);
+// Check the deployed directory separately from the test-only FontData fixtures.
+const assets = new Set();
+if (policy !== "SYSTEM_REQUIRED") {
+    for (const family of ["NotoSansMongolian", "GallerySansCJK", "GallerySansArabic", "GalleryEmoji"]) {
+        assets.add(`fonts/${family}-Regular.ttf`);
+    }
+    for (const family of ["NotoSansMongolian", "NotoSansSC", "NotoSansArabic", "NotoEmoji"]) {
+        assets.add(`fonts/${family}-OFL.txt`);
+    }
+}
+for (const path of readdirSync(root, {recursive: true})) {
+    if ((fontFile.test(path) || /OFL\.txt$/i.test(path)) && !assets.has(path.replaceAll("\\", "/"))) {
+        throw new Error("Unexpected font asset in web distribution: " + path);
+    }
+}
+for (const path of assets) {
+    const data = readFileSync(join(root, path));
+    if (!data.length) throw new Error("Empty font asset: " + path);
+    if (fontFile.test(path)) files.set("/" + path, ["font/ttf", data]);
+}
 
 const result = Promise.withResolvers();
 const server = createServer((request, response) => {
@@ -69,7 +91,7 @@ const server = createServer((request, response) => {
         return;
     }
     const path = request.url.split("?")[0];
-    if (fontFile.test(path) || request.headers["sec-fetch-dest"] === "font") {
+    if ((fontFile.test(path) || request.headers["sec-fetch-dest"] === "font") && !assets.has(path.slice(1))) {
         result.reject(new Error("Unexpected network font request: " + path));
     }
     const file = files.get(path);

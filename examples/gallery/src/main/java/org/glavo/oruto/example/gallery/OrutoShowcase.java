@@ -479,7 +479,7 @@ public final class OrutoShowcase {
             };
         };
         var view = FontPicker.buildPopupContent(state, fonts, mode, selected, onSelect,
-                () -> chooseFontFile(window, session, jobs, fonts, onLoaded),
+                () -> chooseFontFile(window, session, jobs, fonts, onLoaded), null,
                 () -> host.eventLoop().post(this::dismiss),
                 () -> host.eventLoop().post(() -> {
                     if (activeFontPicker.peek() == owner) activeFontPicker.set(null);

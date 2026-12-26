@@ -1,6 +1,6 @@
-# Gallery font fixtures
+# Gallery application fonts
 
-The JVM and browser tests use these fonts without accessing the host font catalog. They are excluded from the WebAssembly distribution.
+The `SYSTEM_PREFERRED` and `BUNDLED_ONLY` distributions include these subsets and [Noto Sans Mongolian](../../main/resources/org/glavo/oruto/example/gallery/fonts) with their licenses. The `SYSTEM_REQUIRED` distribution contains no font files. Tests use the same files to simulate local font access.
 
 These static 400-weight TrueType subsets come from [Google Fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl).
 Distribute each subset with its SIL Open Font License 1.1 file.
@@ -29,7 +29,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 root = Path("examples/gallery/src")
-out = root / "test/fixtures/fonts"
+out = root / "wasm/fonts"
 revision = "d50d12f162efc7bde4ce60f64b03949c56c9f317"
 files = [*root.glob("main/i18n/*.ftl"), *root.glob("main/java/**/*.java"), *root.glob("wasm/java/**/*.java")]
 text = "\n".join(f.read_text(encoding="utf-8") for f in files)

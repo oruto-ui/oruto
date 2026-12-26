@@ -41,16 +41,28 @@
     Object.defineProperty(navigator, "language", {configurable: true, value: "en-US"});
     // Never enumerate or read fonts on the test machine.
     probe.permission = "granted";
+    probe.permissionChecks = 0;
     probe.queries = 0;
     probe.localReads = [];
     probe.families = ["Segoe UI"];
-    Object.defineProperty(window, "queryLocalFonts", {value: async () => {
+    Object.defineProperty(window, "queryLocalFonts", {configurable: true, value: async () => {
         probe.queries++;
         return probe.catalog();
     }});
     const permissionsQuery = navigator.permissions.query.bind(navigator.permissions);
-    navigator.permissions.query = info => info.name === "local-fonts"
-        ? Promise.resolve({state: probe.permission}) : permissionsQuery(info);
+    navigator.permissions.query = info => {
+        if (info.name !== "local-fonts") return permissionsQuery(info);
+        probe.permissionChecks++;
+        return Promise.resolve({state: probe.permission});
+    };
+    probe.bundledReads = [];
+    const request = window.fetch.bind(window);
+    window.fetch = (input, options) => {
+        const path = new URL(input.url ?? input, document.baseURI).pathname;
+        const font = /^\/fonts\/(.+)-Regular\.ttf$/.exec(path);
+        if (font) probe.bundledReads.push(font[1]);
+        return request(input, options);
+    };
     probe.fontBlob = async fixture => {
         const response = await fetch("/fixture/" + fixture);
         if (!response.ok) throw new Error("Missing font fixture: " + fixture);
@@ -86,8 +98,16 @@
         }
         await probe(canvas, context, frame);
         if (document.getElementById("startup")) throw new Error("Startup UI remained after mounting.");
-        if (!probe.beforeStartup && (probe.queries !== 1 || probe.localReads[0] !== "Segoe UI")) {
+        if (document.documentElement.dataset.fontPolicy === "SYSTEM_REQUIRED" && !probe.beforeStartup &&
+                (probe.queries !== 1 || probe.localReads[0] !== "Segoe UI")) {
             throw new Error("Expected startup with the pre-authorized UI font.");
+        }
+        if (new Set(probe.bundledReads).size !== probe.bundledReads.length) {
+            throw new Error("Duplicate bundled font read: " + probe.bundledReads);
+        }
+        if (probe.nextScenario) {
+            location.replace("?renderer=cpu&scenario=" + probe.nextScenario);
+            return;
         }
         report("PASS");
     });

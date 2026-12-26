@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class DemoFontsTest {
     /// Reads a gallery subset by its PostScript name.
     private static byte[] subset(String name) throws IOException {
-        return Files.readAllBytes(Path.of("src/test/fixtures/fonts", name + ".ttf"));
+        return Files.readAllBytes(Path.of("src/wasm/fonts", name + ".ttf"));
     }
 
     /// Starts with the initial CJK face as the only available font.
