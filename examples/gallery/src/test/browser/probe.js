@@ -49,6 +49,19 @@ probe.install = () => {
 
 // Exercises the compiled gallery at 1x scale, in CSS pixels.
 async function probe(canvas, context, frame) {
+    const icon = document.querySelector('link[rel="icon"][href="favicon.ico"]');
+    const response = await fetch(icon.href);
+    const data = new DataView(await response.arrayBuffer());
+    if (response.headers.get("content-type") !== "image/x-icon" || data.getUint32(0, true) !== 65536
+            || data.getUint16(4, true) !== 6) throw new Error("Invalid gallery ICO directory.");
+    for (const [i, size] of [16, 32, 48, 64, 128, 256].entries()) {
+        const entry = 6 + i * 16;
+        const offset = data.getUint32(entry + 12, true), length = data.getUint32(entry + 8, true);
+        const bitmap = await createImageBitmap(new Blob([data.buffer.slice(offset, offset + length)], {type:"image/png"}));
+        if ((data.getUint8(entry) || 256) !== size || (data.getUint8(entry + 1) || 256) !== size
+                || bitmap.width !== size || bitmap.height !== size) throw new Error("Bad favicon size " + size);
+        bitmap.close();
+    }
     function pixel(x, y) {
         return context.getImageData(x, y, 1, 1).data;
     }

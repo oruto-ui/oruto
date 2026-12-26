@@ -36,6 +36,7 @@ const executable = findBrowser();
 const runner = readFileSync(new URL("./runner.js", import.meta.url), "utf8");
 const probe = readFileSync(new URL(probePath, import.meta.url), "utf8");
 const html = readFileSync(join(root, "index.html"), "utf8");
+if (!html.includes('rel="icon" href="favicon.ico"')) throw new Error("Missing gallery favicon link.");
 const picker = probePath.endsWith("-fonts.js") ? readFileSync(new URL("./font-picker.js", import.meta.url), "utf8") : "";
 const page = html.replace(/<script\b/i, tag =>
     `<script data-probe="${basename(probePath)}">${probe}\n${picker}\n${runner}</script>${tag}`);
@@ -49,6 +50,7 @@ const unsupported = html.replace(/<script\b/i, tag =>
 const files = new Map([
     ["/index.html", ["text/html; charset=utf-8", page]],
     ["/unsupported.html", ["text/html; charset=utf-8", unsupported]],
+    ["/favicon.ico", ["image/x-icon", readFileSync(join(root, "favicon.ico"))]],
     ["/oruto-logomark.svg", ["image/svg+xml", readFileSync(join(root, "oruto-logomark.svg"))]],
     ["/oruto-logomark-dark.svg", ["image/svg+xml", readFileSync(join(root, "oruto-logomark-dark.svg"))]],
     ["/fixture/ui", ["font/ttf", readFileSync(new URL(

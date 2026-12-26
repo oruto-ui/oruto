@@ -26,7 +26,25 @@ sourceSets.main { java.srcDir(generateI18n) }
 val logomarks = rootProject.layout.projectDirectory.dir("branding").asFileTree.matching {
     include("oruto-logomark.svg", "oruto-logomark-dark.svg")
 }
+val icons = sourceSets.create("icons")
+configurations.named(icons.implementationConfigurationName) {
+    extendsFrom(configurations.implementation.get())
+}
+dependencies {
+    add(icons.compileOnlyConfigurationName, libs.jetbrains.annotations)
+}
+val generateGalleryIcons = tasks.register<JavaExec>("generateGalleryIcons") {
+    val mark = rootProject.layout.projectDirectory.file("branding/oruto-logomark.svg")
+    val destination = layout.buildDirectory.dir("generated/resources/icons")
+    inputs.file(mark)
+    outputs.dir(destination)
+    classpath = icons.runtimeClasspath
+    mainClass.set("org.glavo.oruto.example.gallery.GenerateGalleryIcons")
+    args(mark.asFile, destination.get().asFile)
+}
+
 tasks.processResources {
+    from(generateGalleryIcons) { into("org/glavo/oruto/example/gallery") }
     from(logomarks) { into("org/glavo/oruto/example/gallery") }
 }
 val galleryBranding = tasks.register<Sync>("galleryBranding") {
@@ -171,6 +189,7 @@ val webDistributions = fontPolicies.associateWith { policy ->
         else from(buildWebImage)
         from(webGpuAssets)
         from(logomarks)
+        from(generateGalleryIcons) { include("favicon.ico") }
         from("src/wasm/web") {
             filesMatching("index.html") {
                 filter<org.apache.tools.ant.filters.ReplaceTokens>("tokens" to mapOf("fontPolicy" to policy))
