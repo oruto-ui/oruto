@@ -4,6 +4,13 @@ import org.glavo.oruto.example.gallery.DemoFonts;
 import org.glavo.oruto.font.FontException;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
+import org.glavo.oruto.text.TextAlign;
+import org.glavo.oruto.text.TextDirection;
+import org.glavo.oruto.text.TextLayoutConstraints;
+import org.glavo.oruto.text.TextLayoutEngine;
+import org.glavo.oruto.text.TextParagraph;
+import org.glavo.oruto.text.TextStyle;
+import org.glavo.oruto.text.WritingMode;
 import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Files;
@@ -35,6 +42,31 @@ final class DemoFontsTest {
             assertTrue(fonts.catalog().isEmpty());
             fonts.registerLocalFace("Sample", "GallerySansArabic-Regular", subset("GallerySansArabic-Regular"));
             assertSame(face, fonts.chain(Locale.ENGLISH).entries().getFirst().face());
+        }
+    }
+
+    /// Keycaps need a single face covering both the digit and the enclosing mark.
+    @Test void bundledEmojiClusters() throws IOException {
+        try (var fonts = initial()) {
+            fonts.registerLocalFace("Gallery Emoji", "GalleryEmoji-Regular", subset("GalleryEmoji-Regular"));
+            var chain = fonts.chain(Locale.SIMPLIFIED_CHINESE);
+            var emoji = chain.entries().stream().filter(entry -> entry.face().glyphId(0x20e3) != 0)
+                    .findFirst().orElseThrow();
+            assertNotEquals(0, emoji.face().glyphId('1'));
+            var style = TextStyle.builder(chain, 16).build();
+            var engine = new TextLayoutEngine();
+            var constraints = new TextLayoutConstraints(500, WritingMode.HORIZONTAL_TB, TextDirection.LTR,
+                    TextAlign.START, 0, 64);
+            for (String cluster : List.of("1\ufe0f\u20e3", "\ud83d\udc4d\ud83c\udffd", "\u2764\ufe0f",
+                    "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66")) {
+                var runs = engine.layout(TextParagraph.of(cluster, style), constraints).glyphRuns();
+                assertEquals(1, runs.size(), cluster);
+                var run = runs.getFirst();
+                assertEquals(emoji.id(), run.fontId(), cluster);
+                assertEquals(1, run.glyphCount(), cluster);
+                assertNotEquals(0, run.glyphId(0), cluster);
+            }
+            assertNotEquals(emoji.id(), chain.resolve('1').id());
         }
     }
 

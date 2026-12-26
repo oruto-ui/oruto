@@ -118,9 +118,15 @@ public final class DemoFonts implements AutoCloseable {
         /// Preserves the application fallback order for generic text families.
         @Override public @Unmodifiable List<String> genericFamilyFallbacks(String family, Locale locale) {
             var preferred = SystemFontCatalog.genericFamilies(family, locale);
-            if (preferred.isEmpty() || family.equals("emoji")) return preferred;
+            if (preferred.isEmpty()) return preferred;
             var all = new ArrayList<>(preferred);
-            all.addAll(names);
+            // Cluster matching needs the whole face, even when the first character is an ordinary digit.
+            if (family.equals("emoji")) {
+                all.add("Noto Emoji");
+                all.add("Gallery Emoji");
+            } else {
+                all.addAll(names);
+            }
             return List.copyOf(all);
         }
     }
