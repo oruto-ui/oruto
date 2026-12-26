@@ -50,6 +50,8 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private final ResourceLifecycleTracker tracker;
     /// Observable selection across device generations.
     private final Signal<Backend> backend = Signal.of(Backend.CPU);
+    /// Until the initial request resolves, a resize must not claim the canvas for software.
+    private boolean readyToPresent;
     /// Automatic selection can try WebGL2 after a WebGPU failure.
     private boolean automatic;
     /// A manual CPU selection cancels recovery of the last lost context.
@@ -97,7 +99,11 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Mounts once after negotiation. Explicit GPU choices fall back directly to software.
-    void start(String mode, Runnable ready) {
+    void start(String mode, Runnable mount) {
+        Runnable ready = () -> {
+            readyToPresent = true;
+            mount.run();
+        };
         switch (mode) {
             case "cpu" -> ready.run();
             case "webgl2" -> request(Backend.WEBGL2, ready);
@@ -187,6 +193,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Browser GPU frames are transient. The software backend retains disjoint dirty regions.
     @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
+        if (!readyToPresent) return true;
         if (device == null || renderer == null) return presentCpu(surface, scene, damage);
         try {
             if (device.isLost()) throw new GpuDeviceLostException("Canvas device lost");
