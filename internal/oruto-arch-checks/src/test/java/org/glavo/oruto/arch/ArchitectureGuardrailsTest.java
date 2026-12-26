@@ -49,23 +49,37 @@ class ArchitectureGuardrailsTest {
             try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
                 assertTrue(modules.add(ModuleDescriptor.read(input).name()), directory);
             }
-            try (var files = Files.walk(root)) {
-                var classes = files.filter(path -> path.toString().endsWith(".class")).toList();
-                assertTrue(classes.size() > 1, "No classes beyond module-info in " + root);
-                for (var path : classes) {
-                    for (String violation : violations(Files.readAllBytes(path))) {
-                        failures.add(path + " -> " + violation);
-                    }
-                }
-            }
+            checkPortableClasses(root, failures);
         }
         assertEquals(Set.of("org.glavo.oruto.base", "org.glavo.oruto.spi", "org.glavo.oruto.font", "org.glavo.oruto.text",
                 "org.glavo.oruto.image", "org.glavo.oruto.scene", "org.glavo.oruto.svg", "org.glavo.oruto.shader", "org.glavo.oruto.print", "org.glavo.oruto.render.cpu", "org.glavo.oruto.core",
                 "org.glavo.oruto.render.gpu", "org.glavo.oruto.widgets", "org.glavo.oruto.charts", "org.glavo.oruto.scene3d", "org.glavo.oruto.devtools", "org.glavo.oruto.webview", "org.glavo.oruto.i18n", "org.glavo.oruto.test",
                 "org.glavo.oruto.app", "org.glavo.oruto.tui", "org.glavo.oruto.theme.spectrum2",
                 "org.glavo.oruto.platform.web", "org.glavo.oruto.platform.wasm", "org.glavo.oruto.example.gallery",
-                "org.glavo.oruto.example.common", "org.glavo.oruto.example.chat", "org.glavo.oruto.example.wasm"), modules);
+                "org.glavo.oruto.example.common", "org.glavo.oruto.example.chat"), modules);
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
+    }
+
+    /// The gallery's browser source set shares the main package and has no standalone descriptor.
+    @Test
+    void checksBrowserGallery() throws IOException {
+        var failures = new TreeSet<String>();
+        checkPortableClasses(Path.of(System.getProperty("oruto.browser")), failures);
+        assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
+    }
+
+    /// Scans all classes and requires application or library bytecode in each directory.
+    private static void checkPortableClasses(Path root, Set<String> failures) throws IOException {
+        try (var files = Files.walk(root)) {
+            var classes = files.filter(path -> path.toString().endsWith(".class")).toList();
+            assertTrue(classes.stream().anyMatch(path -> !path.getFileName().toString().equals("module-info.class")),
+                    "Missing implementation in " + root);
+            for (var path : classes) {
+                for (String violation : violations(Files.readAllBytes(path))) {
+                    failures.add(path + " -> " + violation);
+                }
+            }
+        }
     }
 
     /// Native drivers may use FFM but remain desktop-free and reflection-free.

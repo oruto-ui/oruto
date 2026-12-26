@@ -26,11 +26,12 @@ function findBrowser() {
     return path;
 }
 
-const [root, imageName, probePath, scale = "1"] = process.argv.slice(2);
-if (!probePath) throw new Error("Usage: node smoke.mjs <web root> <image name> <probe file> [scale]");
+const [root, probePath = "probe.js", scale = "1"] = process.argv.slice(2);
+if (!root) throw new Error("Usage: node smoke.mjs <web root> [probe file] [scale]");
+const imageName = "oruto-gallery";
 const executable = findBrowser();
 const runner = readFileSync(new URL("./runner.js", import.meta.url), "utf8");
-const probe = readFileSync(probePath, "utf8");
+const probe = readFileSync(new URL(probePath, import.meta.url), "utf8");
 const html = readFileSync(join(root, "index.html"), "utf8");
 const page = html.replace(/<script\b/i, tag => `<script>${probe}\n${runner}</script>${tag}`);
 const font = "NotoSansMongolian-Regular.ttf";
@@ -83,7 +84,7 @@ try {
     timeout = setTimeout(() => result.reject(new Error("Timed out waiting for the browser.")), 60000);
     await result.promise;
     if (fontRequests !== 1) throw new Error("Expected one external font request, got " + fontRequests);
-    console.log("Oruto browser smoke passed");
+    console.log(`Oruto gallery ${probePath} passed at ${scale}x`);
 } finally {
     clearTimeout(timeout);
     server.close();

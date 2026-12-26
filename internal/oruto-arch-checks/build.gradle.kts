@@ -12,6 +12,11 @@ val coreClasses = configurations.create("coreClasses") {
     isTransitive = false
 }
 
+val browserClasses = configurations.create("browserClasses") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 val platformClasses = configurations.create("platformClasses") {
     isCanBeConsumed = false
     isTransitive = false
@@ -25,9 +30,10 @@ dependencies {
             "core", "widgets", "theme-spectrum2", "charts", "3d", "devtools", "webview", "i18n", "test", "app", "tui", "platform-web", "platform-wasm")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
-    for (example in listOf("common", "gallery", "chat", "wasm")) {
+    for (example in listOf("common", "gallery", "chat")) {
         coreClasses(project(path = ":examples:$example", configuration = "architectureClasses"))
     }
+    browserClasses(project(path = ":examples:gallery", configuration = "wasmArchitectureClasses"))
     testCompileOnly(libs.jetbrains.annotations)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
@@ -41,12 +47,16 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
     @get:Classpath
     abstract val backends: ConfigurableFileCollection
 
+    @get:Classpath
+    abstract val browser: ConfigurableFileCollection
+
     @get:Internal
     abstract val rootDir: Property<String>
 
     override fun asArguments() = listOf(
         "-Doruto.classes=${directories.asPath}",
         "-Doruto.backends=${backends.asPath}",
+        "-Doruto.browser=${browser.singleFile}",
         "-Doruto.root=${rootDir.get()}"
     )
 }
@@ -54,6 +64,7 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
 val classPaths = objects.newInstance<CoreClassPaths>()
 classPaths.directories.from(coreClasses)
 classPaths.backends.from(platformClasses)
+classPaths.browser.from(browserClasses)
 classPaths.rootDir.set(rootProject.projectDir.absolutePath)
 
 tasks.test {

@@ -1,4 +1,4 @@
-package org.glavo.oruto.example.wasm;
+package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.core.UiRuntime;
@@ -23,14 +23,14 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.lang.foreign.MemorySegment;
 import java.util.function.BiConsumer;
 
-/// Shared single-canvas bootstrap for the browser examples.
+/// Single-canvas bootstrap for the browser-local gallery.
 @NotNullByDefault
-public final class WasmLauncher {
+final class WasmLauncher {
     /// No instances.
     private WasmLauncher() {}
 
     /// Delivers the window and font chain on the browser thread after loading the external font.
-    public static void launch(BiConsumer<WindowHostSession, FontFallbackChain> mount) {
+    static void launch(BiConsumer<WindowHostSession, FontFallbackChain> mount) {
         WasmResources.fetch("NotoSansMongolian-Regular.ttf", bytes -> open(bytes, mount), WasmLauncher::loadFailed);
     }
 

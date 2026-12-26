@@ -14,7 +14,6 @@ import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.example.wasm.WasmLauncher;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.widgets.ActionButton;

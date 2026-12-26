@@ -1,4 +1,4 @@
-// Injected before the launcher so startup errors reach the smoke runner.
+// Injected before the gallery launcher so startup errors reach the smoke runner.
 (() => {
     let reported = false;
     const diagnostics = [];

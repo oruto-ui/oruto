@@ -47,8 +47,13 @@ configurations.named(wasm.implementationConfigurationName) {
     extendsFrom(configurations.implementation.get())
 }
 dependencies {
-    add(wasm.implementationConfigurationName, project(":examples:wasm"))
+    add(wasm.implementationConfigurationName, project(":oruto-platform-wasm"))
+    add(wasm.compileOnlyConfigurationName, libs.webimage.preview)
     add(wasm.compileOnlyConfigurationName, libs.jetbrains.annotations)
+}
+
+configurations.consumable("wasmArchitectureClasses") {
+    outgoing.artifact(tasks.named<JavaCompile>(wasm.compileJavaTaskName).flatMap { it.destinationDirectory })
 }
 
 tasks.check { dependsOn(wasm.classesTaskName) }
@@ -75,13 +80,17 @@ val webDist = tasks.register<Sync>("webDist") {
     into(layout.buildDirectory.dir("web"))
 }
 
-tasks.register<Exec>("browserSmoke") {
+fun browserCheck(name: String, probe: String, scale: String) = tasks.register<Exec>(name) {
     group = "verification"
-    description = "Exercise the Web Image gallery in headless Chromium."
+    description = "Run $probe against the Web Image gallery at ${scale}x scale in headless Chromium."
     dependsOn(webDist)
     workingDir(layout.buildDirectory.dir("web"))
-    commandLine("node", rootProject.file("examples/wasm/src/test/browser/smoke.mjs"), ".",
-        "oruto-gallery", file("src/test/browser/probe.js"))
+    commandLine("node", file("src/test/browser/smoke.mjs"), ".", probe, scale)
+}
+
+val browserLifecycleSmoke = browserCheck("browserLifecycleSmoke", "lifecycle.js", "1.5")
+browserCheck("browserSmoke", "probe.js", "1").configure {
+    dependsOn(browserLifecycleSmoke)
 }
 
 val galleryClass = "org.glavo.oruto.example.gallery.OrutoGalleryMain"

@@ -49,7 +49,7 @@
 
 ### 2.2 Module Graph and Repository Layout
 
-Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, `:examples:chat`, and `:examples:wasm`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, or `./gradlew :oruto-tui:runTuiDemo`.
+Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, and `:examples:chat`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, or `./gradlew :oruto-tui:runTuiDemo`.
 
 ```text
 Core & Linker-Free (28 modules guarded by :oruto-arch-checks):
@@ -79,8 +79,7 @@ Core & Linker-Free (28 modules guarded by :oruto-arch-checks):
   platform-wasm    ──► spi (compile-only Web Image API)
   examples/common  ──► i18n, app
   examples/chat    ──► examples/common
-  examples/wasm    ──► core, platform-wasm (compile-only Web Image API)
-  gallery (wasm)   ──► gallery classes, examples/wasm
+  gallery (wasm)   ──► gallery classes, platform-wasm (compile-only Web Image API)
   examples/gallery ──► core, i18n, widgets, theme-spectrum2, charts, 3d, print,
                        devtools, webview, render-cpu, render-gpu, platform-web,
                        font, text, image, spi
@@ -208,7 +207,7 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 
 ### 7.4 Browser Presentation, Mirroring, Semantics, and Tooling
 
-- **Browser-local execution (`platform-wasm`)**: `WasmCanvas.open(id)` binds one CSS-sized canvas to the browser's frame scheduler. Mount a `WindowHostSession` with inline presentation and `CpuSurfacePresenter(resources, 1)`, then return to the browser. `WasmResources.fetch` loads binary assets asynchronously. The [button and gallery](../examples/wasm/README.md) run from static files built by `:examples:wasm:webDist` and `:examples:gallery:webDist`.
+- **Browser-local execution (`platform-wasm`)**: `WasmCanvas.open(id)` binds one CSS-sized canvas to the browser's frame scheduler. Mount a `WindowHostSession` with inline presentation and `CpuSurfacePresenter(resources, 1)`, then return to the browser. `WasmResources.fetch` loads binary assets asynchronously. The [browser-local gallery](../examples/gallery/README.md) runs from static files built by `:examples:gallery:webDist`.
 - **Browser Presentation (`platform-web`) & Live Mirroring**: Pure-Java `ServerSocketChannel` (loopback TCP or Unix Domain Socket) HTTP/1.1 + WebSocket server with one-time tokens and `Origin` checks, using a **WebGPU** (WGSL) → **WebGL2** (ESSL 300) → **Dirty-Tile Raster PNG** ladder over a shared binary `gpu_batch` protocol. Any native window can attach opt-in **Live Web Mirroring** (`WebMirrorEndpoint` + `MirroringSurfacePresenter`) with zero GPU readback, zero idle cost when unobserved, independent `SlowConsumerChannel` leases, `OBSERVE_ONLY`/`INTERACTIVE` tokens, and `NativeViewHost` placeholders.
 - **Semantics, Testing, DevTools, & Localization**: A lazily activated semantic tree backs Win32 UIA, macOS `NSAccessibility`, Linux D-Bus `AT-SPI2`, and browser ARIA overlays, paired with deterministic headless testing (`oruto-test`). `oruto-devtools` adds an optional live inspector (`F12` / `Alt+Shift+D`) and reflection-free `HotReloadCoordinator` (JBR DCEVM-compatible). `oruto-app` (`OrutoApp`) handles standard app bootstrap, and `oruto-i18n` compiles localization bundles with CLDR 48 plurals at build time (see [oruto-i18n README](../modules/oruto-i18n/README.md)).
 

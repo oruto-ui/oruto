@@ -1,0 +1,37 @@
+# Oruto Gallery
+
+Run the desktop application with `./gradlew :examples:gallery:runGallery`. Use `:examples:gallery:runWebGallery` to stream frames from a JVM to a browser.
+
+## Browser-local WebAssembly
+
+GraalVM Web Image compiles the gallery to WasmGC and a JavaScript launcher. A browser runs Oruto's layout, text shaping, input and CPU rendering on one thread. The deployed application needs only a static HTTP server.
+
+Use JDK 25 for Gradle. Set `GRAALVM_HOME` to an Oracle GraalVM installation with [Web Image](https://www.graalvm.org/latest/reference-manual/web-image/) and install the Native Image build prerequisites. Put Binaryen's `wasm-as` on `PATH`. The reference build uses Oracle GraalVM 25.6.5.1 and Binaryen 134. Alternatively, pass `-Poruto.wasm.graalHome=...` and `-Poruto.wasm.binaryenBin=...`.
+
+```sh
+./gradlew :examples:gallery:webDist --configuration-cache
+jwebserver -p 8000 -d "$PWD/examples/gallery/build/web"
+```
+
+Open [localhost:8000](http://localhost:8000/) in a browser with WasmGC and WebAssembly exception handling. Use a viewport of at least 980 × 600 CSS pixels. Deploy the whole `build/web` directory including the TrueType font and its license. Serve the `.js.wasm` module as `application/wasm`.
+
+Try Controls, Collections, Charts and Overview. Toggle a form setting, browse the catalog and return to Controls to see the retained state. The sidebar switches between light and dark themes.
+
+The browser gallery uses one English-language window and one bundled font. Dialogs stay on the canvas. The inspector and PDF export require the desktop application. Direct keyboard input supports printable code points and repeats. IME composition and dead keys are unsupported.
+
+## Verification
+
+Use Node.js 24 or newer and Chrome, Chromium or Edge. Set `CHROME_BIN` if the executable is outside the usual locations.
+
+```sh
+./gradlew :examples:gallery:browserSmoke :oruto-wasm-smoke:wasmSmoke --configuration-cache
+```
+
+The gallery checks run the compiled application in temporary browser profiles. They read back canvas pixels to verify navigation, theme changes, text input, form state, device scale, resizing and teardown. They also exercise missing and malformed fonts. The separate renderer check verifies every pixel of two frames on the JVM and in Node.js. Regular `check` compiles the browser entry point and runs JVM tests without requiring GraalVM or a browser.
+
+## Embedding
+
+- Set CSS dimensions independently of the canvas backing store. Use `tabindex="0"` for keyboard input and `touch-action: none` for direct touch handling.
+- Load assets asynchronously with `WasmResources.fetch`. Mount a `WindowHostSession` with inline, single-threaded CPU presentation. Return control to the browser and close the `WasmCanvas` when replacing it.
+- The Web Image API is a compile-only dependency. Initialize the Unicode property table at build time because the browser cannot load the JDK's native ZIP library.
+- Canvas 2D receives damaged pixels in reusable bands of up to 32,768 pixels. Independent popups and GPU presentation are outside this example.
