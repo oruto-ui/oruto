@@ -79,6 +79,21 @@ public final class FontManager implements AutoCloseable {
     /// Receives uncached misses after synchronous fallback is exhausted.
     private @Nullable IntConsumer missingGlyphListener;
 
+    /// Revision of inputs that determine fallback chains.
+    private long revision;
+
+    /// Identifies the current font selection rules for retained layouts.
+    /// A new revision takes effect on the next measurement.
+    public synchronized long revision() {
+        return revision;
+    }
+
+    /// Discards resolved chains when their inputs change.
+    private void invalidateChains() {
+        chains.clear();
+        revision++;
+    }
+
     /// Reports missing code points synchronously during layout. Pass `null` to stop reporting.
     /// Schedule font loading for later. The listener must not resolve fonts or modify this manager.
     /// Existing chains retain their cached misses. Resolve a new chain after registering a face.
@@ -86,14 +101,14 @@ public final class FontManager implements AutoCloseable {
         ensureOpen();
         if (missingGlyphListener == listener) return;
         missingGlyphListener = listener;
-        chains.clear();
+        invalidateChains();
     }
 
     /// Registers metadata only. A matching character opens the source at most once.
     public synchronized void registerWebFont(WebFontFaceSource source) {
         ensureOpen();
         web.computeIfAbsent(key(source.familyName()), ignored -> new ArrayList<>()).addFirst(source);
-        chains.clear();
+        invalidateChains();
     }
 
     /// Preserves CSS family order when multiple lazy families precede the same installed face.
@@ -156,7 +171,7 @@ public final class FontManager implements AutoCloseable {
             if (face.bundled == null) list.add(face);
             else list.addFirst(face);
         }
-        chains.clear();
+        invalidateChains();
     }
 
     /// Registers a borrowed, immutable face using its typographic family.
@@ -527,7 +542,7 @@ public final class FontManager implements AutoCloseable {
         slices.clear();
         catalog.clear();
         families.clear();
-        chains.clear();
+        invalidateChains();
         missingGlyphListener = null;
         closed = true;
         if (arena != null) arena.close();

@@ -2,6 +2,22 @@
 async function probe(canvas, context, frame) {
     const {click, label, heading, open, choose} = await fontPicker(canvas, context, frame);
     await checkBundledFonts(frame, true);
+    // Hold the emoji face until the rich paragraph has painted its missing glyphs.
+    const request = window.fetch;
+    const gate = Promise.withResolvers();
+    window.fetch = (url, options) => String(url).endsWith("/GalleryEmoji-Regular.ttf")
+        ? gate.promise.then(() => request(url, options)) : request(url, options);
+    click(90, probe.rooms.typography);
+    await until("typography", () => context.getImageData(13, probe.rooms.typography, 1, 1).data[0] < 100, frame);
+    for (let i = 0; i < 4; i++) await frame();
+    const row = () => context.getImageData(280, 548, 730, 40).data.join();
+    const missing = row();
+    gate.resolve();
+    await until("emoji in the mounted paragraph", () => probe.bundledReads.includes("GalleryEmoji")
+        && row() !== missing, frame);
+    window.fetch = request;
+    click(90, probe.rooms.overview);
+    await until("overview", () => context.getImageData(13, probe.rooms.overview, 1, 1).data[0] < 100, frame);
     const original = heading();
     const initial = label();
     await open();
@@ -31,5 +47,5 @@ async function probe(canvas, context, frame) {
     if (probe.permissionChecks || probe.queries || probe.localReads.length) {
         throw new Error("Bundled-only gallery accessed the system font API.");
     }
-    await checkBundledFonts(frame, true);
+    if (probe.bundledReads.length !== 4) throw new Error("Unexpected bundled font reads after import");
 }

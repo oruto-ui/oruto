@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.FontManager;
@@ -25,6 +26,24 @@ import java.util.concurrent.atomic.AtomicInteger;
 /// Exercises selection fragments, glyph projection and inline actions together.
 @NotNullByDefault
 final class RichTextWidgetAndFeaturesTest {
+    /// Asynchronous family registration must invalidate the shaped runs of an unchanged paragraph.
+    @Test void lateFaceRegistration() {
+        try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
+             var ui = new UiRuntime()) {
+            var initial = fonts.registerFace("Fallback", TestFonts.face());
+            var rich = RichTextWidget.of(TextSpan.builder("A").fontFamily("Preferred", "Fallback").build());
+            ui.configureViewport(new Size(100, 40), 1, Color.WHITE);
+            ui.mount(rich, Environment.empty().with(Environment.FONT_MANAGER, fonts));
+            ui.commitFrame(0);
+            assertEquals(initial, Objects.requireNonNull(rich.lastLayoutResult()).glyphRuns().getFirst().fontId());
+
+            var preferred = fonts.registerFace("Preferred", TestFonts.face());
+            rich.markDirty(DirtyDomain.LAYOUT);
+            ui.commitFrame(1);
+            assertEquals(preferred, Objects.requireNonNull(rich.lastLayoutResult()).glyphRuns().getFirst().fontId());
+        }
+    }
+
     /// Clicks the second styled leaf and samples its background.
     @Test void link() {
         var size = new Size(100, 40);

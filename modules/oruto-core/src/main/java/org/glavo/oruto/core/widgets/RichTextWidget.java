@@ -30,7 +30,7 @@ public final class RichTextWidget extends TextBlock {
     /// Resolved style inputs shared by each leaf.
     @NotNullByDefault
     private record Key(float width, WritingMode mode, TextDirection direction, Locale locale,
-                       @Nullable FontManager manager, @Nullable FontFallbackChain fallback,
+                       @Nullable FontManager manager, long fontRevision, @Nullable FontFallbackChain fallback,
                        FontSynthesis synthesis, boolean optical, Hyphens hyphens, TextSpan root,
                        TextOrientation orientation, int digits) {}
 
@@ -193,7 +193,8 @@ public final class RichTextWidget extends TextBlock {
                 .letterSpacing(0).build();
         @Nullable var manager = env.get(Environment.FONT_MANAGER);
         var key = new Key(width, env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
-                env.get(Environment.LOCALE), manager, manager == null ? env.get(TextWidget.FONTS) : null,
+                env.get(Environment.LOCALE), manager, manager == null ? 0 : manager.revision(),
+                manager == null ? env.get(TextWidget.FONTS) : null,
                 presented(StyleKey.FONT_SYNTHESIS), presented(StyleKey.FONT_OPTICAL_SIZING), hyphens == null ? presented(StyleKey.HYPHENS) : hyphens, root,
                 presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS));
         if (layout != null && layout.key.equals(key)) return layout;
