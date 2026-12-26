@@ -1,0 +1,54 @@
+package cloud.oruto.scene3d.tests;
+
+import cloud.oruto.base.color.Color;
+import cloud.oruto.scene3d.*;
+import cloud.oruto.scene3d.math.Mat4;
+import cloud.oruto.scene3d.math.Vec3;
+import cloud.oruto.scene3d.mesh.Mesh3d;
+import cloud.oruto.spi.gpu.GpuCullMode;
+import cloud.oruto.spi.gpu.GpuTopology;
+import java.util.List;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Pixel contracts for the software 3D backend.
+@NotNullByDefault
+class Software3dRasterizerTest {
+    /// Maps a two-unit square to the entire target.
+    private static final Camera3d CAMERA = new OrthographicCamera(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.UNIT_Y, 1, 0.1f, 10);
+
+    /// Creates two triangles with a shared diagonal crossing pixel centers.
+    private static Mesh3d quad(boolean reverse) {
+        var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+        b.vertex(new Vec3(-1, -1, 0), Vec3.UNIT_Z, 0, 0, Color.WHITE);
+        b.vertex(new Vec3(1, -1, 0), Vec3.UNIT_Z, 1, 0, Color.WHITE);
+        b.vertex(new Vec3(1, 1, 0), Vec3.UNIT_Z, 1, 1, Color.WHITE);
+        b.vertex(new Vec3(-1, 1, 0), Vec3.UNIT_Z, 0, 1, Color.WHITE);
+        if (reverse) b.quad(0, 3, 2, 1);
+        else b.quad(0, 1, 2, 3);
+        return b.build();
+    }
+
+    /// Uses two-sided unlit shading for exact color comparisons.
+    private static Material3d material(Color color, boolean blend) {
+        return Material3d.builder().lit(false).transparent(blend).baseColor(color).cullMode(GpuCullMode.NONE).build();
+    }
+
+    /// Renders a small orthographic frame.
+    private static int[] frame(Color clear, Node3d... nodes) {
+        var scene = new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, clear, List.of(nodes));
+        return new Software3dRasterizer().render(scene, 8, 8);
+    }
+
+    /// Every pixel belongs to exactly one triangle in either orientation.
+    @Test
+    void sharedEdgeBlendsOnce() {
+        var paint = material(Color.srgb(1, 0, 0, 0.5f), true);
+        for (boolean reverse : new boolean[]{true, false}) {
+            var node = Node3d.of("quad", quad(reverse), paint, Mat4.IDENTITY);
+            for (int pixel : frame(Color.TRANSPARENT, node)) assertEquals(128, pixel & 255);
+        }
+    }
+}

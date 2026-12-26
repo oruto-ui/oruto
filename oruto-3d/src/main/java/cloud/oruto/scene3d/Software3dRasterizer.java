@@ -349,6 +349,11 @@ public final class Software3dRasterizer {
         return true;
     }
 
+    /// Selects the top and left edges after normalizing triangle orientation on a Y-down surface.
+    private static boolean inclusive(float ax, float ay, float bx, float by, float sign) {
+        return ay == by ? (ax - bx) * sign > 0 : (by - ay) * sign > 0;
+    }
+
     /// Rasterizes one near-clipped triangle with perspective-correct attribute interpolation and Z-buffering.
     private void rasterTriangle(float[] v, int o0, int o1, int o2,
                                 int width, int height, GpuCullMode cull, GpuDepthState depth, boolean blend, boolean lit,
@@ -379,6 +384,9 @@ public final class Software3dRasterizer {
         if (cull == GpuCullMode.FRONT && area > 0f) return;
         float sign = area < 0f ? -1f : 1f;
         float invArea = 1f / Math.abs(area);
+        boolean include0 = inclusive(x1, y1, x2, y2, sign);
+        boolean include1 = inclusive(x2, y2, x0, y0, sign);
+        boolean include2 = inclusive(x0, y0, x1, y1, sign);
 
         int minX = Math.max(0, (int) Math.floor(Math.min(x0, Math.min(x1, x2))));
         int maxX = Math.min(width - 1, (int) Math.ceil(Math.max(x0, Math.max(x1, x2))));
@@ -402,11 +410,11 @@ public final class Software3dRasterizer {
             for (int px = minX; px <= maxX; px++) {
                 float cx = px + 0.5f;
                 float e0 = ((y2 - y1) * (cx - x1) - (x2 - x1) * (cy - y1)) * sign;
-                if (e0 < 0f) continue;
+                if (e0 < 0f || (e0 == 0f && !include0)) continue;
                 float e1 = ((y0 - y2) * (cx - x2) - (x0 - x2) * (cy - y2)) * sign;
-                if (e1 < 0f) continue;
+                if (e1 < 0f || (e1 == 0f && !include1)) continue;
                 float e2 = ((y1 - y0) * (cx - x0) - (x1 - x0) * (cy - y0)) * sign;
-                if (e2 < 0f) continue;
+                if (e2 < 0f || (e2 == 0f && !include2)) continue;
 
                 float b0 = e0 * invArea;
                 float b1 = e1 * invArea;
