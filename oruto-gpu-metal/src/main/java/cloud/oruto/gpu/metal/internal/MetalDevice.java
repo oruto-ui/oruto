@@ -2,7 +2,6 @@ package cloud.oruto.gpu.metal.internal;
 
 import cloud.oruto.spi.external.*;
 import cloud.oruto.spi.output.SharedTextureDescriptor;
-import cloud.oruto.gpu.metal.MetalGpuHalProvider;
 import cloud.oruto.spi.output.*;
 import cloud.oruto.spi.gpu.*;
 import cloud.oruto.spi.resource.QueueKey;
@@ -60,7 +59,7 @@ public final class MetalDevice implements GpuDevice, GpuReadbackCapability, Shar
 
     /// Rejects unsupported systems before resolving any Objective-C entry point.
     public MetalDevice(@Nullable Path archiveFile) {
-        if (!new MetalGpuHalProvider().isAvailable()) throw new UnsupportedOperationException("Metal requires 64-bit macOS");
+        if (!MetalObjc.isAvailable()) throw new UnsupportedOperationException("No system Metal device");
         try (var scope = pool()) {
             device = defaultDevice();
             if (device.address() == 0) throw new UnsupportedOperationException("No system Metal device");

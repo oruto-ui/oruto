@@ -20,7 +20,7 @@ val macosLiveSmoke by tasks.registering(JavaExec::class) {
     classpath = testPath
     mainModule.set("cloud.oruto.platform.macos.tests")
     mainClass.set("cloud.oruto.platform.macos.tests.MacosLiveSmoke")
-    jvmArgs("-XstartOnFirstThread", "--illegal-native-access=deny",
+    jvmArgs("-XstartOnFirstThread", "--illegal-native-access=deny", "--add-exports", internals,
         "--enable-native-access=cloud.oruto.platform.macos,cloud.oruto.gpu.metal")
 }
 tasks.check { dependsOn(macosLiveSmoke) }

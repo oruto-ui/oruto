@@ -1,7 +1,7 @@
 package cloud.oruto.gpu.metal;
 
 import cloud.oruto.spi.gpu.*;
-import java.lang.foreign.ValueLayout;
+import cloud.oruto.gpu.metal.internal.MetalObjc;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -9,9 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class MetalGpuHalProvider implements GpuHalProvider {
-    /// Immutable runtime platform probe.
-    private static final boolean SUPPORTED = isAvailable(System.getProperty("os.name"), ValueLayout.ADDRESS.byteSize());
-
     /// ServiceLoader entry point.
     public MetalGpuHalProvider() {}
 
@@ -26,8 +23,8 @@ public final class MetalGpuHalProvider implements GpuHalProvider {
     @Override public GpuBackendKind kind() { return GpuBackendKind.METAL; }
     /// Preferred on macOS.
     @Override public int priority() { return 100; }
-    /// Checks only platform compatibility. Device creation can still fail on a GPU-less host.
-    @Override public boolean isAvailable() { return SUPPORTED; }
-    /// Defers all native calls until device creation.
+    /// Requires both the framework and a default adapter.
+    @Override public boolean isAvailable() { return MetalObjc.isAvailable(); }
+    /// Creates a factory without retaining a device.
     @Override public GpuHal create() { return new MetalGpuHal(); }
 }

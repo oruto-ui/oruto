@@ -1,6 +1,7 @@
 package cloud.oruto.gpu.metal.tests;
 
 import cloud.oruto.gpu.metal.MetalGpuHal;
+import cloud.oruto.gpu.metal.MetalGpuHalProvider;
 import cloud.oruto.gpu.metal.internal.MetalDevice;
 import cloud.oruto.parity.GlyphParity;
 import java.io.IOException;
@@ -15,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MetalBinaryArchiveTest {
     /// Reopens a persisted pipeline and recovers from a truncated archive on macOS 11+.
     @Test void roundTrip(@TempDir Path directory) throws IOException {
-        Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Mac"));
+        Assumptions.assumeTrue(new MetalGpuHalProvider().isAvailable());
         Assumptions.assumeTrue(Integer.parseInt(System.getProperty("os.version").split("\\.")[0]) >= 11);
         var file = directory.resolve("test.metallib");
         render(file, false);

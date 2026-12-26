@@ -1,5 +1,6 @@
 package cloud.oruto.gpu.metal.internal;
 
+import cloud.oruto.gpu.metal.MetalGpuHalProvider;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.util.*;
@@ -81,6 +82,9 @@ public final class MetalObjc {
         return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", entries) + "\n    ]\n  }\n}\n";
     }
 
+    /// Probes the default adapter once, leaving unsupported hosts free to use software presentation.
+    public static boolean isAvailable() { return Native.AVAILABLE; }
+
     /// Process-wide frameworks, fixed downcalls and interned selectors.
     @NotNullByDefault
     private static final class Native {
@@ -90,7 +94,28 @@ public final class MetalObjc {
         static final Map<String, MemorySegment> SELECTORS = new ConcurrentHashMap<>();
         /// Exact handles for fixed message overloads.
         static final java.util.Map<String, java.lang.invoke.MethodHandle> EXACT = new java.util.HashMap<>();
-        static {
+        /// Cached only after the dispatch tables are ready.
+        static final boolean AVAILABLE = probe();
+
+        /// Optional system frameworks can be absent even on a 64-bit Mac.
+        @SuppressWarnings("try")
+        private static boolean probe() {
+            if (!MetalGpuHalProvider.isAvailable(System.getProperty("os.name"), ADDRESS.byteSize())) return false;
+            try {
+                link();
+                try (var scope = pool()) {
+                    var device = defaultDevice();
+                    if (device.address() == 0) return false;
+                    release(device);
+                    return true;
+                }
+            } catch (IllegalArgumentException | NoSuchElementException | IllegalCallerException | UnsatisfiedLinkError unavailable) {
+                return false;
+            }
+        }
+
+        /// Resolves frameworks through the dynamic loader, including the dyld shared cache.
+        private static void link() {
             var linker = Linker.nativeLinker();
             var objc = SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global());
             var lookup = objc;
@@ -218,7 +243,7 @@ public final class MetalObjc {
 
     /// Checks optional runtime features.
     static boolean responds(MemorySegment receiver, String name) {
-        return bool(receiver, "respondsToSelector:", selector(name));
+        return receiver.address() != 0 && bool(receiver, "respondsToSelector:", selector(name));
     }
 
     /// Owned default GPU reference.

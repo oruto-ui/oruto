@@ -105,8 +105,6 @@ public final class MacosLiveSmoke {
                     gpu.submit(encoder);
                     chain.present(1);
                 }
-            } catch (UnsupportedOperationException ex) {
-                if (!"No system Metal device".equals(ex.getMessage())) throw ex;
             }
             var loop=host.eventLoop();
             var worker=Thread.startVirtualThread(() -> loop.post(loop::requestExit));

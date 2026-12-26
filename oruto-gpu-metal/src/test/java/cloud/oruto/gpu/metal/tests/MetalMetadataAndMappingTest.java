@@ -43,7 +43,9 @@ class MetalMetadataAndMappingTest {
         assertFalse(MetalGpuHalProvider.isAvailable("Mac OS X", 4));
         assertFalse(MetalGpuHalProvider.isAvailable("Linux", 8));
         assertFalse(MetalGpuHalProvider.isAvailable("Windows 11", 8));
-        assertEquals(MetalGpuHalProvider.isAvailable(System.getProperty("os.name"), ADDRESS.byteSize()), provider.isAvailable());
+        if (!MetalGpuHalProvider.isAvailable(System.getProperty("os.name"), ADDRESS.byteSize()))
+            assertFalse(provider.isAvailable());
+        assertEquals(MetalObjc.isAvailable(), provider.isAvailable());
         if (!provider.isAvailable()) assertThrows(UnsupportedOperationException.class, MetalGpuHal::createDefault);
     }
 

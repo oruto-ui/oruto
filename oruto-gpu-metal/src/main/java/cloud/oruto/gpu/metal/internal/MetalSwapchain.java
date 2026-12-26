@@ -39,7 +39,8 @@ final class MetalSwapchain implements GpuSwapchain {
             send(layer, "setDevice:", device.device);
             send(layer, "setPixelFormat:", 81L);
             send(layer, "setFramebufferOnly:", (byte) 0);
-            send(layer, "setDisplaySyncEnabled:", (byte) (pacing.mode() == FramePacingMode.UNCAPPED ? 0 : 1));
+            if (responds(layer, "setDisplaySyncEnabled:"))
+                send(layer, "setDisplaySyncEnabled:", (byte) (pacing.mode() == FramePacingMode.UNCAPPED ? 0 : 1));
         }
         device.live.add(this);
     }
