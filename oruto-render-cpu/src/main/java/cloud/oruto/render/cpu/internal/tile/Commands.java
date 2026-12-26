@@ -173,6 +173,7 @@ final class Commands extends CommandTable {
         workDepth = -1;
         count = vertexCount = faceSize = layerDepth = 0;
         strips.reset();
+        if (paths != null) paths.begin();
         gradients.begin();
         @Nullable Object key = resources.glyphs().glyphCacheKey();
         cacheGlyphs = key != null;

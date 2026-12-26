@@ -59,7 +59,37 @@ class PathReuseTest {
         assertArrayEquals(render(list), data);
     }
 
-    /// Eviction during recording leaves earlier commands in this frame valid.
+    /// Paths in a crowded frame stay valid when unused ranges are reclaimed between frames.
+    @Test
+    void compactedCoverage() {
+        var icon = Path.builder().addRect(new Rect(0, 0, 1.25f, 1.5f)).build();
+        var first = positions(icon, 0);
+        var second = positions(icon, 1);
+        var a = render(first);
+        var b = render(second);
+        var renderer = new CpuRenderer();
+        var pixels = new byte[a.length];
+        var dst = target(MemorySegment.ofArray(pixels), 96, 96);
+        for (int i = 0; i < 8; i++) {
+            boolean initial = i % 4 < 2;
+            renderer.renderDisplayList(initial ? first : second, Color.TRANSPARENT, 1, dst, RenderResources.EMPTY);
+            assertArrayEquals(initial ? a : b, pixels);
+        }
+    }
+
+    /// Two grids share even columns, changing the phase of the remaining columns.
+    private static DisplayList positions(Path icon, int phase) {
+        return DisplayList.record(c -> {
+            for (int y = 0; y < 96; y += 2) {
+                for (int x = 0; x < 96; x += 2) {
+                    float offset = x % 4 == 0 ? 0 : phase * 0.375f;
+                    c.withTransform(Affine.translate(x + offset, y), v -> v.fillPath(icon, FillRule.NON_ZERO, WHITE));
+                }
+            }
+        });
+    }
+
+    /// Every placement retains its own device-space bounds.
     @Test
     void pressure() {
         var small = Path.builder().addRect(new Rect(0, 0, 2.5f, 2.5f)).build();
