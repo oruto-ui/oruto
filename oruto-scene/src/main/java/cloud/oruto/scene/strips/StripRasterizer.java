@@ -73,6 +73,34 @@ public final class StripRasterizer {
         return y[i];
     }
 
+    /// Appends a complete path's strip range, preserving absolute device coordinates.
+    public void append(StripRasterizer source, int first, int last) {
+        java.util.Objects.checkFromToIndex(first, last, source.count);
+        int n = last - first;
+        if (n == 0) return;
+        int base = source.offset[first];
+        int bytes = (last == source.count ? source.used : source.offset[last]) - base;
+        if (count + n > x.length) grow(Math.max(count + n, x.length * 2));
+        if (used + bytes > alphas.length) alphas = Arrays.copyOf(alphas, Math.max(used + bytes, alphas.length * 2));
+        System.arraycopy(source.x, first, x, count, n);
+        System.arraycopy(source.y, first, y, count, n);
+        System.arraycopy(source.end, first, end, count, n);
+        System.arraycopy(source.pitch, first, pitch, count, n);
+        System.arraycopy(source.alphas, base, alphas, used, bytes);
+        for (int i = 0; i < n; i++) offset[count + i] = used + (source.offset[first + i] - base);
+        used += bytes;
+        count += n;
+    }
+
+    /// Extends all descriptor columns together.
+    private void grow(int capacity) {
+        x = Arrays.copyOf(x, capacity);
+        y = Arrays.copyOf(y, capacity);
+        end = Arrays.copyOf(end, capacity);
+        offset = Arrays.copyOf(offset, capacity);
+        pitch = Arrays.copyOf(pitch, capacity);
+    }
+
     /// Appends coverage for one filled path.
     public void append(LineBuffer edges, FillRule rule) {
         if (edges.size == 0) return;
@@ -125,14 +153,7 @@ public final class StripRasterizer {
             any |= alpha;
         }
         if (any == 0) return;
-        if (count == x.length) {
-            int capacity = count * 2;
-            x = Arrays.copyOf(x, capacity);
-            y = Arrays.copyOf(y, capacity);
-            end = Arrays.copyOf(end, capacity);
-            offset = Arrays.copyOf(offset, capacity);
-            pitch = Arrays.copyOf(pitch, capacity);
-        }
+        if (count == x.length) grow(count * 2);
         x[count] = left;
         y[count] = top;
         end[count] = right;

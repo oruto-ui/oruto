@@ -47,6 +47,8 @@ final class Commands extends CommandTable {
     private final LineBuffer lines = new LineBuffer();
     /// Shared analytic strips for all paths in this frame.
     final StripRasterizer strips = new StripRasterizer();
+    /// Lazily retained immutable path coverage.
+    private @Nullable PathCache paths;
     /// Positioned glyphs and reusable coverage for stable outline providers.
     @Nullable GlyphMasks glyphs;
     /// True when the active font catalog opts in to reuse.
@@ -240,6 +242,11 @@ final class Commands extends CommandTable {
         if (glyphSize[i] > 0) lines.finishGlyph(lcd[i]);
         first[i] = strips.size();
         strips.append(lines, rule);
+        stripBounds(i);
+    }
+
+    /// Computes conservative device bounds for the newly appended range.
+    private void stripBounds(int i) {
         last[i] = strips.size();
         left[i] = width;
         top[i] = height;
@@ -250,6 +257,21 @@ final class Commands extends CommandTable {
             top[i] = Math.min(top[i], strips.top(k));
             bottom[i] = Math.max(bottom[i], strips.top(k) + 4);
         }
+    }
+
+    /// Resolves path geometry independently of its brush or use as a clip.
+    private void path(int i, Path path, @Nullable Stroke stroke, FillRule rule) {
+        if (paths == null) paths = new PathCache();
+        first[i] = strips.size();
+        if (paths.restore(path, stroke, rule, matrix, m, workL, workT, workR, workB, strips)) {
+            stripBounds(i);
+            return;
+        }
+        start(i);
+        if (stroke == null) path.forEach(flat);
+        else expander.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
+        finish(i, rule);
+        paths.store(path, stroke, rule, matrix, m, workL, workT, workR, workB, strips, first[i]);
     }
 
     /// A convex box contains a tile intersection if it contains all four corners.
@@ -333,9 +355,7 @@ final class Commands extends CommandTable {
     public void pushPathClip(Path path, FillRule fillRule) {
         int i = command(CLIP);
         if (visible(path.controlBounds(), 0, 0, 0)) {
-            start(i);
-            path.forEach(flat);
-            finish(i, fillRule);
+            path(i, path, null, fillRule);
         } else {
             left[i] = top[i] = right[i] = bottom[i] = 0;
             first[i] = last[i] = 0;
@@ -428,9 +448,7 @@ final class Commands extends CommandTable {
     public void fillPath(Path path, FillRule fillRule, Brush brush) {
         if (!visible(path.controlBounds(), 0, 0, 0)) return;
         int i = command(VECTOR);
-        start(i);
-        path.forEach(flat);
-        finish(i, fillRule);
+        path(i, path, null, fillRule);
         color(i, brush);
     }
 
@@ -439,9 +457,7 @@ final class Commands extends CommandTable {
     public void strokePath(Path path, Stroke stroke, Brush brush) {
         if (!visible(path.controlBounds(), 0, 0, stroke.conservativeOutset())) return;
         int i = command(VECTOR);
-        start(i);
-        expander.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
-        finish(i, FillRule.NON_ZERO);
+        path(i, path, stroke, FillRule.NON_ZERO);
         color(i, brush);
     }
 
