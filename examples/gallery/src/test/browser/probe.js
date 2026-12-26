@@ -13,7 +13,7 @@ probe.install = () => {
             return "Browser text";
         }
     }});
-    probe.families = ["Unused", "Segoe UI", "Microsoft YaHei UI", "Noto Sans Arabic", "Inter Variable", "JetBrains Mono"];
+    probe.families = ["Unused", "Segoe UI", "Microsoft YaHei UI", "SimSun", "Noto Sans Arabic", "Inter Variable", "JetBrains Mono", "Noto Sans Symbols 2"];
     // Observe the rendered document from inside its opaque sandbox without granting same-origin access.
     const descriptor = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "srcdoc");
     Object.defineProperty(HTMLIFrameElement.prototype, "srcdoc", {
@@ -338,8 +338,8 @@ async function probe(canvas, context, frame) {
         }
     }
     if (pages.size !== Object.keys(probe.rooms).length) throw new Error("Expected distinct gallery rooms.");
-    if (probe.localReads.slice(initialFonts.length).join() !== "Inter Variable,JetBrains Mono") {
-        throw new Error("Expected one local font read per active role: " + probe.localReads);
+    if (probe.localReads.slice(initialFonts.length).join() !== "Inter Variable,Noto Sans Symbols 2,JetBrains Mono") {
+        throw new Error("Expected one local read per active role and symbol fallback: " + probe.localReads);
     }
     function checkLogomark(dark) {
         const [r, g, b] = pixel(32, 12);
@@ -451,6 +451,14 @@ async function probe(canvas, context, frame) {
     await waitFor("denied clipboard fallback", () => probe.board.reads === 2 && nameInk() > 15);
     if (await selection("cut") !== "Browser text") throw new Error("Lost local snapshot after denial");
     await waitFor("cut local text", () => nameInk() < 10);
+    // The first CJK face covers gallery labels but lacks these later Han characters.
+    input("insertFromPaste", "\u9f98\u9f99\u9f98");
+    await waitFor("additional CJK fallback", () => probe.localReads.includes("SimSun"));
+    if (probe.localReads.filter(name => name === "SimSun").length !== 1) {
+        throw new Error("Duplicate fallback reads for the same family");
+    }
+    await selection("cut");
+    await waitFor("cleared fallback test", () => nameInk() < 10);
 
     composition("start");
     composition("update", "Cancelled");

@@ -52,8 +52,8 @@ final class WasmFontPicker {
     private boolean requesting;
     /// Shows an inline retry after a denied request or an empty catalog.
     private final Signal<Boolean> retry = Signal.of(false);
-    /// Coalesces missing characters into a single asynchronous request per script.
-    private final Set<String> requestedScripts = new HashSet<>();
+    /// Retains all missing characters for each in-flight fallback search.
+    private final Map<String, Set<Integer>> missing = new HashMap<>();
     /// Concurrent requests for the same family share a single browser read.
     private final Map<String, List<Consumer<Boolean>>> pending = new HashMap<>();
     /// Last selection per role, guarding against out-of-order reads.
@@ -83,11 +83,25 @@ final class WasmFontPicker {
         });
     }
 
+    /// Routes common-script symbols and CJK punctuation to families that can cover them.
+    private static String fallbackGroup(int cp) {
+        if (UnicodeProperties.isEmojiPresentation(cp) || UnicodeProperties.isExtendedPictographic(cp)) return "emoji";
+        if (cp >= 0x3000 && cp <= 0x303f || cp >= 0xff01 && cp <= 0xffef) return "hani";
+        if (cp >= 0x2100 && cp <= 0x2bff) return "symbols";
+        return UnicodeProperties.openTypeScriptTag(cp).toAscii();
+    }
+
     /// Posts fallback discovery outside the layout that encountered the missing character.
     private void missingGlyph(int cp) {
-        String script = UnicodeProperties.isEmojiPresentation(cp)
-                ? "emoji" : UnicodeProperties.openTypeScriptTag(cp).toAscii();
-        if (!requestedScripts.add(script)) return;
+        String script = fallbackGroup(cp);
+        @Nullable var batch = missing.get(script);
+        if (batch != null) {
+            batch.add(cp);
+            return;
+        }
+        var points = new HashSet<Integer>();
+        points.add(cp);
+        missing.put(script, points);
         session.platformHost().eventLoop().post(() -> {
             if (session.runtime().isClosed()) return;
             var locale = state.locale.peek();
@@ -106,6 +120,10 @@ final class WasmFontPicker {
                     default -> List.of();
                 });
             }
+            if (catalog.policy.allowsSystemFonts() && (script.equals("emoji") || script.equals("symbols"))) {
+                if (script.equals("emoji")) candidates.add("Noto Emoji");
+                candidates.addAll(List.of("Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "Noto Sans Symbols"));
+            }
             if (catalog.policy.allowsBundledFonts()) {
                 switch (script) {
                     case "hani", "kana" -> candidates.add("Gallery Sans CJK");
@@ -114,7 +132,7 @@ final class WasmFontPicker {
                     case "emoji" -> candidates.add("Gallery Emoji");
                 }
             }
-            supplement(cp, candidates.iterator());
+            supplement(script, points, candidates.iterator());
         });
     }
 
@@ -125,20 +143,24 @@ final class WasmFontPicker {
         return List.copyOf(names);
     }
 
-    /// Continues to the next source when a local file fails or does not cover the requested glyph.
-    private void supplement(int cp, Iterator<String> candidates) {
+    /// One matching glyph does not imply coverage of an entire script.
+    private void supplement(String script, Set<Integer> points, Iterator<String> candidates) {
         while (candidates.hasNext()) {
             String key = DemoFonts.familyKey(candidates.next());
             @Nullable var face = catalog.face(key);
             if (face == null || catalog.loaded.contains(key) || fonts.isCustomFamily(key)) continue;
             if (!catalog.attempted.add(key) && !pending.containsKey(key)) continue;
             read(key, face, success -> {
-                if (!success || fonts.chain(state.locale.peek()).resolve(cp).face().glyphId(cp) == 0) {
-                    supplement(cp, candidates);
+                if (success) {
+                    var chain = fonts.chain(state.locale.peek());
+                    points.removeIf(cp -> chain.resolve(cp).face().glyphId(cp) != 0);
                 }
+                if (points.isEmpty()) missing.remove(script);
+                else supplement(script, points, candidates);
             });
             return;
         }
+        missing.remove(script);
     }
 
     /// Stops at the first usable family for a live text stack. Previews never request the listed files.
