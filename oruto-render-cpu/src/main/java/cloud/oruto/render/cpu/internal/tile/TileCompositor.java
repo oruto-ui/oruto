@@ -231,14 +231,15 @@ final class TileCompositor {
         float[] dst = layers[layer];
         float[] rgba = brush.samples;
         if (rgba.length == 4) {
-            if (mask == null && rgba[3] == 1) {
-                solid(dst, rgba, 0, l, a, r, b);
+            if (mask == null) {
+                if (rgba[3] == 1) solid(dst, rgba, 0, l, a, r, b);
+                else overlay(dst, rgba, l, a, r, b);
                 return;
             }
             for (int y = a; y < b; y++) {
                 int p = (y - y0) * width + l - x0;
                 int end = p + r - l;
-                for (; p < end; p++) Blender.over(dst, p * 4, rgba, 0, mask == null ? 1 : mask[p]);
+                for (; p < end; p++) Blender.over(dst, p * 4, rgba, 0, mask[p]);
             }
             return;
         }
@@ -276,6 +277,26 @@ final class TileCompositor {
             for (int x = l; x < r; x++, p++) {
                 double lx = t.xx(i)*(x+0.5)+t.tx[i];
                 Blender.over(dst, p*4, brush.samples, brush.index(lx, ly), mask == null ? 1 : mask[p]);
+            }
+        }
+    }
+
+    /// Composites a translucent constant over a fully covered rectangle.
+    private void overlay(float[] dst, float[] rgba, int l, int a, int r, int b) {
+        float red = rgba[0], green = rgba[1], blue = rgba[2], remaining = 1 - rgba[3];
+        int start = ((a - y0) * width + l - x0) * 4, stride = width * 4;
+        int length = (r - l) * 4;
+        if (length == stride) {
+            length *= b - a;
+            b = a + 1;
+        }
+        for (int y = a; y < b; y++, start += stride) {
+            int end = start + length;
+            for (int p = start; p < end; p += 4) {
+                dst[p] = red + dst[p] * remaining;
+                dst[p + 1] = green + dst[p + 1] * remaining;
+                dst[p + 2] = blue + dst[p + 2] * remaining;
+                dst[p + 3] = 1 - (1 - dst[p + 3]) * remaining;
             }
         }
     }
