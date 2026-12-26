@@ -43,8 +43,8 @@ final class SoftwareDrawList {
     @Nullable Color[] tints = new Color[16];
     /// Opaque indices at the front and depth-sorted translucent indices at the back.
     long[] order = new long[16];
-    /// Clip transforms indexed by scene node, including the current viewport aspect.
-    @Nullable Mat4[] transforms = new Mat4[16];
+    /// Row-major clip transforms with 16 coefficients per scene node.
+    float[] transforms = new float[16 * 16];
     /// Conservative normalized depth intervals for reorderable opaque nodes.
     private float[] near = new float[16], far = new float[16];
 
@@ -63,7 +63,7 @@ final class SoftwareDrawList {
         int opaque = 0, translucent = nodes.size();
         if (order.length < nodes.size()) {
             order = new long[nodes.size()];
-            transforms = new Mat4[nodes.size()];
+            transforms = new float[Math.multiplyExact(nodes.size(), 16)];
             baseColors = new Color[nodes.size()];
             tints = new Color[nodes.size()];
             near = new float[nodes.size()];
@@ -72,9 +72,8 @@ final class SoftwareDrawList {
         for (int i = 0; i < nodes.size(); i++) {
             Node3d node = nodes.get(i);
             if (!node.visible() || node.mesh().indexCount() == 0) continue;
-            var mvp = vp.multiply(node.transform());
-            if (outside(node.mesh().bounds(), mvp, i)) continue;
-            transforms[i] = mvp;
+            transform(i, vp, node.transform());
+            if (outside(node.mesh().bounds(), i)) continue;
             Color base = node.material().baseColor();
             if (baseColors[i] != base) {
                 tints[i] = base.toLinearSrgb();
@@ -128,6 +127,28 @@ final class SoftwareDrawList {
         preparedLights = lights;
     }
 
+    /// Combines the current camera and model directly into the draw list.
+    private void transform(int i, Mat4 vp, Mat4 model) {
+        int p = 16 * i;
+        productRow(p, vp.m00, vp.m01, vp.m02, vp.m03, model);
+        productRow(p + 4, vp.m10, vp.m11, vp.m12, vp.m13, model);
+        productRow(p + 8, vp.m20, vp.m21, vp.m22, vp.m23, model);
+        productRow(p + 12, vp.m30, vp.m31, vp.m32, vp.m33, model);
+    }
+
+    /// Writes one matrix product row in the same order as [Mat4#multiply].
+    private void productRow(int p, float a, float b, float c, float d, Mat4 model) {
+        transforms[p] = a * model.m00 + b * model.m10 + c * model.m20 + d * model.m30;
+        transforms[p + 1] = a * model.m01 + b * model.m11 + c * model.m21 + d * model.m31;
+        transforms[p + 2] = a * model.m02 + b * model.m12 + c * model.m22 + d * model.m32;
+        transforms[p + 3] = a * model.m03 + b * model.m13 + c * model.m23 + d * model.m33;
+    }
+
+    /// Bounds one row of a stored clip transform.
+    private float bound(Aabb box, int p, boolean high) {
+        return bound(box, transforms[p], transforms[p + 1], transforms[p + 2], transforms[p + 3], high);
+    }
+
     /// Bounds a clip-space coordinate over an axis-aligned mesh box.
     private static float bound(Aabb box, float a, float b, float c, float d, boolean high) {
         Vec3 lo = box.min(), hi = box.max();
@@ -154,34 +175,38 @@ final class SoftwareDrawList {
     }
 
     /// Rejects boxes wholly outside the canonical clip volume, including nodes behind the eye.
-    private boolean outside(Aabb box, Mat4 m, int i) {
-        float w = bound(box, m.m30, m.m31, m.m32, m.m33, true);
+    private boolean outside(Aabb box, int i) {
+        int p = 16 * i;
+        float w = bound(box, p + 12, true);
         if (w <= 1e-5f) return true;
         // Leave contacts and rounding-sensitive cases to per-primitive clipping.
         float limit = w + 8 * Math.ulp(w);
-        float maxZ = bound(box, m.m20, m.m21, m.m22, m.m23, true);
-        float minZ = bound(box, m.m20, m.m21, m.m22, m.m23, false);
+        float maxZ = bound(box, p + 8, true);
+        float minZ = bound(box, p + 8, false);
         if (maxZ < 0 || minZ > limit
-                || bound(box, m.m00, m.m01, m.m02, m.m03, true) < -limit
-                || bound(box, m.m00, m.m01, m.m02, m.m03, false) > limit
-                || bound(box, m.m10, m.m11, m.m12, m.m13, true) < -limit
-                || bound(box, m.m10, m.m11, m.m12, m.m13, false) > limit) return true;
-        float minW = bound(box, m.m30, m.m31, m.m32, m.m33, false);
+                || bound(box, p, true) < -limit
+                || bound(box, p, false) > limit
+                || bound(box, p + 4, true) < -limit
+                || bound(box, p + 4, false) > limit) return true;
+        float minW = bound(box, p + 12, false);
         near[i] = minZ <= 0 ? 0 : minZ / w;
         far[i] = minW <= 1e-5f ? 1 : Math.min(1, maxZ / minW);
-        if (minW > 1e-5f && minW < w) refineDepth(box, m, i, minW, w);
+        if (minW > 1e-5f && minW < w) refineDepth(box, i, minW, w);
         return false;
     }
 
     /// Bounds 1 - z / w using the much smaller variation of w - z under perspective.
-    private void refineDepth(Aabb box, Mat4 m, int i, float minW, float maxW) {
-        float a = m.m30 - m.m20, b = m.m31 - m.m21, c = m.m32 - m.m22, d = m.m33 - m.m23;
+    private void refineDepth(Aabb box, int i, float minW, float maxW) {
+        float[] t = transforms;
+        int z = 16 * i + 8, w = z + 4;
+        float a = t[w] - t[z], b = t[w + 1] - t[z + 1];
+        float c = t[w + 2] - t[z + 2], d = t[w + 3] - t[z + 3];
         // Bound cancellation in the two independently rounded clip-space coordinates.
         Vec3 lo = box.min(), hi = box.max();
-        float size = (Math.abs(m.m20) + Math.abs(m.m30)) * Math.max(Math.abs(lo.x()), Math.abs(hi.x()))
-                + (Math.abs(m.m21) + Math.abs(m.m31)) * Math.max(Math.abs(lo.y()), Math.abs(hi.y()))
-                + (Math.abs(m.m22) + Math.abs(m.m32)) * Math.max(Math.abs(lo.z()), Math.abs(hi.z()))
-                + Math.abs(m.m23) + Math.abs(m.m33);
+        float size = (Math.abs(t[z]) + Math.abs(t[w])) * Math.max(Math.abs(lo.x()), Math.abs(hi.x()))
+                + (Math.abs(t[z + 1]) + Math.abs(t[w + 1])) * Math.max(Math.abs(lo.y()), Math.abs(hi.y()))
+                + (Math.abs(t[z + 2]) + Math.abs(t[w + 2])) * Math.max(Math.abs(lo.z()), Math.abs(hi.z()))
+                + Math.abs(t[z + 3]) + Math.abs(t[w + 3]);
         float slack = 16 * Math.ulp(size);
         float low = Math.max(0, bound(box, a, b, c, d, false) - slack);
         float high = Math.max(0, bound(box, a, b, c, d, true) + slack);

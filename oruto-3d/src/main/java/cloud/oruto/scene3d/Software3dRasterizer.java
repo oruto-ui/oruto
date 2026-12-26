@@ -116,13 +116,12 @@ public final class Software3dRasterizer {
         Arrays.fill(zBuffer, 0, count, 1.0f);
         for (int i = 0; i < draws.count; i++) {
             int index = (int) draws.order[i];
-            drawNode(index, scene.nodes().get(index), Objects.requireNonNull(draws.transforms[index]),
-                    Objects.requireNonNull(draws.tints[index]), width, height);
+            drawNode(index, scene.nodes().get(index), Objects.requireNonNull(draws.tints[index]), width, height);
         }
     }
 
     /// Transforms and rasterizes one scene node.
-    private void drawNode(int index, Node3d node, Mat4 mvp, Color tint, int width, int height) {
+    private void drawNode(int index, Node3d node, Color tint, int width, int height) {
         Mesh3d mesh = node.mesh();
         int idxCount = mesh.indexCount();
 
@@ -132,6 +131,7 @@ public final class Software3dRasterizer {
             drawProjected(mesh, mat, width, height);
             return;
         }
+        int matrix = index * 16;
         Mat4 model = node.transform();
         model.writeNormalRows(nrmSeg, 0L);
 
@@ -141,8 +141,8 @@ public final class Software3dRasterizer {
             for (int i = 0; i < idxCount; i += 2) {
                 int i0 = mesh.indexAt(i);
                 int i1 = mesh.indexAt(i + 1);
-                loadVertex(mesh, i0, mvp, tr, tg, tb, ta, polyA, 0);
-                loadVertex(mesh, i1, mvp, tr, tg, tb, ta, polyA, CLIP_STRIDE);
+                loadVertex(mesh, i0, matrix, tr, tg, tb, ta, polyA, 0);
+                loadVertex(mesh, i1, matrix, tr, tg, tb, ta, polyA, CLIP_STRIDE);
                 drawClippedLine(mat, width, height);
             }
             return;
@@ -157,7 +157,7 @@ public final class Software3dRasterizer {
             boolean visible = true;
             for (int i = 0; i < count; i++) {
                 int p = i * CLIP_STRIDE;
-                loadVertex(mesh, i, mvp, tr, tg, tb, ta, vertices, p);
+                loadVertex(mesh, i, matrix, tr, tg, tb, ta, vertices, p);
                 visible &= inFront(vertices, p);
             }
             if (visible) {
@@ -176,7 +176,7 @@ public final class Software3dRasterizer {
             for (int j = 0; j < 3; j++) {
                 int id = mesh.indexAt(i + j);
                 if (indexed) System.arraycopy(vertices, id * CLIP_STRIDE, polyA, j * CLIP_STRIDE, CLIP_STRIDE);
-                else loadVertex(mesh, id, mvp, tr, tg, tb, ta, polyA, j * CLIP_STRIDE);
+                else loadVertex(mesh, id, matrix, tr, tg, tb, ta, polyA, j * CLIP_STRIDE);
             }
             boolean a = inFront(polyA, 0), b = inFront(polyA, CLIP_STRIDE), c = inFront(polyA, 2 * CLIP_STRIDE);
             if (a && b && c) {
@@ -243,16 +243,17 @@ public final class Software3dRasterizer {
     }
 
     /// Loads one canonical mesh vertex transformed to clip space into {@code dst} at {@code off}.
-    private void loadVertex(Mesh3d mesh, int index, Mat4 mvp, float tr, float tg, float tb, float ta,
+    private void loadVertex(Mesh3d mesh, int index, int matrix, float tr, float tg, float tb, float ta,
                             float[] dst, int off) {
+        float[] t = draws.transforms;
         int vo = index * Mesh3d.FLOATS_PER_VERTEX;
         float px = mesh.vertexFloat(vo);
         float py = mesh.vertexFloat(vo + 1);
         float pz = mesh.vertexFloat(vo + 2);
-        dst[off] = mvp.m00 * px + mvp.m01 * py + mvp.m02 * pz + mvp.m03;
-        dst[off + 1] = mvp.m10 * px + mvp.m11 * py + mvp.m12 * pz + mvp.m13;
-        dst[off + 2] = mvp.m20 * px + mvp.m21 * py + mvp.m22 * pz + mvp.m23;
-        dst[off + 3] = mvp.m30 * px + mvp.m31 * py + mvp.m32 * pz + mvp.m33;
+        dst[off] = t[matrix] * px + t[matrix + 1] * py + t[matrix + 2] * pz + t[matrix + 3];
+        dst[off + 1] = t[matrix + 4] * px + t[matrix + 5] * py + t[matrix + 6] * pz + t[matrix + 7];
+        dst[off + 2] = t[matrix + 8] * px + t[matrix + 9] * py + t[matrix + 10] * pz + t[matrix + 11];
+        dst[off + 3] = t[matrix + 12] * px + t[matrix + 13] * py + t[matrix + 14] * pz + t[matrix + 15];
 
         float lnx = mesh.vertexFloat(vo + 4);
         float lny = mesh.vertexFloat(vo + 5);

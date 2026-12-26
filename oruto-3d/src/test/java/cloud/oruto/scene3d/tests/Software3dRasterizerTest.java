@@ -13,6 +13,7 @@ import cloud.oruto.spi.gpu.GpuTopology;
 import java.lang.foreign.Arena;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
@@ -207,6 +208,30 @@ class Software3dRasterizerTest {
                     int[] expected = new Software3dRasterizer(1).render(scene, 48, 48);
                     assertArrayEquals(expected, renderer.render(scene, 48, 48));
                 }
+            }
+        }
+    }
+
+    /// The draw list can grow and reuse each transform slot at a new position.
+    @Test
+    void movingInstances() {
+        var renderer = new Software3dRasterizer(1);
+        var mesh = quad(false);
+        var scale = Mat4.scale(0.08f);
+        for (int shift : new int[]{0, 13, 47}) {
+            var nodes = new ArrayList<Node3d>();
+            for (int i = 0; i < 49; i++) {
+                int slot = (i + shift) % 49;
+                float x = (slot % 7 - 3) * (2 / 7f), y = (3 - slot / 7) * (2 / 7f);
+                var ink = material(Color.srgb8(5 * i, 4 * slot, 128, 255), false);
+                nodes.add(Node3d.of("tile" + i, mesh, ink, Mat4.translation(x, y, 0).multiply(scale)));
+            }
+            var scene = new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, nodes);
+            int[] pixels = renderer.render(scene, 112, 112);
+            for (int i = 0; i < nodes.size(); i++) {
+                int slot = (i + shift) % 49;
+                int center = (16 * (slot / 7) + 8) * 112 + 16 * (slot % 7) + 8;
+                assertEquals(nodes.get(i).material().baseColor().toPremultipliedRgba8(), pixels[center]);
             }
         }
     }
