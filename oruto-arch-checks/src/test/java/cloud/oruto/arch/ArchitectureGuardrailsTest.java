@@ -62,7 +62,7 @@ class ArchitectureGuardrailsTest {
         assertEquals(Set.of("cloud.oruto.base", "cloud.oruto.spi", "cloud.oruto.font", "cloud.oruto.text",
                 "cloud.oruto.image", "cloud.oruto.scene", "cloud.oruto.svg", "cloud.oruto.shader", "cloud.oruto.print", "cloud.oruto.render.cpu", "cloud.oruto.core",
                 "cloud.oruto.render.gpu", "cloud.oruto.widgets", "cloud.oruto.charts", "cloud.oruto.scene3d", "cloud.oruto.devtools", "cloud.oruto.webview", "cloud.oruto.i18n", "cloud.oruto.test",
-                "cloud.oruto.app",
+                "cloud.oruto.app", "cloud.oruto.tui",
                 "cloud.oruto.platform.web", "cloud.oruto.demo",
                 "cloud.oruto.example.common", "cloud.oruto.example.chat"), modules);
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
@@ -79,7 +79,7 @@ class ArchitectureGuardrailsTest {
             }
             checkBackend(root);
         }
-        assertEquals(Set.of("cloud.oruto.platform.macos", "cloud.oruto.platform.xdg", "cloud.oruto.platform.win32", "cloud.oruto.gpu.d3d11", "cloud.oruto.gpu.vulkan", "cloud.oruto.gpu.metal", "cloud.oruto.gpu.gl", "cloud.oruto.output.spout", "cloud.oruto.webview.system"), modules);
+        assertEquals(Set.of("cloud.oruto.platform.macos", "cloud.oruto.platform.xdg", "cloud.oruto.platform.win32", "cloud.oruto.gpu.d3d11", "cloud.oruto.gpu.vulkan", "cloud.oruto.gpu.metal", "cloud.oruto.gpu.gl", "cloud.oruto.output.spout", "cloud.oruto.webview.system", "cloud.oruto.tui.nativeio"), modules);
     }
 
     /// Checks every class in a native module.

@@ -97,7 +97,7 @@ class AotMetadataGuardrailsTest {
     void everyNativeBackendDeclaresForeignMetadata() throws IOException {
         Path root = repoRoot();
         String[] dirs = System.getProperty("oruto.backends").split(File.pathSeparator);
-        assertEquals(9, dirs.length, "Expected 9 native backend modules");
+        assertEquals(10, dirs.length, "Expected 10 native backend modules");
         for (String dir : dirs) {
             Path classesDir = Path.of(dir);
             String moduleName = readModuleName(classesDir);
@@ -318,6 +318,9 @@ class AotMetadataGuardrailsTest {
         }
         if (jpms.equals("cloud.oruto.scene3d")) {
             return "oruto-3d";
+        }
+        if (jpms.equals("cloud.oruto.tui.nativeio")) {
+            return "oruto-tui-native";
         }
         return "oruto-" + jpms.substring("cloud.oruto.".length()).replace('.', '-');
     }

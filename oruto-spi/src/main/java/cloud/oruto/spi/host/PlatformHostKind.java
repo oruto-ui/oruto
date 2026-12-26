@@ -10,6 +10,8 @@ public enum PlatformHostKind {
     NATIVE,
     /// Browser-based presentation.
     WEB,
+    /// Terminal cell-grid presentation.
+    TERMINAL,
     /// Offscreen rendering without user interaction.
     HEADLESS
 }

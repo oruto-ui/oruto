@@ -18,11 +18,11 @@ val platformClasses = configurations.create("platformClasses") {
 }
 
 dependencies {
-    for (module in listOf("platform-macos", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system")) {
+    for (module in listOf("platform-macos", "platform-xdg", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "tui-native")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     for (module in listOf("base", "spi", "font", "text", "image", "scene", "svg", "shader", "print", "render-cpu", "render-gpu",
-            "core", "widgets", "charts", "3d", "devtools", "webview", "i18n", "test", "app", "platform-web", "demo")) {
+            "core", "widgets", "charts", "3d", "devtools", "webview", "i18n", "test", "app", "tui", "platform-web", "demo")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     for (example in listOf("example-common", "example-chat")) {
@@ -64,6 +64,7 @@ tasks.test {
             "oruto-platform-*/src/main/java/**/*.java",
             "oruto-output-*/src/main/java/**/*.java",
             "oruto-webview-system/src/main/java/**/*.java",
+            "oruto-tui-native/src/main/java/**/*.java",
             "oruto-*/src/main/resources/META-INF/native-image/**/reachability-metadata.json",
             "examples/*/src/main/resources/META-INF/native-image/**/reachability-metadata.json",
             "oruto-*/src/main/resources/META-INF/services/**",
