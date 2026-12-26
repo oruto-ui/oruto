@@ -112,6 +112,37 @@ val optimizeWebImage = tasks.register<Exec>("optimizeWebImage") {
     args("-o", target.get().asFile)
 }
 
+// GraalVM 25.6 reads the entire response into a second buffer before compilation.
+val streamWebImage = tasks.register("streamWebImage") {
+    val name = "oruto-gallery.js"
+    val launcher = buildWebImage.flatMap { it.outputDir.file(name) }
+    val target = layout.buildDirectory.file("optimized-web-image/$name")
+    inputs.file(launcher)
+    outputs.file(target)
+    doLast {
+        val source = launcher.get().asFile.readText().replace("\r\n", "\n")
+        val buffered = """
+            const file = await runtime.fetchData(wasmPath);
+            const result = await WebAssembly.instantiate(file, wasmImports);
+        """.trimIndent().prependIndent("    ")
+        val streaming = """
+            const response = await fetch(wasmPath);
+            if (!response.ok) throw new Error("Failed to load " + wasmPath + " (" + response.status + ")");
+            const result = WebAssembly.instantiateStreaming && response.headers.get("content-type") === "application/wasm"
+                ? await WebAssembly.instantiateStreaming(response, wasmImports)
+                : await WebAssembly.instantiate(await response.arrayBuffer(), wasmImports);
+        """.trimIndent().prependIndent("    ")
+        // Leave unfamiliar compiler output intact, including future streaming implementations.
+        val result = if (source.indexOf(buffered) >= 0 && source.indexOf(buffered) == source.lastIndexOf(buffered)) {
+            source.replaceFirst(buffered, streaming)
+        } else {
+            logger.info("Keeping the compiler's original Wasm loader.")
+            source
+        }
+        target.get().asFile.writeText(result)
+    }
+}
+
 val webGpuAssets = configurations.create("webGpuAssets") {
     isCanBeConsumed = false
 }
@@ -136,10 +167,8 @@ val webDistributions = fontPolicies.associateWith { policy ->
         description = "Assemble the browser-local gallery with the $policy font policy."
         inputs.property("fontPolicy", policy)
         inputs.property("optimize", optimizeWeb)
-        from(buildWebImage) {
-            if (optimizeWeb) exclude("*.wasm")
-        }
-        if (optimizeWeb) from(optimizeWebImage)
+        if (optimizeWeb) from(optimizeWebImage, streamWebImage)
+        else from(buildWebImage)
         from(webGpuAssets)
         from(logomarks)
         from("src/wasm/web") {
