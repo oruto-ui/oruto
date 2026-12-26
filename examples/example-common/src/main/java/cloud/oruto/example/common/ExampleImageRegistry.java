@@ -1,5 +1,6 @@
 package cloud.oruto.example.common;
 
+import cloud.oruto.app.AppAssets;
 import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.base.resource.ImageResourceId;
 import cloud.oruto.image.AlphaMode;
@@ -17,6 +18,7 @@ import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,7 +27,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Thread-safe registry of pinned procedural and decoded images shared across CPU and GPU presenters.
+/// Thread-safe registry of pinned procedural and decoded images backed by {@link AppAssets} when available.
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class ExampleImageRegistry implements ImageResourceResolver, AutoCloseable {
@@ -44,32 +46,30 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
         }
     }
 
-    /// Shared built-in codec registry reused across decode and PNG export calls.
+    /// Shared built-in codec registry used by standalone unit-test instances.
     private static final ImageCodecRegistry CODECS = ImageCodecRegistry.withBuiltins();
     /// Standard 8-byte PNG file signature.
     private static final byte[] PNG_MAGIC = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
 
-    /// Cached CPU image view paired with its PNG representation and one-shot release flag.
+    /// Cached CPU image metadata paired with its lazy PNG representation and one-shot release flag.
     @NotNullByDefault
     private static final class Entry {
         final ImageView view;
-        final byte @Nullable [] rawPng;
         final AtomicBoolean released = new AtomicBoolean();
         volatile byte @Nullable [] encodedPng;
 
         Entry(ImageView view, byte @Nullable [] rawPng) {
             this.view = view;
-            this.rawPng = rawPng;
             this.encodedPng = rawPng;
         }
 
-        byte[] png() {
+        byte[] png(ImageCodecRegistry codecs) {
             byte @Nullable [] cached = encodedPng;
             if (cached != null) return cached;
             synchronized (this) {
                 cached = encodedPng;
                 if (cached == null) {
-                    cached = encodePng(view);
+                    cached = encodePng(codecs, view);
                     encodedPng = cached;
                 }
                 return cached;
@@ -77,21 +77,35 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
         }
     }
 
-    /// Lifecycle tracker keeping pinned images alive until presentation completes.
-    private final ResourceLifecycleTracker tracker;
-    /// Monotonic identifier allocator separated from application-level IDs.
-    private final AtomicLong nextId = new AtomicLong(1_000_000L);
+    /// Optional shared {@link AppAssets} store managing pixel memory and codecs.
+    private final @Nullable AppAssets assets;
+    /// Lifecycle tracker keeping standalone pinned images alive until presentation completes.
+    private final @Nullable ResourceLifecycleTracker tracker;
+    /// Codec registry used for decoding and PNG encoding.
+    private final ImageCodecRegistry codecs;
+    /// Monotonic identifier allocator for standalone registries.
+    private final AtomicLong nextId = new AtomicLong(2_000_000L);
     /// Active image snapshots keyed by resource identifier.
     private final ConcurrentMap<ImageResourceId, Entry> entries = new ConcurrentHashMap<>();
 
-    /// Creates an empty registry bound to the supplied lifecycle tracker.
+    /// Creates a registry delegating pixel storage and decoding to a shared {@link AppAssets} store.
+    public ExampleImageRegistry(AppAssets assets) {
+        this.assets = Objects.requireNonNull(assets, "assets");
+        this.tracker = null;
+        this.codecs = assets.codecs();
+    }
+
+    /// Creates a standalone lightweight registry bound to the supplied lifecycle tracker.
     public ExampleImageRegistry(ResourceLifecycleTracker tracker) {
-        this.tracker = tracker;
+        this.assets = null;
+        this.tracker = Objects.requireNonNull(tracker, "tracker");
+        this.codecs = CODECS;
     }
 
     /// Resolves an image snapshot for CPU or GPU rendering.
     @Override
     public @Nullable ImageView resolve(ImageResourceId id) {
+        if (assets != null) return assets.resolveImage(id);
         @Nullable Entry entry = entries.get(id);
         return entry == null ? null : entry.view;
     }
@@ -99,30 +113,45 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
     /// Returns a copy of the PNG bytes associated with an image, encoding lazily on first request.
     public byte @Nullable [] pngBytes(ImageResourceId id) {
         @Nullable Entry entry = entries.get(id);
-        return entry == null ? null : entry.png().clone();
+        return entry == null ? null : entry.png(codecs).clone();
     }
 
-    /// Registers raw pixels by copying them onto the heap and pinning the resource (PNG encoded lazily).
+    /// Registers raw pixels and pins the resource (PNG encoded lazily).
     public RegisteredImage registerPixels(int width, int height, int strideBytes,
                                           CpuPixelFormat format, CpuAlphaMode alpha, byte[] data) {
+        if (assets != null) {
+            var id = assets.registerPixels(width, height, strideBytes, format, alpha, MemorySegment.ofArray(data));
+            var view = Objects.requireNonNull(assets.resolveImage(id));
+            var entry = new Entry(view, null);
+            entries.put(id, entry);
+            return new RegisteredImage(id, width, height, entry.png(codecs));
+        }
         var id = new ImageResourceId(nextId.incrementAndGet());
         byte[] copy = data.clone();
         var view = new ImageView(MemorySegment.ofArray(copy), width, height, strideBytes,
                 format, alpha, ColorSpace.SRGB);
         var entry = new Entry(view, null);
-        pin(id, entry);
-        return new RegisteredImage(id, width, height, entry.png());
+        pinStandalone(id, entry);
+        return new RegisteredImage(id, width, height, entry.png(codecs));
     }
 
-    /// Decodes an encoded image payload (PNG, QOI, JPEG, WebP, BMP, etc.) using built-in codecs and pins it.
+    /// Decodes an encoded image payload (PNG, QOI, or service-discovered format) and pins it.
     public RegisteredImage registerEncodedImage(byte[] encodedBytes) {
+        byte @Nullable [] png = isPng(encodedBytes) ? encodedBytes.clone() : null;
+        if (assets != null) {
+            var id = assets.loadImage(encodedBytes);
+            var view = Objects.requireNonNull(assets.resolveImage(id));
+            var entry = new Entry(view, png);
+            entries.put(id, entry);
+            return new RegisteredImage(id, view.width(), view.height(), entry.png(codecs));
+        }
         byte[] pixels;
         int width;
         int height;
         int stride;
         PixelFormat pixelFormat;
         AlphaMode alphaMode;
-        try (var decoded = CODECS.decode(MemorySegment.ofArray(encodedBytes))) {
+        try (var decoded = codecs.decode(MemorySegment.ofArray(encodedBytes))) {
             width = decoded.width();
             height = decoded.height();
             stride = decoded.strideBytes();
@@ -139,12 +168,10 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
         };
         var view = new ImageView(MemorySegment.ofArray(pixels), width, height, stride,
                 cpuFormat, cpuAlpha, ColorSpace.SRGB);
-        // Avoid decoding and immediately re-encoding payloads that are already valid PNGs.
-        byte @Nullable [] png = isPng(encodedBytes) ? encodedBytes.clone() : null;
         var entry = new Entry(view, png);
         var id = new ImageResourceId(nextId.incrementAndGet());
-        pin(id, entry);
-        return new RegisteredImage(id, width, height, entry.png());
+        pinStandalone(id, entry);
+        return new RegisteredImage(id, width, height, entry.png(codecs));
     }
 
     /// Returns true if the buffer begins with the standard PNG signature.
@@ -156,25 +183,37 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
         return true;
     }
 
-    /// Stores and pins an entry in the lifecycle tracker.
-    private void pin(ImageResourceId id, Entry entry) {
+    /// Stores and pins an entry in the standalone lifecycle tracker.
+    private void pinStandalone(ImageResourceId id, Entry entry) {
+        var activeTracker = Objects.requireNonNull(tracker);
         entries.put(id, entry);
         var key = ResourceKey.of(id);
-        tracker.registerBorrowed(key, () -> entries.remove(id));
-        tracker.pin(key);
+        activeTracker.registerBorrowed(key, () -> entries.remove(id));
+        activeTracker.pin(key);
     }
 
     /// Unpins and schedules reclamation for one registered image at most once.
     public void release(ImageResourceId id) {
         @Nullable Entry entry = entries.get(id);
         if (entry != null && entry.released.compareAndSet(false, true)) {
-            tracker.unpin(ResourceKey.of(id));
-            tracker.collectReclaimable();
+            if (assets != null) {
+                entries.remove(id, entry);
+                assets.releaseImage(id);
+            } else {
+                var activeTracker = Objects.requireNonNull(tracker);
+                activeTracker.unpin(ResourceKey.of(id));
+                activeTracker.collectReclaimable();
+            }
         }
     }
 
     /// Encodes a CPU image view into PNG bytes without relying on `java.desktop`.
     public static byte[] encodePng(ImageView view) {
+        return encodePng(CODECS, view);
+    }
+
+    /// Encodes a CPU image view using the supplied codec registry.
+    private static byte[] encodePng(ImageCodecRegistry registry, ImageView view) {
         var format = view.pixelFormat() == CpuPixelFormat.BGRA8_UNORM
                 ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM;
         var alpha = switch (view.alphaMode()) {
@@ -184,19 +223,29 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
         };
         try (var buffer = PixelBuffer.wrapBorrowed(view.segment(), view.width(), view.height(),
                 view.strideBytes(), format, alpha, view.colorSpace())) {
-            return CODECS.encodeToBytes(ImageFormat.PNG, buffer, EncodeOptions.defaults());
+            return registry.encodeToBytes(ImageFormat.PNG, buffer, EncodeOptions.defaults());
         }
     }
 
-    /// Unpins every image owned by this registry and reclaims unused resources.
+    /// Unpins every image tracked by this registry and reclaims unused resources.
     @Override
     public void close() {
+        if (assets != null) {
+            for (var kv : List.copyOf(entries.entrySet())) {
+                if (kv.getValue().released.compareAndSet(false, true)) {
+                    assets.releaseImage(kv.getKey());
+                }
+            }
+            entries.clear();
+            return;
+        }
+        var activeTracker = Objects.requireNonNull(tracker);
         for (var kv : List.copyOf(entries.entrySet())) {
             if (kv.getValue().released.compareAndSet(false, true)) {
-                tracker.unpin(ResourceKey.of(kv.getKey()));
+                activeTracker.unpin(ResourceKey.of(kv.getKey()));
             }
         }
-        tracker.collectReclaimable();
+        activeTracker.collectReclaimable();
         entries.clear();
     }
 }

@@ -1,9 +1,8 @@
 package cloud.oruto.example.common;
 
-import cloud.oruto.spi.host.PlatformHostKind;
+import cloud.oruto.app.OrutoApp;
 import cloud.oruto.spi.host.PlatformHostProvider;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -76,22 +75,8 @@ public record ExampleLaunchOptions(
         return new ExampleLaunchOptions(platform, backend, theme, locale, preview, smoke, Map.copyOf(web));
     }
 
-    /// Chooses the best matching provider, preferring native desktops over web when `id` is `auto`.
+    /// Chooses the best matching provider, delegating selection rules to {@link OrutoApp#selectPlatform}.
     public static PlatformHostProvider selectPlatform(String id, List<PlatformHostProvider> providers) {
-        boolean auto = id.equals("auto");
-        var available = providers.stream()
-                .filter(p -> auto || p.id().equals(id))
-                .filter(PlatformHostProvider::isAvailable)
-                .sorted(Comparator.comparingInt(PlatformHostProvider::priority).reversed())
-                .toList();
-        if (!auto && !available.isEmpty()) return available.getFirst();
-        if (auto) {
-            for (var kind : List.of(PlatformHostKind.NATIVE, PlatformHostKind.WEB)) {
-                for (var provider : available) {
-                    if (provider.kind() == kind) return provider;
-                }
-            }
-        }
-        throw new IllegalStateException("No available platform for " + id + " in the current OS session");
+        return OrutoApp.selectPlatform(id, providers);
     }
 }

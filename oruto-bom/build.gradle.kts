@@ -1,0 +1,21 @@
+plugins {
+    `java-platform`
+}
+
+group = "cloud.oruto"
+version = "0.1.0-SNAPSHOT"
+
+dependencies {
+    constraints {
+        for (module in listOf(
+            "i18n", "base", "spi", "font", "text", "image", "scene", "svg", "shader", "print",
+            "render-cpu", "render-gpu", "core", "widgets", "charts", "3d", "devtools",
+            "webview", "webview-system", "test", "app",
+            "platform-macos", "platform-xdg", "platform-win32", "platform-web",
+            "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl",
+            "output-spout"
+        )) {
+            api(project(":oruto-$module"))
+        }
+    }
+}

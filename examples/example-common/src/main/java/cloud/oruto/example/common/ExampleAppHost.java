@@ -1,7 +1,8 @@
 package cloud.oruto.example.common;
 
+import cloud.oruto.app.AppAssets;
+import cloud.oruto.app.OrutoApp;
 import cloud.oruto.base.color.Color;
-import cloud.oruto.base.color.ColorSpace;
 import cloud.oruto.base.reactive.Signal;
 import cloud.oruto.core.UiRuntime;
 import cloud.oruto.core.component.Widget;
@@ -10,19 +11,8 @@ import cloud.oruto.core.host.RenderThreadingMode;
 import cloud.oruto.core.host.VirtualOutputHost;
 import cloud.oruto.core.host.WindowHostSession;
 import cloud.oruto.core.widgets.TextWidget;
-import cloud.oruto.image.AlphaMode;
-import cloud.oruto.image.EncodeOptions;
-import cloud.oruto.image.ImageCodecRegistry;
-import cloud.oruto.image.ImageFormat;
-import cloud.oruto.image.PixelBuffer;
-import cloud.oruto.image.PixelFormat;
-import cloud.oruto.render.cpu.CpuAlphaMode;
-import cloud.oruto.render.cpu.CpuPixelFormat;
-import cloud.oruto.render.cpu.CpuRenderTarget;
-import cloud.oruto.render.cpu.CpuRenderer;
 import cloud.oruto.spi.font.SystemFontProvider;
 import cloud.oruto.spi.gpu.GpuHal;
-import cloud.oruto.spi.gpu.GpuHalProvider;
 import cloud.oruto.spi.host.ColorScheme;
 import cloud.oruto.spi.host.PlatformHost;
 import cloud.oruto.spi.host.PlatformHostKind;
@@ -31,7 +21,6 @@ import cloud.oruto.spi.host.SystemAppearance;
 import cloud.oruto.spi.host.WindowDescriptor;
 import cloud.oruto.spi.resource.ResourceLifecycleTracker;
 import cloud.oruto.spi.surface.NativeHandleCapability;
-import cloud.oruto.spi.surface.SoftwarePresentCapability;
 import cloud.oruto.spi.surface.TitlebarCapability;
 import cloud.oruto.spi.surface.TitlebarMode;
 import cloud.oruto.spi.surface.WindowSurface;
@@ -39,19 +28,16 @@ import cloud.oruto.widgets.theme.Theme;
 import cloud.oruto.widgets.theme.ThemeAppearance;
 import cloud.oruto.widgets.theme.Themes;
 import java.io.IOException;
-import java.lang.foreign.MemorySegment;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.concurrent.Executors;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Standard window bootstrapper shared by standalone Oruto example applications.
+/// Standard window bootstrapper shared by standalone Oruto example applications, delegating core discovery,
+/// asset management, presentation, and PNG export to `:oruto-app`.
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class ExampleAppHost {
@@ -81,7 +67,7 @@ public final class ExampleAppHost {
         var providers = ServiceLoader.load(PlatformHostProvider.class).stream()
                 .map(ServiceLoader.Provider::get)
                 .toList();
-        var provider = ExampleLaunchOptions.selectPlatform(options.platform(), providers);
+        var provider = OrutoApp.selectPlatform(options.platform(), providers);
         var settings = provider.kind() == PlatformHostKind.WEB ? options.webOptions() : Map.<String, String>of();
         try (var host = provider.create(settings)) {
             runWithHost(host, options, descriptor, builder);
@@ -92,8 +78,9 @@ public final class ExampleAppHost {
     public static void runWithHost(PlatformHost host, ExampleLaunchOptions options,
                                    WindowDescriptor descriptor, AppBuilder builder) throws IOException {
         var tracker = new ResourceLifecycleTracker();
-        try (var fonts = new ExampleFonts(tracker, host.queryCapability(SystemFontProvider.class));
-             var images = new ExampleImageRegistry(tracker);
+        try (var appAssets = new AppAssets(tracker, host.queryCapability(SystemFontProvider.class));
+             var fonts = new ExampleFonts(appAssets, false);
+             var images = new ExampleImageRegistry(appAssets);
              var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
             var window = host.createWindow(descriptor);
             @Nullable var titlebar = window.queryCapability(TitlebarCapability.class);
@@ -101,7 +88,7 @@ public final class ExampleAppHost {
 
             boolean forceCpu = options.preview() != null || options.smoke();
             boolean nativeHandle = window.queryCapability(NativeHandleCapability.class) != null;
-            @Nullable GpuHal hal = forceCpu ? null : selectGpu(options.backend(), nativeHandle);
+            @Nullable GpuHal hal = forceCpu ? null : OrutoApp.selectGpu(options.backend(), nativeHandle);
             boolean interactive = !options.smoke() && options.preview() == null;
             var mode = host.name().equals("web")
                     ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
@@ -113,8 +100,9 @@ public final class ExampleAppHost {
             var locale = Signal.of(initialLocale);
             var runtime = new UiRuntime();
 
-            try (var presenter = new ExamplePresenter(window, fonts.resources(images), hal);
+            try (var presenter = new ExamplePresenter(window, appAssets.renderResources(), hal);
                  var session = new WindowHostSession(host, window, runtime, presenter, tracker, mode)) {
+                presenter.attach(session);
                 var context = new ExampleAppContext(host, window, session, fonts, images,
                         tracker, jobs, theme, followSystem, locale, followSystemLocale, interactive, presenter, hal);
                 applyInitialTheme(context, options.theme());
@@ -196,22 +184,6 @@ public final class ExampleAppHost {
         }
     }
 
-    /// Selects a GPU HAL only when the surface exposes a native swapchain handle.
-    private static @Nullable GpuHal selectGpu(String backend, boolean nativeSurface) {
-        if (backend.equals("cpu")) return null;
-        boolean auto = backend.equals("auto");
-        if (nativeSurface) {
-            var provider = ServiceLoader.load(GpuHalProvider.class).stream()
-                    .map(ServiceLoader.Provider::get)
-                    .filter(p -> auto || p.id().equals(backend))
-                    .filter(GpuHalProvider::isAvailable)
-                    .max(Comparator.comparingInt(GpuHalProvider::priority));
-            if (provider.isPresent()) return provider.get().create();
-        }
-        if (!auto) throw new IllegalStateException("Unavailable renderer backend: " + backend);
-        return null;
-    }
-
     /// Applies the `--theme` override or follows OS color-scheme preferences.
     private static void applyInitialTheme(ExampleAppContext context, String preference) {
         switch (preference) {
@@ -231,39 +203,9 @@ public final class ExampleAppHost {
         context.theme().set(context.theme().peek().withAppearance(next));
     }
 
-    /// Writes the latest committed scene to disk as a PNG, rasterizing offscreen to avoid GPU/CPU swapchain conflicts.
+    /// Writes the latest committed scene to disk as a PNG via {@link OrutoApp#writePreviewPng}.
     static void writeScenePng(WindowSurface window, WindowHostSession session, ExampleFonts fonts,
                               ExampleImageRegistry images, Path path) throws IOException {
-        @Nullable Path parent = path.toAbsolutePath().getParent();
-        if (parent != null) Files.createDirectories(parent);
-
-        var size = window.metrics().physicalSize();
-        @Nullable var scene = session.runtime().lastScene();
-        if (scene != null) {
-            int w = Math.max(1, size.width());
-            int h = Math.max(1, size.height());
-            int stride = w * 4;
-            byte[] bytes = new byte[stride * h];
-            var segment = MemorySegment.ofArray(bytes);
-            var target = CpuRenderTarget.of(segment, w, h, stride,
-                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
-            new CpuRenderer().render(scene, target, fonts.resources(images), null);
-            try (var buffer = PixelBuffer.wrapBorrowed(segment, w, h, stride,
-                    PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
-                 var out = Files.newOutputStream(path)) {
-                ImageCodecRegistry.withBuiltins().encode(ImageFormat.PNG, buffer, EncodeOptions.defaults(), out);
-            }
-            return;
-        }
-
-        @Nullable var software = window.queryCapability(SoftwarePresentCapability.class);
-        if (software == null) throw new IllegalStateException("No committed scene to export");
-        try (var frame = Objects.requireNonNull(software.acquireFrame(size.width(), size.height()));
-             var buffer = PixelBuffer.wrapBorrowed(frame.pixels(), frame.width(), frame.height(),
-                     frame.strideBytes(), frame.bgraOrder() ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM,
-                     AlphaMode.OPAQUE, ColorSpace.SRGB);
-             var out = Files.newOutputStream(path)) {
-            ImageCodecRegistry.withBuiltins().encode(ImageFormat.PNG, buffer, EncodeOptions.defaults(), out);
-        }
+        OrutoApp.writePreviewPng(window, session, fonts.assets(), path);
     }
 }
