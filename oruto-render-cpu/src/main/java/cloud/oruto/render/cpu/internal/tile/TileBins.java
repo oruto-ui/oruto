@@ -1,6 +1,7 @@
 package cloud.oruto.render.cpu.internal.tile;
 
 import cloud.oruto.base.geometry.Rect;
+import cloud.oruto.scene.SubpixelLayout;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -30,9 +31,11 @@ final class TileBins {
         right = pitch;
         bottom = rows;
         if (damage != null) {
-            left = Math.clamp((int)Math.floor((damage.x()*(double)scale-h)/32), 0, pitch);
+            // A removed glyph can leave a filtered subpixel on the adjacent tile.
+            int fringe = t.order != SubpixelLayout.NONE && scale < 1.5f ? 1 : 0;
+            left = Math.clamp((int)Math.floor((damage.x()*(double)scale-h-fringe)/32), 0, pitch);
             top = Math.clamp((int)Math.floor((damage.y()*(double)scale-h)/32), 0, rows);
-            right = Math.clamp((int)Math.ceil((damage.maxX()*(double)scale+h)/32), 0, pitch);
+            right = Math.clamp((int)Math.ceil((damage.maxX()*(double)scale+h+fringe)/32), 0, pitch);
             bottom = Math.clamp((int)Math.ceil((damage.maxY()*(double)scale+h)/32), 0, rows);
         }
         for (int y = top; y < bottom; y++) Arrays.fill(head, y*pitch+left, y*pitch+right, -1);

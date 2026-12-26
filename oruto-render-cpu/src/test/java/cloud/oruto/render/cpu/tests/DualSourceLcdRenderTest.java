@@ -8,6 +8,7 @@ import cloud.oruto.base.geometry.*;
 import cloud.oruto.base.resource.*;
 import cloud.oruto.render.cpu.*;
 import cloud.oruto.scene.*;
+import cloud.oruto.scene.tree.*;
 import java.lang.foreign.MemorySegment;
 
 @NotNullByDefault
@@ -39,6 +40,32 @@ final class DualSourceLcdRenderTest {
                 CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
         renderer.renderDisplayList(tape, clear, scale, target, new RenderResources(id -> null, DualSourceLcdRenderTest::stem));
         return bytes;
+    }
+
+    /// Subpixel filtering reaches the tile on either side of an added or removed glyph.
+    @Test void partialDamageAcrossTiles() {
+        var renderer = new CpuRenderer();
+        var resources = new RenderResources(id -> null, RenderFixtures::glyph);
+        var run = GlyphRun.of(RenderFixtures.FONT, 12, new int[]{1}, new float[]{0}, new float[]{0},
+                new Rect(0, 0, 3, 7));
+        var size = new Size(64, 32);
+        var empty = Scene.of(0, size, 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, DisplayList.EMPTY));
+        var actual = RenderFixtures.target(MemorySegment.ofArray(new byte[64 * 32 * 4]), 64, 32);
+        var expected = RenderFixtures.target(MemorySegment.ofArray(new byte[64 * 32 * 4]), 64, 32);
+        for (var layout : java.util.List.of(SubpixelLayout.RGB_HORIZONTAL, SubpixelLayout.BGR_HORIZONTAL)) {
+            renderer.configureText(layout, GlyphHintingMode.NONE);
+            for (int x : new int[]{29, 32}) {
+                var list = DisplayList.record(c -> c.drawGlyphRun(run, x, 4, RenderFixtures.WHITE));
+                var text = Scene.of(1, size, 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, list));
+                renderer.render(empty, actual, resources);
+                renderer.render(text, actual, resources, SceneDamage.computeDamage(empty, text));
+                renderer.render(text, expected, resources);
+                assertEquals(-1L, expected.segment().mismatch(actual.segment()));
+                renderer.render(empty, actual, resources, SceneDamage.computeDamage(text, empty));
+                renderer.render(empty, expected, resources);
+                assertEquals(-1L, expected.segment().mismatch(actual.segment()));
+            }
+        }
     }
 
     @Test void channelsAndFallback() {
