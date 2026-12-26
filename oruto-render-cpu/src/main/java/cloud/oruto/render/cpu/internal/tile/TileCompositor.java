@@ -154,7 +154,7 @@ final class TileCompositor {
                     }
                     layer--;
                 }
-                case GLASS -> glass(i);
+                case GLASS -> glass(i, entry, x, y, w, h);
                 default -> draw(i);
             }
         }
@@ -453,11 +453,26 @@ final class TileCompositor {
         }
     }
 
+    /// A subsequent backdrop may read the current lens outside the central output.
+    private boolean sampledLater(int entry) {
+        for (int j = bins.next[entry]; j >= 0; j = bins.next[j]) {
+            int i = bins.index[j];
+            if (i >= 0 && (t.kind[i] == GLASS || (t.kind[i] == LAYER && t.radius[i] > 0))) return true;
+        }
+        return false;
+    }
+
     /// Evaluates coverage and the central lens distance together over the clipped glass.
-    private void glass(int i) {
+    private void glass(int i, int entry, int outX, int outY, int outW, int outH) {
         int k = clip * 4;
         int l = Math.max(bounds[k], t.left[i]), r = Math.min(bounds[k + 2], t.right[i]);
         int a = Math.max(bounds[k + 1], t.top[i]), b = Math.min(bounds[k + 3], t.bottom[i]);
+        if (!sampledLater(entry)) {
+            l = Math.max(l, outX);
+            r = Math.min(r, outX + outW);
+            a = Math.max(a, outY);
+            b = Math.min(b, outY + outH);
+        }
         if (l >= r || a >= b || t.scale[i] == 0) return;
         float @Nullable [] mask = unmasked[clip] ? null : masks[clip];
         boolean vector = t.first[i] >= 0;

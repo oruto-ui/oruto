@@ -98,6 +98,38 @@ class BackdropDependencyTest {
             assertEquals(full[i] & 255, partial[i] & 255, 1);
     }
 
+    /// A later lens or blur may read its predecessor outside the tile's output area.
+    @Test
+    void stackedFiltersPreserveSamplingMargins() {
+        int w = 253, h = 155;
+        var renderer = new CpuRenderer(4);
+        for (int variant = 0; variant < 2; variant++) {
+            boolean lens = variant == 0;
+            var list = DisplayList.record(c -> {
+                for (int x = 0; x < w; x += 9) c.fillRect(new Rect(x, 0, 4, h), WHITE);
+                c.drawOpticalGlass(RoundedRect.of(11, 4, 221, 140, 18),
+                        OpticalGlassSpec.liquid(0, 10, 2, 0.7f, Color.srgb(0, 0, 1, 0.15f)));
+                if (lens) {
+                    c.drawOpticalGlass(RoundedRect.of(70, 31, 131, 97, 21),
+                            OpticalGlassSpec.liquid(0, 16, 3, 0.3f, Color.TRANSPARENT));
+                } else {
+                    c.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, new Rect(43, 21, 155, 110), 19), v -> {});
+                }
+            });
+            var reference = DisplayList.record(c -> {
+                c.drawDisplayList(list);
+                c.withLayer(new LayerSpec(1, BlendMode.DST_OVER, null, w), v -> {});
+            });
+            var a = new byte[w * h * 4];
+            var b = new byte[a.length];
+            renderer.renderDisplayList(reference, Color.BLACK, 1, target(MemorySegment.ofArray(a), w, h),
+                    RenderResources.EMPTY);
+            renderer.renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(b), w, h),
+                    RenderResources.EMPTY);
+            for (int i = 0; i < a.length; i++) assertEquals(a[i] & 255, b[i] & 255, 1);
+        }
+    }
+
     /// Large kernels on a narrow render target replicate both edges, including one-pixel axes.
     @Test
     void wideKernelOnNarrowSurface() {
