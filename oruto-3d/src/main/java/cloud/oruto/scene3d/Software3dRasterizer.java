@@ -224,6 +224,16 @@ public final class Software3dRasterizer {
             loadVertex(mesh, mesh.indexAt(i + 1), mvp, tr, tg, tb, ta, polyA, CLIP_STRIDE);
             loadVertex(mesh, mesh.indexAt(i + 2), mvp, tr, tg, tb, ta, polyA, CLIP_STRIDE * 2);
 
+            boolean a = inFront(polyA, 0), b = inFront(polyA, CLIP_STRIDE), c = inFront(polyA, 2 * CLIP_STRIDE);
+            if (a && b && c) {
+                rasterTriangle(polyA, 0, CLIP_STRIDE, 2 * CLIP_STRIDE,
+                        width, height, cull, depth, blend, lit,
+                        viewDir, lightDir, halfDir, keyLin, keyIntensity,
+                        skyLin, gndLin, ambIntensity,
+                        specStrength, shininess, alphaCutoff, tex);
+                continue;
+            }
+            if (!a && !b && !c) continue;
             int clipped = clipNearPlane(3, polyA, polyB);
             if (clipped < 3) continue;
             for (int t = 1; t + 1 < clipped; t++) {
@@ -278,17 +288,22 @@ public final class Software3dRasterizer {
         dst[off + 12] = mesh.vertexFloat(vo + 15) * ta;
     }
 
+    /// A vertex in front of the near plane is safe to project directly.
+    private static boolean inFront(float[] vertices, int offset) {
+        return vertices[offset + 2] >= 0 && vertices[offset + 3] > 1e-5f;
+    }
+
     /// Sutherland-Hodgman clips polygon {@code in} against canonical near plane {@code z_clip >= 0}.
     private static int clipNearPlane(int vertCount, float[] in, float[] out) {
         int outCount = 0;
         int prevOff = (vertCount - 1) * CLIP_STRIDE;
         float prevDist = in[prevOff + 2];
-        boolean prevIn = prevDist >= 0f && in[prevOff + 3] > 1e-5f;
+        boolean prevIn = inFront(in, prevOff);
 
         for (int i = 0; i < vertCount; i++) {
             int currOff = i * CLIP_STRIDE;
             float currDist = in[currOff + 2];
-            boolean currIn = currDist >= 0f && in[currOff + 3] > 1e-5f;
+            boolean currIn = inFront(in, currOff);
 
             if (currIn != prevIn) {
                 float denom = prevDist - currDist;
