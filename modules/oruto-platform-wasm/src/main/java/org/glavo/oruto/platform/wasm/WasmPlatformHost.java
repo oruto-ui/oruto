@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayDeque;
+import java.util.IdentityHashMap;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -20,6 +21,69 @@ import java.util.function.LongSupplier;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
+    /// Browser adapter for asynchronous one-shot timers on the UI thread.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface TimerScheduler {
+        /// Returns a cancellation action for the requested timeout.
+        Runnable scheduleTimeout(long delayMillis, Runnable callback);
+    }
+
+    /// Browser timeout provider, absent for frame-only hosts.
+    private final @Nullable TimerScheduler timerScheduler;
+    /// Active browser timeouts indexed by stable callback identity.
+    private final IdentityHashMap<Timeout, Runnable> timers = new IdentityHashMap<>();
+
+    /// One cancellable alarm, including waits beyond the browser's signed millisecond limit.
+    @NotNullByDefault
+    private final class Timeout implements Runnable {
+        /// Requested absolute browser time.
+        private final long due;
+        /// Cleared on cancellation or delivery.
+        private @Nullable Runnable task;
+
+        /// Retains the action until it fires or is cancelled.
+        Timeout(long due, Runnable task) {
+            this.due = due;
+            this.task = Objects.requireNonNull(task);
+        }
+
+        /// Defers already-due actions and rounds positive waits up.
+        void arm() {
+            long now = nanoTime();
+            if (due <= now) {
+                post(this);
+            } else if (timerScheduler != null) {
+                long remaining = due - now;
+                long delay = remaining < 0 ? Integer.MAX_VALUE
+                        : Math.min(Integer.MAX_VALUE, Math.ceilDiv(remaining, 1_000_000L));
+                timers.put(this, timerScheduler.scheduleTimeout(delay, this));
+            }
+        }
+
+        /// Rechecks the unscaled browser clock before delivering a timer.
+        @Override public void run() {
+            checkThread();
+            timers.remove(this);
+            if (closed || task == null) return;
+            if (nanoTime() < due) {
+                arm();
+                return;
+            }
+            var action = task;
+            task = null;
+            action.run();
+        }
+
+        /// Makes even an already queued callback inert.
+        void cancel() {
+            checkThread();
+            task = null;
+            @Nullable var cancel = timers.remove(this);
+            if (cancel != null) cancel.run();
+        }
+    }
+
     /// Synchronous receiver of packed premultiplied RGBA subrectangles.
     @NotNullByDefault
     @FunctionalInterface
@@ -62,6 +126,13 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     /// Enables region streaming when an independent region receiver is available.
     public WasmPlatformHost(LongSupplier clockNanos, Consumer<Runnable> requestAnimationFrame, RawFrameSink sink,
                             @Nullable RegionSink regionSink) {
+        this(clockNanos, requestAnimationFrame, sink, regionSink, null);
+    }
+
+    /// Enables independent browser timers in addition to animation frames.
+    public WasmPlatformHost(LongSupplier clockNanos, Consumer<Runnable> requestAnimationFrame, RawFrameSink sink,
+                            @Nullable RegionSink regionSink, @Nullable TimerScheduler timerScheduler) {
+        this.timerScheduler = timerScheduler;
         this.regionSink = regionSink;
         this.clock = Objects.requireNonNull(clockNanos);
         this.requestAnimationFrame = Objects.requireNonNull(requestAnimationFrame);
@@ -105,6 +176,15 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
 
     /// Releases the canvas for another window.
     void releaseWindow() { window = null; }
+
+    /// Schedules one browser alarm without requesting frames during the wait.
+    @Override public Runnable scheduleAt(long deadlineNanos, Runnable task) {
+        checkThread();
+        if (closed) return () -> {};
+        var timer = new Timeout(deadlineNanos, task);
+        timer.arm();
+        return timer::cancel;
+    }
 
     /// Queues a task for the next browser frame. Work posted after exit is ignored.
     @Override public void post(Runnable task) {
@@ -153,6 +233,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         if (closed) return;
         closed = true;
         work.clear();
+        for (var timer : timers.keySet().toArray(Timeout[]::new)) timer.cancel();
         try {
             if (window != null) window.close();
         } finally {

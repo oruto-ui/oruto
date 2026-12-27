@@ -23,6 +23,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.PriorityQueue;
+import java.util.function.LongConsumer;
+import java.util.function.LongSupplier;
 import java.util.function.LongUnaryOperator;
 import java.util.function.ObjLongConsumer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -33,6 +36,217 @@ import static org.glavo.oruto.core.CommitPhase.*;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class UiRuntime extends WidgetHost implements AutoCloseable {
+    /// Bounds callbacks that schedule more work for the current instant.
+    private static final int MAX_DEADLINE_DISPATCH = 256;
+    /// Independent of frame scaling and animation preferences.
+    private LongSupplier monotonicClock = System::nanoTime;
+    /// Writer-owned alarms are independent of pending frame work.
+    private final DeadlineQueue deadlineQueue = new DeadlineQueue();
+    /// Host alarm updater.
+    private @Nullable LongConsumer deadlineWakeupListener;
+    /// Last deadline delivered to the current host.
+    private long lastNotifiedDeadline = Long.MAX_VALUE;
+
+    /// Selects the time base for future relative deadlines without rebasing existing timestamps.
+    public void setMonotonicClock(LongSupplier clock) {
+        checkExternalMutation();
+        monotonicClock = Objects.requireNonNull(clock);
+    }
+
+    /// Current unscaled clock, for temporary drivers that restore the previous time source.
+    public LongSupplier monotonicClock() {
+        checkThread();
+        return monotonicClock;
+    }
+
+    /// Returns the writer's unscaled one-shot scheduler.
+    public DeadlineScheduler deadlines() {
+        checkThread();
+        return deadlineQueue;
+    }
+
+    /// Earliest live timestamp, or [Long#MAX_VALUE] when no alarm is needed.
+    public long nextDeadlineNanos() {
+        if (closed) return Long.MAX_VALUE;
+        checkThread();
+        return deadlineQueue.first();
+    }
+
+    /// Runs up to 256 due callbacks in one event batch. Returns whether any fired.
+    public boolean dispatchDueDeadlines(long nowNanos) {
+        if (closed) return false;
+        checkThread();
+        return deadlineQueue.dispatch(nowNanos);
+    }
+
+    /// Reports changes to the earliest deadline, using [Long#MAX_VALUE] to disarm.
+    public void setDeadlineWakeupListener(@Nullable LongConsumer listener) {
+        checkExternalMutation();
+        deadlineWakeupListener = listener;
+        lastNotifiedDeadline = Long.MAX_VALUE;
+        if (listener != null) deadlineQueue.changed();
+    }
+
+    /// Stable priority queue with lazy cancellation and bounded tombstone retention.
+    @NotNullByDefault
+    private final class DeadlineQueue implements DeadlineScheduler {
+        /// Pending callbacks ordered by time and registration.
+        private final PriorityQueue<Entry> heap = new PriorityQueue<>();
+        /// FIFO tie breaker.
+        private long sequence;
+        /// Cancelled entries still in the heap.
+        private int dead;
+        /// Prevents nested drains from bypassing the per-turn budget.
+        private boolean dispatching;
+        /// Number fired in this batch.
+        private int fired;
+
+        /// A cancellable action and its optional scope cleanup.
+        @NotNullByDefault
+        private final class Entry implements DeadlineHandle, Comparable<Entry> {
+            /// Absolute timestamp.
+            private final long due;
+            /// Registration order.
+            private final long order = sequence++;
+            /// Error boundary owner.
+            private final @Nullable EffectScope scope;
+            /// Detachable disposal registration.
+            private final @Nullable EffectScope registration;
+            /// Cleared as soon as the handle becomes terminal.
+            private @Nullable Runnable action;
+            /// Distinguishes cancellation from normal delivery.
+            private boolean cancelled;
+
+            /// Reserves the largest timestamp for an empty queue.
+            Entry(long due, Runnable action, @Nullable EffectScope scope) {
+                this.due = Math.min(due, Long.MAX_VALUE - 1);
+                this.action = Objects.requireNonNull(action);
+                this.scope = scope;
+                registration = scope == null || closed || scope.isDisposed() ? null : scope.childScope();
+                if (registration != null) registration.onDispose(this::cancel);
+            }
+
+            /// Breaks equal-time ties in FIFO order.
+            @Override public int compareTo(Entry other) {
+                int time = Long.compare(due, other.due);
+                return time == 0 ? Long.compare(order, other.order) : time;
+            }
+
+            /// Releases the cleanup and callback before any user code runs.
+            private void finish(boolean cancel) {
+                cancelled = cancel;
+                action = null;
+                if (registration != null) registration.close();
+            }
+
+            /// Removes this action from consideration immediately.
+            @Override public void cancel() {
+                if (isDone()) return;
+                checkThread();
+                finish(true);
+                dead++;
+                changed();
+            }
+
+            /// Whether delivery was suppressed.
+            @Override public boolean isCancelled() { return cancelled; }
+
+            /// Whether the callback is no longer pending.
+            @Override public boolean isDone() { return action == null; }
+        }
+
+        /// Reads the host clock directly.
+        @Override public long nowNanos() {
+            if (!closed) checkThread();
+            return monotonicClock.getAsLong();
+        }
+
+        /// Registers an unscoped action.
+        @Override public DeadlineHandle scheduleAt(long due, Runnable action) {
+            return add(null, due, action);
+        }
+
+        /// Registers an action owned by a live scope.
+        @Override public DeadlineHandle scheduleAt(EffectScope scope, long due, Runnable action) {
+            return add(Objects.requireNonNull(scope), due, action);
+        }
+
+        /// Rejects expired lifetimes without arming the host.
+        private DeadlineHandle add(@Nullable EffectScope scope, long due, Runnable action) {
+            if (!closed) checkThread();
+            var entry = new Entry(due, action, scope);
+            if (closed || scope != null && scope.isDisposed()) {
+                entry.finish(true);
+            } else {
+                heap.add(entry);
+                changed();
+            }
+            return entry;
+        }
+
+        /// Discards cancelled heads and periodically compacts buried cancellations.
+        private long first() {
+            while (!heap.isEmpty()) {
+                var entry = heap.element();
+                if (!entry.isDone() && (entry.scope == null || !entry.scope.isDisposed())) break;
+                heap.remove();
+                if (entry.isDone()) dead--;
+                else entry.finish(true);
+            }
+            if (dead > 16 && dead >= heap.size() - dead) {
+                heap.removeIf(Entry::isDone);
+                dead = 0;
+            }
+            return heap.isEmpty() ? Long.MAX_VALUE : heap.element().due;
+        }
+
+        /// Coalesces changes made by callbacks in the same drain.
+        private void changed() {
+            if (dispatching) return;
+            long due = first();
+            if (lastNotifiedDeadline == due) return;
+            lastNotifiedDeadline = due;
+            if (deadlineWakeupListener != null) deadlineWakeupListener.accept(due);
+        }
+
+        /// Avoids starting an event batch for a future deadline.
+        private boolean dispatch(long now) {
+            if (dispatching || first() > now || heap.isEmpty()) return false;
+            dispatching = true;
+            fired = 0;
+            try {
+                if (phase == EVENT_BATCH) drain(now);
+                else runEventBatch(() -> drain(now));
+                return fired != 0;
+            } finally {
+                dispatching = false;
+                changed();
+            }
+        }
+
+        /// Runs due entries including callbacks scheduled by earlier entries.
+        private void drain(long now) {
+            while (fired < MAX_DEADLINE_DISPATCH && first() <= now && !heap.isEmpty()) {
+                var entry = heap.remove();
+                var action = Objects.requireNonNull(entry.action);
+                entry.finish(false);
+                fired++;
+                if (entry.scope == null) action.run();
+                else tick(entry.scope, action);
+            }
+        }
+
+        /// Cancels all outstanding handles and disarms the host.
+        private void clear() {
+            while (!heap.isEmpty()) {
+                var entry = heap.remove();
+                if (!entry.isDone()) entry.finish(true);
+            }
+            dead = 0;
+            changed();
+        }
+    }
+
     /// Receives successful publications and their execution time in nanoseconds.
     private @Nullable ObjLongConsumer<CommitSnapshot> commitListener;
     /// Optional coalesced callback fired once per idle-to-pending transition.
@@ -559,8 +773,12 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         closed = true;
         phase = STRUCTURAL_RECONCILIATION;
         try {
-            lastMetrics = CommitMetrics.EMPTY;
-            closeTree();
+            try {
+                deadlineQueue.clear();
+            } finally {
+                lastMetrics = CommitMetrics.EMPTY;
+                closeTree();
+            }
         } finally {
             semantics.close();
             hitHistory.clear();
@@ -570,6 +788,9 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             commitListener = null;
             workPendingListener = null;
             workNotified = false;
+            deadlineWakeupListener = null;
+            lastNotifiedDeadline = Long.MAX_VALUE;
+            monotonicClock = System::nanoTime;
             frameClock = null;
             hooks.clear();
             tickers.clear();

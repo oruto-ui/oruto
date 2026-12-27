@@ -1,12 +1,12 @@
 package org.glavo.oruto.platform.xdg.internal;
 
+import org.glavo.oruto.spi.internal.PlatformAlarms;
 import java.util.List;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.Map;
 import java.util.Objects;
-import java.util.PriorityQueue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -20,6 +20,8 @@ import static java.lang.foreign.ValueLayout.*;
 @SuppressWarnings("restricted")
 @NotNullByDefault
 public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
+    /// One-shot callbacks sharing the platform wait.
+    private final PlatformAlarms alarms = new PlatformAlarms();
     /// Stable callback identities across nested display dispatch.
     @NotNullByDefault private record Watch(int fd, Runnable callback) {}
     /// Snapshot replaced only on subscription changes.
@@ -41,11 +43,13 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
     }
 
     /// Schedules a cancellable platform-thread deadline.
-    Runnable scheduleAt(long time, Runnable callback) {
+    @Override public Runnable scheduleAt(long deadlineNanos, Runnable task) {
         check();
-        var entry = new Deadline(time, callback);
-        deadlines.add(entry);
-        return () -> deadlines.remove(entry);
+        if (closed || exiting) return () -> {};
+        boolean earlier = deadlineNanos < alarms.first();
+        var cancel = alarms.add(deadlineNanos, task);
+        if (earlier && running) wakeUp();
+        return cancel;
     }
 
     /// XDG LP64 libc contracts.
@@ -65,8 +69,8 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
     private final MemorySegment one = arena.allocateFrom(JAVA_BYTE, (byte) 1);
     /// Pending work in publication order.
     private final ConcurrentLinkedQueue<Runnable> tasks = new ConcurrentLinkedQueue<>();
-    /// Requested frames only.
-    private final PriorityQueue<Deadline> deadlines = new PriorityQueue<>();
+    /// Whether native dispatch may have a wait in progress.
+    private boolean running;
     /// Connected protocol.
     private @Nullable XdgDisplay display;
     /// Failure observer.
@@ -75,13 +79,6 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
     private volatile boolean exiting;
     /// Prevents writes after descriptor retirement.
     private boolean closed;
-
-    /// Scheduled presentation opportunity.
-    @NotNullByDefault
-    private record Deadline(long time, Runnable callback) implements Comparable<Deadline> {
-        /// Earliest deadline first.
-        @Override public int compareTo(Deadline other) { return Long.compare(time, other.time); }
-    }
 
     /// Allocates the wake pipe.
     public XdgEventLoop() {
@@ -140,7 +137,7 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
 
     /// Requests an animation callback without arming an idle timer.
     public void schedule(long time, Runnable callback) {
-        post(() -> deadlines.add(new Deadline(time, callback)));
+        post(() -> alarms.add(time, callback));
     }
 
     /// Dispatches work queued before termination.
@@ -152,15 +149,14 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
     /// Waits indefinitely unless a presentation is due.
     private int timeout() {
         if (exiting || !tasks.isEmpty()) return 0;
-        if (deadlines.isEmpty()) return -1;
-        long remaining = deadlines.element().time - System.nanoTime();
-        return Math.clamp((remaining + 999999) / 1000000, 0, Integer.MAX_VALUE);
+        return alarms.limitTimeout(-1, System.nanoTime());
     }
 
     /// Pairs every successful prepare with dispatch, even on interruption or a task wakeup.
     @Override public void runLoop() {
         check();
         var driver = Objects.requireNonNull(display);
+        running = true;
         try (var local = Arena.ofConfined()) {
             var fds = local.allocate(16, 4);
             var scratch = local.allocate(JAVA_BYTE);
@@ -178,10 +174,13 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
                     if (tasks.isEmpty()) return;
                     continue;
                 }
-                while (!deadlines.isEmpty() && deadlines.element().time <= System.nanoTime()) {
-                    try { deadlines.remove().callback.run(); }
+                for (int n = 0; n < 256 && !exiting; n++) {
+                    @Nullable var callback = alarms.pollDue(System.nanoTime());
+                    if (callback == null) break;
+                    try { callback.run(); }
                     catch (Throwable failure) { report(failure); }
                 }
+                if (exiting) continue;
                 boolean write = driver.prepare();
                 var snapshot = watches;
                 int count = 2 + snapshot.size();
@@ -219,6 +218,8 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
                     signaled.set(false);
                 }
             }
+        } finally {
+            running = false;
         }
     }
 
@@ -228,7 +229,7 @@ public final class XdgEventLoop implements HostEventLoop, AutoCloseable {
         if (closed) return;
         closed = exiting = true;
         tasks.clear();
-        deadlines.clear();
+        alarms.clear();
         watches = java.util.List.of();
         libc.i("close", wakeRead);
         libc.i("close", wakeWrite);

@@ -1,5 +1,6 @@
 package org.glavo.oruto.tui;
 
+import org.glavo.oruto.spi.internal.PlatformAlarms;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.PlatformHost;
@@ -34,6 +35,8 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class TuiPlatformHost implements PlatformHost {
+    /// One-shot callbacks sharing the platform wait.
+    private final PlatformAlarms alarms = new PlatformAlarms();
     /// Enters alternate screen, hides cursor, enables SGR 1006 mouse, bracketed paste, and focus reporting.
     public static final String SETUP_SEQUENCE =
             "\u001b[?1049h\u001b[?25l\u001b[?1000;1002;1006h\u001b[?2004h\u001b[?1004h";
@@ -66,6 +69,8 @@ public final class TuiPlatformHost implements PlatformHost {
     private final AtomicBoolean closed = new AtomicBoolean();
     /// Streaming VT input decoder dispatching events to the primary surface.
     private final VtInputParser parser;
+    /// Time at which an unfinished escape sequence becomes a standalone Escape key.
+    private long escapeDeadline;
     /// Read buffer reused across event-loop iterations.
     private final byte[] readBuffer = new byte[1024];
     /// Emergency restore hook registered while raw/alternate-screen mode is active.
@@ -136,21 +141,35 @@ public final class TuiPlatformHost implements PlatformHost {
         return System.nanoTime();
     }
 
+    /// Dispatches bounded batches without delaying input or shutdown.
+    private void drainAlarms() {
+        for (int i = 0; i < 256 && !closed.get() && !exitRequested.get(); i++) {
+            @Nullable var task = alarms.pollDue(nanoTime());
+            if (task == null) return;
+            task.run();
+        }
+    }
+
     /// Executes a single non-spinning event-loop iteration, ideal for deterministic tests.
     public void pumpOnce(int timeoutMillis) {
         drainTasks();
+        drainAlarms();
         processPendingResize();
         processPendingPaint();
         if (exitRequested.get() || closed.get()) return;
-        int waitMs = parser.hasPendingEscape()
-                ? Math.min(timeoutMillis < 0 ? ESCAPE_DISAMBIGUATION_MS : timeoutMillis, ESCAPE_DISAMBIGUATION_MS)
-                : timeoutMillis;
+        long start = nanoTime();
+        int waitMs = alarms.limitTimeout(timeoutMillis, start);
+        if (parser.hasPendingEscape()) {
+            int escapeWait = (int) Math.max(0, Math.ceilDiv(escapeDeadline - start, 1_000_000L));
+            waitMs = waitMs < 0 ? escapeWait : Math.min(waitMs, escapeWait);
+        }
         try {
             int n = transport.read(readBuffer, 0, readBuffer.length, waitMs);
             long now = nanoTime();
             if (n > 0) {
                 parser.feed(readBuffer, 0, n, now);
-            } else if (n == 0 && parser.hasPendingEscape()) {
+                if (parser.hasPendingEscape()) escapeDeadline = now + ESCAPE_DISAMBIGUATION_MS * 1_000_000L;
+            } else if (n == 0 && parser.hasPendingEscape() && now - escapeDeadline >= 0) {
                 parser.flushPendingEscape(now);
             } else if (n < 0) {
                 exitRequested.set(true);
@@ -160,6 +179,7 @@ public final class TuiPlatformHost implements PlatformHost {
             throw new UncheckedIOException("Terminal read failed", ex);
         }
         drainTasks();
+        drainAlarms();
         processPendingResize();
         processPendingPaint();
     }
@@ -173,6 +193,7 @@ public final class TuiPlatformHost implements PlatformHost {
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
         exitRequested.set(true);
+        if (eventLoop.isPlatformThread()) alarms.clear();
         @Nullable TuiSurface surface = primarySurface;
         if (surface != null) {
             surface.close();
@@ -292,6 +313,16 @@ public final class TuiPlatformHost implements PlatformHost {
             transport.wakeup();
         }
 
+        /// Interrupts the transport only when the next wakeup moves earlier.
+        @Override public Runnable scheduleAt(long deadlineNanos, Runnable task) {
+            if (!isPlatformThread()) throw new IllegalStateException("Expected terminal event thread");
+            if (closed.get() || exitRequested.get()) return () -> {};
+            boolean earlier = deadlineNanos < alarms.first();
+            var cancel = alarms.add(deadlineNanos, task);
+            if (earlier) transport.wakeup();
+            return cancel;
+        }
+
         @Override
         public void runLoop() {
             loopThread = Thread.currentThread();
@@ -300,6 +331,7 @@ public final class TuiPlatformHost implements PlatformHost {
                     pumpOnce(-1);
                 }
             } finally {
+                alarms.clear();
                 restoreTerminalBestEffort();
             }
         }

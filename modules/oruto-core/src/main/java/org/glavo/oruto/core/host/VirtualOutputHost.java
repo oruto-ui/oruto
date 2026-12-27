@@ -1,15 +1,19 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.spi.internal.PlatformAlarms;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.host.*;
 import java.util.*;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 /// Owner-thread event loop for offscreen scenes. No native window or timer is created.
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
+    /// One-shot callbacks sharing the platform wait.
+    private final PlatformAlarms alarms = new PlatformAlarms();
     /// Hardware-free input for the owner thread.
     private final VirtualControllerCapability controllers = new VirtualControllerCapability(this::nanoTime);
     /// Exposes deterministic controller injection.
@@ -83,19 +87,40 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
     public int drainPending() {
         check();
         int count = work.size();
+        int fired = 0;
+        while (!exiting && fired < 256) {
+            @Nullable var due = alarms.pollDue(nanoTime());
+            if (due == null) break;
+            due.run();
+            fired++;
+        }
         for (int i = 0; i < count; i++) {
             @Nullable var task = work.poll();
-            if (task == null) return i;
+            if (task == null) return fired + i;
             task.run();
         }
-        return count;
+        return fired + count;
+    }
+
+    /// Includes a platform alarm in the next blocking wait.
+    @Override public Runnable scheduleAt(long deadlineNanos, Runnable task) {
+        check();
+        if (exiting) return () -> {};
+        return alarms.add(deadlineNanos, task);
     }
 
     /// Blocks without polling when there are no tasks.
     @Override public void runLoop() {
         check();
         try {
-            while (!exiting) work.take().run();
+            while (!exiting) {
+                @Nullable var due = alarms.pollDue(nanoTime());
+                if (due != null) due.run();
+                if (exiting) break;
+                long wait = alarms.waitNanos(nanoTime());
+                @Nullable var task = wait < 0 ? work.take() : work.poll(wait, TimeUnit.NANOSECONDS);
+                if (task != null) task.run();
+            }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -109,6 +134,7 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
         controllers.setListener(null);
         requestExit();
         work.clear();
+        alarms.clear();
         for (var window : List.copyOf(windows)) window.close();
     }
 }

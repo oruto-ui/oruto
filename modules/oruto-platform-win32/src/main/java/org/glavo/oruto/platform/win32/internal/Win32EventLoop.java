@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.win32.internal;
 
+import org.glavo.oruto.spi.internal.PlatformAlarms;
 import org.glavo.oruto.win32.abi.WindowsAbi;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
@@ -36,6 +37,16 @@ import static java.lang.foreign.ValueLayout.*;
 /// Thread-affine message pump. Each instance owns a distinct window class.
 @NotNullByDefault
 public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
+    /// One-shot callbacks sharing the platform wait.
+    private final PlatformAlarms alarms = new PlatformAlarms();
+    /// Mailbox timer distinct from the controller polling ID.
+    private static final long DEADLINE_TIMER = 0x584A;
+    /// Timestamp represented by the live user32 timer.
+    private long armedDeadlineNanos = Long.MAX_VALUE;
+    /// Whether an immediate drain already owns a mailbox wakeup.
+    private boolean drainPosted;
+    /// Avoids rearming during callback dispatch.
+    private boolean drainingAlarms;
     /// Lazily allocated XInput state.
     private @Nullable Win32Controllers controllers;
     /// Indicates whether the mailbox is subscribed to gamepad HID collections.
@@ -311,6 +322,11 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             if (mailbox != null && hwnd.address() == mailbox.address() && !closed) {
                 if (controllers != null && (message == 0xfe || message == 0xff))
                     controllers.hid.dispatch(message, wParam, lParam);
+                if (message == 0x0113 && wParam == DEADLINE_TIMER) {
+                    disarmDeadlineTimer();
+                    drainDeadlines();
+                    return 0;
+                }
                 if (message == 0x0113 && wParam == Win32Controllers.TIMER && controllers != null) {
                     controllers.poll();
                     return 0;
@@ -400,6 +416,71 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     @Override
     public boolean isPlatformThread() {
         return Thread.currentThread() == owner;
+    }
+
+    /// Shares a single one-shot mailbox timer among all window deadlines.
+    @Override public Runnable scheduleAt(long deadlineNanos, Runnable task) {
+        checkOwner();
+        if (closed) return () -> {};
+        var cancel = alarms.add(deadlineNanos, task);
+        try {
+            armDeadlineTimer();
+        } catch (RuntimeException | Error failure) {
+            cancel.run();
+            throw failure;
+        }
+        return () -> {
+            checkOwner();
+            cancel.run();
+            armDeadlineTimer();
+        };
+    }
+
+    /// Stops periodic WM_TIMER delivery before invoking application code.
+    private void disarmDeadlineTimer() {
+        if (armedDeadlineNanos == Long.MAX_VALUE) return;
+        KillTimer.exactInt(mailbox, DEADLINE_TIMER);
+        armedDeadlineNanos = Long.MAX_VALUE;
+    }
+
+    /// Uses a posted task for due work and rounds future waits up to whole milliseconds.
+    private void armDeadlineTimer() {
+        if (closed || drainingAlarms) return;
+        long due = alarms.first();
+        if (due == armedDeadlineNanos) return;
+        int wait = alarms.limitTimeout(-1, System.nanoTime());
+        if (wait <= 0) {
+            disarmDeadlineTimer();
+            if (wait == 0 && !drainPosted) {
+                drainPosted = true;
+                post(() -> {
+                    drainPosted = false;
+                    drainDeadlines();
+                });
+            }
+            return;
+        }
+        if (SetTimer.exactLong(mailbox, DEADLINE_TIMER, Math.min(wait, 0x7FFF_FFFE), NULL) == 0) {
+            throw new IllegalStateException("Cannot arm deadline timer");
+        }
+        armedDeadlineNanos = due;
+    }
+
+    /// Checks the clock again for stale messages and long waits split across timers.
+    private void drainDeadlines() {
+        if (drainingAlarms) return;
+        drainingAlarms = true;
+        try {
+            for (int i = 0; i < 256 && !exitRequested && !closed; i++) {
+                @Nullable var task = alarms.pollDue(System.nanoTime());
+                if (task == null) break;
+                try { task.run(); }
+                catch (Throwable failure) { report(failure); }
+            }
+        } finally {
+            drainingAlarms = false;
+            armDeadlineTimer();
+        }
     }
 
     /// Enqueues one task with one wakeup.
@@ -511,6 +592,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         for (@Nullable Runnable pending; (pending = tasks.poll()) != null; ) {
             if (pending instanceof RunnableFuture<?> future) future.cancel(false);
         }
+        disarmDeadlineTimer();
+        alarms.clear();
         frames.clear();
         if (controllers != null) controllers.setListener(null);
         power.setListener(null);

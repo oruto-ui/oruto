@@ -208,6 +208,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private boolean active;
     /// No callbacks or new submissions are accepted after retirement begins.
     private boolean closed;
+    /// Absolute timestamp of this surface's sole platform alarm.
+    private long armedDeadlineNanos = Long.MAX_VALUE;
+    /// Cancellation for the current one-shot alarm.
+    private @Nullable Runnable deadlineCancel;
     /// Owning session's registration for a popup, absent for a top-level window.
     private @Nullable PopupSession registration;
 
@@ -247,6 +251,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         @Nullable Runnable appearanceUnsub = null;
         boolean listenerInstalled = false;
         try {
+            ui.setMonotonicClock(host::nanoTime);
+            ui.setDeadlineWakeupListener(this::syncDeadlineAlarm);
             ui.setWorkPendingListener(this::scheduleWakeup);
             ui.addTicker(controllerScope, router);
             surface.setEventListener(this);
@@ -281,10 +287,47 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 surface.setEventListener(null);
             }
             ui.setWorkPendingListener(null);
+            detachDeadlineAlarm();
             controllerScope.close();
             pump.close();
             throw ex;
         }
+    }
+
+    /// Stops tracking alarms even when construction fails partway through.
+    private void detachDeadlineAlarm() {
+        ui.setDeadlineWakeupListener(null);
+        syncDeadlineAlarm(Long.MAX_VALUE);
+    }
+
+    /// Keeps exactly the earliest live request armed across windows and popups.
+    private void syncDeadlineAlarm(long due) {
+        if (closed) due = Long.MAX_VALUE;
+        if (due == armedDeadlineNanos) return;
+        if (deadlineCancel != null) deadlineCancel.run();
+        deadlineCancel = null;
+        armedDeadlineNanos = Long.MAX_VALUE;
+        if (due != Long.MAX_VALUE) {
+            deadlineCancel = host.eventLoop().scheduleAt(due, this::onDeadlineAlarm);
+            armedDeadlineNanos = due;
+        }
+    }
+
+    /// Delivers one alarm outside guarded phases, including for occluded surfaces.
+    private void onDeadlineAlarm() {
+        deadlineCancel = null;
+        armedDeadlineNanos = Long.MAX_VALUE;
+        whenIdle(() -> {
+            try {
+                ui.dispatchDueDeadlines(host.nanoTime());
+            } finally {
+                syncDeadlineAlarm(ui.nextDeadlineNanos());
+            }
+            if (ui.hasPendingWork()) {
+                if (active) surface.requestWakeup();
+                else commit();
+            }
+        });
     }
 
     /// Requests one coalesced OS paint wakeup when idle work becomes pending.
@@ -468,7 +511,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         requireOpen();
         pump.checkFailure();
         long before = ui.commitVersion();
-        @Nullable CommitSnapshot result = ui.commitFrame(host.nanoTime());
+        long now = host.nanoTime();
+        if (ui.nextDeadlineNanos() <= now) ui.dispatchDueDeadlines(now);
+        @Nullable CommitSnapshot result = ui.commitFrame(now);
+        syncDeadlineAlarm(ui.nextDeadlineNanos());
         if (ui.commitVersion() != before) {
             if (!embeddingHooks.isEmpty()) for (var hook : java.util.List.copyOf(embeddingHooks)) hook.run();
             pump.publish(Objects.requireNonNull(ui.lastScene()), active);
@@ -897,6 +943,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             return;
         }
         closed = true;
+        detachDeadlineAlarm();
         ui.setWorkPendingListener(null);
         if (registration != null) registration.detach();
         @Nullable Throwable failure = null;

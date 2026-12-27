@@ -64,7 +64,8 @@ public final class WasmCanvas implements AutoCloseable {
     /// Installs listeners after applying the initial device scale.
     private WasmCanvas(JSObject element) {
         this.element = element;
-        host = new WasmPlatformHost(() -> (long) (now() * 1_000_000), WasmCanvas::schedule, this::present, this::presentRegion);
+        host = new WasmPlatformHost(() -> (long) (now() * 1_000_000), WasmCanvas::schedule,
+                this::present, this::presentRegion, WasmCanvas::scheduleTimeout);
         host.bindClipboard(clipboard);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
@@ -257,6 +258,19 @@ public final class WasmCanvas implements AutoCloseable {
     /// Schedules exactly one tick without passing the browser timestamp to Runnable.
     @JS(args = {"tick"}, value = "requestAnimationFrame(() => tick());")
     private static native void schedule(Runnable tick);
+
+    /// Returns a cancellation action independent of animation frame delivery.
+    private static Runnable scheduleTimeout(long delayMillis, Runnable callback) {
+        var cancel = timeout((int) delayMillis, callback);
+        return () -> cancel.invoke();
+    }
+
+    /// Keeps the browser timeout ID in JavaScript until cancellation.
+    @JS(args = {"delay", "callback"}, value = """
+            const id = setTimeout(() => callback(), Number(delay));
+            return () => clearTimeout(id);
+            """)
+    private static native JSObject timeout(int delay, Runnable callback);
 
     /// Creates a detached canvas without inheriting the previous graphics context.
     @JS(args = {"canvas"}, value = "return canvas.cloneNode(true);")

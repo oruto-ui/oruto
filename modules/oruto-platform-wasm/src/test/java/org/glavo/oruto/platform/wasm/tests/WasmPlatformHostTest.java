@@ -24,6 +24,42 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Drives the browser loop one callback at a time.
 @NotNullByDefault
 class WasmPlatformHostTest implements SurfaceEventListener {
+    /// Browser timers round up, recheck early deliveries and release all outstanding handles.
+    @Test void browserDeadlines() {
+        var timers = new ArrayList<Runnable>();
+        var delays = new ArrayList<Long>();
+        var calls = new ArrayList<Long>();
+        try (var browser = new WasmPlatformHost(() -> now, ticks::addLast,
+                (id, width, height, stride, bgra, pixels, damage) -> fail("Unexpected frame"), null,
+                (delay, callback) -> {
+                    delays.add(delay);
+                    timers.add(callback);
+                    return () -> timers.remove(callback);
+                })) {
+            browser.scheduleAt(20_000_001L, () -> calls.add(now));
+            assertEquals(List.of(21L), delays);
+            assertTrue(ticks.isEmpty());
+            now = 20_000_000L;
+            timers.removeFirst().run();
+            assertTrue(calls.isEmpty());
+            assertEquals(List.of(21L, 1L), delays);
+            now++;
+            timers.removeFirst().run();
+            assertEquals(List.of(now), calls);
+            var cancel = browser.scheduleAt(now + 1, () -> fail("Cancelled timer"));
+            var stale = timers.getFirst();
+            cancel.run();
+            cancel.run();
+            stale.run();
+            assertTrue(timers.isEmpty());
+            browser.scheduleAt(now, () -> fail("Cancelled immediate alarm")).run();
+            ticks.removeFirst().run();
+            browser.scheduleAt(Long.MAX_VALUE, () -> fail("Closed host"));
+            assertEquals((long) Integer.MAX_VALUE, delays.getLast());
+        }
+        assertTrue(timers.isEmpty());
+    }
+
     /// Initial CSS dimensions.
     private static final WindowDescriptor WINDOW = new WindowDescriptor("Test", new Size(40, 30), true, false);
     /// Browser refresh callbacks.

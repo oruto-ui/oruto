@@ -39,6 +39,7 @@ import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
 import org.glavo.oruto.render.cpu.RenderResources;
 import java.time.Duration;
+import java.util.function.LongSupplier;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -65,6 +66,10 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     private final CpuRenderer renderer = new CpuRenderer();
     /// Worker results returned to the writer at the next virtual frame.
     private final ConcurrentLinkedQueue<Runnable> completions = new ConcurrentLinkedQueue<>();
+    /// Clock to restore when releasing a borrowed runtime.
+    private final LongSupplier previousClock;
+    /// Prevents an unbounded immediate callback chain from freezing virtual time.
+    private int stationaryTurns;
     /// Monotonic virtual timestamp.
     private long now;
 
@@ -74,6 +79,8 @@ public final class HeadlessTestPlatform implements AutoCloseable {
         this.resources = resources;
         this.owned = owned;
         now = runtime.frameTimeNanos();
+        previousClock = runtime.monotonicClock();
+        runtime.setMonotonicClock(this::nowNanos);
         subscription = runtime.semanticsBus().subscribe(patch -> {});
     }
 
@@ -116,6 +123,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     public @Nullable CommitSnapshot commit() {
         @Nullable Runnable next;
         while ((next = completions.poll()) != null) runtime.runEventBatch(next);
+        if (runtime.nextDeadlineNanos() <= now) runtime.dispatchDueDeadlines(now);
         return runtime.commitFrame(now);
     }
 
@@ -130,13 +138,18 @@ public final class HeadlessTestPlatform implements AutoCloseable {
         return Math.addExact(now, delta.toNanos());
     }
 
-    /// Steps one active frame or skips the remainder of an idle interval.
+    /// Stops at the next alarm even between frames, skipping idle time in one step.
     private void step(long end) {
-        if (!runtime.hasPendingWork() && completions.isEmpty()) {
+        long due = runtime.nextDeadlineNanos();
+        if (due > now) stationaryTurns = 0;
+        else if (++stationaryTurns > 256) throw new IllegalStateException("Deadline cascade stalled virtual time");
+        boolean active = runtime.hasPendingWork() || !completions.isEmpty();
+        if (!active && (due == Long.MAX_VALUE || due > end)) {
             now = end;
             return;
         }
-        now += Math.min(STEP, end - now);
+        long frame = active ? now + Math.min(STEP, end - now) : end;
+        now = Math.max(now, Math.min(frame, due));
         commit();
     }
 
@@ -316,6 +329,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
         } finally {
             try {
                 if (owned) runtime.close();
+                else if (!runtime.isClosed()) runtime.setMonotonicClock(previousClock);
             } finally {
                 renderer.trimScratchMemory();
             }

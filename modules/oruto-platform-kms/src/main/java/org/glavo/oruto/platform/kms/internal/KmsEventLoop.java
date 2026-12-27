@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.kms.internal;
 
+import org.glavo.oruto.spi.internal.PlatformAlarms;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import java.lang.foreign.*;
 import java.util.*;
@@ -14,6 +15,8 @@ import static java.lang.foreign.ValueLayout.*;
 /// POSIX poll loop with a nonblocking self-pipe for cross-thread wakeups.
 @NotNullByDefault
 final class KmsEventLoop implements HostEventLoop, AutoCloseable {
+    /// One-shot callbacks sharing the platform wait.
+    private final PlatformAlarms alarms = new PlatformAlarms();
     /// Thread that opened the session.
     private final Thread owner = Thread.currentThread();
     /// Tasks posted from any thread.
@@ -94,7 +97,14 @@ final class KmsEventLoop implements HostEventLoop, AutoCloseable {
     /// Interrupts even an indefinite poll.
     @Override public void requestExit() { exit = true; wakeUp(); }
 
-    /// Blocks without a deadline unless a capped or continuous paint is pending.
+    /// Registers a one-shot wakeup on the poll thread.
+    @Override public Runnable scheduleAt(long deadlineNanos, Runnable task) {
+        if (!isPlatformThread()) throw new IllegalStateException("Expected KMS platform thread");
+        if (exit || closed) return () -> {};
+        return alarms.add(deadlineNanos, task);
+    }
+
+    /// Sleeps until input, paint or the earliest alarm.
     @Override public void runLoop() {
         if (!isPlatformThread()) throw new IllegalStateException("KMS loop requires the platform thread");
         synchronized (this) {
@@ -127,7 +137,9 @@ final class KmsEventLoop implements HostEventLoop, AutoCloseable {
             @Nullable Runnable task;
             while (!exit && (task = tasks.poll()) != null) task.run();
             if (exit) break;
-            int timeout = window.paint();
+            for (int i = 0; i < 256 && !exit && (task = alarms.pollDue(System.nanoTime())) != null; i++) task.run();
+            if (exit) break;
+            int timeout = alarms.limitTimeout(window.paint(), System.nanoTime());
             if (exit) break;
             watch(1, enabled && window.scanout.pending() ? window.scanout.display.fd : -1);
             watch(2, enabled ? input.fd() : -1);
@@ -157,6 +169,7 @@ final class KmsEventLoop implements HostEventLoop, AutoCloseable {
     @Override public synchronized void close() {
         if (closed) return;
         closed = true;
+        alarms.clear();
         KmsCall.close.result(sender);
         KmsCall.close.result(reader);
     }
