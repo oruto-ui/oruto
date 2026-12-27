@@ -68,6 +68,22 @@ final class PlatformSelectionTest {
         assertThrows(IllegalArgumentException.class, () -> OrutoGalleryMain.webOptions(new String[]{"--web-unknown=1"}));
     }
 
+    /// Enabling the shell pins the resolved loopback address and retains token authentication.
+    @Test void localTerminalRequiresAuthenticatedLoopback() {
+        String enable = "--enable-local-terminal";
+        for (var host : List.of("127.0.0.1", "::1", "localhost")) {
+            var options = OrutoGalleryMain.webOptions(new String[]{enable, "--web-host=" + host});
+            String bound = options.get("web.host");
+            assertTrue(java.net.InetAddress.ofLiteral(bound).isLoopbackAddress());
+            assertEquals("true", options.get("web.requireAuth"));
+        }
+        for (var option : List.of("--web-host=0.0.0.0", "--web-host=::", "--web-host=192.0.2.1",
+                "--web-no-auth", "--web-unix-socket=/tmp/gallery.sock", "--web-allowed-origins=https://example.org")) {
+            assertThrows(IllegalArgumentException.class, () -> OrutoGalleryMain.webOptions(new String[]{enable, option}));
+            assertThrows(IllegalArgumentException.class, () -> OrutoGalleryMain.webOptions(new String[]{option, enable}));
+        }
+    }
+
     /// Even on another OS native provider metadata must be readable without native access.
     @Test void servicesAreDiscoverable() {
         var hosts = ServiceLoader.load(PlatformHostProvider.class).stream().map(p -> p.get().id()).toList();

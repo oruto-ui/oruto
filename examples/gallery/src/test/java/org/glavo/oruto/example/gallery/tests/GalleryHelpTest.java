@@ -31,6 +31,7 @@ final class GalleryHelpTest {
             assertTrue(help.contains("--export-frames="));
             assertTrue(help.contains("Media 9"));
             assertTrue(help.contains("Terminal 10"));
+            assertTrue(help.contains("--enable-local-terminal"));
         } finally {
             process.destroyForcibly();
         }

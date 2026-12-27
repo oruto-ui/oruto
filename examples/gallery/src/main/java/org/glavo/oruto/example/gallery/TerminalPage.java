@@ -25,10 +25,10 @@ import java.io.IOException;
 
 import static org.glavo.oruto.example.gallery.GalleryComponents.*;
 
-/// An offline terminal lab with an optional local shell supplied by the desktop launcher.
+/// An offline terminal lab with an optional host shell supplied by the JVM launcher.
 @NotNullByDefault
 final class TerminalPage extends Component {
-    /// Desktop service invoked only by the explicit native shell command.
+    /// Host service invoked only by the explicit native shell command.
     @FunctionalInterface
     @NotNullByDefault
     interface Launcher {
@@ -42,7 +42,7 @@ final class TerminalPage extends Component {
 
     /// Active locale and notifications.
     private final GalleryState state;
-    /// Absent in browser, headless, mirrored and unsupported environments.
+    /// Absent on unprivileged hosts, including default browser sessions.
     private final @Nullable Launcher launcher;
     /// A newly launched process before the selected branch has a chance to mount.
     private @Nullable TerminalSession pending;

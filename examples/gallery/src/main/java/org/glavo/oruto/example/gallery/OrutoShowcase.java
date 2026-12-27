@@ -90,6 +90,8 @@ public final class OrutoShowcase {
     private final DemoPresenter presenter;
     /// Available renderer choices discovered at startup.
     private final @Unmodifiable List<BackendOption> options;
+    /// Host-approved launcher retained across locale switches and hot reloads.
+    private final @Nullable TerminalPage.Launcher terminal;
     /// Whether this window negotiates browser remote GPU renderers dynamically.
     private final boolean remoteMode;
     /// Remembers the last negotiated remote GPU ID so switching to raster preserves the label.
@@ -101,7 +103,9 @@ public final class OrutoShowcase {
 
     /// Constructs the shell over caller-owned services.
     private OrutoShowcase(GalleryState state, CaptureUtility utility, DemoPresenter presenter,
-                          @Unmodifiable List<BackendOption> options, boolean remoteMode) {
+                          @Unmodifiable List<BackendOption> options, boolean remoteMode,
+                          @Nullable TerminalPage.Launcher terminal) {
+        this.terminal = terminal;
         this.state = state;
         this.utility = utility;
         this.presenter = presenter;
@@ -129,17 +133,19 @@ public final class OrutoShowcase {
     static void show(PlatformHost host, @Nullable Path preview, int previewPage, @Nullable ThemeAppearance previewTheme,
                      @Nullable String previewFont, String backend, String webMode, boolean smoke, boolean devtools,
                      @Nullable WebMirrorConfig mirrorConfig) throws IOException {
-        show(host, preview, null, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig);
+        show(host, preview, null, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools,
+                mirrorConfig, null);
     }
 
     /// Launches one gallery window with optional PNG preview, vector PDF export, page, theme, and UI font overrides.
     static void show(PlatformHost host, @Nullable Path preview, @Nullable Path exportPdf, int previewPage,
                      @Nullable ThemeAppearance previewTheme, @Nullable String previewFont, String backend,
-                     String webMode, boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig) throws IOException {
+                     String webMode, boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig,
+                     @Nullable TerminalPage.Launcher webShell) throws IOException {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker, host.queryCapability(SystemFontProvider.class))) {
             showWindow(host, preview, exportPdf, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools,
-                    mirrorConfig, tracker, fonts, null);
+                    mirrorConfig, tracker, fonts, null, webShell);
         }
     }
 
@@ -149,7 +155,7 @@ public final class OrutoShowcase {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker)) {
             showWindow(host, null, null, page, null, null, "cpu", "raster", true, false,
-                    null, tracker, fonts, Objects.requireNonNull(driver));
+                    null, tracker, fonts, Objects.requireNonNull(driver), null);
         }
     }
 
@@ -159,7 +165,8 @@ public final class OrutoShowcase {
                                    String backend, String webMode, boolean smoke, boolean devtools,
                                    @Nullable WebMirrorConfig mirrorConfig,
                                    ResourceLifecycleTracker tracker, DemoFonts fonts,
-                                   @Nullable BiConsumer<UiRuntime, RenderResources> driver) throws IOException {
+                                   @Nullable BiConsumer<UiRuntime, RenderResources> driver,
+                                   @Nullable TerminalPage.Launcher webShell) throws IOException {
         var galleryDescriptor = new WindowDescriptor("Oruto Gallery", new Size(1240, 820), true, true);
         var window = host.createWindow(galleryDescriptor);
         if (host instanceof WebPlatformHost web) web.setFavicon(GalleryIcons.favicon());
@@ -195,7 +202,12 @@ public final class OrutoShowcase {
                 ? List.of(BackendOption.of("raster"))
                 : OrutoGalleryMain.availableBackends(headlessExport ? null
                         : window.queryCapability(NativeHandleCapability.class), remote, webMode);
-        var app = new OrutoShowcase(state, utility, presenter, available, remote != null);
+        @Nullable TerminalPage.Launcher launcher = null;
+        if (state.interactive && mirrorConfig == null) {
+            if (browser) launcher = webShell;
+            else if (window.queryCapability(NativeHandleCapability.class) != null) launcher = OrutoGalleryMain.nativeShell();
+        }
+        var app = new OrutoShowcase(state, utility, presenter, available, remote != null, launcher);
         var owner = new AtomicReference<@Nullable WindowHostSession>();
         var toolsRef = new AtomicReference<@Nullable DevToolsSession>();
         var jobs = Executors.newVirtualThreadPerTaskExecutor();
@@ -422,9 +434,7 @@ public final class OrutoShowcase {
         var desktop = new GalleryShell.DesktopActions(tools, host.eventLoop()::requestExit,
                 () -> exportPdfAsync(window, session, jobs, fonts, imageStore),
                 owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)), OrutoGalleryMain::probeMpv,
-                state.interactive && !state.mirroring && host.queryCapability(RemoteEndpointCapability.class) == null
-                        && window.queryCapability(NativeHandleCapability.class) != null
-                        ? OrutoGalleryMain.nativeShell() : null);
+                terminal);
         var renderers = new GalleryShell.Renderers(this::effectiveOptions, option -> {
             var result = switchTo(session, option.id());
             session.runtime().runEventBatch(() -> reportSwitch(option, result));

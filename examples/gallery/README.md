@@ -20,8 +20,16 @@ Open **Terminal** and type `help` for the offline command list. Try `progress 75
 preview its destination. Switching palettes keeps the scrollback.
 
 On a supported local desktop, **Native shell (PTY)** starts a real shell with your account's permissions.
-Returning to **Demo shell** or leaving the room closes the process. Browser sessions, mirrored windows and
-headless previews only offer the offline demo.
+Returning to **Demo shell** or leaving the room closes the process. The JVM Web Gallery defaults to the
+offline demo. Use this command to offer the same shell through a local browser.
+
+```sh
+./gradlew :examples:gallery:runWebGallery --args="--enable-local-terminal"
+```
+
+Open the printed URL, select **Terminal**, then click **Native shell (PTY)**. The shell runs on the JVM host.
+Keep the URL private and do not forward the port. The launcher requires loopback TCP, token authentication
+and default origins. Wasm, mirrored windows and headless previews retain the offline demo only.
 
 ## Browser-Local WebAssembly
 
