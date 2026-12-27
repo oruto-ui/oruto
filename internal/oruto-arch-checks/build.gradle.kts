@@ -22,7 +22,13 @@ val platformClasses = configurations.create("platformClasses") {
     isTransitive = false
 }
 
+val desktopBridgeClasses = configurations.create("desktopBridgeClasses") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
+    desktopBridgeClasses(project(path = ":oruto-platform-swing", configuration = "architectureClasses"))
     for (module in listOf("platform-macos", "platform-xdg", "platform-kms", "platform-win32",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system", "tui-native")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
@@ -46,6 +52,9 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
     abstract val directories: ConfigurableFileCollection
 
     @get:Classpath
+    abstract val desktopBridges: ConfigurableFileCollection
+
+    @get:Classpath
     abstract val backends: ConfigurableFileCollection
 
     @get:Classpath
@@ -56,6 +65,7 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
 
     override fun asArguments() = listOf(
         "-Doruto.classes=${directories.asPath}",
+        "-Doruto.desktopBridges=${desktopBridges.asPath}",
         "-Doruto.backends=${backends.asPath}",
         "-Doruto.browser=${browser.singleFile}",
         "-Doruto.root=${rootDir.get()}"
@@ -64,6 +74,7 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
 
 val classPaths = objects.newInstance<CoreClassPaths>()
 classPaths.directories.from(coreClasses)
+classPaths.desktopBridges.from(desktopBridgeClasses)
 classPaths.backends.from(platformClasses)
 classPaths.browser.from(browserClasses)
 classPaths.rootDir.set(rootProject.projectDir.absolutePath)

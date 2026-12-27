@@ -20,6 +20,7 @@ module org.glavo.oruto.spi {
             org.glavo.oruto.platform.xdg,
             org.glavo.oruto.platform.kms,
             org.glavo.oruto.platform.win32,
+            org.glavo.oruto.platform.swing,
             org.glavo.oruto.platform.web,
             org.glavo.oruto.tui;
     exports org.glavo.oruto.spi.output;

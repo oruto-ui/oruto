@@ -82,6 +82,23 @@ class ArchitectureGuardrailsTest {
         }
     }
 
+    /// Only opt-in desktop bridges may reference AWT. Unsafe FFM and reflection remain forbidden.
+    @Test
+    void checksDesktopBridges() throws IOException {
+        var modules = new HashSet<String>();
+        for (String path : System.getProperty("oruto.desktopBridges").split(File.pathSeparator)) {
+            var root = Path.of(path);
+            try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
+                var descriptor = ModuleDescriptor.read(input);
+                assertTrue(modules.add(descriptor.name()), path);
+                assertTrue(descriptor.requires().stream().anyMatch(r -> r.name().equals("java.desktop")));
+                assertTrue(descriptor.provides().isEmpty());
+            }
+            checkBackend(root, "desktop: ");
+        }
+        assertEquals(Set.of("org.glavo.oruto.platform.swing"), modules);
+    }
+
     /// Native drivers may use FFM but remain desktop-free and reflection-free.
     @Test
     void checksNativeBackends() throws IOException {
@@ -91,7 +108,7 @@ class ArchitectureGuardrailsTest {
             try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
                 assertTrue(modules.add(ModuleDescriptor.read(input).name()), path);
             }
-            checkBackend(root);
+            checkBackend(root, "FFM: ");
         }
         assertEquals(Set.of("org.glavo.oruto.platform.macos", "org.glavo.oruto.platform.xdg",
                 "org.glavo.oruto.platform.kms", "org.glavo.oruto.platform.win32", "org.glavo.oruto.gpu.d3d11",
@@ -101,15 +118,15 @@ class ArchitectureGuardrailsTest {
                 "org.glavo.oruto.tui.nativeio"), modules);
     }
 
-    /// Checks every class in a native module.
-    private static void checkBackend(Path root) throws IOException {
+    /// Checks all classes with one explicitly permitted dependency category.
+    private static void checkBackend(Path root, String permitted) throws IOException {
         var failures = new TreeSet<String>();
         try (var files = Files.walk(root)) {
             var classes = files.filter(path -> path.toString().endsWith(".class")).toList();
             assertTrue(classes.size() > 1, "Missing backend implementation in " + root);
             for (var path : classes) {
                 for (var violation : violations(Files.readAllBytes(path))) {
-                    if (!violation.startsWith("FFM: ")) failures.add(path + " -> " + violation);
+                    if (!violation.startsWith(permitted)) failures.add(path + " -> " + violation);
                 }
             }
         }

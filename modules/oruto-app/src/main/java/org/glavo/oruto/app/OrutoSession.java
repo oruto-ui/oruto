@@ -121,8 +121,14 @@ public final class OrutoSession implements AutoCloseable {
     /// Takes ownership of a host-created surface. The first adopted window becomes primary.
     public ManagedWindow adoptWindow(WindowSurface surface, WindowDescriptor descriptor,
                                      Function<AppContext, Widget> rootBuilder) {
+        return adoptWindow(surface, descriptor, rootBuilder, null);
+    }
+
+    /// Adopts a surface with a borrowed presentation policy, or the session default when null.
+    public ManagedWindow adoptWindow(WindowSurface surface, WindowDescriptor descriptor,
+                                     Function<AppContext, Widget> rootBuilder, @Nullable RenderExecutor executor) {
         checkOpen();
-        return windows().adopt(surface, applicationWindow(descriptor, rootBuilder));
+        return windows().adopt(surface, applicationWindow(descriptor, rootBuilder).renderExecutor(executor));
     }
 
     /// Mounts the initial window and rolls back all session resources on failure.
