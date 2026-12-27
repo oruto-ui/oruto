@@ -63,6 +63,12 @@ public final class CpuSurfacePresenter {
     /// Presents a borrowed sample to the software frame.
     public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                            @Nullable DamageRegion logicalDamage) {
+        return present(surface, scene, pose, logicalDamage, resources);
+    }
+
+    /// Borrows resource resolvers for one submission so worker scratch can serve isolated contexts.
+    public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                           @Nullable DamageRegion logicalDamage, RenderResources resources) {
         int width = Math.round(scene.viewportSize().width() * scene.scaleFactor());
         int height = Math.round(scene.viewportSize().height() * scene.scaleFactor());
         if (width <= 0 || height <= 0) return false;

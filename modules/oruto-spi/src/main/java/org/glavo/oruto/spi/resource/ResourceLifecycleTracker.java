@@ -106,6 +106,30 @@ public final class ResourceLifecycleTracker {
     /// Total lifetimes reclaimed, including reused keys.
     private long total;
 
+    /// Optional catalog whose permanent pins outlive this tracker's scenes and frames.
+    private volatile @Nullable ResourceLifecycleTracker catalog;
+
+    /// Allows scene references to a disjoint namespace of externally pinned resources.
+    /// Configure once before use. The owner must keep every shared pin until this tracker retires.
+    public synchronized void borrowPinnedResourcesFrom(ResourceLifecycleTracker owner) {
+        if (owner == this || catalog != null) throw new IllegalStateException("Invalid shared catalog");
+        catalog = Objects.requireNonNull(owner);
+    }
+
+    /// Excludes permanent catalog pins without nesting independent tracker locks.
+    private @Unmodifiable Set<ResourceKey> localPins(Set<ResourceKey> keys) {
+        @Nullable var owner = catalog;
+        if (owner == null || keys.isEmpty()) return Set.copyOf(keys);
+        var local = new HashSet<ResourceKey>();
+        synchronized (owner) {
+            for (var key : keys) {
+                @Nullable var resource = owner.resources.get(key);
+                if (resource == null || resource.pins == 0) local.add(key);
+            }
+        }
+        return Set.copyOf(local);
+    }
+
     /// Starts with no registrations or outstanding work.
     public ResourceLifecycleTracker() {}
 
@@ -151,8 +175,8 @@ public final class ResourceLifecycleTracker {
 
     /// Atomically transfers one scene's pins. Invalid inputs leave all counts unchanged.
     public void replaceScenePins(Set<ResourceKey> previous, Set<ResourceKey> current) {
-        @Unmodifiable Set<ResourceKey> before = Set.copyOf(previous);
-        @Unmodifiable Set<ResourceKey> after = Set.copyOf(current);
+        @Unmodifiable Set<ResourceKey> before = localPins(previous);
+        @Unmodifiable Set<ResourceKey> after = localPins(current);
         synchronized (this) {
             for (ResourceKey key : before) {
                 if (live(key).pins == 0) throw new IllegalStateException("No pin for " + key);

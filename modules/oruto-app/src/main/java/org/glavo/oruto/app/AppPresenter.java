@@ -9,6 +9,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.core.host.FallbackSurfacePresenter;
 import org.glavo.oruto.core.host.SurfacePresenter;
+import org.glavo.oruto.core.host.SharedRenderPool;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
 import org.glavo.oruto.render.cpu.RenderResources;
@@ -58,6 +59,10 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private final @Nullable RemoteGpuCapability remote;
     /// GPU atlas cache budget in bytes (clamped to {@link AppLaunchConfig#MIN_ATLAS_BUDGET_BYTES}).
     private final long atlasBudgetBytes;
+    /// Pool workers retain scratch only, never session-specific resolvers.
+    private static final ThreadLocal<CpuSurfacePresenter> POOLED_CPU = ThreadLocal.withInitial(CpuSurfacePresenter::new);
+    /// Borrowed only for the duration of a software submission.
+    private final RenderResources cpuResources;
     /// Thread-local software presenters so concurrent popup/window threads never share scratch buffers.
     private final ConcurrentLinkedQueue<CpuSurfacePresenter> cpus = new ConcurrentLinkedQueue<>();
     /// Per-thread software presenter lookup.
@@ -119,9 +124,10 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         this.backendLabelSignal = Signal.of(this.activeLabel);
         // Reserve non-GPU presentation before the first flip-model Present so CPU fallback stays valid.
         if (hal != null && remote == null) resetSurface();
+        cpuResources = new RenderResources(resources.images(), resources.glyphs(), resources.colors(),
+                id -> AppRenderResources.image(session, id));
         this.cpu = ThreadLocal.withInitial(() -> {
-            var presenter = new CpuSurfacePresenter(new RenderResources(
-                    resources.images(), resources.glyphs(), resources.colors(), id -> AppRenderResources.image(session, id)));
+            var presenter = new CpuSurfacePresenter();
             cpus.add(presenter);
             return presenter;
         });
@@ -230,8 +236,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Publishes counters only after a successful CPU submission.
     private boolean presentCpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose, @Nullable DamageRegion damage) {
-        var presenter = cpu.get();
-        if (!presenter.present(surface, scene, pose, damage)) return false;
+        var presenter = SharedRenderPool.isWorkerThread() ? POOLED_CPU.get() : cpu.get();
+        if (!presenter.present(surface, scene, pose, damage, cpuResources)) return false;
         metrics.set(PresentationMetrics.from(presenter.lastRenderStats()));
         return true;
     }

@@ -2,19 +2,12 @@ package org.glavo.oruto.app;
 
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.host.ManagedWindow;
-import org.glavo.oruto.core.host.RenderThreadingMode;
+import org.glavo.oruto.core.host.RenderExecutor;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.host.WindowManager;
-import org.glavo.oruto.core.host.WindowSpec;
-import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.EncodeOptions;
-import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
@@ -27,20 +20,13 @@ import org.glavo.oruto.spi.gpu.GpuAdapterInfo;
 import org.glavo.oruto.spi.gpu.GpuHal;
 import org.glavo.oruto.spi.gpu.GpuHalProvider;
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
+import org.glavo.oruto.spi.host.MultiSessionHostCapability;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.PlatformHostKind;
 import org.glavo.oruto.spi.host.PlatformHostProvider;
-import org.glavo.oruto.spi.host.SystemAppearance;
-import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
-import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.NativeSurfaceKind;
-import org.glavo.oruto.spi.surface.RemoteGpuCapability;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
-import org.glavo.oruto.spi.surface.TitlebarCapability;
 import org.glavo.oruto.spi.surface.WindowSurface;
-import org.glavo.oruto.widgets.theme.Theme;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
-import org.glavo.oruto.widgets.theme.Themes;
 import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Files;
@@ -225,137 +211,94 @@ public final class OrutoApp {
         }
     }
 
+    /// Opens and mounts a window on the caller's platform thread without entering the event loop.
+    public static OrutoSession attach(PlatformHost host, AppLaunchConfig config, Function<AppContext, Widget> rootBuilder) {
+        return attachWindowless(host, config).mount(null, rootBuilder);
+    }
+
+    /// Attaches an isolated context without creating a window or driving the host.
+    public static OrutoSession attachWindowless(PlatformHost host, AppLaunchConfig config) {
+        return OrutoSession.create(host, config, HostEnvironmentInfo.current(), true,
+                config.sharedAssets(), config.renderExecutor());
+    }
+
+    /// Transfers a pre-created window to an externally driven session.
+    public static OrutoSession attachAdopted(PlatformHost host, WindowSurface existingSurface, AppLaunchConfig config,
+                                             Function<AppContext, Widget> rootBuilder) {
+        Objects.requireNonNull(existingSurface);
+        return attachWindowless(host, config).mount(existingSurface, rootBuilder);
+    }
+
+    /// Runs an isolated application per client, sharing one catalog and bounded render pool by default.
+    /// The server must finish all client sessions before returning from its event loop.
+    public static void runMultiSessionWithHost(PlatformHost serverHost, AppLaunchConfig config,
+                                                Function<AppContext, Widget> rootBuilder) throws IOException {
+        @Nullable var sessions = serverHost.queryCapability(MultiSessionHostCapability.class);
+        if (sessions == null) throw new UnsupportedOperationException("Host lacks MultiSessionHostCapability");
+        Objects.requireNonNull(rootBuilder);
+        var env = HostEnvironmentInfo.current();
+        try (@Nullable var catalog = config.sharedAssets() == null
+                     ? new SharedAppAssets(serverHost.queryCapability(SystemFontProvider.class), OrutoSession.codecs(config))
+                     : null;
+             @Nullable var pool = config.renderExecutor() == null
+                     ? RenderExecutor.sharedPool(Math.max(2, Runtime.getRuntime().availableProcessors())) : null) {
+            var shared = catalog != null ? catalog : Objects.requireNonNull(config.sharedAssets());
+            var executor = pool != null ? pool : Objects.requireNonNull(config.renderExecutor());
+            sessions.setSessionHandler((host, surface) ->
+                    OrutoSession.create(host, config, env, true, shared, executor).mount(surface, rootBuilder));
+            serverHost.eventLoop().runLoop();
+        }
+    }
+
     /// Core lifecycle driver shared by interactive, smoke, preview, and headless test launches.
     private static void runInternal(PlatformHost host, AppLaunchConfig config,
                                     Function<AppContext, Widget> rootBuilder,
                                     @Nullable Consumer<AppContext> driver,
                                     HostEnvironmentInfo env) throws IOException {
         boolean interactive = driver == null && !config.smoke() && config.previewOutput() == null;
-        var tracker = new ResourceLifecycleTracker();
-        @Nullable Runnable shutdownHook = config.onShutdown();
-        try {
-            @Nullable var configure = config.imageCodecConfigurer();
-            var codecs = configure == null ? ImageCodecRegistry.createDefault() : ImageCodecRegistry.createDefault(configure);
-            try (var assets = new AppAssets(tracker, host.queryCapability(SystemFontProvider.class), codecs)) {
-                var mode = "web".equals(host.name())
-                        ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
-
-                var primaryPresenterHolder = new @Nullable AppPresenter[1];
-                var themeMode = Signal.of(config.themeMode());
-                var theme = Signal.of(switch (config.themeMode()) {
-                    case DARK -> Themes.dark();
-                    case HIGH_CONTRAST -> Themes.highContrast();
-                    default -> Themes.light();
-                });
-                var initialLocale = config.initialLocale() != null
-                        ? config.initialLocale() : Locale.getDefault(Locale.Category.DISPLAY);
-                var locale = Signal.of(initialLocale);
-
-                try (var windows = new WindowManager(host, tracker,
-                        surface -> new AppPresenter(surface, assets, null, null, config.atlasBudgetBytes()),
-                        mode).controllerPolicy(config.controllerPolicy()).closePolicy(config.closePolicy())) {
-
-                    var contextHolder = new @Nullable AppContext[1];
-                    var descriptor = config.windowDescriptor();
-                    var primarySpec = WindowSpec.of(descriptor, managed -> {
-                        var ctx = Objects.requireNonNull(contextHolder[0]);
-                        return Objects.requireNonNull(rootBuilder.apply(ctx));
-                    }).primary(true)
-                      .background(theme.peek().palette().canvas())
-                      .presenterFactory(surface -> {
-                          @Nullable var titlebar = surface.queryCapability(TitlebarCapability.class);
-                          if (titlebar != null) titlebar.setTitlebarMode(config.titlebarMode());
-                          @Nullable var handles = surface.queryCapability(NativeHandleCapability.class);
-                          var selected = interactive ? selectGpuChain(config,
-                                  handles == null ? null : handles.nativeSurfaceKind(), env) : List.<GpuHal>of();
-                          @Nullable RemoteGpuCapability remote = surface.queryCapability(RemoteGpuCapability.class);
-                          var presenter = new AppPresenter(surface, assets, remote, config.atlasBudgetBytes(), selected);
-                          primaryPresenterHolder[0] = presenter;
-                          return presenter;
-                      })
-                      .onWindowCreated(managed -> {
-                          var presenter = Objects.requireNonNull(primaryPresenterHolder[0]);
-                          presenter.attach(managed.session());
-                          SystemAppearance sysAppearance = managed.session().systemAppearance();
-                          if (config.themeMode() == AppThemeMode.SYSTEM) {
-                              Theme resolved = theme.peek().withAppearance(AppContext.resolveAppearance(sysAppearance));
-                              theme.set(resolved);
-                              managed.session().setBackgroundColor(resolved.palette().canvas());
-                          }
-                          var ctx = new AppContext(host, tracker, windows, assets, theme, themeMode, locale,
-                                  config.followSystemLocale(), config.writingModeResolver(),
-                                  config.textDirectionResolver(), interactive, presenter.gpuCandidates(),
-                                  config.atlasBudgetBytes(), presenter.activeBackendLabel());
-                          contextHolder[0] = ctx;
-
-                          var baseEnv = Theme.dynamic(theme).environment()
-                                  .with(AppContext.CURRENT, ctx)
-                                  .with(TextWidget.FONTS, assets.fontChain(initialLocale))
-                                  .with(Environment.FONT_MANAGER, assets.fontManager())
-                                  .with(Environment.LOCALE, initialLocale)
-                                  .with(Environment.TEXT_DIRECTION, config.textDirectionResolver().apply(initialLocale))
-                                  .with(Environment.WRITING_MODE, config.writingModeResolver().apply(initialLocale))
-                                  .with(Environment.HIGH_CONTRAST,
-                                          theme.peek().appearance() == ThemeAppearance.HIGH_CONTRAST);
-                          windows.baseEnvironment(baseEnv);
-                          managed.session().setAppearanceListener(ctx::onSystemAppearanceChanged);
-                      });
-
-                    ManagedWindow primary = windows.open(primarySpec);
-                    AppContext context = Objects.requireNonNull(contextHolder[0]);
-                    try {
-                        // Track window reactivation to refresh system locale when followSystemLocale is enabled.
-                        var focused = new boolean[]{primary.session().isWindowFocused()};
-                        primary.session().addFocusListener(active -> {
-                            if (active && !focused[0]) context.refreshSystemLocale();
-                            focused[0] = active;
-                        });
-
-                        if (driver != null) {
-                            primary.session().commit();
-                            driver.accept(context);
-                            for (var window : List.copyOf(windows.windows().peek())) {
-                                if (window.isOpen()) window.session().commit();
-                            }
-                            for (var window : List.copyOf(windows.windows().peek())) {
-                                if (window.isOpen()) assertHealthy(window.session());
-                            }
-                            @Nullable Path preview = config.previewOutput();
-                            if (preview != null) {
-                                writePreviewPng(primary.surface(), primary.session(), assets, preview);
-                            }
-                            return;
-                        }
-
-                        if (config.smoke()) {
-                            primary.session().commit();
-                            if (config.onSmoke() != null) config.onSmoke().accept(context);
-                            primary.session().commit();
-                            assertHealthy(primary.session());
-                            if (primary.session().presentedCommitVersion() == 0) {
-                                throw new IllegalStateException("Application smoke run did not present a frame");
-                            }
-                            return;
-                        }
-
-                        @Nullable Path preview = config.previewOutput();
-                        if (preview != null) {
-                            primary.session().commit();
-                            primary.session().commit();
-                            assertHealthy(primary.session());
-                            writePreviewPng(primary.surface(), primary.session(), assets, preview);
-                            return;
-                        }
-
-                        primary.surface().setVisible(true);
-                        host.eventLoop().runLoop();
-                    } finally {
-                        context.close();
-                    }
+        try (var session = OrutoSession.create(host, config, env, interactive,
+                config.sharedAssets(), config.renderExecutor()).mount(null, rootBuilder)) {
+            var context = session.context();
+            var primary = context.primaryWindow();
+            var assets = context.assets();
+            var windows = session.windows();
+            if (driver != null) {
+                primary.session().commit();
+                driver.accept(context);
+                session.commitAll();
+                for (var window : List.copyOf(windows.windows().peek())) {
+                    if (window.isOpen()) assertHealthy(window.session());
                 }
+                @Nullable Path preview = config.previewOutput();
+                if (preview != null) {
+                    writePreviewPng(primary.surface(), primary.session(), assets, preview);
+                }
+                return;
             }
-        } finally {
-            if (shutdownHook != null) shutdownHook.run();
+
+            if (config.smoke()) {
+                primary.session().commit();
+                if (config.onSmoke() != null) config.onSmoke().accept(context);
+                primary.session().commit();
+                assertHealthy(primary.session());
+                primary.session().runOnPresentBarrier(() -> {});
+                if (primary.session().presentedCommitVersion() == 0) {
+                    throw new IllegalStateException("Application smoke run did not present a frame");
+                }
+                return;
+            }
+
+            @Nullable Path preview = config.previewOutput();
+            if (preview != null) {
+                primary.session().commit();
+                primary.session().commit();
+                assertHealthy(primary.session());
+                writePreviewPng(primary.surface(), primary.session(), assets, preview);
+                return;
+            }
+
+            primary.surface().setVisible(true);
+            host.eventLoop().runLoop();
         }
     }
 

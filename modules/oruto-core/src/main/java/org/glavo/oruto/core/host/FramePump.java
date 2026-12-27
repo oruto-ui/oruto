@@ -43,7 +43,15 @@ final class FramePump implements AutoCloseable {
     private final SurfacePresenter presenter;
     /// Resource ledger shared by the window family.
     private final ResourceLifecycleTracker tracker;
-    /// Queued deltas for the dedicated worker, absent in inline mode.
+    /// Scheduling policy borrowed for the lifetime of this surface.
+    private final RenderExecutor executor;
+    /// Whether a pool turn is queued or running, guarded by this monitor.
+    private boolean poolScheduled;
+    /// A signal arrived during a pool turn.
+    private boolean poolWakeRequested;
+    /// Current timer identity, invalidated even if its callback has already started.
+    private @Nullable DelayedTick delayedTick;
+    /// Queued deltas for asynchronous rendering.
     private final @Nullable SlowConsumerChannel channel;
     /// Dedicated consumer, if enabled.
     private final @Nullable Thread worker;
@@ -114,6 +122,13 @@ final class FramePump implements AutoCloseable {
     /// Configures host time, pacing and optional viewer demand.
     FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode,
               boolean mirror, LongSupplier clock, long intervalNanos, BooleanSupplier demand) {
+        this(surface, presenter, tracker, RenderExecutor.fromMode(mode), mirror, clock, intervalNanos, demand);
+    }
+
+    /// Configures a borrowed scheduler and the host's composition clock.
+    FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderExecutor executor,
+              boolean mirror, LongSupplier clock, long intervalNanos, BooleanSupplier demand) {
+        this.executor = executor;
         if (intervalNanos <= 0) throw new IllegalArgumentException("Nonpositive composition interval");
         this.clock = clock;
         this.demand = demand;
@@ -121,14 +136,19 @@ final class FramePump implements AutoCloseable {
         this.surface = surface;
         this.presenter = presenter;
         this.tracker = tracker;
-        if (mode == RenderThreadingMode.INLINE) {
+        if (executor.isInline()) {
             channel = null;
             worker = null;
         } else {
             var mailbox = new SlowConsumerChannel(pendingConsumer, surface.surfaceGeneration(), 1 << 20, tracker);
             channel = mailbox;
-            worker = Thread.ofPlatform().name((mirror ? "Oruto-Mirror-" : "Oruto-Render-") + consumer.value()).unstarted(() -> drain(mailbox));
-            worker.start();
+            if (executor.usesDedicatedThread()) {
+                worker = Thread.ofPlatform().name((mirror ? "Oruto-Mirror-" : "Oruto-Render-") + consumer.value())
+                        .unstarted(() -> drain(mailbox));
+                worker.start();
+            } else {
+                worker = null;
+            }
         }
     }
 
@@ -149,7 +169,7 @@ final class FramePump implements AutoCloseable {
             render(scene, clock.getAsLong(), false);
         } else {
             channel.publish(scene, List.of());
-            LockSupport.unpark(worker);
+            signalWorker();
         }
     }
 
@@ -178,9 +198,11 @@ final class FramePump implements AutoCloseable {
     }
 
     /// Enables scheduling. Reactivation waits for a fresh commit or explicit mirror replay.
-    void setActive(boolean active) {
+    synchronized void setActive(boolean active) {
+        if (surfaceActive == active) return;
         surfaceActive = active;
-        LockSupport.unpark(worker);
+        if (!active) cancelTick();
+        if (active || worker != null) signalWorker();
     }
 
     /// Re-presents the latest scene if nothing has been presented yet without duplicating channel versions.
@@ -194,12 +216,13 @@ final class FramePump implements AutoCloseable {
             publish(scene, true);
         } else {
             replay = true;
-            LockSupport.unpark(worker);
+            signalWorker();
         }
     }
 
     /// Drops logical pins while in-flight frames retain their own leases.
     synchronized void suspendMirror() {
+        cancelTick();
         replay = false;
         if (!surfaceActive) return;
         surfaceActive = false;
@@ -207,7 +230,7 @@ final class FramePump implements AutoCloseable {
         replaceBasePins(Set.of());
         trimming = true;
         releasePins();
-        LockSupport.unpark(worker);
+        signalWorker();
     }
 
     /// A negotiation change can require another full draw of the same commit.
@@ -222,7 +245,7 @@ final class FramePump implements AutoCloseable {
             enqueued = scene.commitVersion();
         } else if (refresh) {
             publish(scene, false);
-            LockSupport.unpark(worker);
+            signalWorker();
         }
     }
 
@@ -236,69 +259,154 @@ final class FramePump implements AutoCloseable {
         return true;
     }
 
+    /// A stale timer cannot wake a paused surface or displace a newer timer.
+    @NotNullByDefault
+    private final class DelayedTick implements Runnable {
+        /// Removes the scheduled task immediately.
+        private final Runnable cancel;
+
+        /// Arms a single composition deadline under the pump lock.
+        DelayedTick(long delay) {
+            cancel = executor.scheduleAfter(delay, this);
+        }
+
+        /// Resumes the actor only if this deadline still belongs to it.
+        @Override
+        public void run() {
+            synchronized (FramePump.this) {
+                if (delayedTick != this) return;
+                delayedTick = null;
+                signalWorker();
+            }
+        }
+    }
+
+    /// Invalidates the current deadline under the pump lock.
+    private void cancelTick() {
+        if (delayedTick != null) {
+            delayedTick.cancel.run();
+            delayedTick = null;
+        }
+    }
+
+    /// Coalesces concurrent requests without losing a signal at the end of a turn.
+    private synchronized void signalWorker() {
+        if (worker != null) {
+            LockSupport.unpark(worker);
+        } else if (!executor.isInline() && !stopping && failure == null) {
+            cancelTick();
+            if (poolScheduled) poolWakeRequested = true;
+            else submitTurn();
+        }
+    }
+
+    /// Publishes the next turn while holding the scheduling lock.
+    private void submitTurn() {
+        poolScheduled = true;
+        try {
+            executor.execute(this::drainPooled);
+        } catch (RuntimeException | Error cause) {
+            fail(cause);
+            throw cause;
+        }
+    }
+
+    /// Yields to other surfaces after at most one presentation or control operation.
+    private void drainPooled() {
+        try {
+            synchronized (this) {
+                // Requests received while queued are covered by this turn.
+                poolWakeRequested = false;
+            }
+            var mailbox = Objects.requireNonNull(channel);
+            step(mailbox);
+            long delay = tickDelay();
+            synchronized (this) {
+                boolean requested = poolWakeRequested;
+                if (mailbox.hasPending() || barrier != null || trimming || replay && base != null
+                        || !stopping && (requested || delay == 0)) {
+                    submitTurn();
+                } else {
+                    poolScheduled = false;
+                    if (!stopping && surfaceActive && !resetDamage && delay > 0) delayedTick = new DelayedTick(delay);
+                }
+                notifyAll();
+            }
+        } catch (Throwable cause) {
+            fail(cause);
+        }
+    }
+
     /// Parks between requests and drains pending work on shutdown.
     private void drain(SlowConsumerChannel mailbox) {
         try {
             while (true) {
-                var delta = mailbox.poll();
-                if (delta == null) {
-                    if (replay && base != null && replay(mailbox)) {
-                        render(base, clock.getAsLong(), false);
-                        continue;
-                    }
-                    var task = barrier;
-                    if (task != null) {
-                        if (mailbox.hasPending()) continue;
-                        task.run();
-                        synchronized (this) {
-                            barrier = null;
-                            notifyAll();
-                        }
-                        continue;
-                    }
-                    if (trimming) {
-                        if (mailbox.hasPending()) continue;
-                        trim();
-                        synchronized (this) {
-                            trimming = false;
-                            notifyAll();
-                        }
-                        continue;
-                    }
-                    if (stopping && !mailbox.hasPending()) return;
-                    if (!surfaceActive || base == null || !ticking || resetDamage) {
-                        LockSupport.park(this);
-                        continue;
-                    }
-                    if (!demand.getAsBoolean()) {
-                        suspendMirror();
-                        continue;
-                    }
-                    long now = clock.getAsLong();
-                    long delay = nextTickNanos - now;
-                    if (delay > 0) {
-                        LockSupport.parkNanos(this, delay);
-                    } else if (!mailbox.hasPending() && !stopping && barrier == null && !trimming) {
-                        render(base, now, true);
-                    }
+                if (step(mailbox)) continue;
+                if (stopping) {
+                    if (!mailbox.hasPending()) return;
                     continue;
                 }
-                Scene next = base == null ? Objects.requireNonNull(delta.fullSnapshot()) : SceneDeltaEngine.apply(base, delta);
-                install(next, dependencies(next));
-                tracker.markFrameSuperseded(pendingConsumer, delta.targetVersion());
-                if (replay || resetDamage) {
-                    replay = false;
-                    resetDamage = false;
-                    clearDamage();
-                }
-                render(next, clock.getAsLong(), false);
+                long delay = tickDelay();
+                if (delay < 0) LockSupport.park(this);
+                else if (delay > 0) LockSupport.parkNanos(this, delay);
             }
         } catch (Throwable cause) {
+            fail(cause);
+        }
+    }
+
+    /// Releases platform waiters after a fatal presentation failure.
+    private synchronized void fail(Throwable cause) {
+        failure = cause;
+        poolScheduled = false;
+        notifyAll();
+    }
+
+    /// Returns the remaining animation delay, or a negative value for indefinite idle.
+    private long tickDelay() {
+        if (stopping || !surfaceActive || base == null || !ticking || resetDamage) return -1;
+        if (!demand.getAsBoolean()) {
+            suspendMirror();
+            return -1;
+        }
+        return Math.max(0, nextTickNanos - clock.getAsLong());
+    }
+
+    /// Consumes one mailbox delta, control request or due composition tick.
+    private boolean step(SlowConsumerChannel mailbox) {
+        @Nullable var delta = mailbox.poll();
+        if (delta != null) {
+            Scene next = base == null ? Objects.requireNonNull(delta.fullSnapshot()) : SceneDeltaEngine.apply(base, delta);
+            install(next, dependencies(next));
+            tracker.markFrameSuperseded(pendingConsumer, delta.targetVersion());
+            if (replay || resetDamage) {
+                replay = false;
+                resetDamage = false;
+                clearDamage();
+            }
+            render(next, clock.getAsLong(), false);
+        } else if (replay && base != null && replay(mailbox)) {
+            render(base, clock.getAsLong(), false);
+        } else if (barrier != null) {
+            if (mailbox.hasPending()) return true;
+            barrier.run();
             synchronized (this) {
-                failure = cause;
+                barrier = null;
                 notifyAll();
             }
+        } else if (trimming) {
+            if (mailbox.hasPending()) return true;
+            trim();
+            synchronized (this) {
+                trimming = false;
+                notifyAll();
+            }
+        } else if (tickDelay() == 0 && !mailbox.hasPending() && !stopping && barrier == null && !trimming) {
+            render(Objects.requireNonNull(base), clock.getAsLong(), true);
+        } else {
+            return false;
         }
+        return true;
     }
 
     /// Discards the damage baseline after a failed presentation or backend reset.
@@ -314,7 +422,7 @@ final class FramePump implements AutoCloseable {
 
     /// Samples an inline presentation callback without entering a UI phase.
     boolean tickComposition(long nowNanos) {
-        if (worker != null || !hasActiveCompositionWork(nowNanos)) return false;
+        if (!executor.isInline() || !hasActiveCompositionWork(nowNanos)) return false;
         return render(Objects.requireNonNull(base), nowNanos, true);
     }
 
@@ -381,7 +489,7 @@ final class FramePump implements AutoCloseable {
         if (stopping || barrier != null || Thread.holdsLock(presenter)) {
             throw new IllegalStateException("Presenter is busy or closed");
         }
-        if (worker == null) {
+        if (executor.isInline()) {
             synchronized (presenter) {
                 clearDamage();
                 action.run();
@@ -396,7 +504,7 @@ final class FramePump implements AutoCloseable {
         }, null);
         @Nullable var reset = surface.queryCapability(PresentationSurfaceResetCapability.class);
         barrier = task;
-        LockSupport.unpark(worker);
+        signalWorker();
         boolean interrupted = false;
         while (barrier != null && failure == null) {
             try {
@@ -423,8 +531,11 @@ final class FramePump implements AutoCloseable {
 
     /// Forces the next submission to repaint the full surface rather than reusing prior damage.
     void invalidateDamage() {
-        if (worker == null) clearDamage();
-        else resetDamage = true;
+        if (executor.isInline()) clearDamage();
+        else synchronized (this) {
+            resetDamage = true;
+            cancelTick();
+        }
     }
 
     /// Retains the delta base but forces full damage after reactivation.
@@ -458,7 +569,7 @@ final class FramePump implements AutoCloseable {
     public void close() {
         if (worker != null) {
             stopping = true;
-            LockSupport.unpark(worker);
+            signalWorker();
             boolean interrupted = false;
             @Nullable var reset = surface.queryCapability(PresentationSurfaceResetCapability.class);
             while (worker.isAlive()) {
@@ -470,13 +581,32 @@ final class FramePump implements AutoCloseable {
                 }
             }
             if (interrupted) Thread.currentThread().interrupt();
-            Objects.requireNonNull(channel).close();
+        } else if (channel != null) {
+            stopPooled();
         }
+        if (channel != null) channel.close();
         clearDamage();
         base = null;
         basePinned = false;
         replaceBasePins(Set.of());
         checkFailure();
+    }
+
+    /// Disarms the timer and waits for the last queued or in-flight turn.
+    private synchronized void stopPooled() {
+        stopping = true;
+        cancelTick();
+        @Nullable var reset = surface.queryCapability(PresentationSurfaceResetCapability.class);
+        boolean interrupted = false;
+        while (poolScheduled) {
+            try {
+                if (reset != null) reset.servicePresentationRequests();
+                wait(reset == null ? 0 : 2);
+            } catch (InterruptedException ignored) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
     }
 
     /// Called after the UI has released its mounts and their resource holds.

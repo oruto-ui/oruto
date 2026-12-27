@@ -65,11 +65,13 @@ public final class AppContext {
     /// Whether the application is running interactively (false for smoke/preview/headless runs).
     private final boolean interactive;
     /// Ordered GPU candidates selected for new native windows.
-    private final @Unmodifiable List<GpuHal> gpuCandidates;
+    private @Unmodifiable List<GpuHal> gpuCandidates = List.of();
+    /// Presenter selected when a windowless session acquires a primary surface.
+    private final Signal<@Nullable AppPresenter> primaryPresenter = Signal.of(null);
     /// GPU atlas budget applied to presenters opened for secondary windows.
     private final long atlasBudgetBytes;
     /// Reactive active renderer label exposed by the primary window's presenter.
-    private final ReadableSignal<String> activeBackendLabel;
+    private final Signal<String> activeBackendLabel = Signal.of("CPU");
     /// Reactive effect scope keeping theme/locale/window backgrounds synchronized with zero polling.
     private final EffectScope scope = new EffectScope();
     /// Whether system display-locale updates should be applied automatically.
@@ -91,9 +93,7 @@ public final class AppContext {
                Function<Locale, WritingMode> writingModeResolver,
                Function<Locale, TextDirection> textDirectionResolver,
                boolean interactive,
-               @Unmodifiable List<GpuHal> gpuCandidates,
-               long atlasBudgetBytes,
-               ReadableSignal<String> activeBackendLabel) {
+               long atlasBudgetBytes) {
         this.platformHost = Objects.requireNonNull(platformHost);
         this.resourceTracker = Objects.requireNonNull(resourceTracker);
         this.windows = Objects.requireNonNull(windows);
@@ -105,14 +105,23 @@ public final class AppContext {
         this.writingModeResolver = Objects.requireNonNull(writingModeResolver);
         this.textDirectionResolver = Objects.requireNonNull(textDirectionResolver);
         this.interactive = interactive;
-        this.gpuCandidates = gpuCandidates;
         this.atlasBudgetBytes = atlasBudgetBytes;
-        this.activeBackendLabel = Objects.requireNonNull(activeBackendLabel);
         bindReactiveSynchronizers();
+    }
+
+    /// Follows the primary backend even for subscribers created before the first window.
+    void bindPrimary(@Nullable AppPresenter presenter) {
+        gpuCandidates = presenter == null ? List.of() : presenter.gpuCandidates();
+        primaryPresenter.set(presenter);
     }
 
     /// Subscribes purely reactive, zero-idle-wakeup synchronizers for theme mode, canvas colors, and locale.
     private void bindReactiveSynchronizers() {
+        scope.effect(() -> {
+            @Nullable var presenter = primaryPresenter.get();
+            activeBackendLabel.set(presenter == null ? "CPU" : presenter.activeBackendLabel().get());
+        });
+
         var lastMode = new @Nullable AppThemeMode[]{themeMode.peek()};
         scope.effect(() -> {
             AppThemeMode next = themeMode.get();

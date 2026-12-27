@@ -79,7 +79,11 @@ public final class AppAssets implements AutoCloseable {
     /// Codec registry initialized with built-in PNG/QOI codecs plus discovered service providers.
     private final ImageCodecRegistry codecs;
     /// Monotonic identifier allocator separated from application-defined IDs.
-    private final AtomicLong nextImageId = new AtomicLong(1_000_000L);
+    private final AtomicLong nextImageId;
+    /// Exclusive upper bound for the store's image namespace.
+    private final long imageLimit;
+    /// Borrowed foundation, absent when this store owns the font manager.
+    private final @Nullable AppAssets foundation;
     /// Active pinned images keyed by resource identifier.
     private final ConcurrentMap<ImageResourceId, ImageEntry> images = new ConcurrentHashMap<>();
     /// Prevents use after teardown.
@@ -93,6 +97,15 @@ public final class AppAssets implements AutoCloseable {
     /// Creates an asset store with an explicit image codec registry.
     public AppAssets(ResourceLifecycleTracker tracker, @Nullable SystemFontProvider systemFonts,
                      ImageCodecRegistry codecs) {
+        this(tracker, systemFonts, codecs, false);
+    }
+
+    /// Creates a store owning its fonts and optionally reserving the low range of image IDs.
+    AppAssets(ResourceLifecycleTracker tracker, @Nullable SystemFontProvider systemFonts,
+              ImageCodecRegistry codecs, boolean shared) {
+        foundation = null;
+        nextImageId = new AtomicLong(shared ? 1 : 1_000_001L);
+        imageLimit = shared ? 1_000_000L : Long.MAX_VALUE;
         this.tracker = Objects.requireNonNull(tracker, "tracker");
         this.codecs = Objects.requireNonNull(codecs, "codecs");
         var provider = systemFonts == null ? DirectorySystemFontProvider.systemDefault() : systemFonts;
@@ -105,6 +118,24 @@ public final class AppAssets implements AutoCloseable {
             fontManager.close();
             throw ex;
         }
+    }
+
+    /// Borrows shared fonts and preloads while keeping new images local to the supplied tracker.
+    public static AppAssets derived(ResourceLifecycleTracker tracker, SharedAppAssets shared) {
+        return new AppAssets(tracker, shared.store());
+    }
+
+    /// Shares font registrations for the lifetime of the foundation.
+    private AppAssets(ResourceLifecycleTracker tracker, AppAssets foundation) {
+        foundation.ensureOpen();
+        this.tracker = Objects.requireNonNull(tracker);
+        this.foundation = foundation;
+        tracker.borrowPinnedResourcesFrom(foundation.tracker);
+        nextImageId = new AtomicLong(1_000_000L);
+        imageLimit = Long.MAX_VALUE;
+        fontManager = foundation.fontManager;
+        defaultChain = foundation.defaultChain;
+        codecs = foundation.codecs;
     }
 
     /// Returns the shared font manager.
@@ -141,7 +172,7 @@ public final class AppAssets implements AutoCloseable {
         }
     }
 
-    /// Parses and pins an SFNT font face from raw bytes, returning the registered {@link FontFace}.
+    /// Registers an SFNT face. In derived stores the face lives until the shared foundation closes.
     public FontFace registerFont(byte[] sfntBytes) {
         ensureOpen();
         Objects.requireNonNull(sfntBytes, "sfntBytes");
@@ -193,7 +224,7 @@ public final class AppAssets implements AutoCloseable {
     }
 
     /// Copies pixel rows into a managed shared {@link Arena} and pins the image until released.
-    public ImageResourceId registerPixels(int width, int height, int strideBytes,
+    public synchronized ImageResourceId registerPixels(int width, int height, int strideBytes,
                                           CpuPixelFormat format, CpuAlphaMode alphaMode,
                                           MemorySegment pixels) {
         ensureOpen();
@@ -207,15 +238,15 @@ public final class AppAssets implements AutoCloseable {
         if (pixels.byteSize() < byteSize) {
             throw new IllegalArgumentException("Pixel segment is smaller than strideBytes * height");
         }
+        if (nextImageId.get() >= imageLimit) throw new IllegalStateException("Image namespace exhausted");
         var arena = Arena.ofShared();
         try {
             MemorySegment copy = arena.allocate(byteSize);
             MemorySegment.copy(pixels, 0, copy, 0, byteSize);
             var view = new ImageView(copy.asReadOnly(), width, height, strideBytes,
                     format, alphaMode, ColorSpace.SRGB);
-            var id = new ImageResourceId(nextImageId.incrementAndGet());
+            var id = new ImageResourceId(nextImageId.getAndIncrement());
             var entry = new ImageEntry(view, arena);
-            images.put(id, entry);
             var key = ResourceKey.of(id);
             tracker.registerBorrowed(key, () -> {
                 images.remove(id, entry);
@@ -224,6 +255,7 @@ public final class AppAssets implements AutoCloseable {
                 }
             });
             tracker.pin(key);
+            images.put(id, entry);
             return id;
         } catch (RuntimeException | Error ex) {
             if (arena.scope().isAlive()) arena.close();
@@ -244,7 +276,13 @@ public final class AppAssets implements AutoCloseable {
     /// Resolves a registered image view by identifier, or null when missing or released.
     public @Nullable ImageView resolveImage(ImageResourceId id) {
         @Nullable ImageEntry entry = images.get(Objects.requireNonNull(id, "id"));
+        if (entry == null && foundation != null) return foundation.resolveImage(id);
         return entry == null || entry.released.get() ? null : entry.view;
+    }
+
+    /// Looks up a local or shared image.
+    public @Nullable ImageView image(ImageResourceId id) {
+        return resolveImage(id);
     }
 
     /// Parses an SVG XML string into an immutable {@link SvgDocument}.
@@ -302,9 +340,9 @@ public final class AppAssets implements AutoCloseable {
         }
     }
 
-    /// Unpins all images, reclaims their native arenas, and closes the underlying {@link FontManager}.
+    /// Unpins all images, reclaims their native arenas, and closes owned fonts only.
     @Override
-    public void close() {
+    public synchronized void close() {
         if (!closed.compareAndSet(false, true)) return;
         try {
             for (var kv : List.copyOf(images.entrySet())) {
@@ -318,7 +356,7 @@ public final class AppAssets implements AutoCloseable {
             }
             images.clear();
         } finally {
-            fontManager.close();
+            if (foundation == null) fontManager.close();
         }
     }
 

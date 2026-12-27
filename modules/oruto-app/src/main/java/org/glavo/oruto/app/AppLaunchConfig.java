@@ -2,6 +2,7 @@ package org.glavo.oruto.app;
 
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.host.ControllerSelectionPolicy;
+import org.glavo.oruto.core.host.RenderExecutor;
 import org.glavo.oruto.core.host.WindowClosePolicy;
 import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -44,6 +45,10 @@ public final class AppLaunchConfig {
 
     /// Initial window title.
     private final String title;
+    /// Optional presentation policy borrowed by this launch.
+    private final @Nullable RenderExecutor renderExecutor;
+    /// Optional caller-owned fonts and preloads.
+    private final @Nullable SharedAppAssets sharedAssets;
     /// Initial logical window dimensions.
     private final Size initialSize;
     /// Whether the primary window can be resized by the user.
@@ -96,6 +101,8 @@ public final class AppLaunchConfig {
     /// Copies validated settings from the builder.
     private AppLaunchConfig(Builder builder) {
         this.title = builder.title;
+        renderExecutor = builder.renderExecutor;
+        sharedAssets = builder.sharedAssets;
         this.initialSize = builder.initialSize;
         this.resizable = builder.resizable;
         this.decorated = builder.decorated;
@@ -146,6 +153,12 @@ public final class AppLaunchConfig {
     public WindowDescriptor windowDescriptor() {
         return new WindowDescriptor(title, initialSize, resizable, decorated, initialPlacement);
     }
+
+    /// Returns the scheduling override, or null for host defaults.
+    public @Nullable RenderExecutor renderExecutor() { return renderExecutor; }
+
+    /// Returns the shared foundation, or null for private assets.
+    public @Nullable SharedAppAssets sharedAssets() { return sharedAssets; }
 
     /// Initial window title.
     public String title() { return title; }
@@ -227,6 +240,10 @@ public final class AppLaunchConfig {
     public static final class Builder {
         /// Primary window title.
         private String title;
+        /// Borrowed scheduling policy.
+        private @Nullable RenderExecutor renderExecutor;
+        /// Borrowed fonts and preloads.
+        private @Nullable SharedAppAssets sharedAssets;
         /// Primary window logical size.
         private Size initialSize;
         /// Resizable flag.
@@ -282,6 +299,18 @@ public final class AppLaunchConfig {
         private Builder(String title, Size initialSize) {
             this.title = Objects.requireNonNull(title, "title");
             this.initialSize = Objects.requireNonNull(initialSize, "initialSize");
+        }
+
+        /// Overrides the host default without transferring ownership.
+        public Builder renderExecutor(@Nullable RenderExecutor executor) {
+            renderExecutor = executor;
+            return this;
+        }
+
+        /// Borrows an existing catalog in place of private fonts and codecs.
+        public Builder sharedAssets(@Nullable SharedAppAssets assets) {
+            sharedAssets = assets;
+            return this;
         }
 
         /// Sets the primary window title.

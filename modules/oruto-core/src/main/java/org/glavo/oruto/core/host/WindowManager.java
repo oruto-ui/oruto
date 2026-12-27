@@ -35,7 +35,7 @@ public final class WindowManager implements AutoCloseable {
     /// Default presenter factory applied when a {@link WindowSpec} specifies no override.
     private final Function<WindowSurface, SurfacePresenter> presenterFactory;
     /// Default render threading policy applied when a {@link WindowSpec} specifies no override.
-    private final RenderThreadingMode defaultMode;
+    private RenderExecutor defaultExecutor;
     /// Live managed windows in creation order.
     private final List<ManagedWindow> liveWindows = new ArrayList<>();
     /// Singleton window index keyed by {@link WindowSpec#key()}.
@@ -65,10 +65,23 @@ public final class WindowManager implements AutoCloseable {
     public WindowManager(PlatformHost host, ResourceLifecycleTracker tracker,
                          Function<WindowSurface, SurfacePresenter> presenterFactory,
                          RenderThreadingMode defaultMode) {
+        this(host, tracker, presenterFactory, RenderExecutor.fromMode(defaultMode));
+    }
+
+    /// Creates a manager borrowing the specified executor for new windows.
+    public WindowManager(PlatformHost host, ResourceLifecycleTracker tracker,
+                         Function<WindowSurface, SurfacePresenter> presenterFactory,
+                         RenderExecutor executor) {
         this.host = Objects.requireNonNull(host);
         this.tracker = Objects.requireNonNull(tracker);
         this.presenterFactory = Objects.requireNonNull(presenterFactory);
-        this.defaultMode = Objects.requireNonNull(defaultMode);
+        defaultExecutor = Objects.requireNonNull(executor);
+    }
+
+    /// Changes the default executor for subsequently opened windows.
+    public WindowManager renderExecutor(RenderExecutor executor) {
+        defaultExecutor = Objects.requireNonNull(executor);
+        return this;
     }
 
     /// Selects controller input for windows opened after this call and their popups.
@@ -108,6 +121,16 @@ public final class WindowManager implements AutoCloseable {
     /// Opens a new top-level window described by {@code spec}.
     /// Throws {@link IllegalStateException} when a live window already occupies {@code spec.key()}.
     public ManagedWindow open(WindowSpec spec) {
+        return open(spec, null);
+    }
+
+    /// Adopts an external surface with the same mounting and rollback rules as a new window.
+    public ManagedWindow adopt(WindowSurface surface, WindowSpec spec) {
+        return open(spec, Objects.requireNonNull(surface));
+    }
+
+    /// Validates the specification before taking ownership of the surface.
+    private ManagedWindow open(WindowSpec spec, @Nullable WindowSurface existing) {
         Objects.requireNonNull(spec);
         if (closed) throw new IllegalStateException("WindowManager is closed");
         @Nullable String key = spec.key();
@@ -124,7 +147,7 @@ public final class WindowManager implements AutoCloseable {
             throw new IllegalStateException("Primary window is already open");
         }
 
-        WindowSurface surface = host.createWindow(spec.descriptor());
+        WindowSurface surface = existing != null ? existing : host.createWindow(spec.descriptor());
         SurfacePresenter presenter;
         boolean ownsPresenter;
         @Nullable SurfacePresenter explicitPresenter = spec.presenter();
@@ -146,11 +169,15 @@ public final class WindowManager implements AutoCloseable {
             }
         }
 
-        var mode = spec.renderThreadingMode() == null ? defaultMode : spec.renderThreadingMode();
+        @Nullable var executor = spec.renderExecutor();
+        if (executor == null) {
+            @Nullable var mode = spec.renderThreadingMode();
+            executor = mode == null ? defaultExecutor : RenderExecutor.fromMode(mode);
+        }
         var runtime = new UiRuntime();
         WindowHostSession session;
         try {
-            session = new WindowHostSession(host, surface, runtime, presenter, tracker, mode, controllerPolicy);
+            session = new WindowHostSession(host, surface, runtime, presenter, tracker, executor, controllerPolicy);
         } catch (RuntimeException | Error ex) {
             try {
                 try (surface) {

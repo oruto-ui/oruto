@@ -159,7 +159,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Resource lifetimes shared across the window family.
     private final ResourceLifecycleTracker tracker;
     /// Execution policy inherited by popups.
-    private final RenderThreadingMode mode;
+    private final RenderExecutor executor;
     /// Outstanding frame ownership and completion.
     private final FramePump pump;
     /// Optional native services inherited by this editing surface.
@@ -230,12 +230,24 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Takes ownership using the specified controller driver policy.
     public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
                              ResourceLifecycleTracker tracker, RenderThreadingMode mode, ControllerSelectionPolicy policy) {
-        this(host, window, window, runtime, presenter, tracker, mode, policy);
+        this(host, window, runtime, presenter, tracker, RenderExecutor.fromMode(mode), policy);
+    }
+
+    /// Attaches a surface with a borrowed scheduling policy and automatic controller selection.
+    public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
+                             ResourceLifecycleTracker tracker, RenderExecutor executor) {
+        this(host, window, runtime, presenter, tracker, executor, ControllerSelectionPolicy.automatic());
+    }
+
+    /// Attaches a surface with explicit presentation and controller policies.
+    public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
+                             ResourceLifecycleTracker tracker, RenderExecutor executor, ControllerSelectionPolicy policy) {
+        this(host, window, window, runtime, presenter, tracker, executor, policy);
     }
 
     /// Configures a new writer for either a primary window or a popup.
     private WindowHostSession(PlatformHost host, WindowSurface ownerWindow, Surface surface, UiRuntime runtime,
-                              SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode,
+                              SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderExecutor executor,
                               ControllerSelectionPolicy policy) {
         controllerPolicy = Objects.requireNonNull(policy);
         this.host = Objects.requireNonNull(host);
@@ -246,7 +258,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         this.ui = Objects.requireNonNull(runtime);
         this.presenter = Objects.requireNonNull(presenter);
         this.tracker = Objects.requireNonNull(tracker);
-        this.mode = Objects.requireNonNull(mode);
+        this.executor = Objects.requireNonNull(executor);
         active = surface.lifecycleState() == SurfaceLifecycleState.ACTIVE;
         ui.bindSurfaceGeneration(surface.surfaceGeneration());
         configure(surface.metrics());
@@ -257,7 +269,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         clipboard = host.queryCapability(ClipboardCapability.class);
         ime = surface.queryCapability(ImeInputCapability.class);
         @Nullable var bridge = surface.queryCapability(AccessibilityCapability.class);
-        pump = new FramePump(surface, presenter, tracker, mode, false, host::nanoTime,
+        pump = new FramePump(surface, presenter, tracker, executor, false, host::nanoTime,
                 surface.compositionIntervalNanos(), () -> true);
         pump.setActive(active);
         @Nullable HostAccessibility createdAccessibility = null;
@@ -376,6 +388,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         focusListeners.remove(listener);
     }
 
+    /// Scheduling policy shared with this window's popup surfaces.
+    public RenderExecutor renderExecutor() { return executor; }
+
     /// Writer of this window's logical commits.
     public UiRuntime runtime() {
         return ui;
@@ -413,7 +428,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Actual scheduling independence of this session.
     public PresentationCapabilities presentationCapabilities() {
-        if (mode == RenderThreadingMode.INLINE) return PresentationCapabilities.INLINE_ONLY;
+        if (executor.isInline()) return PresentationCapabilities.INLINE_ONLY;
         return presenter.supportsIndependentPresentation(surface) ? PresentationCapabilities.FULLY_INDEPENDENT
                 : PresentationCapabilities.DEDICATED_RASTER;
     }
@@ -554,7 +569,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 }
             }
         }
-        if (active && (ui.hasPendingWork() || mode == RenderThreadingMode.INLINE
+        if (active && (ui.hasPendingWork() || executor.isInline()
                 && pump.hasActiveCompositionWork(host.nanoTime()))) surface.requestWakeup();
         return result;
     }
@@ -565,7 +580,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         var popup = ownerWindow.createPopup(anchor, logicalSize);
         WindowHostSession child;
         try {
-            child = new WindowHostSession(host, ownerWindow, popup, new UiRuntime(), presenter, tracker, mode, controllerPolicy);
+            child = new WindowHostSession(host, ownerWindow, popup, new UiRuntime(), presenter,
+                    tracker, executor, controllerPolicy);
         } catch (RuntimeException | Error ex) {
             try (popup) {
                 throw ex;
@@ -918,7 +934,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             long before = ui.commitVersion();
             if (ui.hasPendingWork()) {
                 commit();
-            } else if (mode == RenderThreadingMode.INLINE && pump.hasActiveCompositionWork(host.nanoTime())) {
+            } else if (executor.isInline() && pump.hasActiveCompositionWork(host.nanoTime())) {
                 pump.tickComposition(host.nanoTime());
                 if (pump.hasActiveCompositionWork(host.nanoTime())) surface.requestWakeup();
                 return;

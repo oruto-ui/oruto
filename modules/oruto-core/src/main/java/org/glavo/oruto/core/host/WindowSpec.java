@@ -39,6 +39,8 @@ public final class WindowSpec {
     private @Nullable Function<WindowSurface, SurfacePresenter> presenterFactory;
     /// Optional per-window render threading mode override.
     private @Nullable RenderThreadingMode mode;
+    /// Explicit scheduling override.
+    private @Nullable RenderExecutor executor;
     /// Optional veto guard consulted before closing from a user close request.
     private @Nullable BooleanSupplier closeGuard;
     /// Optional setup hook invoked after creating the session and before mounting the root widget.
@@ -115,6 +117,12 @@ public final class WindowSpec {
         return this;
     }
 
+    /// Overrides the threading mode for this window and its popups.
+    public WindowSpec renderExecutor(@Nullable RenderExecutor executor) {
+        this.executor = executor;
+        return this;
+    }
+
     /// Overrides the manager's default render threading mode for this window.
     public WindowSpec renderThreadingMode(@Nullable RenderThreadingMode mode) {
         this.mode = mode;
@@ -132,6 +140,9 @@ public final class WindowSpec {
         this.createdHook = setup;
         return this;
     }
+
+    /// Returns the executor override, if any.
+    public @Nullable RenderExecutor renderExecutor() { return executor; }
 
     /// Window creation descriptor.
     public WindowDescriptor descriptor() { return descriptor; }
