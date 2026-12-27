@@ -78,7 +78,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Spectrum 2 desktop application shell hosting the 9-room Oruto Gallery showcase.
+/// Spectrum 2 desktop application shell hosting the Oruto Gallery showcase.
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class OrutoShowcase {
@@ -421,7 +421,10 @@ public final class OrutoShowcase {
                 loaded -> chooseFontFile(window, session, jobs, fonts, loaded));
         var desktop = new GalleryShell.DesktopActions(tools, host.eventLoop()::requestExit,
                 () -> exportPdfAsync(window, session, jobs, fonts, imageStore),
-                owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)), OrutoGalleryMain::probeMpv);
+                owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)), OrutoGalleryMain::probeMpv,
+                state.interactive && !state.mirroring && host.queryCapability(RemoteEndpointCapability.class) == null
+                        && window.queryCapability(NativeHandleCapability.class) != null
+                        ? OrutoGalleryMain.nativeShell() : null);
         var renderers = new GalleryShell.Renderers(this::effectiveOptions, option -> {
             var result = switchTo(session, option.id());
             session.runtime().runEventBatch(() -> reportSwitch(option, result));

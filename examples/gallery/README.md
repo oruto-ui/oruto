@@ -13,6 +13,16 @@ Refreshing the readout itself can add one UI commit per second.
 the spinner and moving button can keep moving throughout the stall. Inline backends, including browser-local
 Wasm, pause with the UI. The regular desktop launch keeps its inline scheduling default.
 
+## Terminal
+
+Open **Terminal** and type `help` for the offline command list. Try `progress 75` to update the header,
+`styles` for colored underlines and `chart` for box drawing. Ctrl/Cmd-click the link printed by `links` to
+preview its destination. Switching palettes keeps the scrollback.
+
+On a supported local desktop, **Native shell (PTY)** starts a real shell with your account's permissions.
+Returning to **Demo shell** or leaving the room closes the process. Browser sessions, mirrored windows and
+headless previews only offer the offline demo.
+
 ## Browser-Local WebAssembly
 
 GraalVM Web Image compiles the gallery into WasmGC and a JavaScript launcher so input, layout, text shaping, and rendering run locally in the browser from a static HTTP server.
@@ -28,7 +38,7 @@ jwebserver -p 8000 -d "$PWD/examples/gallery/build/web"
 
 Open [localhost:8000](http://localhost:8000/) in a desktop browser supporting WasmGC and WebAssembly exception handling (viewport ≥ 980 × 600 CSS px). Serve `build/web` over HTTPS or localhost with `.js.wasm` as `application/wasm` and JS modules as `text/javascript`.
 
-Desktop and Wasm share the same nine rooms, menus, command palette (`Ctrl+K`), navigation, theme/density switcher, and language selector (**View → Language → Automatic (System)** follows the browser). Desktop-only OS integrations (separate inspector windows, screen capture, system tray) are unavailable in Wasm. In the browser, **Code Editor**, **Graphics & Motion**, and **Charts** use local file pickers/drag-and-drop and downloads (with uncompressed PDF exports), **WebView & Hybrid** uses a sandboxed iframe alongside the composited OSR demo, and `WasmCanvas` projects a visually clipped ARIA DOM tree (`aria-owns` / `aria-activedescendant`) for accessibility.
+Desktop and Wasm share the same eleven rooms, menus, command palette (`Ctrl+K`), navigation, theme/density switcher, and language selector (**View → Language → Automatic (System)** follows the browser). Desktop-only OS integrations (separate inspector windows, screen capture, system tray) are unavailable in Wasm. In the browser, **Code Editor**, **Graphics & Motion**, and **Charts** use local file pickers/drag-and-drop and downloads (with uncompressed PDF exports), **WebView & Hybrid** uses a sandboxed iframe alongside the composited OSR demo, and `WasmCanvas` projects a visually clipped ARIA DOM tree (`aria-owns` / `aria-activedescendant`) for accessibility.
 
 ### Build Options
 

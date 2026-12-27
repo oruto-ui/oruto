@@ -83,7 +83,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     /// Actions that need a native application window or a desktop file system.
     @NotNullByDefault
     record DesktopActions(@Nullable DevToolsSession tools, Runnable quit, Runnable exportPdf,
-                          Consumer<Widget> summary, Function<String, MediaPage.Probe> probe) {}
+                          Consumer<Widget> summary, Function<String, MediaPage.Probe> probe,
+                          @Nullable TerminalPage.Launcher terminal) {}
 
     /// Initial text, writing mode and theme shared by hosted windows.
     static Environment environment(GalleryState state, DemoFonts fonts) {
@@ -268,11 +269,13 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 case GalleryState.PAGE_DESKTOP -> DesktopPage.build(state, utility, window);
                 case GalleryState.PAGE_MEDIA -> new MediaPage(state, host, window,
                         desktop == null || "web".equals(host.name()) ? null : desktop.probe());
+                case GalleryState.PAGE_TERMINAL -> new TerminalPage(state,
+                        desktop == null ? null : desktop.terminal());
                 case GalleryState.PAGE_CHARTS -> ChartsPage.build(state, exportChart);
                 default -> OverviewPage.build(state, state::selectLanguage, activeFontPicker, fontOpener);
             };
             if (current == GalleryState.PAGE_COLLECTIONS || current == GalleryState.PAGE_EDITOR
-                    || current == GalleryState.PAGE_WEBVIEW) {
+                    || current == GalleryState.PAGE_WEBVIEW || current == GalleryState.PAGE_TERMINAL) {
                 return content;
             }
             var scroll = ScrollView.of(Box.create().style(s -> s.paddingInline(28f).paddingBlock(22f)).child(content));
@@ -517,7 +520,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                         new NavSpec(GalleryState.PAGE_WEBVIEW, GalleryIcons.Icon.WEBVIEW, m.navWebview()),
                         new NavSpec(GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP, m.navDesktop()),
                         new NavSpec(GalleryState.PAGE_MEDIA, GalleryIcons.Icon.PLAY, m.navMedia()),
-                        new NavSpec(GalleryState.PAGE_CHARTS, GalleryIcons.Icon.CHARTS, m.navCharts()))));
+                        new NavSpec(GalleryState.PAGE_CHARTS, GalleryIcons.Icon.CHARTS, m.navCharts()),
+                        new NavSpec(GalleryState.PAGE_TERMINAL, GalleryIcons.Icon.TERMINAL, m.navTerminal()))));
 
         var navScroll = state.vertical()
                 ? ScrollView.of(navContent).fitHeight(true)
@@ -604,7 +608,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     private CommandPalette launcher(StudioMessages m, Runnable reset) {
         var commands = new ArrayList<CommandItem>();
         var pages = List.of(m.navOverview(), m.navControls(), m.navTypography(), m.navCollections(),
-                m.navEditor(), m.navGraphics(), m.navWebview(), m.navDesktop(), m.navCharts());
+                m.navEditor(), m.navGraphics(), m.navWebview(), m.navDesktop(), m.navCharts(),
+                m.navMedia(), m.navTerminal());
         for (int i = 0; i < pages.size(); i++) {
             int page = i;
             commands.add(CommandItem.of("page-" + page, pages.get(page), () -> state.page.set(page))

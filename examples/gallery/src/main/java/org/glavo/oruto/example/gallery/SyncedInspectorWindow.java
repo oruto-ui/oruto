@@ -80,7 +80,8 @@ final class SyncedInspectorWindow {
     private static Widget pageCard(GalleryState state, StudioMessages m) {
         var names = List.of(
                 m.navOverview(), m.navControls(), m.navTypography(), m.navCollections(),
-                m.navEditor(), m.navGraphics(), m.navWebview(), m.navDesktop(), m.navCharts());
+                m.navEditor(), m.navGraphics(), m.navWebview(), m.navDesktop(), m.navCharts(),
+                m.navMedia(), m.navTerminal());
         var rows = new ArrayList<Widget>();
         for (int row = 0; row < names.size(); row += 2) {
             var pair = new ArrayList<Widget>(2);

@@ -51,7 +51,7 @@ final class GalleryIcons {
         }
     }
 
-    /// Icon identifiers matching the nine gallery pages and shared toolbar actions.
+    /// Icon identifiers matching the gallery pages and shared toolbar actions.
     enum Icon {
         /// Dashboard grid icon for Overview.
         OVERVIEW,
@@ -71,6 +71,8 @@ final class GalleryIcons {
         DESKTOP,
         /// Bar and trend line icon for Interactive Charts.
         CHARTS,
+        /// Command prompt and cursor.
+        TERMINAL,
         /// Play triangle glyph.
         PLAY,
         /// Pause bars glyph.
@@ -172,6 +174,16 @@ final class GalleryIcons {
                     var p = Path.builder();
                     p.moveTo(5.5f, 13.5f); p.lineTo(10.5f, 13.5f);
                     p.moveTo(8f, 11f); p.lineTo(8f, 13.5f);
+                    c.strokePath(p.build(), stroke, brush);
+                }
+                case TERMINAL -> {
+                    c.strokeRoundedRect(RoundedRect.of(1.5f, 2.5f, 13f, 11f, 1.5f), strokeWidth, brush);
+                    var p = Path.builder();
+                    p.moveTo(4f, 5.5f);
+                    p.lineTo(6.5f, 8f);
+                    p.lineTo(4f, 10.5f);
+                    p.moveTo(8f, 10.5f);
+                    p.lineTo(12f, 10.5f);
                     c.strokePath(p.build(), stroke, brush);
                 }
                 case CHARTS -> {

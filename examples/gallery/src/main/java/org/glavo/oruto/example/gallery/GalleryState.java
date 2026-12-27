@@ -61,8 +61,10 @@ final class GalleryState {
     static final int PAGE_CHARTS = 8;
     /// Interactive media player and backend selection.
     static final int PAGE_MEDIA = 9;
+    /// Portable terminal and optional desktop shell.
+    static final int PAGE_TERMINAL = 10;
     /// Number of workspace pages.
-    static final int PAGE_COUNT = 10;
+    static final int PAGE_COUNT = 11;
 
     /// Number of deterministically generated virtualized catalog entries.
     static final int CATALOG_SIZE = 25_000;

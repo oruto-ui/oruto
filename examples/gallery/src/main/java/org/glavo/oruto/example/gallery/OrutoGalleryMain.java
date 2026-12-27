@@ -8,6 +8,8 @@ import org.glavo.oruto.spi.gpu.GpuHalProvider;
 import org.glavo.oruto.spi.host.PlatformHostKind;
 import org.glavo.oruto.spi.host.PlatformHostProvider;
 import org.glavo.oruto.spi.host.RemoteEndpointCapability;
+import org.glavo.oruto.terminal.TerminalSession;
+import org.glavo.oruto.terminal.spi.TerminalPtyConfig;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -26,6 +28,11 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class OrutoGalleryMain {
+    /// Offers an explicit launch action only when the optional desktop provider is available.
+    static @Nullable TerminalPage.Launcher nativeShell() {
+        return TerminalSession.isPtyAvailable() ? () -> TerminalSession.spawnPty(new TerminalPtyConfig()) : null;
+    }
+
     /// Applies a desktop library preference only after successful client initialization.
     static MediaPage.Probe probeMpv(String path) {
         try {
@@ -77,7 +84,7 @@ public final class OrutoGalleryMain {
               --preview=<file>                 Save a PNG preview and exit.
               --export-pdf=<file>              Save a PDF and exit. Use --platform=headless
                                                to export without a display.
-              --preview-page=<index>           Zero-based gallery page (default 0, Media 9).
+              --preview-page=<index>           Zero-based gallery page (default 0, Media 9, Terminal 10).
               --preview-theme=<theme>          light, dark, or high-contrast.
               --preview-font=<family>          UI font family for the export.
 
