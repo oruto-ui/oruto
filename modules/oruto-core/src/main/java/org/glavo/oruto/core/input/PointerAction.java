@@ -19,5 +19,9 @@ public enum PointerAction {
     /// Hover left the surface.
     LEAVE,
     /// Direct or momentum scroll.
-    SCROLL
+    SCROLL,
+    /// Native incremental magnification about the pointer.
+    MAGNIFY,
+    /// Native clockwise screen-space rotation about the pointer.
+    ROTATE
 }

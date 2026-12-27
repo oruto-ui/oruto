@@ -219,14 +219,17 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
             case "close_request" -> events.onCloseRequested();
             case "pointer" -> {
                 var action = HostPointerAction.valueOf(m.text("action", "MOVE"));
-                boolean scroll = action == HostPointerAction.SCROLL;
+                boolean scroll = action == HostPointerAction.SCROLL
+                        || action == HostPointerAction.MAGNIFY || action == HostPointerAction.ROTATE;
                 var event = new HostPointerEvent(host.pointer(peer, m), HostPointerKind.valueOf(m.text("kind", "MOUSE")),
                         action, m.coordinate("x", 0), m.coordinate("y", 0), m.coordinate("scrollDeltaX", 0),
                         m.coordinate("scrollDeltaY", 0), m.integer("button"), m.integer("buttonsMask"),
                         m.integer("modifiersMask"), host.nanoTime(),
                         scroll ? HostScrollSource.valueOf(m.text("scrollSource", "UNKNOWN")) : HostScrollSource.UNKNOWN,
                         scroll ? HostScrollPhase.valueOf(m.text("scrollPhase", "NONE")) : HostScrollPhase.NONE,
-                        scroll && m.flag("preciseScroll"), scroll && m.flag("momentumScroll"));
+                        scroll && m.flag("preciseScroll"), scroll && m.flag("momentumScroll"),
+                        scroll ? m.coordinate("gestureScale", 1) : 1,
+                        scroll ? m.coordinate("gestureRotationRadians", 0) : 0);
                 host.track(peer, this, events, event);
                 events.onPointerEvent(event);
             }

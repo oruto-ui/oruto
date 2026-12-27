@@ -144,6 +144,8 @@ final class MacosInput {
             var action = switch (name) {
                 case "mouseEntered:" -> HostPointerAction.ENTER;
                 case "mouseExited:" -> HostPointerAction.LEAVE;
+                case "magnifyWithEvent:" -> HostPointerAction.MAGNIFY;
+                case "rotateWithEvent:" -> HostPointerAction.ROTATE;
                 case "scrollWheel:" -> HostPointerAction.SCROLL;
                 default -> name.endsWith("Down:") ? HostPointerAction.DOWN :
                         name.endsWith("Up:") ? HostPointerAction.UP : HostPointerAction.MOVE;
@@ -160,7 +162,14 @@ final class MacosInput {
                     1<<(int)number(event,"buttonNumber") : 0;
             int buttons = (int) number(cls("NSEvent"), "pressedMouseButtons");
             int modifiers = MacosKeymap.modifiers(number(event, "modifierFlags"));
-            if (action == HostPointerAction.SCROLL) {
+            if (action == HostPointerAction.MAGNIFY || action == HostPointerAction.ROTATE) {
+                boolean magnify = action == HostPointerAction.MAGNIFY;
+                float scale = magnify ? (float) Math.clamp(1.0 + (double) msg("d", event, "magnification"), 0.05, 20.0) : 1f;
+                float rotation = magnify ? 0f : (float) -Math.toRadians(floatVal(event, "rotation"));
+                surface.listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y,
+                        0, 0, 0, buttons, modifiers, System.nanoTime(), HostScrollSource.TRACKPAD,
+                        MacosKeymap.scrollPhase((int) number(event, "phase")), true, false, scale, rotation));
+            } else if (action == HostPointerAction.SCROLL) {
                 boolean precise = flag(event, "hasPreciseScrollingDeltas");
                 int momentum = (int) number(event, "momentumPhase");
                 int phase = momentum != 0 ? momentum : (int) number(event, "phase");

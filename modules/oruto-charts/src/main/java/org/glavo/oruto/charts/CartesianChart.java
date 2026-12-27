@@ -5,6 +5,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.charts.scale.AxisRange;
+import org.glavo.oruto.charts.scale.AxisSpec;
 import org.glavo.oruto.charts.scale.YAxisSlot;
 import org.glavo.oruto.charts.trace.AreaTrace;
 import org.glavo.oruto.charts.trace.BarTrace;
@@ -22,7 +23,11 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerCaptureMode;
 import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.input.ScaleGestureRecognizer;
+import org.glavo.oruto.core.input.ScaleUpdateEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
@@ -120,6 +125,12 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         this.hiddenTraces = Signal.of(modelSource.peek().initialHiddenTraceIds());
         focusable(true);
         style(s -> s.cursor(CursorShape.CROSSHAIR));
+        addGestureRecognizer(ScaleGestureRecognizer.builder()
+                .pointerFilter(e -> e.kind() == PointerKind.TOUCH)
+                .canStart(e -> insidePlot(e.focalPointX(), e.focalPointY()))
+                .onStart(e -> clicks.reset())
+                .onUpdate(this::scalePlot)
+                .onEnd(e -> repaintInteraction()).build());
         onPointer(EventPhase.AT_TARGET, this::handlePointer);
         onKey(EventPhase.AT_TARGET, this::handleKey);
     }
@@ -431,6 +442,8 @@ public final class CartesianChart extends Widget implements OverlayPainter {
             }
             case DOWN -> {
                 runtime().focusManager().requestFocus(new FocusTarget(this), FocusOrigin.POINTER);
+                // The first touch retains its interruptible capture until the pinch wins.
+                if (dragPointerId >= 0) return;
                 // 1. Check ModeBar buttons.
                 int btnIdx = findModeBarButton(layout, lx, ly);
                 if (btnIdx >= 0) {
@@ -461,7 +474,8 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                     panStartY = layout.yRange;
                     panStartY2 = layout.y2Range;
                     activeBoxZoom = null;
-                    runtime().inputDispatcher().setPointerCapture(dragPointerId, this, null);
+                    runtime().inputDispatcher().setPointerCapture(dragPointerId, this, null,
+                            e.kind() == PointerKind.TOUCH ? PointerCaptureMode.INTERRUPTIBLE : PointerCaptureMode.EXCLUSIVE);
                     cx.stopPropagation();
                 }
             }
@@ -484,17 +498,19 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                 cx.stopPropagation();
             }
             case CANCEL -> {
-                if (dragPointerId == e.pointerId()) {
-                    runtime().inputDispatcher().releasePointerCapture(dragPointerId);
-                    dragPointerId = -1;
-                }
+                if (dragPointerId != e.pointerId()) return;
+                runtime().inputDispatcher().releasePointerCapture(dragPointerId);
+                dragPointerId = -1;
                 activeBoxZoom = null;
                 panStartX = panStartY = panStartY2 = null;
-                // Removing a captured chart delivers CANCEL inside structural reconciliation.
-                switch (runtime().currentPhase()) {
-                    case IDLE, EVENT_BATCH, POST_COMMIT_EFFECTS -> markDirty(DirtyDomain.PAINT);
-                    default -> {}
-                }
+                clicks.reset();
+                repaintInteraction();
+            }
+            case MAGNIFY -> {
+                if (!layout.plotRect.contains(lx, ly) || e.gestureScale() == 1f) return;
+                zoomAroundPoint(layout, lx, ly, 1.0 / e.gestureScale());
+                cx.preventDefault();
+                cx.stopPropagation();
             }
             case SCROLL -> {
                 if (!layout.plotRect.contains(lx, ly)) return;
@@ -628,39 +644,66 @@ public final class CartesianChart extends Widget implements OverlayPainter {
 
     /// Zooms X, primary Y, and optional secondary Y around pixel anchor {@code (px, py)}.
     private void zoomAroundPoint(ChartLayout layout, float px, float py, double factor) {
-        double anchorX = layout.screenToX(px);
-        double anchorY = layout.screenToY(py, org.glavo.oruto.charts.scale.YAxisSlot.PRIMARY);
-        AxisRange nx = layout.xSpec.scale().zoomRange(layout.xRange, anchorX, factor);
-        AxisRange ny = layout.ySpec.scale().zoomRange(layout.yRange, anchorY, factor);
-        @Nullable AxisRange ny2 = null;
-        if (layout.y2Range != null && layout.y2Spec != null) {
-            double anchorY2 = layout.screenToY(py, org.glavo.oruto.charts.scale.YAxisSlot.SECONDARY);
-            ny2 = layout.y2Spec.scale().zoomRange(layout.y2Range, anchorY2, factor);
-        }
-        @Nullable AxisRange finalY2 = ny2;
-        Signal.batch(() -> {
-            xRangeSignal.set(nx);
-            yRangeSignal.set(ny);
-            if (finalY2 != null) y2RangeSignal.set(finalY2);
-        });
-        markDirty(DirtyDomain.PAINT);
+        transformPlot(layout, px, py, 0, 0, factor);
     }
 
     /// Translates active ranges by normalized fractions of the current viewport span.
     private void panByFraction(ChartLayout layout, double dxNorm, double dyNorm) {
-        double effDx = layout.xSpec.inverted() ? -dxNorm : dxNorm;
-        double effDy = layout.ySpec.inverted() ? -dyNorm : dyNorm;
-        double effDy2 = layout.y2Spec != null && layout.y2Spec.inverted() ? -dyNorm : dyNorm;
-        AxisRange nx = layout.xSpec.scale().panNormalized(layout.xRange, effDx);
-        AxisRange ny = layout.ySpec.scale().panNormalized(layout.yRange, effDy);
-        @Nullable AxisRange ny2 = (layout.y2Range != null && layout.y2Spec != null)
-                ? layout.y2Spec.scale().panNormalized(layout.y2Range, effDy2) : null;
+        transformPlot(layout, 0, 0, dxNorm, dyNorm, 1);
+    }
+
+    /// Structural teardown already invalidates the old frame.
+    private void repaintInteraction() {
+        if (!isMounted()) return;
+        switch (runtime().currentPhase()) {
+            case IDLE, EVENT_BATCH, POST_COMMIT_EFFECTS -> markDirty(DirtyDomain.PAINT);
+            default -> {}
+        }
+    }
+
+    /// Checks the centroid in chart-local coordinates.
+    private boolean insidePlot(float x, float y) {
+        @Nullable var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
+        return lastLayout != null && bounds != null && lastLayout.plotRect.contains(x - bounds.x(), y - bounds.y());
+    }
+
+    /// Keeps the domain point under the moving centroid fixed to the fingers.
+    private void scalePlot(ScaleUpdateEvent event) {
+        @Nullable var layout = lastLayout;
+        @Nullable var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
+        if (layout == null || bounds == null || layout.plotRect.isEmpty()) return;
+        if (event.focalDeltaX() == 0 && event.focalDeltaY() == 0 && event.scaleDelta() == 1) return;
+        transformPlot(layout, event.focalPointX() - bounds.x(), event.focalPointY() - bounds.y(),
+                -event.focalDeltaX() / layout.plotRect.width(), event.focalDeltaY() / layout.plotRect.height(),
+                1.0 / event.scaleDelta());
+    }
+
+    /// Combines pan and zoom in one publication, including samples arriving before the next paint.
+    private void transformPlot(ChartLayout layout, float px, float py, double dx, double dy, double factor) {
+        var plot = layout.plotRect;
+        if (plot.isEmpty()) return;
+        double x = (px - plot.x()) / plot.width();
+        double y = (plot.maxY() - py) / plot.height();
+        var nx = transformAxis(layout.xSpec, Objects.requireNonNullElse(xRangeSignal.peek(), layout.xRange), x, dx, factor);
+        var ny = transformAxis(layout.ySpec, Objects.requireNonNullElse(yRangeSignal.peek(), layout.yRange), y, dy, factor);
+        @Nullable var ny2 = layout.y2Range != null && layout.y2Spec != null
+                ? transformAxis(layout.y2Spec, Objects.requireNonNullElse(y2RangeSignal.peek(), layout.y2Range), y, dy, factor)
+                : null;
         Signal.batch(() -> {
             xRangeSignal.set(nx);
             yRangeSignal.set(ny);
             if (ny2 != null) y2RangeSignal.set(ny2);
         });
         markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Translates first, then zooms about the new focal point in the scale's visual space.
+    private static AxisRange transformAxis(AxisSpec spec, AxisRange range, double focal, double delta, double factor) {
+        var scale = spec.scale();
+        if (delta != 0) range = scale.panNormalized(range, spec.inverted() ? -delta : delta);
+        if (factor == 1) return range;
+        double anchor = scale.fromNormalized(spec.inverted() ? 1 - focal : focal, range);
+        return scale.zoomRange(range, anchor, factor);
     }
 
     /// Handles single-click visibility toggle and double-click trace isolation/restore in the legend.

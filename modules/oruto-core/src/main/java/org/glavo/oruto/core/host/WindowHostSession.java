@@ -622,7 +622,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 ScrollPhase.valueOf(event.scrollPhase().name()), event.preciseScroll(), event.momentumScroll(),
                 event.button(), event.buttonsMask(),
                 event.modifiersMask(), event.timestampNanos(), surface.surfaceGeneration(), version,
-                0, hits == null ? 0 : hits.scrollEpoch());
+                0, hits == null ? 0 : hits.scrollEpoch(), event.gestureScale(), event.gestureRotationRadians());
         input(() -> {
             if (action == PointerAction.DOWN && !popups.isEmpty()) {
                 for (var child : List.copyOf(popups)) child.close();

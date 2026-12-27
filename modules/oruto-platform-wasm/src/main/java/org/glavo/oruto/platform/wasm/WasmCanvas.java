@@ -230,7 +230,8 @@ public final class WasmCanvas implements AutoCloseable {
                     event.get("text", String.class));
             case "pointer" -> {
                 var action = HostPointerAction.valueOf(event.get("action", String.class));
-                boolean scroll = action == HostPointerAction.SCROLL;
+                boolean scroll = action == HostPointerAction.SCROLL
+                        || action == HostPointerAction.MAGNIFY || action == HostPointerAction.ROTATE;
                 window.pointer(new HostPointerEvent(event.get("id", Integer.class),
                         HostPointerKind.valueOf(event.get("kind", String.class)), action,
                         event.get("x", Float.class), event.get("y", Float.class),
@@ -242,7 +243,10 @@ public final class WasmCanvas implements AutoCloseable {
                         scroll && JSObject.hasOwn(event, "scrollPhase")
                                 ? HostScrollPhase.valueOf(event.get("scrollPhase", String.class)) : HostScrollPhase.NONE,
                         scroll && JSObject.hasOwn(event, "preciseScroll") && event.get("preciseScroll", Boolean.class),
-                        scroll && JSObject.hasOwn(event, "momentumScroll") && event.get("momentumScroll", Boolean.class)));
+                        scroll && JSObject.hasOwn(event, "momentumScroll") && event.get("momentumScroll", Boolean.class),
+                        scroll && JSObject.hasOwn(event, "gestureScale") ? event.get("gestureScale", Float.class) : 1f,
+                        scroll && JSObject.hasOwn(event, "gestureRotationRadians")
+                                ? event.get("gestureRotationRadians", Float.class) : 0f));
             }
             case "key" -> {
                 String text = event.get("text", String.class);
@@ -491,7 +495,16 @@ public final class WasmCanvas implements AutoCloseable {
                     dx: (e.deltaX || 0) * factor, dy: (e.deltaY || 0) * factor,
                     button: e.type === "pointerdown" || e.type === "pointerup" ? ([1, 4, 2, 8, 16][e.button] ?? 0) : 0,
                     buttons: e.buttons, modifiers: modifiers(e)};
-                if (e.type === "wheel") {
+                if (e.type === "wheel" && e.ctrlKey) {
+                    event.action = "MAGNIFY";
+                    event.dx = event.dy = 0;
+                    event.gestureScale = Math.max(0.25, Math.min(4, Math.exp(-e.deltaY * factor * 0.01)));
+                    event.gestureRotationRadians = 0;
+                    event.scrollSource = "TRACKPAD";
+                    event.scrollPhase = "CHANGED";
+                    event.preciseScroll = true;
+                    event.momentumScroll = false;
+                } else if (e.type === "wheel") {
                     event.scrollSource = e.deltaMode === 0 ? "UNKNOWN" : "WHEEL";
                     event.preciseScroll = e.deltaMode === 0;
                     event.scrollPhase = "NONE";

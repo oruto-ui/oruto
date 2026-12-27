@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 
@@ -117,7 +118,106 @@ public final class GestureArenaManager {
         if (arena.state != GestureArenaState.OPEN) return;
         arena.state = GestureArenaState.PENDING;
         arena.validate();
+        // Raw DOWN decisions must be final before an older winner can be displaced.
+        if (exclusiveOwner == null) {
+            for (int i = 0; i < arena.members.size() && arena.state == GestureArenaState.PENDING; i++) {
+                var entry = arena.members.get(i);
+                if (entry.isActive() && entry.recognizer instanceof ScaleGestureRecognizer scale) {
+                    scale.tryUpgrade(entry, this);
+                }
+            }
+        }
         arena.settle();
+    }
+
+    /// Checks identity as well as the physical contact, which may already have been reused.
+    private boolean claimable(Entry entry) {
+        var arena = entry.arena;
+        return entry.isActive() && !arena.up && !arena.cancelling && !runtime.isClosed()
+                && find(arena.pointerId) == arena && arena.surfaceGeneration == runtime.surfaceGeneration()
+                && (arena.state == GestureArenaState.PENDING || arena.state == GestureArenaState.ACTIVE)
+                && !entry.invalid();
+    }
+
+    /// Reserves a whole group before any rejection, capture or acceptance callback runs.
+    boolean tryClaimAll(List<GestureArenaEntry> entries) {
+        runtime.checkThread();
+        if (entries.isEmpty()) return false;
+        var first = (Entry) entries.getFirst();
+        var pending = new ArrayList<Entry>(entries.size());
+        boolean committed = false;
+        try {
+            for (var handle : entries) {
+                var entry = (Entry) handle;
+                if (entry.owner != first.owner || entry.recognizer != first.recognizer || !claimable(entry)) return false;
+                if (entry.arena.state == GestureArenaState.PENDING) pending.add(entry);
+            }
+            for (var entry : pending) entry.arena.reserve(entry);
+            for (var entry : pending) {
+                if (!claimable(entry)) return false;
+                entry.arena.publish(entry);
+            }
+            for (var handle : entries) {
+                if (!claimable((Entry) handle)) return false;
+            }
+            committed = true;
+            return true;
+        } finally {
+            if (!committed) {
+                for (var handle : entries) {
+                    var entry = (Entry) handle;
+                    if (entry.state() == GestureArenaState.ACTIVE) entry.arena.end();
+                    else if (entry.isActive()) entry.resolve(GestureDisposition.REJECTED);
+                }
+            }
+        }
+    }
+
+    /// Only an explicitly cooperative descendant on the same surface can yield.
+    private boolean mayUpgrade(Entry arriving, PointerArena arena) {
+        @Nullable var winner = arena.winner;
+        if (winner == null || winner.recognizer == arriving.recognizer || !claimable(winner)
+                || arena.surfaceGeneration != arriving.surfaceGeneration()
+                || arena.last.action() == PointerAction.UP || !winner.recognizer.allowsMultiPointerTakeover()) return false;
+        for (@Nullable Widget w = winner.owner; w != null; w = w.parent()) {
+            if (w == arriving.owner) return true;
+        }
+        return false;
+    }
+
+    /// Finds the latest eligible contact without retaining rejected scale entries.
+    @Nullable PointerEvent upgradeCandidate(GestureArenaEntry arrivingEntry) {
+        var arriving = (Entry) arrivingEntry;
+        for (int i = arenas.size() - 1; i >= 0; i--) {
+            var arena = arenas.get(i);
+            if (mayUpgrade(arriving, arena)
+                    && arriving.recognizer.acceptsPointerDown(arena.down, arriving.owner, arriving.part)) {
+                return arena.last;
+            }
+        }
+        return null;
+    }
+
+    /// Replaces a consenting winner without reopening the stream to ordinary recognizers.
+    @Nullable GestureArenaEntry tryUpgradeActivePointer(GestureArenaEntry arrivingEntry, int activePointerId) {
+        runtime.checkThread();
+        var arriving = (Entry) arrivingEntry;
+        @Nullable var arena = find(activePointerId);
+        if (arena == null || !claimable(arriving) || !mayUpgrade(arriving, arena)) return null;
+        var old = Objects.requireNonNull(arena.winner);
+        var replacement = new Entry(arena, arriving.recognizer, arriving.owner, arriving.part);
+        arena.reserve(replacement);
+        @Nullable var capture = dispatcher.capturedTarget(activePointerId);
+        if (capture != null && capture.widget() == old.owner) dispatcher.releasePointerCapture(activePointerId);
+        try {
+            old.recognizer.onEnded(old);
+        } catch (RuntimeException | Error failure) {
+            arena.end();
+            throw failure;
+        }
+        if (claimable(replacement) && claimable(arriving)) return replacement;
+        arena.end();
+        return null;
     }
 
     /// Only the exclusive receiver's own recognizers may remain.
@@ -138,6 +238,7 @@ public final class GestureArenaManager {
             return false;
         }
         if (arena.up) return false;
+        arena.last = event;
         arena.cancelling = event.action() == PointerAction.CANCEL;
         arena.validate();
         if (arena.winner != null) {
@@ -221,6 +322,10 @@ public final class GestureArenaManager {
         final long sequence = nextSequence++;
         /// Presentation lifetime at press time.
         final long surfaceGeneration;
+        /// Original sample for device filtering during a cooperative upgrade.
+        final PointerEvent down;
+        /// Most recent contact coordinates, including movement since the first victory.
+        PointerEvent last;
         /// Stable slots allow callbacks to withdraw themselves or peers during delivery.
         final ArrayList<Entry> members = new ArrayList<>();
         /// Shared phase of live entries.
@@ -236,6 +341,7 @@ public final class GestureArenaManager {
 
         /// Starts enrollment for a single contact.
         PointerArena(PointerEvent down) {
+            this.down = last = down;
             pointerId = down.pointerId();
             surfaceGeneration = down.surfaceGeneration();
         }
@@ -312,8 +418,18 @@ public final class GestureArenaManager {
                 rejectMatching(Entry::invalid);
                 return;
             }
+            reserve(entry);
+            publish(entry);
+        }
+
+        /// Makes competing handles inert without calling user code.
+        void reserve(Entry entry) {
             winner = entry;
             state = GestureArenaState.ACTIVE;
+        }
+
+        /// Completes delivery after every participating arena has reserved its winner.
+        void publish(Entry entry) {
             try {
                 try {
                     notifyRejected();

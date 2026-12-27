@@ -13,6 +13,10 @@ public interface GestureRecognizer {
     /// Higher priorities win ties. Equal priorities follow target-first enrollment order.
     default int priority() { return 0; }
 
+    /// Allows an active single-pointer gesture to yield to a combined gesture on
+    /// the same widget or an ancestor. The previous entry ends before handoff.
+    default boolean allowsMultiPointerTakeover() { return false; }
+
     /// Filters presses before creating an entry.
     default boolean acceptsPointerDown(PointerEvent down, Widget owner, @Nullable PartId partId) { return true; }
 

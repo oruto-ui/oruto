@@ -122,7 +122,7 @@ final class MacosClasses {
         methods(view,"vpp","unmarkText viewDidChangeEffectiveAppearance");
         methods(view,"vppp","mouseDown: mouseUp: mouseMoved: mouseDragged: rightMouseDown: rightMouseUp: "
                 + "rightMouseDragged: otherMouseDown: otherMouseUp: otherMouseDragged: mouseEntered: mouseExited: "
-                + "scrollWheel: keyDown: keyUp: flagsChanged: doCommandBySelector: draggingExited: "
+                + "scrollWheel: magnifyWithEvent: rotateWithEvent: keyDown: keyUp: flagsChanged: doCommandBySelector: draggingExited: "
                 + "copy: cut: paste: selectAll: appearanceChanged:");
         methods(view,"vpppNN","setMarkedText:selectedRange:replacementRange:");
         methods(view,"vpppN","insertText:replacementRange:");

@@ -399,9 +399,11 @@ public final class InputDispatcher {
     /// Resolves current hit geometry before applying capture and translucent pass-through.
     private boolean pointerEvent(PointerEvent event) {
         @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
-        @Nullable Capture active = capture(event.pointerId());
+        boolean transform = event.action() == PointerAction.MAGNIFY || event.action() == PointerAction.ROTATE;
+        @Nullable Capture active = transform ? null : capture(event.pointerId());
         if (frame == null || event.surfaceGeneration() != runtime.surfaceGeneration()
                 || event.surfaceGeneration() != frame.surfaceGeneration()) {
+            if (transform) return false;
             clicks.reset();
             lastClickPart = null;
             gestureArena.cancelPointer(event.pointerId());
@@ -412,6 +414,7 @@ public final class InputDispatcher {
         }
         if (event.presentedCommitVersion() > frame.commitVersion()
                 || active != null && event.presentedCommitVersion() < active.firstVersion) return false;
+        if (transform) return routeRawPointer(event, frame, null);
         int id = event.pointerId();
         if (event.action() == PointerAction.DOWN) {
             gestureArena.cancelPointer(id);
@@ -466,7 +469,8 @@ public final class InputDispatcher {
                 if (owner == null) overlay.onOutsidePress();
             }
         }
-        if (event.kind() != PointerKind.TOUCH) {
+        boolean transform = event.action() == PointerAction.MAGNIFY || event.action() == PointerAction.ROTATE;
+        if (!transform && event.kind() != PointerKind.TOUCH) {
             boolean leave = event.action() == PointerAction.LEAVE || event.action() == PointerAction.CANCEL;
             hover(!leave && index >= 0 ? frame.entries().get(index) : null);
         }
@@ -503,7 +507,7 @@ public final class InputDispatcher {
             }
             boolean stopped = routePointer(event, entry.widget(), entry.partId(), true, !passThrough);
             downPrevented |= lastPointerDefaultPrevented;
-            if (!passThrough || stopped || capture(event.pointerId()) != null
+            if (!passThrough || stopped || !transform && capture(event.pointerId()) != null
                     || frame.commitVersion() != event.presentedCommitVersion()) {
                 pointerFocusHandled = true;
                 break;

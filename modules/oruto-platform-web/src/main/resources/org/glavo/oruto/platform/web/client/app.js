@@ -103,19 +103,25 @@ function flushInput() {
 }
 
 function pointer(sample, id) {
-    if (sample.action !== "MOVE" && sample.action !== "SCROLL") {
+    const transform = sample.action === "MAGNIFY" || sample.action === "ROTATE";
+    const wheel = sample.action === "SCROLL";
+    if (sample.action !== "MOVE" && !wheel && !transform) {
         flushInput();
         send("pointer", sample, id);
         return;
     }
-    const wheel = sample.action === "SCROLL";
-    const key = id + "/" + (wheel ? "wheel" : sample.pointerId);
-    if (wheel && pending.has(key)) {
+    const key = id + "/" + (wheel || transform ? "gesture" : sample.pointerId);
+    if ((wheel || transform) && pending.has(key)) {
         const last = pending.get(key).sample;
-        if (sample.scrollSource === last.scrollSource && sample.scrollPhase === last.scrollPhase &&
-                sample.preciseScroll === last.preciseScroll && sample.momentumScroll === last.momentumScroll) {
-            sample.scrollDeltaX += last.scrollDeltaX;
-            sample.scrollDeltaY += last.scrollDeltaY;
+        if (sample.action === last.action && sample.scrollSource === last.scrollSource &&
+                sample.scrollPhase === last.scrollPhase && sample.preciseScroll === last.preciseScroll &&
+                sample.momentumScroll === last.momentumScroll) {
+            if (sample.action === "MAGNIFY") sample.gestureScale *= last.gestureScale;
+            else if (sample.action === "ROTATE") sample.gestureRotationRadians += last.gestureRotationRadians;
+            else {
+                sample.scrollDeltaX += last.scrollDeltaX;
+                sample.scrollDeltaY += last.scrollDeltaY;
+            }
         } else {
             flushInput();
         }
@@ -464,7 +470,16 @@ function register(id, canvas) {
                 button: action === "DOWN" || action === "UP" ? ([1, 4, 2, 8, 16][e.button] ?? 0) : 0,
                 buttonsMask: e.buttons, modifiersMask: modifiers(e)
             };
-            if (action === "SCROLL") {
+            if (action === "SCROLL" && e.ctrlKey) {
+                sample.action = "MAGNIFY";
+                sample.scrollDeltaX = sample.scrollDeltaY = 0;
+                sample.gestureScale = Math.max(0.25, Math.min(4, Math.exp(-e.deltaY * factor * 0.01)));
+                sample.gestureRotationRadians = 0;
+                sample.scrollSource = "TRACKPAD";
+                sample.scrollPhase = "CHANGED";
+                sample.preciseScroll = true;
+                sample.momentumScroll = false;
+            } else if (action === "SCROLL") {
                 sample.scrollSource = e.deltaMode === 0 ? "UNKNOWN" : "WHEEL";
                 sample.preciseScroll = e.deltaMode === 0;
                 sample.scrollPhase = "NONE";

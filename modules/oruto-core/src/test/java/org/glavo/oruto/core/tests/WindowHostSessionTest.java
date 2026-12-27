@@ -24,6 +24,7 @@ import org.glavo.oruto.spi.surface.HostPointerKind;
 import org.glavo.oruto.spi.surface.HostScrollPhase;
 import org.glavo.oruto.spi.surface.HostScrollSource;
 import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.ScrollPhase;
 import org.glavo.oruto.core.input.ScrollSource;
@@ -71,6 +72,24 @@ final class WindowHostSessionTest {
             assertEquals(ScrollPhase.NONE, legacy.scrollPhase());
             assertFalse(legacy.preciseScroll());
             assertFalse(legacy.momentumScroll());
+            assertEquals(1, legacy.gestureScale());
+            assertEquals(0, legacy.gestureRotationRadians());
+            for (var action : List.of(HostPointerAction.MAGNIFY, HostPointerAction.ROTATE)) {
+                float scale = action == HostPointerAction.MAGNIFY ? 1.5f : 1;
+                float radians = action == HostPointerAction.ROTATE ? -0.25f : 0;
+                host.listener().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action,
+                        50, 50, 0, 0, 0, 0, 0, host.nanoTime(), HostScrollSource.TRACKPAD, HostScrollPhase.CHANGED,
+                        true, false, scale, radians));
+                var gesture = received.getLast().snapshot().withPredictedScrollEpoch(13);
+                assertEquals(PointerAction.valueOf(action.name()), gesture.action());
+                assertEquals(ScrollSource.TRACKPAD, gesture.scrollSource());
+                assertEquals(ScrollPhase.CHANGED, gesture.scrollPhase());
+                assertEquals(scale, gesture.gestureScale());
+                assertEquals(radians, gesture.withScrollMetadata(ScrollSource.UNKNOWN, ScrollPhase.NONE, false, false)
+                        .gestureRotationRadians());
+            }
+            assertThrows(IllegalArgumentException.class, () -> sample.withGestureValues(0, 0));
+            assertThrows(IllegalArgumentException.class, () -> sample.withGestureValues(1, Float.NaN));
         }
     }
 

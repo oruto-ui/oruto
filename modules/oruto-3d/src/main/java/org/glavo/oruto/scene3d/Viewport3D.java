@@ -15,7 +15,11 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerCaptureMode;
 import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.input.ScaleGestureRecognizer;
+import org.glavo.oruto.core.input.ScaleUpdateEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
@@ -136,6 +140,13 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         this.sceneBuilder = sceneBuilder;
         this.orbitEnabled = orbitController != null;
         focusable(true);
+        if (orbitController != null) {
+            addGestureRecognizer(ScaleGestureRecognizer.builder()
+                    .pointerFilter(e -> e.kind() == PointerKind.TOUCH)
+                    .canStart(e -> zoomEnabled || panEnabled || orbitEnabled)
+                    .onStart(e -> clicks.reset())
+                    .onUpdate(this::transformCamera).build());
+        }
         onPointer(EventPhase.AT_TARGET, this::handlePointer);
         onKey(EventPhase.AT_TARGET, this::handleKey);
     }
@@ -406,6 +417,31 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         return MemorySegment.ofArray(pixels);
     }
 
+    /// Applies the enabled camera operations together for a single touch sample.
+    private void transformCamera(ScaleUpdateEvent event) {
+        if (orbitController == null) return;
+        @Nullable var hits = runtime().lastHitTestSnapshot();
+        @Nullable var entry = hits == null ? null : hits.entry(this, null);
+        if (entry == null || entry.worldBounds().isEmpty()) return;
+        var bounds = entry.worldBounds();
+        if (zoomEnabled && event.scaleDelta() != 1f) orbitController.zoom(1f / event.scaleDelta());
+        if (panEnabled && (event.focalDeltaX() != 0 || event.focalDeltaY() != 0)) {
+            orbitController.pan(event.focalDeltaX(), event.focalDeltaY(), bounds.width(), bounds.height());
+        }
+        if (orbitEnabled && event.rotationDeltaRadians() != 0) {
+            orbitController.azimuthRad(orbitController.azimuthRad() - event.rotationDeltaRadians());
+        }
+        cameraChanged();
+    }
+
+    /// Publishes a camera change and invalidates the cached scene.
+    private void cameraChanged() {
+        cameraVersion++;
+        watchedSceneReady = false;
+        notifyCameraChanged();
+        markDirty(DirtyDomain.PAINT);
+    }
+
     /// Handles orbit, pan, zoom, double-click reset, and primary click ray picking.
     private void handlePointer(RoutedEventContext<PointerEvent> cx) {
         var ev = cx.event();
@@ -426,7 +462,8 @@ public final class Viewport3D extends Widget implements OverlayPainter {
                 downY = ev.y();
                 lastX = ev.x();
                 lastY = ev.y();
-                dispatcher.setPointerCapture(dragPointer, this, null);
+                dispatcher.setPointerCapture(dragPointer, this, null,
+                        ev.kind() == PointerKind.TOUCH ? PointerCaptureMode.INTERRUPTIBLE : PointerCaptureMode.EXCLUSIVE);
                 cx.preventDefault();
                 cx.stopPropagation();
             }
@@ -442,16 +479,10 @@ public final class Viewport3D extends Widget implements OverlayPainter {
                 if (dragMoved && orbitController != null) {
                     if (dragPan && panEnabled) {
                         orbitController.pan(dx, dy, b.width(), b.height());
-                        cameraVersion++;
-                        watchedSceneReady = false;
-                        notifyCameraChanged();
-                        markDirty(DirtyDomain.PAINT);
+                        cameraChanged();
                     } else if (orbitEnabled) {
                         orbitController.orbit(dx, dy, 0.008f);
-                        cameraVersion++;
-                        watchedSceneReady = false;
-                        notifyCameraChanged();
-                        markDirty(DirtyDomain.PAINT);
+                        cameraChanged();
                     }
                 }
                 cx.preventDefault();
@@ -481,15 +512,25 @@ public final class Viewport3D extends Widget implements OverlayPainter {
                 dragPointer = -1;
                 dragMoved = false;
             }
+            case MAGNIFY, ROTATE -> {
+                if (orbitController == null) return;
+                if (ev.action() == PointerAction.MAGNIFY) {
+                    if (!zoomEnabled || ev.gestureScale() == 1f) return;
+                    orbitController.zoom(1f / ev.gestureScale());
+                } else {
+                    if (!orbitEnabled || ev.gestureRotationRadians() == 0f) return;
+                    orbitController.azimuthRad(orbitController.azimuthRad() - ev.gestureRotationRadians());
+                }
+                cameraChanged();
+                cx.preventDefault();
+                cx.stopPropagation();
+            }
             case SCROLL -> {
                 if (!zoomEnabled || orbitController == null) return;
                 float dy = ev.scrollDeltaY();
                 if (dy == 0f) return;
                 orbitController.zoom(dy > 0f ? 1.15f : (1f / 1.15f));
-                cameraVersion++;
-                watchedSceneReady = false;
-                notifyCameraChanged();
-                markDirty(DirtyDomain.PAINT);
+                cameraChanged();
                 cx.preventDefault();
                 cx.stopPropagation();
             }
@@ -543,10 +584,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
             }
         }
         if (handled) {
-            cameraVersion++;
-            watchedSceneReady = false;
-            notifyCameraChanged();
-            markDirty(DirtyDomain.PAINT);
+            cameraChanged();
             cx.preventDefault();
             cx.stopPropagation();
         }

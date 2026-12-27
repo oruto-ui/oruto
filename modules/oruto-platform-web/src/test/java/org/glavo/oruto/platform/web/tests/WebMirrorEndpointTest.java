@@ -144,6 +144,21 @@ final class WebMirrorEndpointTest {
                         assertEquals(HostScrollPhase.CHANGED, sample.get().scrollPhase());
                         assertTrue(sample.get().preciseScroll());
                         assertTrue(sample.get().momentumScroll());
+                        control.send("""
+                                {"type":"pointer","action":"MAGNIFY","pointerId":3,"x":20,"y":20,
+                                 "scrollSource":"TRACKPAD","scrollPhase":"CHANGED","preciseScroll":true,"gestureScale":1.5}
+                                """);
+                        until(host, () -> sample.get().action() == HostPointerAction.MAGNIFY);
+                        assertEquals(HostScrollSource.TRACKPAD, sample.get().scrollSource());
+                        assertEquals(HostScrollPhase.CHANGED, sample.get().scrollPhase());
+                        assertEquals(1.5f, sample.get().gestureScale());
+                        assertEquals(0, sample.get().gestureRotationRadians());
+                        control.send("""
+                                {"type":"pointer","action":"ROTATE","pointerId":3,"x":20,"y":20,"gestureRotationRadians":-0.25}
+                                """);
+                        until(host, () -> sample.get().action() == HostPointerAction.ROTATE);
+                        assertEquals(1, sample.get().gestureScale());
+                        assertEquals(-0.25f, sample.get().gestureRotationRadians());
                         assertEquals(SIZE, endpoint.mirrorSurface().metrics().logicalSize());
                         // A second viewer can force an additional full baseline before the click.
                         if (!ack(view)) assertTrue(ack(view));

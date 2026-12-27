@@ -33,6 +33,10 @@ public final class PointerEvent {
     private final boolean preciseScroll;
     /// Whether motion continues by inertia.
     private final boolean momentumScroll;
+    /// Multiplicative native zoom step.
+    private final float gestureScale;
+    /// Clockwise native rotation step in radians.
+    private final float gestureRotationRadians;
     /// Changed button, or zero.
     private final int button;
     /// Currently depressed buttons.
@@ -87,6 +91,23 @@ public final class PointerEvent {
                         ScrollSource scrollSource, ScrollPhase scrollPhase, boolean preciseScroll, boolean momentumScroll,
                         int button, int buttonsMask, int modifiersMask, long timestampNanos, long surfaceGeneration,
                         long presentedCommitVersion, long predictedScrollEpoch, long scrollEpoch) {
+        this(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
+                scrollSource, scrollPhase, preciseScroll, momentumScroll, button, buttonsMask, modifiersMask,
+                timestampNanos, surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch, 1f, 0f);
+    }
+
+    /// Includes a positive magnification factor and finite clockwise rotation.
+    public PointerEvent(int pointerId, PointerKind kind, StylusTool tool, PointerAction action,
+                        float x, float y, float pressure, float scrollDeltaX, float scrollDeltaY,
+                        ScrollSource scrollSource, ScrollPhase scrollPhase, boolean preciseScroll, boolean momentumScroll,
+                        int button, int buttonsMask, int modifiersMask, long timestampNanos, long surfaceGeneration,
+                        long presentedCommitVersion, long predictedScrollEpoch, long scrollEpoch,
+                        float gestureScale, float gestureRotationRadians) {
+        if (!Float.isFinite(gestureScale) || gestureScale <= 0 || !Float.isFinite(gestureRotationRadians)) {
+            throw new IllegalArgumentException("Invalid gesture transform");
+        }
+        this.gestureScale = gestureScale;
+        this.gestureRotationRadians = gestureRotationRadians;
         this.scrollSource = Objects.requireNonNull(scrollSource);
         this.scrollPhase = Objects.requireNonNull(scrollPhase);
         this.preciseScroll = preciseScroll;
@@ -222,18 +243,33 @@ public final class PointerEvent {
         return scrollEpoch;
     }
 
+    /// Multiplicative magnification about this sample's position, one for no zoom.
+    public float gestureScale() { return gestureScale; }
+
+    /// Clockwise incremental rotation in screen space.
+    public float gestureRotationRadians() { return gestureRotationRadians; }
+
+    /// Copies this sample with a new incremental transform.
+    public PointerEvent withGestureValues(float gestureScale, float gestureRotationRadians) {
+        return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
+                scrollSource, scrollPhase, preciseScroll, momentumScroll, button, buttonsMask, modifiersMask,
+                timestampNanos, surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch,
+                gestureScale, gestureRotationRadians);
+    }
+
     /// Copies this sample with new native scroll metadata.
     public PointerEvent withScrollMetadata(ScrollSource source, ScrollPhase phase, boolean precise, boolean momentum) {
         return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
                 source, phase, precise, momentum, button, buttonsMask, modifiersMask, timestampNanos,
-                surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch);
+                surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch,
+                gestureScale, gestureRotationRadians);
     }
 
     /// Copies this sample with the given prediction, retaining all device and presentation fields.
     public PointerEvent withPredictedScrollEpoch(long epoch) {
         return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
                 scrollSource, scrollPhase, preciseScroll, momentumScroll, button, buttonsMask, modifiersMask, timestampNanos,
-                surfaceGeneration, presentedCommitVersion, epoch, scrollEpoch);
+                surfaceGeneration, presentedCommitVersion, epoch, scrollEpoch, gestureScale, gestureRotationRadians);
     }
 
     /// Explicitly copies this sample for a deferred consumer.

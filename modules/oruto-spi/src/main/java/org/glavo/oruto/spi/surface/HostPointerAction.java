@@ -19,5 +19,9 @@ public enum HostPointerAction {
     /// Exit from the client area.
     LEAVE,
     /// Wheel or trackpad delta.
-    SCROLL
+    SCROLL,
+    /// Native incremental magnification about the pointer.
+    MAGNIFY,
+    /// Native clockwise screen-space rotation about the pointer.
+    ROTATE
 }
