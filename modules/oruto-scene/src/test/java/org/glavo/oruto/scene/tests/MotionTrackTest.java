@@ -117,6 +117,20 @@ final class MotionTrackTest {
         assertTrue(SceneDeltaEngine.diff(1, result, equivalent, List.of()).operations().isEmpty());
     }
 
+    /// Publication never exposes arrays borrowed by a subsequent render tick.
+    @Test void immutableCopy() {
+        var workspace = new EvaluatedPose.Workspace();
+        var table = motions(10);
+        var original = workspace.sample(table, 45_000_000);
+        var snapshot = original.copyImmutable();
+        assertSame(original, workspace.sample(table, 100_000_000));
+        assertFalse(snapshot.valuesEqual(original));
+        assertTrue(snapshot.valuesEqual(EvaluatedPose.sample(table, 45_000_000)));
+        assertTrue(snapshot.hasActiveAnimations());
+        assertFalse(snapshot.settled(0));
+        assertSame(EvaluatedPose.EMPTY, EvaluatedPose.EMPTY.copyImmutable());
+    }
+
     /// Exercises identical sample times and code paths during warmup and measurement.
     private static double sampleMany(EvaluatedPose.Workspace workspace, CompositionTrackTable table) {
         double checksum = 0;

@@ -105,6 +105,8 @@ final class FramePump implements AutoCloseable {
     private volatile boolean stopping;
     /// Latest successfully displayed commit, including after shutdown.
     private volatile long presented;
+    /// Published independently of the damage baseline, which may be discarded between frames.
+    private volatile PresentedVisualPose visualPose = PresentedVisualPose.EMPTY;
     /// Propagated on the next UI commit or during shutdown.
     private volatile @Nullable Throwable failure;
 
@@ -461,6 +463,11 @@ final class FramePump implements AutoCloseable {
                 retained = scratch;
                 scratch = old;
                 tracker.markFramePresented(consumer, pid);
+                if (!pose.isEmpty()) {
+                    visualPose = new PresentedVisualPose(scene.commitVersion(), pid, pose.copyImmutable());
+                } else if (visualPose != PresentedVisualPose.EMPTY) {
+                    visualPose = PresentedVisualPose.EMPTY;
+                }
                 presented = scene.commitVersion();
                 lastPresentationId = pid;
                 presentedFrameCount++;
@@ -549,6 +556,11 @@ final class FramePump implements AutoCloseable {
         }
     }
 
+    /// Returns a coherent commit, submission identity and pose for animated output.
+    PresentedVisualPose presentedVisualPose() {
+        return visualPose;
+    }
+
     /// Last confirmed visible version.
     long presented() {
         return presented;
@@ -584,6 +596,7 @@ final class FramePump implements AutoCloseable {
         } else if (channel != null) {
             stopPooled();
         }
+        visualPose = PresentedVisualPose.EMPTY;
         if (channel != null) channel.close();
         clearDamage();
         base = null;

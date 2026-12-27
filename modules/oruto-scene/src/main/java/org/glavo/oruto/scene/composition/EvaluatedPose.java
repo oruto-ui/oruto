@@ -39,6 +39,26 @@ public final class EvaluatedPose {
         opacity = new float[size];
     }
 
+    /// Detaches all channels from the alternating presentation workspaces.
+    private EvaluatedPose(EvaluatedPose source) {
+        slotIds = source.slotIds.clone();
+        kind = source.kind.clone();
+        settled = source.settled.clone();
+        m00 = source.m00.clone();
+        m01 = source.m01.clone();
+        m02 = source.m02.clone();
+        m10 = source.m10.clone();
+        m11 = source.m11.clone();
+        m12 = source.m12.clone();
+        opacity = source.opacity.clone();
+        active = source.active;
+    }
+
+    /// Returns a snapshot safe to publish after the sampling workspace is reused.
+    public EvaluatedPose copyImmutable() {
+        return isEmpty() ? EMPTY : new EvaluatedPose(this);
+    }
+
     /// Independently retained snapshot.
     public static EvaluatedPose sample(CompositionTrackTable table, long nowNanos) {
         return table.isEmpty() ? EMPTY : new EvaluatedPose(table.size()).evaluate(table, nowNanos, false);
