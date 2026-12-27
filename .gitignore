@@ -6,6 +6,7 @@ build/
 .kotlin
 hs_err_*.log
 replay_*.log
+/local/
 
 ### IntelliJ IDEA ###
 .idea/
