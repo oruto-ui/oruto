@@ -158,15 +158,23 @@ final class MacosInput {
             }
             int button = action==HostPointerAction.DOWN || action==HostPointerAction.UP ?
                     1<<(int)number(event,"buttonNumber") : 0;
-            float dx=0,dy=0;
-            if (action==HostPointerAction.SCROLL) {
-                float scale = flag(event,"hasPreciseScrollingDeltas") ? -1 : -40;
-                dx=scale*(float)(double)msg("d",event,"scrollingDeltaX");
-                dy=scale*(float)(double)msg("d",event,"scrollingDeltaY");
+            int buttons = (int) number(cls("NSEvent"), "pressedMouseButtons");
+            int modifiers = MacosKeymap.modifiers(number(event, "modifierFlags"));
+            if (action == HostPointerAction.SCROLL) {
+                boolean precise = flag(event, "hasPreciseScrollingDeltas");
+                int momentum = (int) number(event, "momentumPhase");
+                int phase = momentum != 0 ? momentum : (int) number(event, "phase");
+                float scale = precise ? -1 : -40;
+                float dx = scale * (float) (double) msg("d", event, "scrollingDeltaX");
+                float dy = scale * (float) (double) msg("d", event, "scrollingDeltaY");
+                surface.listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y,
+                        dx, dy, button, buttons, modifiers, System.nanoTime(),
+                        precise ? HostScrollSource.TRACKPAD : HostScrollSource.WHEEL,
+                        MacosKeymap.scrollPhase(phase), precise, momentum != 0));
+            } else {
+                surface.listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y,
+                        0, 0, button, buttons, modifiers, System.nanoTime()));
             }
-            surface.listener.onPointerEvent(new HostPointerEvent(1,HostPointerKind.MOUSE,action,x,y,dx,dy,button,
-                    (int)number(cls("NSEvent"),"pressedMouseButtons"),
-                    MacosKeymap.modifiers(number(event,"modifierFlags")),System.nanoTime()));
         }
     }
 }

@@ -4,6 +4,8 @@ import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.HostPointerAction;
 import org.glavo.oruto.spi.surface.HostPointerEvent;
+import org.glavo.oruto.spi.surface.HostScrollPhase;
+import org.glavo.oruto.spi.surface.HostScrollSource;
 import org.glavo.oruto.spi.surface.HostPointerKind;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -402,7 +404,7 @@ public final class VtInputParser {
             float dy = btnCode == 0 ? -WHEEL_STEP : btnCode == 1 ? WHEEL_STEP : 0f;
             float dx = btnCode == 2 ? -WHEEL_STEP : btnCode == 3 ? WHEEL_STEP : 0f;
             listener.onPointer(new HostPointerEvent(0, HostPointerKind.MOUSE, HostPointerAction.SCROLL,
-                    lx, ly, dx, dy, 0, buttonsMask, mods, ts));
+                    lx, ly, dx, dy, 0, buttonsMask, mods, ts, HostScrollSource.WHEEL, HostScrollPhase.NONE, false, false));
             return;
         }
 

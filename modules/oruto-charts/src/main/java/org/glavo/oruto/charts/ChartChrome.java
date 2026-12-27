@@ -4,7 +4,9 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.input.ClickSequenceTracker;
 import org.glavo.oruto.core.input.HitTestSnapshot;
+import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.Path;
@@ -12,6 +14,7 @@ import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.text.TextLayoutEngine;
 import org.glavo.oruto.widgets.theme.ThemePalette;
+import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -21,8 +24,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Shared internal helpers for chart widgets and vector painters.
 @NotNullByDefault
 final class ChartChrome {
-    /// Maximum elapsed nanoseconds between primary clicks treated as a double-click.
-    static final long DOUBLE_CLICK_NANOS = 350_000_000L;
     /// Per-thread reusable text shaper shared by all chart renderers.
     private static final ThreadLocal<TextLayoutEngine> TEXT_ENGINE = ThreadLocal.withInitial(TextLayoutEngine::new);
 
@@ -85,22 +86,23 @@ final class ChartChrome {
     /// Tracks single-click visibility toggling and double-click isolation across legend items.
     @NotNullByDefault
     static final class LegendClickState {
-        /// Timestamp of the previous legend click.
-        private long lastClickNanos = Long.MIN_VALUE / 2;
-        /// Identifier of the previously clicked legend item.
-        private @Nullable String lastClickId;
+        /// Consecutive clicks on the same legend item.
+        private final ClickSequenceTracker clicks = new ClickSequenceTracker(Duration.ofMillis(350), 6f, 16f);
         /// Hidden-ID set recorded immediately before the previous single click.
         private @Unmodifiable Set<String> hiddenBeforeClick = Set.of();
 
-        /// Applies a legend click on {@code itemId} at {@code timestampNanos} and returns the next hidden set.
-        @Unmodifiable Set<String> onClick(String itemId, long timestampNanos,
+        /// Discards a partial double click when the chart leaves the tree.
+        void reset() {
+            clicks.reset();
+            hiddenBeforeClick = Set.of();
+        }
+
+        /// Applies a legend click on {@code itemId} and returns the next hidden set.
+        @Unmodifiable Set<String> onClick(String itemId, PointerEvent event,
                                           @Unmodifiable Set<String> currentHidden,
                                           Iterable<String> allIds) {
-            long delta = timestampNanos - lastClickNanos;
-            boolean isDouble = itemId.equals(lastClickId) && delta >= 0L && delta <= DOUBLE_CLICK_NANOS;
-            if (isDouble) {
-                lastClickId = null;
-                lastClickNanos = Long.MIN_VALUE / 2;
+            if (clicks.record(itemId, event) == 2) {
+                clicks.reset();
                 var allOther = new LinkedHashSet<String>();
                 for (String id : allIds) {
                     if (!id.equals(itemId)) allOther.add(id);
@@ -111,8 +113,6 @@ final class ChartChrome {
                 hiddenBeforeClick = next;
                 return next;
             }
-            lastClickId = itemId;
-            lastClickNanos = timestampNanos;
             hiddenBeforeClick = currentHidden;
             var next = new LinkedHashSet<>(currentHidden);
             if (!next.add(itemId)) next.remove(itemId);

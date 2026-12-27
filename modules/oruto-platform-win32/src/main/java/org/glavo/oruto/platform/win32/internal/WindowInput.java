@@ -10,7 +10,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Per-window mouse tracking and UTF-16 keyboard translation.
 @NotNullByDefault
-final class WindowInput {
+public final class WindowInput {
     /// Target client area.
     private final Win32Surface window;
     /// Outstanding TrackMouseEvent request.
@@ -148,10 +148,19 @@ final class WindowInput {
                 if (held && buttons == 0) releaseCapture();
                 emit(HostPointerAction.UP, buttonBit, 0, 0, listener);
             }
-            case 0x020A -> emit(HostPointerAction.SCROLL, 0, 0, -(short) (wParam >>> 16) / 120f * 48f, listener);
-            case 0x020E -> emit(HostPointerAction.SCROLL, 0, (short) (wParam >>> 16) / 120f * 48f, 0, listener);
+            case 0x020A, 0x020E -> listener.onPointerEvent(wheel(message == 0x020E, wParam, x, y, buttons, modifiers()));
             default -> throw new IllegalArgumentException("Unexpected mouse message");
         }
+    }
+
+    /// Converts the signed wheel high word, preserving fractions of a 120-unit detent.
+    public static HostPointerEvent wheel(boolean horizontal, long wParam, float x, float y, int buttons, int modifiers) {
+        short raw = (short) (wParam >>> 16);
+        boolean precise = raw % 120 != 0;
+        float delta = raw / 120f * 48f;
+        return new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.SCROLL,
+                x, y, horizontal ? delta : 0, horizontal ? 0 : -delta, 0, buttons, modifiers, System.nanoTime(),
+                precise ? HostScrollSource.TRACKPAD : HostScrollSource.WHEEL, HostScrollPhase.NONE, precise, false);
     }
 
     /// Ends an interrupted gesture without releasing another window's capture.

@@ -91,10 +91,12 @@ final class WebMirrorEndpointTest {
         var tracker = new ResourceLifecycleTracker();
         var clicks = new AtomicInteger();
         var pointer = new AtomicInteger();
+        var sample = new AtomicReference<HostPointerEvent>();
         var owner = new AtomicReference<WindowHostSession>();
         var target = new SurfaceEventListener() {
             @Override public void onPointerEvent(HostPointerEvent event) {
                 pointer.set(event.pointerId());
+                sample.set(event);
                 owner.get().onPointerEvent(event);
             }
             @Override public void onCloseRequested() { throw new AssertionError("Observer closed the owner"); }
@@ -131,6 +133,17 @@ final class WebMirrorEndpointTest {
                         click(control, box);
                         until(host, () -> clicks.get() == 1);
                         assertTrue(pointer.get() >= 0x40000000);
+                        assertEquals(HostScrollSource.UNKNOWN, sample.get().scrollSource());
+                        assertFalse(sample.get().preciseScroll());
+                        control.send("""
+                                {"type":"pointer","action":"SCROLL","pointerId":3,"x":20,"y":20,"scrollDeltaY":1,
+                                 "scrollSource":"TRACKPAD","scrollPhase":"CHANGED","preciseScroll":true,"momentumScroll":true}
+                                """);
+                        until(host, () -> sample.get().action() == HostPointerAction.SCROLL);
+                        assertEquals(HostScrollSource.TRACKPAD, sample.get().scrollSource());
+                        assertEquals(HostScrollPhase.CHANGED, sample.get().scrollPhase());
+                        assertTrue(sample.get().preciseScroll());
+                        assertTrue(sample.get().momentumScroll());
                         assertEquals(SIZE, endpoint.mirrorSurface().metrics().logicalSize());
                         // A second viewer can force an additional full baseline before the click.
                         if (!ack(view)) assertTrue(ack(view));

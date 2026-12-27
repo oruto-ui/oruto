@@ -1,5 +1,7 @@
 package org.glavo.oruto.platform.kms.tests;
 
+import org.glavo.oruto.spi.surface.HostScrollSource;
+import org.glavo.oruto.spi.surface.HostScrollPhase;
 import org.glavo.oruto.platform.kms.KmsPlatformHostProvider;
 import org.glavo.oruto.platform.kms.internal.*;
 import org.glavo.oruto.spi.host.PlatformHostKind;
@@ -88,6 +90,20 @@ class Kms45ATest {
         assertEquals(1.5f, KmsModeSelector.select(outputs, controllers, "DP-1", "1.5").scale());
         assertNull(KmsModeSelector.select(outputs, List.of(74), "DP-1", null));
         assertNull(KmsModeSelector.select(outputs, controllers, "VGA-1", null));
+    }
+
+    /// Legacy libinput sources preserve wheel tilt, finger, continuous and fallback distinctions.
+    @Test void scrollSource() {
+        var state = new KmsPointerState(800, 600);
+        assertEquals(HostScrollSource.WHEEL, state.scroll(0, 1, 0).scrollSource());
+        assertEquals(HostScrollSource.UNKNOWN, state.scroll(0, 1, 0, 0).scrollSource());
+        assertEquals(HostScrollSource.WHEEL, state.scroll(0, 1, 0, 4).scrollSource());
+        assertEquals(HostScrollSource.CONTINUOUS, state.scroll(0, 1, 0, 3).scrollSource());
+        var sample = state.scroll(0, 1, 0, 2);
+        assertEquals(HostScrollSource.TRACKPAD, sample.scrollSource());
+        assertTrue(sample.preciseScroll());
+        assertEquals(HostScrollPhase.CHANGED, sample.scrollPhase());
+        assertFalse(sample.momentumScroll());
     }
 
     /// Verifies independent contact lifetime, clamping, wheel scale and button chords.

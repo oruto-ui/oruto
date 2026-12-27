@@ -22,6 +22,8 @@ public final class GestureArenaManager {
     private final InputDispatcher dispatcher;
     /// A handful of simultaneous contacts, indexed without boxing device ids.
     private final ArrayList<PointerArena> arenas = new ArrayList<>();
+    /// Inter-tap waits outlive the arena that confirmed the previous release.
+    private final ArrayList<SerialTapGestureRecognizer> series = new ArrayList<>();
     /// Visited registrations. True also marks the nearest drag source on a dispatched branch.
     private @Nullable IdentityHashMap<Widget, Boolean> visited;
     /// Whether the current press used the shared traversal buffer.
@@ -38,6 +40,16 @@ public final class GestureArenaManager {
     /// Whether any sequence is collecting, competing, held or owned.
     public boolean hasAnyActiveArena() {
         return !arenas.isEmpty();
+    }
+
+    /// Watches a completed tap for lifecycle cancellation.
+    void watchSeries(SerialTapGestureRecognizer recognizer) {
+        series.add(recognizer);
+    }
+
+    /// Releases a completed or interrupted series.
+    void forgetSeries(SerialTapGestureRecognizer recognizer) {
+        series.remove(recognizer);
     }
 
     /// Finds a contact without allocating a map key.
@@ -152,6 +164,10 @@ public final class GestureArenaManager {
     /// Rechecks ownership after publication, including held entries without future samples.
     public void validateEntries() {
         runtime.checkThread();
+        for (int i = series.size() - 1; i >= 0; i--) {
+            var recognizer = series.get(i);
+            if (!recognizer.pendingValid()) recognizer.cancelPending();
+        }
         for (int i = arenas.size() - 1; i >= 0; i--) {
             if (i < arenas.size()) arenas.get(i).validate();
         }
@@ -159,6 +175,7 @@ public final class GestureArenaManager {
 
     /// Retires entries before the same instance can acquire another mount.
     void onUnmount(Widget widget) {
+        for (int i = series.size() - 1; i >= 0; i--) series.get(i).onUnmount(widget);
         for (int i = arenas.size() - 1; i >= 0; i--) {
             if (i >= arenas.size()) continue;
             var arena = arenas.get(i);
@@ -176,6 +193,7 @@ public final class GestureArenaManager {
     /// Retires all contacts even when a recognizer's cleanup fails.
     public void cancelAll() {
         runtime.checkThread();
+        while (!series.isEmpty()) series.getLast().cancelPending();
         @Nullable Throwable failure = null;
         while (!arenas.isEmpty()) {
             try {

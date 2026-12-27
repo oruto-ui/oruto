@@ -14,6 +14,8 @@ import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.HostPointerAction;
 import org.glavo.oruto.spi.surface.HostPointerEvent;
+import org.glavo.oruto.spi.surface.HostScrollPhase;
+import org.glavo.oruto.spi.surface.HostScrollSource;
 import org.glavo.oruto.spi.surface.HostPointerKind;
 import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import org.graalvm.webimage.api.JS;
@@ -226,13 +228,22 @@ public final class WasmCanvas implements AutoCloseable {
             case "clipboard" -> clipboard.copied(event.get("text", String.class));
             case "ime" -> ime.accept(ImeEventKind.valueOf(event.get("kind", String.class)),
                     event.get("text", String.class));
-            case "pointer" -> window.pointer(new HostPointerEvent(event.get("id", Integer.class),
-                    HostPointerKind.valueOf(event.get("kind", String.class)),
-                    HostPointerAction.valueOf(event.get("action", String.class)),
-                    event.get("x", Float.class), event.get("y", Float.class),
-                    event.get("dx", Float.class), event.get("dy", Float.class),
-                    event.get("button", Integer.class), event.get("buttons", Integer.class),
-                    event.get("modifiers", Integer.class), host.nanoTime()));
+            case "pointer" -> {
+                var action = HostPointerAction.valueOf(event.get("action", String.class));
+                boolean scroll = action == HostPointerAction.SCROLL;
+                window.pointer(new HostPointerEvent(event.get("id", Integer.class),
+                        HostPointerKind.valueOf(event.get("kind", String.class)), action,
+                        event.get("x", Float.class), event.get("y", Float.class),
+                        event.get("dx", Float.class), event.get("dy", Float.class),
+                        event.get("button", Integer.class), event.get("buttons", Integer.class),
+                        event.get("modifiers", Integer.class), host.nanoTime(),
+                        scroll && JSObject.hasOwn(event, "scrollSource")
+                                ? HostScrollSource.valueOf(event.get("scrollSource", String.class)) : HostScrollSource.UNKNOWN,
+                        scroll && JSObject.hasOwn(event, "scrollPhase")
+                                ? HostScrollPhase.valueOf(event.get("scrollPhase", String.class)) : HostScrollPhase.NONE,
+                        scroll && JSObject.hasOwn(event, "preciseScroll") && event.get("preciseScroll", Boolean.class),
+                        scroll && JSObject.hasOwn(event, "momentumScroll") && event.get("momentumScroll", Boolean.class)));
+            }
             case "key" -> {
                 String text = event.get("text", String.class);
                 window.key(new HostKeyEvent(HostKeyAction.valueOf(event.get("action", String.class)),
@@ -480,6 +491,12 @@ public final class WasmCanvas implements AutoCloseable {
                     dx: (e.deltaX || 0) * factor, dy: (e.deltaY || 0) * factor,
                     button: e.type === "pointerdown" || e.type === "pointerup" ? ([1, 4, 2, 8, 16][e.button] ?? 0) : 0,
                     buttons: e.buttons, modifiers: modifiers(e)};
+                if (e.type === "wheel") {
+                    event.scrollSource = e.deltaMode === 0 ? "UNKNOWN" : "WHEEL";
+                    event.preciseScroll = e.deltaMode === 0;
+                    event.scrollPhase = "NONE";
+                    event.momentumScroll = false;
+                }
                 if (e.type === "pointerdown" || (e.type === "pointermove" && active.has(event.id))) {
                     active.set(event.id, event);
                 } else if (e.type === "pointerup" || e.type === "pointercancel") {

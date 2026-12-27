@@ -16,6 +16,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.input.ClickSequenceTracker;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -32,6 +33,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.widgets.theme.Theme;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Set;
@@ -45,8 +47,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// multi-chart linked signals, and clean vector PDF scene snapshots.
 @NotNullByDefault
 public final class CartesianChart extends Widget implements OverlayPainter {
-    /// Double-click detection window in nanoseconds (350 ms).
-    private static final long DOUBLE_CLICK_NANOS = 350_000_000L;
     /// Minimum drag distance in logical pixels to trigger box zoom.
     private static final float MIN_BOX_DRAG_PX = 10f;
 
@@ -101,8 +101,8 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     private boolean pointerInside;
     /// Index of the hovered ModeBar button, or {@code -1}.
     private int hoveredModeBarIndex = -1;
-    /// Timestamp for double-click detection on plot area.
-    private long lastPlotClickNanos = Long.MIN_VALUE / 2;
+    /// Consecutive clicks on this surface.
+    private final ClickSequenceTracker clicks = new ClickSequenceTracker(Duration.ofMillis(350), 6f, 16f);
     /// Legend click/double-click toggle and isolation state machine.
     private final ChartChrome.LegendClickState legendClicks = new ChartChrome.LegendClickState();
     /// Cached auto-ranges keyed by {@code (model, hiddenTraces)} to avoid rescanning large datasets on hover.
@@ -263,6 +263,7 @@ public final class CartesianChart extends Widget implements OverlayPainter {
 
     /// Resets all zoomed axis overrides back to automatic domain fitting.
     public void resetAxes() {
+        clicks.reset();
         Signal.batch(() -> {
             xRangeSignal.set(null);
             yRangeSignal.set(null);
@@ -302,6 +303,8 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     /// Releases any active pointer capture and clears interaction flags on unmount.
     @Override
     protected void onUnmount() {
+        legendClicks.reset();
+        clicks.reset();
         if (dragPointerId >= 0) {
             runtime().inputDispatcher().releasePointerCapture(dragPointerId);
             dragPointerId = -1;
@@ -438,19 +441,14 @@ public final class CartesianChart extends Widget implements OverlayPainter {
                 // 2. Check Legend toggle / double-click isolate.
                 for (var hit : layout.legendHits) {
                     if (hit.bounds().contains(lx, ly)) {
-                        handleLegendClick(hit.traceId(), e.timestampNanos());
+                        handleLegendClick(hit.traceId(), e);
                         cx.stopPropagation();
                         return;
                     }
                 }
                 // 3. Plot area drag or double-click reset.
                 if (layout.plotRect.contains(lx, ly)) {
-                    long delta = e.timestampNanos() - lastPlotClickNanos;
-                    boolean doubleClick = delta >= 0L && delta <= DOUBLE_CLICK_NANOS
-                            && e.button() <= 1;
-                    lastPlotClickNanos = e.timestampNanos();
-                    if (doubleClick) {
-                        lastPlotClickNanos = Long.MIN_VALUE / 2;
+                    if (clicks.record(mountId(), e) == 2 && e.button() <= 1) {
                         resetAxes();
                         cx.stopPropagation();
                         return;
@@ -666,13 +664,13 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     }
 
     /// Handles single-click visibility toggle and double-click trace isolation/restore in the legend.
-    private void handleLegendClick(String traceId, long timestampNanos) {
+    private void handleLegendClick(String traceId, PointerEvent event) {
         var model = modelSource.peek();
         var allIds = new ArrayList<String>(model.traces().size());
         for (var trace : model.traces()) {
             allIds.add(trace.id());
         }
-        hiddenTraces.set(legendClicks.onClick(traceId, timestampNanos, hiddenTraces.peek(), allIds));
+        hiddenTraces.set(legendClicks.onClick(traceId, event, hiddenTraces.peek(), allIds));
         markDirty(DirtyDomain.PAINT);
     }
 

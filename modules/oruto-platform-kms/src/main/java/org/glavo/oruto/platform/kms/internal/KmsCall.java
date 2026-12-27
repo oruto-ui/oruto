@@ -145,6 +145,8 @@ public enum KmsCall {
     libinput_event_pointer_get_button_state(Library.INPUT, FunctionDescriptor.of(JAVA_INT, ADDRESS)),
     /// libinput_event_pointer_has_axis entry point.
     libinput_event_pointer_has_axis(Library.INPUT, FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT)),
+    /// Optional legacy axis source.
+    libinput_event_pointer_get_axis_source(Library.INPUT, FunctionDescriptor.of(JAVA_INT, ADDRESS)),
     /// libinput_event_pointer_get_axis_value entry point.
     libinput_event_pointer_get_axis_value(Library.INPUT, FunctionDescriptor.of(JAVA_DOUBLE, ADDRESS, JAVA_INT)),
     /// libinput_event_get_touch_event entry point.
@@ -209,6 +211,7 @@ public enum KmsCall {
                 for (var call : KmsCall.values()) {
                     if (call.library != this) continue;
                     var address = symbols.find(call.name());
+                    if (address.isEmpty() && call == libinput_event_pointer_get_axis_source) continue;
                     if (address.isEmpty()) return Map.of();
                     var descriptor = call == poll && KmsOs.current() == KmsOs.FREEBSD ? BSD_POLL : call.descriptor;
                     var handle = call.variadic()
@@ -260,6 +263,11 @@ public enum KmsCall {
     KmsCall(Library library, FunctionDescriptor descriptor) {
         this.library = library;
         this.descriptor = descriptor;
+    }
+
+    /// Whether the loaded library provides this optional symbol.
+    boolean bound() {
+        return Native.handles.getOrDefault(library, Map.of()).containsKey(this);
     }
 
     /// Whether direct display access can be attempted.

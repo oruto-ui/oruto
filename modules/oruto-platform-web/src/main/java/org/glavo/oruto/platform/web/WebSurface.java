@@ -218,11 +218,15 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
             case "focus" -> events.onFocusChanged(m.flag("focused"));
             case "close_request" -> events.onCloseRequested();
             case "pointer" -> {
-                var event = new HostPointerEvent(host.pointer(peer, m),
-                    HostPointerKind.valueOf(m.text("kind", "MOUSE")), HostPointerAction.valueOf(m.text("action", "MOVE")),
-                    m.coordinate("x", 0), m.coordinate("y", 0), m.coordinate("scrollDeltaX", 0),
-                    m.coordinate("scrollDeltaY", 0), m.integer("button"), m.integer("buttonsMask"),
-                    m.integer("modifiersMask"), host.nanoTime());
+                var action = HostPointerAction.valueOf(m.text("action", "MOVE"));
+                boolean scroll = action == HostPointerAction.SCROLL;
+                var event = new HostPointerEvent(host.pointer(peer, m), HostPointerKind.valueOf(m.text("kind", "MOUSE")),
+                        action, m.coordinate("x", 0), m.coordinate("y", 0), m.coordinate("scrollDeltaX", 0),
+                        m.coordinate("scrollDeltaY", 0), m.integer("button"), m.integer("buttonsMask"),
+                        m.integer("modifiersMask"), host.nanoTime(),
+                        scroll ? HostScrollSource.valueOf(m.text("scrollSource", "UNKNOWN")) : HostScrollSource.UNKNOWN,
+                        scroll ? HostScrollPhase.valueOf(m.text("scrollPhase", "NONE")) : HostScrollPhase.NONE,
+                        scroll && m.flag("preciseScroll"), scroll && m.flag("momentumScroll"));
                 host.track(peer, this, events, event);
                 events.onPointerEvent(event);
             }

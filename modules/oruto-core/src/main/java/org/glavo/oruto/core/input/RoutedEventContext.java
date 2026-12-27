@@ -27,6 +27,11 @@ public final class RoutedEventContext<E> {
     /// Whether to suppress target behavior.
     private boolean prevented;
 
+    /// Consecutive presses on the primary hit target.
+    private int clickCount;
+    /// Time span of the current press sequence.
+    private long clickFirstNanos, clickLastNanos;
+
     /// Unconsumed wheel displacement on the current route.
     private double remainingScrollX, remainingScrollY;
     /// Only scroll routes accept partial consumption.
@@ -37,6 +42,14 @@ public final class RoutedEventContext<E> {
 
     /// Starts a new route at the resolved target.
     void begin(E event, Widget target, @Nullable PartId part) {
+        begin(event, target, part, 0, 0, 0);
+    }
+
+    /// Starts a route with the primary target's press history.
+    void begin(E event, Widget target, @Nullable PartId part, int count, long first, long last) {
+        clickCount = count;
+        clickFirstNanos = first;
+        clickLastNanos = last;
         this.event = event;
         this.target = target;
         this.part = part;
@@ -59,10 +72,24 @@ public final class RoutedEventContext<E> {
 
     /// Releases all references even if a handler throws.
     void end() {
+        clickCount = 0;
+        clickFirstNanos = clickLastNanos = 0;
         event = null;
         target = current = null;
         part = null;
         resetScroll();
+    }
+
+    /// Counts consecutive presses, or zero outside a DOWN route.
+    public int clickCount() {
+        check();
+        return clickCount;
+    }
+
+    /// Returns a retainable summary, empty outside a DOWN route.
+    public ClickSequence clickSequence() {
+        check();
+        return clickCount == 0 ? ClickSequence.NONE : new ClickSequence(clickCount, clickFirstNanos, clickLastNanos);
     }
 
     /// Clears both axes before reusing this cursor.

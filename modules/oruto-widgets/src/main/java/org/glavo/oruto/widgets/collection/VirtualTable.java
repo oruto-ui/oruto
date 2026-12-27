@@ -78,12 +78,8 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     private @Nullable Object touchBodyRowKey;
     /// Original column index of the candidate.
     private int touchBodyCol = -1;
-    /// Surface coordinates for tap and double-tap detection.
-    private float touchBodyX, touchBodyY;
-    /// Selection modifiers at press time.
-    private int touchBodyModifiers;
-    /// Monotonic time of the initial contact.
-    private long touchBodyTimestampNanos;
+    /// Press sample used when a touch release confirms a tap.
+    private @Nullable PointerEvent touchBodyDown;
 
     /// Settles both axes at the nearest configured stops.
     public VirtualTable<T> snapToNearest() {
@@ -228,10 +224,6 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     private static final float HEADER_DRAG_THRESHOLD_DP = 5f;
     /// Half-width of the resize handle hit zone along a column's trailing edge.
     private static final float RESIZE_GRIP_DP = 5f;
-    /// Maximum interval between two presses treated as a double-click.
-    private static final long DOUBLE_CLICK_NANOS = 400_000_000L;
-    /// Maximum pointer movement allowed between double-click presses.
-    private static final float DOUBLE_CLICK_SLOP_DP = 4f;
     /// Thickness of the interactive scrollbar hit track.
     private static final float SCROLLBAR_HIT_WIDTH = 10f;
     /// Soft drop shadow width drawn beside pinned column boundaries when center content scrolls under them.
@@ -361,26 +353,14 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     private float startX;
     /// Width at resize grab.
     private float startWidth;
-    /// Last pointer timestamp for resize-handle double-click auto-fit.
-    private long lastGripClickNanos;
-    /// Whether {@link #lastGripClickNanos} holds a valid prior press.
-    private boolean hasLastGripClick;
-    /// Column index of the previous resize-handle press.
-    private int lastGripCol = -1;
-    /// Previous resize-handle press X coordinate.
-    private float lastGripX;
-    /// Last pointer timestamp for body cell double-click edit detection.
-    private long lastCellClickNanos;
-    /// Whether {@link #lastCellClickNanos} holds a valid prior cell press.
-    private boolean hasLastCellClick;
-    /// Previous clicked row key for double-click editing.
-    private @Nullable Object lastCellRowKey;
-    /// Previous clicked column index for double-click editing.
-    private int lastCellCol = -1;
-    /// Previous clicked cell X coordinate.
-    private float lastCellX;
-    /// Previous clicked cell Y coordinate.
-    private float lastCellY;
+    /// Stable identity independent of row recycling.
+    @NotNullByDefault
+    private record BodyClickKey(Object rowKey, int column) {}
+
+    /// Consecutive presses on a column divider.
+    private final ClickSequenceTracker gripClicks = new ClickSequenceTracker(Duration.ofMillis(400), 4f, 12f);
+    /// Consecutive presses on the same logical cell.
+    private final ClickSequenceTracker cellClicks = new ClickSequenceTracker(Duration.ofMillis(400), 4f, 12f);
     /// Dynamic hover cursor shape when resting on resize handles.
     private CursorShape hoverCursor = CursorShape.DEFAULT;
 
@@ -851,6 +831,7 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     /// Returns {@code true} if editing started (or was already active for that exact cell).
     public boolean startEditing(Object rowKey, String columnId) {
         checkMutation();
+        cellClicks.reset();
         if (isDisabled()) return false;
         @Nullable Integer colIdx = positions.get(columnId);
         if (colIdx == null || !visible[colIdx] || columns.get(colIdx).editor() == null) return false;
@@ -1002,8 +983,8 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         driver.onUnmount();
         editorPressPointer = -1;
         clearTouchBody();
-        hasLastCellClick = false;
-        lastCellRowKey = null;
+        cellClicks.reset();
+        gripClicks.reset();
         horizontalPosition.unmount();
         verticalPosition.unmount();
         presses.clear();
@@ -1806,24 +1787,16 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     private void clearTouchBody() {
         touchBodyPointer = -1;
         touchBodyRowKey = null;
+        touchBodyDown = null;
         touchBodyCol = -1;
     }
 
     /// Selects a body cell and opens an editable cell on a second nearby press.
-    private boolean bodyClick(Object rowKey, int column, float px, float py, int modifiers, long timestamp) {
-        boolean twice = hasLastCellClick && Objects.equals(lastCellRowKey, rowKey) && lastCellCol == column
-                && timestamp - lastCellClickNanos <= DOUBLE_CLICK_NANOS
-                && Math.hypot(px - lastCellX, py - lastCellY) <= DOUBLE_CLICK_SLOP_DP;
-        hasLastCellClick = true;
-        lastCellClickNanos = timestamp;
-        lastCellRowKey = rowKey;
-        lastCellCol = column;
-        lastCellX = px;
-        lastCellY = py;
-        choose(rowKey, modifiers);
+    private boolean bodyClick(Object rowKey, int column, PointerEvent event) {
+        boolean twice = cellClicks.record(new BodyClickKey(rowKey, column), event) == 2;
+        choose(rowKey, event.modifiersMask());
         runtime().focusManager().requestFocus(new FocusTarget(this), false);
         if (!twice || !columns.get(column).editable()) return false;
-        hasLastCellClick = false;
         return startEditing(rowKey, columns.get(column).id());
     }
 
@@ -1857,10 +1830,11 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         if (e.action() == PointerAction.UP && id == touchBodyPointer) {
             Object rowKey = Objects.requireNonNull(touchBodyRowKey);
             int column = touchBodyCol;
+            var down = Objects.requireNonNull(touchBodyDown);
             runtime().inputDispatcher().releasePointerCapture(id);
             releaseBody(id);
-            if (!isDisabled() && Math.hypot(e.x() - touchBodyX, e.y() - touchBodyY) <= 8
-                    && bodyClick(rowKey, column, touchBodyX, touchBodyY, touchBodyModifiers, touchBodyTimestampNanos)) {
+            if (!isDisabled() && Math.hypot(e.x() - down.x(), e.y() - down.y()) <= 8
+                    && bodyClick(rowKey, column, down)) {
                 cx.preventDefault();
             }
             return;
@@ -1912,23 +1886,13 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
                     if (pressed != -1) return;
                     float right = columnRightViewportX(i);
                     boolean onGrip = columns.get(i).resizable() && right >= 0f && right - vx <= RESIZE_GRIP_DP;
-                    if (onGrip && hasLastGripClick && lastGripCol == i
-                            && e.timestampNanos() - lastGripClickNanos <= DOUBLE_CLICK_NANOS
-                            && Math.abs(e.x() - lastGripX) <= DOUBLE_CLICK_SLOP_DP) {
-                        hasLastGripClick = false;
-                        lastGripCol = -1;
+                    if (onGrip && gripClicks.record(i, e) == 2) {
+                        gripClicks.reset();
                         autoFitColumn(columns.get(i).id());
                         cx.preventDefault();
                         return;
                     }
-                    if (onGrip) {
-                        hasLastGripClick = true;
-                        lastGripClickNanos = e.timestampNanos();
-                        lastGripCol = i;
-                        lastGripX = e.x();
-                    } else {
-                        hasLastGripClick = false;
-                    }
+                    if (!onGrip) gripClicks.reset();
                     pressed = i;
                     pointer = id;
                     startX = e.x();
@@ -1954,11 +1918,8 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
                     touchBodyPointer = id;
                     touchBodyRowKey = rowKey;
                     touchBodyCol = i;
-                    touchBodyX = e.x();
-                    touchBodyY = e.y();
-                    touchBodyModifiers = e.modifiersMask();
-                    touchBodyTimestampNanos = e.timestampNanos();
-                } else if (bodyClick(rowKey, i, e.x(), e.y(), e.modifiersMask(), e.timestampNanos())) {
+                    touchBodyDown = e;
+                } else if (bodyClick(rowKey, i, e)) {
                     cx.preventDefault();
                     return;
                 }

@@ -417,7 +417,7 @@ public final class PieChart extends Widget implements OverlayPainter {
                 }
                 for (var leg : lastLegends) {
                     if (leg.bounds.contains(lx, ly)) {
-                        handleLegendClick(leg.id, e.timestampNanos());
+                        handleLegendClick(leg.id, e);
                         cx.stopPropagation();
                         return;
                     }
@@ -438,11 +438,19 @@ public final class PieChart extends Widget implements OverlayPainter {
         }
     }
 
-    private void handleLegendClick(String sliceId, long nanos) {
+    /// Ends any partial legend click sequence.
+    @Override
+    protected void onUnmount() {
+        legendClicks.reset();
+        super.onUnmount();
+    }
+
+    /// Toggles visibility or isolates an item on a second click.
+    private void handleLegendClick(String sliceId, PointerEvent event) {
         var model = modelSource.peek();
         var allIds = new ArrayList<String>(model.slices().size());
         for (var s : model.slices()) allIds.add(s.id());
-        hiddenIds.set(legendClicks.onClick(sliceId, nanos, hiddenIds.peek(), allIds));
+        hiddenIds.set(legendClicks.onClick(sliceId, event, hiddenIds.peek(), allIds));
         markDirty(DirtyDomain.PAINT);
     }
 

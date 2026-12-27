@@ -15,6 +15,7 @@ import org.glavo.oruto.charts.trace.CandlestickTrace;
 import org.glavo.oruto.charts.trace.LineTrace;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.input.ClickSequenceTracker;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -30,6 +31,7 @@ import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.widgets.theme.Theme;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -50,8 +52,6 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
 
     /// Hit target half-width around each grab handle.
     private static final float HANDLE_HIT_PX = 8f;
-    /// Double-click reset threshold in nanoseconds.
-    private static final long DOUBLE_CLICK_NANOS = 350_000_000L;
 
     /// Reactive plot model backing the miniature overview.
     private final ReadableSignal<CartesianPlotModel> modelSource;
@@ -71,7 +71,8 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
     private @Nullable AxisRange dragStartRange;
     private @Nullable AxisRange lastFullRange;
     private float lastStripWidth;
-    private long lastClickNanos = Long.MIN_VALUE / 2;
+    /// Consecutive clicks on this surface.
+    private final ClickSequenceTracker clicks = new ClickSequenceTracker(Duration.ofMillis(350), 6f, 16f);
 
     /// Creates a strip bound to a reactive plot model and shared X range signal.
     private RangeSliderStrip(ReadableSignal<CartesianPlotModel> modelSource, Signal<@Nullable AxisRange> xRangeSignal) {
@@ -120,6 +121,7 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
     /// Releases any active pointer capture and clears drag flags on unmount.
     @Override
     protected void onUnmount() {
+        clicks.reset();
         if (dragPointerId >= 0) {
             runtime().inputDispatcher().releasePointerCapture(dragPointerId);
             dragPointerId = -1;
@@ -303,11 +305,8 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
                 }
             }
             case DOWN -> {
-                long delta = e.timestampNanos() - lastClickNanos;
-                boolean isDouble = delta >= 0L && delta <= DOUBLE_CLICK_NANOS;
-                lastClickNanos = e.timestampNanos();
-                if (isDouble) {
-                    lastClickNanos = Long.MIN_VALUE / 2;
+                if (clicks.record(mountId(), e) == 2) {
+                    clicks.reset();
                     xRangeSignal.set(null);
                     markDirty(DirtyDomain.PAINT);
                     cx.stopPropagation();

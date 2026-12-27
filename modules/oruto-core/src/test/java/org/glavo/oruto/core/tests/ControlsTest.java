@@ -323,6 +323,22 @@ final class ControlsTest {
         }
     }
 
+    /// Consecutive presses cycle through caret, word and all text, then expire.
+    @Test void clickGranularity() {
+        var field = TextInput.of("hello world").fonts(TestFonts.chain());
+        try (var ui = mount(field)) {
+            for (int i = 0; i < 4; i++) {
+                long time = i == 3 ? 900_000_000 : i * 100_000_000L;
+                for (var action : java.util.List.of(PointerAction.DOWN, PointerAction.UP)) {
+                    ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, action,
+                            24, 20, time, ui.surfaceGeneration(), ui.commitVersion()));
+                }
+                int length = field.selectionEndUtf16() - field.selectionStartUtf16();
+                assertEquals(i == 1 ? 5 : i == 2 ? 11 : 0, length);
+            }
+        }
+    }
+
     /// Verifies initial selectionAnchor, CRLF IME commit, double-click word selection, password word nav, and control stripping.
     @Test
     void textInputWordSelectionImeCrlfAndGuards() {

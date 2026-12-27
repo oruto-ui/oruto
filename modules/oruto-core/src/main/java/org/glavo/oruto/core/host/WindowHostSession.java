@@ -27,6 +27,8 @@ import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.input.ScrollPhase;
+import org.glavo.oruto.core.input.ScrollSource;
 import org.glavo.oruto.core.input.StylusTool;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.control.TextInputClient;
@@ -616,7 +618,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         var sample = new PointerEvent(event.pointerId(), kind,
                 kind == PointerKind.PEN ? StylusTool.TIP : StylusTool.NONE, action,
                 event.logicalX(), event.logicalY(), event.buttonsMask() == 0 ? 0 : 1,
-                event.scrollDeltaX(), event.scrollDeltaY(), false, event.button(), event.buttonsMask(),
+                event.scrollDeltaX(), event.scrollDeltaY(), ScrollSource.valueOf(event.scrollSource().name()),
+                ScrollPhase.valueOf(event.scrollPhase().name()), event.preciseScroll(), event.momentumScroll(),
+                event.button(), event.buttonsMask(),
                 event.modifiersMask(), event.timestampNanos(), surface.surfaceGeneration(), version,
                 0, hits == null ? 0 : hits.scrollEpoch());
         input(() -> {

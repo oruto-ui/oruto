@@ -22,6 +22,10 @@ final class WaylandSeat implements AutoCloseable {
     final XdgKeyboard keyboard = new XdgKeyboard();
     /// Pointer proxy.
     private MemorySegment pointer = NULL;
+    /// Frames are available since wl_pointer version five.
+    private int pointerVersion;
+    /// Axes belonging to the current pointer frame.
+    private final WaylandScrollFrame scroll = new WaylandScrollFrame();
     /// Keyboard proxy.
     private MemorySegment keys = NULL;
     /// Touch proxy.
@@ -52,6 +56,7 @@ final class WaylandSeat implements AutoCloseable {
             int mask = number(a, 0);
             if ((mask & 1) != 0 && pointer.address() == 0) {
                 pointer = host.create(seat, 0, "wl_pointer");
+                pointerVersion = host.version(pointer);
                 host.listen(pointer, this::pointer);
                 var manager = host.global("wp_cursor_shape_manager_v1");
                 if (manager.address() != 0) shape = host.create(manager, 1, "wp_cursor_shape_device_v1", pointer);
@@ -69,6 +74,7 @@ final class WaylandSeat implements AutoCloseable {
                 host.destroy(shape, 0);
                 host.destroy(pointer, 1);
                 pointer = shape = NULL;
+                scroll.reset();
                 hover = null;
                 buttons = 0;
             }
@@ -98,6 +104,7 @@ final class WaylandSeat implements AutoCloseable {
     /// Dispatches pointer focus, motion, buttons and continuous axes.
     private void pointer(int op, MemorySegment a) {
         if (op == 0) {
+            scroll.reset();
             enter = number(a, 0);
             hover = host.surfaces.get(object(a, 1).address());
             x = fixed(a, 2);
@@ -106,7 +113,6 @@ final class WaylandSeat implements AutoCloseable {
         }
         if (hover == null || hover.isClosed()) return;
         int button = 0;
-        float dx = 0, dy = 0;
         HostPointerAction action;
         switch (op) {
             case 0 -> action = ENTER;
@@ -124,15 +130,36 @@ final class WaylandSeat implements AutoCloseable {
                 buttons = action == DOWN ? buttons | button : buttons & ~button;
             }
             case 4 -> {
-                action = SCROLL;
-                if (number(a, 1) == 0) dy = fixed(a, 2);
-                else dx = fixed(a, 2);
+                scroll.axis(number(a, 1), fixed(a, 2));
+                if (pointerVersion < 5) flushScroll();
+                return;
+            }
+            case 5 -> {
+                flushScroll();
+                return;
+            }
+            case 6 -> {
+                scroll.source(number(a, 0));
+                return;
+            }
+            case 7 -> {
+                scroll.stop();
+                return;
             }
             default -> { return; }
         }
-        hover.events().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y, dx, dy,
+        hover.events().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y, 0, 0,
                 button, buttons, keyboard.modifiers(), System.nanoTime()));
-        if (op == 1) hover = null;
+        if (op == 1) {
+            scroll.reset();
+            hover = null;
+        }
+    }
+
+    /// Publishes a combined sample on frame boundaries or immediately on older seats.
+    private void flushScroll() {
+        @Nullable var event = scroll.finish(x, y, buttons, keyboard.modifiers());
+        if (event != null && hover != null) hover.events().onPointerEvent(event);
     }
 
     /// Resolves keycodes with the compositor's keymap.

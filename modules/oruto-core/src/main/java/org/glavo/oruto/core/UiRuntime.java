@@ -702,7 +702,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         Signal.batch(() -> {
             retirePrevious();
             focus.validateFocus();
-            if (input.gestureArena().hasAnyActiveArena()) input.gestureArena().validateEntries();
+            input.gestureArena().validateEntries();
             enter(POST_COMMIT_EFFECTS);
             semantics.notifySubscribers();
             for (int i = 0; i < count; i++) after.removeFirst().run();

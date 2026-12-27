@@ -15,6 +15,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.input.ClickSequenceTracker;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
@@ -42,6 +43,7 @@ import org.glavo.oruto.text.CaretAffinity;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextPosition;
 import org.glavo.oruto.text.unicode.GraphemeBreaker;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -149,12 +151,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     private float inlineScroll;
     /// Active drag pointer ID, or -1 when idle.
     private int dragPointer = -1;
-    /// Timestamp and click count for double/triple-click selection.
-    private long lastClickNanos;
-    /// Consecutive rapid click count at the same position.
+    /// Consecutive presses within a single mount.
+    private final ClickSequenceTracker clicks = new ClickSequenceTracker(Duration.ofMillis(450), 6f, 16f);
+    /// Selection granularity of the current press.
     private int clickCount;
-    /// Last click X in logical coordinates for multi-click coalescing.
-    private float lastClickX;
     /// Insertion offset of transient composition.
     private int anchor;
     /// Uncommitted text provided by the IME.
@@ -559,6 +559,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Invalidates a captured IME session upon detachment.
     @Override
     protected void onUnmount() {
+        clicks.reset();
         super.onUnmount();
         session.restart();
         dragPointer = -1;
@@ -715,12 +716,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
                 if (c.layout == null || c.hasPreedit()) return;
                 int caret = hitOffset(c, event);
-                long now = event.timestampNanos();
-                boolean rapid = now - c.lastClickNanos <= 450_000_000L && now >= c.lastClickNanos
-                        && Math.abs(event.x() - c.lastClickX) <= 6f;
-                c.clickCount = rapid ? (c.clickCount % 3) + 1 : 1;
-                c.lastClickNanos = now;
-                c.lastClickX = event.x();
+                c.clickCount = (c.clicks.record(c.mountId(), event) - 1) % 3 + 1;
                 if (c.clickCount == 3) {
                     c.select(0, c.document.length());
                 } else if (c.clickCount == 2 && !c.password) {

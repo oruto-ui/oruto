@@ -1,6 +1,8 @@
 package org.glavo.oruto.core.input;
 
+import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 
@@ -40,6 +42,25 @@ final class GestureContacts<C extends GestureContacts.Contact> {
         /// Distance from the press, independent of intermediate samples.
         final boolean outsideSlop() {
             return Math.hypot(last.x() - down.x(), last.y() - down.y()) > slop;
+        }
+
+        /// A release must still reach this widget through any translucent layers.
+        final boolean hit() {
+            @Nullable var frame = entry.owner().runtime().lastHitTestSnapshot();
+            if (frame == null) return false;
+            int i = frame.entries().size();
+            while ((i = frame.hitIndex(last.x(), last.y(), last.kind(), i)) >= 0) {
+                var hit = frame.entries().get(i);
+                if (entry.partId() == null) {
+                    for (@Nullable Widget w = hit.widget(); w != null; w = w.parent()) {
+                        if (w == entry.owner()) return true;
+                    }
+                } else if (hit.widget() == entry.owner() && hit.partId() == entry.partId()) {
+                    return true;
+                }
+                if (hit.policy() != HitTestPolicy.TRANSLUCENT) break;
+            }
+            return false;
         }
     }
 

@@ -21,6 +21,13 @@ import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.HostPointerAction;
 import org.glavo.oruto.spi.surface.HostPointerEvent;
 import org.glavo.oruto.spi.surface.HostPointerKind;
+import org.glavo.oruto.spi.surface.HostScrollPhase;
+import org.glavo.oruto.spi.surface.HostScrollSource;
+import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.ScrollPhase;
+import org.glavo.oruto.core.input.ScrollSource;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.spi.surface.PopupAnchor;
 import org.glavo.oruto.spi.surface.PopupFlipRule;
 import org.glavo.oruto.spi.surface.PopupSurface;
@@ -43,6 +50,30 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Exercises platform synchronization without requiring an operating system window.
 @NotNullByDefault
 final class WindowHostSessionTest {
+    /// Native precision, phase and momentum survive hosting and speculative copies.
+    @Test void scrollMetadata() {
+        var host = new Host();
+        var received = new ArrayList<PointerEvent>();
+        try (var session = new WindowHostSession(host, host, new UiRuntime(), (surface, scene, damage) -> true,
+                new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+            session.mount(Box.create().onPointer(EventPhase.AT_TARGET, cx -> received.add(cx.event())));
+            host.listener().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.SCROLL,
+                    50, 50, 1, 2, 0, 0, 0, host.nanoTime(), HostScrollSource.TRACKPAD, HostScrollPhase.CHANGED, true, true));
+            var sample = received.getFirst().withPredictedScrollEpoch(12).snapshot();
+            assertEquals(ScrollSource.TRACKPAD, sample.scrollSource());
+            assertEquals(ScrollPhase.CHANGED, sample.scrollPhase());
+            assertTrue(sample.preciseScroll());
+            assertTrue(sample.momentumScroll());
+            host.pointer(HostPointerAction.SCROLL);
+            assertEquals(2, received.size());
+            var legacy = received.getLast();
+            assertEquals(ScrollSource.UNKNOWN, legacy.scrollSource());
+            assertEquals(ScrollPhase.NONE, legacy.scrollPhase());
+            assertFalse(legacy.preciseScroll());
+            assertFalse(legacy.momentumScroll());
+        }
+    }
+
     /// Inline work stays on the UI thread. Occlusion suppresses presentation, including for logical updates.
     @Test
     void inlineAndOcclusion() {

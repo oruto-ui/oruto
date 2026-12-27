@@ -9,6 +9,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.WindowHostSession;
+import org.glavo.oruto.core.input.ClickSequenceTracker;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -35,6 +36,7 @@ import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.gpu.GpuTexture;
 import org.glavo.oruto.spi.gpu.GpuTextureFormat;
 import org.glavo.oruto.spi.surface.CursorShape;
+import java.time.Duration;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteOrder;
 import java.util.List;
@@ -56,8 +58,6 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.GRAB).build();
     /// Maximum pointer movement in logical pixels considered a click rather than a drag.
     private static final float CLICK_THRESHOLD_DP = 4f;
-    /// Maximum elapsed nanoseconds between primary clicks for double-click camera reset.
-    private static final long DOUBLE_CLICK_NANOS = 350_000_000L;
 
     /// External surface mailbox owned for the active mount cycle (recreated on remount after close).
     private ExternalSurfaceChannel channel = new ExternalSurfaceChannel();
@@ -122,8 +122,8 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     private float downX, downY;
     /// Pointer coordinates from the previous move sample.
     private float lastX, lastY;
-    /// Timestamp of the previous non-drag primary click for double-click reset detection.
-    private long lastClickNanos = -1L;
+    /// Consecutive clicks on this surface.
+    private final ClickSequenceTracker clicks = new ClickSequenceTracker(Duration.ofMillis(350), 6f, 16f);
 
     /// Internal constructor unifying static, controlled, and interactive orbit modes.
     private Viewport3D(@Nullable Scene3d staticScene,
@@ -217,6 +217,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
 
     /// Resets the attached orbit controller, if present, and requests a repaint.
     public void resetView() {
+        clicks.reset();
         if (orbitController == null) return;
         orbitController.reset();
         cameraVersion++;
@@ -291,6 +292,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     /// Unregisters the external surface channel before closing it so render-thread retirement stays race-free.
     @Override
     protected void onUnmount() {
+        clicks.reset();
         if (dragPointer >= 0) {
             runtime().inputDispatcher().releasePointerCapture(dragPointer);
             dragPointer = -1;
@@ -463,13 +465,9 @@ public final class Viewport3D extends Widget implements OverlayPainter {
                 dragPointer = -1;
                 dragMoved = false;
                 if (!wasDrag && btn <= 1) {
-                    long now = ev.timestampNanos();
-                    if (lastClickNanos >= 0L && now - lastClickNanos >= 0L
-                            && now - lastClickNanos <= DOUBLE_CLICK_NANOS && orbitController != null) {
-                        lastClickNanos = -1L;
+                    if (clicks.record(mountId(), ev) == 2 && orbitController != null) {
                         resetView();
                     } else {
-                        lastClickNanos = now;
                         dispatchPick(ev.x() - b.x(), ev.y() - b.y(), b.width(), b.height());
                     }
                 }
@@ -478,6 +476,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
             }
             case CANCEL -> {
                 if (ev.pointerId() != dragPointer) return;
+                clicks.reset();
                 dispatcher.releasePointerCapture(dragPointer);
                 dragPointer = -1;
                 dragMoved = false;

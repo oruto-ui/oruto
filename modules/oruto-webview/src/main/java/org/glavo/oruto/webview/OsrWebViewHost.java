@@ -65,7 +65,8 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
             }
             engine.sendPointerEvent(new PointerEvent(p.pointerId(), p.kind(), p.tool(), p.action(),
                     p.x() - bounds.x(), p.y() - bounds.y(), p.pressure(), p.scrollDeltaX(), p.scrollDeltaY(),
-                    p.momentumScroll(), p.button(), p.buttonsMask(), p.modifiersMask(), p.timestampNanos(),
+                    p.scrollSource(), p.scrollPhase(), p.preciseScroll(), p.momentumScroll(),
+                    p.button(), p.buttonsMask(), p.modifiersMask(), p.timestampNanos(),
                     p.surfaceGeneration(), p.presentedCommitVersion(), p.predictedScrollEpoch(), p.scrollEpoch()));
             context.stopPropagation();
         });

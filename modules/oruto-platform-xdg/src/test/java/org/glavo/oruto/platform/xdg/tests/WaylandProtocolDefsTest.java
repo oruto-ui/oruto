@@ -1,6 +1,9 @@
 package org.glavo.oruto.platform.xdg.tests;
 
 import org.glavo.oruto.platform.xdg.internal.wayland.WaylandProtocolDefs;
+import org.glavo.oruto.platform.xdg.internal.wayland.WaylandScrollFrame;
+import org.glavo.oruto.spi.surface.HostScrollPhase;
+import org.glavo.oruto.spi.surface.HostScrollSource;
 import org.glavo.oruto.platform.xdg.internal.XdgPopupPositioner;
 import org.glavo.oruto.spi.surface.PopupFlipRule;
 import java.lang.foreign.*;
@@ -14,6 +17,33 @@ import static org.junit.jupiter.api.Assertions.*;
 @SuppressWarnings("restricted")
 @NotNullByDefault
 final class WaylandProtocolDefsTest {
+    /// A pointer frame combines axes and can carry a lift without any distance.
+    @Test void scrollFrames() {
+        var frame = new WaylandScrollFrame();
+        frame.axis(0, 3);
+        frame.source(1);
+        frame.axis(1, -1);
+        frame.axis(0, 0.5f);
+        var sample = java.util.Objects.requireNonNull(frame.finish(10, 20, 0, 0));
+        assertEquals(-1, sample.scrollDeltaX());
+        assertEquals(3.5f, sample.scrollDeltaY());
+        assertEquals(HostScrollSource.TRACKPAD, sample.scrollSource());
+        assertTrue(sample.preciseScroll());
+        assertEquals(HostScrollPhase.CHANGED, sample.scrollPhase());
+        assertNull(frame.finish(10, 20, 0, 0));
+        frame.stop();
+        var end = java.util.Objects.requireNonNull(frame.finish(10, 20, 0, 0));
+        assertEquals(0, end.scrollDeltaY());
+        assertEquals(HostScrollPhase.ENDED, end.scrollPhase());
+        assertEquals(HostScrollSource.UNKNOWN, end.scrollSource());
+        frame.source(3);
+        frame.axis(1, 1);
+        var wheel = java.util.Objects.requireNonNull(frame.finish(10, 20, 0, 0));
+        assertEquals(HostScrollSource.WHEEL, wheel.scrollSource());
+        assertEquals(HostScrollPhase.NONE, wheel.scrollPhase());
+        assertFalse(wheel.preciseScroll());
+    }
+
     /// Follows a borrowed C string.
     private static String string(MemorySegment table, int offset) {
         var ptr = table.get(ADDRESS, offset);

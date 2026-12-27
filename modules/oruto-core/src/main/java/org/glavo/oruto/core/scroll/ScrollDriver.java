@@ -13,6 +13,7 @@ import org.glavo.oruto.core.input.PointerCaptureMode;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.input.ScrollPhase;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -67,6 +68,10 @@ public final class ScrollDriver {
     private ScrollBehavior behavior = ScrollBehavior.DEFAULT;
     /// Signed visual boundary displacement.
     private double overX, overY;
+    /// A phased scroll defers snapping until the terminal sample.
+    private boolean trackpadGestureActive;
+    /// Origin for single-stop snapping across an entire trackpad gesture.
+    private double trackpadStartX, trackpadStartY;
     /// Logical origins for single-stop limits.
     private double startX, startY;
     /// Whether a contact currently owns the viewport.
@@ -119,7 +124,7 @@ public final class ScrollDriver {
     /// Replaces the input and physics configuration.
     public void behavior(ScrollBehavior value) {
         behavior = Objects.requireNonNull(value);
-        if (!behavior.physics().allowOverscroll() && (overX != 0 || overY != 0)) cancelMotion();
+        if (!behavior.userScrollEnabled() || !behavior.physics().allowOverscroll() && (overX != 0 || overY != 0)) cancelMotion();
     }
 
     /// Signed horizontal boundary displacement.
@@ -184,13 +189,19 @@ public final class ScrollDriver {
         var pos = Objects.requireNonNull(useX ? horizontal : vertical);
         if (!behavior.scrollChaining() || (delta > 0 ? pos.offset() < pos.maxScrollExtent()
                 : pos.offset() > pos.minScrollExtent())) return true;
+        return !canChain(axis, delta);
+    }
+
+    /// An accepting ancestor takes precedence over local boundary stretch.
+    private boolean canChain(ScrollAxis axis, double delta) {
+        if (!behavior.scrollChaining()) return false;
         for (@Nullable Widget p = owner.parent(); p != null; p = p.parent()) {
             if (p instanceof ScrollableViewport ancestor) {
-                if (ancestor.canAcceptChainedScroll(axis, delta)) return false;
+                if (ancestor.canAcceptChainedScroll(axis, delta)) return true;
                 if (!ancestor.scrollChaining()) break;
             }
         }
-        return true;
+        return false;
     }
 
     /// Captures after arbitration and includes the threshold-crossing movement.
@@ -291,12 +302,83 @@ public final class ScrollDriver {
         return clamp(position, policy.wheelTarget(position.metrics(), current, delta, scrollOne.getAsBoolean()));
     }
 
-    /// Consumes only actual travel, except that each discrete stop owns its wheel notch.
+    /// Handles phase transitions even when the platform sends no remaining travel.
     private void onWheel(RoutedEventContext<PointerEvent> cx) {
-        if (cx.event().action() != PointerAction.SCROLL || cx.isDefaultPrevented()
-                || !behavior.userScrollEnabled() || !cx.hasRemainingScroll()) return;
-        double dx = cx.remainingScrollX(), dy = cx.remainingScrollY();
-        double sign = dx == 0 ? horizontalWheelSign.getAsDouble() : 0;
+        var event = cx.event();
+        if (event.action() != PointerAction.SCROLL || cx.isDefaultPrevented() || !behavior.userScrollEnabled()) return;
+        var phase = event.scrollPhase();
+        boolean terminal = phase == ScrollPhase.ENDED || phase == ScrollPhase.CANCELLED;
+        boolean momentum = event.momentumScroll();
+        if (momentum || phase == ScrollPhase.MAY_BEGIN) cancelMotion();
+        boolean phased = !momentum && switch (phase) {
+            case BEGAN, CHANGED -> event.preciseScroll();
+            case ENDED, CANCELLED -> trackpadGestureActive || event.preciseScroll();
+            default -> false;
+        };
+        boolean travel = cx.hasRemainingScroll();
+        if (phased && (!trackpadGestureActive || phase == ScrollPhase.BEGAN) && (!terminal || travel)) {
+            cancelMotion();
+            trackpadGestureActive = true;
+            trackpadStartX = offset(horizontal);
+            trackpadStartY = offset(vertical);
+        }
+        if (travel) {
+            double dx = cx.remainingScrollX(), dy = cx.remainingScrollY();
+            double sign = dx == 0 ? horizontalWheelSign.getAsDouble() : 0;
+            if (momentum || phased) {
+                double usedX = continuousAxis(horizontal, sign == 0 ? dx : sign * dy, overX, phased);
+                double usedY = continuousAxis(vertical, sign == 0 ? dy : 0, overY, phased);
+                if (sign != 0) cx.consumeScrollDelta(0, sign * usedX);
+                else cx.consumeScrollDelta(usedX, usedY);
+            } else {
+                discreteWheel(cx, dx, dy, sign);
+            }
+        }
+        // A frame can carry both the last movement and the finger lift.
+        if (terminal) {
+            finishTrackpad();
+            // Ancestors that consumed earlier samples also need the lift.
+            if (behavior.scrollChaining()) return;
+        }
+        if (travel && (!cx.hasRemainingScroll() || !behavior.scrollChaining())) {
+            cx.preventDefault();
+            cx.stopPropagation();
+        }
+    }
+
+    /// Consumes local stretch and travel, leaving chainable deltas for the bubbling route.
+    private double continuousAxis(@Nullable ScrollPosition position, double delta, double stretch, boolean phased) {
+        if (position == null || delta == 0) return 0;
+        double unwind = stretch * delta < 0 ? Math.copySign(Math.min(Math.abs(stretch), Math.abs(delta)), delta) : 0;
+        stretch += unwind;
+        double current = position.offset();
+        double next = clamp(position, current + (delta - unwind));
+        double used = unwind + (next - current);
+        double rest = delta - used;
+        boolean x = position == horizontal;
+        apply(x ? next : offset(horizontal), x ? offset(vertical) : next,
+                x ? stretch : overX, x ? overY : stretch, false);
+        if (phased && rest != 0 && behavior.physics().allowOverscroll() && !canChain(position.axis(), rest)) {
+            double value = behavior.physics().applyBoundaryOffset(position.metrics(), stretch, rest);
+            apply(offset(horizontal), offset(vertical), x ? value : overX, x ? overY : value, false);
+            return delta;
+        }
+        return used;
+    }
+
+    /// Returns stretch first, otherwise snaps relative to the original finger contact.
+    private void finishTrackpad() {
+        boolean active = trackpadGestureActive;
+        trackpadGestureActive = false;
+        if (overX != 0 || overY != 0) {
+            settle(offset(horizontal), offset(vertical), 0);
+        } else if (active && (snapX.get().isSnapping() || snapY.get().isSnapping())) {
+            snapFrom(trackpadStartX, trackpadStartY);
+        }
+    }
+
+    /// Consumes only actual travel, except that each discrete stop owns its wheel notch.
+    private void discreteWheel(RoutedEventContext<PointerEvent> cx, double dx, double dy, double sign) {
         var px = snapX.get();
         var py = snapY.get();
         double x = wheelTarget(horizontal, px, sign == 0 ? dx : sign * dy);
@@ -315,17 +397,17 @@ public final class ScrollDriver {
             if (sign != 0) cx.consumeScrollDelta(0, discreteX ? dy : sign * movedX);
             else cx.consumeScrollDelta(discreteX ? dx : movedX, discreteY ? dy : movedY);
         }
-        if (!cx.hasRemainingScroll() || !behavior.scrollChaining()) {
-            cx.preventDefault();
-            cx.stopPropagation();
-        }
     }
 
     /// Aligns each axis to its nearest configured stop.
     public void snapToNearest() {
-        double x = offset(horizontal), y = offset(vertical);
-        settle(horizontal == null ? 0 : snapX.get().snapTarget(horizontal.metrics(), x, x, scrollOne.getAsBoolean()),
-                vertical == null ? 0 : snapY.get().snapTarget(vertical.metrics(), y, y, scrollOne.getAsBoolean()), 0);
+        snapFrom(offset(horizontal), offset(vertical));
+    }
+
+    /// Limits single-stop travel relative to the supplied gesture origin.
+    private void snapFrom(double x, double y) {
+        settle(horizontal == null ? 0 : snapX.get().snapTarget(horizontal.metrics(), x, horizontal.offset(), scrollOne.getAsBoolean()),
+                vertical == null ? 0 : snapY.get().snapTarget(vertical.metrics(), y, vertical.offset(), scrollOne.getAsBoolean()), 0);
     }
 
     /// Uses the configured ballistic duration or a short return from overscroll.
@@ -373,12 +455,14 @@ public final class ScrollDriver {
 
     /// Interrupts any motion and clears visual stretch before a programmatic seek.
     public void cancelMotion() {
+        trackpadGestureActive = false;
         if (motion != null) motion.active = false;
         if (overX != 0 || overY != 0) apply(offset(horizontal), offset(vertical), 0, 0, false);
     }
 
     /// Forgets all transient state when the mount scope retires its ticker.
     public void onUnmount() {
+        trackpadGestureActive = false;
         if (motion != null) motion.active = false;
         motion = null;
         overX = overY = 0;

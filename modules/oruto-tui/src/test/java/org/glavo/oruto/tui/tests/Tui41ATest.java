@@ -1,5 +1,7 @@
 package org.glavo.oruto.tui.tests;
 
+import org.glavo.oruto.spi.surface.HostScrollSource;
+import org.glavo.oruto.spi.surface.HostScrollPhase;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.RoundedRect;
@@ -172,6 +174,10 @@ class Tui41ATest {
         assertEquals(HostPointerAction.UP, pointers.get(2).action());
         assertEquals(HostPointerAction.SCROLL, pointers.get(3).action());
         assertTrue(pointers.get(3).scrollDeltaY() < 0f);
+        assertEquals(HostScrollSource.WHEEL, pointers.get(3).scrollSource());
+        assertEquals(HostScrollPhase.NONE, pointers.get(3).scrollPhase());
+        assertFalse(pointers.get(3).preciseScroll());
+        assertFalse(pointers.get(3).momentumScroll());
 
         // Bracketed paste and focus events.
         byte[] extra = "\u001b[200~hello\nworld\u001b[201~\u001b[I\u001b[O".getBytes(StandardCharsets.UTF_8);

@@ -61,6 +61,12 @@ public final class InputDispatcher {
 
     /// UI writer and owner of the published frame.
     private final UiRuntime runtime;
+    /// One tracker keyed by mount, without a composite key per press.
+    private final ClickSequenceTracker clicks = new ClickSequenceTracker();
+    /// Primary hit subpart shared by all translucent branches of one press.
+    private @Nullable PartId lastClickPart;
+    /// Surface on which the previous press was routed.
+    private long clickSurface;
     /// Arbitration across the routes visited by each press.
     private final GestureArenaManager gestureArena;
     /// Consumed composition keys keep ownership of repeats and release after a commit clears preedit.
@@ -250,6 +256,8 @@ public final class InputDispatcher {
     /// Drops every reference to the retiring generation before running cancellation listeners.
     public void onUnmount(Widget widget) {
         runtime.checkThread();
+        clicks.resetIfKey(widget.mountId());
+        if (clicks.count() == 0) lastClickPart = null;
         if (hovered == widget) {
             hovered = null;
             hoveredPart = null;
@@ -298,6 +306,8 @@ public final class InputDispatcher {
     /// Clears hover and cancels all active pointer captures (for example on window deactivation).
     public void cancelAllInteractions() {
         runtime.checkThread();
+        clicks.reset();
+        lastClickPart = null;
         Arrays.fill(composingKeys, false);
         @Nullable Throwable failure = null;
         try {
@@ -392,6 +402,8 @@ public final class InputDispatcher {
         @Nullable Capture active = capture(event.pointerId());
         if (frame == null || event.surfaceGeneration() != runtime.surfaceGeneration()
                 || event.surfaceGeneration() != frame.surfaceGeneration()) {
+            clicks.reset();
+            lastClickPart = null;
             gestureArena.cancelPointer(event.pointerId());
             if (active != null && active.surface != runtime.surfaceGeneration()) {
                 abort(active);
@@ -478,6 +490,12 @@ public final class InputDispatcher {
         while (index >= 0) {
             var entry = frame.entries().get(index);
             if (!enabled(entry) || speculativeClick(event, frame, entry.widget())) break;
+            if (!routed && event.action() == PointerAction.DOWN) {
+                if (lastClickPart != entry.partId() || clickSurface != event.surfaceGeneration()) clicks.reset();
+                lastClickPart = entry.partId();
+                clickSurface = event.surfaceGeneration();
+                clicks.record(entry.widget().mountId(), event);
+            }
             routed = true;
             boolean passThrough = entry.policy() == HitTestPolicy.TRANSLUCENT;
             if (event.action() == PointerAction.DOWN) {
@@ -558,7 +576,11 @@ public final class InputDispatcher {
     /// Runs the listener route with control over clearing focus during translucent pass-through steps.
     private boolean routePointer(PointerEvent event, Widget target, @Nullable PartId part, boolean defaults,
                                  boolean allowClearFocus) {
-        pointer.begin(event, target, part);
+        if (event.action() == PointerAction.DOWN) {
+            pointer.begin(event, target, part, clicks.count(), clicks.firstTimestampNanos(), clicks.lastTimestampNanos());
+        } else {
+            pointer.begin(event, target, part);
+        }
         try {
             traverse(pointer, Widget::deliverPointer);
             if (dragClaim != null) {

@@ -25,6 +25,12 @@ public final class PointerEvent {
     private final float scrollDeltaX;
     /// Vertical logical scroll delta.
     private final float scrollDeltaY;
+    /// Device producing the scroll sample.
+    private final ScrollSource scrollSource;
+    /// Direct or momentum gesture phase.
+    private final ScrollPhase scrollPhase;
+    /// Whether the host supplied high-resolution deltas.
+    private final boolean preciseScroll;
     /// Whether motion continues by inertia.
     private final boolean momentumScroll;
     /// Changed button, or zero.
@@ -70,6 +76,20 @@ public final class PointerEvent {
                         boolean momentumScroll, int button, int buttonsMask, int modifiersMask,
                         long timestampNanos, long surfaceGeneration, long presentedCommitVersion,
                         long predictedScrollEpoch, long scrollEpoch) {
+        this(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
+                ScrollSource.UNKNOWN, ScrollPhase.NONE, false, momentumScroll, button, buttonsMask, modifiersMask,
+                timestampNanos, surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch);
+    }
+
+    /// Includes native scroll metadata and both presentation revisions.
+    public PointerEvent(int pointerId, PointerKind kind, StylusTool tool, PointerAction action,
+                        float x, float y, float pressure, float scrollDeltaX, float scrollDeltaY,
+                        ScrollSource scrollSource, ScrollPhase scrollPhase, boolean preciseScroll, boolean momentumScroll,
+                        int button, int buttonsMask, int modifiersMask, long timestampNanos, long surfaceGeneration,
+                        long presentedCommitVersion, long predictedScrollEpoch, long scrollEpoch) {
+        this.scrollSource = Objects.requireNonNull(scrollSource);
+        this.scrollPhase = Objects.requireNonNull(scrollPhase);
+        this.preciseScroll = preciseScroll;
         if (scrollEpoch < 0) throw new IllegalArgumentException("Negative committed scroll epoch");
         this.scrollEpoch = scrollEpoch;
         if (predictedScrollEpoch < 0) throw new IllegalArgumentException("Negative scroll epoch");
@@ -150,10 +170,17 @@ public final class PointerEvent {
         return scrollDeltaY;
     }
 
+    /// Native scroll device classification.
+    public ScrollSource scrollSource() { return scrollSource; }
+
+    /// Native phase, including zero-delta completion samples.
+    public ScrollPhase scrollPhase() { return scrollPhase; }
+
+    /// Whether the host reported high-resolution deltas.
+    public boolean preciseScroll() { return preciseScroll; }
+
     /// Whether motion continues by inertia.
-    public boolean momentumScroll() {
-        return momentumScroll;
-    }
+    public boolean momentumScroll() { return momentumScroll; }
 
     /// Changed button, or zero.
     public int button() {
@@ -195,10 +222,17 @@ public final class PointerEvent {
         return scrollEpoch;
     }
 
+    /// Copies this sample with new native scroll metadata.
+    public PointerEvent withScrollMetadata(ScrollSource source, ScrollPhase phase, boolean precise, boolean momentum) {
+        return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
+                source, phase, precise, momentum, button, buttonsMask, modifiersMask, timestampNanos,
+                surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch);
+    }
+
     /// Copies this sample with the given prediction, retaining all device and presentation fields.
     public PointerEvent withPredictedScrollEpoch(long epoch) {
         return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
-                momentumScroll, button, buttonsMask, modifiersMask, timestampNanos,
+                scrollSource, scrollPhase, preciseScroll, momentumScroll, button, buttonsMask, modifiersMask, timestampNanos,
                 surfaceGeneration, presentedCommitVersion, epoch, scrollEpoch);
     }
 

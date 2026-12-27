@@ -12,6 +12,17 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Hardware codes and system preferences.
 @NotNullByDefault
 class MacosKeymapAndCursorTest {
+    /// AppKit uses the same mask for finger and momentum phases.
+    @Test void scrollPhases() {
+        assertEquals(HostScrollPhase.NONE, MacosKeymap.scrollPhase(0));
+        assertEquals(HostScrollPhase.MAY_BEGIN, MacosKeymap.scrollPhase(32));
+        assertEquals(HostScrollPhase.BEGAN, MacosKeymap.scrollPhase(1));
+        assertEquals(HostScrollPhase.CHANGED, MacosKeymap.scrollPhase(2));
+        assertEquals(HostScrollPhase.CHANGED, MacosKeymap.scrollPhase(4));
+        assertEquals(HostScrollPhase.ENDED, MacosKeymap.scrollPhase(8));
+        assertEquals(HostScrollPhase.CANCELLED, MacosKeymap.scrollPhase(16 | 4));
+    }
+
     /// Native material constants and the older-system fallback.
     @Test void materials() {
         assertEquals(12, MacosBackdropMapper.material(WindowBackdrop.MICA));

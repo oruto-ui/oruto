@@ -339,7 +339,7 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
             }
             for (LegendHit leg : legendHits) {
                 if (leg.bounds().contains(lx, ly)) {
-                    handleLegendClick(leg.traceId(), ev.timestampNanos());
+                    handleLegendClick(leg.traceId(), ev);
                     cx.preventDefault();
                     cx.stopPropagation();
                     return;
@@ -396,14 +396,21 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
         if (hoverListener != null) hoverListener.accept(next);
     }
 
+    /// Ends any partial legend click sequence.
+    @Override
+    protected void onUnmount() {
+        legendClicks.reset();
+        super.onUnmount();
+    }
+
     /// Single-click toggles trace visibility; double-click isolates or restores all traces.
-    private void handleLegendClick(String traceId, long nanos) {
+    private void handleLegendClick(String traceId, PointerEvent event) {
         Plot3dModel model = modelSource.peek();
         var allIds = new ArrayList<String>(model.traces().size());
         for (Trace3d t : model.traces()) {
             if (t.showInLegend()) allIds.add(t.id());
         }
-        hiddenIds.set(legendClicks.onClick(traceId, nanos, hiddenIds.peek(), allIds));
+        hiddenIds.set(legendClicks.onClick(traceId, event, hiddenIds.peek(), allIds));
         viewport.invalidateScene();
         markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);

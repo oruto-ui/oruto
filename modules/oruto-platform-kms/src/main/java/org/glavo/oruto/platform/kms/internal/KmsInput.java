@@ -112,7 +112,8 @@ final class KmsInput implements AutoCloseable {
                     libinput_event_pointer_get_absolute_y_transformed.decimal(e, height) / scale, keyboard.mods);
             case 402 -> pointer.button(libinput_event_pointer_get_button.result(e),
                     libinput_event_pointer_get_button_state.result(e) != 0, keyboard.mods);
-            default -> pointer.scroll(axis(e, 1), axis(e, 0), keyboard.mods);
+            default -> pointer.scroll(axis(e, 1), axis(e, 0), keyboard.mods,
+                    libinput_event_pointer_get_axis_source.bound() ? libinput_event_pointer_get_axis_source.result(e) : 0);
         };
         if (sample.action() == HostPointerAction.MOVE)
             window.scanout.move((int) (sample.logicalX() * scale), (int) (sample.logicalY() * scale));

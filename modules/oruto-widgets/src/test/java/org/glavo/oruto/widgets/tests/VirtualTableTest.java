@@ -508,8 +508,15 @@ final class VirtualTableTest {
                 .sortBy(new SortSpec("id", SortDirection.ASCENDING));
         try (var host = HeadlessTestPlatform.create(new Size(320, 160), 1f, Color.WHITE)) {
             host.mount(table);
+            // The same screen coordinates on a recycled row must start a fresh sequence.
+            table.scrollTo(0, 300);
+            host.commit();
+            click(host, 180, 48, 0, 1_000_000L);
+            table.scrollTo(0, 0);
+            host.commit();
             // Double-click cell ("r0", "note") with DOWN only on the second press (simulating release outside).
             click(host, 180, 48, 0, 10_000_000L);
+            assertNull(table.editingCell());
             pointer(host, PointerAction.DOWN, 180, 48, 0, 100_000_000L);
             host.commit();
             assertEquals(new CellCoord("r0", "note"), table.editingCell());

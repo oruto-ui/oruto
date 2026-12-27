@@ -52,7 +52,21 @@ public final class KmsPointerState {
 
     /// One conventional fifteen-degree wheel detent moves 48 logical pixels.
     public HostPointerEvent scroll(double dx, double dy, int mods) {
-        return mouse(SCROLL, 0, (float) (dx * 3.2), (float) (dy * 3.2), mods);
+        return scroll(dx, dy, mods, 1);
+    }
+
+    /// Converts the legacy libinput axis source, preserving unknown older devices.
+    public HostPointerEvent scroll(double dx, double dy, int mods, int axisSource) {
+        var source = switch (axisSource) {
+            case 1, 4 -> HostScrollSource.WHEEL;
+            case 2 -> HostScrollSource.TRACKPAD;
+            case 3 -> HostScrollSource.CONTINUOUS;
+            default -> HostScrollSource.UNKNOWN;
+        };
+        boolean precise = source == HostScrollSource.TRACKPAD || source == HostScrollSource.CONTINUOUS;
+        return new HostPointerEvent(1, HostPointerKind.MOUSE, SCROLL, x, y, (float) (dx * 3.2), (float) (dy * 3.2),
+                0, buttons, mods, System.nanoTime(), source, precise ? HostScrollPhase.CHANGED : HostScrollPhase.NONE,
+                precise, false);
     }
 
     /// Captures a mouse transition.

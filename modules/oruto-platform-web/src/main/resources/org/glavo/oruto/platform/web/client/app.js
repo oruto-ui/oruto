@@ -112,8 +112,13 @@ function pointer(sample, id) {
     const key = id + "/" + (wheel ? "wheel" : sample.pointerId);
     if (wheel && pending.has(key)) {
         const last = pending.get(key).sample;
-        sample.scrollDeltaX += last.scrollDeltaX;
-        sample.scrollDeltaY += last.scrollDeltaY;
+        if (sample.scrollSource === last.scrollSource && sample.scrollPhase === last.scrollPhase &&
+                sample.preciseScroll === last.preciseScroll && sample.momentumScroll === last.momentumScroll) {
+            sample.scrollDeltaX += last.scrollDeltaX;
+            sample.scrollDeltaY += last.scrollDeltaY;
+        } else {
+            flushInput();
+        }
     }
     pending.delete(key);
     pending.set(key, {id, sample});
@@ -452,13 +457,20 @@ function register(id, canvas) {
             e.preventDefault();
             const box = canvas.getBoundingClientRect();
             const factor = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.height : 1;
-            pointer({
+            const sample = {
                 pointerId: e.pointerId ?? 1, kind: (e.pointerType || "mouse").toUpperCase(),
                 action, ...logicalPoint(e, box, scale),
                 scrollDeltaX: (e.deltaX || 0) * factor, scrollDeltaY: (e.deltaY || 0) * factor,
                 button: action === "DOWN" || action === "UP" ? ([1, 4, 2, 8, 16][e.button] ?? 0) : 0,
                 buttonsMask: e.buttons, modifiersMask: modifiers(e)
-            }, surfaceId);
+            };
+            if (action === "SCROLL") {
+                sample.scrollSource = e.deltaMode === 0 ? "UNKNOWN" : "WHEEL";
+                sample.preciseScroll = e.deltaMode === 0;
+                sample.scrollPhase = "NONE";
+                sample.momentumScroll = false;
+            }
+            pointer(sample, surfaceId);
         }, {passive: false});
     }
 }

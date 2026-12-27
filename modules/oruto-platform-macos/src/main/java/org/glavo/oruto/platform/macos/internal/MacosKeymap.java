@@ -1,8 +1,9 @@
 package org.glavo.oruto.platform.macos.internal;
 
+import org.glavo.oruto.spi.surface.HostScrollPhase;
 import org.jetbrains.annotations.*;
 
-/// Carbon hardware codes, independent of the current keyboard layout.
+/// Device-independent translations of AppKit input codes.
 @NotNullByDefault
 public final class MacosKeymap {
     /// Static translation only.
@@ -22,4 +23,13 @@ public final class MacosKeymap {
     public static int key(int code) { return code >= 0 && code < KEYS.length ? KEYS[code] : 0; }
     /// Converts Shift, Control, Option and Command flags.
     public static int modifiers(long flags) { return (int) (flags >>> 17) & 15; }
+
+    /// Terminal bits take precedence in a combined AppKit phase mask.
+    public static HostScrollPhase scrollPhase(int phase) {
+        if ((phase & 16) != 0) return HostScrollPhase.CANCELLED;
+        if ((phase & 8) != 0) return HostScrollPhase.ENDED;
+        if ((phase & 1) != 0) return HostScrollPhase.BEGAN;
+        if ((phase & 6) != 0) return HostScrollPhase.CHANGED;
+        return (phase & 32) != 0 ? HostScrollPhase.MAY_BEGIN : HostScrollPhase.NONE;
+    }
 }

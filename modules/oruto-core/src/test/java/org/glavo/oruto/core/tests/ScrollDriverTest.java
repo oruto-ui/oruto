@@ -52,6 +52,104 @@ final class ScrollDriverTest {
                 SCROLL, 50, 50, 0, dx, dy, false, 0, 0, 0, 1, ui.surfaceGeneration(), ui.commitVersion()));
     }
 
+    /// Sends a precision sample including zero-distance phase transitions.
+    private static void pad(UiRuntime ui, ScrollPhase phase, float dy, boolean momentum) {
+        ui.inputDispatcher().dispatch(new PointerEvent(2, PointerKind.MOUSE, StylusTool.NONE,
+                SCROLL, 50, 50, 0, 0, dy, false, 0, 0, 0, 1, ui.surfaceGeneration(), ui.commitVersion())
+                .withScrollMetadata(ScrollSource.TRACKPAD, phase, true, momentum));
+    }
+
+    /// Continuous gestures settle once, using the initial stop for single-step snapping.
+    @Test void trackpadSnap() {
+        for (boolean one : new boolean[]{false, true}) {
+            var viewport = inner().snapPolicyY(ScrollSnapPolicy.interval(20)).scrollOne(one);
+            try (var ui = mount(viewport, false)) {
+                pad(ui, ScrollPhase.BEGAN, 6, false);
+                pad(ui, ScrollPhase.CHANGED, 15, false);
+                pad(ui, ScrollPhase.CHANGED, 14, false);
+                assertEquals(35, viewport.scrollY());
+                assertEquals(0, ui.activeTickers());
+                pad(ui, ScrollPhase.ENDED, 0, false);
+                assertEquals(1, ui.activeTickers());
+                ui.commitFrame(600_000_000);
+                assertEquals(one ? 20 : 40, viewport.scrollY());
+                assertEquals(0, ui.activeTickers());
+            }
+        }
+    }
+
+    /// A lift or cancellation with no travel still returns stretch to zero.
+    @Test void trackpadBounce() {
+        for (var phase : java.util.List.of(ScrollPhase.ENDED, ScrollPhase.CANCELLED)) {
+            var viewport = inner().physics(ScrollPhysics.bouncing());
+            try (var ui = mount(viewport, false)) {
+                pad(ui, ScrollPhase.BEGAN, 0, false);
+                pad(ui, ScrollPhase.CHANGED, -40, false);
+                double stretch = viewport.overscrollY();
+                assertTrue(stretch < -2 && stretch > -40);
+                pad(ui, ScrollPhase.CHANGED, 2, false);
+                assertEquals(stretch + 2, viewport.overscrollY(), 1e-6);
+                assertEquals(0, ui.activeTickers());
+                pad(ui, phase, 0, false);
+                assertEquals(1, ui.activeTickers());
+                ui.commitFrame(600_000_000);
+                assertEquals(0, viewport.overscrollY());
+                assertEquals(0, ui.activeTickers());
+            }
+        }
+    }
+
+    /// Bounded travel takes precedence over stretch, including a final combined axis frame.
+    @Test void trackpadChaining() {
+        var inner = inner().scrollTo(0, 95).physics(ScrollPhysics.bouncing());
+        var outer = outer(inner);
+        try (var ui = mount(outer, false)) {
+            pad(ui, ScrollPhase.CHANGED, 30, false);
+            assertEquals(100, inner.scrollY());
+            assertEquals(0, inner.overscrollY());
+            assertEquals(25, outer.scrollY());
+            pad(ui, ScrollPhase.ENDED, 5, false);
+            assertEquals(30, outer.scrollY());
+            assertEquals(0, ui.activeTickers());
+        }
+    }
+
+    /// System inertia never races a local snap, fling or bounce.
+    @Test void systemMomentum() {
+        var inner = inner().scrollTo(0, 95).physics(ScrollPhysics.bouncing()).snapPolicyY(ScrollSnapPolicy.page());
+        var outer = outer(inner);
+        try (var ui = mount(outer, false)) {
+            inner.animateTo(0, 0, Duration.ofSeconds(1));
+            assertEquals(1, ui.activeTickers());
+            pad(ui, ScrollPhase.MAY_BEGIN, 0, false);
+            assertEquals(0, ui.activeTickers());
+            assertEquals(95, inner.scrollY());
+            inner.animateTo(0, 0, Duration.ofSeconds(1));
+            pad(ui, ScrollPhase.CHANGED, 30, true);
+            assertEquals(100, inner.scrollY());
+            assertEquals(25, outer.scrollY());
+            assertEquals(0, inner.overscrollY());
+            assertEquals(0, ui.activeTickers());
+            pad(ui, ScrollPhase.CHANGED, -12, true);
+            pad(ui, ScrollPhase.ENDED, 0, true);
+            assertEquals(88, inner.scrollY());
+            assertEquals(0, ui.activeTickers());
+        }
+    }
+
+    /// A vertical child consumes only its axis while system momentum continues horizontally.
+    @Test void diagonalMomentum() {
+        var rows = list(20).snapPolicy(ScrollSnapPolicy.interval(20));
+        var horizontal = ScrollView.of(Box.create().size(300, 100).child(rows)).fitHeight(true);
+        try (var ui = mount(horizontal, false)) {
+            ui.inputDispatcher().dispatch(new PointerEvent(2, PointerKind.MOUSE, StylusTool.NONE, SCROLL,
+                    50, 50, 0, 12.5f, 17.25f, true, 0, 0, 0, 1, ui.surfaceGeneration(), ui.commitVersion()));
+            assertEquals(17.25, rows.scrollOffset());
+            assertEquals(12.5, horizontal.scrollX());
+            assertEquals(0, ui.activeTickers());
+        }
+    }
+
     /// Hosts an inner square viewport above another 200 dp of travel.
     private static ScrollView outer(Widget inner) {
         return ScrollView.of(Column.create().children(Box.create().size(100, 100).child(inner),

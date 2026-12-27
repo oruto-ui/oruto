@@ -483,7 +483,7 @@ public final class PolarChart extends Widget implements OverlayPainter {
                 }
                 for (var leg : lastLegends) {
                     if (leg.bounds.contains(lx, ly)) {
-                        handleLegendClick(leg.id, e.timestampNanos());
+                        handleLegendClick(leg.id, e);
                         cx.stopPropagation();
                         return;
                     }
@@ -493,11 +493,19 @@ public final class PolarChart extends Widget implements OverlayPainter {
         }
     }
 
-    private void handleLegendClick(String traceId, long nanos) {
+    /// Ends any partial legend click sequence.
+    @Override
+    protected void onUnmount() {
+        legendClicks.reset();
+        super.onUnmount();
+    }
+
+    /// Toggles visibility or isolates an item on a second click.
+    private void handleLegendClick(String traceId, PointerEvent event) {
         var model = modelSource.peek();
         var allIds = new ArrayList<String>(model.traces().size());
         for (var t : model.traces()) allIds.add(t.id());
-        hiddenIds.set(legendClicks.onClick(traceId, nanos, hiddenIds.peek(), allIds));
+        hiddenIds.set(legendClicks.onClick(traceId, event, hiddenIds.peek(), allIds));
         markDirty(DirtyDomain.PAINT);
     }
 

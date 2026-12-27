@@ -204,7 +204,8 @@ abstract class XcbSurface extends XdgSurface {
         float delta = scroll ? (detail % 2 == 0 ? -48f : 48f) : 0;
         events().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y,
                 detail >= 6 ? delta : 0, detail < 6 ? delta : 0, button, buttons,
-                XdgKeymap.modifiers(u16(e, 28)), System.nanoTime()));
+                XdgKeymap.modifiers(u16(e, 28)), System.nanoTime(),
+                scroll ? HostScrollSource.WHEEL : HostScrollSource.UNKNOWN, HostScrollPhase.NONE, false, false));
     }
 
     /// Releases the drawable after the application has retired the swapchain.

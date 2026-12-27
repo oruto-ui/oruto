@@ -122,6 +122,25 @@ final class InputAndHitTestTest {
         }
     }
 
+    /// Crossing the edge of a thumb changes the target part within the mouse click tolerance.
+    @Test void clickPartIdentity() {
+        var slider = org.glavo.oruto.core.control.RangeSlider.of(0, 10, 1, 2, 8);
+        var counts = new ArrayList<Integer>();
+        slider.onPointer(AT_TARGET, cx -> {
+            if (cx.event().action() == DOWN) counts.add(cx.clickCount());
+        });
+        try (var ui = mount(slider)) {
+            var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
+            var thumb = Objects.requireNonNull(frame.entry(slider,
+                    org.glavo.oruto.core.control.RangeSlider.LOWER_THUMB)).worldBounds();
+            for (float x : new float[]{thumb.maxX() - 1, thumb.maxX() - 1, thumb.maxX() + 1}) {
+                ui.inputDispatcher().dispatch(sample(ui, MOUSE, DOWN, x, thumb.centerY()));
+                ui.inputDispatcher().dispatch(sample(ui, MOUSE, UP, x, thumb.centerY()));
+            }
+            assertEquals(List.of(1, 2, 1), counts);
+        }
+    }
+
     /// A translucent overlay receives events before the opaque receiver behind it.
     @Test
     void translucentPassThrough() {

@@ -4,6 +4,7 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
+import org.glavo.oruto.platform.win32.internal.WindowInput;
 import org.glavo.oruto.spi.capture.*;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.surface.*;
@@ -15,6 +16,20 @@ import static java.util.Objects.requireNonNull;
 /// Reads a small rectangle in memory only.
 @NotNullByDefault
 class Win32CaptureAndDisplayTest {
+    /// Fractional high words retain their sign and precision on either axis.
+    @Test void wheelMetadata() {
+        var wheel = WindowInput.wheel(false, 240L << 16, 0, 0, 0, 0);
+        assertEquals(-96, wheel.scrollDeltaY());
+        assertEquals(HostScrollSource.WHEEL, wheel.scrollSource());
+        assertFalse(wheel.preciseScroll());
+        var precise = WindowInput.wheel(true, -30L << 16, 0, 0, 0, 0);
+        assertEquals(-12, precise.scrollDeltaX());
+        assertEquals(HostScrollSource.TRACKPAD, precise.scrollSource());
+        assertEquals(HostScrollPhase.NONE, precise.scrollPhase());
+        assertTrue(precise.preciseScroll());
+        assertFalse(precise.momentumScroll());
+    }
+
     /// Explicit physical placement must not be scaled again during a monitor transition.
     @Test void moveBetweenDisplays() {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
