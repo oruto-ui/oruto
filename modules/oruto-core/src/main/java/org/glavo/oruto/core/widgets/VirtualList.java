@@ -1,7 +1,6 @@
 package org.glavo.oruto.core.widgets;
 
 import org.glavo.oruto.core.focus.*;
-import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -34,6 +33,7 @@ import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollPosition;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
+import org.glavo.oruto.core.scroll.VariableExtentIndex;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -68,92 +68,6 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
     @NotNullByDefault
     private record Row<T>(RowBinding<T> binding, Widget widget) {}
 
-    /// Fenwick sums support logarithmic scroll seeks and incremental height corrections.
-    @NotNullByDefault
-    private static final class Heights {
-        /// Source order including off-screen business keys.
-        private final @Unmodifiable List<Object> keys;
-        /// Stable key to current document index.
-        private final @Unmodifiable Map<Object, Integer> positions;
-        /// Estimated or measured height of each row.
-        private final float[] extents;
-        /// One-based tree of partial sums in logical units.
-        private final double[] sums;
-
-        /// Rebuilds in linear time on a new source snapshot, retaining measurements by key.
-        <T> Heights(List<T> values, Function<? super T, ?> key, float estimate, @Nullable Heights old) {
-            var order = new ArrayList<Object>(values.size());
-            var byKey = HashMap.<Object, Integer>newHashMap(values.size());
-            extents = new float[values.size()];
-            sums = new double[values.size() + 1];
-            for (int i = 0; i < values.size(); i++) {
-                Object id = Objects.requireNonNull(key.apply(values.get(i)));
-                if (byKey.put(id, i) != null) throw new IllegalArgumentException("Duplicate business key");
-                order.add(id);
-                @Nullable Integer prior = old == null ? null : old.positions.get(id);
-                extents[i] = old == null || prior == null ? estimate : old.extents[prior];
-                int slot = i + 1;
-                sums[slot] += extents[i];
-                int parent = slot + Integer.lowestOneBit(slot);
-                if (parent < sums.length) sums[parent] += sums[slot];
-            }
-            keys = List.copyOf(order);
-            positions = Map.copyOf(byKey);
-        }
-
-        /// Returns the logical top of a row or the end of the document for the trailing sentinel.
-        double top(int index) {
-            double sum = 0;
-            for (int i = index; i > 0; i &= i - 1) sum += sums[i];
-            return sum;
-        }
-
-        /// Finds the first row whose bottom is strictly beyond the supplied coordinate.
-        int at(double coordinate) {
-            int index = 0;
-            for (int step = Integer.highestOneBit(extents.length); step != 0; step >>>= 1) {
-                int next = index + step;
-                if (next < sums.length && sums[next] <= coordinate) {
-                    index = next;
-                    coordinate -= sums[next];
-                }
-            }
-            return index;
-        }
-
-        /// Binary lifting counts stops before the reference, skipping duplicate clipped boundaries.
-        double stop(ScrollMetrics metrics, double reference, int direction, double fraction) {
-            int count = 0;
-            double bottom = 0;
-            for (int step = Integer.highestOneBit(extents.length); step != 0; step >>>= 1) {
-                int next = count + step;
-                if (next >= sums.length) continue;
-                double end = bottom + sums[next];
-                double point = metrics.clamp(end - (1 - fraction) * extents[next - 1]
-                        - fraction * metrics.viewportExtent());
-                if (point < reference || direction > 0 && point == reference) {
-                    count = next;
-                    bottom = end;
-                }
-            }
-            double before = count == 0 ? reference : metrics.clamp(bottom - (1 - fraction) * extents[count - 1]
-                    - fraction * metrics.viewportExtent());
-            double after = count == extents.length ? reference
-                    : metrics.clamp(bottom + fraction * (extents[count] - metrics.viewportExtent()));
-            if (direction < 0 || direction == 0 && count == extents.length) return before;
-            if (direction > 0 || count == 0) return after;
-            return reference - before <= after - reference ? before : after;
-        }
-
-        /// Updates one measured extent without walking the suffix.
-        void measured(int index, float extent) {
-            double delta = (double) extent - extents[index];
-            if (delta == 0) return;
-            extents[index] = extent;
-            for (int i = index + 1; i < sums.length; i += Integer.lowestOneBit(i)) sums[i] += delta;
-        }
-    }
-
     /// Document source.
     private final ReadableSignal<List<T>> items;
     /// Keys must be unique in a document.
@@ -173,7 +87,7 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
     /// Source identity corresponding to the current index.
     private @Nullable @Unmodifiable List<T> indexed;
     /// Height index, retained across scrolls.
-    private Heights heights;
+    private VariableExtentIndex extents = VariableExtentIndex.EMPTY;
     /// Mounted rows in document order.
     private Map<Object, Row<T>> active = new LinkedHashMap<>();
     /// Absolute top of the viewport.
@@ -221,7 +135,6 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
         budget = maxRealizationsPerCommit;
         gravity = Objects.requireNonNull(anchorGravity);
         pinned = gravity == AnchorGravity.END;
-        heights = new Heights(values, key, estimate, null);
         driver = new ScrollDriver(this, DirtyDomain.LAYOUT, () -> 0, bars::isDragging,
                 () -> ScrollSnapPolicy.NONE, this::verticalStops, this::scrollOne, (x, y) -> setOffset(y));
         verticalPosition.bindDriver(driver::overscrollY, this::animateTo);
@@ -251,7 +164,7 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
             case END -> 1;
             default -> 0;
         };
-        return heights.stop(metrics, reference, direction, fraction);
+        return extents.findSnapStop(reference, direction, fraction, metrics.viewportExtent(), metrics.maxScrollExtent());
     }
 
     /// Current row alignment.
@@ -379,7 +292,7 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
 
     /// Total height using estimates for rows not yet measured.
     public double contentExtent() {
-        return heights.top(values.size());
+        return extents.totalExtent();
     }
 
     /// Last measured logical viewport height.
@@ -389,9 +302,9 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
 
     /// Current first visible key and intra-item reading offset, absent for an empty viewport.
     public @Nullable ScrollAnchor anchor() {
-        int index = heights.at(offset);
+        int index = extents.indexAt(offset);
         if (index == values.size() || viewport == 0) return null;
-        return new ScrollAnchor(heights.keys.get(index), offset - heights.top(index), gravity);
+        return new ScrollAnchor(extents.keyAt(index), offset - extents.top(index), gravity);
     }
 
     /// Supersedes automatic anchoring and any pending key seek.
@@ -441,9 +354,9 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
         var destination = new ScrollAnchor(businessKey, intraItemOffsetDp, gravity);
         var snapshot = items.peek();
         if (snapshot == indexed) {
-            @Nullable Integer index = heights.positions.get(businessKey);
+            @Nullable Integer index = extents.indexOf(businessKey);
             if (index == null) throw new IllegalArgumentException("Unknown business key");
-            scrollTo(heights.top(index) + intraItemOffsetDp);
+            scrollTo(extents.top(index) + intraItemOffsetDp);
         } else {
             boolean found = false;
             for (T value : snapshot) {
@@ -472,13 +385,13 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
         var source = items.peek();
         var next = List.copyOf(source);
         @Nullable ScrollAnchor lock = requested || pinned ? null : anchor();
-        heights = new Heights(next, key, estimate, heights);
+        extents = VariableExtentIndex.rebuild(next, key, estimate, extents);
         indexed = source;
         values = next;
         if (lock != null) restore(lock);
         Signal.batch(() -> {
             for (var entry : active.entrySet()) {
-                @Nullable Integer index = heights.positions.get(entry.getKey());
+                @Nullable Integer index = extents.indexOf(entry.getKey());
                 if (index == null) continue;
                 var row = entry.getValue();
                 updateRow(row.binding(), values.get(index), index);
@@ -510,8 +423,8 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
 
     /// Preserves a surviving business key. A deleted anchor leaves the offset unchanged.
     private void restore(ScrollAnchor lock) {
-        @Nullable Integer index = heights.positions.get(lock.businessKey());
-        if (index != null) offset = heights.top(index) + lock.intraItemOffsetDp();
+        @Nullable Integer index = extents.indexOf(lock.businessKey());
+        if (index != null) offset = extents.top(index) + lock.intraItemOffsetDp();
     }
 
     /// Pins or clamps against the latest measured height.
@@ -522,33 +435,33 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
 
     /// First row intersecting the overscanned viewport.
     private int first() {
-        return heights.at(Math.max(0, offset - overscan));
+        return extents.indexAt(Math.max(0, offset - overscan));
     }
 
     /// Exclusive upper bound of the overscanned viewport.
     private int end() {
         if (viewport == 0) return first();
         double bottom = offset + viewport + overscan;
-        return bottom >= contentExtent() ? values.size() : heights.at(Math.nextDown(bottom)) + 1;
+        return bottom >= contentExtent() ? values.size() : extents.indexAt(Math.nextDown(bottom)) + 1;
     }
 
     /// Allocates only missing mounts, prioritizing visible rows over leading overscan.
     private void realize(VirtualizationScope scope, int start, int end) {
         var next = new LinkedHashMap<Object, Row<T>>();
         int remaining = budget;
-        int pivot = Math.clamp(heights.at(offset), start, end);
+        int pivot = Math.clamp(extents.indexAt(offset), start, end);
         int visible = end - pivot;
         var additions = new HashMap<Object, Row<T>>();
         for (int n = 0; n < end - start && remaining > 0; n++) {
             int i = n < visible ? pivot + n : pivot - 1 - (n - visible);
-            Object id = heights.keys.get(i);
+            Object id = extents.keyAt(i);
             if (active.containsKey(id)) continue;
             var binding = bindRow(values.get(i), i);
             additions.put(id, new Row<>(binding, builder.apply(binding.value(), binding.index())));
             remaining--;
         }
         for (int i = start; i < end; i++) {
-            Object id = heights.keys.get(i);
+            Object id = extents.keyAt(i);
             @Nullable Row<T> row = active.get(id);
             if (row == null) row = additions.get(id);
             if (row != null) next.put(id, row);
@@ -583,14 +496,14 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
         var rowConstraints = new BoxConstraints(size.width(), size.width(), 0, Float.POSITIVE_INFINITY);
         for (var row : active.values()) {
             var metrics = cx.layout(row.widget(), rowConstraints, false);
-            heights.measured(row.binding().index().peek(), metrics.height());
+            extents.setMeasuredExtent(row.binding().index().peek(), metrics.height());
         }
         if (lock != null) restore(lock);
         clamp();
         pinned = gravity == AnchorGravity.END && offset >= contentExtent() - viewport;
         origin = Math.floor(offset * cx.scaleFactor()) / cx.scaleFactor();
         for (var row : active.values()) {
-            double top = heights.top(row.binding().index().peek());
+            double top = extents.top(row.binding().index().peek());
             cx.place(row.widget(), 0, (float) (top - origin));
         }
         if (start != first() || limit != end() || active.size() < limit - start) cx.requestNextLayout();
@@ -604,16 +517,16 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
     /// Resolves adjacent items even when no overscan is configured.
     @Override public boolean moveVirtualFocus(FocusDirection direction, FocusOrigin origin) {
         if (focusKey.value() == null || direction == FocusDirection.LEFT || direction == FocusDirection.RIGHT) return false;
-        var index = heights.positions.get(focusKey.value());
+        var index = extents.indexOf(focusKey.value());
         if (index == null) return false;
         int next = index + (direction == FocusDirection.DOWN ? 1 : -1);
         if (next < 0 || next >= values.size()) return false;
-        Object id = heights.keys.get(next);
+        Object id = extents.keyAt(next);
         var row = active.get(id);
         if (!focusKey.move(id, row == null ? null : row.widget(), origin)) return false;
-        double top = heights.top(next);
+        double top = extents.top(next);
         if (top < offset) scrollTo(top);
-        else if (heights.top(next + 1) > offset + viewport) scrollTo(heights.top(next + 1) - viewport);
+        else if (extents.top(next + 1) > offset + viewport) scrollTo(extents.top(next + 1) - viewport);
         return true;
     }
 

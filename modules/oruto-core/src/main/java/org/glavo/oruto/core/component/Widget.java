@@ -701,7 +701,7 @@ public abstract class Widget implements LayoutParticipant {
     /// Framework-owned sources for a single retained viewport item. External signals
     /// cannot be passed to the reconciliation write guard through this capability.
     @NotNullByDefault
-    protected static final class RowBinding<T> {
+    public static final class RowBinding<T> {
         /// Mount that created this binding.
         private final EffectScope owner;
         /// Value visible to the builder.
@@ -724,13 +724,13 @@ public abstract class Widget implements LayoutParticipant {
     }
 
     /// Creates private inputs for a newly realized slot.
-    protected final <T> RowBinding<T> bindRow(T value, int position) {
+    protected <T> RowBinding<T> bindRow(T value, int position) {
         if (!isViewportClipBoundary()) throw new IllegalStateException("Not a virtual viewport");
         return new RowBinding<>(mountScope(), value, position);
     }
 
     /// Refreshes only bindings created by this viewport's current mount.
-    protected final <T> void updateRow(RowBinding<T> binding, T value, int position) {
+    protected <T> void updateRow(RowBinding<T> binding, T value, int position) {
         if (binding.owner != mountScope()) throw new IllegalStateException("Foreign row binding");
         var owner = host();
         owner.checkBinding(this);
