@@ -87,7 +87,9 @@ final class CollectionsPage {
         var tabs = Tabs.of(List.of(
                 TabItem.of(0, m.coTabExplorer(), () -> explorerTab(state)),
                 TabItem.of(1, m.coTabStream(), () -> streamTab(state)),
-                TabItem.of(2, m.coTabBoard(), () -> boardTab(state))), 0);
+                TabItem.of(2, m.coTabBoard(), () -> boardTab(state)),
+                TabItem.of(3, m.coTabSlivers(), () -> borderedSurface(SliverFeed.build(state)))), 0);
+        tabs.bar().testTag("collection-tabs");
 
         return Box.create().style(s -> s.paddingInline(24f).paddingBlock(18f)).child(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)

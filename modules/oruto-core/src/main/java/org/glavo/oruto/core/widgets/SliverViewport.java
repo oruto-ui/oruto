@@ -2,11 +2,17 @@ package org.glavo.oruto.core.widgets;
 
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.VirtualizationScope;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.input.HoverBoundary;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.scene.OverlayPainter;
@@ -53,6 +59,8 @@ public final class SliverViewport extends ContainerWidget
     private boolean requested;
     /// Section-only target for the next layout.
     private @Nullable Object seekSection;
+    /// Leading clearance requested for the next section or key seek.
+    private double seekInset;
     /// Explicit item seek or reading position saved before structural changes.
     private @Nullable SliverAnchor reading;
     /// Absolute logical document position.
@@ -71,6 +79,14 @@ public final class SliverViewport extends ContainerWidget
     private final AxisScrollPosition position;
     /// Shared wheel, gesture and animation behavior.
     private final ScrollDriver driver;
+    /// Header descriptors attached to the current document, including scoped headers.
+    private @Unmodifiable List<SliverHeader> headers = List.of();
+    /// Whether the driver should observe idle transitions for this document.
+    private boolean observing;
+    /// Only movement since the last interruption can initiate a snap.
+    private boolean moved;
+    /// One finite reveal clock shared by all floating headers on this viewport.
+    private @Nullable HeaderSnapMotion snapMotion;
     /// Whether each gesture advances at most one stop.
     private boolean scrollOne;
     /// Stop policy spanning the sections that offer item alignment.
@@ -91,10 +107,12 @@ public final class SliverViewport extends ContainerWidget
         position = new AxisScrollPosition(axis, this::scrollOffset, () -> 0, this::limit,
                 this::viewportExtent, this::contentExtent, this::scrollTo);
         boolean horizontal = axis == ScrollAxis.HORIZONTAL;
+        onPointer(EventPhase.CAPTURING, this::interruptHeaders);
+        onPointer(EventPhase.AT_TARGET, this::interruptHeaders);
         driver = new ScrollDriver(this, DirtyDomain.LAYOUT, () -> horizontal ? 1 : 0, bars::isDragging,
                 horizontal ? this::stops : () -> ScrollSnapPolicy.NONE,
                 horizontal ? () -> ScrollSnapPolicy.NONE : this::stops,
-                this::scrollOne, (x, y) -> setOffset(horizontal ? x : y));
+                this::scrollOne, (x, y) -> travel(horizontal ? x : y));
         position.bindDriver(this::overscroll, this::animateTo);
         onPointer(EventPhase.CAPTURING, bars::pointer);
         onPointer(EventPhase.AT_TARGET, bars::pointer);
@@ -124,8 +142,12 @@ public final class SliverViewport extends ContainerWidget
             rememberAnchor();
             for (var old : descriptors) if (!retained.containsKey(old)) old.detach(this);
         }
+        interruptSnap();
         sections = next;
         descriptors = registered;
+        headers = registered.stream().filter(section -> section instanceof SliverHeader)
+                .map(section -> (SliverHeader) section).toList();
+        observeHeaders();
         flow = new SliverFlow(next);
         if (isMounted()) {
             revision.inc();
@@ -270,6 +292,7 @@ public final class SliverViewport extends ContainerWidget
     /// Animates the absolute logical offset.
     public SliverViewport animateTo(double next, Duration duration) {
         checkMutation();
+        interruptSnap();
         driver.animateTo(axis, next, duration);
         return this;
     }
@@ -375,10 +398,97 @@ public final class SliverViewport extends ContainerWidget
         offset = next;
     }
 
+    /// Routes only driver travel to floating headers. Structural corrections bypass this path.
+    private void travel(double next) {
+        double delta = next - offset;
+        if (delta != 0 && !headers.isEmpty()) {
+            if (snapMotion != null) snapMotion.active = false;
+            for (var header : headers) header.travel(delta);
+            moved = true;
+        }
+        setOffset(next);
+    }
+
+    /// Avoids wheel alarms entirely for documents without snap-reveal headers.
+    private void observeHeaders() {
+        boolean enabled = false;
+        for (var header : headers) enabled |= header.isSnap();
+        if (enabled == observing) return;
+        observing = enabled;
+        driver.scrollActivityListener(enabled ? this::scrollActivity : null);
+        if (!enabled) interruptSnap();
+    }
+
+    /// A fresh contact or wheel sample takes precedence over header animation.
+    private void interruptHeaders(RoutedEventContext<PointerEvent> context) {
+        var action = context.event().action();
+        if (action == PointerAction.DOWN) interruptSnap();
+        else if (action == PointerAction.SCROLL && snapMotion != null && snapMotion.active) interruptSnap();
+    }
+
+    /// Cancels any pending reveal without treating the interruption as a gesture end.
+    private void interruptSnap() {
+        moved = false;
+        if (snapMotion != null) snapMotion.active = false;
+        for (var header : headers) header.interrupt();
+    }
+
+    /// Starts settling only after the final drag, wheel or coasting sample.
+    private void scrollActivity(boolean active) {
+        if (active || !moved || !isMounted()) return;
+        moved = false;
+        // Disposing a captured drag during reconciliation must not start another animation.
+        if (runtime().currentPhase() == CommitPhase.STRUCTURAL_RECONCILIATION) return;
+        boolean animate = false;
+        for (var header : headers) animate |= header.beginSnap();
+        if (!animate) return;
+        if (environment().get(Environment.REDUCED_MOTION)) {
+            for (var header : headers) header.sampleSnap(1);
+            if (runtime().currentPhase() == CommitPhase.REACTIVE_PROPAGATION) {
+                runtime().invalidateTickerOwner(this, DirtyDomain.LAYOUT);
+            } else {
+                markNeedsLayout();
+            }
+            return;
+        }
+        if (snapMotion == null) {
+            snapMotion = new HeaderSnapMotion();
+            runtime().addTicker(mountScope(), snapMotion);
+        }
+        snapMotion.start = runtime().currentPhase() == CommitPhase.REACTIVE_PROPAGATION
+                ? runtime().frameTimeNanos() : Long.MIN_VALUE;
+        snapMotion.active = true;
+        runtime().notifyTickerActive();
+    }
+
+    /// A single mount-scoped cubic ease-out invalidates layout in the current frame.
+    @NotNullByDefault
+    private final class HeaderSnapMotion implements FrameTicker {
+        /// First sample time on the animation clock, independent of wheel debounce time.
+        private long start;
+        /// Whether more samples are required.
+        private boolean active;
+
+        /// Stops requesting frames at completion or interruption.
+        @Override public boolean isActive() { return active; }
+
+        /// Advances the reveal over 180 milliseconds.
+        @Override public void tick(long now) {
+            if (start == Long.MIN_VALUE) start = now;
+            double t = environment().get(Environment.REDUCED_MOTION) ? 1
+                    : Math.clamp((now - start) / 180_000_000d, 0, 1);
+            double rest = 1 - t;
+            for (var header : headers) header.sampleSnap(1 - rest * rest * rest);
+            active = t < 1;
+            runtime().invalidateTickerOwner(SliverViewport.this, DirtyDomain.LAYOUT);
+        }
+    }
+
     /// Supersedes pending anchors without scheduling a second driver update.
     private void setOffset(double next) {
         reading = null;
         seekSection = null;
+        seekInset = 0;
         requested = true;
         pinned = false;
         moveTo(Math.max(0, next));
@@ -388,29 +498,69 @@ public final class SliverViewport extends ContainerWidget
     public SliverViewport scrollTo(double next) {
         checkMutation();
         if (!Double.isFinite(next)) throw new IllegalArgumentException("Nonfinite scroll offset");
+        interruptSnap();
         driver.cancelMotion();
+        for (var header : headers) header.resetReveal();
         setOffset(next);
         position.notifyMetricsChanged();
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
 
-    /// Moves by a logical distance.
-    public SliverViewport scrollBy(double delta) { return scrollTo(offset + delta); }
+    /// Moves by a logical distance, revealing floating headers on reverse travel.
+    public SliverViewport scrollBy(double delta) {
+        checkMutation();
+        double next = offset + delta;
+        if (!Double.isFinite(next)) throw new IllegalArgumentException("Nonfinite scroll offset");
+        interruptSnap();
+        driver.cancelMotion();
+        travel(Math.max(0, next));
+        position.notifyMetricsChanged();
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
 
     /// Seeks to a section's leading edge if present at the next layout.
     public SliverViewport scrollToSection(Object sectionKey) {
+        return scrollToSection(sectionKey, 0);
+    }
+
+    /// Sum of the collapsed lengths of standalone pinned bars.
+    public double pinnedHeaderExtent() {
+        double extent = 0;
+        for (var section : sections) {
+            if (section instanceof SliverHeader header && header.isPinned()) extent += header.minExtent();
+        }
+        return extent;
+    }
+
+    /// Leaves a finite nonnegative clearance before the section's leading edge.
+    public SliverViewport scrollToSection(Object sectionKey, double leadingInsetDp) {
         Objects.requireNonNull(sectionKey);
+        checkInset(leadingInsetDp);
         scrollTo(offset);
         seekSection = sectionKey;
+        seekInset = leadingInsetDp;
         return this;
     }
 
     /// Seeks by stable identity, leaving the position unchanged if the key is absent at layout.
     public SliverViewport scrollToKey(Object sectionKey, Object itemKey, double intraItemOffsetDp) {
+        return scrollToKey(sectionKey, itemKey, intraItemOffsetDp, 0);
+    }
+
+    /// Rejects invalid clearance before changing any scroll state.
+    private static void checkInset(double value) {
+        if (!Double.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid leading inset");
+    }
+
+    /// Positions a keyed item below the requested leading clearance.
+    public SliverViewport scrollToKey(Object sectionKey, Object itemKey, double intraItemOffsetDp, double leadingInsetDp) {
         var target = new SliverAnchor(sectionKey, itemKey, intraItemOffsetDp);
+        checkInset(leadingInsetDp);
         scrollTo(offset);
         reading = target;
+        seekInset = leadingInsetDp;
         return this;
     }
 
@@ -453,6 +603,8 @@ public final class SliverViewport extends ContainerWidget
 
     /// Releases motion, subscriptions and all mount-scoped slots.
     @Override protected void onUnmount() {
+        interruptSnap();
+        snapMotion = null;
         position.unmount();
         driver.onUnmount();
         bars.reset();
@@ -463,6 +615,7 @@ public final class SliverViewport extends ContainerWidget
         content = 0;
         reading = null;
         seekSection = null;
+        seekInset = 0;
         requested = false;
         direction = SliverScrollDirection.IDLE;
     }
@@ -481,7 +634,7 @@ public final class SliverViewport extends ContainerWidget
         for (var section : sections) {
             if (key != null) {
                 double local = section.locate(key, reading);
-                if (Double.isFinite(local)) target = content + local;
+                if (Double.isFinite(local)) target = content + local - seekInset;
             }
             content += section.estimatedExtent();
         }
@@ -520,6 +673,7 @@ public final class SliverViewport extends ContainerWidget
 
     /// Measures the estimated window once, then places it against corrected document geometry.
     @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
+        observeHeaders();
         var size = ScrollView.viewport(constraints);
         rememberAnchor();
         viewport = axis == ScrollAxis.VERTICAL ? size.height() : size.width();
@@ -537,6 +691,7 @@ public final class SliverViewport extends ContainerWidget
         pinned = gravity == AnchorGravity.END && offset >= limit();
         reading = null;
         seekSection = null;
+        seekInset = 0;
         requested = false;
         origin = Math.floor(offset * cx.scaleFactor()) / cx.scaleFactor();
         flow.place(cx, 0, origin, axis, Double.POSITIVE_INFINITY);

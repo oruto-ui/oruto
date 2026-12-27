@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.scroll;
 
+import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.Widget;
@@ -28,6 +29,62 @@ import java.util.function.Supplier;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class ScrollDriver {
+    /// Observes the lifetime of a gesture and its subsequent settling motion.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface ScrollActivityListener {
+        /// Reports the transition into motion or back to rest.
+        void onScrollActivity(boolean active);
+    }
+
+    /// Optional consumer of scroll lifetime transitions.
+    private @Nullable ScrollActivityListener activityListener;
+    /// Last delivered state across drag, coast and return.
+    private boolean scrollActive;
+    /// Unphased wheel input settles after a short silence without requesting frames.
+    private @Nullable DeadlineHandle wheelIdle;
+
+    /// Installs a listener or releases any pending wheel alarm when observation stops.
+    public void scrollActivityListener(@Nullable ScrollActivityListener listener) {
+        activityListener = listener;
+        if (listener == null) {
+            cancelWheelIdle();
+            scrollActive = false;
+        }
+    }
+
+    /// Emits each transition once, including when a coast replaces a drag.
+    private void activity(boolean value) {
+        if (activityListener == null || scrollActive == value) return;
+        scrollActive = value;
+        activityListener.onScrollActivity(value);
+    }
+
+    /// Ends an observed gesture only after all motion sources have stopped.
+    private void rest() {
+        if (activityListener != null && !dragging && !trackpadGestureActive && wheelIdle == null
+                && (motion == null || !motion.active)) activity(false);
+    }
+
+    /// Disarms a wheel deadline before another input source takes over.
+    private void cancelWheelIdle() {
+        if (wheelIdle != null) {
+            wheelIdle.cancel();
+            wheelIdle = null;
+        }
+    }
+
+    /// Groups consecutive unphased wheel samples without polling during the idle interval.
+    private void wheelMoved() {
+        if (activityListener == null) return;
+        cancelWheelIdle();
+        activity(true);
+        wheelIdle = owner.runtime().deadlines().scheduleAfter(owner.mountScope(), Duration.ofMillis(180), () -> {
+            wheelIdle = null;
+            rest();
+        });
+    }
+
     /// Writes logical offsets without issuing a separate seek or invalidation.
     @FunctionalInterface
     @NotNullByDefault
@@ -211,6 +268,7 @@ public final class ScrollDriver {
         startY = offset(vertical);
         pointer = event.pointerId();
         dragging = true;
+        activity(true);
         owner.runtime().inputDispatcher().setPointerCapture(pointer, owner, null, PointerCaptureMode.EXCLUSIVE);
         dragBy(-event.deltaX(), -event.deltaY());
     }
@@ -277,10 +335,14 @@ public final class ScrollDriver {
         @Nullable var captured = input.capturedTarget(pointer);
         if (captured != null && captured.widget() == owner) input.releasePointerCapture(pointer);
         if (event.cancelled()) {
-            if (overX == 0 && overY == 0) return;
+            if (overX == 0 && overY == 0) {
+                rest();
+                return;
+            }
             if (AxisScrollPosition.defer(owner.runtime())) {
                 // Structural teardown cannot issue a mounted mutation.
                 overX = overY = 0;
+                rest();
             } else {
                 settle(offset(horizontal), offset(vertical), 0);
             }
@@ -309,7 +371,11 @@ public final class ScrollDriver {
         var phase = event.scrollPhase();
         boolean terminal = phase == ScrollPhase.ENDED || phase == ScrollPhase.CANCELLED;
         boolean momentum = event.momentumScroll();
-        if (momentum || phase == ScrollPhase.MAY_BEGIN) cancelMotion();
+        if (phase == ScrollPhase.MAY_BEGIN) cancelMotion();
+        if (momentum) {
+            stopMotion();
+            if (phase != ScrollPhase.NONE && (!terminal || cx.hasRemainingScroll())) activity(true);
+        }
         boolean phased = !momentum && switch (phase) {
             case BEGAN, CHANGED -> event.preciseScroll();
             case ENDED, CANCELLED -> trackpadGestureActive || event.preciseScroll();
@@ -317,8 +383,9 @@ public final class ScrollDriver {
         };
         boolean travel = cx.hasRemainingScroll();
         if (phased && (!trackpadGestureActive || phase == ScrollPhase.BEGAN) && (!terminal || travel)) {
-            cancelMotion();
+            stopMotion();
             trackpadGestureActive = true;
+            activity(true);
             trackpadStartX = offset(horizontal);
             trackpadStartY = offset(vertical);
         }
@@ -328,6 +395,7 @@ public final class ScrollDriver {
             if (momentum || phased) {
                 double usedX = continuousAxis(horizontal, sign == 0 ? dx : sign * dy, overX, phased);
                 double usedY = continuousAxis(vertical, sign == 0 ? dy : 0, overY, phased);
+                if (momentum && phase == ScrollPhase.NONE && (usedX != 0 || usedY != 0)) wheelMoved();
                 if (sign != 0) cx.consumeScrollDelta(0, sign * usedX);
                 else cx.consumeScrollDelta(usedX, usedY);
             } else {
@@ -337,6 +405,7 @@ public final class ScrollDriver {
         // A frame can carry both the last movement and the finger lift.
         if (terminal) {
             finishTrackpad();
+            rest();
             // Ancestors that consumed earlier samples also need the lift.
             if (behavior.scrollChaining()) return;
         }
@@ -385,6 +454,7 @@ public final class ScrollDriver {
         double y = wheelTarget(vertical, py, sign == 0 ? dy : 0);
         double movedX = x - offset(horizontal), movedY = y - offset(vertical);
         if (movedX != 0 || movedY != 0) {
+            wheelMoved();
             boolean discreteX = movedX != 0 && px.isSnapping();
             boolean discreteY = movedY != 0 && py.isSnapping();
             if (motion != null) motion.active = false;
@@ -443,6 +513,7 @@ public final class ScrollDriver {
                 || distance < 0.5 && Math.hypot(overX, overY) < 0.5) {
             if (motion != null) motion.active = false;
             apply(x, y, 0, 0, false);
+            rest();
             return;
         }
         if (motion == null) {
@@ -450,11 +521,19 @@ public final class ScrollDriver {
             owner.runtime().addTicker(owner.mountScope(), motion);
         }
         motion.start(x, y, duration);
+        activity(true);
         owner.runtime().notifyTickerActive();
     }
 
     /// Interrupts any motion and clears visual stretch before a programmatic seek.
     public void cancelMotion() {
+        stopMotion();
+        rest();
+    }
+
+    /// Transfers motion to a new gesture without a spurious intermediate idle transition.
+    private void stopMotion() {
+        cancelWheelIdle();
         trackpadGestureActive = false;
         if (motion != null) motion.active = false;
         if (overX != 0 || overY != 0) apply(offset(horizontal), offset(vertical), 0, 0, false);
@@ -462,6 +541,8 @@ public final class ScrollDriver {
 
     /// Forgets all transient state when the mount scope retires its ticker.
     public void onUnmount() {
+        cancelWheelIdle();
+        scrollActive = false;
         trackpadGestureActive = false;
         if (motion != null) motion.active = false;
         motion = null;
@@ -501,6 +582,7 @@ public final class ScrollDriver {
             active = t < 1 && !owner.environment().get(Environment.REDUCED_MOTION);
             if (!active) {
                 apply(clamp(horizontal, toX), clamp(vertical, toY), 0, 0, true);
+                rest();
                 return;
             }
             double rest = 1 - behavior.physics().sampleProgress(t);
